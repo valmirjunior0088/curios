@@ -811,7 +811,8 @@ fn refined_written(context: &mut Context, term: &Term) -> RefinedWritten {
         if let Some(value) = context.scrutinee_reduct(&key) {
             return RefinedWritten::Answer(value);
         }
-        if context.is_key_set_aside(&key) {
+        // An operator is worked out there: what it comes to may be read where its spelling is not, as `k + 1` is a successor.
+        if !matches!(head, KeyHead::SlotCall(_)) && context.is_key_set_aside(&key) {
             return RefinedWritten::SetAside;
         }
     }

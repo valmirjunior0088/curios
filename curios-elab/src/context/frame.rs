@@ -452,18 +452,38 @@ pub struct Stuck {
     pub read: Vec<EntryName>,
 }
 
-/// What a term is told apart by before it is keyed and looked up among the entries: its head key, or its slot where it is a projection, which has none. Read of a key and of what a probe asks about alike, so an arm on a projection is asked for no more than a guard's head is.
+/// What a term is told apart by before it is keyed and looked up among the entries: its head key; where it has none, its slot, for a projection, or the slot it is called through. Read of a key and of what a probe asks about alike, so an arm on a projection is asked for no more than a guard's head is.
+///
+/// **An operator is told by its field's place**, being a call through a field of its witness: the witness stands as a metavariable where the operator is written, and as what solved it in the key.
 ///
 /// The elaborator's own, since the certifier compares each term it asks about and gates none: [`Term::head_key`] says more than what a probe is gated on, the spelling a dispatch resolves to and the form a settled comparison takes being read off it in both checkers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeyHead {
     Head(HeadTag),
     Slot(usize),
+    /// A call of what the field at this place holds.
+    SlotCall(usize),
 }
 
 impl KeyHead {
-    /// What `term` is told apart by, where it can be a key a probe asks for. A projection has no head key, so a term with one is read for it alone.
+    /// What `term` is told apart by, where it can be a key a probe asks for.
     pub fn of(term: &Term) -> Option<Self> {
+        if let Some(named) = Self::named(term) {
+            return Some(named);
+        }
+        let mut head = term;
+        while let Subterm::Apply(apply) = &**head {
+            head = &apply.head;
+        }
+
+        match &**head {
+            Subterm::Proj(projection) => Some(Self::SlotCall(projection.field.slot())),
+            _ => None,
+        }
+    }
+
+    /// The head key of `term`, or its slot where it is a projection, which has none, so a term with a head key is read for it alone.
+    pub fn named(term: &Term) -> Option<Self> {
         if let Some(head) = term.head_key() {
             return Some(Self::Head(head));
         }

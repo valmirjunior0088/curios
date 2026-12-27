@@ -275,6 +275,23 @@ fn a_head_is_refined_wherever_a_frame_that_registers_a_key_of_it_is_in_force() {
     assert_eq!(refined(&mut context), [true, false, false, false, false]);
 }
 
+/// A call through a field is told apart by the field's place and not by the record: `r.0(n)` is asked for where `s.0(n)` is a key, and neither `r.1(n)` nor the field `r.0` itself is.
+#[test]
+fn a_call_through_a_field_is_told_apart_by_the_fields_place() {
+    let mut context = context();
+    let [r, s, n] = ["r", "s", "n"].map(|hint| Term::free_var(&context.fresh(Some(hint))));
+    let through = |record: &Term, slot| Term::apply(Term::proj(record.clone(), slot), [n.clone()]);
+    let key = through(&s, 0);
+
+    context.with_frame(|context| {
+        context.refine_scrutinee_spellings(vec![(key.clone(), key.clone())], &truth());
+        let refined = [through(&r, 0), through(&r, 1), Term::proj(r.clone(), 0)].map(|term| {
+            context.scrutinee_head_refined(KeyHead::of(&term).expect("a key is told apart"))
+        });
+        assert_eq!(refined, [true, false, false]);
+    });
+}
+
 /// The gate before a written lookup looks at no term, however many keys are in force.
 #[test]
 fn the_gate_before_a_written_lookup_looks_at_no_key() {

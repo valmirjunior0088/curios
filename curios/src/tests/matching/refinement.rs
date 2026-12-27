@@ -30,6 +30,81 @@ fn a_boolean_refinement_reaches_an_occurrence_spelled_differently_on_its_right()
     assert_eq!(run(source), b"refined");
 }
 
+/// An operator a match is on is that match's case where it is written again, and is not worked out to learn it, as a call of the program's own function is not: `even(100000000, 0)` counts to its first argument, which no budget covers. Nor does a value that is a test of itself go round by one, `p.0` being a match on `q.0 && b` where `p` and `q` are one.
+#[test]
+fn an_operator_a_match_is_on_is_its_case_and_is_not_worked_out() {
+    let own = "let own(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;";
+    for (own, guard) in [
+        ("", "even(100000000, 0) && y"),
+        ("", "even(100000000, 0) == y"),
+        (own, "own(even(100000000, 0), y)"),
+    ] {
+        let program = |claim: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool, Eq, Io}
+                let even(n: Nat, a: Nat) -> Bool => match n | 0 => a % 2 == 0 | k + 1 => even(k, a + 1) end;
+                ${own}
+                let at(y: Bool) -> Nat =>
+                    match ${guard}
+                    | false => 0
+                    | true => let _p: Eq()(${guard}, ${claim}) = Eq/refl(); 1
+                    end;
+                Io/pure(())
+                "#,
+                own,
+                guard,
+                claim
+            )
+        };
+        typecheck(&program("true"))
+            .unwrap_or_else(|error| panic!("{guard} is the match's case: {error}"));
+        let refusal = error(&program("false"));
+        assert!(refusal.contains("type mismatch"), "{guard}: {refusal}");
+    }
+
+    for operator in ["&&", "||", "=="] {
+        let program = |claim: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool, Eq, Io}
+                let round(p: {Bool, Nat}, q: {Bool, Nat}, b: Bool, a: Eq()(p.0, match q.0 ${operator} b | true => true | false => false end), c: Eq()(p, q)) -> Nat =>
+                    match a | refl() => match q.0 ${operator} b | false => 0 | true => match c | refl() =>
+                        let _p: Eq()(p.0, ${claim}) = Eq/refl(); 1 end end end;
+                Io/pure(())
+                "#,
+                operator,
+                claim
+            )
+        };
+        typecheck(&program("true"))
+            .unwrap_or_else(|error| panic!("`p.0` is `true` by `{operator}`: {error}"));
+        let refusal = error(&program("false"));
+        assert!(refusal.contains("type mismatch"), "{operator}: {refusal}");
+    }
+}
+
+/// An operator matched on is still worked out where a hole born outside the match is checked: `v` fills `@a` from inside an arm of `match k + 1`, and is held to `Bool` where `@a` was born, where `F(k + 1)` is `Bool` by `k + 1` being a successor.
+#[test]
+fn an_operator_matched_on_is_worked_out_where_a_hole_outside_is_checked() {
+    let program = |given: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq, Io}
+            let F(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => Bool end;
+            let seen(@a: Bool, p: Eq()(a, a)) -> Nat => 1;
+            let at(k: Nat, v: F(${given}), e: Eq(@Bool)(v, v)) -> Nat =>
+                seen(match k + 1 | 0 => e | _ + 1 => e end);
+            Io/pure(())
+            "#,
+            given
+        )
+    };
+    typecheck(&program("k + 1")).expect("`F(k + 1)` is `Bool`");
+    let refusal = error(&program("k"));
+    assert!(refusal.contains("type mismatch"), "{refusal}");
+}
+
 // The false arm of `n < m` is the fact `m <= n`, read the other way. The arm records its equation on the guard as written and neither checker reads the dual off it: the prover writes it, `/std/Nat/linear/le_of_not` over the arm's own fact.
 #[test]
 fn the_false_arm_of_a_comparison_proves_its_dual() {

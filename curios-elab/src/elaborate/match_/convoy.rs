@@ -220,7 +220,7 @@ impl Moving {
 
         Ok(Some(Self {
             side: side.clone(),
-            heads: spellings.iter().filter_map(KeyHead::of).collect(),
+            heads: spellings.iter().filter_map(KeyHead::named).collect(),
             spellings,
         }))
     }
@@ -230,7 +230,7 @@ impl Moving {
         if self.spellings.contains(part) {
             return Ok(true);
         }
-        let one = KeyHead::of(part).is_some_and(|head| self.heads.contains(&head))
+        let one = KeyHead::named(part).is_some_and(|head| self.heads.contains(&head))
             && are_one(context, part, &self.side, true)?;
         if one {
             self.spellings.push(part.clone());
