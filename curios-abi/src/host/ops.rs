@@ -47,7 +47,7 @@ macro_rules! for_each_host_op {
             /// Look up `host`:`port`, answered later: every address the resolver found, none included, each an opaque blob in the host's private encoding, which the guest only hands back to `socket_open`/`socket_connect`/`socket_listen`. The blocking resolution runs off the host's thread, and the call suspends while it does. A name the resolver finds nothing for, no such name or no address, is `NotFound`; a lookup the resolver could not make, one that could not be reached among them, is `LookupFailed`; and one that failed otherwise is the errno the system gave, or `Unnumbered` where it gave none. A `host` that is not UTF-8 names nothing a resolver can find and is `NotFound`, one that holds a NUL is `ZeroByte`, and a `port` past 65535 is `EINVAL`, each before any lookup starts.
             DnsLookup: fn dns_lookup(host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> { module: tcp/resolve, yields: addresses }
 
-            /// Create an unconnected, non-blocking socket for the address family encoded in `addr`, succeeding with its handle; `socket_connect` is what makes it a stream.
+            /// Create an unconnected, non-blocking socket for the address family encoded in `addr`, with `TCP_NODELAY` set, so each write is sent as it is made, succeeding with its handle; `socket_connect` is what makes it a stream.
             SocketOpen: fn socket_open(addr: Box<[u8]>) -> Result<Handle, Failure> { module: tcp/Socket, yields: handle }
 
             /// Start connecting socket `h` to the resolved address `addr`. `Ok` when the kernel completed it at once, on which the handle is an ordinary byte stream `handle_read`/`handle_write`/`handle_close` serve; `WouldBlock` while it is under way, on which a watch of `h` for writing is ready once it has settled and `socket_finish_connect` reads the outcome; a refusal otherwise, on which the socket drops.
@@ -56,7 +56,7 @@ macro_rules! for_each_host_op {
             /// Complete a `socket_connect` that answered `WouldBlock`, once a watch of `h` for writing is ready. `Ok` re-files `h` as a connected byte stream; a refusal or other failure reports its status and drops the socket; `WouldBlock` while the connect is still pending. `Ok` on a connect that never went pending.
             SocketFinishConnect: fn socket_finish_connect(h: Handle) -> Result<(), Failure> { module: tcp/Socket }
 
-            /// A listener at the local address `addr`, succeeding with its handle: a non-blocking socket of the address's family with `SO_REUSEADDR` set, so a restart does not wait out the previous socket, bound to `addr` and listening with an accept queue the host chooses. Whichever step fails is the row's failure, and it leaves no socket behind.
+            /// A listener at the local address `addr`, succeeding with its handle: a non-blocking socket of the address's family with `SO_REUSEADDR` set, so a restart does not wait out the previous socket, and `TCP_NODELAY`, which what it accepts takes from it, bound to `addr` and listening with an accept queue the host chooses. Whichever step fails is the row's failure, and it leaves no socket behind.
             SocketListen: fn socket_listen(addr: Box<[u8]>) -> Result<Handle, Failure> { module: tcp/Listener, yields: handle }
 
             /// Pull the next connection from listener `h`, past each one lost before it was taken: `WouldBlock` when none is pending, else a success with its handle, a non-blocking byte stream like a connected socket.

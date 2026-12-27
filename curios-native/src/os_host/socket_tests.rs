@@ -39,6 +39,27 @@ fn a_listener_s_address_is_reusable() {
     host.handle_close(listener);
 }
 
+/// A connection sends each write as it is made, the one a program opened and the one a listener accepted alike.
+#[test]
+fn both_ends_of_a_connection_send_at_once() {
+    let host = OsHost::with_args(vec![]);
+    let (listener, client, server) = loopback_pair(&host);
+
+    for end in [&client, &server] {
+        locked(end, |held| match &held.resource {
+            Some(OsResource::Connected(socket)) => {
+                assert!(socket.tcp_nodelay().expect("the option read"));
+            }
+            _ => panic!("the end is filed as connected"),
+        })
+        .expect("the end is filed");
+    }
+
+    host.handle_close(server);
+    host.handle_close(client);
+    host.handle_close(listener);
+}
+
 /// A listener that cannot be made is the row's failure, whichever step refused it: an address a listener already holds refuses the bind, and the failure says so.
 #[test]
 fn a_listener_at_a_held_address_is_refused() {

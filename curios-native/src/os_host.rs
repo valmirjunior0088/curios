@@ -118,6 +118,15 @@ fn past_the_wire(clock: &str) -> Refusal {
 /// The accept queue `socket_listen` asks for, which the kernel clamps to `somaxconn`: how many connections may wait for a `socket_accept` before the system turns the next away.
 const ACCEPT_QUEUE: i32 = 128;
 
+/// A stream socket for `address`: non-blocking from birth, so a connect, an accept, a read and a write on it answer `WouldBlock` rather than wait, and sending each write as it is made. Left to itself the system holds a small write back until the peer has acknowledged the one before, which a peer waiting for the rest puts off by forty milliseconds. What a listener accepts has what the listener was given.
+fn stream_socket(address: std::net::SocketAddr) -> std::io::Result<Socket> {
+    let socket = Socket::new(Domain::for_address(address), Type::STREAM, None)?;
+    socket.set_nonblocking(true)?;
+    socket.set_tcp_nodelay(true)?;
+
+    Ok(socket)
+}
+
 /// The errors an accept on a listening stream socket answers for the connection it has taken off the queue, which was lost while it waited there, and not for the listener.
 ///
 /// **What tells them is that a connection has left the queue**, so the next call answers another. An error that leaves the queue as it was would be met again at once and for ever: a full table of descriptors, or the refusal of a policy, `EPERM`, which Linux asks before it takes a connection.
@@ -1742,11 +1751,7 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::NotFound),
         };
 
-        // Non-blocking from birth: a peer decides when this socket progresses, so `socket_connect`, `handle_read` and `handle_write` on it answer `WouldBlock` rather than wait, and a watch of the socket is what waits. `Socket::new` then `set_nonblocking` is the spelling both release targets share.
-        let created = Socket::new(Domain::for_address(address), Type::STREAM, None)
-            .and_then(|socket| socket.set_nonblocking(true).map(|()| socket));
-
-        created
+        stream_socket(address)
             .map(|socket| mint(OsResource::Unconnected(Arc::new(socket))))
             .map_err(failure_from_error)
     }
@@ -1885,16 +1890,14 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::NotFound),
         };
 
-        // Non-blocking from birth, as `socket_open` makes one, so `socket_accept` answers `WouldBlock` rather than wait. The socket is filed only once it listens: a step that fails drops it, which is what leaves nothing behind.
-        let listening =
-            Socket::new(Domain::for_address(address), Type::STREAM, None).and_then(|socket| {
-                socket.set_nonblocking(true)?;
-                socket.set_reuse_address(true)?;
-                socket.bind(&SockAddr::from(address))?;
-                socket.listen(ACCEPT_QUEUE)?;
+        // The socket is filed only once it listens: a step that fails drops it, which is what leaves nothing behind.
+        let listening = stream_socket(address).and_then(|socket| {
+            socket.set_reuse_address(true)?;
+            socket.bind(&SockAddr::from(address))?;
+            socket.listen(ACCEPT_QUEUE)?;
 
-                Ok(socket)
-            });
+            Ok(socket)
+        });
 
         listening
             .map(|socket| mint(OsResource::Listener(Arc::new(socket))))
