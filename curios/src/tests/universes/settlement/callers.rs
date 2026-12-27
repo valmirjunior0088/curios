@@ -7,7 +7,7 @@ use {
 
 // A universe parameter is minted only from a declaration's *interface* — its type and the registry signatures a use site instantiates. A level reachable only through the body is minimized to a constant instead (`UniverseSolver::finalize`'s `internal` set, which no occurrence could choose a value for). So `carrier`'s one parameter is the level its result holds, `Box`'s own, which the family is invariant in and a caller may need higher, and the `Type` it stores is no second one; `holder` takes that one beside the level of its `Type`-sorted parameter.
 //
-// That is no bound on what a value carries. A parameter's own sort reaches a payload through an implicit argument, `lifted` storing `Type u` for its `S: Type u`, so its vector reads both of its levels held where `holder`'s reads its parameter's irrelevant, and two instances of `lifted` at one argument are two values: the pair [Case equations and their key](../../../documentation/design/soundness/case-equations-and-their-key.md) keeps a key's levels for.
+// That is no bound on what a value carries. A parameter's own sort reaches a payload through an implicit argument, `lifted` storing `Type u` for its `S: Type u`, so its vector reads both of its levels held where `holder`'s reads its parameter's irrelevant, and two instances of `lifted` at one argument are two values: the pair [Case equations and their key](../../../../../documentation/design/soundness/case-equations-and-their-key.md) keeps a key's levels for.
 //
 // The counts are asserted rather than a printout matched, because the parameter count is the thing the argument turns on and a printer is free to render it differently.
 #[test]
