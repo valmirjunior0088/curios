@@ -217,6 +217,36 @@ const ROWS: &[Row] = &[
         "match Bool/not(x <= 5) | true => let _: Holds(5 <= x) = prove(); () | false => let _: Holds(x < 6) = prove(); () end",
     ),
     claim("i: Int, p: Holds(Bool/not(i < +0))", "Holds(+0 < i + +1)"),
+    // A disjunction that fails, whose sides each fail: a guard's on either side of what the view does not read, of three sides with an equality among them, spelled as a match, and negated; and a hypothesis's.
+    body(
+        "y: Nat, h: (Nat) -> Bool",
+        "{}",
+        "match 9 < y || h(0) | true => () | false => let _: Holds(y <= 9) = prove(); () end",
+    ),
+    body(
+        "y: Nat, h: (Nat) -> Bool",
+        "{}",
+        "match h(0) || 9 < y | true => () | false => let _: Holds(y <= 9) = prove(); () end",
+    ),
+    body(
+        "x: Nat",
+        "{}",
+        "match x == 0 || 10 < x || x == 5 | true => () | false => let _: Holds(0 < x && x <= 10) = prove(); () end",
+    ),
+    body(
+        "x: Nat",
+        "{}",
+        "match (match x < 3 | true => true | false => 7 < x end) | true => () | false => let _: Holds(3 <= x && x <= 7) = prove(); () end",
+    ),
+    body(
+        "x: Nat",
+        "{}",
+        "match Bool/not(x < 3 || 7 < x) | true => let _: Holds(3 <= x && x <= 7) = prove(); () | false => () end",
+    ),
+    claim(
+        "x: Nat, p: Holds(Bool/not(x < 3 || 7 < x))",
+        "Holds(3 <= x && x <= 7)",
+    ),
     // A negation spelled by another function, whose arms open to `Bool/not`'s: as a hypothesis, in a conjunction, as the goal and as a guard, in each of its arms.
     claim(
         "a: Nat, b: Nat, h: Holds(Bool/xor(a == b, true)), p: Holds(a <= b)",
@@ -1006,6 +1036,17 @@ const CONTROLS: &[Row] = &[
     claim("b: Bool", "Holds(b)"),
     claim("b: Bool", "Holds(b || Bool/not(b))"),
     claim("b: Bool", "Holds(Bool/not(b && Bool/not(b)))"),
+    // Past what a side that fails says; and what a conjunction that fails says of either half, which is nothing.
+    body(
+        "y: Nat, h: (Nat) -> Bool",
+        "{}",
+        "match 9 < y || h(0) | true => () | false => let _: Holds(y <= 8) = prove(); () end",
+    ),
+    body(
+        "y: Nat, h: (Nat) -> Bool",
+        "{}",
+        "match 9 < y && h(0) | true => () | false => let _: Holds(y <= 9) = prove(); () end",
+    ),
     // A decision no fact states outright: one of another operand, a conjunct only the reduct of a match's other arm holds, and one stated two levels down.
     claim(
         "f: (Nat) -> Bool, n: Nat, m: Nat, p: Holds(f(n))",

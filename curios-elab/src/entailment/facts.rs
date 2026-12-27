@@ -617,10 +617,14 @@ impl<'a> Reader<'a> {
         let reduced = read_as(context, &reduced)?;
         if let Some(negated) = negation_of(&reduced) {
             let negated = reduce_with(context, negated)?;
-            if let Some(twice) = negation_of(&read_as(context, &negated)?) {
+            let negated = read_as(context, &negated)?;
+            if let Some(twice) = negation_of(&negated) {
                 let twice = twice.clone();
                 let proof = undone(context, &twice, proof);
                 return self.decision(context, &twice, &twice, proof, origin);
+            }
+            if let Some(sides) = disjoined_in(context, &negated)? {
+                return self.denied(context, sides, proof, origin);
             }
         }
         if let Some((first, second)) = conjoined_in(context, &reduced)? {
@@ -732,6 +736,33 @@ impl<'a> Reader<'a> {
         self.admit(context, backward, reversed, origin)
     }
 
+    /// What a disjunction of two sides states where it fails, `proof` that its negation holds: that each side fails ([`disjunct`]), one that is a disjunction read so in turn, and a comparison as a guard's false arm is.
+    fn denied(
+        &mut self,
+        context: &mut Context,
+        (first, second): (Term, Term),
+        proof: Lowered,
+        origin: Origin,
+    ) -> Result<(), Error> {
+        for (side, at_second) in [(&first, false), (&second, true)] {
+            let proof = disjunct(context, [&first, &second], at_second, proof.clone());
+            let origin = origin.clone();
+            let reduced = reduce_with(context, side)?;
+            let reduced = read_as(context, &reduced)?;
+            match reduced.as_bool() {
+                // A side the scope decides says nothing by failing, or that no value is here.
+                Some(false) => {}
+                Some(true) => self.refutation(context, proof, origin)?,
+                None => match disjoined_in(context, &reduced)? {
+                    Some(sides) => recurse(|| self.denied(context, sides, proof, origin))?,
+                    None => self.guard(context, &reduced, false, side, proof, origin)?,
+                },
+            }
+        }
+
+        Ok(())
+    }
+
     /// The guards live now — the arm's at insertion, the birth's at a retry, since the caller installed those.
     ///
     /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken in the view the guard's own spelling is settled in ([`Context::settling`]), so that the arm does not answer `true` for it and the guards assumed before it do answer: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — and from its reduct where they open to none, as a match a guard assumed before it decides. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
@@ -784,11 +815,28 @@ impl<'a> Reader<'a> {
                 Some(Opened::Conjunction(first, second)) => Some((first, second)),
                 _ => conjoined_in(context, &spelled)?,
             };
-            match conjunction {
-                Some((first, second)) if case => {
+            // What fails here: the guard in its false arm, and in its true one what it negates.
+            let failing = match (case, negation_of(&spelled)) {
+                (false, _) => Some(spelled.clone()),
+                (true, Some(negated)) => {
+                    let negated = reduce_with(context, negated)?;
+                    Some(read_as(context, &negated)?)
+                }
+                (true, None) => None,
+            };
+            let denied = match &failing {
+                Some(failing) => disjoined_in(context, failing)?,
+                None => None,
+            };
+            match (conjunction, denied) {
+                (Some((first, second)), _) if case => {
                     let proof = qed(context);
                     let parts = [(&first, &first), (&second, &second)];
                     self.conjunction(context, parts, proof, origin)?;
+                }
+                (_, Some(sides)) => {
+                    let proof = qed(context);
+                    self.denied(context, sides, proof, origin)?;
                 }
                 _ => {
                     let proof = qed(context);
@@ -2450,6 +2498,15 @@ pub fn holding(
     })
 }
 
+/// The sides of `reduced`, a decision's reduct, where it is a disjunction whose second operand stands outside it.
+fn disjoined_in(context: &mut Context, reduced: &Term) -> Result<Option<(Term, Term)>, Error> {
+    let Some([first, second]) = disjoins(reduced) else {
+        return Ok(None);
+    };
+
+    Ok(stands(context, second)?.then(|| (first.clone(), second.clone())))
+}
+
 /// The two conjuncts of `decision`, where it is a conjunction: as its spelling states them where opening its heads reaches one, and as its reduct does otherwise, as a `Bool` function unfolding to one is.
 pub fn conjunction(context: &mut Context, decision: &Term) -> Result<Option<(Term, Term)>, Error> {
     conjunction_by(context, decision, StatedBy::Reduct)
@@ -2661,6 +2718,40 @@ fn conjunct(
     let goal = Lowered::hole(context.mint_metavar());
     let cases = Lowered::bool_match(Lowered::free_var(&decision), goal, refuted, held);
     let body = bound(context, Lowered::apply(holds, [part]), cases);
+    let binders = [
+        (decision, Lowered::intrinsic(Intrinsic::BoolType)),
+        (whole, stated),
+    ];
+    Lowered::apply(Lowered::func(binders, body), [embed(first), proof])
+}
+
+/// That a side of a disjunction fails, from `proof` that the whole does: the second by `at_second`, and otherwise the first.
+///
+/// `(b, h) => match b | true => match h end | false => … end` applied to `first` and `proof`, `h` a proof of `Bool/not(b || second)`: where `b` is `false` that is `Bool/not(second)`, which `h` proves, and where it is `true` it is `false`, which `h` refutes. Over a variable, for the reason [`split`] gives.
+fn disjunct(
+    context: &mut Context,
+    [first, second]: [&Term; 2],
+    at_second: bool,
+    proof: Lowered,
+) -> Lowered {
+    let holds = global(context.syntax().proof.holds);
+    let decision = context.fresh(None);
+    let whole = context.fresh(None);
+    let either = Lowered::bool_match(
+        Lowered::free_var(&decision),
+        Lowered::intrinsic(Intrinsic::BoolType),
+        embed(second),
+        Lowered::intrinsic(Intrinsic::Bool(true)),
+    );
+    let stated = Lowered::apply(holds.clone(), [negation(either)]);
+    let (side, held) = match at_second {
+        true => (embed(second), Lowered::free_var(&whole)),
+        false => (Lowered::free_var(&decision), qed(context)),
+    };
+    let refuted = eliminate(context, Lowered::free_var(&whole));
+    let goal = Lowered::hole(context.mint_metavar());
+    let cases = Lowered::bool_match(Lowered::free_var(&decision), goal, held, refuted);
+    let body = bound(context, Lowered::apply(holds, [negation(side)]), cases);
     let binders = [
         (decision, Lowered::intrinsic(Intrinsic::BoolType)),
         (whole, stated),
