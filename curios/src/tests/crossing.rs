@@ -155,20 +155,13 @@ fn an_equation_over_refused_laws_leaves_the_report_to_them() {
 #[test]
 fn an_equation_is_crossed_alike_whenever_its_laws_are_known() {
     let program = |at: &str, value: &str, before: bool| {
-        let solved = fill!("known: Eq()(b, ${value})", value);
-        let body = "body: (use Eql/Lawful(A, use pick(b))) -> Nat";
-        let proof = "(use _) => let _p: Eq()(x, y) = prove(); 1";
-        let (parameters, arguments) = match before {
-            true => (
-                fill!("${solved}, ${body}", solved, body),
-                fill!("Eq/refl(), ${proof}", proof),
-            ),
-            false => (
-                fill!("${body}, ${solved}", body, solved),
-                fill!("${proof}, Eq/refl()", proof),
-            ),
+        let known = fill!("let _known: Eq()(b, ${value}) = Eq/refl();", value);
+        let (ahead, behind) = match before {
+            true => (known.as_str(), ""),
+            false => ("", known.as_str()),
         };
 
+        // `b` is bound ahead of the call and given by a line of its own, so the lambda is read where it stands: one handed a premise over an argument its call may still give waits for that argument.
         fill!(
             r#"${NAMES}
             let pick(@A: Type, use Eql(A), b: Bool) -> Eql(A) =>
@@ -176,15 +169,20 @@ fn an_equation_is_crossed_alike_whenever_its_laws_are_known() {
                 | true => Eql { eql(x, y) => x == y }
                 | false => Eql { eql(x, y) => false }
                 end;
-            let holding(@A: Type, use Eql(A), @b: Bool, ${parameters}) -> Nat => 0;
+            let held(@b: Bool) -> Bool => b;
+            let holding(@A: Type, use Eql(A), b: Bool, body: (use Eql/Lawful(A, use pick(b))) -> Nat) -> Nat => 0;
             let _row(A: Type, use Eql(A), x: ${at}, y: ${at}, h: Holds(x == y)) -> Nat =>
-                holding(@A, ${arguments});
+                let b = held();
+                ${ahead}
+                let answered = holding(@A, b, (use _) => let _p: Eq()(x, y) = prove(); 1);
+                ${behind}
+                answered;
             print("ok")
             "#,
             NAMES,
             at,
-            parameters,
-            arguments,
+            ahead,
+            behind,
         )
     };
 
@@ -206,20 +204,13 @@ fn an_equation_is_crossed_alike_whenever_its_laws_are_known() {
 #[test]
 fn laws_found_with_a_bound_undecided_are_waited_for() {
     let program = |value: &str, before: bool| {
-        let solved = fill!("known: Eq()(n, ${value})", value);
-        let body = "body: (h: {at: Nat, ok: Holds(k < n)}) -> Nat";
-        let proof = "(h) => let _p: Eq()(x, y) = prove(); 1";
-        let (parameters, arguments) = match before {
-            true => (
-                fill!("${solved}, ${body}", solved, body),
-                fill!("Eq/refl(), ${proof}", proof),
-            ),
-            false => (
-                fill!("${body}, ${solved}", body, solved),
-                fill!("${proof}, Eq/refl()", proof),
-            ),
+        let known = fill!("let _known: Tag(${value}) = tag;", value);
+        let (ahead, behind) = match before {
+            true => (known.as_str(), ""),
+            false => ("", known.as_str()),
         };
 
+        // `n` is what `tag`'s type leaves open until a line writes it, so the proof is asked for where it stands: a lambda handed the fact would wait for `n`.
         fill!(
             r#"${NAMES}
             pub struct Tag(n: Nat): pub Type { mark: Nat }
@@ -231,14 +222,25 @@ fn laws_found_with_a_bound_undecided_are_waited_for() {
                 refl(a) => Eql/Lawful/refl(a.mark),
             }
 
-            let holding(@n: Nat, k: Nat, ${parameters}) -> Nat => 0;
-            let _row(k: Nat, x: Tag(k), y: Tag(k), same: Holds(x == y)) -> Nat =>
-                holding(k, ${arguments});
+            let tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };
+            let _row(
+                k: Nat,
+                x: Tag(k),
+                y: Tag(k),
+                same: Holds(x == y),
+                given: (@n: Nat, tag: Tag(n)) -> {at: Nat, ok: Holds(k < n)},
+            ) -> Nat =>
+                let tag = tagged();
+                ${ahead}
+                let h = given(tag);
+                let _p: Eq()(x, y) = prove();
+                ${behind}
+                0;
             print("ok")
             "#,
             NAMES,
-            parameters,
-            arguments,
+            ahead,
+            behind,
         )
     };
 

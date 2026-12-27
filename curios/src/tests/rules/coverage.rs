@@ -509,7 +509,7 @@ fn a_constructor_the_facts_refute_is_left_unwritten() {
     });
 }
 
-// A case its scrutinee's own type refutes is closed by its arm's own search. In its own arm `h` is `refl` at `Eq()(g(n), g(n))`, the case's type, so the equation it was declared at, `g(n) = g(n) + 1`, is stated there by the scrutinee bound once more around the match at its declared type, which both checkers type the proof under. An equation between two sums, one over a field read, one a payload of an outer match states, one an alias of the scrutinee states, and one beside a fact that waits on a later argument stand the same way. The refusal's equation is one the facts do not refute.
+// A case its scrutinee's own type refutes is closed by its arm's own search. In its own arm `h` is `refl` at `Eq()(g(n), g(n))`, the case's type, so the equation it was declared at, `g(n) = g(n) + 1`, is stated there by the scrutinee bound once more around the match at its declared type, which both checkers type the proof under. An equation between two sums, one over a field read, one a payload of an outer match states, one an alias of the scrutinee states, and one beside a fact that waits on a later line stand the same way. The refusal's equation is one the facts do not refute.
 #[test]
 fn a_case_its_scrutinees_own_type_refutes_is_left_unwritten() {
     control(
@@ -535,8 +535,14 @@ fn a_case_its_scrutinees_own_type_refutes_is_left_unwritten() {
             let c = h;
             match c end;
 
-        let late(@n: Nat, x: Nat, g: (Nat) -> Nat, k: (h: {at: Nat, ok: Holds(x <= n)}, e: Eq()(g(x), g(x) + 5)) -> Nat, known: Eq()(n, 1)) -> Nat => x;
-        let early(x: Nat, g: (Nat) -> Nat) -> Nat => late(x, g, (_, e) => match e end, Eq/refl());
+        struct Tag(n: Nat): Type { mark: Nat }
+        let tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };
+        let late(x: Nat, g: (Nat) -> Nat, bounded: (@n: Nat, tag: Tag(n)) -> {at: Nat, ok: Holds(x <= n)}, e: Eq()(g(x), g(x) + 5)) -> Nat =>
+            let tag = tagged();
+            let h = bounded(tag);
+            let answered: Nat = match e end;
+            let _known: Tag(1) = tag;
+            answered;
 
         /std/print("ok")
         "#,

@@ -187,39 +187,42 @@ fn a_bound_pinned_later_holds_under_the_guard_its_slot_was_born_under() {
 
 // --- A bound that waits on its scope. ---
 
-/// The programs that ask for `goal` at `x` where the fact in scope is stated of `n`, with `n` known to be 5 before the proof is asked for and only after it. `scope` is the type of the hypothesis that holds the fact, and none of its kind waits on `n` itself, as a hypothesis at `Holds(x < n)` does, whose lambda is read once `n` is known. Each asks in two ways: by `prove(@goal)`, whose bound is searched as it is inserted, and by `prove()`, whose proposition the annotation gives afterwards, so that its bound is searched on a retry.
+/// What a program declares to state facts of a number it says later: `tagged()`, bound by a `let`, leaves its number open, and a line that writes its type gives it.
+///
+/// A line of a block is read where it stands, so what is asked between the two is asked with the number open. A lambda that hands the fact on would not do: one whose parameter's type holds a part its call may still give is read once that part is given.
+const TAGGED: &str =
+    "struct Tag(n: Nat): Type { mark: Nat } let tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };";
+
+/// The programs that ask for `goal` at `x` where the fact in scope, `scope`, is stated of `n`, with `n` known to be 5 before the proof is asked for and only after it. Each asks in two ways: by `prove(@goal)`, whose bound is searched as it is inserted, and by `prove()`, whose proposition the annotation gives afterwards, so that its bound is searched on a retry.
 fn known_before_and_after(scope: &str, goal: &str) -> Vec<String> {
-    let program = |parameters: &str, arguments: &str| {
+    let program = |ask: &str, before: &str, after: &str| {
         fill!(
             r#"
             ${HEADER}
-            let known(@n: Nat, x: Nat, ${parameters}) -> Nat => 0;
-            let row(x: Nat) -> Nat => known(x, ${arguments});
+            ${TAGGED}
+            let row(x: Nat, given: (@n: Nat, tag: Tag(n)) -> ${scope}) -> Nat =>
+                let tag = tagged();
+                ${before}
+                let h = given(tag);
+                let _p: ${goal} = ${ask};
+                ${after}
+                0;
             Io/pure(())
             "#,
             HEADER,
-            parameters,
-            arguments,
+            TAGGED,
+            scope,
+            before,
+            goal,
+            ask,
+            after,
         )
     };
-    let body = fill!("(h: ${scope}) -> Nat", scope);
+    let five = "let _five: Tag(5) = tag;";
     let asks = [fill!("prove(@${goal})", goal), "prove()".to_string()];
 
     asks.iter()
-        .flat_map(|ask| {
-            let proof = fill!("(h) => let _p: ${goal} = ${ask}; 1", goal, ask);
-
-            [
-                program(
-                    &fill!("five: Eq()(n, 5), body: ${body}", body),
-                    &fill!("Eq/refl(), ${proof}", proof),
-                ),
-                program(
-                    &fill!("body: ${body}, five: Eq()(n, 5)", body),
-                    &fill!("${proof}, Eq/refl()", proof),
-                ),
-            ]
-        })
+        .flat_map(|ask| [program(ask, five, ""), program(ask, "", five)])
         .collect()
 }
 
@@ -282,26 +285,29 @@ fn a_bound_is_proved_alike_whenever_its_scope_is_solved() {
     }
 }
 
-/// A bound refused again on a retry goes on waiting while its scope does: the fact is of two metavariables, each solved by an argument of its own, and gives the bound only once both are.
+/// A bound refused again on a retry goes on waiting while its scope does: the fact is of two metavariables, each solved by a line of its own, and gives the bound only once both are.
 #[test]
 fn a_bound_refused_on_a_retry_waits_on_the_rest_of_its_scope() {
     let program = |goal: &str| {
         fill!(
             r#"
             ${HEADER}
-            let known(
-                @n: Nat,
-                @m: Nat,
+            ${TAGGED}
+            let row(
                 x: Nat,
-                body: (h: {at: Nat, ok: Holds(x < n + m)}) -> Nat,
-                five: Eq()(n, 5),
-                three: Eq()(m, 3),
-            ) -> Nat => 0;
-            let row(x: Nat) -> Nat =>
-                known(x, (h) => let _p: ${goal} = prove(); 1, Eq/refl(), Eq/refl());
+                given: (@n: Nat, @m: Nat, left: Tag(n), right: Tag(m)) -> {at: Nat, ok: Holds(x < n + m)},
+            ) -> Nat =>
+                let left = tagged();
+                let right = tagged();
+                let h = given(left, right);
+                let _p: ${goal} = prove(@${goal});
+                let _five: Tag(5) = left;
+                let _three: Tag(3) = right;
+                0;
             Io/pure(())
             "#,
             HEADER,
+            TAGGED,
             goal,
         )
     };
@@ -317,40 +323,48 @@ fn a_bound_refused_on_a_retry_waits_on_the_rest_of_its_scope() {
     );
 }
 
-/// A bound over a definition not known to terminate, which nothing computes, is proved by a fact that states it and by nothing else, so its refusal waits as any other does: the fact is of two metavariables that the arguments after the bound solve, one at a time. The same refusal is given where the fact comes to be of other values, and where there is none.
+/// A bound over a definition not known to terminate, which nothing computes, is proved by a fact that states it and by nothing else, so its refusal waits as any other does: the fact is of two metavariables that the lines after the bound solve, one at a time. The same refusal is given where the fact comes to be of other values, and where there is none.
 #[test]
 fn a_bound_over_a_loop_is_refused_once_no_fact_can_come_to_state_it() {
     let program = |row: &str| {
         fill!(
             r#"
             ${HEADER}
+            ${TAGGED}
             let spin(a: Nat, b: Nat) -> Bool => spin(a + 1, b);
             let needs(a: Nat, b: Nat, @ok: Holds(spin(a, b))) -> Nat => a;
-            let known(
-                @m: Nat,
-                @k: Nat,
+            let row(
                 a: Nat,
                 b: Nat,
-                body: (h: {at: Nat, ok: Holds(spin(m, k))}) -> Nat,
-                one: Eq()(m, a),
-                two: Eq()(k, b),
-            ) -> Nat => 0;
-            let row(a: Nat, b: Nat) -> Nat => ${row};
+                given: (@m: Nat, @k: Nat, left: Tag(m), right: Tag(k)) -> {at: Nat, ok: Holds(spin(m, k))},
+            ) -> Nat =>
+                ${row};
             Io/pure(())
             "#,
             HEADER,
+            TAGGED,
             row,
         )
     };
+    let stated_of = |m: &str, k: &str| {
+        fill!(
+            r#"let left = tagged();
+                let right = tagged();
+                let h = given(left, right);
+                let answered = needs(a, b);
+                let _m: Tag(${m}) = left;
+                let _k: Tag(${k}) = right;
+                answered"#,
+            m,
+            k,
+        )
+    };
 
-    let stated = program("known(a, b, (h) => needs(a, b), Eq/refl(), Eq/refl())");
+    let stated = program(&stated_of("a", "b"));
     typecheck(&stated).unwrap_or_else(|error| panic!("{stated}\n{error}"));
 
-    for row in [
-        "known(b, a, (h) => needs(a, b), Eq/refl(), Eq/refl())",
-        "needs(a, b)",
-    ] {
-        let report = typecheck(&program(row)).expect_err("no fact states the bound");
+    for row in [stated_of("b", "a"), "needs(a, b)".to_string()] {
+        let report = typecheck(&program(&row)).expect_err("no fact states the bound");
         assert!(
             report.starts_with("undischarged bound") && report.contains("spin(a, b)"),
             "{report}"
@@ -438,85 +452,95 @@ fn a_bound_whose_scope_is_never_solved_leaves_the_report_to_what_it_waits_on() {
 
 // --- A case that waits on its scope. ---
 
-/// The calls of `take` whose lambda, `lambda` at `parameters`, leaves a case to no arm over a fact stated of `n`, which `known` makes `n`: with `n` given, with `known` handed before the lambda, and with it handed after, so that the case is first searched while `n` is unsolved.
-fn cased(parameters: &str, lambda: &str, n: &str) -> [String; 3] {
-    let program = |signature: &str, call: &str| {
+/// The programs whose `case` is left to no arm over `facts`, each a name beside what it states of `n`: with `n` written where it is bound, with a line that gives it ahead of the case, and with that line after it, so that the case is first searched while `n` is unsolved.
+fn cased(facts: &[(&str, &str)], case: &str, n: &str) -> [String; 3] {
+    let given = facts
+        .iter()
+        .map(|(name, fact)| fill!("to_${name}: (@n: Nat, tag: Tag(n)) -> ${fact}", name, fact))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let bound = facts
+        .iter()
+        .map(|(name, _)| fill!("let ${name} = to_${name}(tag);", name))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let program = |written: &str, before: &str, after: &str| {
         fill!(
             r#"
             ${HEADER}
+            ${TAGGED}
             pub induct Sized: (length: Nat) -> pub Type
             | empty(): (0)
             | push(@n: Nat, tail: Sized(n)): (n + 1)
             end
-            let take(@n: Nat, x: Nat, g: (Nat) -> Nat, @m: Nat, s: Sized(m), ${signature}) -> Nat => x;
-            let row(x: Nat, g: (Nat) -> Nat, @m: Nat, s: Sized(m)) -> Nat => take(${call});
+            let row(x: Nat, g: (Nat) -> Nat, @m: Nat, s: Sized(m), ${given}) -> Nat =>
+                let tag = tagged(${written});
+                ${before}
+                ${bound}
+                let answered: Nat = ${case};
+                ${after}
+                answered;
             Io/pure(())
             "#,
             HEADER,
-            signature,
-            call,
+            TAGGED,
+            given,
+            written,
+            before,
+            bound,
+            case,
+            after,
         )
     };
-    let k = fill!("k: (${parameters}) -> Nat", parameters);
-    let known = fill!("known: Eq()(n, ${n})", n);
+    let known = fill!("let _known: Tag(${n}) = tag;", n);
 
     [
-        program(
-            &fill!("${k}, ${known}", k, known),
-            &fill!("@${n}, x, g, s, ${lambda}, Eq/refl()", n, lambda),
-        ),
-        program(
-            &fill!("${known}, ${k}", known, k),
-            &fill!("x, g, s, Eq/refl(), ${lambda}", lambda),
-        ),
-        program(
-            &fill!("${k}, ${known}", k, known),
-            &fill!("x, g, s, ${lambda}, Eq/refl()", lambda),
-        ),
+        program(&fill!("@${n}", n), "", ""),
+        program("", &known, ""),
+        program("", "", &known),
     ]
 }
 
 /// A case left to no arm is closed wherever its facts are known by the end, whether what they hold is solved before the case is searched or after it: a case no row reaches, what a row's guards leave, and a constructor no row names, by its arm's facts and by the type its scrutinee was declared at, alone and beside a fact that does not refute it. Where `n` makes the facts refute nothing, each is a missing arm over the facts as `n` makes them, in every order.
 #[test]
 fn a_case_is_closed_alike_whenever_its_facts_are_solved() {
-    let bounded = "h: {at: Nat, ok: Holds(x <= n)}";
-    let equated = "e: Eq()(g(x), g(x) + n)";
-    let beside = fill!("${bounded}, ${equated}", bounded, equated);
-    for (parameters, lambda, closes, refuses, fact) in [
-        (bounded, "(h) => match x | 0 => 1 end", "0", "1", " < 1`"),
+    let bounded = ("h", "{at: Nat, ok: Holds(x <= n)}");
+    let equated = ("e", "Eq()(g(x), g(x) + n)");
+    for (facts, case, closes, refuses, fact) in [
+        (&[bounded][..], "match x | 0 => 1 end", "0", "1", " < 1`"),
         (
-            bounded,
-            "(h) => match x | y, y == 0 => 1 end",
+            &[bounded][..],
+            "match x | y, y == 0 => 1 end",
             "0",
             "1",
             "`h.ok`: `x <= 1`",
         ),
         (
-            "h: {at: Nat, ok: Holds(m <= n)}, t: Sized(m)",
-            "(h, t) => match t | empty() => 1 end",
+            &[("h", "{at: Nat, ok: Holds(m <= n)}")][..],
+            "match s | empty() => 1 end",
             "0",
             "1",
             " < 1`",
         ),
         (
-            equated,
-            "(e) => match e end",
+            &[equated][..],
+            "match e end",
             "1",
             "0",
             "`g(x) + 0 <= g(x)`",
         ),
         (
-            beside.as_str(),
-            "(h, e) => match e end",
+            &[bounded, equated][..],
+            "match e end",
             "1",
             "0",
             "`h.ok`: `x <= 0`",
         ),
     ] {
-        for program in cased(parameters, lambda, closes) {
+        for program in cased(facts, case, closes) {
             typecheck(&program).unwrap_or_else(|error| panic!("{program}\n{error}"));
         }
-        for program in cased(parameters, lambda, refuses) {
+        for program in cased(facts, case, refuses) {
             let report = typecheck(&program).expect_err("the facts refute nothing");
             assert!(
                 report.contains("missing arm") && report.contains(fact),
