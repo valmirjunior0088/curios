@@ -280,6 +280,40 @@ fn matches_nested_in_one_another_s_arms_check_in_their_size() {
     }
 }
 
+/// A recursion of `size` functions and the one that calls each of them in turn, which they each call back.
+fn dispatcher(size: usize) -> String {
+    let calls = joined((0..size).map(|index| format!("g{index}(p)")), " + ");
+    let called = (0..size)
+        .map(|index| {
+            format!("let g{index}(n: Nat) -> Nat => match n | 0 => {index} | p + 1 => f(p) end;\n")
+        })
+        .collect::<String>();
+    program(
+        &fill!(
+            "let f(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => ${calls} end;\n${called}",
+            calls,
+            called
+        ),
+        "f(a)",
+    )
+}
+
+/// A recursion closes over its members in their number: eight hundred functions one calls look at fewer than two and a half times what four hundred do, where each hole a body solved had every member rewritten in what it stands under.
+#[test]
+fn a_recursion_closes_in_the_number_of_its_members() {
+    let fewer = looks_checking(&dispatcher(400));
+    let more = looks_checking(&dispatcher(800));
+    for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
+        .into_iter()
+        .zip(fewer.into_iter().zip(more))
+    {
+        assert!(
+            more * 2 < fewer * 5,
+            "{checker} looked at {more} nodes of eight hundred members and {fewer} of four hundred"
+        );
+    }
+}
+
 /// What a spelling is kept by is no part of the spelling it was kept inside: a rule asked of eight fields, another match between each and the next, looks at fewer than twenty times what it does of four, where each guard's settlement recording what every test for keeping inside it asked tripled the work with each field.
 #[test]
 fn guards_with_a_match_between_each_check_in_a_power_of_their_number() {

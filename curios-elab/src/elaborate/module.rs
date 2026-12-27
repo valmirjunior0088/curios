@@ -789,13 +789,25 @@ fn elaborate_module_nominal(
             Nominal::Inductive(family) => {
                 let family = family.with_cases(|case| {
                     case.rewritten(|payload| {
-                        by_declaration(context, &local_refs, &former_refs, payload)
+                        by_declaration(
+                            context,
+                            &local_refs,
+                            &former_refs,
+                            &BTreeSet::new(),
+                            payload,
+                        )
                     })
                 });
                 context.register_induct(name, family)?;
             }
             Nominal::Struct(record) | Nominal::Concept { record, .. } => {
-                let arity = by_declaration(context, &local_refs, &former_refs, &record.arity);
+                let arity = by_declaration(
+                    context,
+                    &local_refs,
+                    &former_refs,
+                    &BTreeSet::new(),
+                    &record.arity,
+                );
                 context.register_struct(name, StructDecl { arity, ..record })?;
             }
         }
@@ -1232,11 +1244,17 @@ impl Outside<'_> {
     }
 
     /// `value`, a term stored outside the declaration, [`stamped`](Self::stamped) and naming each member by its declaration where the declaration's own terms name it by its local, or by its filled slot ([`by_declaration`]): a registry entry, a solution, a settled term, each read once the declaration has closed over its members.
-    fn stored<B: Bound>(&self, context: &Context, value: &B) -> Result<B, Error> {
+    fn stored<B: Bound>(
+        &self,
+        context: &Context,
+        settled: &BTreeSet<MetavarId>,
+        value: &B,
+    ) -> Result<B, Error> {
         Ok(by_declaration(
             context,
             self.locals,
             self.declared,
+            settled,
             &self.stamped(context, value)?,
         ))
     }
@@ -1253,7 +1271,7 @@ impl Outside<'_> {
                 let type_ = zonk_solved_term_metas(context, &definition.type_);
                 Ok((
                     definition.name,
-                    self.stored(context, &type_)?,
+                    self.stored(context, &BTreeSet::new(), &type_)?,
                     definition.universe_context.clone(),
                 ))
             })
@@ -1273,7 +1291,8 @@ impl Outside<'_> {
             .solutions_since(solved_from)
             .into_iter()
             .unzip::<_, _, Vec<_>, Vec<_>>();
-        let stored = self.stored(context, &solutions)?;
+        let settled = ids.iter().copied().collect::<BTreeSet<_>>();
+        let stored = self.stored(context, &settled, &solutions)?;
         let restamped = ids
             .into_iter()
             .zip(solutions.iter().zip(stored))
@@ -1282,17 +1301,22 @@ impl Outside<'_> {
             .collect();
         context.restamp_solutions(restamped);
 
-        context.restate_checked(checked_from, |context, held| self.stored(context, held))
+        context.restate_checked(checked_from, |context, held| {
+            self.stored(context, &settled, held)
+        })
     }
 }
 
 /// `value` naming each of the members `locals` by its declaration, `declared` in step, where it names the member by its local, or by its filled slot: what a declaration's term is once the declaration has closed over its members.
 ///
-/// A member's local is defined as its slot while the bodies are checked, so a term read by value there, a `let`'s binding as the obligations read it or a block's type, holds the slot where the member's local stood ([`Context::by_value`]); the zonk would spell it as the local once the declaration has closed over it, which nothing reads as the declaration then. An occurrence keeps its place, which a report about the member reads, and a call of a member is its declaration at the call ([`ClosedOver::called`]); a local in a metavariable's spine, which holds none, is reached by closing over the locals and opening at the declarations, as no rewrite of occurrences reaches a spine.
+/// A member's local is defined as its slot while the bodies are checked, so a term read by value there, a `let`'s binding as the obligations read it or a block's type, holds the slot where the member's local stood ([`Context::by_value`]); the zonk would spell it as the local once the declaration has closed over it, which nothing reads as the declaration then. An occurrence keeps its place, which a report about the member reads, and a call of a member is its declaration at the call ([`ClosedOver::called`]); a local in a metavariable's spine, which holds none, is asked for by itself, as no rewrite of occurrences reaches one.
+///
+/// **A solved metavariable under its own binders stands as it is**, where it is one of `settled`, those whose solutions are restated beside `value`: whoever reads it next takes its solution as that stands, and nothing of its spine. A spine names every binder it was born under, the members among them, and a body has one for each scope it leaves a hole in, so a recursion that rewrote each would close in the square of its members.
 fn by_declaration<B: Bound>(
     context: &Context,
     locals: &[&Free],
     declared: &[&Term],
+    settled: &BTreeSet<MetavarId>,
     value: &B,
 ) -> B {
     let named = locals
@@ -1308,16 +1332,14 @@ fn by_declaration<B: Bound>(
             Some((slot, declared.clone()))
         })
         .collect::<Vec<_>>();
-    let closed = Rc::new(ClosedOver {
+
+    Rc::new(ClosedOver {
         names: Names::new(locals.iter().map(|local| **local)),
         named,
         slots,
-    });
-
-    closed
-        .occurrences(value)
-        .capture(locals)
-        .instantiate(declared)
+        settled: settled.clone(),
+    })
+    .occurrences(value)
 }
 
 /// The members a declaration has closed over, each with its declaration: by the local its terms name it by, and by the slot the local was defined as where one was filled.
@@ -1326,6 +1348,8 @@ struct ClosedOver {
     slots: Vec<(MetavarId, Term)>,
     /// The locals, as a term is asked whether it mentions any.
     names: Names,
+    /// The metavariables whose solutions are restated beside the terms that hold them ([`by_declaration`]).
+    settled: BTreeSet<MetavarId>,
 }
 
 impl ClosedOver {
@@ -1333,20 +1357,26 @@ impl ClosedOver {
     fn occurrences<B: Bound>(self: &Rc<Self>, value: &B) -> B {
         let closed = Rc::clone(self);
 
-        value.traverse(&mut Visit::rewriting_shared(Box::new(move |_, term| {
-            closed.declared(term)
-        })))
+        value.traverse(&mut Visit::renaming_shared(
+            &mut |_, var| {
+                self.named_by(var.as_free()?)
+                    .map(|declared| (**declared).clone())
+            },
+            Box::new(move |_, term| closed.declared(term)),
+        ))
+    }
+
+    /// The declaration of the member whose local `local` is.
+    fn named_by(&self, local: &Free) -> Option<&Term> {
+        let (_, declared) = self.named.iter().find(|(member, _)| member == local)?;
+
+        Some(declared)
     }
 
     /// The declaration of the member `term` is, by its local or by its filled slot.
     fn member(&self, term: &Term) -> Option<&Term> {
         match &**term {
-            Subterm::Var(var) => {
-                let local = var.as_free()?;
-                let (_, declared) = self.named.iter().find(|(member, _)| member == local)?;
-
-                Some(declared)
-            }
+            Subterm::Var(var) => self.named_by(var.as_free()?),
             Subterm::Metavar(metavar) => {
                 let (_, declared) = self.slots.iter().find(|(slot, _)| *slot == metavar.id)?;
 
@@ -1362,6 +1392,12 @@ impl ClosedOver {
             return Some(placed(declared.clone(), term));
         }
         if !(term.mentions_any(&self.names) || (!self.slots.is_empty() && term.has_metavar())) {
+            return Some(term.clone());
+        }
+        if let Subterm::Metavar(metavar) = &**term
+            && metavar.spine.is_identity()
+            && self.settled.contains(&metavar.id)
+        {
             return Some(term.clone());
         }
 
