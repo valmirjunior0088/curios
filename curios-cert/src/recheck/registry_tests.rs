@@ -61,7 +61,10 @@ fn a_registry_index_target_of_a_real_term_is_accepted() {
 #[test]
 fn a_proof_in_a_registry_index_target_may_be_a_loop() {
     for (node, proof) in [
-        ("#{rec = /p}\n", "/p"),
+        (
+            "#{rec = /p, inhabitant = () => #{node = Variant} /Held/qed()}\n",
+            "/p",
+        ),
         ("", "#{node = Variant} /Held/qed()"),
     ] {
         assert_eq!(

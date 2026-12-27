@@ -60,9 +60,6 @@ pub use stating::*;
 mod whnf;
 pub use whnf::*;
 
-mod witness;
-use witness::*;
-
 #[cfg(any(test, feature = "test-support"))]
 mod test_support;
 
@@ -201,8 +198,10 @@ pub enum Error {
     StatedOverData { family: Global },
     /// A match that takes a proposition into data and is not one arm at a stated instance of the family it eliminates: it would be taken by its scrutinee's value, a proof irrelevance lets another stand in for, so a match into data states the instance it fires on.
     UnstatedOverProposition { family: Global },
-    /// A recursion not shown to end answers a type of which the certifier built no value: what a proof concludes of it would hold of nothing. A loop is no error besides: recursion is general by design, and a program that loops is only a program that loops. `member` is the member's name.
+    /// A recursion not shown to end, a member of which states no value of its type as its inhabitant: what a proof concludes of it would hold of nothing. A loop is no error besides: recursion is general by design, and a program that loops is only a program that loops. `member` is the member's name.
     NoValue { member: Global, type_: Box<Term> },
+    /// What a member states as its inhabitant is no function literal, or one that takes something other than a carrier of an effect.
+    MalformedInhabitant,
     /// A recursion the walk both checkers share shows to end, and whose calls, as typing found them, do not descend: `type_` is its first member's. Its bodies were typed over members that unfold, so nothing of it stands.
     DescentUnseen { type_: Box<Term> },
     /// A declaration that is not strictly positive: `part` of `name` reaches back to `name` at a non-accepting polarity. Without this gate, `induct Bad | c(f : (Bad) -> False) end` inhabits `False` in four lines with no recursion at all.
@@ -261,6 +260,7 @@ variants!(Error {
     NeedsItsOwnTyping,
     MissingArm,
     NoValue,
+    MalformedInhabitant,
     DescentUnseen,
     NotPositive,
     ReadsRefused,
@@ -273,16 +273,6 @@ variants!(Error {
     UnsatisfiableUniverses,
     UniverseInstance,
 });
-
-impl Error {
-    /// The refusal itself, with what is said of the sorts it was reached at, where the declaration leaves any to its caller ([`Error::AtSorts`]).
-    pub fn at_sorts(&self) -> (&Error, Option<String>) {
-        match self {
-            Error::AtSorts { sorts, refusal } => (refusal, Some(assignment_said(sorts))),
-            _ => (self, None),
-        }
-    }
-}
 
 /// The assignment a declaration was judged at, as a report says it.
 fn assignment_said(sorts: &[Quality]) -> String {
@@ -516,9 +506,12 @@ impl fmt::Display for Displayed<'_> {
                 let type_ = notation.term(type_);
                 write!(
                     formatter,
-                    "a recursion not shown to end answers `{type_}`, of which no value was found",
+                    "a recursion not shown to end answers `{type_}` and states no value of it",
                 )
             }
+            Error::MalformedInhabitant => formatter.write_str(
+                "an inhabitant is a function literal over carriers of effects, and what is stated as one is not",
+            ),
             Error::DescentUnseen { type_ } => {
                 let type_ = notation.term(type_);
                 write!(
@@ -723,11 +716,6 @@ fn typed<T>(typing: &Result<T, Error>) -> Outcome {
 struct Bracket {
     scope: Mark,
     calls: CallsMark,
-}
-
-/// What the recorders held when a walk began, for [`Certifier::withdraw`] to take the walk back to.
-struct Walked {
-    calls: Recorded,
 }
 
 impl<'s> Certifier<'s> {
@@ -1279,18 +1267,6 @@ impl<'s> Certifier<'s> {
         typed
     }
 
-    /// What the recorders hold now, for a walk that may be taken back.
-    fn walked(&self) -> Walked {
-        Walked {
-            calls: self.calls.recorded(),
-        }
-    }
-
-    /// Take back what a walk recorded since `walked`, asked once the walk's bracket has closed: the calls it graded. The one statement of what taking a walk back is: [`Certifier::tried`] asks it where its walk is refused, and [`Certifier::aside`] whatever its walk answers.
-    fn withdraw(&mut self, walked: Walked) {
-        self.calls.take_back(walked.calls);
-    }
-
     /// [`Certifier::scoped`] for a walk whose refusal is not its item's last word: where `walk` is refused, what it recorded is taken back, so the certifier stands as if it had not run.
     ///
     /// A refusal ordinarily ends the item it is reached in, and the calls it graded on the way go with the item. A rule that accepts another way after a refusal has no such end to rely on: what it accepts must be accepted as though the refused way had never been tried, which is what `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` asks of a rule that does not apply.
@@ -1300,23 +1276,11 @@ impl<'s> Certifier<'s> {
         &mut self,
         walk: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let walked = self.walked();
+        let recorded = self.calls.recorded();
         let outcome = self.scoped(walk);
         if outcome.is_err() {
-            self.withdraw(walked);
+            self.calls.take_back(recorded);
         }
-
-        outcome
-    }
-
-    /// [`Certifier::tried`] for terms no item holds: what the walk recorded is taken back whatever it answers ([`Certifier::withdraw`]), so a term typed aside and met again in the item is typed there. The search for a value is one such walk: what a candidate in it recorded, accepted or refused, stands until the search ends, and goes with it.
-    pub(crate) fn aside<T>(
-        &mut self,
-        walk: impl FnOnce(&mut Self) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let walked = self.walked();
-        let outcome = self.scoped(walk);
-        self.withdraw(walked);
 
         outcome
     }

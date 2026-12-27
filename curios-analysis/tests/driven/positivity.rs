@@ -684,7 +684,7 @@ let /next : (a: #NatType) -> #NatType =
 
 /// A recursion over [`A_FAMILY_TO_RECURSE_ON`] whose call on `s(p)` hands itself `s(p)` again, so it does not terminate, under the definition whose addition forces it.
 const A_RECURSION_NOT_SHOWN_TO_END: &str = r#"
-#{rec = /m}
+#{rec = /m, inhabitant = () => (k: #{node = InductType} /N()) => 0}
 let /m: (k: #{node = InductType} /N()) -> #NatType =
     (k2: #{node = InductType} /N()) =>
         #{goal = #NatType, cases = {family = /N}}

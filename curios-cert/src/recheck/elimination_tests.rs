@@ -751,7 +751,7 @@ let /Shape: (f: #{node = InductType} /F()) -> Type =
         | more(rest) => #{node = InductType} /Sink(/Shape(rest))
         end;
 
-#{rec = /inf}
+#{rec = /inf, inhabitant = () => /F/stop()}
 let /inf: #{node = InductType} /F() =
     /F/more(/inf);
 

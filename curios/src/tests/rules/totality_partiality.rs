@@ -371,7 +371,7 @@ fn a_proof_of_a_falsehood_read_off_a_loop_is_refused_at_the_loop_wherever_it_sta
             "let spin(u: {}) -> Box => spin(u);",
         ),
     ])
-    .for_no_value_alone("/spin");
+    .for_no_value("/spin");
 }
 
 // A match on data is taken by its scrutinee's value, a match reading nothing of its scrutinee being one that states the proposition it eliminates, so an arm its indices rule out, which the certifier types none of, is reached by no reduction over a call that never returns: the type and the proof that would read it are refused, while the elaborator types the arm a reader wrote. `curios_cert`'s `recheck::closed_computation_tests` puts the module to the certifier under this name. The control's call returns the case the arm names.
@@ -386,11 +386,11 @@ fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
         | c(): (0)
         end
 
-        pub let loop(u: {}) -> F(0) => F/c();
+        pub let loop(u: {}, x: F(0)) -> F(0) => F/c();
 
-        pub let T: Prop = match loop(()) | c() => True end;
-        pub let typed: T = True/qed();
-        pub let forged: True = match loop(()) | c() => True/qed() end;
+        pub let T(x: F(0)) -> Prop => match loop((), x) | c() => True end;
+        pub let typed(x: F(0)) -> T(x) => True/qed();
+        pub let forged(x: F(0)) -> True => match loop((), x) | c() => True/qed() end;
 
         /std/print("ok")
         "#,
@@ -398,8 +398,13 @@ fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
     )
     .refused(&[
         ("use /std/Bool/{True}", "use /std/Bool/{True, False}"),
-        ("-> F(0) => F/c();", "-> F(1) => loop(u);"),
-        ("pub let forged: True", "pub let forged: False"),
+        (
+            "loop(u: {}, x: F(0)) -> F(0) => F/c();",
+            "loop(u: {}, x: F(1)) -> F(1) => loop(u, x);",
+        ),
+        ("T(x: F(0))", "T(x: F(1))"),
+        ("typed(x: F(0))", "typed(x: F(1))"),
+        ("forged(x: F(0)) -> True", "forged(x: F(1)) -> False"),
     ]);
 
     // `T` forms, a type naming a loop its own declaration does not write; `typed` and `forged` are refused, neither type reducing past `loop`.

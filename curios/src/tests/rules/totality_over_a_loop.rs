@@ -396,7 +396,7 @@ fn a_proof_of_a_falsehood_read_off_a_loops_carrier_is_refused_at_the_loop() {
         ("Box/box(/std/Bool/True/qed());", "forge(n + 1);"),
         ("let boom : /std/Bool/True", "let boom : /std/Bool/False"),
     ])
-    .for_no_value_alone("/forge");
+    .for_no_value("/forge");
 }
 
 // A call made in the body of a local function is a call of the recursion around it, however the function is reached: `g` is what a lambda applied on the spot answers, applied in its turn, so no path in `f` names it. Were the call missed, `f` would close to no call at all and be shown to end while `f(0)` diverges through `g`. The control's `g` answers at once.
@@ -560,7 +560,7 @@ fn a_proof_handed_a_loop_at_an_empty_type_is_refused_at_the_loop() {
         "let held(e: Empty) -> False => ex_falso(@e);",
         "let loop(u: {}) -> Empty => loop(u);\n\n        let held: False = ex_falso(@loop(()));",
     )])
-    .for_no_value_alone("/loop");
+    .for_no_value("/loop");
 }
 
 // `match loop(()) end` at `F(1)`, an instance no case builds, has no arm to type and so types at `False`, reduction leaving it stuck on `loop`: nothing is asked of it, and `loop` answers a type of which no value is found. The control matches on a parameter.
@@ -585,7 +585,7 @@ fn a_match_stuck_on_a_loop_at_an_instance_no_case_builds_is_refused_at_the_loop(
         "let held(x: F(1)) -> False => match x end;",
         "let loop(u: {}) -> F(1) => loop(u);\n\n        let held: False = match loop(()) end;",
     )])
-    .for_no_value_alone("/loop");
+    .for_no_value("/loop");
 }
 
 /// A proof that only goes round at a statement that has a value is accepted within a small part of each checker's budget, alone and as a member of a group: it unfolds to nothing, where unfolding it would unfold the loop until the declaration's budget is spent.
@@ -705,7 +705,7 @@ fn a_law_the_prover_answers_by_the_witness_that_states_it_is_refused() {
             ),
             (derived, stated),
         ])
-        .for_no_value_alone("/law");
+        .for_no_value("/law");
     }
 }
 
@@ -746,7 +746,7 @@ fn a_circle_is_told_with_the_calls_that_go_round() {
 
     assert!(
         report.contains(
-            "`law` is not shown to end, and no value of what it answers, `Eq()(a, b)`, was found"
+            "`law` is not shown to end, and no value of what it answers, `Eq(@Tree)(a, b)`, was found"
         ) && report.contains("├─ this call hands the 1st parameter at most `a`; ")
             && report.contains("├─ this call hands `a` at most the 1st parameter; "),
         "{report}"

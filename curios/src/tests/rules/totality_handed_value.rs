@@ -113,7 +113,7 @@ fn a_proof_may_take_apart_what_a_function_it_was_handed_answers() {
             "print(\"computed first\")",
             "let spin(k : Nat) -> Empty => spin(k);\n\n    print(forged(spin, 1))",
         )])
-        .for_no_value_alone("/spin");
+        .for_no_value("/spin");
 }
 
 // A law may be handed what a function it was handed answers wherever it may be handed a variable: under `f : (A) -> A` and `x : A`, `law(f(x))` is accepted as `law(x)` is, and a theorem over a concept at `Prop` cites its law at what an operation of a handed `Add` answers, `add_zero(x + y)`.
@@ -143,7 +143,7 @@ fn refuted_of_any_function_handed(edits: &[(&str, &str)], looped: &str, at: &str
     control(HANDED, b"computed first")
         .edited(edits, b"computed first")
         .refused(&[("pub let forged(", declared.as_str())])
-        .for_no_value_alone(at);
+        .for_no_value(at);
 }
 
 /// `Never`'s declaration, a structure holding a proof no value builds.

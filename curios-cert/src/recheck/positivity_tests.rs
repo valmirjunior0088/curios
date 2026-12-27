@@ -647,7 +647,7 @@ let /G: (x: #{node = InductType} /F()(0), A: Type) -> Type =
     (x: #{node = InductType} /F()(0), A: Type) =>
         #{goal = Type, cases = {family = /F}} match x | c() => A end;
 
-#{rec = /loop}
+#{rec = /loop, inhabitant = () => (u: {}) => /F/c()}
 let /loop: (u: {}) -> #{node = InductType} /F()(0) =
     (u: {}) => /loop(u);
 

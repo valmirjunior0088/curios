@@ -1,8 +1,15 @@
-//! A recursion not shown to end answers a type that has a value: the certifier builds one and types it where it checks the group, and refuses the group, as the program's own fault, where it builds none.
+//! A recursion not shown to end answers a type that has a value: the elaborator finds one as the group closes, for the certifier to type, and refuses the group, as the program's own fault, where it finds none.
 
-use {super::test_support::*, crate::test_support::*, curios_common::fill};
+use {
+    super::test_support::*,
+    crate::test_support::*,
+    curios_common::fill,
+    curios_module::RootSource,
+    curios_pipeline::{Judging, test_support::*},
+    curios_surface::Entrypoint,
+};
 
-/// A program over `Never`, of which no value is built, whose `forged` would cast `5` to a `Str` by a proof the lemmas before it make of what `forged` is handed, written as `proof` over `parameters`.
+/// A program over `Never`, of which no value is found, whose `forged` would cast `5` to a `Str` by a proof the lemmas before it make of what `forged` is handed, written as `proof` over `parameters`.
 fn forging(lemmas: &str, parameters: &str, proof: &str) -> String {
     fill!(
         r#"
@@ -73,7 +80,7 @@ fn a_recursion_at_a_type_with_no_value_is_refused_whatever_proof_it_is_handed_to
         );
         program
             .refused(&[("/std/print(\"refuted\")", handing.as_str())])
-            .for_no_value_alone("/never");
+            .for_no_value("/never");
     }
 }
 
@@ -126,15 +133,16 @@ fn a_loop_takes_no_value_from_a_recursion_that_hands_itself_on() {
             .refused(&[
                 (", u : (n : Nat) -> E(n)) -> E(n)", ") -> E(n)"),
                 ("mk(m, u(m))", &fill!("mk(m, ${handed}(m))", handed)),
-                ("spin(u, m, h, 0)", &fill!("spin(${handed}, m, h, 0)", handed)),
+                (
+                    "spin(u, m, h, 0)",
+                    &fill!("spin(${handed}, m, h, 0)", handed),
+                ),
                 (
                     "/std/print(\"f\")",
                     &fill!("${beside}\n\n        /std/print(\"f\")", beside),
                 ),
             ])
-            .by_certifier_in(first, |error| {
-                matches!(error, curios_cert::Error::NoValue { member, .. } if *member == global(first))
-            });
+            .for_no_value(first);
     }
 }
 
@@ -176,7 +184,7 @@ fn a_function_is_one_recursion_with_a_loop_whose_type_names_it() {
         ("spin(m : Nat, u : (n : Nat) -> E(n), h : (Ap(Tag(m, u(m)))) ", "spin(m : Nat, h : (Ap(Tag(m, f(m)))) "),
         ("spin(m, u, h, k)", "spin(m, h, k)"),
     ])
-    .for_no_value_alone("/f");
+    .for_no_value("/f");
 }
 
 // What a recursion answers has a value where one is built of it: a literal of a carrier, a function over its parameters, a tuple or a record of values, a family's constructor whose payload is built, what the scope gives, applied where it is a function, and an effect's carrier, which is stated. Each is the answer of a recursion that does not end, accepted. A proof's own recursion is refused whatever it answers, for reaching itself.
@@ -249,9 +257,7 @@ fn a_recursion_answering_a_type_of_which_no_value_is_built_is_refused() {
     ] {
         control(source, prints.as_bytes())
             .refused(&edits)
-            .by_certifier_in(at, |error| {
-                matches!(error, curios_cert::Error::NoValue { .. })
-            });
+            .for_no_value(at);
     }
 }
 
@@ -292,9 +298,7 @@ fn what_the_rule_costs_is_written_another_way() {
     ] {
         control(source, prints.as_bytes())
             .refused(&edits)
-            .by_certifier_in(at, |error| {
-                matches!(error, curios_cert::Error::NoValue { .. })
-            });
+            .for_no_value(at);
     }
 }
 
@@ -329,9 +333,7 @@ fn a_value_is_applied_at_the_arguments_the_type_asked_names() {
     ] {
         control(source, prints.as_bytes())
             .refused(&edits)
-            .by_certifier_in(at, |error| {
-                matches!(error, curios_cert::Error::NoValue { .. })
-            });
+            .for_no_value(at);
     }
 }
 
@@ -356,9 +358,7 @@ fn a_family_met_inside_itself_at_a_part_of_its_instance_is_built_again() {
         b"spin",
     )
     .refused(&[("| leaf(x : A) ", "")])
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NoValue { .. })
-    });
+    .for_no_value("/spin");
 }
 
 // The refusal is the program's own, told in words of its own at the declaration it is about: the recursion, what it answers past its parameters as its reader writes it, why it is not shown to end, with each call that hands nothing smaller on at its place, the rule, and, where what it answers names a local, a parameter of its own, that a parameter at it would give it one. One at a type that names no local is told of no parameter, since no caller chooses that type. The type is quoted as it was written, an operator in it the operator.
@@ -405,17 +405,17 @@ fn a_proof_whose_descent_is_not_seen_is_told_the_call_it_goes_round() {
     );
 }
 
-/// A recursion that leaves a sort to its caller is judged at each sort a use can state, and one with no value at one of them is refused as the program's own fault, said with the sort, and never as a disagreement of the two checkers.
+/// A recursion that leaves a sort to its caller is judged once, its sort open, and one with no value there is refused as any other is, in the words of the program's own fault.
 #[test]
-fn a_recursion_with_no_value_at_one_of_its_callers_sorts_is_told_at_which() {
+fn a_recursion_with_no_value_at_a_sort_left_to_its_caller_is_told_as_any_other() {
     for (declared, words) in [
         (
             "let last(@A: Sort, n: Nat) -> A => last(n);",
-            "`last` is not shown to end, and no value of what it answers, `A`, was found, with the sorts it leaves to its caller at `Prop`",
+            "`last` is not shown to end, and no value of what it answers, `A`, was found",
         ),
         (
             "let last(@A: Sort, a: A, n: Nat) -> Empty => last(a, n);",
-            "`last` is not shown to end, and no value of what it answers, `Empty`, was found, with the sorts it leaves to its caller at `Prop`",
+            "`last` is not shown to end, and no value of what it answers, `Empty`, was found",
         ),
     ] {
         let report = error(&fill!(
@@ -434,4 +434,122 @@ fn a_recursion_with_no_value_at_one_of_its_callers_sorts_is_told_at_which() {
             "{report}"
         );
     }
+}
+
+/// What a recursion answers is told as a program writes it, on one line, whatever lines its declaration ran over.
+#[test]
+fn what_a_recursion_answers_is_told_on_one_line_wherever_it_was_written() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+        struct Never(n: Nat): Type { ok: Holds(n < 0) }
+        let loop(m: Nat) -> Never(
+            m + 1
+        ) => loop(m);
+        /std/print("loop")
+        "#,
+    );
+
+    assert!(
+        report.contains("no value of what it answers, `Never(m + 1)`, was found"),
+        "{report}"
+    );
+}
+
+/// A loop at a proposition the prover answers is accepted, its proof the value: `n < 4` of `n < 3`. Of `n < 5` it proves nothing, and the loop is refused.
+#[test]
+fn a_recursion_at_a_proposition_that_is_proved_is_accepted() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        pub let weaker(n: Nat, @h: Holds(n < 3)) -> Holds(n < 4) => weaker(n, @h);
+
+        /std/print("proved")
+        "#,
+        b"proved",
+    )
+    .refused(&[("Holds(n < 3)", "Holds(n < 5)")])
+    .for_no_value("/weaker");
+}
+
+/// A value that fits only where one level is no higher than another states that of the declaration, as an arm answering it does: `Held` holds the `P` a loop is given, or the `carrier` of a `Held` it is given, and the loop is accepted at the scheme it has with the value for an arm.
+#[test]
+fn a_value_that_ties_two_levels_ties_them_as_an_arm_answering_it_does() {
+    let scheme = |parameters: &str, handed: &str, value: Option<&str>| {
+        let looped = fill!("d(${handed}, n)", handed);
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+
+            pub struct Held: pub Type { carrier: Prop, size: Nat }
+            pub let d(${parameters}, n: Nat) -> Held => ${body};
+
+            /std/print("held")
+            "#,
+            parameters,
+            body = match value {
+                None => looped,
+                Some(value) => fill!(
+                    "match n == 7 | true => ${value} | false => ${looped} end",
+                    value,
+                    looped
+                ),
+            }
+        );
+        let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
+        let program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+            .expect("the fixture type-checks")
+            .program;
+        assert_eq!(
+            recheck_with_prelude(&program, &Judging::default()),
+            Vec::new()
+        );
+
+        program
+            .definitions
+            .items
+            .iter()
+            .flat_map(|item| item.definitions())
+            .find(|definition| definition.name == global("/d"))
+            .expect("the program defines `/d`")
+            .universe_context
+    };
+
+    for (parameters, handed, value) in [
+        ("@P: Prop", "@P", "Held { carrier = P, size = 0 }"),
+        (
+            "otherwise: Held",
+            "otherwise",
+            "Held { carrier = otherwise.carrier, size = 0 }",
+        ),
+    ] {
+        let arm = scheme(parameters, handed, Some(value));
+        assert!(!arm.constraints.is_empty(), "`{value}` ties no two levels");
+        assert_eq!(scheme(parameters, handed, None), arm, "`{value}`");
+    }
+}
+
+/// A value is made once for each type and held wherever it is asked, by both checkers: a loop answering a record of sixty levels, each holding the one below twice, is accepted, where one made at each path to it would be made 2⁶⁰ times.
+#[test]
+fn a_value_is_made_once_for_a_type_met_on_many_paths() {
+    let records = (1..=60)
+        .map(|level| {
+            fill!(
+                "struct R${level}: Type { left: R${below}, right: R${below} }\n",
+                level,
+                below = level - 1
+            )
+        })
+        .collect::<String>();
+
+    control(
+        &fill!(
+            "use /std/{Nat}\nstruct R0: Type { size: Nat }\n${records}pub let spin(n: Nat) -> R60 => spin(n);\n/std/print(\"spin\")\n",
+            records
+        ),
+        b"spin",
+    );
 }

@@ -2,7 +2,6 @@
 
 use {
     crate::{Answered, Classified, Context, Declared, Error, Question, Vectors, Witness},
-    curios_analysis::Undescended,
     curios_common::{Mount, Qualifier, SyntaxName},
     curios_core::{
         Applications, Atom, Build, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
@@ -147,10 +146,6 @@ impl<'s> Context<'s> {
         self.typing.program.forget_definition(name);
     }
 
-    pub(crate) fn record_definition_cause(&mut self, name: &Global, cause: Option<Undescended>) {
-        self.typing.program.record_definition_cause(name, cause);
-    }
-
     /// The totality of the definition `name`, which a term in hand names, for a judgment to conclude by, and `None` where its verdict waits on a goal. A name of which neither is filed is one the attempt under way waits on, or a fault of the order declarations elaborate in, told apart as [`Self::in_hand`] tells them, and is never read as total.
     pub(crate) fn definition_totality(&self, name: &Global) -> Result<Option<Totality>, Error> {
         let filed = self.filed_totality(name);
@@ -199,7 +194,6 @@ impl<'s> Context<'s> {
         classified: &Classified,
     ) {
         self.file_totality(name, classified.totality);
-        self.record_definition_cause(name, classified.cause.as_deref().cloned());
         self.record_definition_applications(name, classified.applications.clone());
         self.record_vectors(name, type_, &classified.vectors);
     }

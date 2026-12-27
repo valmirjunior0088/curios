@@ -4,9 +4,9 @@ status = "fixed"
 [[witness]]
 what = "a recursion through a callback `run`'s field applies at its arguments in every order, called through the field"
 source = "a_callback_a_field_applies_past_the_bound.crs"
-refused = [{ by = "certifier", error = "NoValue", within = "/spin" }]
+refused = [{ by = "elaborator", error = "NoValue", within = "/spin" }]
 
 [[witness]]
 what = "the same recursion through the record `run` answers, handed to `drive`, which applies its field"
 source = "a_callback_a_field_of_a_record_handed_on_applies_past_the_bound.crs"
-refused = [{ by = "certifier", error = "NoValue", within = "/spin" }]
+refused = [{ by = "elaborator", error = "NoValue", within = "/spin" }]

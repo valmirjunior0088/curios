@@ -688,7 +688,7 @@ let /typed : #{goal = Prop, cases = {family = /F}} match /loop(()) | c() => #{no
 /forged
 "#;
 
-// No value of `/F(1)` is `c`, and a match on data is taken by its scrutinee's value, a match reading nothing of its scrutinee being one that states the proposition it eliminates: so no reduction reaches the ruled-out arm, `/loop` unfolding to nothing. `/typed`'s type stands as the match on `/loop(())`, of which `qed` is no value; `/loop` is refused for answering `/F(1)`, of which no value is built, and nothing is asked of `/forged` or of the closing term, which rest on it. `curios`'s `tests::rules::totality_partiality` puts the program to the elaborator under this name.
+// No value of `/F(1)` is `c`, and a match on data is taken by its scrutinee's value, a match reading nothing of its scrutinee being one that states the proposition it eliminates: so no reduction reaches the ruled-out arm, `/loop` unfolding to nothing. `/typed`'s type stands as the match on `/loop(())`, of which `qed` is no value; `/loop` is refused for answering `/F(1)` and stating no value of it, and nothing is asked of `/forged` or of the closing term, which rest on it. `curios`'s `tests::rules::totality_partiality` puts the program to the elaborator under this name, `/loop` handed what it answers, since the elaborator judges nothing that rests on a declaration it refused.
 #[test]
 fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
     let verdicts = core_text_refusals(&fill!(

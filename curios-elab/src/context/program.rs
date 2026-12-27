@@ -4,7 +4,6 @@
 
 use {
     crate::{Classified, Error, Established, Vectors, Witness},
-    curios_analysis::Undescended,
     curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField, Sort,
@@ -32,8 +31,6 @@ pub struct Program<'s> {
     waiting: BTreeSet<Global>,
     /// The definitions of the unit published by their types alone, each holding a written goal: bound to nothing, so nothing unfolds one, which a refusal that rests on one says.
     unfilled: BTreeSet<Global>,
-    /// Why the recursion each definition of the unit is of is not shown to end, where elaboration found why, filed beside its verdict as its item is published.
-    causes: BTreeMap<Global, Undescended>,
     /// How each definition of the unit applies its parameters, where it applies one every use of which is seen.
     applications: BTreeMap<Global, Applications>,
     /// Each finished definition's variance vector with how many arguments one spine applies it in full by, kept for a definition irrelevant in some level: any other is compared level by level, which is what a name with no entry answers.
@@ -337,24 +334,11 @@ impl<'s> Program<'s> {
         self.totality.remove(name);
         self.unfilled.remove(name);
         self.waiting.remove(name);
-        self.causes.remove(name);
         self.applications.remove(name);
         self.variances.remove(name);
         self.field_variances.remove(name);
         self.parameter_fields.remove(name);
         self.value_sorts.remove(name);
-    }
-
-    /// Record why a definition is not total as its item is classified, or take out what an earlier elaboration of the name left where nothing is concluded.
-    pub fn record_definition_cause(&mut self, name: &Global, cause: Option<Undescended>) {
-        match cause {
-            Some(cause) => {
-                self.causes.insert(*name, cause);
-            }
-            None => {
-                self.causes.remove(name);
-            }
-        }
     }
 
     /// Record how a definition applies its parameters the moment its group is classified, where it applies one every use of which is seen.
@@ -406,7 +390,6 @@ impl<'s> Program<'s> {
                     .unwrap_or_default(),
                 parameter_field: self.parameter_fields.get(name).map(|(field, _)| *field),
             },
-            cause: self.causes.get(name).cloned().map(Box::new),
         }
     }
 

@@ -11,7 +11,7 @@ pub fn certifier() -> Certifier<'static> {
 }
 
 /// `/f(n: Nat) -> Type = ${body}`, the recursion every fixture declares.
-pub const GROUP: &str = "#{rec = /f}\nlet /f: (n: #NatType) -> Type = (n: #NatType) => ${body};";
+pub const GROUP: &str = "#{rec = /f, inhabitant = () => (n: #NatType) => {}}\nlet /f: (n: #NatType) -> Type = (n: #NatType) => ${body};";
 
 /// [`GROUP`] at `body`.
 pub fn group(body: &str) -> String {

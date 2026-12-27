@@ -561,7 +561,7 @@ end
 induct /O1: pub #{level = 1} Type
 | l(f: (A: Type) -> (a: A) -> A)
 end
-#{rec = /down}
+#{rec = /down, inhabitant = () => (o: #{node = InductType} /O1()) => 0}
 let /down : (o: #{node = InductType} /O1()) -> #NatType =
     (o: #{node = InductType} /O1()) =>
         #{goal = #NatType, cases = {family = /O1}} match o

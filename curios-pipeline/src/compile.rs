@@ -15,12 +15,12 @@ use {
         Style, SyntaxRegistry, recurse,
     },
     curios_core::{
-        Build, Entry, Exhaustion, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places,
-        Program, Shaped, Subterm, Term, foreign_type,
+        Build, Exhaustion, Free, Func, Global, Intrinsic, Let, Places, Program, Shaped, Subterm,
+        Term, foreign_type,
     },
     curios_elab::{
-        Classified, Context, ElaboratedUnit, Established, InModuleOf, Observed, ReaderWrites,
-        Readers, Reading, Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
+        Context, ElaboratedUnit, Established, InModuleOf, Observed, ReaderWrites, Readers, Reading,
+        Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
         elaborate_and_zonk_program, elaborate_and_zonk_unit,
     },
     curios_emit::into_wasm,
@@ -476,13 +476,13 @@ pub fn globals_after<'a>(predecessors: Predecessors<'a>, moved: &[bool]) -> Glob
     globals
 }
 
-/// Who made the terms a verdict of the certifier's refuses, which says whose the refusal is to mend and what is known beside it.
+/// Who made the terms a verdict of the certifier's refuses, which says whose the refusal is to mend.
 #[derive(Debug, Clone, Copy)]
-pub enum Made<'a> {
+pub enum Made {
     /// The author of a text of Curios/Core, judged as it is written.
     Written,
-    /// The elaborator, which accepted them, with what it recorded of the declarations among them: `None` for the term a program closes with alone, which declares nothing.
-    Elaborated(Option<&'a Traces>),
+    /// The elaborator, which accepted them.
+    Elaborated,
 }
 
 /// The compile error a certifier verdict is reported as: the refusal, named for the item it is about where there is one, and placed where `anchors`, the refused unit's own and then those of the units in its scope, say its name is written. `made` is who made the unit's terms.
@@ -492,7 +492,7 @@ pub fn certifier_refusal(
     scope: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
-    made: Made<'_>,
+    made: Made,
 ) -> CompileError {
     reported(verdict, definitions, scope, anchors, syntax, "a unit", made)
 }
@@ -504,7 +504,7 @@ pub fn program_refusal(
     lexicons: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
-    made: Made<'_>,
+    made: Made,
 ) -> CompileError {
     reported(
         verdict,
@@ -517,7 +517,7 @@ pub fn program_refusal(
     )
 }
 
-/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A refusal by a rule only the certifier asks is the program's own fault, told in words of its own and spelled as its reader writes ([`no_value`]); a budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core. Where the terms were [`Made::Elaborated`], which is to say accepted by the elaborator, one of the two checkers is wrong, and the report closes on where that is reported; a text of Curios/Core is its author's.
+/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core. Where the terms were [`Made::Elaborated`], which is to say accepted by the elaborator, one of the two checkers is wrong, whatever the rule, and the report closes on where that is reported; a text of Curios/Core is its author's.
 fn reported(
     verdict: &Refusal,
     definitions: &curios_core::Definitions,
@@ -525,176 +525,38 @@ fn reported(
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
     unnamed: &str,
-    made: Made<'_>,
+    made: Made,
 ) -> CompileError {
-    let (refusal, assignment) = verdict.error.at_sorts();
-    match refusal {
-        curios_cert::Error::NoValue { member, type_ } => {
-            let owner = Some(*member);
-            let reader = Reading {
-                definitions,
-                kept: None,
-                scope,
-                syntax,
-                spellings: None,
-                islands: None,
-                minted: None,
-                anchors: &[],
+    let spelling = Spelling::for_refusal(definitions, scope, syntax);
+
+    let refused = verdict
+        .named(definitions, &spelling)
+        .unwrap_or_else(|| unnamed.to_string());
+    let mut said = Said::default();
+    match verdict.error.refusal() {
+        Some(spent) => {
+            said.text("budget spent");
+            said.stating(format_args!("certifying: {refused}"));
+            spent.say_spent(&mut said);
+            said.stating("each declaration is certified on a budget of its own");
+        }
+        None => {
+            said.text("certifier refusal");
+            said.stating(format_args!("refused: {refused}"));
+            said.stating(verdict.rendered(definitions, &spelling));
+            if matches!(made, Made::Elaborated) {
+                said.stating(
+                    "every declaration is checked twice, and the two checks disagree on this one",
+                );
+                said.stating(DEFECT_LINE);
             }
-            .spelling()
-            .for_reader(ReaderPosition {
-                owner,
-                witnesses: Rc::default(),
-                locals: Rc::default(),
-            });
-            let recursion = format!("`{}`", reader.symbol(member));
-
-            let classified = match made {
-                Made::Elaborated(Some(traces)) => traces.classified(member),
-                Made::Elaborated(None) | Made::Written => None,
-            };
-
-            no_value(
-                &recursion,
-                type_,
-                assignment,
-                &reader,
-                Declared { anchors, owner },
-                classified,
-            )
-        }
-        _ => {
-            let spelling = Spelling::for_refusal(definitions, scope, syntax);
-
-            let refused = verdict
-                .named(definitions, &spelling)
-                .unwrap_or_else(|| unnamed.to_string());
-            let mut said = Said::default();
-            match verdict.error.refusal() {
-                Some(spent) => {
-                    said.text("budget spent");
-                    said.stating(format_args!("certifying: {refused}"));
-                    spent.say_spent(&mut said);
-                    said.stating("each declaration is certified on a budget of its own");
-                }
-                None => {
-                    said.text("certifier refusal");
-                    said.stating(format_args!("refused: {refused}"));
-                    said.stating(verdict.rendered(definitions, &spelling));
-                    if matches!(made, Made::Elaborated(_)) {
-                        said.stating("every declaration is checked twice, and the two checks disagree on this one");
-                        said.stating(DEFECT_LINE);
-                    }
-                }
-            }
-
-            CompileError::Failure(vec![Report::of(
-                refused_at(anchors, verdict.name.as_ref()),
-                said,
-            )])
         }
     }
-}
 
-/// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, the sorts it was judged at where it leaves any to its caller, said as `assignment`, and, where what it answers names a local, one of those parameters or a binder around the recursion, that a parameter at it would give it one. Before that, where elaboration recorded why the recursion is not shown to end, in what it concluded of the definition, `classified`: what going round it hands back, with a note at each call, since a proof meant to descend is mended at the call that does not. A type that names none holds nothing a caller chooses, and may be one no caller could hand, so there the line is not said.
-///
-/// **The type is quoted where its author wrote it** ([`Declared::quoted`]): the certifier holds a method where the program wrote an operator, and no reader could write that back.
-fn no_value(
-    recursion: &str,
-    type_: &Term,
-    assignment: Option<String>,
-    reader: &Spelling,
-    declared: Declared<'_>,
-    classified: Option<&Classified>,
-) -> CompileError {
-    let answer = past_parameters(type_);
-    let chosen = answer.mentions().locals().next().is_some();
-    let answer = match declared.quoted(&answer) {
-        Some(written) => written.to_string(),
-        None => reader.term(&answer),
-    };
-    let mut said = Said::line("no value");
-    said.stating(format_args!(
-        "{recursion} is not shown to end, and no value of what it answers, `{answer}`, was found{}",
-        assignment.map_or(String::new(), |at| format!(", {at}"))
-    ));
-    if let Some(classified) = classified {
-        classified.undescended_stated(&mut said);
-    }
-    said.stating(
-        "a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns",
-    );
-    if chosen {
-        said.stating(format_args!("a parameter at `{answer}` would give it one"));
-    }
-
-    let calls = classified
-        .into_iter()
-        .flat_map(Classified::undescended_notes);
-    let report = calls
-        .filter_map(|(at, call)| Some((Anchors::resolved(declared.anchors, &at?)?, call)))
-        .fold(Report::of(declared.at(), said), |report, (at, call)| {
-            report.noting(at, call)
-        });
-
-    CompileError::Failure(vec![report])
-}
-
-/// The declaration a refusal is about, `owner`, or the term a program closes with where it is none, as `anchors` hold what was written of it.
-#[derive(Clone, Copy)]
-struct Declared<'a> {
-    anchors: &'a [&'a Anchors],
-    owner: Option<Global>,
-}
-
-impl<'a> Declared<'a> {
-    fn at(&self) -> Option<curios_common::Span> {
-        refused_at(self.anchors, self.owner.as_ref())
-    }
-
-    /// The text `term` was written as in this declaration, on one line. `None` for a term no one wrote there — a method's type is written in its concept, whose names are not this reader's — for one whose text is gone, and for one that runs over a line's end.
-    fn quoted(&self, term: &Term) -> Option<&'a str> {
-        let at = term.extent()?;
-        let written_here = match &self.owner {
-            Some(owner) => self
-                .anchors
-                .iter()
-                .find_map(|anchors| anchors.text_key(owner))
-                .is_some_and(|key| key == (at.anchor, at.stamp)),
-            None => at.anchor == curios_core::Anchor::of(curios_core::Anchored::Entry),
-        };
-        if !written_here {
-            return None;
-        }
-
-        self.anchors
-            .iter()
-            .find_map(|anchors| anchors.text(at.anchor, at.stamp))?
-            .get(at.start as usize..at.end as usize)
-            .filter(|text| !text.contains('\n'))
-    }
-}
-
-/// What a function of type `type_` answers past every parameter it is written with, each opened at a local hinted as its binder is and minted past every local `type_` names.
-fn past_parameters(type_: &Term) -> Term {
-    let mut next = type_
-        .mentions()
-        .locals()
-        .last()
-        .map_or(0, |last| last.index() + 1);
-    let mut answer = type_.clone();
-    while let Subterm::FuncType(FuncType { telescope }) = &*answer {
-        let mut cursor = telescope.cursor();
-        while let Some(Entry { hint, .. }) = cursor.entry() {
-            let parameter = Free::local(next, hint);
-            next += 1;
-            cursor.advance(Term::free_var(&parameter));
-        }
-        let body = cursor.body().expect("a cursor past every entry");
-        answer = body;
-    }
-
-    answer
+    CompileError::Failure(vec![Report::of(
+        refused_at(anchors, verdict.name.as_ref()),
+        said,
+    )])
 }
 
 /// Where a refusal of `name` stands, as `anchors` say: where its name is written, or, for the term a program closes with, which no name stands for, where that term is.
@@ -1100,7 +962,7 @@ fn elaborate_lowered(
     mut lowered: LoweredEntry,
     tail: EntryTail,
     observe: &mut dyn FnMut(Stage<'_>),
-) -> (Findings, Result<ElaboratedProgram, Refused>) {
+) -> (Findings, Result<Program, Refused>) {
     profile!("elaborate_lowered");
 
     // Taken before the entry elaborates, which consumes its lowering, and gathered once it has, when every proof it writes is written and every binder lint decided.
@@ -1121,14 +983,6 @@ fn elaborate_lowered(
     (findings, verdict)
 }
 
-/// A program elaborated whole, its declarations and the term that closes it as one module.
-#[derive(Debug)]
-pub struct ElaboratedProgram {
-    pub program: Program,
-    /// What each of its declarations asked and what was concluded of it.
-    pub traces: Traces,
-}
-
 /// The elaboration of a program put whole, its declarations and the term that closes it as one module, in `context`, which the caller reads its credits and its consumption from however this ends. What puts a program whole hands the same program to the certifier (`typecheck_entrypoint`, [`examine_entrypoint`]), where a compilation takes a program's declarations as the unit they are (`enter`). What the entry is judged at is stated once for both (`state`).
 ///
 /// `predecessors` are the units in scope, read where a report is made: where each one's declarations lie, which a report placed in one of them is resolved against, after the entry's own, the paths each gives its names, and the lexicon each keeps, which a report spells a name by.
@@ -1139,7 +993,7 @@ pub fn elaborate_entry<'s>(
     lowered: LoweredEntry,
     tail: EntryTail,
     observe: &mut dyn FnMut(Stage<'_>),
-) -> Result<ElaboratedProgram, Refused> {
+) -> Result<Program, Refused> {
     let scope = predecessors.text();
     // The registry the context was made with, which is the one its elaboration synthesizes names from.
     let syntax = &context.syntax();
@@ -1219,14 +1073,8 @@ pub fn elaborate_entry<'s>(
             (Some(Box::new(error)), Err(reported))
         }
     };
-    let (
-        ElaboratedUnit {
-            definitions,
-            traces,
-            ..
-        },
-        entry,
-    ) = with_broken(&broken, elaborated).map_err(|reported| Refused { error, reported })?;
+    let (ElaboratedUnit { definitions, .. }, entry) =
+        with_broken(&broken, elaborated).map_err(|reported| Refused { error, reported })?;
 
     let program = Program {
         definitions,
@@ -1235,7 +1083,7 @@ pub fn elaborate_entry<'s>(
 
     observe(Stage::CoreElab(&program, dumped));
 
-    Ok(ElaboratedProgram { program, traces })
+    Ok(program)
 }
 
 /// Everything [`compile_entrypoint`] decides *about* a program before it builds anything from it: lowered, elaborated, zonked, judged by the certifier, and **erased**, with a refusal from any of them reported as the compile path reports it. What a question about a program's correctness is answered by.
@@ -1750,7 +1598,7 @@ pub fn judged(
                 &placing.anchors(predecessors),
                 syntax,
                 match placing {
-                    Placing::Lowered(_) => Made::Elaborated(None),
+                    Placing::Lowered(_) => Made::Elaborated,
                     Placing::Read(_) => Made::Written,
                 },
             ));
@@ -1828,7 +1676,7 @@ pub fn examine_entrypoint(
     let own = lowered.anchors.clone();
     let (_, elaborated) =
         elaborate_lowered(judging, predecessors, syntax, lowered, tail, &mut |_| {});
-    let ElaboratedProgram { program, traces } = elaborated?;
+    let program = elaborated?;
 
     // The independent certifier's second opinion: each predecessor was walked when it was built and arrives here as environment, so only what it does not already answer for is judged.
     let rechecked = {
@@ -1857,7 +1705,7 @@ pub fn examine_entrypoint(
                 &lexicons,
                 &anchors,
                 syntax,
-                Made::Elaborated(Some(&traces)),
+                Made::Elaborated,
             )
             .reports()
             .to_vec(),
@@ -2147,7 +1995,7 @@ pub fn compile_lowered(
                 &predecessors.lexicons(),
                 &anchors_of(&lowered, predecessors),
                 syntax,
-                Made::Elaborated(Some(&traces)),
+                Made::Elaborated,
             );
             // What elaboration established stands, the certifier's verdict on it being the refusal.
             observed.elaborated = Some((core, traces));

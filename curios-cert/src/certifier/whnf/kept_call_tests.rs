@@ -51,7 +51,7 @@ let /both: (n: #NatType) -> #NatType =
 "#;
 
 /// `/stuck`, a number whose recursion does not descend, so nothing unfolds it and a match on it is stuck.
-const STUCK: &str = "#{rec = /stuck}\nlet /stuck: #NatType = /stuck;";
+const STUCK: &str = "#{rec = /stuck, inhabitant = () => 0}\nlet /stuck: #NatType = /stuck;";
 
 /// `term` forced, and what forcing hands back forced again, which is the same.
 fn forced(certifier: &mut Certifier, term: &Term) -> Term {
@@ -160,7 +160,7 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
     declared(
         &mut certifier,
         r#"
-#{rec = /down}
+#{rec = /down, inhabitant = () => (n: #NatType) => 0}
 let /down: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
@@ -168,7 +168,7 @@ let /down: (n: #NatType) -> #NatType =
         | 0 => /held(0)
         | pred + 1 => /down(pred)
         end;
-#{rec = /down}
+#{rec = /down, inhabitant = () => (n: #NatType) => 0}
 let /held: (n: #NatType) -> #NatType =
     #{goal = (n: #NatType) -> #NatType}
     match /stuck
@@ -257,14 +257,14 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
     declared(
         &mut certifier,
         r#"
-#{rec = /held}
+#{rec = /held, inhabitant = () => (n: #NatType) => 0}
 let /held: (n: #NatType) -> #NatType =
     #{goal = (n: #NatType) -> #NatType}
     match /stuck
     | 0 => (n: #NatType) => n
     | pred + 1 => /held
     end;
-#{rec = /pair}
+#{rec = /pair, inhabitant = () => (0, 0)}
 let /pair: {#NatType, #NatType} =
     #{goal = {#NatType, #NatType}}
     match /stuck

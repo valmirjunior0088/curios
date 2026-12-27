@@ -47,6 +47,8 @@ mod implied_tests;
 #[cfg(test)]
 mod independence_tests;
 #[cfg(test)]
+mod inhabitant_tests;
+#[cfg(test)]
 mod intrinsic_tests;
 #[cfg(test)]
 mod kept_call_tests;
@@ -88,8 +90,6 @@ mod unfinished_tests;
 mod universes_tests;
 #[cfg(test)]
 mod unjudged_tests;
-#[cfg(test)]
-mod value_tests;
 #[cfg(test)]
 mod variance_tests;
 

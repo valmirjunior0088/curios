@@ -362,15 +362,6 @@ impl Certifier<'_> {
         self.calls.frame.as_ref().expect("a group is open")
     }
 
-    /// The members of the group being checked, none where none is.
-    pub(super) fn members_being_checked(&self) -> Vec<Free> {
-        self.calls
-            .frame
-            .iter()
-            .flat_map(|frame| frame.members.iter().copied())
-            .collect()
-    }
-
     /// Open `group` for recording, its members assumed under `members`, each standing for nothing until [`Certifier::read_members`] reads it by value.
     pub(super) fn open_group(&mut self, group: &RecGroup, members: &[Free]) {
         let GroupParts {

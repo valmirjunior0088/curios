@@ -113,21 +113,38 @@ pub fn sort_family_levels(
     held.intersection(&telescopes).copied().collect()
 }
 
-/// Close the levels of the definition `name` of type `type_` and of body `body`: the scheme it is generalized under, and both at it.
+/// A definition whose levels are closed: the scheme it is generalized under, and each term it states at it.
+pub struct ClosedDefinition {
+    pub universe_context: UniverseContext,
+    pub type_: Term,
+    pub body: Term,
+    pub inhabitant: Option<Term>,
+}
+
+/// Close the levels of the definition `name` of type `type_` and of body `body`, and of `inhabitant` where it is a recursion's member that states one.
 pub fn finalize_definition(
     context: &mut Context,
     name: &Global,
     type_: Term,
     body: Term,
-) -> Result<(UniverseContext, Term, Term), Error> {
+    inhabitant: Option<Term>,
+) -> Result<ClosedDefinition, Error> {
     profile!("finalize_definition");
     let type_ = zonk_solved_term_metas(context, &type_);
     let body = zonk_solved_term_metas(context, &body);
-    let universe_context = closed_scheme(context, name, &type_, Some(&body))?;
+    let universe_context = closed_scheme(context, name, &type_, Some(&body), inhabitant.as_ref())?;
     let type_ = at_scheme(context, name, &universe_context, &type_)?;
     let body = at_scheme(context, name, &universe_context, &body)?;
+    let inhabitant = inhabitant
+        .map(|inhabitant| at_scheme(context, name, &universe_context, &inhabitant))
+        .transpose()?;
 
-    Ok((universe_context, type_, body))
+    Ok(ClosedDefinition {
+        universe_context,
+        type_,
+        body,
+        inhabitant,
+    })
 }
 
 /// [`finalize_definition`] for a name that has a type and nothing it unfolds to.
@@ -137,26 +154,27 @@ pub fn finalize_signature(
     type_: Term,
 ) -> Result<(UniverseContext, Term), Error> {
     let type_ = zonk_solved_term_metas(context, &type_);
-    let universe_context = closed_scheme(context, name, &type_, None)?;
+    let universe_context = closed_scheme(context, name, &type_, None, None)?;
     let type_ = at_scheme(context, name, &universe_context, &type_)?;
 
     Ok((universe_context, type_))
 }
 
-/// The scheme the declaration `name` of type `type_`, and of body `body` where it has one, is generalized under, each materialized.
+/// The scheme the declaration `name` of type `type_`, and of body `body` and inhabitant `inhabitant` where it has them, is generalized under, each materialized.
 fn closed_scheme(
     context: &mut Context,
     name: &Global,
     type_: &Term,
     body: Option<&Term>,
+    inhabitant: Option<&Term>,
 ) -> Result<UniverseContext, Error> {
-    // The signature forms the declaration's interface: a use site instantiates exactly it. Levels reachable only through the body are internal classifiers and are minimized instead, as are the levels of the result sort — see [`result_sort_only_metas`].
+    // The signature forms the declaration's interface: a use site instantiates exactly it. Levels reachable only through the body or the inhabitant are internal classifiers and are minimized instead, as are the levels of the result sort — see [`result_sort_only_metas`].
     let determined = result_sort_only_metas(context, type_);
     let mut interface = context.universe_metas_in(type_);
     interface.retain(|meta| !determined.contains(meta));
     let mut internal = determined.clone();
-    if let Some(body) = body {
-        internal.extend(context.universe_metas_in(body));
+    for held in body.into_iter().chain(inhabitant) {
+        internal.extend(context.universe_metas_in(held));
     }
     let mut compared = sort_family_levels(context, &[*name], &mut interface, &mut internal);
     compared.extend(compared_levels(context, type_));

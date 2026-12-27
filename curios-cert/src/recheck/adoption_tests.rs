@@ -281,7 +281,7 @@ let /apart: #NatType =
 fn chained_definitions(partial: bool) -> Definitions {
     let base = match partial {
         true => {
-            "#{rec = /base}\nlet /base: (n: #NatType) -> #NatType = (n2: #NatType) => /base(n2);"
+            "#{rec = /base, inhabitant = () => (n: #NatType) => 0}\nlet /base: (n: #NatType) -> #NatType = (n2: #NatType) => /base(n2);"
         }
         false => "let /base: (n: #NatType) -> #NatType = (n: #NatType) => n;",
     };

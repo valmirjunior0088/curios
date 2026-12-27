@@ -20,5 +20,4 @@ pub fn elaborate_and_zonk(
     elaborate_lowered(judging, predecessors, syntax, lowered, tail, observe)
         .1
         .map_err(|refused| refused.reported)
-        .map(|elaborated| elaborated.program)
 }

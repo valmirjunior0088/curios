@@ -174,7 +174,7 @@ fn verdict_moved(looping: bool) -> String {
     let w = match looping {
         false => "let /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => 0;",
         true => {
-            "#{rec = /lib/w}\nlet /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => /lib/w(n);"
+            "#{rec = /lib/w, inhabitant = () => (n: #NatType) => 0}\nlet /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => /lib/w(n);"
         }
     };
 

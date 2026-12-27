@@ -12,7 +12,7 @@ use {
         ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, UntypedName, Watched, Whose,
         WrittenLiteral, asked_apart,
     },
-    crate::{Answer, Classified, Conclusion, Origin, Refusal, Valued},
+    crate::{Answer, Conclusion, Origin, Refusal, Valued},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
@@ -835,23 +835,6 @@ fn call_said(call: &CircuitCall) -> String {
     }
 }
 
-impl Classified {
-    /// State in `said` why the recursion the definition is of is not shown to end, where elaboration found why: what going round it hands each parameter back.
-    pub fn undescended_stated(&self, said: &mut Said) {
-        if let Some(undescended) = &self.cause {
-            undescended_stated(said, undescended);
-        }
-    }
-
-    /// Each call [`Classified::undescended_stated`] speaks of, at its place, with what it hands on.
-    pub fn undescended_notes(&self) -> Vec<(Option<Extent>, String)> {
-        self.cause
-            .iter()
-            .flat_map(|undescended| undescended_notes(undescended))
-            .collect()
-    }
-}
-
 /// The columns of `columns` a call writes, of a part over `params`: a hidden parameter's is filled where its reader writes nothing, and is left out of what a report lists.
 fn written_columns(columns: usize, params: &[CircuitParam]) -> impl Iterator<Item = usize> + '_ {
     (0..columns).filter(|column| params.get(*column).is_none_or(|param| !param.hidden))
@@ -1242,6 +1225,28 @@ impl Displayed<'_> {
                     undescended_stated(f, undescended);
                 }
                 sides(f, spelling, "inferred", inferred, expected, false);
+            }
+            Error::NoValue {
+                member,
+                answer,
+                chosen,
+                undescended,
+            } => {
+                let answer = Code(answer.spelled(spelling)).to_string();
+                f.text("no value");
+                f.stating(format_args!(
+                    "{} is not shown to end, and no value of what it answers, {answer}, was found",
+                    member.spelled(spelling)
+                ));
+                if let Some(undescended) = undescended {
+                    undescended_stated(f, undescended);
+                }
+                f.stating(
+                    "a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns",
+                );
+                if *chosen {
+                    f.stating(format_args!("a parameter at {answer} would give it one"));
+                }
             }
             Error::TypeMismatch {
                 inferred,

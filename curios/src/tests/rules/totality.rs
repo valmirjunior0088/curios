@@ -110,7 +110,7 @@ fn a_proof_of_a_falsehood_read_off_a_loop_is_refused_at_the_loop_however_it_is_r
     ] {
         control(source, prints)
             .refused(&edits)
-            .for_no_value_alone("/build");
+            .for_no_value("/build");
     }
 }
 
@@ -192,9 +192,9 @@ fn a_field_applied_off_a_structure_is_not_descent() {
     .loops("/f", &[
         (
             "induct S: Prop | mk(next: () -> S) end",
-            "induct Box(A: Type): Type | box(A) end\n\n        struct S: Type { next: () -> Box(S) }\n\n        let l() -> S => S { next = () => Box/box(l()) };",
+            "induct Box(A: Type): Type | box(A) | none() end\n\n        struct S: Type { next: () -> Box(S) }\n\n        let l() -> S => S { next = () => Box/box(l()) };",
         ),
-        ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) end"),
+        ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) | none() => True/qed() end"),
         ("let bad = f;", "let bad: True = f(l());"),
     ]);
 }
@@ -222,7 +222,7 @@ fn a_value_that_is_its_own_child_is_refused_for_having_none() {
             "let bad = down;",
             "let x: N = N/s(() => x);\n\n        let bad: False = down(x);",
         )])
-        .for_no_value_alone("/x");
+        .for_no_value("/x");
 }
 
 // A datum's payload may be a function general recursion built under a lambda, `let x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` does not terminate on `x`, so it does not descend. The control is `N` at `Prop`.
@@ -588,7 +588,7 @@ fn an_accessibility_proof_built_by_self_reference_is_refused() {
             "let _bad: False = spin((), forever(()));",
         ),
     ])
-    .for_no_value_alone("/forever");
+    .for_no_value("/forever");
 }
 
 /// A loop at a type no value has is refused where it is declared, though what stands on it is a match with no arm. `Pin(n + 1)` is a case every constructor's target clashes with, so the elimination enumerates no arm and reduction never takes the scrutinee apart: `spin(n + 1)` is a closed term of an uninhabited type no rule reduces, and nothing but the value asked of `spin` stands in its way. The control eliminates an argument of that type instead, the ex falso it is.
@@ -615,7 +615,7 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
         ),
         ("match pin", "match spin(n + 1)"),
     ])
-    .for_no_value_alone("/spin");
+    .for_no_value("/spin");
 }
 
 /// A recursion not shown to end stands on a value of what it answers, which may apply a function it is handed where its own text never does, so it states nothing of how it applies one, and a caller that hands it itself is no descent. The value beside `wait` is `make(k)`, which is `down` again: each would stand on the other. The control's `down` has a value of its own.
@@ -646,9 +646,7 @@ fn a_loop_handed_its_caller_is_no_value_of_the_caller() {
             ("down(x: Never, n: Nat)", "down(n: Nat)"),
             ("down(x, m)", "down(m)"),
         ])
-        .by_certifier_in("/down", |error| {
-            matches!(error, curios_cert::Error::NoValue { .. })
-        });
+        .for_no_value("/down");
     }
 }
 
@@ -825,7 +823,7 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
     print(Show/show(Same/same(r, r)))
     "#;
 
-/// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Each refusal reads the method and the law through the witness at the values they were handed, so the witness does not descend, and no value of the law's equation is built for it.
+/// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Each refusal reads the method and the law through the witness at the values they were handed, so the witness does not descend, and no value of the law's equation is found for it.
 #[test]
 fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     for (source, at, edits) in [
@@ -867,9 +865,7 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
             ],
         ),
     ] {
-        control(source, b"true")
-            .refused(&edits)
-            .for_no_value_alone(at);
+        control(source, b"true").refused(&edits).for_no_value(at);
     }
 }
 

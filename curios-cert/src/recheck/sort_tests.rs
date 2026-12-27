@@ -352,20 +352,22 @@ struct /W(A: Sort): pub Prop {
 /// A value at a sort left to a caller is a proof at the use that states `Prop`, and a recursion answering one owes what any other does at each sort it may be stated at: `rec spin(A: Sort, a: A, n: Nat) -> A = spin(A, a, n)` does not descend, and `a` is a value of what it answers. Handed none, it has none, at `Prop` or at `Type`.
 #[test]
 fn a_recursion_into_a_sort_left_to_its_caller_is_asked_for_a_value_as_any_other() {
-    let loops_over = |parameter: &str, argument: &str| {
+    let loops_over = |parameter: &str, argument: &str, stated: &str| {
         fill!(
             r#"
-#{rec = /spin, universe_context = {quality_count = 1}}
+#{rec = /spin, universe_context = {quality_count = 1}${stated}}
 let /spin: (A: Sort, ${parameter}n: #NatType) -> A =
     (A: Sort, ${parameter}n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(A, ${argument}n);
 "#,
             parameter,
-            argument
+            argument,
+            stated
         )
     };
 
-    assert!(does_not_end(&loops_over("a: A, ", "a, "), "spin"));
-    let refused = text_refusals(&loops_over("", ""));
+    let handed = ", inhabitant = () => (A: Sort, a: A, n: #NatType) => a";
+    assert!(does_not_end(&loops_over("a: A, ", "a, ", handed), "spin"));
+    let refused = text_refusals(&loops_over("", "", ""));
     assert!(
         refused
             .iter()

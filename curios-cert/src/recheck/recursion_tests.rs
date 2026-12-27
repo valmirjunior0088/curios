@@ -58,7 +58,7 @@ fn a_recursive_member_is_certified_only_with_its_group() {
 fn a_member_of_a_legal_group_is_still_accepted() {
     let verdicts = text_refusals(
         r#"
-#{rec = /x}
+#{rec = /x, inhabitant = () => (n: #NatType) => 0}
 let /x: (n: #NatType) -> #NatType = (n2: #NatType) => /x(n2);
 let /ok: (n: #NatType) -> #NatType =
     /x;
@@ -77,7 +77,7 @@ let /ok: (n: #NatType) -> #NatType =
 fn a_recursion_at_a_datum_that_does_not_descend_is_a_program() {
     assert_eq!(
         text_refusals(
-            "#{rec = /f}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(/f(n), 1);"
+            "#{rec = /f, inhabitant = () => (n: #NatType) => 0}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(/f(n), 1);"
         ),
         Vec::new()
     );
@@ -94,7 +94,7 @@ induct /Opt(A: Type): Type
 end
 "#;
 
-/// The type of a member names the members before it, and neither its own nor one after, whether or not the recursion ends. The value a recursion not shown to end is asked for would else be made of the member it stands for: `none` is typed at the first of these types whatever `a` is, the `a` whose type it is a part of among them. Each twin writes a closed index, or its members in the other order.
+/// The type of a member names the members before it, and neither its own nor one after, whether or not the recursion ends. The value a recursion not shown to end states would else be made of the member it stands for: `none` is typed at the first of these types whatever `a` is, the `a` whose type it is a part of among them. Each twin writes a closed index, or its members in the other order.
 #[test]
 fn a_members_type_names_only_the_members_before_it() {
     for (label, early, text, twin) in [
@@ -102,12 +102,12 @@ fn a_members_type_names_only_the_members_before_it() {
             "a loop whose type holds its own answer",
             "a",
             r#"
-#{rec = /a}
+#{rec = /a, inhabitant = () => (u: {}) => (/Opt/none)(@#{node = InductType} /Is()(0))}
 let /a: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(#{goal = #NatType, cases = {family = /Opt}} match /a(()) | none() => 0 | some(x) => 1 end)) =
     (u: {}) => /a(u);
 "#,
             r#"
-#{rec = /a}
+#{rec = /a, inhabitant = () => (u: {}) => (/Opt/none)(@#{node = InductType} /Is()(5))}
 let /a: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(5)) =
     (u: {}) => /a(u);
 "#,
@@ -116,18 +116,18 @@ let /a: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(5)) =
             "a loop whose type names the member after it",
             "a",
             r#"
-#{rec = /b}
+#{rec = /b, inhabitant = () => (u: {}) => (/Opt/none)(@#{node = InductType} /Is()(0))}
 let /b: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(/a(()))) =
     (u: {}) => let w: #NatType = /a(()); /b(u);
-#{rec = /b}
+#{rec = /b, inhabitant = () => (u: {}) => 0}
 let /a: (u: {}) -> #NatType =
     (u: {}) => let w: #{node = InductType} /Opt(#{node = InductType} /Is()(/a(()))) = /b(()); /a(u);
 "#,
             r#"
-#{rec = /a}
+#{rec = /a, inhabitant = () => (u: {}) => 0}
 let /a: (u: {}) -> #NatType =
     (u: {}) => let w: #{node = InductType} /Opt(#{node = InductType} /Is()(/a(()))) = /b(()); /a(u);
-#{rec = /a}
+#{rec = /a, inhabitant = () => (u: {}) => (/Opt/none)(@#{node = InductType} /Is()(/a(())))}
 let /b: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(/a(()))) =
     (u: {}) => let w: #NatType = /a(()); /b(u);
 "#,
@@ -219,7 +219,7 @@ fn a_projection_past_a_tuples_components_is_refused() {
 fn a_member_whose_projection_survives_forcing_does_not_descend() {
     assert!(does_not_end(
         r#"
-#{rec = /x}
+#{rec = /x, inhabitant = () => (y: (t: #{level = 1} Type) -> #{level = 1} Type) => {}}
 let /x: (y: (t: #{level = 1} Type) -> #{level = 1} Type) -> #{level = 1} Type = (y: (t: #{level = 1} Type) -> #{level = 1} Type) => y(/x(y));
 let /held: (y: (t: #{level = 1} Type) -> #{level = 1} Type) -> #{level = 1} Type =
 (y: (t: #{level = 1} Type) -> #{level = 1} Type) =>
@@ -233,7 +233,7 @@ let /held: (y: (t: #{level = 1} Type) -> #{level = 1} Type) -> #{level = 1} Type
 ///
 /// A group's members are locals while its bodies are checked, and an instance names a declaration ([`curios_core::Instance::name`]) — the two are the one name's two meanings here, and the group's binder captures only the first. So the second must reach no scheme: read as the declaration, the occurrence would be no call the recorder sees, the group would close with no edge, and `rec loop : Absurd = loop` spelled at its instance would certify a closed inhabitant of an empty proposition. `Error::Undeclared` is the refusal that keeps that shut, and it is what makes the spelling unavailable rather than merely unused.
 ///
-/// The control is the same group with its member spelled by the local the group binds, refused for the value it is asked for.
+/// The control is the same group with its member spelled by the local the group binds, refused for the value it states none of.
 #[test]
 fn a_member_named_at_its_instance_inside_its_group_is_undeclared() {
     let grouped = |body: &str| {
@@ -389,7 +389,7 @@ let /Const : (
     ) =>
         #{node = InductType}
         /std/Bool/True();
-#{rec = /g}
+#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
 let /g : (n: #NatType) ->
     #{node = InductType}
     /std/Bool/True() =
@@ -419,7 +419,7 @@ fn a_member_named_only_in_its_own_goal_is_a_call_of_it() {
 
 /// A lambda applied on the spot to the caller's own argument, whose binder an arm then splits, and whose call hands that binder back: `again(x)` is `again(n)` wherever its arm is taken.
 const A_CALL_HANDING_BACK_A_LAMBDAS_BINDER: &str = r#"
-#{rec = /again}
+#{rec = /again, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
 let /again : (n: #NatType) ->
     #{node = InductType}
     /std/Bool/True() =
@@ -504,7 +504,7 @@ const A_CALL_BELOW_ITS_PARAMETER_ONLY_TO_A_JUDGMENT: &str = r#"
 induct /Same: (x: #NatType, y: #NatType) -> pub Prop
 | refl(z: #NatType): (z, z)
 end
-#{rec = /loop}
+#{rec = /loop, inhabitant = () => (f: (z: {}) -> #NatType, p: {}, q: {}, e: #{node = InductType} /Same()(f(p), f(q)), n: #NatType) => {}}
 let /loop: (f: (z: {}) -> #NatType, p: {}, q: {}, e: #{node = InductType} /Same()(f(p), f(q)), n: #NatType) -> Type =
     (f: (z: {}) -> #NatType, p: {}, q: {}, e: #{node = InductType} /Same()(f(p), f(q)), n: #NatType) =>
         #{goal = Type}
@@ -659,7 +659,7 @@ fn a_member_of_a_group_that_descends_is_read_by_value() {
 
 /// `b(n)` calls itself at `n`, nothing below it, and `c`'s body states `Holds(b(0))`, which `b(0)`, `true`, would make `True`.
 const A_MEMBER_WITHHELD: &str = r#"
-#{rec = /b}
+#{rec = /b, inhabitant = () => (n: #NatType) => false}
 let /b: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         #{goal = #BoolType}
@@ -669,7 +669,7 @@ let /b: (n: #NatType) -> #BoolType =
         | k + 1 =>
             /b(n)
         end;
-#{rec = /b}
+#{rec = /b, inhabitant = () => false}
 let /c: #BoolType =
     let p: /std/Bool/Holds(/b(0)) =
         #{node = Variant}
@@ -700,9 +700,9 @@ fn a_recursion_that_does_not_descend_stands_for_nothing_in_what_reads_it() {
 
 /// `g` calls `h`, which calls itself at `k`, and `f`, outside the recursion, matches on `g(n)`.
 const A_CALL_OF_A_MEMBER_WITHHELD: &str = r#"
-#{rec = /g}
+#{rec = /g, inhabitant = () => (k: #NatType) => 0}
 let /g: (k: #NatType) -> #NatType = (k: #NatType) => /h(k);
-#{rec = /g}
+#{rec = /g, inhabitant = () => (k: #NatType) => 0}
 let /h: (k: #NatType) -> #NatType = (k: #NatType) => /h(k);
 let /f: (n: #NatType) -> #NatType =
     (n: #NatType) =>
@@ -728,17 +728,17 @@ fn a_call_of_a_recursion_withheld_is_no_redex_where_it_is_read() {
 
 /// `b` is a list of itself, and `c` a value of `b`.
 const A_GROUP_LISTING_ITSELF: &str = r#"
-#{rec = /b}
+#{rec = /b, inhabitant = () => {}}
 let /b: Type = #ListType(/b);
 #{rec = /b}
 let /c: /b = #List(/b, []);
-#{rec = /b}
+#{rec = /b, inhabitant = () => 0}
 let /n: #NatType = 0;
 let /listing : #NatType =
     /n;
 "#;
 
-// A group that does not descend unfolds to nothing, so `b` is a type nothing is known of, and `c`, asked for a value of it, has none, rather than a list the budget is spent unfolding. The elaborator refuses the program before the certifier reads it, as `curios`'s `tests::rules::group` holds.
+// A group that does not descend unfolds to nothing, so `b` is a type nothing is known of, and `c`, which can state no value of it, states none, rather than a list the budget is spent unfolding. The elaborator refuses the program before the certifier reads it, as `curios`'s `tests::rules::group` holds.
 #[test]
 fn a_value_of_a_type_listing_itself_is_refused_for_having_none() {
     let verdicts = text_refusals(&fill!(
@@ -770,7 +770,7 @@ let /Const : (
     ) =>
         #{node = InductType}
         /std/Bool/True();
-#{rec = /g}
+#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
 let /g : (n: #NatType) ->
     #{node = InductType}
     /std/Bool/True() =
@@ -783,7 +783,7 @@ let /g : (n: #NatType) ->
             #{node = Variant}
             /std/Bool/True/qed()
         end;
-#{rec = /g}
+#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
 let /h : (n: #NatType) ->
     #{node = InductType}
     /std/Bool/True() =
@@ -901,7 +901,7 @@ const A_TYPE_RECURSING_THROUGH_A_CAST_ON_THE_INDEX_IT_READS: &str = r#"
 induct /S: (#NatType) -> pub Prop
 | mk(n: #NatType): (n)
 end
-#{rec = /X}
+#{rec = /X, inhabitant = () => (n: #NatType, p: #{node = InductType} /S()(n)) => {}}
 let /X : (
     n: #NatType,
     p:
@@ -941,7 +941,7 @@ induct /W: pub Prop
 | up(w: #{node = InductType} /W())
 end
 
-#{rec = /f}
+#{rec = /f, inhabitant = () => (w: #{node = InductType} /W(), b: /std/Bool/Holds(false)) => #{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b end}
 let /f: (w: #{node = InductType} /W(), b: /std/Bool/Holds(false)) -> /std/Bool/False =
     (w2: #{node = InductType} /W(), b2: /std/Bool/Holds(false)) =>
         ((x: #{node = InductType} /W()) =>
@@ -1089,7 +1089,7 @@ struct /BoxP: pub Type {
     p: #{node = InductType} /std/Bool/True(),
 }
 
-#{rec = /f}
+#{rec = /f, inhabitant = () => /BoxP { #{node = Variant} /std/Bool/True/qed() }}
 let /f: #{node = StructType} /BoxP() = /f;
 let /read : #{node = InductType} /std/Bool/True() =
     #{field = Struct(/BoxP, 0)}
@@ -1151,18 +1151,18 @@ fn a_binder_typed_by_a_group_applied_in_its_tail_is_classified() {
 const READINGS_OF_AN_UNDECIDED_GROUP: &str = r#"
 struct /R: pub Type { v: #NatType }
 
-#{rec = /f}
+#{rec = /f, inhabitant = () => (n: #NatType) => 0}
 let /f: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match /f(n) | 0 => 0 | k + 1 => 1 end;
 
-#{rec = /w}
+#{rec = /w, inhabitant = () => (n: #NatType) => /R { 0 }}
 let /w: (n: #NatType) -> #{node = StructType} /R() =
     (n: #NatType) =>
         /R { #{field = Struct(/R, 0)} /w(#{field = Struct(/R, 0)} /w(n).0).0 };
 
-#{rec = /j}
+#{rec = /j, inhabitant = () => (i: #NatType) => 0}
 let /j: (i: #NatType) -> #NatType = (i2: #NatType) => /j(i2);
-#{rec = /h}
+#{rec = /h, inhabitant = () => (n: #NatType) => 0}
 let /h: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
@@ -1200,7 +1200,7 @@ fn a_recursion_withheld_is_no_size_the_grader_reads() {
 
 /// `redex` matches on the identity applied to its parameter and calls itself in the successor's arm by `CALL`.
 const A_CALL_BELOW_WHAT_AN_EXPRESSION_SCRUTINEE_REDUCES_TO: &str = r#"
-#{rec = /redex}
+#{rec = /redex, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
 let /redex : (n: #NatType) ->
     #{node = InductType}
     /std/Bool/True() =
@@ -1300,14 +1300,14 @@ fn a_definition_typed_at_a_member_is_held_to_the_universe_its_siblings_call_come
 const A_MEMBER_AT_A_SIBLINGS_CALL: &str = r#"
 let /hold: (A: ${sort}, x: A, answer: ${sort}) -> ${sort} =
     (A: ${sort}, x: A, answer: ${sort}) => answer;
-#{rec = /T}
+#{rec = /T, inhabitant = () => (n: #NatType, answer: ${sort}) => answer}
 let /T: (n: #NatType, answer: ${sort}) -> ${sort} =
     (n: #NatType, answer: ${sort}) =>
         /hold(
             (m: #NatType, a: /T(m, answer)) -> /T(m, answer),
             (m: #NatType, a: /T(m, answer)) => /val(m, answer, a),
             answer);
-#{rec = /T}
+#{rec = /T, inhabitant = () => (n: #NatType, answer: ${sort}, a: /T(n, answer)) => a}
 let /val: (n: #NatType, answer: ${sort}, a: /T(n, answer)) -> /T(n, answer) =
     (n: #NatType, answer: ${sort}, a: /T(n, answer)) => /val(n, answer, a);
 "#;

@@ -20,12 +20,12 @@ mod test_support;
 mod walk_tests;
 
 use {
-    super::{Certifier, Counted, Error, carries_information, check, infer_type, sort_of, witness},
-    curios_analysis::group_totality,
+    super::{Certifier, Counted, Error, carries_information, check, infer_type, sort_of},
+    curios_analysis::{Driver, group_totality},
     curios_core::{
-        Bound, Build, DefinitionKind, Entry, Foreign, Free, Global, GroundSort, InductDecl, Level,
-        Probe, Quality, RecGroup, Recursion, StructDecl, Subterm, Telescope, Term, UniverseContext,
-        Universes, instantiate_qualities,
+        Bound, Build, DefinitionKind, Entry, Foreign, Free, Func, FuncType, Global, GroundSort,
+        InductDecl, Intrinsic, Level, Probe, Quality, RecGroup, RecMemberScopes, Recursion,
+        StructDecl, Subterm, Telescope, Term, UniverseContext, Universes, instantiate_qualities,
     },
     curios_tracing::profile,
 };
@@ -206,7 +206,7 @@ pub struct CheckedGroup {
 ///
 /// Member *signatures* are checked at that opaque spelling too, each naming the members before it alone, and bodies with the members unfolding, where the recursion ends. See the note in the body for what each phase needs and what goes wrong when either takes the other's.
 ///
-/// **Whether the recursion ends is found here and nowhere stated.** Its calls are graded whole before any body is typed, by the walk both checkers find them by, and again as typing found them (`Certifier::close_group`): both must close to a descent before a member unfolds past this check, and a recursion the first shows to end and the second does not is refused. One the first does not show to end is no fault: recursion is general by design, its members stand for nothing in every judgment, and each is asked for a value of its type, `let f : False = f` having none — see `documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`.
+/// **Whether the recursion ends is found here and nowhere stated.** Its calls are graded whole before any body is typed, by the walk both checkers find them by, and again as typing found them (`Certifier::close_group`): both must close to a descent before a member unfolds past this check, and a recursion the first shows to end and the second does not is refused. One the first does not show to end is no fault: recursion is general by design, its members stand for nothing in every judgment, and each states a value of its type, `let f : False = f` having none to state — see `documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`.
 fn check_group(
     certifier: &mut Certifier,
     group: &RecGroup,
@@ -221,11 +221,12 @@ fn check_group(
         ..universes.identity_instance()
     });
     // The group binds its members, so a term of its own that names one as a declaration names what nothing has declared yet. Refused before any is typed: the names stand for the members while the bodies are ([`Certifier::open_recursion`]), and a call made through one, no binder's, would be recorded nowhere, so a proof calling itself so would be one that ends.
-    for member in group.iter() {
-        for written in [member.type_.body(), member.body.body()] {
-            if let Some(name) = written.first_declaration(|name| recursion.names().contains(name)) {
-                return Err(Error::Undeclared(name));
-            }
+    for scope in group.iter().flat_map(RecMemberScopes::scopes) {
+        let named = scope
+            .body()
+            .first_declaration(|name| recursion.names().contains(name));
+        if let Some(name) = named {
+            return Err(Error::Undeclared(name));
         }
     }
     // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the item's, whose context `certify_definitions` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
@@ -251,15 +252,32 @@ fn check_group(
             .iter()
             .map(|member| member.body.open(&refs))
             .collect::<Vec<_>>();
+        let inhabitants = group
+            .iter()
+            .map(|member| {
+                member
+                    .inhabitant
+                    .as_ref()
+                    .map(|inhabitant| inhabitant.open(&refs))
+            })
+            .collect::<Vec<_>>();
 
-        // Each member is assumed once its own signature is typed, in the order the recursion states them, so a type names the members before it and neither its own nor one after. The value a recursion not shown to end is asked for rests on it: chosen member after member, each is a term over those already chosen, where a type that named its own member could be given a value made of the member, and hold of nothing.
+        // Each member is assumed once its own signature is typed, and what it states as its inhabitant with it, in the order the recursion states them, so each names the members before it and neither its own nor one after, in an arm no rule types as anywhere. The value a recursion not shown to end stands on rests on it: chosen member after member, each is a term over those already chosen, where one that named its own member would be made of the member, and hold of nothing.
         for (index, (name, type_)) in names.iter().zip(&types).enumerate() {
-            if let Some(early) =
-                (index..names.len()).find(|early| type_.mentions_free(&names[*early]))
-            {
+            let inhabitant = inhabitants[index].as_ref();
+            let early = (index..names.len()).find(|early| {
+                [type_]
+                    .into_iter()
+                    .chain(inhabitant)
+                    .any(|term| term.mentions_free(&names[*early]))
+            });
+            if let Some(early) = early {
                 return Err(Error::Undeclared(recursion.names()[early]));
             }
             infer_type(certifier, type_)?;
+            if let Some(inhabitant) = inhabitant {
+                check_inhabitant(certifier, inhabitant, type_)?;
+            }
             certifier.assume(name, type_);
         }
 
@@ -270,9 +288,9 @@ fn check_group(
             certifier.open_recursion(recursion, universes);
             certifier.read_members((0..named.length()).map(|index| named.name(index)).collect());
         } else {
-            // A member that unfolds nowhere is an unknown constant of its type, so what a proof concludes of it holds of any value there: of one, wherever one is shown.
-            for (index, type_) in types.iter().enumerate() {
-                if witness(certifier, type_)?.is_none() {
+            // A member that unfolds nowhere is an unknown constant of its type, so what a proof concludes of it holds of any value there: of the one it states.
+            for (index, inhabitant) in inhabitants.iter().enumerate() {
+                if inhabitant.is_none() {
                     return Err(Error::NoValue {
                         member: named.names()[index],
                         type_: Box::new(named.member_type(index)),
@@ -296,6 +314,58 @@ fn check_group(
             });
         }
         Ok(ends)
+    })
+}
+
+/// Hold `inhabitant`, what a member at `type_` states as its own, to being one: a function literal whose parameters are the carriers of effects its value rests on, and whose body is that value.
+///
+/// **A carrier of an effect has a value at every type**, `Io`, a box, a latch and a handle, and so has a function that ends in one, as `documentation/design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md` states: the one fact taken here without a term, each such value a local the literal binds. Its type is forced here, whatever the literal calls it, so nothing else is taken so.
+fn check_inhabitant(
+    certifier: &mut Certifier,
+    inhabitant: &Term,
+    type_: &Term,
+) -> Result<(), Error> {
+    let Subterm::Func(Func { telescope }) = &**inhabitant else {
+        return Err(Error::MalformedInhabitant);
+    };
+
+    certifier.scoped(|certifier| {
+        let mut cursor = telescope.cursor();
+        while let Some(Entry { domain, .. }) = cursor.entry() {
+            infer_type(certifier, &domain)?;
+            if !ends_in_a_carrier(certifier, &domain)? {
+                return Err(Error::MalformedInhabitant);
+            }
+            certifier.advance_assumed(&mut cursor, &domain);
+        }
+        let value = cursor.body().expect("a cursor past every entry");
+
+        check(certifier, &value, type_)
+    })
+}
+
+/// Whether `type_` is a carrier of an effect, or a function type that ends in one.
+fn ends_in_a_carrier(certifier: &mut Certifier, type_: &Term) -> Result<bool, Error> {
+    certifier.scoped(|certifier| {
+        let mut type_ = certifier.force(type_)?;
+        while let Subterm::FuncType(FuncType { telescope }) = &*type_ {
+            let mut cursor = telescope.cursor();
+            while let Some(Entry { domain, .. }) = cursor.entry() {
+                certifier.advance_assumed(&mut cursor, &domain);
+            }
+            let answer = cursor.body().expect("a cursor past every entry");
+            type_ = certifier.force(&answer)?;
+        }
+
+        Ok(matches!(
+            &*type_,
+            Subterm::Intrinsic(
+                Intrinsic::IoType(_)
+                    | Intrinsic::BoxType(_)
+                    | Intrinsic::LatchType
+                    | Intrinsic::HandleType
+            )
+        ))
     })
 }
 

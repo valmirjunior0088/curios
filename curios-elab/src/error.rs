@@ -1200,6 +1200,17 @@ macro_rules! parts {
                 $visit(Part::Term(inferred));
                 $visit(Part::Term(expected));
             }
+            Self::NoValue {
+                member,
+                answer,
+                chosen: _,
+                undescended: _,
+            } => {
+                if let CycleMember::Witness { name: _, type_ } = member {
+                    $visit(Part::Term(type_));
+                }
+                $visit(Part::Term(answer));
+            }
             Self::BinderOutOfScope {
                 watched,
                 candidate,
@@ -1810,6 +1821,16 @@ pub enum Error {
         undescended: Option<Box<Undescended>>,
         inferred: Box<Reported>,
         expected: Box<Reported>,
+    },
+    /// A recursion not shown to end, a member of which answers a type no value of was found: what a proof concludes of it would hold of nothing ([A recursion not shown to end answers a type that has a value](../../documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md)).
+    NoValue {
+        member: CycleMember,
+        /// What the member answers past its parameters.
+        answer: Box<Reported>,
+        /// Whether what it answers names one of the parameters: a type that names none holds nothing a caller chooses, and may be one no caller could hand, so a parameter at it is no advice.
+        chosen: bool,
+        /// Why the recursion is not shown to end, where the check found why.
+        undescended: Option<Box<Undescended>>,
     },
     /// A candidate conversion found for a metavariable that does not check where the metavariable was born: what a failed conversion reports in place of the pair it was comparing, which it did not find apart. What is refused is a solution, so the report names the metavariable, shows the candidate, and gives the check's own refusal beneath.
     RejectedCandidate {
@@ -2487,6 +2508,7 @@ variants!(Error {
     FltLiteralOutOfRange,
     TypeMismatch,
     MemberNotShownToEnd,
+    NoValue,
     RejectedCandidate,
     BinderOutOfScope,
     StrandedSequencing,
@@ -4090,6 +4112,12 @@ impl Error {
                     .filter_map(|(at, message)| note(written(&at), message)),
             )
             .collect(),
+            // The report stands at the declaration, which it is about as a whole, and the calls that keep it from being shown to end are where it is mended.
+            Self::NoValue { undescended, .. } => undescended
+                .iter()
+                .flat_map(|undescended| undescended_notes(undescended))
+                .filter_map(|(at, message)| note(written(&at), message))
+                .collect(),
             Self::DuplicateWitness { standing, .. } => note(
                 Anchors::label(anchors, standing),
                 "the other witness is declared here".to_string(),

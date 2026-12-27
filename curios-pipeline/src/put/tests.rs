@@ -2,21 +2,6 @@
 
 use {super::*, curios_common::Source, curios_module::SYNTAX, curios_prelude::with_prelude};
 
-/// A recursion through a callback handed past a member's one parameter to the function the member answers, which each checker finds not to end by its own walk: the program witness of a fixed ticket, which the certifier refuses for answering `False`.
-const HANDED_PAST: &str = "use /std/{Nat}
-use /std/Bool/{False}
-
-let hide(n: Nat, f: (Nat) -> False) -> False =>
-    match n | 0 => wrap(n)(f) | k + 1 => f(k) end;
-let wrap(m: Nat) -> ((Nat) -> False) -> False =>
-    match m | 0 => (g) => g(0) | k + 1 => (g) => hide(k, g) end;
-
-let spin(n: Nat) -> False =>
-    hide(n, (c) => spin(c));
-
-spin(0)
-";
-
 /// A recursion graded below its argument by what a payload returns of its scrutinee: the program witness of a fixed ticket, which the elaborator refuses while it builds the module.
 const PAYLOAD_RETURNS: &str = "use /std/Bool/{False}
 
@@ -73,17 +58,22 @@ fn core_text(text: &str) -> Result<Option<Put>, CompileError> {
     })
 }
 
-/// A program the elaborator builds a module of is judged by the certifier over it, and a refusal of the certifier's alone is named by its own error.
+/// A program the elaborator built a module of, which the certifier refuses, is told as the certifier's refusal alone, by its own error. No program is known to be one, each being a fault of a checker's, so a text the certifier refuses stands for the module of one.
 #[test]
 fn a_program_the_certifier_alone_refuses_names_its_refusal() {
-    let put = program(HANDED_PAST).expect("the program lowers");
+    let put = Put {
+        asked: Checker::PROGRAM,
+        ..core_text(REFINED_INDEX)
+            .expect("the text reads")
+            .expect("the text closes with a term")
+    };
     let said = put.to_string();
 
     assert_eq!(put.said(Checker::Elaborator), "admitted");
     assert_eq!(put.said(Checker::Certifier), "refused");
     assert!(
         said.starts_with("refused at `False`\n")
-            && said.contains("└─ [refused] by certifier `NoValue` in `/spin`"),
+            && said.contains("└─ [refused] by certifier `NoValue` in `/f`"),
         "{said}"
     );
 }
@@ -116,21 +106,11 @@ fn core_text_is_put_to_the_certifier_alone() {
             .contains("└─ [refused] by certifier `NoValue` in `/f`"),
         "{put}"
     );
-}
-
-/// A recursion of a text of Curios/Core that is refused for having no value is told no reason why it is not shown to end: the elaborator records one, and read none of the text.
-#[test]
-fn a_recursion_of_core_text_with_no_value_is_told_no_reason() {
-    let said = core_text(REFINED_INDEX)
-        .expect("the text reads")
-        .expect("the text closes with a term")
-        .to_string();
-
     assert!(
-        said.contains("`f` is not shown to end, and no value of what it answers"),
-        "{said}"
+        put.to_string()
+            .contains("-> False` and states no value of it"),
+        "{put}"
     );
-    assert!(!said.contains("around the calls below"), "{said}");
 }
 
 /// A subject that does not lower or read is put to no checker, and a text closing with no term is no proof.

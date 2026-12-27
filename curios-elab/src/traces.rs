@@ -15,7 +15,6 @@ mod tests;
 
 use {
     crate::{Answered, Question},
-    curios_analysis::Undescended,
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted},
     curios_core::{
         Abroad, Applications, Extent, Free, Global, Order, ParameterField, ReadersOf, Sharing,
@@ -203,8 +202,6 @@ pub struct Classified {
     pub applications: Applications,
     /// Where the definition's universe parameters reach its value ([`Vectors`]).
     pub vectors: Vectors,
-    /// Why its item's recursion is not shown to end, where it is not and elaboration found why: the circuit its calls go round, or why none is shown, placed by the extents of the declaration's own text. What a refusal of the recursion states, and nothing a judgment reads. Boxed, so the definition that files none, most of them, holds a pointer's width in the stored unit and not the widest cause's.
-    pub cause: Option<Box<Undescended>>,
 }
 
 /// Where a definition's universe parameters reach its value, as elaboration read it off the definition's final terms: what the elaborator's level alignment compares two instances of the definition by. A vector says something only where it holds an irrelevant level, so one that holds none is filed as none.

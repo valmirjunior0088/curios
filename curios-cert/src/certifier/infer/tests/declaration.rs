@@ -130,7 +130,10 @@ fn an_instance_must_satisfy_its_schemes_constraints() {
 #[test]
 fn a_recursive_type_that_does_not_descend_is_an_unknown_type() {
     assert_eq!(
-        checked(&mut certifier(), "#{rec = /Bad}\nlet /Bad: Type = /Bad;"),
+        checked(
+            &mut certifier(),
+            "#{rec = /Bad, inhabitant = () => {}}\nlet /Bad: Type = /Bad;"
+        ),
         Ok(false)
     );
 }
@@ -141,7 +144,7 @@ fn a_recursive_value_needs_no_descent() {
     assert_eq!(
         checked(
             &mut certifier(),
-            "#{rec = /f}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => /f(n);"
+            "#{rec = /f, inhabitant = () => (n: #NatType) => 0}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => /f(n);"
         ),
         Ok(false)
     );

@@ -20,13 +20,13 @@ use {
         settle_qualities, stuck_on_metavar, takes_alone, unfolded_with, watched, writes_operation,
         written, zonk_solved_term_metas,
     },
-    curios_analysis::{By, blocker, records_case_equation, stopped_at},
+    curios_analysis::{By, Undescended, blocker, records_case_equation, stopped_at},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Advance, Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Entry, Field, Free, Global,
-        HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
-        RecGroup, ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var,
-        Variant, Visit, instantiate_universes,
+        Advance, Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Entry, Field, Free,
+        FuncType, Global, HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin,
+        Proj, Quality, RecGroup, ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse,
+        Universes, Var, Variant, Visit, instantiate_universes,
     },
     curios_surface::{
         Lowered, Method, Node, Spelling, Transient, carrier_former, embed, operation_declared,
@@ -1096,24 +1096,54 @@ fn withheld_members(context: &Context) -> Vec<Withheld> {
                 Some(Subterm::Metavar(slot)) if context.is_withheld_rec_slot(slot.id)
             )
         })
-        .map(|(place, (name, local))| {
-            let member = match (
-                context.is_witness_declaration(name),
-                context.written_assumption(name),
-            ) {
-                (true, Some(type_)) => CycleMember::Witness {
-                    name: *name,
-                    type_: Box::new(type_.clone().into()),
-                },
-                _ => CycleMember::Named(*name),
-            };
-            Withheld {
-                local: *local,
-                member,
-                group: context.withheld_group().map(|group| (group.clone(), place)),
-            }
+        .map(|(place, (name, local))| Withheld {
+            local: *local,
+            member: member_named(context, name),
+            group: context.withheld_group().map(|group| (group.clone(), place)),
         })
         .collect()
+}
+
+/// The member `name` of the group being elaborated as a report names it: a witness, which has no name a reader knows, by the type its declaration states.
+fn member_named(context: &Context, name: &Global) -> CycleMember {
+    match (
+        context.is_witness_declaration(name),
+        context.written_assumption(name),
+    ) {
+        (true, Some(type_)) => CycleMember::Witness {
+            name: *name,
+            type_: Box::new(type_.clone().into()),
+        },
+        _ => CycleMember::Named(*name),
+    }
+}
+
+/// The refusal of a recursion not shown to end, for `undescended` where the check found why, whose member `member`, at `type_`, answers a type of which no value was found: told of what it answers past its parameters, each standing for itself.
+pub fn no_value(
+    context: &mut Context,
+    member: &Global,
+    type_: &Term,
+    undescended: Option<Undescended>,
+) -> Error {
+    let mut parameters = Vec::new();
+    let mut answer = type_.clone();
+    while let Subterm::FuncType(FuncType { telescope }) = &*answer {
+        let mut cursor = telescope.cursor();
+        while cursor.entry().is_some() {
+            parameters.push(cursor.advance_fresh(|hint| context.fresh(hint)));
+        }
+        let past = cursor.body().expect("a cursor past every entry");
+        answer = past;
+    }
+
+    Error::NoValue {
+        member: member_named(context, member),
+        chosen: parameters
+            .iter()
+            .any(|parameter| answer.mentions_free(parameter)),
+        answer: Box::new(answer.into()),
+        undescended: undescended.map(Box::new),
+    }
 }
 
 /// A read through one of `withheld`, members of a group that does not descend, where a side of `compared` is stuck on it once reduced, told of the two types `sides` it is a part of or is: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotShownToEnd`]), named by the circuit through it. `None` where no side is.

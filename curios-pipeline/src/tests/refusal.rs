@@ -9,7 +9,7 @@ use {
 };
 
 /// The report of a refusal for `error` of the term a program closes with, whose terms are `made`.
-fn reported(error: Error, made: Made<'_>) -> String {
+fn reported(error: Error, made: Made) -> String {
     let refusal = Refusal { name: None, error };
 
     program_refusal(&refusal, &Definitions::default(), &[], &[], &SYNTAX, made).to_string()
@@ -20,7 +20,7 @@ fn reported(error: Error, made: Made<'_>) -> String {
 fn a_budget_the_certifier_spends_is_told_as_a_spent_budget() {
     let report = reported(
         Error::Reduce(ReduceError::exhausted(30, Cost::STEP)),
-        Made::Elaborated(None),
+        Made::Elaborated,
     );
 
     assert!(
@@ -34,7 +34,7 @@ fn a_budget_the_certifier_spends_is_told_as_a_spent_budget() {
 /// What the elaborator accepted and the certifier refuses is a defect of one of the two, and its report says where to report it. A text of Curios/Core, which no elaborator read, is its author's to mend.
 #[test]
 fn a_refusal_of_the_certifier_alone_says_where_to_report_it() {
-    let accepted = reported(Error::UntypedEntry, Made::Elaborated(None));
+    let accepted = reported(Error::UntypedEntry, Made::Elaborated);
     assert!(
         accepted.starts_with(&format!(
             "certifier refusal\n│  refused: the entrypoint\n│  the entrypoint states no type to judge it at\n│  every declaration is checked twice, and the two checks disagree on this one\n│  {DEFECT_LINE}\n"

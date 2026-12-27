@@ -46,11 +46,11 @@ fn a_refused_program_is_answered_with_exit_zero() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(
         said.starts_with("refused at `False`\n")
-            && said.contains("└─ [refused] by certifier `NoValue` in `/spin`"),
+            && said.contains("└─ [refused] by elaborator `NoValue` in `/spin`"),
         "{said}"
     );
     assert!(
-        said.contains("\n│  elaborator: admitted\n│  certifier: refused\n"),
+        said.contains("\n│  elaborator: refused\n│  certifier: not asked\n"),
         "{said}"
     );
 }

@@ -29,6 +29,9 @@ use positivity::*;
 mod totality;
 use totality::*;
 
+mod inhabitant;
+use inhabitant::*;
+
 mod reduce;
 use reduce::*;
 pub use reduce::{REDUCE_REFINED_REDUCT, REDUCE_SCAN};

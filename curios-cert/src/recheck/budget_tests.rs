@@ -155,7 +155,7 @@ fn no_budget_accepts_a_loop_at_a_type_with_no_value() {
 
 /// `lemma` at a recursion that does not descend, as a proof.
 const THE_PROOF_PAST_A_RECURSION: &str = r#"
-#{rec = /spin}
+#{rec = /spin, inhabitant = () => (u: {}) => 0}
 let /spin: (u: {}) -> #NatType =
     (u2: {}) => /spin(u2);
 

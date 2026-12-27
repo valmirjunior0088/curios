@@ -134,7 +134,7 @@ fn a_foreign_naming_a_level_its_scheme_does_not_bind_is_refused() {
 
 /// `/loop`, which does not descend, `/At`, a family over a number, and `/asked`, which answers a value of `/At` at `index`.
 const ASKED: &str = r#"
-#{rec = /loop}
+#{rec = /loop, inhabitant = () => (n: #NatType) => 0}
 let /loop: (n: #NatType) -> #NatType =
     (n: #NatType) => /loop(n);
 

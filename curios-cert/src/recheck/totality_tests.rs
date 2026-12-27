@@ -9,7 +9,7 @@ use {
 
 /// `sink`, which does not terminate, and `reaches : (Nat) -> Nat`, which calls it: a library one of whose definitions reaches a partial one.
 const LIBRARY: &str = r#"
-#{rec = /sink}
+#{rec = /sink, inhabitant = () => (n: #NatType) => 0}
 let /sink: (n: #NatType) -> #NatType = (n2: #NatType) => /sink(n2);
 
 let /reaches: (m: #NatType) -> #NatType =
@@ -319,7 +319,7 @@ fn a_definition_is_filed_again_where_a_name_it_reaches_loses_its_verdict() {
         "let /other: (n: #NatType) -> #NatType = (n: #NatType) => n;",
     ));
     let edited = module(
-        "#{rec = /other}\nlet /other: (n: #NatType) -> #NatType = (n: #NatType) => /other(n);",
+        "#{rec = /other, inhabitant = () => (n: #NatType) => 0}\nlet /other: (n: #NatType) -> #NatType = (n: #NatType) => /other(n);",
     );
 
     for walked in [

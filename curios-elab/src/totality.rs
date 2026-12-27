@@ -8,7 +8,10 @@
 mod tests;
 
 use {
-    super::{Context, Error, Opened, SettledPlace, ZonkPass, is_proof_in, zonk_solved_term_metas},
+    super::{
+        Context, Error, Opened, SettledPlace, ZonkPass, inhabitant, is_proof_in, no_value,
+        zonk_solved_term_metas,
+    },
     curios_analysis::{Undescended, codomain, group_totality, undescended},
     curios_common::strongly_connected,
     curios_core::{
@@ -108,13 +111,10 @@ pub fn circuit_through(
     group: &RecGroup,
     through: Option<usize>,
 ) -> Option<Undescended> {
-    undescended(context, group, &[through])
-        .ok()
-        .flatten()
-        .and_then(|mut circuits| circuits.pop())
+    undescended(context, group, through).ok().flatten()
 }
 
-/// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]), with why the item's own recursion is not shown to end, where it is not ([`crate::Classified::cause`]).
+/// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]).
 ///
 /// The item's own recursion is one verdict: where its group does not descend, every definition it holds is `Unfounded`, a sibling reaching the loop by the name of the member it calls. Short of that, a definition is `Partial` if it is closed over anything not shown to end ([`Definition::closed_over`]): everything it mentions, and nothing for a proof, which nothing runs and no judgment unfolds. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a value mentioning it inherits the same.
 ///
@@ -128,19 +128,6 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
     let definitions = item.definitions();
     let totalities = verdicts(context, &definitions, group, Definition::closed_over)?;
 
-    // Why the recursion is not shown to end, for a report to state: a judgment of its own, on a budget restored for it, which files no cause where the budget is spent first.
-    context.restore_budget();
-    let circuits = match item {
-        Item::Rec(rec) if !group.is_total() => {
-            let through = (0..definitions.len()).map(Some).collect::<Vec<_>>();
-            undescended(context, rec.group(), &through).ok().flatten()
-        }
-        _ => None,
-    };
-    for (index, definition) in definitions.iter().enumerate() {
-        let cause = circuits.as_ref().map(|circuits| circuits[index].clone());
-        context.record_definition_cause(&definition.name, cause);
-    }
     for (name, totality) in totalities {
         context.file_totality(&name, totality);
     }
@@ -217,15 +204,49 @@ impl Settling {
         self.refuse_evaluation_cycle(context, bodies)
     }
 
-    /// Once what the bodies parked is retried, whether the group descends, judged again over the bodies as they stand now: a solution found since may have given a body a call, so the answer is the certifier's over the terms the group closes to.
-    pub fn close(&self, context: &mut Context, bodies: &[Term]) -> Result<bool, Error> {
+    /// Once what the bodies parked is retried, what each member states as its inhabitant ([`inhabitant()`]): none where the group descends, judged again over the bodies as they stand now, since a solution found since may have given a body a call and the answer is the certifier's over the terms the group closes to. Of a group that does not, one is found for each, naming the members before its own alone, whose levels close with the rest of the declaration's; the group is refused where a member has none ([`Error::NoValue`]).
+    pub fn close(
+        &self,
+        context: &mut Context,
+        bodies: &[Term],
+    ) -> Result<Vec<Option<Term>>, Error> {
         let group = self.group(context, bodies);
         if group_totality(context, &group)?.is_total() {
-            return Ok(true);
+            return Ok(vec![None; self.names.len()]);
         }
         self.refuse_evaluation_cycle(context, bodies)?;
+        // Nothing is asked of a declaration refused already: one that holds a goal, and one whose levels no assignment meets, which closing them says.
+        if context.holds_goals() || !context.universes().consistent() {
+            return Ok(vec![None; self.names.len()]);
+        }
 
-        Ok(false)
+        (0..self.names.len())
+            .map(|member| self.inhabited(context, &group, member).map(Some))
+            .collect()
+    }
+
+    /// The inhabitant of the member at `member` of `group`, the members as they close, which do not descend.
+    fn inhabited(
+        &self,
+        context: &mut Context,
+        group: &RecGroup,
+        member: usize,
+    ) -> Result<Term, Error> {
+        let type_ = zonk_solved_term_metas(context, &self.types[member]);
+        if let Some(found) = inhabitant(context, &self.names[member..], &type_)? {
+            return Ok(found);
+        }
+
+        // Why the group does not descend, for the refusal to state: a judgment of its own, on a budget restored for it.
+        context.restore_budget();
+        let undescended = circuit_through(context, group, Some(member));
+
+        Err(no_value(
+            context,
+            &self.declared[member],
+            &type_,
+            undescended,
+        ))
     }
 
     /// Refuse members that evaluate one another as they are initialized, each reading the next outside a lambda, where a type or a proof is among them. Erasure computes neither, so it meets no such cycle; one of values alone is left to it (`curios-erase`'s `EvaluationCycle`), which reads what a value's initializer calls and which of them is forced first.

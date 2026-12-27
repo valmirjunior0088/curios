@@ -19,8 +19,8 @@ use {
         Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized, refused_entry,
     },
     crate::{
-        Context, Declared, Error, Established, GoalReport, GoalSite, Published, Readers,
-        RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to, body_levels, check,
+        ClosedDefinition, Context, Declared, Error, Established, GoalReport, GoalSite, Published,
+        Readers, RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to, body_levels, check,
         check_as, check_concept_registry, check_is_sort, classify_totality, compared_levels,
         decide_polarities, definition_variances, field_variances, file_settled_places,
         finalize_definition, finalize_signature, goals_written, group_levels, hold_prop,
@@ -548,11 +548,11 @@ fn elaborate_module_let(
     let own = context
         .is_witness_declaration(&def.name)
         .then(|| context.fresh(def.name.qualifier().map(Qualifier::last)));
-    let body = match own {
+    let (body, inhabitant) = match own {
         None => {
             let body = check_as(context, &def.body, Expectation::stated(type_.clone()))?;
             context.sweep_parked()?;
-            body
+            (body, None)
         }
         Some(own) => context.with_frame(|context| {
             context.assume(&own, &type_);
@@ -573,8 +573,10 @@ fn elaborate_module_let(
                 let body =
                     own_methods_read(context, def.name, &zonk_solved_term_metas(context, &body));
                 context.drain_parked()?;
-                settling.close(context, std::slice::from_ref(&body))?;
-                Ok::<_, Error>(zonk_solved_term_metas(context, &body))
+                let inhabitant = settling
+                    .close(context, std::slice::from_ref(&body))?
+                    .remove(0);
+                Ok::<_, Error>((zonk_solved_term_metas(context, &body), inhabitant))
             })
         })?,
     };
@@ -591,7 +593,12 @@ fn elaborate_module_let(
         context.drain_parked()?;
     }
 
-    let (universe_context, type_, body) = finalize_definition(context, &def.name, type_, body)?;
+    let ClosedDefinition {
+        universe_context,
+        type_,
+        body,
+        inhabitant,
+    } = finalize_definition(context, &def.name, type_, body, inhabitant)?;
     let definition = Definition {
         name: def.name,
         kind: def.kind.clone(),
@@ -604,7 +611,11 @@ fn elaborate_module_let(
     };
     // A witness whose body names itself is a recursive group of one, closed over the local it named itself by; its name is a member's, so a later item reducing a call of it meets the call and not a free name the certifier would refuse.
     let item = match own.filter(|_| recursive) {
-        Some(own) => Item::Rec(RecItem::try_new(vec![(own, definition)]).map_err(Error::from)?),
+        Some(own) => Item::Rec(
+            RecItem::try_new(vec![(own, definition)])
+                .map_err(Error::from)?
+                .with_inhabitants(&[own], vec![inhabitant]),
+        ),
         None => Item::Let(Box::new(definition)),
     };
     if context.holds_goals() {
@@ -995,14 +1006,14 @@ fn former_vectors(context: &mut Context, former: &Made) -> Result<Vectors, Error
     })
 }
 
-/// Close the levels of a declaration whose members are `names`, their signatures `types` and their values `bodies`, `unfolded` those of `bodies` whose levels are their callers' ([`body_is_unfolded_to`]), and hand back the context they are generalized under.
+/// Close the levels of a declaration whose members are `names`, their signatures `types` and the rest of what they state `held`, their bodies and inhabitants, `unfolded` the bodies whose levels are their callers' ([`body_is_unfolded_to`]), and hand back the context they are generalized under.
 ///
-/// The declaration's interface is its members' signatures and registry telescopes; levels reachable only through a member body are internal and minimized rather than generalized, and so are the levels of a member's result sort that no member's domain mentions — see [`result_sort_only_metas`]. The rule is the one [`finalize_definition`] applies, read over the members: a level one member keeps in its interface stays there for all of them, since they share a context, and only a level every member confines to its result sort is determined. A declaration of one member is then generalized exactly as the same signature would be as a `let`, which is what keeps the path a definition takes from showing in its scheme.
+/// The declaration's interface is its members' signatures and registry telescopes; levels reachable only through a member's body or inhabitant are internal and minimized rather than generalized, and so are the levels of a member's result sort that no member's domain mentions — see [`result_sort_only_metas`]. The rule is the one [`finalize_definition`] applies, read over the members: a level one member keeps in its interface stays there for all of them, since they share a context, and only a level every member confines to its result sort is determined. A declaration of one member is then generalized exactly as the same signature would be as a `let`, which is what keeps the path a definition takes from showing in its scheme.
 fn close_group_levels(
     context: &mut Context,
     names: &[Global],
     types: &[Term],
-    bodies: &[Term],
+    held: &[Term],
     unfolded: &[Term],
 ) -> Result<UniverseContext, Error> {
     let mut interface = types
@@ -1022,9 +1033,9 @@ fn close_group_levels(
     }
     determined.retain(|meta| !kept.contains(meta));
     interface.retain(|meta| !determined.contains(meta));
-    let mut internal = bodies
+    let mut internal = held
         .iter()
-        .flat_map(|body| context.universe_metas_in(body))
+        .flat_map(|held| context.universe_metas_in(held))
         .collect::<BTreeSet<_>>();
     internal.extend(determined.iter().copied());
     let mut compared = sort_family_levels(context, names, &mut interface, &mut internal);
@@ -1061,6 +1072,7 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
     let ElaboratedMembers {
         types,
         bodies,
+        inhabitants,
         unfolded,
     } = context.with_frame(|context| {
         context.within_group(members, |context| {
@@ -1069,7 +1081,12 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
     })?;
 
     let names = defs.iter().map(|def| def.name).collect::<Vec<_>>();
-    let universe_context = close_group_levels(context, &names, &types, &bodies, &unfolded)?;
+    let held = bodies
+        .iter()
+        .chain(inhabitants.iter().flatten())
+        .cloned()
+        .collect::<Vec<_>>();
+    let universe_context = close_group_levels(context, &names, &types, &held, &unfolded)?;
     let owned = names.iter().copied().collect::<BTreeSet<_>>();
 
     // The group's members are monomorphic in their own universes, so every occurrence of a member in a signature or a body denotes the group's own instance, which it carries from here on.
@@ -1097,6 +1114,15 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
         .iter()
         .map(|body| outside.stamped(context, body))
         .collect::<Result<Vec<_>, _>>()?;
+    let inhabitants = inhabitants
+        .iter()
+        .map(|inhabitant| {
+            inhabitant
+                .as_ref()
+                .map(|inhabitant| outside.stamped(context, inhabitant))
+                .transpose()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let definitions = defs
         .iter()
         .zip(types)
@@ -1111,7 +1137,8 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
             body,
         })
         .collect::<Vec<_>>();
-    let rec = RecItem::try_new(locals.iter().copied().zip(definitions).collect())?;
+    let rec = RecItem::try_new(locals.iter().copied().zip(definitions).collect())?
+        .with_inhabitants(&locals, inhabitants);
     if context.holds_goals() {
         let witness = names
             .iter()
@@ -1433,6 +1460,8 @@ fn placed(term: Term, at: &Term) -> Term {
 struct ElaboratedMembers {
     types: Vec<Term>,
     bodies: Vec<Term>,
+    /// What each member states as its inhabitant, where the recursion is not shown to end ([`Settling::close`]).
+    inhabitants: Vec<Option<Term>>,
     /// Those of `bodies` whose levels are their callers' ([`body_is_unfolded_to`]).
     unfolded: Vec<Term>,
 }
@@ -1507,7 +1536,7 @@ fn elaborate_members(
     }
     context.retry_parked()?;
     context.drain_parked()?;
-    settling.close(context, &bodies)?;
+    let inhabitants = settling.close(context, &bodies)?;
 
     // Materialized before the group closes: what a solution spells as a member's slot becomes the member's local here, while the group's binder can still close over it.
     let types = types
@@ -1529,6 +1558,7 @@ fn elaborate_members(
     Ok(ElaboratedMembers {
         types,
         bodies,
+        inhabitants,
         unfolded,
     })
 }

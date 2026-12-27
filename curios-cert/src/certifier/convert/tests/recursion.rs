@@ -342,7 +342,7 @@ fn two_groups_of_two_shapes_that_unfold_alike_are_apart() {
 fn a_recursion_not_shown_to_end_is_unfolded_nowhere() {
     let mut certifier = certifier();
     for text in [
-        "#{rec = /looped}\nlet /looped: (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(/looped(n), 1);",
+        "#{rec = /looped, inhabitant = () => (n: #NatType) => 0}\nlet /looped: (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(/looped(n), 1);",
         "#{rec = /ending}\nlet /ending: (n: #NatType, m: #NatType) -> #NatType = (n: #NatType, m: #NatType) => #{goal = #NatType} match m | 0 => n | k + 1 => /ending(n, k) end;",
     ] {
         checked(&mut certifier, text).expect("the recursion is judged");

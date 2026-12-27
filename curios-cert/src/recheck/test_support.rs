@@ -153,7 +153,7 @@ pub fn written() -> Definitions {
     reading_definitions("#NatType", "x")
 }
 
-/// The propositions a module written in Curios/Core here uses, declared where the registry this crate's suites judge under names them: `False`, a family with no case, `True`, a family of one, and `Holds`, the match that answers one of the two by a decision. The library states all three as the equation of a decision with `true` instead, which `value_tests` puts to the walk: a proposition is judged by what it is and never by its name, so what these suites hold of one spelling is no claim about the other.
+/// The propositions a module written in Curios/Core here uses, declared where the registry this crate's suites judge under names them: `False`, a family with no case, `True`, a family of one, and `Holds`, the match that answers one of the two by a decision. The library states all three as the equation of a decision with `true` instead, which `inhabitant_tests` puts to the walk: a proposition is judged by what it is and never by its name, so what these suites hold of one spelling is no claim about the other.
 pub const PROPOSITIONS: &str = r#"
 induct /std/Bool/False: pub Prop
 end

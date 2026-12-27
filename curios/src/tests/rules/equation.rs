@@ -119,7 +119,7 @@ fn a_side_is_found_where_the_goal_spells_it_otherwise() {
     .by_elaborator_in("/each", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// The recursion's descent is read through the function the match is the body of, at data as at a proof. The loop calls it where it does not descend.
+// The recursion's descent is read through the function the match is the body of, at data as at a proof. The loop calls it where it does not descend, handed `held` so that what it answers has a value.
 #[test]
 fn a_recursive_call_in_the_arm_descends_as_it_is_written() {
     control(
@@ -135,22 +135,22 @@ fn a_recursive_call_in_the_arm_descends_as_it_is_written() {
                 step(m, walk(f, g, same, step, first, m))
             end;
 
-        let proved(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), P: (Nat) -> Prop, step: (n: Nat, k: Nat, p: P(g(k))) -> P(f(n + 1)), first: P(f(0)), n: Nat) -> P(g(n)) =>
+        let proved(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), P: (Nat) -> Prop, held: (n: Nat) -> P(g(n)), step: (n: Nat, k: Nat, p: P(g(k))) -> P(f(n + 1)), first: P(f(0)), n: Nat) -> P(g(n)) =>
             match n
             | 0 =>
                 let refl() = same(0);
                 first
             | m + 1 =>
                 let refl() = same(m + 1);
-                step(m, m, proved(f, g, same, P, step, first, m))
+                step(m, m, proved(f, g, same, P, held, step, first, m))
             end;
 "#,
         ),
         b"ok",
     )
     .loops("/proved", &[(
-        "step(m, m, proved(f, g, same, P, step, first, m))",
-        "step(m, m + 1, proved(f, g, same, P, step, first, m + 1))",
+        "step(m, m, proved(f, g, same, P, held, step, first, m))",
+        "step(m, m + 1, proved(f, g, same, P, held, step, first, m + 1))",
     )]);
 }
 
