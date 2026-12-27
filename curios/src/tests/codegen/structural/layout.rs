@@ -558,7 +558,13 @@ fn a_read_in_a_loop_keeps_the_run_it_last_resolved() {
     );
     let walk = walks[0].body;
 
-    for needle in ["read_kept_rope", "ref.eq", "call $bytes/resolve"] {
+    for needle in [
+        "read_kept_rope",
+        "ref.eq",
+        "call $bytes/resolve",
+        "read_met_node",
+        "call $bytes/force",
+    ] {
         assert!(
             walk.contains(needle),
             "the walk's read names `{needle}`:\n{walk}"

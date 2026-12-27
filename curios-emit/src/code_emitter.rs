@@ -2,8 +2,8 @@ use {
     super::{
         BigHelper, Bitwise, Chunk, Context, EmissionArg, EmissionCode, EmissionValueName,
         FltHelper, ImmediateLayout, LiteralPayload, LoadAs, RopeData, Shape, Table, block,
-        box_instrs, br, br_if, call, concrete_val, either, get, i32_const, i32_type, null, set,
-        slot_zero_instrs, tee, when,
+        box_instrs, br, br_if, branch, call, concrete_val, either, field_get, get, i32_const,
+        i32_type, null, set, slot_zero_instrs, tee, when,
     },
     curios_num::Whole,
 };
@@ -1331,6 +1331,8 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
     /// Lower an element read inside a natural loop: the site keeps, in locals of its own, the rope it last resolved, that rope's flat payload, its run's length and where the run starts in the payload, and a read of the same rope compares the index with the length and loads the element. A list's version is told by its type, and the payload it holds is loaded off it and read, with nothing kept; one that handed its payload on takes `slow`. Another rope is resolved by the shared `resolve` helper, which answers where its run already lies flat, without forcing — a leaf's payload, a flattened node's cache, a view's base payload at its offset — and the site keeps that and reads; a node never flattened takes `slow`, the shared `read` helper, which reads it as [A read of a run answers from a part already flat](../README.md#a-read-of-a-run-answers-from-a-part-already-flat) states, and the site forgets what it kept. `immediate` is the arm a value that is not a rope takes, behind the comparison: a `Bytes` read's i31 split.
     ///
+    /// A node never flattened has no flat run to keep, so a read of one takes `slow`. The site remembers the node and flattens it once it has read an eighth of its length there, and the next read is answered from the run it then keeps. So a walk over a run joined of two pays one flattening after an eighth of itself in calls, and a loop that reads each node it makes a few times, as one that grows a list and looks at an end of it does, copies at most eight elements for each read, which is less than the read's own call costs.
+    ///
     /// The kept payload is safe to read for as long as the rope lives: a leaf's payload is exactly its run, the slots below a run's length are written once and never again save by an overwrite of a leaf nothing else holds, which writes into the payload kept and hands on the same rope, and a view's base is flat ([`curios-emit`'s README](../README.md#a-flattening-extends-the-payload-its-first-piece-wrote-last)). A version's is loaded at each read and never kept, since an update hands it on and the version may take another later ([`curios-emit`'s README](../README.md#a-list-that-is-written-has-a-version)). The bound is the run's `len`, never the payload's, which may hold room past it, and an index past it refuses as the helper does. What the site keeps is reset in the preheader of the innermost loop around it, so it lives through that loop alone: kept from the function's start instead, its default would ride through every loop before the site's, a register those loops pay for.
     fn memoized_read(
         &mut self,
@@ -1341,13 +1343,14 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         slow: Vec<curios_wasm::Instr>,
     ) -> Vec<curios_wasm::Instr> {
         let packed = rope.payload == self.context.table().bytes_type();
-        let (element, load_element, resolve) = if packed {
+        let (element, load_element, resolve, force) = if packed {
             (
                 i32_type(),
                 curios_wasm::Instr::ArrayGetU {
                     type_name: rope.payload.clone(),
                 },
                 self.context.table().bytes_resolve_func(),
+                self.context.table().bytes_force_func(),
             )
         } else {
             (
@@ -1356,6 +1359,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                     type_name: rope.payload.clone(),
                 },
                 self.context.table().list_resolve_func(),
+                self.context.table().list_force_func(),
             )
         };
         let eq = |is_nullable| curios_wasm::RefType {
@@ -1368,6 +1372,10 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         let kept_rope = self
             .context
             .push_local("read_kept_rope", curios_wasm::ValType::Ref(eq(true)));
+        let met_node = self
+            .context
+            .push_local("read_met_node", curios_wasm::ValType::Ref(eq(true)));
+        let reads_left = self.context.push_local("read_met_left", i32_type());
         let kept_payload = self.context.push_local(
             "read_kept_payload",
             concrete_val(rope.payload.clone(), true),
@@ -1400,6 +1408,39 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             curios_wasm::Instr::I32Add,
             load_element.clone(),
         ];
+        let entered = wasm![
+            rope_value.clone(),
+            self.context.table().enter(&rope.base, false),
+        ];
+        let flatten_once_paid = wasm![
+            get(&this),
+            get(&met_node),
+            curios_wasm::Instr::RefEq,
+            branch(
+                wasm![
+                    get(&reads_left),
+                    curios_wasm::Instr::I32Eqz,
+                    branch(
+                        wasm![entered.clone(), call(&force), curios_wasm::Instr::Drop],
+                        wasm![
+                            get(&reads_left),
+                            i32_const(1),
+                            curios_wasm::Instr::I32Sub,
+                            set(&reads_left),
+                        ],
+                    ),
+                ],
+                wasm![
+                    get(&this),
+                    set(&met_node),
+                    entered,
+                    field_get(&rope.base, &rope.len_field),
+                    i32_const(3),
+                    curios_wasm::Instr::I32ShrU,
+                    set(&reads_left),
+                ],
+            ),
+        ];
         let resolved = wasm![
             rope_value.clone(),
             self.context.table().enter(&rope.base, false),
@@ -1410,7 +1451,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             curios_wasm::Instr::RefIsNull,
             either(
                 element.clone(),
-                wasm![no_rope(), set(&kept_rope), slow.clone()],
+                wasm![no_rope(), set(&kept_rope), flatten_once_paid, slow.clone()],
                 wasm![get(&this), set(&kept_rope), hit.clone()],
             ),
         ];
@@ -1488,6 +1529,8 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         let reset = wasm![
             no_rope(),
             set(&kept_rope),
+            no_rope(),
+            set(&met_node),
             null(&rope.payload),
             set(&kept_payload),
             i32_const(0),
