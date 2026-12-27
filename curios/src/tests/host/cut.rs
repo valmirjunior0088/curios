@@ -316,7 +316,7 @@ fn an_accepted_connection_is_closed() {
     );
 }
 
-// A server's connection is accepted by the branch that serves it, into that branch's own scope, so a cut in the pass that accepts one finds it owned, where a branch not yet started once carried it and was dropped unrun.
+// A server's connection is accepted by the branch that serves it, into the serving's scope, so a cut in the pass that accepts one finds it owned, where a branch not yet started once carried it and was dropped unrun.
 #[test]
 fn served_connections_are_closed() {
     swept(
@@ -351,7 +351,7 @@ const SERVER_CUT: &str = r#"
     program()
     "#;
 
-// A server dropped at each pass in turn, the pass that accepts its one connection among them, leaves the host holding nothing: the connection's branch accepts into a scope of its own, so a scope owns it from the step that accepts it, where a branch not yet started once carried it and was dropped unrun.
+// A server dropped at each pass in turn, the pass that accepts its one connection among them, leaves the host holding nothing: the connection's branch accepts into the serving's scope, so a scope owns it from the step that accepts it, where a branch not yet started once carried it and was dropped unrun.
 #[test]
 fn a_server_cut_at_any_pass_leaves_no_connection_open() {
     let compiled = compile(SERVER_CUT).expect("the program compiles");

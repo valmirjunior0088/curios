@@ -319,7 +319,7 @@ A concept states the operations a form or generic code dispatches through. What 
 
 ### A server holds as many connections as it states
 
-**Decision.** `tcp/Listener/serve` and `serve_tls` take how many connections are held at once, one at least, and `http/Server` holds it as `connections`, 100 in `Server/default`. One branch accepts: a connection that comes has the next accepted beside it while fewer are open than may be, and one that ends has the next accepted where no branch waits to. An accept that fails is tried again when a connection ends, and ends the server where none is open. A connection is counted out once its scope has closed it.
+**Decision.** `tcp/Listener/serve` and `serve_tls` take how many connections are held at once, one at least, and `http/Server` holds it as `connections`, 100 in `Server/default`. One branch accepts: a connection that comes has the next accepted beside it while fewer are open than may be, and one that ends has the next accepted where no branch waits to. An accept that fails is tried again when a connection ends, and ends the server where none is open. A connection is counted out once it is closed.
 
 **Rationale.**
 

@@ -68,23 +68,19 @@ struct Serving: Type {
     handler: (Socket) -> Io({}),
 }
 
--- One connection's branch, a child of the serving's scope in a scope of its own: it accepts into that scope, so the connection is owned from the step that accepts it, and, where `ready` says the connection may be served, hands it to `handler`. The scope releases the connection as `Socket/connect`'s does once the handler ends, and only then is it counted out, so what it held of the process is free before another is accepted for it.
+-- One connection's branch, a child of the serving's scope: it accepts into that scope, so the connection is owned from the step that accepts it, and, where `ready` says the connection may be served, hands it to `handler`. The connection is closed once the handler ends, and only then counted out, so what it held of the process is free before another is accepted for it. It has no scope of its own, which would be one driver more for each of its waits to pass through.
 let connection(v: Serving) -> Io({}) =>
-    let came =
-        Io/scope((c) =>
-            let next = Io/Try/run(accept(c, v.listener))!;
-            match next
-            | failure(why) =>
-                let () = refused(v, why)!;
-                Io/pure(false)
-            | success(socket) =>
-                let () = entered(v)!;
-                let go = v.ready(socket)!;
-                let () =
-                    match go | true => v.handler(socket) | false => Io/close(socket) end!;
-                Io/pure(true)
-            end)!;
-    match came | true => left(v) | false => Io/pure(()) end;
+    let next = Io/Try/run(accept(v.scope, v.listener))!;
+    match next
+    | failure(why) => refused(v, why)
+    | success(socket) =>
+        let () = entered(v)!;
+        let go = v.ready(socket)!;
+        let () =
+            match go | true => v.handler(socket) | false => Io/pure(()) end!;
+        let () = Io/close(socket)!;
+        left(v)
+    end;
 
 -- A branch that accepts the next connection, beside whatever runs.
 let accept_next(v: Serving) -> Io({}) =>
