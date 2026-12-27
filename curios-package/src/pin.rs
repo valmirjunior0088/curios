@@ -10,8 +10,8 @@ mod tests;
 use {
     crate::{
         Address, Cabinet, Delivered, Delivering, FileHash, MANIFEST, Manifest, Package, Probe,
-        Refused, Row, Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest,
-        plain, published, refuse_led_out, signless, umbrella_over,
+        Refused, Row, Step, Target, TreePin, deliver_module, deliver_tree, misshapen,
+        nearest_manifest, plain, published, refuse_led_out, signless, umbrella_over,
     },
     curios_common::{
         Code, DEFECT_LINE, OsError, Report, Source, grown, identity, read_file, read_text,
@@ -700,7 +700,7 @@ fn settled_dependency(
             fields: vec![
                 ("git".to_string(), url.to_string()),
                 ("rev".to_string(), rev.to_string()),
-                ("hash".to_string(), hash.to_string()),
+                ("hash".to_string(), TreePin::of(hash, rev).to_string()),
             ],
             cleared: vec!["path", "member", "catalog"],
             filed: Some(filed),

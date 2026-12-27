@@ -9,8 +9,8 @@ mod tests;
 
 use {
     crate::{
-        Covered, Dependency, Governing, MANIFEST, Manifest, Package, Refused, Row, Snapshot,
-        anything_at, package_source,
+        Covered, Dependency, Governing, Keeper, MANIFEST, Manifest, Package, Refused, Row,
+        Snapshot, anything_at, package_source,
     },
     curios_common::{OsError, Report},
     curios_module::{RootSource, ScopedUnit},
@@ -194,6 +194,16 @@ impl Walk<'_> {
                         dependent.name
                     )),
             ));
+        }
+
+        // Held to its own `rev` before it is held to any other claim: a row edited by half says nothing two dependents could agree on, and the tree its `hash` names is one the cabinet may well hold.
+        if let Some(snapshot) = &snapshot {
+            let (stated, keeper) = match (row, delivered) {
+                (Dependency::Catalog, _) => (self.catalogued(name), Keeper::Catalog),
+                (_, Some(_)) => (written.clone(), Keeper::Publisher(dependent.name.clone())),
+                (_, None) => (written.clone(), Keeper::Pin),
+            };
+            keeper.holds(name, snapshot, &stated)?;
         }
 
         if let Some(earlier) = self.placed.get(name) {
@@ -486,12 +496,12 @@ impl Walk<'_> {
 
             // The cabinet is where a fetchable dependency lives, and it answers for the tree whenever it is located: one filed and edited since is refused as one never fetched is, before anything is compiled from it.
             Dependency::Git { url, rev, hash } => {
-                self.governing.cabinet.tree(hash).map_err(|unheld| {
+                self.governing.cabinet.tree(hash.tree()).map_err(|unheld| {
                     unheld.refused(
                         written,
                         format_args!("`{name}` is fetched from `{url}` at `{rev}`"),
                         "tree",
-                        hash,
+                        hash.tree(),
                     )
                 })
             }

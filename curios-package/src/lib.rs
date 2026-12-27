@@ -48,7 +48,7 @@ pub use graph::{PackageUnits, order};
 
 mod hash;
 use hash::*;
-pub use hash::{FileHash, TreeHash};
+pub use hash::{FileHash, TreeHash, TreePin};
 
 mod layout;
 pub use layout::package_at;

@@ -68,7 +68,10 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
             url: Address::parse("https://example/http").unwrap(),
             snapshot: Snapshot {
                 rev: "abc123".to_string(),
-                hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
+                hash: TreePin::of(
+                    TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
+                    "abc123",
+                ),
             },
             written: Row::of(PathBuf::from("curios.toml"), [table, "http"]),
             keeper: keeper.clone(),
@@ -80,8 +83,11 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
 
         assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
         assert!(
-            refusal.contains(&format!("obtained: `{delivered}`")),
-            "{refusal}"
+            refusal.contains(&format!(
+                "obtained: `{}`",
+                TreePin::of(delivered.clone(), "abc123")
+            )),
+            "what the row would state: {refusal}"
         );
         assert!(refusal.contains(mended), "{refusal}");
         assert!(
@@ -89,6 +95,43 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
             "a pin read from a converting checkout is mended as one that moved: {refusal}"
         );
         assert_eq!(refusal.contains("try;"), keeper == Keeper::Pin, "{refusal}");
+    }
+}
+
+/// A catalog row edited by half shows two hashes and is mended by hand, so it is told which of the two to copy: what was obtained, whose tree may be the very one the row states.
+#[test]
+fn a_catalog_row_edited_by_half_is_told_which_hash_is_its_own() {
+    let delivered = TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap();
+    let edited = TreePin::of(delivered.clone(), "v1");
+    let acquisition = |keeper: Keeper| Acquisition {
+        name: "http".to_string(),
+        url: Address::parse("https://example/http").unwrap(),
+        snapshot: Snapshot {
+            rev: "v2".to_string(),
+            hash: edited.clone(),
+        },
+        written: Row::of(PathBuf::from("curios.toml"), ["catalog", "http"]),
+        keeper,
+    };
+
+    for (keeper, told) in [(Keeper::Catalog, true), (Keeper::Pin, false)] {
+        let refusal = accept(&delivered, &acquisition(keeper))
+            .expect_err("a pin of another `rev`")
+            .render();
+
+        assert!(refusal.starts_with("revision mismatch\n"), "{refusal}");
+        assert!(
+            refusal.contains(&format!(
+                "obtained: `{}`",
+                TreePin::of(delivered.clone(), "v2")
+            )) && refusal.contains(&format!("expected: `{edited}`")),
+            "{refusal}"
+        );
+        assert_eq!(
+            refusal.contains("its `hash` is what was obtained"),
+            told,
+            "{refusal}"
+        );
     }
 }
 
@@ -140,7 +183,7 @@ fn a_pin_of_a_live_member_is_not_acquired() {
             ),
             (
                 "app/curios.toml",
-                "name = \"app\"\n\n[dependencies]\nbase = { git = \"https://example/base\", rev = \"abc123\", hash = \"c1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" }\n",
+                "name = \"app\"\n\n[dependencies]\nbase = { git = \"https://example/base\", rev = \"abc123\", hash = \"c1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:6ca13d52ca70c883\" }\n",
             ),
             ("app/lib.crs", ""),
             ("base/curios.toml", "name = \"base\"\n"),
@@ -221,7 +264,7 @@ fn a_fetchable_catalog_row_is_acquired() {
                 concat!(
                     "compiler = \"",
                     env!("CARGO_PKG_VERSION"),
-                    "\"\nmembers = [\"app\"]\n\n[catalog]\nhttp = { git = \"https://example/http\", rev = \"abc123\", hash = \"c1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" }\n"
+                    "\"\nmembers = [\"app\"]\n\n[catalog]\nhttp = { git = \"https://example/http\", rev = \"abc123\", hash = \"c1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:6ca13d52ca70c883\" }\n"
                 ),
             ),
             (
@@ -267,7 +310,7 @@ fn a_path_catalog_row_resolves_against_the_umbrella() {
                 concat!(
                     "compiler = \"",
                     env!("CARGO_PKG_VERSION"),
-                    "\"\nname = \"base\"\n\n[dependencies]\nhttp = { git = \"https://example/http\", rev = \"def456\", hash = \"c1:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\" }\n"
+                    "\"\nname = \"base\"\n\n[dependencies]\nhttp = { git = \"https://example/http\", rev = \"def456\", hash = \"c1:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:8f61ad5cfa0c471c\" }\n"
                 ),
             ),
             ("vendor/base/lib.crs", ""),
@@ -320,8 +363,8 @@ fn a_fetched_revision_is_verified_and_placed() {
         name: "http".to_string(),
         url: Address::parse(&format!("file://{}", origin.display())).unwrap(),
         snapshot: Snapshot {
+            hash: TreePin::of(expected.clone(), &revision),
             rev: revision,
-            hash: expected.clone(),
         },
         written: Row::of(PathBuf::from("curios.toml"), ["dependencies", "http"]),
         keeper: Keeper::Pin,
@@ -377,7 +420,7 @@ fn pinned(origin: &Path, rev: &str, hash: &TreeHash) -> Acquisition {
         url: Address::parse(&format!("file://{}", origin.display())).unwrap(),
         snapshot: Snapshot {
             rev: rev.to_string(),
-            hash: hash.clone(),
+            hash: TreePin::of(hash.clone(), rev),
         },
         written: Row::of(PathBuf::from("curios.toml"), ["dependencies", "http"]),
         keeper: Keeper::Pin,
@@ -520,7 +563,7 @@ fn a_tree_pinned_through_two_mirrors_is_fetched_once() {
             "shape = { git = \"file://${remote}\", rev = \"${revision}\", hash = \"${expected}\" }\n",
             remote = remote.display(),
             revision,
-            expected
+            expected = TreePin::of(expected.clone(), &revision)
         )
     };
     let root = tree(
@@ -676,7 +719,7 @@ fn a_tree_failing_its_pin_writes_nothing() {
     let pin = TreeHash::parse(&format!("c1:{}", "0".repeat(64))).unwrap();
     let acquisition = Acquisition {
         snapshot: Snapshot {
-            hash: pin.clone(),
+            hash: TreePin::of(pin.clone(), &served.snapshot.rev),
             ..served.snapshot
         },
         ..served
@@ -1045,7 +1088,7 @@ fn a_rev_that_reads_as_an_option_runs_nothing() {
     let hostile = format!("--upload-pack=touch {}; git-upload-pack", marker.display());
     let cabinet = Cabinet::of(&root, None);
 
-    let hostile = pinned(&origin, &hostile, &acquisition.snapshot.hash);
+    let hostile = pinned(&origin, &hostile, acquisition.hash());
     let refused = fetch(&cabinet, &hostile, || {}).expect_err("no delivery is named");
 
     assert!(
@@ -1132,12 +1175,119 @@ fn pinning_dep(name: &str, files: &[(&str, &str)]) -> (Temporary, Temporary) {
                 ),
                 origin = origin.display(),
                 revision,
-                expected
+                expected = TreePin::of(expected, &revision)
             ),
         )],
     );
 
     (origin, root)
+}
+
+/// A row whose `rev` was edited and whose `hash` was not is refused over the tree the cabinet holds for it, and the refusal states what the row would: `curate` asks for the revision it names, whichever tree its `hash` still names, and takes nothing for the row as it stands. So is a row that says of no `rev` that its `hash` was taken there. What it states is then accepted, and nothing more is fetched for a tree the cabinet holds.
+#[test]
+fn a_row_edited_by_half_is_refused_stating_what_it_would_be() {
+    let files = &[
+        (
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"dep\"\n"
+            ),
+        ),
+        ("lib.crs", ""),
+    ];
+    let (_origin, root) = pinning_dep("curate-half", files);
+    let tree = TreeHash::of(&tree("curate-half-tree", files)).unwrap();
+    let manifest = root.join("curios.toml");
+    let curated = || curate(&Governing::of(&root, None).unwrap(), |_| {});
+    curated().unwrap_or_else(|refusal| panic!("the row as pinned: {}", refusal.render()));
+    let pinned = fs::read_to_string(&manifest).unwrap();
+    let (before, row) = pinned.split_once("rev = ").expect("a row at a revision");
+    let hash = row.split('"').nth(3).expect("the row's hash");
+    let served = TreePin::of(tree.clone(), "v1");
+
+    for (stated, tag) in [
+        (hash.to_string(), "revision mismatch"),
+        (tree.to_string(), "missing revision"),
+    ] {
+        fs::write(
+            &manifest,
+            format!("{before}rev = \"v1\", hash = \"{stated}\" }}\n"),
+        )
+        .unwrap();
+        let refusal = curated().expect_err(tag).render();
+
+        assert!(refusal.starts_with(&format!("{tag}\n")), "{refusal}");
+        assert!(
+            refusal.contains(&format!("obtained: `{served}`"))
+                && refusal.contains(&format!("expected: `{stated}`")),
+            "{refusal}"
+        );
+        assert!(
+            !refusal.contains("history was rewritten"),
+            "nothing of the repository's moved: {refusal}"
+        );
+    }
+
+    fs::write(
+        &manifest,
+        format!("{before}rev = \"v1\", hash = \"{served}\" }}\n"),
+    )
+    .unwrap();
+    assert!(
+        curated()
+            .unwrap_or_else(|refusal| panic!("what it stated: {}", refusal.render()))
+            .is_empty()
+    );
+}
+
+/// A delivered package's row that says of no `rev` that its `hash` was taken there is refused as every command refuses it, with nothing asked for it, whatever its address: its reader can write no such row, so neither the address nor what it delivers is theirs to mend, and a row of their own beside it mends nothing.
+#[test]
+fn a_publishers_unmarked_row_is_refused_with_nothing_fetched() {
+    let hash = format!("c1:{}", "a".repeat(64));
+    let delivered = fill!(
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n\n[dependencies]\nshape = { git = \"file:///shape\", rev = \"v1\", hash = \"${hash}\" }\n"
+        ),
+        hash
+    );
+    let (_origin, root) = pinning_dep(
+        "curate-unmarked",
+        &[("curios.toml", &delivered), ("lib.crs", "")],
+    );
+    let manifest = root.join("curios.toml");
+    let stated = fs::read_to_string(&manifest).unwrap();
+
+    for own in [
+        String::new(),
+        format!(
+            "shape = {{ git = \"file:///shape\", rev = \"v1\", hash = \"{hash}:3bfc269594ef6492\" }}\n"
+        ),
+    ] {
+        fs::write(&manifest, format!("{stated}{own}")).unwrap();
+        let mut asked = Vec::new();
+        let refusal = curate(&Governing::of(&root, None).unwrap(), |fetch| {
+            if let Fetch::Package(acquisition) = fetch {
+                asked.push(acquisition.name.clone());
+            }
+        })
+        .expect_err("a publisher's row with no mark")
+        .render();
+
+        assert!(
+            refusal.starts_with("missing revision\n"),
+            "{own}: {refusal}"
+        );
+        assert!(
+            refusal.contains("`dep` was delivered, and its manifest is its publisher's")
+                && refusal.contains("only another `rev` of `dep` can state it"),
+            "{own}: {refusal}"
+        );
+        assert!(!asked.contains(&"shape".to_string()), "{own}: {asked:?}");
+    }
 }
 
 /// A row a delivered package states is fetched over a network alone: one that names a file of this machine is refused before `git` is asked for it, and a row of the project's own for the same tree, which may name one, is fetched in its place.
@@ -1160,7 +1310,7 @@ fn a_delivered_packages_address_is_asked_of_a_network() {
         "shape = { git = \"file://${origin}\", rev = \"${revision}\", hash = \"${expected}\" }\n",
         origin = origin.display(),
         revision,
-        expected
+        expected = TreePin::of(expected.clone(), &revision)
     );
     let delivered = fill!(
         concat!(
@@ -1214,7 +1364,10 @@ fn a_publishers_row_asked_of_a_network_is_fetched_ahead_of_one_that_is_not() {
         url: Address::parse(url).unwrap(),
         snapshot: Snapshot {
             rev: "abc123".to_string(),
-            hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
+            hash: TreePin::of(
+                TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
+                "abc123",
+            ),
         },
         written: Row::of(PathBuf::from("curios.toml"), ["dependencies", "shape"]),
         keeper: Keeper::Publisher(package.to_string()),
@@ -1239,7 +1392,7 @@ fn a_publishers_row_asked_of_a_network_is_fetched_ahead_of_one_that_is_not() {
 /// A fetch that fails shows its address without what signs its reader in, in what it says, in what its transport says and in the line of the manifest it quotes: `git` itself hides what stands ahead of the first `@` alone.
 #[test]
 fn a_failed_fetch_shows_no_password() {
-    let hash = format!("c1:{}", "a".repeat(64));
+    let hash = format!("c1:{}:b5180223165af358", "a".repeat(64));
     let root = tree(
         "curate-password",
         &[(

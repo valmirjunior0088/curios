@@ -70,6 +70,54 @@ fn an_uppercase_digest_is_refused() {
     assert!(refusal.contains("64 lowercase hex digits"), "{refusal}");
 }
 
+/// A pin is spelled as its tree's hash with the mark of its `rev` after it, reads back as itself, and is held to the `rev` it was taken at alone. The mark is the first digits of the digest `sha256sum` states of the revision's text.
+#[test]
+fn a_pin_is_held_to_the_rev_it_was_taken_at() {
+    let tree = TreeHash::parse(&format!("c1:{}", "a".repeat(64))).expect("a well-formed c1 hash");
+    let pin = TreePin::of(tree.clone(), "abc123");
+
+    assert_eq!(pin.to_string(), format!("{tree}:6ca13d52ca70c883"));
+    let read = TreePin::parse(&pin.to_string()).expect("a pin as it is spelled");
+    assert_eq!(read, pin);
+    assert_eq!(read.tree, tree);
+    assert!(read.held_to("abc123").is_ok());
+
+    let unmarked = TreePin::parse(&tree.to_string()).expect("a tree's hash alone");
+    assert_eq!(unmarked.to_string(), tree.to_string());
+    for (pin, rev, why) in [
+        (&read, "abc124", "was taken at another `rev`"),
+        (&read, "", "was taken at another `rev`"),
+        (&unmarked, "abc123", "does not say at which `rev`"),
+    ] {
+        let refusal = pin.held_to(rev).expect_err(why).to_string();
+        assert!(refusal.contains(why), "{rev}: {refusal}");
+    }
+}
+
+/// What stands after a tree's digest is a mark whole or is refused: short, long, in uppercase, empty, or with more after it.
+#[test]
+fn a_malformed_mark_is_refused() {
+    let tree = format!("c1:{}", "a".repeat(64));
+
+    for mark in [
+        "",
+        "6ca13d52ca70c88",
+        "6ca13d52ca70c8833",
+        "6CA13D52CA70C883",
+        "6ca13d52ca70c883:",
+        "6ca13d52ca70c883:6ca13d52ca70c883",
+    ] {
+        let refusal = TreePin::parse(&format!("{tree}:{mark}"))
+            .expect_err(mark)
+            .to_string();
+
+        assert!(
+            refusal.contains("16 lowercase hex digits"),
+            "{mark}: {refusal}"
+        );
+    }
+}
+
 /// **The hash.** A delivered tree verifies under `c1:`, and the same contents hash the same wherever they sit.
 #[test]
 fn one_tree_hashes_one_way() {

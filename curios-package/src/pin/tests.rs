@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    crate::{TreeHash, manifest::test_support::*},
+    crate::manifest::test_support::*,
     curios_common::{fill, test_support::*},
     std::{collections::BTreeMap, fs, os::unix, process::Command},
 };
@@ -1269,8 +1269,9 @@ fn a_tree_taken_away_as_it_is_pinned_is_fetched_again() {
         .iter()
         .find(|(key, ..)| key == "hash")
         .expect("the row's hash is new");
-    let hash = TreeHash::parse(hash).expect("a tree's hash");
-    assert!(pinning.cabinet.tree(&hash).is_ok());
+    let hash = TreePin::parse(hash).expect("a tree's pin");
+    assert!(hash.held_to("HEAD").is_ok(), "{hash}");
+    assert!(pinning.cabinet.tree(hash.tree()).is_ok());
 }
 
 /// A manifest saved while a pin works is left as it was saved, and the pin refused. The control saves nothing.

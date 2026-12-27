@@ -1,4 +1,4 @@
-//! The criteria a delivery is accepted against, and the keys the cabinet files them under: [`TreeHash`] for a source tree, [`FileHash`] for one file beside it.
+//! The criteria a delivery is accepted against, and the keys the cabinet files them under: [`TreeHash`] for a source tree, [`FileHash`] for one file beside it; and [`TreePin`], the tree a row accepts with the revision it was taken at.
 
 #[cfg(test)]
 mod tests;
@@ -24,6 +24,9 @@ const FILE_SCHEME: &str = "f1:";
 /// The digits a SHA-256 digest spells in hex.
 const DIGITS: usize = 64;
 
+/// The digits a [`TreePin`] marks its `rev` by, the first of that text's digest. What it tells is a row edited by half and no attack, since whoever writes one half of a pin writes the other: two revisions share a mark once in 2^64.
+const MARK_DIGITS: usize = 16;
+
 /// What shows `git` a repository, each a set of names one directory holds together: a `.git`, a directory or a file, and the layout of a repository with no work tree beside it, which holds its references itself or names the directory that does.
 ///
 /// Names alone, and fewer than `git` asks for: it reads what `HEAD` holds as well, and a rule that followed it there would have every change of its reading to keep up with.
@@ -43,12 +46,7 @@ fn parse_under(spelling: &str, scheme: &str) -> Result<String, Said> {
         });
     };
 
-    // Lowercase is part of the spelling rather than a normalization, because the hash is a cabinet key: two spellings of one digest would be two directories.
-    match digest.len() == DIGITS
-        && digest
-            .chars()
-            .all(|digit| matches!(digit, '0'..='9' | 'a'..='f'))
-    {
+    match is_hex(digest, DIGITS) {
         true => Ok(spelling.to_string()),
         false => Err({
             let mut said = Said::line("invalid hash");
@@ -62,6 +60,14 @@ fn parse_under(spelling: &str, scheme: &str) -> Result<String, Said> {
             said
         }),
     }
+}
+
+/// Whether `spelling` is `digits` digits of lowercase hex. Lowercase is part of the spelling rather than a normalization, because a hash is a cabinet key: two spellings of one digest would be two directories.
+fn is_hex(spelling: &str, digits: usize) -> bool {
+    spelling.len() == digits
+        && spelling
+            .chars()
+            .all(|digit| matches!(digit, '0'..='9' | 'a'..='f'))
 }
 
 /// A hash over one delivered file — a foreign module or a browser's gateway, carried or fetched — doing the two jobs [`TreeHash`] does for a tree: the criterion the delivery is accepted against, and for a fetched one the key the cabinet files it under.
@@ -304,4 +310,96 @@ impl fmt::Display for TreeHash {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
     }
+}
+
+/// What a `git` row's `hash` states: the tree the row accepts, and a mark of the `rev` that tree was taken at, `c1:<the tree's digest>:<the mark>`.
+///
+/// **The two halves are read apart.** The tree alone is what a delivery is held to, what the cabinet files it under and what a fetch is chosen by, so one tree at two revisions is fetched and held once; two dependents that pin one name agree on the whole [`Snapshot`](crate::Snapshot). The mark is held to the `rev` beside it and to nothing else, a text against a text: a `rev` edited with its `hash` left standing would otherwise find the tree it was, which the cabinet holds, and compile it under the name of the one it asks for.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TreePin {
+    tree: TreeHash,
+    /// `None` where the row states no mark, as none did before a pin wrote one.
+    mark: Option<String>,
+}
+
+impl TreePin {
+    /// The pin of `tree`, taken at `rev`.
+    pub fn of(tree: TreeHash, rev: &str) -> Self {
+        Self {
+            tree,
+            mark: Some(mark_of(rev)),
+        }
+    }
+
+    /// The tree the row accepts.
+    pub fn tree(&self) -> &TreeHash {
+        &self.tree
+    }
+
+    /// The pin `spelling` states, or why it states none.
+    pub fn parse(spelling: &str) -> Result<Self, Said> {
+        let (tree, mark) = match spelling.match_indices(':').nth(1) {
+            Some((at, _)) => {
+                let (tree, mark) = spelling.split_at(at);
+                (tree, mark.strip_prefix(':'))
+            }
+            None => (spelling, None),
+        };
+        let tree = TreeHash::parse(tree)?;
+
+        if let Some(mark) = mark
+            && !is_hex(mark, MARK_DIGITS)
+        {
+            let mut said = Said::line("invalid hash");
+            said.stating(format_args!(
+                "{} marks no `rev`",
+                Code(format!("{spelling:?}"))
+            ));
+            said.stating(format_args!(
+                "what stands after the tree's digest is the mark of the `rev` it was taken at, {MARK_DIGITS} lowercase hex digits"
+            ));
+            said.stating("leave it out, and `curios curate` says what it is");
+            return Err(said);
+        }
+
+        Ok(Self {
+            tree,
+            mark: mark.map(str::to_string),
+        })
+    }
+
+    /// Hold this pin to the `rev` of its own row: refused where it was taken at another, and where it does not say at which.
+    pub fn held_to(&self, rev: &str) -> Result<(), Said> {
+        let (tag, why) = match &self.mark {
+            Some(mark) if *mark == mark_of(rev) => return Ok(()),
+            Some(_) => (
+                "revision mismatch",
+                "this row's `hash` was taken at another `rev` than the one it states",
+            ),
+            None => (
+                "missing revision",
+                "this row's `hash` does not say at which `rev` it was taken",
+            ),
+        };
+        let mut said = Said::line(tag);
+        said.stating(why);
+
+        Err(said)
+    }
+}
+
+impl fmt::Display for TreePin {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.tree)?;
+
+        match &self.mark {
+            Some(mark) => write!(formatter, ":{mark}"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// The mark of `rev`: a digest and not the text again, which an editor that replaces the one everywhere would replace with it.
+fn mark_of(rev: &str) -> String {
+    digest(rev.as_bytes()).chars().take(MARK_DIGITS).collect()
 }

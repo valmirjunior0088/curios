@@ -3,7 +3,9 @@ use {
     crate::{STALE, Verdicts},
     curios_common::{fill, test_support::*},
     curios_module::open_entrypoint,
-    curios_package::{FileHash, Governing, Pinning, Repoint, Subject, TreeHash, order, pin},
+    curios_package::{
+        FileHash, Governing, Pinning, Repoint, Subject, TreeHash, TreePin, order, pin,
+    },
     curios_pipeline::{Fold, Judging},
     std::{fs, os::unix},
 };
@@ -231,7 +233,7 @@ fn a_tree_stays_while_a_manifest_pins_it() {
     let pinned = cabinet.source(&hash);
     fs::create_dir_all(pinned.parent().unwrap()).unwrap();
     fs::rename(&delivered, &pinned).unwrap();
-    let (compiler, hash) = (env!("CARGO_PKG_VERSION"), hash.to_string());
+    let (compiler, hash) = (env!("CARGO_PKG_VERSION"), TreePin::of(hash, "abc123"));
     put(
         &root.join("curios.toml"),
         &fill!(

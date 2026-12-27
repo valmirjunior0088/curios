@@ -8,7 +8,7 @@ mod tests;
 use {
     crate::{
         Address, Cabinet, Delivered, Delivering, Dependency, FileHash, Foreign, Governing,
-        MANIFEST, Manifest, Module, Refused, Row, Snapshot, Subject, Target, TreeHash,
+        MANIFEST, Manifest, Module, Refused, Row, Snapshot, Subject, Target, TreeHash, TreePin,
         deliver_module, deliver_tree, order, published,
     },
     curios_common::{Code, Report},
@@ -24,7 +24,7 @@ const MODULES: [&str; 2] = ["https", "http"];
 /// One package to bring into the cabinet: which one, where from, and the snapshot that decides what to accept.
 ///
 /// The transport sits here rather than in [`Snapshot`] because only a fetch needs it. What two dependents must agree on is the snapshot alone, so a mirror and its origin are one acquisition's worth of difference and no conflict at all.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Acquisition {
     pub name: String,
     pub url: Address,
@@ -57,12 +57,49 @@ impl Keeper {
             Self::Publisher(package) => refused.stating(published(package)),
         }
     }
+
+    /// What is said beside [`Keeper::mend`]'s words where a row's `hash` was taken at another `rev` than its own, or does not say at which: which of the two lines shown is to be copied, or where a row nobody here writes is mended.
+    fn half_edited(&self, refused: Refused) -> Refused {
+        match self {
+            Self::Pin => refused,
+            Self::Catalog => refused.stating("its `hash` is what was obtained"),
+            Self::Publisher(package) => refused.stating(format_args!(
+                "only another `rev` of `{package}` can state it"
+            )),
+        }
+    }
+
+    /// Hold the row `stated`, this keeper's, which pins `name` at `snapshot`, to the `rev` its `hash` was taken at, with nothing fetched: refused where it was taken at another or does not say at which.
+    pub fn holds(
+        &self,
+        name: &str,
+        Snapshot { rev, hash }: &Snapshot,
+        stated: &Row,
+    ) -> Result<(), Box<Report>> {
+        let Err(said) = hash.held_to(rev) else {
+            return Ok(());
+        };
+        let refused = self.mend(
+            Refused::saying(said).stating(format_args!("`{name}` is fetched at `{rev}`")),
+            || format!("curios pin dependency {name} --refresh"),
+        );
+
+        Err(stated.refuse_at(
+            "hash",
+            match self {
+                // What a hand is to write there is what `curate` obtains.
+                Self::Catalog => refused.trying("curios curate"),
+                Self::Pin => refused,
+                Self::Publisher(_) => self.half_edited(refused),
+            },
+        ))
+    }
 }
 
 impl Acquisition {
     /// What the delivered tree must hash to, which is also where it is filed.
     fn hash(&self) -> &TreeHash {
-        &self.snapshot.hash
+        self.snapshot.hash.tree()
     }
 }
 
@@ -146,19 +183,38 @@ pub fn curate(
     // The module set converges with the trees: each round reads further manifests, so the round that fetches nothing new is also the one whose module set is complete.
     let named = loop {
         let reachable = acquisitions(governing)?;
-        // Two dependents pinning one tree through two mirrors are one acquisition's worth of difference, as `Acquisition` states: the tree is fetched once, and reported once.
-        let absent = chosen(
-            reachable
-                .packages
-                .into_iter()
-                .filter(|acquisition| reachable.unheld.contains(acquisition.hash())),
-            &REPOSITORIES,
-            |acquisition| {
-                let hash = acquisition.hash().clone();
+        // Nobody here can write a publisher's row, so what a fetch would obtain for one is of no use to its reader.
+        for acquisition in &reachable.packages {
+            if matches!(acquisition.keeper, Keeper::Publisher(_)) {
+                acquisition.keeper.holds(
+                    &acquisition.name,
+                    &acquisition.snapshot,
+                    &acquisition.written,
+                )?;
+            }
+        }
+        let astray = reachable
+            .packages
+            .iter()
+            .find(|Acquisition { snapshot, .. }| snapshot.hash.held_to(&snapshot.rev).is_err())
+            .cloned();
+        let absent = match astray {
+            // Whether or not the cabinet holds the tree its `hash` names, and alone: `accept` takes no delivery for such a row, and what arrives is what the row should state.
+            Some(astray) => vec![astray],
+            // Two dependents pinning one tree through two mirrors are one acquisition's worth of difference, as `Acquisition` states: the tree is fetched once, and reported once.
+            None => chosen(
+                reachable
+                    .packages
+                    .into_iter()
+                    .filter(|acquisition| reachable.unheld.contains(acquisition.hash())),
+                &REPOSITORIES,
+                |acquisition| {
+                    let hash = acquisition.hash().clone();
 
-                (&acquisition.keeper, &acquisition.url, hash)
-            },
-        );
+                    (&acquisition.keeper, &acquisition.url, hash)
+                },
+            ),
+        };
 
         if absent.is_empty() {
             break reachable.fetches;
@@ -248,7 +304,8 @@ pub fn standing_in(governing: &Governing) -> Result<BTreeSet<String>, Box<Report
         };
 
         matches!(row, Some(Dependency::Git { url, hash, .. }) if published.iter().any(|theirs| {
-            theirs.hash() == hash && (theirs.url != *url || !theirs.url.asked_over(&REPOSITORIES))
+            theirs.hash() == hash.tree()
+                && (theirs.url != *url || !theirs.url.asked_over(&REPOSITORIES))
         }))
     };
 
@@ -340,7 +397,7 @@ pub fn pins(governing: &Governing) -> Result<Pins, Box<Report>> {
         trees: reachable
             .packages
             .into_iter()
-            .map(|acquisition| acquisition.snapshot.hash)
+            .map(|acquisition| acquisition.hash().clone())
             .collect(),
         modules: reachable
             .fetches
@@ -452,10 +509,10 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
                     });
 
                     // Walked only where the cabinet holds it, so no manifest edited in the cabinet names what is fetched; one not held is fetched by the round this walk begins, and walked in the next.
-                    match governing.cabinet.tree(hash) {
+                    match governing.cabinet.tree(hash.tree()) {
                         Ok(tree) => (tree, Some(Delivered::of(name, written))),
                         Err(_) => {
-                            reachable.unheld.insert(hash.clone());
+                            reachable.unheld.insert(hash.tree().clone());
                             continue;
                         }
                     }
@@ -568,31 +625,44 @@ fn fetch(
     Ok(())
 }
 
-/// Hold the delivered tree's digest to its pin, or refuse stating both, saying how the row is mended where a command mends it.
+/// Hold the delivered tree's digest to its pin, and the pin to the `rev` beside it, or refuse stating what the row states and what it would state of this delivery, saying how the row is mended where a command mends it.
 fn accept(delivered: &TreeHash, acquisition: &Acquisition) -> Result<(), Box<Report>> {
-    if delivered == acquisition.hash() {
+    let Snapshot { rev, hash } = &acquisition.snapshot;
+    let held = hash.held_to(rev);
+    if held.is_ok() && delivered == hash.tree() {
         return Ok(());
     }
 
-    // The two conditions the module refusals state, with the discriminator a *tree* has and a file does not: what the row pins decides whether the delivery could have moved at all.
-    let refused = Refused::of("hash mismatch")
-        .stating(format_args!(
-            "the dependency `{}` was fetched from `{}` at `{}`",
-            acquisition.name, acquisition.url, acquisition.snapshot.rev
-        ))
-        .stating(format_args!("obtained: {}", Code(delivered)))
-        .stating(format_args!(
-            "expected: {}",
-            Code(&acquisition.snapshot.hash)
-        ))
-        .stating("intended if this row pins a branch or a tag, and it has moved")
-        .stating("pay close attention if this row pins a commit, which should not move")
-        .stating("a tree that changed under one means its history was rewritten")
-        .stating("intended too if the pin was derived from a checkout that converted the tree's files, by their line endings or a filter, since a delivery reads them as committed");
+    let compared = |refused: Refused| {
+        refused
+            .stating(format_args!(
+                "the dependency `{}` was fetched from `{}` at `{rev}`",
+                acquisition.name, acquisition.url
+            ))
+            .stating(format_args!(
+                "obtained: {}",
+                Code(TreePin::of(delivered.clone(), rev))
+            ))
+            .stating(format_args!("expected: {}", Code(hash)))
+    };
+    let half_edited = held.is_err();
+    let refused = match held {
+        // The row says of itself that it was edited by half, so nothing is said of a history rewritten.
+        Err(said) => compared(Refused::saying(said)),
+        // The two conditions the module refusals state, with the discriminator a *tree* has and a file does not: what the row pins decides whether the delivery could have moved at all.
+        Ok(()) => compared(Refused::of("hash mismatch"))
+            .stating("intended if this row pins a branch or a tag, and it has moved")
+            .stating("pay close attention if this row pins a commit, which should not move")
+            .stating("a tree that changed under one means its history was rewritten")
+            .stating("intended too if the pin was derived from a checkout that converted the tree's files, by their line endings or a filter, since a delivery reads them as committed"),
+    };
 
-    Err(acquisition
-        .written
-        .refuse(acquisition.keeper.mend(refused, || {
-            format!("curios pin dependency {} --refresh", acquisition.name)
-        })))
+    let mended = acquisition.keeper.mend(refused, || {
+        format!("curios pin dependency {} --refresh", acquisition.name)
+    });
+
+    Err(acquisition.written.refuse(match half_edited {
+        true => acquisition.keeper.half_edited(mended),
+        false => mended,
+    }))
 }

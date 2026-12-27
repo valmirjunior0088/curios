@@ -1036,7 +1036,7 @@ fn a_dependency_not_fetched_is_told_with_the_command_that_fetches_it() {
         &root,
         "curios.toml",
         &format!(
-            "compiler = \"{}\"\nname = \"app\"\n\n[dependencies]\ndep = {{ git = \"https://example.org/dep\", rev = \"v1\", hash = \"c1:{}\" }}\n",
+            "compiler = \"{}\"\nname = \"app\"\n\n[dependencies]\ndep = {{ git = \"https://example.org/dep\", rev = \"v1\", hash = \"c1:{}:3bfc269594ef6492\" }}\n",
             env!("CARGO_PKG_VERSION"),
             "a".repeat(64)
         ),

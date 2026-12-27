@@ -181,14 +181,14 @@ What a command refuses before it compiles anything is a report of the same form:
 ```text
 hash mismatch
 │  the dependency `json` was fetched from `https://example.org/json` at `v1.2`
-│  obtained: `c1:9f3c…`
-│  expected: `c1:ab12…`
+│  obtained: `c1:9f3c…:5d1e…`
+│  expected: `c1:ab12…:5d1e…`
 │  intended if this row pins a branch or a tag, and it has moved
 │  pay close attention if this row pins a commit, which should not move
 │  a tree that changed under one means its history was rewritten
 │  intended too if the pin was derived from a checkout that converted the tree's files, by their line endings or a filter, since a delivery reads them as committed
 │
-│  7 │ json = { git = "https://example.org/json", rev = "v1.2", hash = "c1:ab12…" }
+│  7 │ json = { git = "https://example.org/json", rev = "v1.2", hash = "c1:ab12…:5d1e…" }
 │    │ ^^^^
 │
 ├─ try; curios pin dependency json --refresh
@@ -379,7 +379,7 @@ Past the address each served subject is named again and its tests stand on a tre
 curios curate
 ```
 
-`curate` materializes what the manifests reference. It and [`pin`](#pin), which fetches through the same delivery under every flag but `--path`, are the only commands that fetch — the compiler itself never does, and [`run --target browser`](#serving-a-page) only listens, on loopback. A delivered tree is accepted against its `hash` whatever transport produced it, and a delivery that fails its hash is refused whoever fetched it, before anything of it is filed, so nothing of it stays in the cabinet ([`curios-package`'s README](../curios-package/README.md#a-pin-is-derived-by-one-command-and-checked-everywhere-else)). One that holds a `.curios` or a repository, a `.git` or the layout of one with no work tree beside it, in any of its directories, is refused by `pin` and `curate` alike, since a package is delivered as its sources: its author removes it, and the row is pinned to a commit without it. A tree or a module the cabinet holds is hashed again wherever it is read: one missing is refused `not fetched`, one no longer hashing to its name `hash mismatch`, a tree that holds a repository `repository in a tree`, and one that holds a `.curios` `products in a tree`, each naming `curate`, which fetches it again, replacing what was there.
+`curate` materializes what the manifests reference. It and [`pin`](#pin), which fetches through the same delivery under every flag but `--path`, are the only commands that fetch — the compiler itself never does, and [`run --target browser`](#serving-a-page) only listens, on loopback. A delivered tree is accepted against its `hash` whatever transport produced it, and a delivery that fails its hash is refused whoever fetched it, before anything of it is filed, so nothing of it stays in the cabinet ([`curios-package`'s README](../curios-package/README.md#a-pin-is-derived-by-one-command-and-checked-everywhere-else)). One that holds a `.curios` or a repository, a `.git` or the layout of one with no work tree beside it, in any of its directories, is refused by `pin` and `curate` alike, since a package is delivered as its sources: its author removes it, and the row is pinned to a commit without it. A tree or a module the cabinet holds is hashed again wherever it is read: one missing is refused `not fetched`, one no longer hashing to its name `hash mismatch`, a tree that holds a repository `repository in a tree`, and one that holds a `.curios` `products in a tree`, each naming `curate`, which fetches it again, replacing what was there. A `git` row whose `hash` was taken at another `rev` is refused `revision mismatch`, and one that does not say at which `missing revision`, by every command that resolves it, whether or not the cabinet holds the tree its `hash` names and with nothing fetched ([The manifest](#the-manifest)); `curate` asks for the `rev` such a row states and refuses it stating the `hash` it would have.
 
 It reaches the network through programs already on the machine ([why](../curios-package/README.md#a-pin-is-derived-by-one-command-and-checked-everywhere-else)). A package tree comes through `git`, and a `[foreign]` module through `curl` or `wget`, whichever is on `PATH`. A project with no `[foreign]` row that names a `url` needs neither of those two; one that has one and has neither installed is refused naming the module and both programs.
 
@@ -399,7 +399,7 @@ sha2 (https://example.org/libsha2.wasm)
 
 A fetch whose transport fails closes as `fetch; failed in 2.0s`, and one whose delivery is not what its row pins as `fetch; refused in 1.4s`; why follows the tree, and nothing after it is fetched.
 
-An address names its protocol, in a manifest and as `pin`'s argument, and one that names none is refused before anything is asked for it: `ssh://git@example.org/json` is an address and `git@example.org:json` is not, whose path from the account's home is `ssh://git@example.org/~/json`; and a repository on this machine is `file:///home/me/json`, its path from the root. A row of the project's own manifests is fetched from wherever it says, a file of this machine included. One a delivered package states is fetched by `https`, `http`, `ssh` or `git` alone, a module's by `https` or `http`, and refused otherwise before anything is asked for it; a row of the project's own with the same `hash` is fetched in its place, so a dependency's address that no longer answers is mended by one ([why](design/tooling/a-project-is-followed-inside-itself-and-the-user-wherever-they-point.md)). A mirror your `git` configuration names by `insteadOf` serves either.
+An address names its protocol, in a manifest and as `pin`'s argument, and one that names none is refused before anything is asked for it: `ssh://git@example.org/json` is an address and `git@example.org:json` is not, whose path from the account's home is `ssh://git@example.org/~/json`; and a repository on this machine is `file:///home/me/json`, its path from the root. A row of the project's own manifests is fetched from wherever it says, a file of this machine included. One a delivered package states is fetched by `https`, `http`, `ssh` or `git` alone, a module's by `https` or `http`, and refused otherwise before anything is asked for it; a row of the project's own whose `hash` names the same delivery is fetched in its place, so a dependency's address that no longer answers is mended by one ([why](design/tooling/a-project-is-followed-inside-itself-and-the-user-wherever-they-point.md)). A mirror your `git` configuration names by `insteadOf` serves either.
 
 `curate` and `pin` ask you nothing of their own. `git` may ask for a password and `ssh` for a passphrase, or whether to trust a host it does not know, beneath the address it is for; where there is no terminal to ask on, the fetch fails, unless your configuration names a program that answers.
 
@@ -689,7 +689,7 @@ name = "app"
 compiler = "0.17.2"
 
 [dependencies]
-json = { git = "https://github.com/you/json", rev = "…", hash = "c1:…" }
+json = { git = "https://github.com/you/json", rev = "…", hash = "c1:…:…" }
 shape = { path = "../shape" }
 base = { member = true }
 ```
@@ -703,6 +703,8 @@ A row's source is the key it states, one of these and no other: a second is refu
 | `member = true` | — | a live member of the governing umbrella, unpinned |
 | `catalog = true` | — | the governing umbrella's `[catalog]` row of this name |
 
+The `hash` of a `git` row is the digest of the tree it accepts and then, past a second `:`, a mark of the `rev` that tree was taken at. The two are changed together, by [`curios pin`](#pin): a `rev` edited by hand beside the `hash` it had is refused until `curios pin dependency <NAME> --refresh` takes the new one. A `[catalog]` row, which `pin` does not write, takes the `hash` that `curate` says it obtained.
+
 A `[catalog]` row may name neither `member` nor `catalog`: umbrellas do not nest. A catalog row on its own fetches nothing: activation lives in the package that names it.
 
 A package delivered by a `git` row depends on what its hash covers: a `git` row, or a `path` that stays inside the delivered tree, to a package vendored in it. Its marker, an absolute `path` or one that climbs out of the tree is refused `uncovered dependency` at the row that pinned it, naming the package and its row, by `pin` before it writes and by `curate`, `check` and every command that compiles it ([why](../curios-package/README.md#a-delivered-package-depends-on-what-its-hash-covers)).
@@ -712,7 +714,7 @@ compiler = "0.17.2"
 members = ["app", "base"]
 
 [catalog]
-json = { git = "https://github.com/you/json", rev = "…", hash = "c1:…" }
+json = { git = "https://github.com/you/json", rev = "…", hash = "c1:…:…" }
 ```
 
 ## Exit codes

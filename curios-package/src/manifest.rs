@@ -17,7 +17,7 @@ mod package_tests;
 use {
     crate::{
         Address, Cabinet, CompilerVersion, FileHash, FormatSettings, Refused, Row, Step, Subject,
-        TreeHash, decode, misshapen,
+        TreePin, decode, misshapen,
     },
     curios_common::{
         About, Code, OsError, Report, Said, Source, grown, is_identifier, is_reserved, read_file,
@@ -199,7 +199,7 @@ pub enum Dependency {
         url: Address,
         /// The fetch instruction — the thing a remote can be asked for. Opaque: compared for equality, never interpreted, so the compiler needs no notion of a registry, a version scheme, or a VCS.
         rev: String,
-        hash: TreeHash,
+        hash: TreePin,
     },
     /// A live sibling on disk, for a project with no umbrella over it.
     Path { path: PathBuf },
@@ -297,7 +297,7 @@ impl fmt::Display for Uncovered {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Snapshot {
     pub rev: String,
-    pub hash: TreeHash,
+    pub hash: TreePin,
 }
 
 /// The manifest as TOML spells it, with every field optional.
@@ -530,7 +530,7 @@ impl DependencyRow {
             (Some(url), _) => Dependency::Git {
                 url: Address::parse(&url).map_err(|said| Refused::saying(said).value(["git"]))?,
                 rev: require("rev", rev)?,
-                hash: TreeHash::parse(&require("hash", hash)?)
+                hash: TreePin::parse(&require("hash", hash)?)
                     .map_err(|said| Refused::saying(said).value(["hash"]))?,
             },
             (None, Some(path)) => Dependency::Path { path: path.into() },

@@ -327,7 +327,7 @@ fn two_dependents_pinning_one_name_two_ways_is_refused() {
         fill!(
             "http = { git = \"https://example/http\", rev = \"${rev}\", hash = \"${hash}\" }",
             rev,
-            hash
+            hash = TreePin::of(hash.clone(), rev)
         )
     };
     let member = |name: &str, dependency: String| {
@@ -418,7 +418,7 @@ fn a_catalogued_pin_against_a_direct_pin_is_refused_as_two_pins() {
         fill!(
             "http = { git = \"https://example/http\", rev = \"${rev}\", hash = \"${hash}\" }",
             rev,
-            hash
+            hash = TreePin::of(hash.clone(), rev)
         )
     };
     fs::write(
@@ -613,6 +613,7 @@ fn a_pin_against_a_live_row_is_refused_as_pinned_against_live() {
         let placed = crate::Cabinet::of(&root.join("app"), None).source(&hash);
         fs::create_dir_all(placed.parent().unwrap()).unwrap();
         fs::rename(&delivered, &placed).unwrap();
+        let hash = TreePin::of(hash, "abc123");
 
         fs::write(
             root.join(pinned).join("curios.toml"),
@@ -876,7 +877,7 @@ fn an_unmaterialized_fetchable_row_names_curate() {
                     concat!(
                         "compiler = \"",
                         env!("CARGO_PKG_VERSION"),
-                        "\"\nname = \"app\"\n\n[dependencies]\nhttp = { git = \"https://example/http\", rev = \"abc123\", hash = \"c1:${hash}\" }\n"
+                        "\"\nname = \"app\"\n\n[dependencies]\nhttp = { git = \"https://example/http\", rev = \"abc123\", hash = \"c1:${hash}:6ca13d52ca70c883\" }\n"
                     ),
                     hash = "a".repeat(64)
                 ),
@@ -953,7 +954,7 @@ fn a_delivered_package_depends_on_what_its_hash_covers() {
                     "app/curios.toml",
                     &fill!(
                         "name = \"app\"\n\n[dependencies]\nbase = { member = true }\ndep = { git = \"https://example/dep\", rev = \"v1\", hash = \"${hash}\" }\n",
-                        hash
+                        hash = TreePin::of(hash.clone(), "v1")
                     ),
                 ),
                 ("app/lib.crs", ""),
@@ -1018,7 +1019,7 @@ fn a_delivered_manifest_that_does_not_read_is_its_publishers() {
         ),
         ("lib.crs", ""),
     ];
-    let hash = hashed(&files).to_string();
+    let hash = TreePin::of(hashed(&files), "v1");
 
     for (row, delivered) in [
         (
@@ -1108,7 +1109,7 @@ fn a_package_vendored_inside_a_delivered_tree_resolves_and_is_held_to_it() {
                             env!("CARGO_PKG_VERSION"),
                             "\"\nname = \"app\"\n\n[dependencies]\ndep = { git = \"https://example/dep\", rev = \"v1\", hash = \"${hash}\" }\n"
                         ),
-                        hash
+                        hash = TreePin::of(hash.clone(), "v1")
                     ),
                 ),
                 ("lib.crs", ""),
@@ -1125,6 +1126,89 @@ fn a_package_vendored_inside_a_delivered_tree_resolves_and_is_held_to_it() {
                 "{refusal}"
             ),
             (outcome, _) => panic!("{vendored}: {outcome:?}"),
+        }
+    }
+}
+
+/// A row whose `rev` was edited beside a `hash` taken at another is refused where it is resolved, though the cabinet holds the tree the `hash` names, and nothing is fetched to say so; and so is one whose `hash` says of no `rev` that it was taken there. The way out is whoever writes the row's: `curios pin` for the package's own, a hand told by `curate` for a catalog's, and nobody's command for a delivered package's. The control is the row as pinned.
+#[test]
+fn a_row_edited_by_half_is_refused_over_the_tree_it_was() {
+    let package = |name: &str, dependency: &str| {
+        format!(
+            "compiler = \"{compiler}\"\nname = \"{name}\"\n\n[dependencies]\n{dependency}\n",
+            compiler = env!("CARGO_PKG_VERSION")
+        )
+    };
+    let leaf = package("dep", "");
+    let leaf = [("curios.toml", leaf.as_str()), ("lib.crs", "")];
+    let held = hashed(&leaf);
+    let row = |rev: &str, hash: &str| {
+        format!("dep = {{ git = \"https://example/dep\", rev = \"{rev}\", hash = \"{hash}\" }}")
+    };
+    let pinned = TreePin::of(held.clone(), "v1").to_string();
+
+    for (rev, hash, tag) in [
+        ("v1", pinned.clone(), None),
+        ("v2", pinned, Some("revision mismatch")),
+        ("v1", held.to_string(), Some("missing revision")),
+    ] {
+        let mid = package("mid", &row(rev, &hash));
+        let mid = [("curios.toml", mid.as_str()), ("lib.crs", "")];
+        let through = hashed(&mid);
+
+        for (at, dependency, catalog, way) in [
+            (
+                "app/curios.toml",
+                row(rev, &hash),
+                String::new(),
+                "├─ try; curios pin dependency dep --refresh",
+            ),
+            (
+                "graph-half/curios.toml",
+                "dep = { catalog = true }".to_string(),
+                format!("\n[catalog]\n{}\n", row(rev, &hash)),
+                "├─ try; curios curate",
+            ),
+            (
+                "mid",
+                format!(
+                    "mid = {{ git = \"https://example/mid\", rev = \"v1\", hash = \"{}\" }}",
+                    TreePin::of(through.clone(), "v1")
+                ),
+                String::new(),
+                "`mid` was delivered, and its manifest is its publisher's",
+            ),
+        ] {
+            let root = tree(
+                "graph-half",
+                &[
+                    (
+                        "curios.toml",
+                        &format!(
+                            "compiler = \"{compiler}\"\nmembers = [\"app\"]\n{catalog}",
+                            compiler = env!("CARGO_PKG_VERSION")
+                        ),
+                    ),
+                    (
+                        "app/curios.toml",
+                        &format!("name = \"app\"\n\n[dependencies]\n{dependency}\n"),
+                    ),
+                    ("app/lib.crs", ""),
+                ],
+            );
+            let app = root.join("app");
+            filed(&app, &held, &leaf);
+            filed(&app, &through, &mid);
+
+            match (mounts(&app), tag) {
+                (Ok(mounts), None) => assert!(mounts.contains(&"/dep".to_string()), "{mounts:?}"),
+                (Err(refusal), Some(tag)) => {
+                    assert!(refusal.starts_with(&format!("{tag}\n")), "{at}: {refusal}");
+                    assert!(refusal.contains(way), "{at}: {refusal}");
+                    assert_eq!(refusal.contains("try;"), at != "mid", "{at}: {refusal}");
+                }
+                (outcome, _) => panic!("{at}, {tag:?}: {outcome:?}"),
+            }
         }
     }
 }
@@ -1155,7 +1239,7 @@ fn a_tree_edited_in_the_cabinet_is_refused_naming_curate() {
                         env!("CARGO_PKG_VERSION"),
                         "\"\nname = \"app\"\n\n[dependencies]\ndep = { git = \"https://example/dep\", rev = \"v1\", hash = \"${hash}\" }\n"
                     ),
-                    hash
+                    hash = TreePin::of(hash.clone(), "v1")
                 ),
             ),
             ("lib.crs", ""),
