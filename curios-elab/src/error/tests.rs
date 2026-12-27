@@ -118,8 +118,8 @@ fn two_locals_of_one_name_are_spelled_apart_wherever_a_report_shows_them() {
                 need: Some(Need::Embedding(EmbeddingDiagnosis::new(
                     Term::free_var(&first),
                     Term::free_var(&first),
-                    true,
                     Some(Box::new(Term::free_var(&second))),
+                    None,
                     None,
                     None,
                     true,

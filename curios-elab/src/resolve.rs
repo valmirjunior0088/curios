@@ -412,7 +412,7 @@ fn diagnose_closing(context: &mut Reporting, goal: &Term, reduct: Option<&Term>)
     })
 }
 
-/// When `goal` is an application of the registry's `Lift` concept, the embedding-specific diagnosis its missing-witness report carries: the two monads in display form, whether the source is a monad at all, and any chain of declared edges between the pair — each fact the report needs to steer the fix (declare the edge, fix the action, or spell the composite) without the reader reconstructing the table. Where the goal came from an auto-lift at `site`, the monads are the ones it named as written ([`EmbeddingSite`](crate::EmbeddingSite)), and so is the goal the report leads with. Error-path only; a diagnosis that cannot be computed is simply absent.
+/// When `goal` is an application of the registry's `Lift` concept, the embedding-specific diagnosis its missing-witness report carries: the two monads in display form, whether the source is a monad at all, the premise that embeds one that is a variable, and any chain of declared edges between the pair — each fact the report needs to steer the fix (declare the edge, take the premise, fix the action, or spell the composite) without the reader reconstructing the table. Where the goal came from an auto-lift at `site`, the monads are the ones it named as written ([`EmbeddingSite`](crate::EmbeddingSite)), and so is the goal the report leads with. Error-path only; a diagnosis that cannot be computed is simply absent.
 fn diagnose_embedding(
     context: &mut Reporting,
     goal: &Term,
@@ -434,12 +434,21 @@ fn diagnose_embedding(
     let source_key = HeadKey::of_whnf(&source_whnf);
     let target_key = HeadKey::of_whnf(&target_whnf);
 
-    // Monad-hood of the source: any registered Monad witness under its head, the concept the registry's bind is a method of.
+    let heads = [&source_whnf, &target_whnf].map(MonadHead::of_whnf);
+    // Whether the source is a monad at all, as a `!` asks it ([`has_witness_at`]). A variable is one as far as its type says, and its `Monad` comes with the premise that embeds it.
     let monad_concept = Global::Authored(context.syntax().monad.bind.concept.qualifier());
-    let source_is_monad = match &source_key {
-        Some(key) => context.witness_declared(&monad_concept, &WitnessKey::from([key.clone()])),
+    let source_is_monad = match &heads[0] {
+        Some(former @ MonadHead::Former(_)) => {
+            let found = has_witness_at(context, &monad_concept, slice::from_ref(former));
+
+            !matches!(found, Ok(false))
+        }
+        Some(MonadHead::Variable(_)) => true,
         None => false,
     };
+    let of_a_variable = heads
+        .iter()
+        .any(|head| matches!(head, Some(MonadHead::Variable(_))));
 
     let open = context.any_unsolved([&source_whnf, &target_whnf]);
     let edges = match (&source_key, &target_key) {
@@ -463,33 +472,35 @@ fn diagnose_embedding(
         resolved_for_display(context, monad.as_ref().unwrap_or(solved))
     });
     let action = written.as_ref().map(|site| site.action.clone());
-    let written_goal = written.and_then(|_| match &*goal {
+    let edge = match &*goal {
         Subterm::StructType(struct_type) => {
             let mut struct_type = struct_type.clone();
             struct_type.params = vec![source.clone(), target.clone()];
             Some(Box::new(Term::from(Subterm::StructType(struct_type))))
         }
         _ => None,
-    });
+    };
+    let premise = edge.clone().filter(|_| source_is_monad && of_a_variable);
+    let written_goal = edge.filter(|_| sequenced);
 
     let offer = match edges.as_deref() {
         // Where an edge is declared between the two the report names the edge, and what is no monad's is sequenced nowhere.
         Some(LiftEdges::One { .. }) => None,
-        Some(LiftEdges::Chain(_)) | None if source_is_monad => offered(
+        Some(LiftEdges::Chain(_)) | None if !source_is_monad => Some(Box::new(Offer::Nowhere)),
+        Some(LiftEdges::Chain(_)) | None => offered(
             context,
             &concept_name,
             action.as_ref(),
             [&source_whnf, &target_whnf],
             [source_key.as_ref(), target_key.as_ref()],
         ),
-        Some(LiftEdges::Chain(_)) | None => None,
     };
 
     Some(EmbeddingDiagnosis::new(
         source,
         target,
-        source_is_monad,
         written_goal,
+        premise,
         edges,
         offer,
         sequenced,
@@ -784,7 +795,7 @@ pub fn may_embed(
     has_witness_at(context, &lift, &heads.map(MonadHead::Former))
 }
 
-/// `monad`, a function of its value ([`monad_of`]), as `written` spells it, a type of it that applies a name: `(A) => Parse(Str, A)` for `Parse(Str, Byte)`, whose reduct names what `Parse` is defined as. Which argument of the name is the value is `monad`'s to say: the one the name applied to a value there is `monad` at that value. `None` where `written` applies no name, a nominal type being spelled by its reduct already, and where no one argument is the value.
+/// `monad`, a function of its value ([`monad_of`]), as `written` spells it, a type of it that applies a name: `(A) => Parse(Str, A)` for `Parse(Str, Byte)`, whose reduct names what `Parse` is defined as, and the name itself where the value is all it is applied to, `M` for `M(Nat)`. Which argument of the name is the value is `monad`'s to say: the one the name applied to a value there is `monad` at that value. `None` where `written` applies no name, a nominal type being spelled by its reduct already, and where no one argument is the value.
 fn written_monad(context: &mut Context, written: &Term, monad: &Term) -> Option<Term> {
     let Subterm::Apply(apply) = &**written else {
         return None;
@@ -811,7 +822,13 @@ fn written_monad(context: &mut Context, written: &Term, monad: &Term) -> Option<
                 let stated = Term::from(Subterm::Apply(stated));
 
                 matches!(probe_match(context, &stated, &at_value), Ok(Probe::Yes)).then(|| {
-                    Term::func_marked([(Plicity::Explicit, binder, Term::type_ground())], stated)
+                    match apply.arguments.len() {
+                        1 => apply.head.clone(),
+                        _ => Term::func_marked(
+                            [(Plicity::Explicit, binder, Term::type_ground())],
+                            stated,
+                        ),
+                    }
                 })
             })
     })

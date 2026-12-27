@@ -627,10 +627,10 @@ impl GoalReport {
 pub struct EmbeddingDiagnosis {
     source: Box<Reported>,
     target: Box<Reported>,
-    /// Whether any `Monad` witness exists for the source's head: an edge out of a non-monad could never be declared, so suggesting one would be a trap.
-    source_is_monad: bool,
     /// The goal spelled with the monads the auto-lift named as written, which the report leads with in place of the goal unification solved — present where the site recorded them.
     goal: Option<Box<Reported>>,
+    /// The edge itself where the source or the target is a variable: no declaration states an edge of one, so it is a premise, taken where the variable is bound.
+    premise: Option<Box<Reported>>,
     /// The declared edges from source to target, where a way of them leads there.
     edges: Option<Box<LiftEdges>>,
     /// What the report offers where no edge between the two is to be declared.
@@ -643,8 +643,8 @@ impl EmbeddingDiagnosis {
     pub fn new(
         source: Term,
         target: Term,
-        source_is_monad: bool,
         goal: Option<Box<Term>>,
+        premise: Option<Box<Term>>,
         edges: Option<Box<LiftEdges>>,
         offer: Option<Box<Offer>>,
         sequenced: bool,
@@ -652,8 +652,8 @@ impl EmbeddingDiagnosis {
         Self {
             source: Box::new(source.into()),
             target: Box::new(target.into()),
-            source_is_monad,
             goal: goal.map(|goal| Box::new((*goal).into())),
+            premise: premise.map(|premise| Box::new((*premise).into())),
             edges,
             offer,
             sequenced,
@@ -664,6 +664,8 @@ impl EmbeddingDiagnosis {
 /// What an embedding's report offers its reader where no edge between the two monads is to be declared.
 #[derive(Debug)]
 pub enum Offer {
+    /// The action's type is no monad's, a former with no `Monad` witness: no region sequences it, and an edge out of it could never be declared, so suggesting one would be a trap.
+    Nowhere,
     /// The two are of two families: each of `passages` takes the action to one its region sequences, and a region of the action's own `family` sequences it as it stands.
     Elsewhere {
         family: WitnessKey,
@@ -681,12 +683,13 @@ impl Offer {
     /// The terms it shows. A family is a key, and a passage's function a global the report spells as a symbol.
     fn terms(&self) -> impl Iterator<Item = &Reported> {
         let (apart, passages) = match self {
-            Self::Elsewhere { passages, .. } => (None, passages),
+            Self::Nowhere => (None, &[][..]),
+            Self::Elsewhere { passages, .. } => (None, passages.as_slice()),
             Self::Within {
                 action,
                 region,
                 passages,
-            } => (Some([action, region]), passages),
+            } => (Some([action, region]), passages.as_slice()),
         };
 
         apart
@@ -698,12 +701,13 @@ impl Offer {
     /// [`Offer::terms`], to be written over.
     fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         let (apart, passages) = match self {
-            Self::Elsewhere { passages, .. } => (None, passages),
+            Self::Nowhere => (None, &mut [][..]),
+            Self::Elsewhere { passages, .. } => (None, passages.as_mut_slice()),
             Self::Within {
                 action,
                 region,
                 passages,
-            } => (Some([action, region]), passages),
+            } => (Some([action, region]), passages.as_mut_slice()),
         };
 
         apart
@@ -1409,8 +1413,8 @@ macro_rules! parts {
                     Some(Need::Embedding(EmbeddingDiagnosis {
                         source,
                         target,
-                        source_is_monad: _,
                         goal,
+                        premise,
                         edges,
                         offer,
                         sequenced: _,
@@ -1419,6 +1423,9 @@ macro_rules! parts {
                         $visit(Part::Term(target));
                         if let Some(goal) = goal {
                             $visit(Part::Term(goal));
+                        }
+                        if let Some(premise) = premise {
+                            $visit(Part::Term(premise));
                         }
                         if let Some(edges) = edges {
                             for term in edges.$terms() {

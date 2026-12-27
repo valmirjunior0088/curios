@@ -73,6 +73,27 @@ pub enum Binding {
     Slot,
 }
 
+/// Whether `type_` is, as it is spelled, a type that takes no other: a carrier such as `Nat`, or a declared type of no parameter and no index, such as `Str`.
+fn takes_no_type(type_: &Term) -> bool {
+    match &**type_ {
+        Subterm::StructType(node) => node.params.is_empty(),
+        Subterm::InductType(node) => node.params.is_empty() && node.indices.is_empty(),
+        _ => matches!(
+            HeadKey::of_whnf(type_),
+            Some(
+                HeadKey::Nat
+                    | HeadKey::Byte
+                    | HeadKey::Int
+                    | HeadKey::Flt
+                    | HeadKey::Bool
+                    | HeadKey::Bytes
+                    | HeadKey::Handle
+                    | HeadKey::Latch
+            )
+        ),
+    }
+}
+
 /// The written sites an elaboration opened and has not classified yet, in the order they were opened: a list, so a rollback truncates it with the solutions the sites were opened beside.
 #[derive(Debug, Default)]
 pub struct Sites {
@@ -490,12 +511,13 @@ impl Context<'_> {
                     sequences,
                     premised,
                 } => {
-                    let class = |context: &mut Self| {
-                        context.class_of(&site.type_, region.as_ref(), *sequences)
-                    };
+                    let type_ = zonk_solved_term_metas(self, &site.type_);
+                    let class =
+                        |context: &mut Self| context.class_of(&type_, region.as_ref(), *sequences);
+                    // Standing on a site's frames reads each definition they hold, so a `let` of a number, as most are, is classed where the reader stands: no premise makes a monad of a type that takes none.
                     match premised {
-                        Some(frames) => self.standing_on(frames, class),
-                        None => class(self),
+                        Some(frames) if !takes_no_type(&type_) => self.standing_on(frames, class),
+                        _ => class(self),
                     }
                 }
                 Binding::Slot => Self::slot_class(&zonk_solved_term_metas(self, &site.type_)),

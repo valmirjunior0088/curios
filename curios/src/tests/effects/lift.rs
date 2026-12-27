@@ -307,7 +307,90 @@ fn an_action_whose_monad_is_a_premise_lifts_through_another() {
 
     typecheck(&program(", use Monad/Lift(Box, Io)")).expect("the premise carries the action");
     let refused = typecheck(&program("")).expect_err("nothing carries the action");
-    assert!(refused.contains("Monad/Lift(Box, Io)"), "{refused}");
+    assert!(
+        refused.contains("Monad/Lift(Box, Io)") && !refused.contains("not a monad"),
+        "{refused}"
+    );
+}
+
+/// No declaration states an edge of a monad that is a variable, so the report names the premise that is one, whichever of the two the variable is, and for a variable of one argument whether or not its `Monad` is a premise already; taken as it is written, it is the way out. A former with no `Monad` is told that it is no monad, and of no premise.
+#[test]
+fn a_missing_edge_of_a_variable_is_told_as_the_premise_to_take() {
+    let program = |bound: &str, action: &str, region: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Io}
+        use /std/ops/{Monad}
+        pub let entry(${bound}, a: ${action}) -> ${region}(Nat) =>
+            let n = a!;
+            Monad/pure(n);
+        ()
+        "#,
+            bound,
+            action,
+            region
+        )
+    };
+    let into_io = "wanted: `Monad/Lift(M, Io)`\n│  needed to sequence an `M` action in this `Io` region\n│  an embedding of a variable is a premise, taken where the variable is bound\n│  take `use Monad/Lift(M, Io)`";
+    let from_io = "wanted: `Monad/Lift(Io, M)`\n│  needed to sequence an `Io` action in this `M` region\n│  an embedding of a variable is a premise, taken where the variable is bound\n│  take `use Monad/Lift(Io, M)`\n│  a region whose own type is `Io` sequences it";
+
+    let of_two = "an embedding of a variable is a premise, taken where the variable is bound";
+
+    for (bound, action, region, edge, told) in [
+        (
+            "@M: (Type) -> Type, use Monad(M)",
+            "M(Nat)",
+            "Io",
+            "M, Io",
+            into_io,
+        ),
+        ("@M: (Type) -> Type", "M(Nat)", "Io", "M, Io", into_io),
+        (
+            "@M: (Type) -> Type, use Monad(M)",
+            "Io(Nat)",
+            "M",
+            "Io, M",
+            from_io,
+        ),
+        (
+            "@F: (Type, Type) -> Type, use Monad((A) => F(Nat, A))",
+            "F(Nat, Nat)",
+            "Io",
+            "(A) => F(Nat, A), Io",
+            of_two,
+        ),
+    ] {
+        let refused =
+            typecheck(&program(bound, action, region)).expect_err("no premise is the edge");
+        assert!(
+            refused.contains(told) && !refused.contains("not a monad"),
+            "{bound}: {refused}"
+        );
+
+        let taken = format!("{bound}, use Monad/Lift({edge})");
+        assert_eq!(
+            typecheck(&program(&taken, action, region)),
+            Ok(()),
+            "{taken}"
+        );
+    }
+
+    let refused = typecheck(
+        r#"
+        use /std/{Nat, Io}
+        use /std/ops/{Monad}
+        pub struct Crate(A: Type): pub Type { A }
+        pub let entry(held: Crate(Nat)) -> Io(Nat) => Monad/lift(held);
+        ()
+        "#,
+    )
+    .expect_err("a `Crate` is no monad");
+    assert!(
+        refused.contains(
+            "`Crate` is not a monad\n│  no `Monad` witness exists for it, so no embedding out of it can be declared"
+        ) && !refused.contains("premise"),
+        "{refused}"
+    );
 }
 
 /// Two monads one former makes are two where an argument of it differs, whether the two are variables or constructors: an action of the one lifts in a region of the other through the edge between them. Without the edge each is refused for it, and at one tag nothing is lifted and none is asked for.

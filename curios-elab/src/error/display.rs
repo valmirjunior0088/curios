@@ -64,11 +64,19 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
     }
 }
 
-/// The article a sentence writes before `spelled`, a type or a monad as a report spells it.
+/// The article a sentence writes before `spelled`, a type or a monad as a report spells it. A name of one letter is read as the letter, `an M` and `a U`.
 fn article(spelled: &str) -> &'static str {
-    match spelled.trim_start_matches('/').chars().next() {
-        Some('A' | 'E' | 'I' | 'O' | 'U' | 'a' | 'e' | 'i' | 'o' | 'u') => "an",
-        _ => "a",
+    let mut letters = spelled.trim_start_matches('/').chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    let alone = !letters.next().is_some_and(char::is_alphabetic);
+    let vowels = match alone {
+        true => "AEFHILMNORSX",
+        false => "AEIOU",
+    };
+
+    match first.is_some_and(|first| vowels.contains(first)) {
+        true => "an",
+        false => "a",
     }
 }
 
@@ -2948,8 +2956,16 @@ impl Displayed<'_> {
                                 ));
                             }
                         };
+                        if let Some(premise) = &diagnosis.premise {
+                            f.stating("an embedding of a variable is a premise, taken where the variable is bound");
+                            f.stating(format_args!("take `use {}`", premise.spelled(spelling)));
+                        }
                         match diagnosis.offer.as_deref() {
                             None => {}
+                            Some(Offer::Nowhere) => {
+                                f.stating(format_args!("{} is not a monad", Code(&source)));
+                                f.stating("no `Monad` witness exists for it, so no embedding out of it can be declared");
+                            }
                             Some(Offer::Elsewhere { family, passages }) => {
                                 taken(f, passages);
                                 f.stating(format_args!(
@@ -2970,10 +2986,6 @@ impl Displayed<'_> {
                                 f.stating("no embedding makes the one the other, so the action is converted first");
                                 taken(f, passages);
                             }
-                        }
-                        if !diagnosis.source_is_monad {
-                            f.stating(format_args!("{} is not a monad", Code(&source)));
-                            f.stating("no `Monad` witness exists for it, so no embedding out of it can be declared");
                         }
                         match diagnosis.edges.as_deref() {
                             None => {}
