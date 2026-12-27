@@ -1,5 +1,5 @@
--- A whole program through `drive`: the fold from `init` through `update`, the view it shows, and what a directive asks for.
-use /std/{Nat, Char, List, Io, Test, Tty, Tui}
+-- A whole program through `drive`: the fold from `init` through `update`, the view of its last model, and what a directive asks for.
+use /std/{Nat, Char, List, Io, Test, Tui}
 use /std/Tui/{Style, Frame, Pane, Key, Input, Event, Directive}
 
 -- A counter: `+` and `-` change it, `q` quits, `!` asks for an `Io` that answers the count doubled.
@@ -29,30 +29,23 @@ let press(c: Char) -> Event(Nat) =>
     Event/input(Input/key(Key/plain(Key/Code/char(c))));
 
 test the_fold_runs_every_event_through_update =>
-    let d = Tui/drive(counter, 3, 1, [press('+'), press('+'), press('-')]);
+    let (model, asked) = Tui/drive(counter, [press('+'), press('+'), press('-')]);
     Test/all([
-        Test/equal(d.model, 1),
-        Test/equal(d.quit, false),
-        Test/equal(Frame/to_lines(Frame/of_view(d.view)), ["1  "])]);
+        Test/equal(model, 1),
+        Test/equal(asked.quit, false),
+        Test/equal(Frame/to_lines(Frame/of_view(counter.view(model)(3, 1))), ["1  "])]);
 
 -- `quit` stops the fold where it is issued; the events after it are not seen.
 test quit_stops_the_fold_early =>
-    let d = Tui/drive(counter, 3, 1, [press('+'), press('q'), press('+')]);
-    Test/all([Test/equal(d.model, 1), Test/equal(d.quit, true)]);
+    let (model, asked) = Tui/drive(counter, [press('+'), press('q'), press('+')]);
+    Test/all([Test/equal(model, 1), Test/equal(asked.quit, true)]);
 
 -- A `perform` comes back unrun, for the test to run or to count.
 test a_perform_comes_back_pending =>
-    let d = Tui/drive(counter, 3, 1, [press('+'), press('!')]);
-    Test/equal(List/length(d.pending), 1);
+    let (_, asked) = Tui/drive(counter, [press('+'), press('!')]);
+    Test/equal(List/length(asked.work), 1);
 
 -- A `custom` event is the program's own, and reaches `update` like any other.
 test a_custom_event_reaches_update =>
-    let d = Tui/drive(counter, 3, 1, [Event/custom(7)]);
-    Test/equal(d.model, 7);
-
--- A resize moves the fold to the size it reports, and the view is drawn there.
-test the_view_follows_a_resize_the_fold_meets =>
-    let d = Tui/drive(counter, 3, 1, [Event/input(Input/resize(Tty/Size { w = 4, h = 2 }))]);
-    Test/all([
-        Test/equal(d.size, Tty/Size { w = 4, h = 2 }),
-        Test/equal(Frame/to_lines(Frame/of_view(d.view)), ["0   ", "    "])]);
+    let (model, _) = Tui/drive(counter, [Event/custom(7)]);
+    Test/equal(model, 7);
