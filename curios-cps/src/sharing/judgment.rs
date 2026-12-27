@@ -779,7 +779,7 @@ impl<'a> Judge<'a> {
         }
     }
 
-    /// The continuation's lent parameter `name` is, or is read out of: the join that may have brought its places together.
+    /// The continuation's lent parameter `name` is, or is read out of: the join that may have brought its places together. None where something goes on to use whole what the parameter is handed ([`Shape::used_whole_past`]): made its owner, it would take the object from there, and what lifts it would be had at that use's cost.
     fn joined(&self, name: Name) -> Option<Ask> {
         let Name::Of(mut value) = name else {
             return None;
@@ -788,8 +788,10 @@ impl<'a> Judge<'a> {
             match self.believed.shape.defs.get(&value)? {
                 Def::ContParam(continuation, index) => {
                     let receiver = Receiver::ContParam(*continuation, *index);
-                    return (self.stated.params.get(&receiver) == Some(&Takes::Lent))
-                        .then_some(Ask::Param(receiver));
+                    let shape = self.believed.shape;
+                    return (self.stated.params.get(&receiver) == Some(&Takes::Lent)
+                        && !shape.used_whole_past(*continuation, *index))
+                    .then_some(Ask::Param(receiver));
                 }
                 Def::Field(of) | Def::Element(of) => value = *of,
                 Def::Param(..) | Def::Construction | Def::Holding | Def::Other => return None,
@@ -1020,7 +1022,22 @@ impl<'a> Judge<'a> {
             {
                 self.refuse(Reason::NotKept, of, ask.clone());
             }
-            into = self.lift(state, of, Ask::Write(node));
+            into = match self.known(state, of) {
+                // Nothing but the write names the value here, so where a call, a jump or a store has taken it by now, the write goes and what took it stays. Where another write has, that one is given up first: it may be one no run may make, as on the way back to the read of a loop, and this one stands without it.
+                Known::Lost(took) => {
+                    let writes = took
+                        .into_iter()
+                        .filter(|took| matches!(took, Ask::Write(_)))
+                        .collect::<Asks>();
+                    let given_up = match writes.is_empty() {
+                        true => ask.clone(),
+                        false => writes,
+                    };
+                    self.refuse(Reason::Lost, of, given_up);
+                    None
+                }
+                Known::At { .. } => self.lift(state, of, Ask::Write(node)),
+            };
             if let Some(root) = into {
                 state.lose(root, &ask);
             }

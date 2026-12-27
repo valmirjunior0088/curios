@@ -762,6 +762,8 @@ struct Shape {
     live_in: BTreeMap<Block, BTreeSet<ValueId>>,
     /// The last place along its block each value is named at.
     last_named: BTreeMap<(Block, ValueId), usize>,
+    /// The nodes that name each value whole: that hand it on, store it, capture it or make another list of it, and do not only read a part of it, measure it or update it at an index.
+    whole: BTreeMap<ValueId, Vec<NodeId>>,
     /// The known calls of each function.
     calls: BTreeMap<FunctionId, Vec<NodeId>>,
     /// The calls each continuation resumes, and the edges of a switch that enter it with their case.
@@ -800,6 +802,7 @@ impl Shape {
             row_reads: BTreeMap::new(),
             live_in: BTreeMap::new(),
             last_named: BTreeMap::new(),
+            whole: BTreeMap::new(),
             calls: BTreeMap::new(),
             resumes: BTreeMap::new(),
             entries: BTreeMap::new(),
@@ -857,6 +860,20 @@ impl Shape {
                     for value in handed.chain(called) {
                         named.insert(value);
                         shape.last_named.insert((block, value), chain.len() - 1);
+                    }
+                    let in_part = match node {
+                        Node::LetIntrinsic { op, args, .. } => match Handling::of(*op) {
+                            Handling::Part | Handling::Use => args.len(),
+                            // What stood at the index an update writes may be missing, as what stood in a slot a rebuild writes may.
+                            Handling::Set => 1,
+                            Handling::Append | Handling::Lists => 0,
+                        },
+                        _ => 0,
+                    };
+                    for atom in atoms(node).into_iter().skip(in_part) {
+                        if let Atom::Value(value) = atom {
+                            shape.whole.entry(*value).or_default().push(at);
+                        }
                     }
                     match node {
                         Node::LetValue {
@@ -1057,6 +1074,7 @@ impl Shape {
                 shape.captures.entry(*node).or_default().insert(value);
                 let last = shape.last_named.entry((block, value)).or_insert(at);
                 *last = (*last).max(at);
+                shape.whole.entry(value).or_default().push(*node);
             }
         }
         shape.find_accessors(module);
@@ -1220,6 +1238,47 @@ impl Shape {
             .borrow_mut()
             .insert((closed, block), reached.clone());
         reached
+    }
+
+    /// Whether a run that enters `continuation` may go on to use whole what its parameter `index` is handed, or what that was read out of: through however many reads, and through the parameters that brought it, each asked where it is entered. An owned parameter takes its object from there, and what is used whole has no part missing. A constant is no object: nothing is taken from it, however it is used.
+    fn used_whole_past(&self, continuation: ContinuationId, index: usize) -> bool {
+        let mut entered = BTreeSet::from([(continuation, index)]);
+        let mut held = BTreeSet::new();
+        let mut params = vec![(continuation, index)];
+        while let Some((target, index)) = params.pop() {
+            let entries = self.entries.get(&target).into_iter().flatten();
+            let mut handed = entries
+                .filter_map(|entry| match entry.args.get(index)? {
+                    Atom::Value(value) => Some(*value),
+                    Atom::Fun(_) | Atom::Literal(_) | Atom::Filler => None,
+                })
+                .collect::<Vec<_>>();
+            while let Some(value) = handed.pop() {
+                if self.constant.contains(&value) || !held.insert(value) {
+                    continue;
+                }
+                match self.defs.get(&value) {
+                    Some(Def::Field(of) | Def::Element(of)) => handed.push(*of),
+                    Some(Def::ContParam(target, index)) => {
+                        if entered.insert((*target, *index)) {
+                            params.push((*target, *index));
+                        }
+                    }
+                    Some(Def::Param(..) | Def::Construction | Def::Holding | Def::Other) | None => {
+                    }
+                }
+            }
+        }
+
+        entered.iter().any(|(target, _)| {
+            let block = Block::Cont(*target);
+            self.live_in[&block].intersection(&held).any(|value| {
+                let past = self.reached(self.home(*value), block);
+                let uses = self.whole.get(value).into_iter().flatten();
+                uses.map(|node| self.place[node].0)
+                    .any(|used| used == block || past.contains(&used))
+            })
+        })
     }
 
     /// Whether a read of `value` at `row` runs on every path to `node`, its result in scope there: the read's checked cast is what says `value` is a struct of that row, a value read as a tuple on one arm and as a row on another being either.

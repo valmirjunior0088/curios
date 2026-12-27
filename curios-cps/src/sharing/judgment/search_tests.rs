@@ -2,7 +2,7 @@
 
 use {
     super::{Reason, test_support::*},
-    crate::{Atom, Intrinsic, test_support::*},
+    crate::{Atom, FunctionId, Intrinsic, test_support::*},
 };
 
 /// A function that hands a value to its own recursion and stores it after shares that value among what it builds, and writes into each object it takes apart all the same: which version of it a call reaches is asked of what it takes apart alone, as an insertion's key and value say nothing of the map they go into. So it is where the program reads a part of a value stored so: what is read is written into by nobody.
@@ -42,6 +42,121 @@ fn a_value_stored_after_the_recursion_it_was_handed_to_stops_no_write() {
             ["built into t", "last into t"],
             "a part read: {read}"
         );
+    }
+}
+
+/// `f` rebuilds what it is handed, and `main` hands it `t` and builds `n` after.
+fn rebuilding(m: &mut Forged) -> FunctionId {
+    m.function("f", ["p"], |m, _, [p]| {
+        m.is(
+            &p,
+            A,
+            |m| {
+                let built = m.a("built", NONE, NONE, 2);
+                m.hand_back(built);
+            },
+            |m| m.hand_back(p.clone()),
+        );
+    })
+}
+
+/// Nothing names `t` from the call on, so `n` is proposed to be written into it as well; the call has taken it by then, and what is given up is that write. Given up in its place, the call would be handed what it copies, and so would every call its version makes.
+#[test]
+fn a_write_into_what_a_call_took_gives_up_itself_and_not_the_call() {
+    let mut m = Forged::new();
+    let f = rebuilding(&mut m);
+    let t = m.a("t", NONE, NONE, 1);
+    m.number_of(&t);
+    let answer = m.call("answer", f, vec![t]);
+    let n = m.a("n", NONE, NONE, 3);
+    m.number_of(&n);
+    m.end_reading(&answer);
+    assert_eq!(m.found(), ["built into p"]);
+}
+
+/// A round of a loop reads `h` out of a list bound outside it, and builds `m` on its way back or `n` on its way out, `h` dying either way. `m` cannot be written into `h`, which the next round reads again; `n` can, and keeps that though `m` was proposed the same value and had taken it on the way to the last round.
+#[test]
+fn a_write_a_loop_refuses_costs_no_other_its_value() {
+    let mut m = Forged::new();
+    let inner = m.a("inner", NONE, NONE, 1);
+    let l = m.list("l", vec![inner]);
+    let rounds = m.number(2);
+    let k = m.with(["c"], |m, again, [c]| {
+        let h = m.element("h", &l, nat(0));
+        m.number_of(&h);
+        m.choose(
+            &c,
+            |m| {
+                m.a("m", NONE, NONE, 2);
+                let fewer = m.op("fewer", Intrinsic::NatSub, vec![c.clone(), nat(1)]);
+                m.jump(again, vec![fewer]);
+            },
+            |m| {
+                let n = m.a("n", NONE, NONE, 3);
+                m.end_reading(&n);
+            },
+        );
+    });
+    m.jump(k, vec![rounds]);
+    assert_eq!(m.found(), ["n into h"]);
+}
+
+/// `q` is `t` or what `t` holds, as a lookup's loop is the map and then a node of it, and `t` is handed to `f` past its entry. `n` is proposed to be written into `q`, which would have to be the one place its object stands: it would take it from `t`, so what is given up is the write.
+#[test]
+fn a_parameter_takes_nothing_out_of_what_is_still_used_whole() {
+    let mut m = Forged::new();
+    let f = rebuilding(&mut m);
+    let last = m.a("last", NONE, NONE, 1);
+    let t = m.a("t", NONE, last, 2);
+    let c = m.slot("c", &t, 1);
+    let which = m.number(1);
+    let handed = t.clone();
+    let k = m.with(["q"], |m, _, [q]| {
+        m.number_of(&q);
+        let answer = m.call("answer", f, vec![handed]);
+        let n = m.a("n", NONE, NONE, 3);
+        m.number_of(&n);
+        m.end_reading(&answer);
+    });
+    m.choose(
+        &which,
+        |m| m.jump(k, vec![t.clone()]),
+        |m| m.jump(k, vec![c.clone()]),
+    );
+    assert_eq!(m.found(), ["built into p"]);
+}
+
+/// `q` is one of two rows or a third value, as a loop that drains a map goes on with what a removal left or with the empty map, and that third is stored past `q`'s entry. A constant is no object, so `q` takes nothing from that use and is written into; a row is one, and what `q` may be is then held twice.
+#[test]
+fn a_constant_used_whole_keeps_no_parameter_from_its_object() {
+    for (constant, rows) in [(true, vec!["built into p"]), (false, vec![])] {
+        let mut m = Forged::new();
+        let f = rebuilding(&mut m);
+        let one = m.a("one", NONE, NONE, 1);
+        let two = m.a("two", NONE, NONE, 2);
+        let third = match constant {
+            true => m.row_of("third", [nat(B), NONE, NONE, nat(0)]),
+            false => m.b("third", NONE, 3),
+        };
+        let (first, second) = (m.number(1), m.number(2));
+        let kept = third.clone();
+        let k = m.with(["q"], |m, _, [q]| {
+            m.tuple("beside", vec![kept]);
+            let answer = m.call("answer", f, vec![q]);
+            m.end_reading(&answer);
+        });
+        m.choose(
+            &first,
+            |m| m.jump(k, vec![one.clone()]),
+            |m| {
+                m.choose(
+                    &second,
+                    |m| m.jump(k, vec![two.clone()]),
+                    |m| m.jump(k, vec![third.clone()]),
+                );
+            },
+        );
+        assert_eq!(m.found(), rows, "the third is a constant: {constant}");
     }
 }
 
