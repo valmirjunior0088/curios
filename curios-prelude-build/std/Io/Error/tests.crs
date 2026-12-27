@@ -10,6 +10,10 @@ test a_failure_is_shown_after_what_was_asked_of =>
     Test/all([
         Test/equal(Show/show(Io/Error/of(Io/Error/not_found())), "nothing is there"),
         Test/equal(shown(Io/Error/path(Path/of_str("notes.txt"))), "notes.txt: nothing is there"),
+        Test/equal(shown(Io/Error/path(Path/of_str(""))), "an empty path: nothing is there"),
+        Test/equal(
+            shown(Io/Error/paths(Path/of_str("a.txt"), Path/of_str(""))),
+            "a.txt -> an empty path: nothing is there"),
         Test/equal(
             shown(Io/Error/paths(Path/of_str("a.txt"), Path/of_str("b.txt"))),
             "a.txt -> b.txt: nothing is there"),
