@@ -6,7 +6,7 @@ use {
     super::{
         KeyedBy, OpenedWitness, Probe, Reached, WitnessSignature, as_concept_app, commit_match,
         flex_head, key_beneath, keyed, open_witness, read_witness_signature,
-        superclass_projections,
+        superclass_projections, withheld_at,
     },
     crate::{Context, Error, reduce_with, stuck_on_metavar, zonk_solved_term_metas},
     curios_common::Plicity,
@@ -532,8 +532,12 @@ impl FunctionAsked {
         let key = WitnessKey::from(heads.into_values());
         let why = self.goal.as_ref().map(|goal| &goal.why);
         let Some(witness) = context.witness(&self.concept, &key) else {
-            return match context.witness_unfinished(&self.concept, &key, why) {
-                true => Err(Error::Unfinished),
+            if context.witness_unfinished(&self.concept, &key, why) {
+                return Err(Error::Unfinished);
+            }
+            // One that was refused would have stated the function: nothing is guessed in its place.
+            return match withheld_at(context, &self.concept, &key) {
+                true => Err(Error::Poisoned),
                 false => Ok(Declared::Nothing),
             };
         };

@@ -14,9 +14,9 @@ use {
         waits_as_reference, waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
-        Passed, Reported, SlotPositions, TupleLiteral, TypedUse, at_one_instance, called_parts,
-        declared_quality, is_prop_under, key_spelling, method_type, sort_of, sort_of_in,
-        tuple_literal,
+        Passed, Reported, SlotPositions, TupleLiteral, TypedUse, answer_withheld, at_one_instance,
+        called_parts, declared_quality, is_prop_under, key_spelling, method_type, sort_of,
+        sort_of_in, tuple_literal,
     },
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
@@ -26,9 +26,9 @@ use {
     curios_common::{Plicity, Symbol},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Enter, Entry, Exhaustion, Extent, Free,
-        Func, FuncType, Global, Intrinsic, Keys, Mention, Metavar, MetavarId, MetavarOrigin,
-        MetavarSpine, Names, Quality, ReduceError, Reducer, Sort, Subterm, Telescope, Term,
-        Traverse, Universes, Visit, former_marks,
+        Func, FuncType, Global, HeadKey, Intrinsic, Keys, Mention, Metavar, MetavarId,
+        MetavarOrigin, MetavarSpine, Names, Quality, ReduceError, Reducer, Sort, Subterm,
+        Telescope, Term, Traverse, Universes, Visit, former_marks,
     },
     curios_surface::{Lowered, Method, Node, Transient, embed},
     curios_tracing::profile,
@@ -1319,6 +1319,9 @@ impl Context<'_> {
                 }
 
                 let survivors = self.take_parked();
+                if waits_on_a_refused_witness(self, &survivors) {
+                    return Err(Error::Poisoned);
+                }
                 let held = held_to_a_domain(self, &survivors);
                 let mut unread = unread_arguments(self, &survivors);
                 let mut escape = escape_told(self, &survivors, &held);
@@ -1541,6 +1544,40 @@ fn held_to_a_domain(context: &Context, survivors: &[ParkedProblem]) -> BTreeSet<
             return held;
         }
     }
+}
+
+/// Whether a goal among `survivors` waits on a function over types that a refused witness would have stated, the function being keyed by the type another survivor gives it: `Monad(?M)` beside `?M(Nat)` given a `Back(Nat, Bool)`. What is left open is then that refusal's dependent, and says nothing, as a goal resolved at such a key does ([`Error::Poisoned`]). Where a type or a goal cannot be read, the survivors are reported as any others.
+fn waits_on_a_refused_witness(context: &mut Context, survivors: &[ParkedProblem]) -> bool {
+    let mut given = BTreeMap::new();
+    for parked in survivors {
+        let ParkedWork::Conversion { problem, .. } = &parked.work else {
+            continue;
+        };
+        let sides = context.standing_on(&parked.frames, |context| {
+            let this = reduce_with(context, &problem.this).ok()?;
+            let that = reduce_with(context, &problem.that).ok()?;
+
+            Some([(this.clone(), that.clone()), (that, this)])
+        });
+        for (applied, type_) in sides.into_iter().flatten() {
+            if let Subterm::Apply(apply) = &*applied
+                && let Subterm::Metavar(hole) = &*apply.head
+                && let Some(head) = HeadKey::of_whnf(&type_)
+            {
+                given.entry(hole.id).or_insert(head);
+            }
+        }
+    }
+
+    survivors.iter().any(|parked| {
+        let ParkedWork::Witness { goal, .. } = &parked.work else {
+            return false;
+        };
+
+        context.standing_on(&parked.frames, |context| {
+            answer_withheld(context, goal, &given).unwrap_or(false)
+        })
+    })
 }
 
 /// The reports of the implicit arguments that are functions of types and that a survivor gives a type for which they are not read off, each by its argument, in the survivors' order.

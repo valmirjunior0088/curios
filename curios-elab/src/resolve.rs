@@ -934,9 +934,7 @@ pub fn resolve_witness(
                 witness: Some((concept_name, key)),
             });
         }
-        let withheld = context.is_poisoned_witness(&concept_name, &key)
-            || may_be_lost(context, &concept_name, key.heads());
-        return Ok(match withheld {
+        return Ok(match withheld_at(context, &concept_name, &key) {
             true => Resolution::Poisoned,
             false => Resolution::NoMatch,
         });
@@ -1685,6 +1683,37 @@ fn may_declare(context: &Context, module: &Qualifier, concept: &Global, heads: &
     };
 
     owns(context.mount_of(concept)) || heads.iter().any(|head| owns(context.mount_of_head(head)))
+}
+
+/// Whether the witness of `concept` that `key` misses was refused, or may be one the parser could not read: what misses it is that refusal's dependent, and says nothing.
+fn withheld_at(context: &Context, concept: &Global, key: &WitnessKey) -> bool {
+    context.is_poisoned_witness(concept, key) || may_be_lost(context, concept, key.heads())
+}
+
+/// Whether the witness that would answer `goal` is withheld ([`withheld_at`]), a parameter that is still a hole keyed by the head `given` holds for it. `false` where a parameter has neither.
+pub fn answer_withheld(
+    context: &mut Context,
+    goal: &Term,
+    given: &BTreeMap<MetavarId, HeadKey>,
+) -> Result<bool, Error> {
+    let goal = reduce_with(context, goal)?;
+    let Some((concept, _, params)) = as_concept_app(context, &goal) else {
+        return Ok(false);
+    };
+    let mut heads = Vec::with_capacity(params.len());
+    for (_, param) in keyed(context, &concept, &params) {
+        let param = reduce_with(context, param)?;
+        let head = match flex_head(context, &param) {
+            Some(hole) => given.get(&hole).cloned(),
+            None => HeadKey::of_whnf(&param),
+        };
+        let Some(head) = head else {
+            return Ok(false);
+        };
+        heads.push(head);
+    }
+
+    Ok(!heads.is_empty() && withheld_at(context, &concept, &WitnessKey::from(heads)))
 }
 
 /// Whether a witness of `concept` at `heads`, which none stands at, may be one the parser could not read: a module of the unit holds an item that may have been a witness, and may declare this one. What misses it is that item's dependent, as what misses a refused witness is the refusal's.

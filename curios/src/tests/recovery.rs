@@ -115,6 +115,48 @@ fn a_user_of_a_refused_witness_reports_nothing_of_its_own() {
     assert!(!report.contains("no witness"), "{report}");
 }
 
+/// Nor does a call that waits on the function a refused witness is declared at, wherever its family puts the value: the witness is what would have said that `Back(Nat, Bool)` is `M(Nat)`, and no other function is guessed at and refused in its place.
+#[test]
+fn a_call_a_refused_witness_would_have_read_reports_nothing_of_its_own() {
+    for (family, witnessed, of) in [
+        ("Back(A: Type, S: Type)", "Back(A, S)", "Back(Nat, Bool)"),
+        ("Fwd(S: Type, A: Type)", "Fwd(S, A)", "Fwd(Bool, Nat)"),
+    ] {
+        let source = |bind: &str| {
+            let former = family.split('(').next().expect("a family is named");
+            fill!(
+                r#"
+                use /std/{Nat, Bool, print}
+                use /std/ops/{Monad}
+                struct ${family}: pub Type { A }
+                satisfy (@S: Type) -> Monad((A: Type) => ${witnessed}) {
+                    pure(a) => ${former} { a },
+                    bind(m, next) => ${bind},
+                }
+                let tick() -> ${of} => ${former} { 1 };
+                let first(@M: (Type) -> Type, use Monad(M), _m: M(Nat)) -> Nat => 1;
+                let _called: Nat = first(tick());
+                let _banged() -> ${of} => let n = tick()!; ${former} { n + 1 };
+                print("ok")
+                "#,
+                family,
+                witnessed,
+                of,
+                former,
+                bind
+            )
+        };
+
+        let sound = source(&format!(
+            "{} {{ next(m.0).0 }}",
+            family.split('(').next().expect("a family is named")
+        ));
+        assert_eq!(run(&sound), b"ok", "{family}");
+        let report = error(&source("1"));
+        assert_eq!(report.matches("[error]").count(), 1, "{report}");
+    }
+}
+
 /// A refused witness says nothing of a sound one still to come at its key: what is written between them waits for the sound one, and is told its own mismatch as it is below both.
 #[test]
 fn a_user_between_a_refused_witness_and_a_sound_one_is_judged() {
