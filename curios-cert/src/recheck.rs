@@ -456,7 +456,7 @@ fn open_sort<B: Bound>(value: &B, sorts: usize) -> Option<Error> {
 ///
 /// It is a soundness rule rather than a tidiness one because of what instantiation does with an out-of-range index: `instantiate_universes` substitutes what the instance supplies and leaves any other index as it stands, so a parameter past the scheme reaches the use site naming the use site's own parameter of that index. That is a capture: `Type.{param 1}` in a one-parameter scheme stays `Type.{param 1}` at the instance `[v]`, a level of the reader's that the scheme never had, and every cumulativity question after that is answered about it.
 ///
-/// Flat: a level names only the parameters of the declaration it stands in, so the bound is that declaration's count wherever the level stands, as `curios-elab`'s `validate_bound_universes` reads it. Metavariables are left to [`universe_residue`] so the two diagnostics stay distinct.
+/// Flat: a level names only the parameters of the declaration it stands in, so the bound is that declaration's count wherever the level stands. Metavariables are left to [`universe_residue`] so the two diagnostics stay distinct.
 fn universe_escape<B: Bound>(value: &B, parameter_count: usize) -> Option<Error> {
     rewrite_universe_levels(value, move |level| {
         match level.params().any(|param| param.0 >= parameter_count) {

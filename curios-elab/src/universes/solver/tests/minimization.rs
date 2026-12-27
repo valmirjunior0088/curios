@@ -113,7 +113,7 @@ fn mutually_bounded_flexible_levels_close_at_their_floor() {
     assert_eq!(solver.solution(right), Some(&Level::zero()));
 }
 
-/// The same cycle, but forced above zero by a direct bound. `left` solves to 2 from that bound, leaving `2 ≤ max(1, right)`. Its upper side is not a bare atom, so cancelling the offset alone does not answer it — but `max`'s own constant of 1 cannot supply 2, so `right ≥ 2` is determined rather than guessed. Without that, the floor attempt would try `right := 0`, find `2 ≤ max(1, 0)` inconsistent, roll back, and leave `right` unsolved — surfacing as "level escapes its universe parameter context".
+/// The same cycle, but forced above zero by a direct bound. `left` solves to 2 from that bound, leaving `2 ≤ max(1, right)`. Its upper side is not a bare atom, so cancelling the offset alone does not answer it — but `max`'s own constant of 1 cannot supply 2, so `right ≥ 2` is determined rather than guessed. Without that, the floor attempt would try `right := 0`, find `2 ≤ max(1, 0)` inconsistent, roll back, and leave `right` unsolved, a level the certifier refuses.
 #[test]
 fn a_mutually_bounded_cycle_closes_at_a_non_zero_floor() {
     let mut solver = UniverseSolver::new(0);

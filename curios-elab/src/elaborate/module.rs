@@ -24,12 +24,11 @@ use {
         body_levels, check, check_concept_registry, check_is_sort, check_proof_totality,
         check_type_totality, classify_totality, compared_levels, decide_polarities,
         definition_variances, field_variances, finalize_definition, finalize_signature,
-        goals_written, group_levels, hold_prop, hold_variances, member_variances, parameter_field,
+        goals_written, group_levels, hold_prop, member_variances, parameter_field,
         premise_answering, record_definition_totalities, record_superclasses, record_variances,
         reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
-        state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail,
-        validate_entry_universes, validate_universes, zonk_arity, zonk_entry, zonk_published,
-        zonk_solved_term_metas, zonk_sort,
+        state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail, zonk_arity,
+        zonk_entry, zonk_published, zonk_solved_term_metas, zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -1624,7 +1623,7 @@ pub const DECLARATION: &str = "declaration";
 ///
 /// **An item is published as it finishes.** What it elaborated to is zonked, strictly, and the context is made to hold that — the bindings of its names, its registry entries, the terms it recorded — so nothing of the state it elaborated in is left for another declaration to read, the next one elaborating in a state of its own ([`Context::attempt`]). A hole it left unsolved is its own refusal, raised where it stands.
 ///
-/// **What is decided of it over its final terms is decided here, once** ([`settle_published`]): the polarity vectors of the entries it declares, that the variance vectors they carry claim no more than their telescopes grant, each definition's totality, and its two erasure obligations. No pass over the unit decides any of them again.
+/// **What is decided of it over its final terms is decided here, once** ([`settle_published`]): the polarity vectors of the entries it declares, each definition's totality, and its two erasure obligations. No pass over the unit decides any of them again.
 ///
 /// **An item that wrote a goal is held.** Its goals are found here and reported once every declaration of the unit has finished, in the state it elaborated in, which is the only one that knows them ([`Holding`]). It is published by its types alone ([`Context::publish_held`]), so the declarations that read it elaborate and report their own.
 fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<Elaborated, Error> {
@@ -1730,7 +1729,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     })
 }
 
-/// Decide what a published declaration's cells hold beyond its terms, and hand back the erasure obligations it breaks: the polarity vector of each entry it declares, written on the entry; that the variance vector each carries claims no irrelevance its final telescopes deny; each definition's totality, recorded for the unit to file; and type totality and proof totality over the item's positions and the terms recorded since `recorded`, which are taken.
+/// Decide what a published declaration's cells hold beyond its terms, and hand back the erasure obligations it breaks: the polarity vector of each entry it declares, written on the entry; each definition's totality, recorded for the unit to file; and type totality and proof totality over the item's positions and the terms recorded since `recorded`, which are taken.
 ///
 /// **Here, and nowhere after.** Each of these is a cell of the declaration, written once, by it, before any other declaration reads it (`documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md`): every declaration it reads has finished, so what the analyses meet outside it is final, and nothing that finishes later can mention it into a different answer. A pass over the unit would decide them a second time, on a budget every declaration of the unit shares.
 ///
@@ -1745,8 +1744,6 @@ fn settle_published(
     if !(published.induct_decls.is_empty() && published.struct_decls.is_empty()) {
         context.restore_budget();
         decide_polarities(context, published)?;
-        context.restore_budget();
-        hold_variances(context, published)?;
     }
     context.restore_budget();
     classify_totality(context, &published.item, false)?;
@@ -2282,9 +2279,9 @@ pub struct FinalizedProgram {
     pub obligations: Vec<Error>,
 }
 
-/// Finalize an elaborated module, and a program's entry beside it: report the goals the unit wrote, hold the module's universes to their schemes, put it in the order it is stored in, and hold the entry's universes to the module's schemes.
+/// Finalize an elaborated module, and a program's entry beside it: report the goals the unit wrote, and put the module in the order it is stored in.
 ///
-/// Every check of a declaration the consistency claim rests on was applied as the declaration was published ([`settle_published`]), and the entry was settled inside its own attempt ([`settle_entry`]); every entry point that produces an elaborated module comes through there and through here. What is left for this function is what belongs to no attempt: the goals, reported once every declaration has finished, and what reads the module whole.
+/// Every check of a declaration the consistency claim rests on was applied as the declaration was published ([`settle_published`]), and the entry was settled inside its own attempt ([`settle_entry`]); every entry point that produces an elaborated module comes through there and through here. What is left for this function is what belongs to no attempt: the goals, reported once every declaration has finished, and the order, which reads the module whole. What the universes of a finished module owe is the certifier's to say, and is asked nowhere here: each context, each level and each instance was settled as its declaration closed.
 ///
 /// **No item is zonked here, or searched for a goal.** An item is published zonked, strictly, with the registry entries it declares ([`zonk_published`]), and a declaration that wrote a goal is held out of the module, so a second pass over the items would find what the first left: nothing.
 ///
@@ -2320,12 +2317,8 @@ fn finalize_and_check(
         ));
     }
 
-    validate_universes(&definitions);
     // The order the unit is stored in, given once: every walk after this one takes the items as they come.
     let (definitions, order) = definitions.in_order();
-    if let Some(entry) = &entry {
-        validate_entry_universes(&definitions, entry);
-    }
 
     Ok(Finalized {
         definitions,
@@ -2395,7 +2388,7 @@ fn raise(outcome: Finalized) -> Result<(Definitions, Option<Entrypoint>), Error>
     }
 }
 
-/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — the erasure obligations they break, with their goal batch where they wrote goals, or a universe its scheme does not admit. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
+/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — the erasure obligations they break, with their goal batch where they wrote goals. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
 fn refused(refusals: Vec<Error>, finalized: Result<Finalized, Error>) -> Error {
     let mut errors = refusals;
     match finalized {
@@ -2646,11 +2639,6 @@ fn elaborate_and_zonk<'s>(
             recompile.assembled(&elaborated.made, made)
         };
         traces.ordered(order.clone());
-
-        // What was finalized holds the declarations elaborated now, so the entry's universes were held to their schemes alone: here to every declaration's, the kept ones' with them.
-        if let Some(entry) = &entry {
-            validate_entry_universes(&definitions, entry);
-        }
 
         Ok(FinishedUnit {
             finalized: Finalized {

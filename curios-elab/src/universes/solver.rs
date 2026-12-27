@@ -1163,7 +1163,7 @@ impl UniverseSolver {
     ///
     /// **A scheme's bounds are raised where an occurrence mints its instance, and nowhere else.** A term that holds an instance holds one whose bounds the occurrence that minted it raised, or one a definition's body states under the scheme that definition was checked under, whose bounds the restatement of that scheme at its own occurrence entails; so a reader of a facet at an instance a term already holds asks only that it states the scheme ([`UniverseContext::check_instance`]), and every bound restated names whose it is.
     ///
-    /// A context is validated where it is built ([`Self::generalize`]) and where elaboration hands its module out (`validate_universes`), not here: every occurrence of every polymorphic binding instantiates, and re-deciding a context's consistency per occurrence repeats a whole constraint solve for an invariant that cannot have changed.
+    /// A context is validated where it is built ([`Self::generalize`]), and again by the certifier before it assumes one, not here: every occurrence of every polymorphic binding instantiates, and re-deciding a context's consistency per occurrence repeats a whole constraint solve for an invariant that cannot have changed.
     ///
     /// **What each restated constraint came to is handed back**, to whoever judges a constraint decided as it is asked: `asked` reads the constraint before it is raised, and `came_to` takes what that read beside what the store answered, a refusal included.
     pub fn instantiate_at<Q>(

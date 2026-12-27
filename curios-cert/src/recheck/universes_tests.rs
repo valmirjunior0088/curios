@@ -50,16 +50,107 @@ let /reads: ${declared} =
     ${value};
 "#;
 
-/// `Levelled.{u, v} : Type v`, and `held.{u} : Type u` an occurrence of it at `${levels}`.
+/// `Levelled.{u, v} : Type v | mk()`, `Record.{u, v} : Type v { n: Nat }` and `lifted.{u, v} : Type (v + 1) = Type v`, and `held.{u} : ${claimed}` an occurrence of one of them ([`OCCURRENCES`]).
 const LEVELLED_AT: &str = r#"
 #{universe_context = {parameter_count = 2}}
 induct /Levelled: pub #{level = v} Type
+| mk()
 end
 
+#{universe_context = {parameter_count = 2}}
+struct /Record: pub #{level = v} Type { n: #NatType }
+
+#{universe_context = {parameter_count = 2}}
+let /lifted: #{level = v + 1} Type = #{level = v} Type;
+
 #{universe_context = {parameter_count = 1}}
-let /held: #{level = u} Type =
-    #{node = InductType, universes = {levels = [${levels}]}} /Levelled();
+let /held: ${claimed} =
+    ${occurrence};
 "#;
+
+/// The five nodes that state an instance, each written over [`LEVELLED_AT`]'s declarations at `${levels}`, beside the type it is of at `u, u`.
+const OCCURRENCES: [(&str, &str, &str); 5] = [
+    (
+        "a definition's name",
+        "#{level = u + 1} Type",
+        "#{universes = {levels = [${levels}]}} /lifted",
+    ),
+    (
+        "a family",
+        "#{level = u} Type",
+        "#{node = InductType, universes = {levels = [${levels}]}} /Levelled()",
+    ),
+    (
+        "a case of a family",
+        "#{node = InductType, universes = {levels = [u, u]}} /Levelled()",
+        "#{node = Variant, universes = {levels = [${levels}]}} /Levelled/mk()",
+    ),
+    (
+        "a record's type",
+        "#{level = u} Type",
+        "#{node = StructType, universes = {levels = [${levels}]}} /Record()",
+    ),
+    (
+        "a value of a record",
+        "#{node = StructType, universes = {levels = [u, u]}} /Record()",
+        "#{universes = {levels = [${levels}]}} /Record() { 0 }",
+    ),
+];
+
+/// What the walk refuses of [`LEVELLED_AT`] with `occurrence`, one of [`OCCURRENCES`], at `levels`.
+fn occurring_at((claimed, occurrence): (&str, &str), levels: &str) -> Vec<Refusal> {
+    text_refusals(&fill!(
+        LEVELLED_AT,
+        claimed,
+        occurrence = fill!(occurrence, levels)
+    ))
+}
+
+/// Each position of a declaration a level is stated at, `${level}` there, under the scheme `${context}` states: the position, the declaration, and its text.
+const LEVEL_AT: [(&str, &str, &str); 6] = [
+    (
+        "a definition's declared type",
+        "held",
+        "${context}\nlet /held: #{level = ${level}} Type = #NatType;",
+    ),
+    (
+        "a definition's value",
+        "held",
+        "${context}\nlet /held: #{level = 2} Type = #{level = ${level}} Type;",
+    ),
+    (
+        "a family's result sort",
+        "Levelled",
+        "${context}\ninduct /Levelled: pub #{level = ${level}} Type\nend",
+    ),
+    (
+        "a case's payload",
+        "Levelled",
+        "${context}\ninduct /Levelled: pub #{level = 2} Type\n| mk(T: #{level = ${level}} Type)\nend",
+    ),
+    (
+        "a record's result sort",
+        "Record",
+        "${context}\nstruct /Record: pub #{level = ${level}} Type {}",
+    ),
+    (
+        "a record's field",
+        "Record",
+        "${context}\nstruct /Record: pub #{level = 2} Type { T: #{level = ${level}} Type }",
+    ),
+];
+
+/// The two positions of the term a module closes with, which stands under no scheme: the term, and the type it states.
+const LEVEL_AT_THE_CLOSE: [(&str, &str); 2] = [
+    (
+        "the closing term",
+        "#{level = ${level}} Type\n: #{level = 2} Type",
+    ),
+    (
+        "the closing term's type",
+        "#NatType\n: #{level = ${level}} Type",
+    ),
+];
 
 /// `Levelled.{u} : Type (u + 1)`, and `held : ${claimed}` its occurrence at the instance `${instance}`.
 const FAMILY_AT: &str = r#"
@@ -127,31 +218,27 @@ fn a_constraint_naming_an_undeclared_parameter_is_refused() {
 
 /// A *level* holding an unsolved universe metavariable is elaboration residue, which the walk refuses at its boundary.
 ///
-/// `validate_universes` is where the elaborator eliminates them, and its `validate_bound_universes` half is what walks a term's own levels and rejects a metavariable. [`UniverseContext::is_closed`] inspects a context's *constraints*, never a level sitting inside a term, and `sort_of` reads `Type(?u)` and answers `Type(?u + 1)` — so without a boundary pass the walk would carry the residue rather than refusing it.
+/// [`UniverseContext::is_closed`] inspects a context's *constraints*, never a level sitting inside a term, and `sort_of` reads `Type(?u)` and answers `Type(?u + 1)` — so without a boundary pass the walk would carry the residue rather than refusing it.
 ///
-/// Without that pass both positions below would be certified. The registry one is the shape the metavariable pass beside it covers: registry data no judgment types. The *definition type* one is sharper, because that position is fully walked — `check_definition` types it and then checks the body against it — so this is not a coverage gap in which terms the walk reaches but the level algebra having no opinion about an unsolved level at all, which is why refusing it belongs at the boundary rather than inside a judgment.
+/// Without that pass each position below would be certified. The registry ones are the shape the metavariable pass beside them covers: registry data no judgment types. The *definition type* one is sharper, because that position is fully walked — `check_definition` types it and then checks the body against it — so this is not a coverage gap in which terms the walk reaches but the level algebra having no opinion about an unsolved level at all, which is why refusing it belongs at the boundary rather than inside a judgment.
 ///
-/// Neither is reachable from a surface program — `validate_universes` runs before a module ever leaves the elaborator — which is why they are built here. An unsolved level is not itself a closed inhabitant of `False`; what it is, is a level every cumulativity question is then decided against, with `entails` answering about a variable that no longer has a solver behind it. The refusal is the safe direction and the one the board row already claims.
+/// None is reachable from a surface program, a declaration's levels closing as its elaboration finishes, which is why they are built here, and no other pass asks it: an elaborator that left one is told so by this refusal. An unsolved level is not itself a closed inhabitant of `False`; what it is, is a level every cumulativity question is then decided against, with `entails` answering about a variable that no longer has a solver behind it. The refusal is the safe direction and the one the board row already claims.
 ///
-/// The control is [`a_ground_level_in_the_same_positions_is_accepted`], the same two modules at `Type 0`: the pass must refuse residue, not every level.
+/// The control is [`a_ground_level_in_the_same_positions_is_accepted`], the same modules at `Type 0`: the pass must refuse residue, not every level.
 #[test]
 fn a_level_holding_an_unsolved_universe_metavariable_is_refused() {
-    for (label, refused, text) in [
-        (
-            "a definition's declared type",
-            "held",
-            "let /held: #{level = #{id = 0} ?} Type = #NatType;",
-        ),
-        (
-            "a registry entry's result sort",
-            "Levelled",
-            "induct /Levelled: pub #{level = #{id = 0} ?} Type\nend",
-        ),
-    ] {
-        let verdicts = text_refusals(text);
+    let level = "#{id = 0} ?";
+    let declared = LEVEL_AT
+        .iter()
+        .map(|(label, refused, text)| (*label, Some(*refused), fill!(text, context = "", level)));
+    let closing = LEVEL_AT_THE_CLOSE
+        .iter()
+        .map(|(label, text)| (*label, None, fill!(text, level)));
+    for (label, refused, text) in declared.chain(closing) {
+        let verdicts = text_refusals(&text);
 
         assert!(
-            refuses(&verdicts, Some(refused), |error| matches!(
+            refuses(&verdicts, refused, |error| matches!(
                 error,
                 Error::NotCore(_)
             )),
@@ -239,51 +326,45 @@ fn a_sort_stating_neither_prop_nor_type_is_refused() {
 /// The control for the fixture above: the same type at a ground sort stays accepted, and so does a declaration into one.
 #[test]
 fn a_ground_level_in_the_same_positions_is_accepted() {
-    for (label, text) in [
-        (
-            "a definition's declared type",
-            "let /held: Type = #NatType;",
-        ),
-        (
-            "a registry entry's result sort",
-            "induct /Levelled: pub Type\nend",
-        ),
-    ] {
+    let level = 0;
+    let declared = LEVEL_AT
+        .iter()
+        .map(|(label, _, text)| (*label, fill!(text, context = "", level)));
+    let closing = LEVEL_AT_THE_CLOSE
+        .iter()
+        .map(|(label, text)| (*label, fill!(text, level)));
+    for (label, text) in declared.chain(closing) {
         assert_eq!(
-            text_refusals(text),
+            text_refusals(&text),
             Vec::new(),
             "{label}: the boundary pass refused a level that holds no residue",
         );
     }
 }
 
-/// A level naming a universe parameter its declaration does not have, in the two positions the boundary pass walks.
+/// A level naming a universe parameter its declaration does not have, in each position the boundary pass walks.
 ///
-/// A declaration's universe scheme is a promise that every level it mentions is either ground or one of the parameters it declares, so a use site fully determines it. `curios-elab`'s `validate_bound_universes` checks that promise, and this crate's equivalent is `universe_escape`, beside `universe_residue`: where that one looks for an unsolved *metavariable* in a level, this one looks for a parameter index past the declaration's own count.
+/// A declaration's universe scheme is a promise that every level it mentions is either ground or one of the parameters it declares, so a use site fully determines it. `universe_escape` checks that promise, beside `universe_residue`: where that one looks for an unsolved *metavariable* in a level, this one looks for a parameter index past the declaration's own count.
 ///
 /// What makes that a soundness question rather than a tidiness one is what instantiation does next. `instantiate_universes` substitutes the indices an instance supplies and leaves any other as it stands, so an index past the scheme reaches the use site as the use site's own parameter of that index: a capture, a level of the reader's standing where the declaration meant one of its own, and the hierarchy's questions are then decided about the wrong one.
 ///
-/// Neither module is reachable from a surface program — `validate_universes` runs before a module ever leaves the elaborator — so only these fixtures put the certifier's copy of the rule to the test.
+/// No module here is reachable from a surface program, a declaration's levels closing over the parameters it declares, so only these fixtures put the rule to the test.
 ///
-/// The control is [`a_level_naming_a_declared_universe_parameter_is_accepted`], the same two positions with the parameter actually declared. It is not decoration: the prelude is universe-polymorphic throughout, so a check that refused every parameter-naming level would reject the standard library rather than this.
+/// The control is [`a_level_naming_a_declared_universe_parameter_is_accepted`], the same positions of a declaration with the parameter actually declared. It is not decoration: the prelude is universe-polymorphic throughout, so a check that refused every parameter-naming level would reject the standard library rather than this.
 #[test]
 fn a_level_naming_an_undeclared_universe_parameter_is_refused() {
-    for (label, refused, text) in [
-        (
-            "a definition's declared type",
-            "held",
-            "let /held: #{level = u} Type = #NatType;",
-        ),
-        (
-            "a registry entry's result sort",
-            "Levelled",
-            "induct /Levelled: pub #{level = u} Type\nend",
-        ),
-    ] {
-        let verdicts = text_refusals(text);
+    let level = "u";
+    let declared = LEVEL_AT
+        .iter()
+        .map(|(label, refused, text)| (*label, Some(*refused), fill!(text, context = "", level)));
+    let closing = LEVEL_AT_THE_CLOSE
+        .iter()
+        .map(|(label, text)| (*label, None, fill!(text, level)));
+    for (label, refused, text) in declared.chain(closing) {
+        let verdicts = text_refusals(&text);
 
         assert!(
-            refuses(&verdicts, Some(refused), |error| matches!(
+            refuses(&verdicts, refused, |error| matches!(
                 error,
                 Error::UnclosedUniverses
             )),
@@ -292,61 +373,57 @@ fn a_level_naming_an_undeclared_universe_parameter_is_refused() {
     }
 }
 
-/// The control for the fixture above: the same level in the same positions, with the declaration declaring the parameter it names.
+/// The control for the fixture above: the same level in the same positions, with the declaration declaring the parameter it names, held below `Type 2` where the position is of one.
 #[test]
 fn a_level_naming_a_declared_universe_parameter_is_accepted() {
-    for (label, text) in [
-        (
-            "a definition's declared type",
-            "#{universe_context = {parameter_count = 1}}\nlet /held: #{level = u} Type = #NatType;",
-        ),
-        (
-            "a registry entry's result sort",
-            "#{universe_context = {parameter_count = 1}}\ninduct /Levelled: pub #{level = u} Type\nend",
-        ),
-    ] {
+    let context = "#{universe_context = {parameter_count = 1, constraints = [u <= 1]}}";
+    let level = "u";
+    for (label, _, text) in LEVEL_AT {
         assert_eq!(
-            text_refusals(text),
+            text_refusals(&fill!(text, context, level)),
             Vec::new(),
             "{label}: the boundary pass refused a parameter the declaration declares",
         );
     }
 }
 
-/// A universe instance supplying fewer levels than the scheme it instantiates has parameters.
+/// A universe instance supplying fewer levels, or more, than the scheme it instantiates has parameters, at each node that states one.
 ///
-/// `Certifier::check_instance` discharges a scheme's *constraints* at the levels an occurrence supplies, and that is all it does. A scheme with an empty constraint set therefore accepts an instance of any width — the loop body never runs — so the width needs a check of its own, which `check_instance` makes first. `curios-elab`'s `validate_instance_arities` asks the same, of every `Instance`, `InductType`, `Variant`, `StructType` and `Struct` in the module.
+/// `Certifier::check_instance` discharges a scheme's *constraints* at the levels an occurrence supplies, and that is all it does. A scheme with an empty constraint set therefore accepts an instance of any width — the loop body never runs — so the width needs a check of its own, which `check_instance` makes first, of a node as it is typed. An arm no value takes is typed by nothing, so an instance in it is counted by nothing, and no reduction takes it.
 ///
 /// The consequence is the capture [`a_level_naming_an_undeclared_universe_parameter_is_refused`] records, reached from the other side. That fixture is about a declaration naming a parameter it does not have; this one is about a declaration naming a parameter it *does* have, at an occurrence that does not supply it. `instantiate_universes` leaves whatever the instance does not supply as it stands, so `Levelled`'s `Type.{param 1}` at the one-level instance `[param 0]` stays `Type.{param 1}` — and `param 1` at the use site is the *use site's* own second parameter, not the declaration's. A level the declaration meant is now one of the reader's, and cumulativity is decided about the wrong one.
 ///
-/// Not reachable from a surface program — `validate_universes` runs before a module leaves the elaborator — so only this fixture puts the certifier's copy of the rule to the test.
+/// Not reachable from a surface program, elaboration writing each occurrence at the instance it minted for it, so only this fixture puts the rule to the test.
 ///
-/// The control is [`a_universe_instance_of_the_declared_width_is_accepted`], the same occurrence supplying both levels. It is load-bearing: every occurrence of a universe-polymorphic declaration in the prelude carries an instance, so a width check that got the bound wrong would reject the standard library rather than this.
+/// The control is [`a_universe_instance_of_the_declared_width_is_accepted`], the same occurrences supplying both levels. It is load-bearing: every occurrence of a universe-polymorphic declaration in the prelude carries an instance, so a width check that got the bound wrong would reject the standard library rather than this.
 #[test]
-fn a_universe_instance_narrower_than_its_scheme_is_refused() {
-    let levels = "u";
-    let verdicts = text_refusals(&fill!(LEVELLED_AT, levels));
+fn a_universe_instance_of_another_width_than_its_scheme_is_refused() {
+    for (node, claimed, occurrence) in OCCURRENCES {
+        for (levels, stated) in [("u", 1), ("u, u, u", 3)] {
+            let verdicts = occurring_at((claimed, occurrence), levels);
 
-    assert!(
-        refuses(
-            &verdicts,
-            Some("held"),
-            miscounted(Counted::UniverseLevels, 2, 1)
-        ),
-        "the certifier read an occurrence at fewer levels than its scheme declares: {verdicts:?}",
-    );
+            assert!(
+                refuses(
+                    &verdicts,
+                    Some("held"),
+                    miscounted(Counted::UniverseLevels, 2, stated)
+                ),
+                "{node}: the certifier read an occurrence at {stated} levels where its scheme declares two: {verdicts:?}",
+            );
+        }
+    }
 }
 
-/// The control for the fixture above: the same occurrence, supplying one level per declared parameter.
+/// The control for the fixture above: the same occurrences, supplying one level per declared parameter.
 #[test]
 fn a_universe_instance_of_the_declared_width_is_accepted() {
-    let levels = "u, u";
-
-    assert_eq!(
-        text_refusals(&fill!(LEVELLED_AT, levels)),
-        Vec::new(),
-        "the boundary refused an occurrence that supplies exactly the levels its scheme declares",
-    );
+    for (node, claimed, occurrence) in OCCURRENCES {
+        assert_eq!(
+            occurring_at((claimed, occurrence), "u, u"),
+            Vec::new(),
+            "{node}: refused at exactly the levels its scheme declares",
+        );
+    }
 }
 
 /// An instance at the top of the offset range, read through a scheme that adds to it, is refused as an overflow rather than wrapped or saturated.
@@ -701,7 +778,7 @@ let /reads: #{level = ${claimed}} Type =
 ///
 /// While a group bound parameters of its own, `param 1` inside a member of a one-parameter item was that item's own level, shifted past the group's binder — so the module below is the pre-collapse spelling of a legitimate group, and nothing about it is ill-formed on its face. The instance `held@{5}` states one level for a one-parameter scheme, so `Certifier::check_instance` passes on width and has no constraint to discharge; `instantiate_universes` then substitutes `param 0` and leaves `param 1` as it stands, and `param 1` at the reader is the *reader's* second parameter. Under the reader's own `param 1 ≤ 0` the member's body reads as `Type 1`, which the reader's `Type 0` inhabits. `universe_escape` is the whole of what refuses it, reaching a member through the opened view [`RecItem::definitions`](curios_core::RecItem::definitions) hands back, at the item's own count.
 ///
-/// Reachable from no surface program — `validate_universes` holds every level of a module to its declaration's count before the module leaves the elaborator — so only this fixture puts the certifier's copy of the rule at this position.
+/// Reachable from no surface program, a group's levels closing over the parameters its declaration binds, so only this fixture puts the rule at this position.
 ///
 /// The control is the same group with the item declaring the parameter its member names, read at an instance that states both.
 #[test]

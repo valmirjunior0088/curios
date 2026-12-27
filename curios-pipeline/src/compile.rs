@@ -22,7 +22,6 @@ use {
         Context, ElaboratedUnit, Established, FinalizedProgram, Observed, ReaderWrites, Readers,
         Reading, Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
         elaborate_and_zonk_program, elaborate_and_zonk_program_reporting, elaborate_and_zonk_unit,
-        validate_entry_universes,
     },
     curios_emit::into_wasm,
     curios_erase::{ErasedBaseline, Erasures, erase_program, erase_unit},
@@ -1662,13 +1661,7 @@ fn close_over(
         Some(_) => Vec::new(),
     };
     let closed = elaborated
-        .map(|(_, entry)| {
-            let entry = entry.expect(WITHHELD_ONLY_WHEN_BROKEN);
-            // Held to the schemes of the declarations it names, which the module it was elaborated beside holds none of.
-            validate_entry_universes(unit.core(), &entry);
-
-            entry
-        })
+        .map(|(_, entry)| entry.expect(WITHHELD_ONLY_WHEN_BROKEN))
         .map_err(|error| elaborator_refusal(&error, &own, &scope.lexicons(), text, before, syntax));
 
     (lints, closed)
