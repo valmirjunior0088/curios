@@ -1,7 +1,8 @@
 use {
     super::{
-        Grammar, members, parse_func_pattern_param, parse_infix_expr, parse_keyword, parse_literal,
-        parse_match_pattern, sugar, with_span,
+        A_TERM_HOLDS_NO_EQUALS, Grammar, members, parse_binds, parse_func_pattern_param,
+        parse_infix_expr, parse_keyword, parse_literal, parse_match_pattern, parse_open_body,
+        refuse_equals, sugar, with_span,
     },
     crate::{
         Alternative, Func, Guard, HeadlessArm, HeadlessMatch, Match, MatrixArm, Subterm, Term,
@@ -9,8 +10,8 @@ use {
     },
     curios_common::Keyword,
     curios_parse::{
-        Parsed, Parser, ParserState, commit, fail_from, look_ahead, many0, mark, not_ahead, placed,
-        pure, sep_by0_trailing, take_exact,
+        Parsed, Parser, ParserState, commit, fail_from, look_ahead, many0, mark, placed, pure,
+        sep_by0_trailing, take_exact,
     },
 };
 
@@ -23,14 +24,16 @@ pub fn parse_func<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>>
         .and_drop(parse_literal("=>"))
         // Past the arrow this is a lambda and nothing else, so a parameter it refuses and its body own the diagnosis: a refused parameter stands short of the arrow, where the list's other readings stop and would be told over it.
         .flat_map(members)
-        .and(commit(parse_body::<D>))
+        .and(commit(parse_open_body::<D>))
         .map(|(params, body)| Subterm::Func(Func { params, body }).into())
         .parse(state)
 }
 
 // The head of a `match` past its keyword. It cannot run into the arms because `|` is not an infix operator (`parse_infix_symbol` has `||` but no bare `|`), so the head always terminates at the first `|`.
 fn parse_match_head<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    parse_term::<D>(state)
+    parse_term::<D>
+        .and_drop(refuse_equals::<D>(A_TERM_HOLDS_NO_EQUALS))
+        .parse(state)
 }
 
 // One of an arm's alternatives: a pattern, beside where it is written.
@@ -82,28 +85,10 @@ const A_GUARD_BINDS_AFTER_LET: &[&str] = &[
     "a comparison is written `==`",
 ];
 
-// The `=` of a bind: one `=`, neither the `=>` that ends an arm's guards nor `==`, each refused where it begins.
-fn parse_binds<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    not_ahead("=>")
-        .and_drop(not_ahead("=="))
-        .and_keep(take_exact("="))
-        .parse(state)
-}
-
-// What follows a condition guard's term: nothing of this reader's, save a bind's `=`, which is refused by name where it stands — the term before it is a bind written without its `let`, or a comparison written with one `=`. The refusal commits, so the arm reports it and not the `=>` it would otherwise miss.
-fn refuse_bind_without_let<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    look_ahead(parse_binds)
-        .and_keep(mark())
-        .and_drop(take_exact("="))
-        .flat_map(|start| commit(fail_from(&start, A_GUARD_BINDS_AFTER_LET)))
-        .or(pure(()))
-        .parse(state)
-}
-
 // A condition guard: a term. What follows it is the arm's to diagnose, as a missing `=>`, save a `=`.
 fn parse_holds_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard<D>> {
     parse_guard_term::<D>
-        .and_drop(refuse_bind_without_let)
+        .and_drop(refuse_equals::<D>(A_GUARD_BINDS_AFTER_LET))
         .map(Guard::Holds)
         .parse(state)
 }

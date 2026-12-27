@@ -335,6 +335,39 @@ fn parse_literal<'a>(expected: &'static str) -> impl Parser<'a, ()> {
     move |state: ParserState<'a>| take_exact(expected).and_drop(parse_whitespace).parse(state)
 }
 
+/// What refuses a `=` that stands past a whole term.
+const A_TERM_HOLDS_NO_EQUALS: &[&str] = &[
+    "`=` gives a name its value, as in `let x = …;`",
+    "a comparison is written `==`",
+];
+
+/// What refuses a `=` past an argument: another language's argument given under its parameter's name, or a comparison.
+const AN_ARGUMENT_HAS_NO_NAME: &[&str] = &[
+    "arguments are written in their parameters' order, without their names",
+    "a comparison is written `==`",
+];
+
+/// The `=` of a bind: one `=`, neither the `=>` that opens a body nor `==`, each refused where it begins.
+fn parse_binds<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    not_ahead("=>")
+        .and_drop(not_ahead("=="))
+        .and_keep(take_exact("="))
+        .parse(state)
+}
+
+/// What follows a whole term, read by whoever wants a token of its own there: nothing of this reader's, save a `=`, which is refused where it stands with `message`, what it can have been meant for. The refusal commits, since no reading of the text takes a `=` there. A `=` after an annotation's type is the bind's, so this is asked past a value alone, and never by a lambda past its own body, since an annotation may be one; and Curios/Core, which writes no operator, refuses one as any token it does not want.
+fn refuse_equals<'a, D: Dialect>(message: &'static [&'static str]) -> impl Parser<'a, ()> {
+    move |state: ParserState<'a>| {
+        parse_leave::<D>
+            .and_keep(look_ahead(parse_binds))
+            .and_keep(mark())
+            .and_drop(take_exact("="))
+            .flat_map(move |start| commit(fail_from(&start, message)))
+            .or(pure(()))
+            .parse(state)
+    }
+}
+
 /// The `;` that ends `item`, consuming nothing after it. It is read where it stands, past the blanks and comments after the item's last character, and refused where it is missing just past that character, where it is written, naming what it ends, rather than at the word that stands next, lines below. The refusal is committed: the item is read whole, so its `;` is owed and nothing reads the text another way.
 fn parse_terminator<'a>(item: &'static str) -> impl Parser<'a, ()> {
     move |state: ParserState<'a>| {

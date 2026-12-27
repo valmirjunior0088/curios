@@ -154,6 +154,63 @@ fn a_missed_literal_names_the_token_in_its_place() {
     }
 }
 
+/// A `=` past a whole term is refused where it stands and told what it can have been meant for, in a definition's body, a local `let`'s value, a match's head and an arm's body, and never as the token the form around it would want there.
+#[test]
+fn an_equals_past_a_term_is_refused_where_it_stands() {
+    for (source, at) in [
+        (
+            "let same(a: Nat, b: Nat) -> Bool => a = b;\nsame(1, 2)",
+            (1, 39),
+        ),
+        (
+            "let f() -> Nat =>\n    let same = 1 = 2;\n    0;\nf()",
+            (2, 18),
+        ),
+        ("match n = 0 | true => 1 | false => 2 end", (1, 9)),
+        ("match n | 0 => a = b | _ => c end", (1, 18)),
+    ] {
+        let error = source.parse::<Entrypoint>().unwrap_err();
+        let report = error.format();
+
+        assert_eq!(
+            error.report().span().expect("located").line_column(),
+            at,
+            "{source:?}: {report}"
+        );
+        assert!(
+            report.contains("a comparison is written `==`"),
+            "{source:?}: {report}"
+        );
+    }
+}
+
+/// A lambda leaves a `=` past its body to whoever reads the lambda: the bind's own where it is an annotation, and an argument's where it is one, which is told how arguments are written, as one given under its parameter's name is.
+#[test]
+fn a_lambda_leaves_an_equals_past_it_to_its_reader() {
+    let annotated = "let f: (n: Nat) => Nat = (n) => n;\nf(1)";
+    assert!(annotated.parse::<Entrypoint>().is_ok());
+
+    for (source, at) in [
+        ("area(width = 3, height = 4)", (1, 12)),
+        ("each(xs, (x) => x = 3)", (1, 19)),
+        ("pick(@n = 3)", (1, 9)),
+    ] {
+        let error = source.parse::<Entrypoint>().unwrap_err();
+        let report = error.format();
+
+        assert_eq!(
+            error.report().span().expect("located").line_column(),
+            at,
+            "{source:?}: {report}"
+        );
+        assert!(
+            report
+                .contains("arguments are written in their parameters' order, without their names"),
+            "{source:?}: {report}"
+        );
+    }
+}
+
 /// A `;` an item owes is refused where it is missing, just past the item's last character, naming what it ends, and not at the word that stands next: a blank line and a comment between the two leave the caret where the `;` is written. A local `let` owes its `;` alike. A `;` written on a later line, after a comment, is still read.
 #[test]
 fn a_missing_semicolon_is_refused_where_it_is_written() {

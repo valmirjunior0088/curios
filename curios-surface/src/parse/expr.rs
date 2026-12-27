@@ -1,14 +1,14 @@
 use {
     super::{
-        DEFINITION_NAMES_ITS_MEMBERS, Grammar, PARAMETERS_SHARE_ONE_LIST, Read, member_ends,
-        members, omissible, parse_caller_sort, parse_func, parse_func_pattern_param,
-        parse_func_type, parse_intrinsic, parse_keyword, parse_label, parse_leave,
-        parse_let_binder, parse_literal, parse_mark, parse_match, parse_name,
-        parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
+        A_TERM_HOLDS_NO_EQUALS, AN_ARGUMENT_HAS_NO_NAME, DEFINITION_NAMES_ITS_MEMBERS, Grammar,
+        PARAMETERS_SHARE_ONE_LIST, Read, member_ends, members, omissible, parse_caller_sort,
+        parse_func, parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword,
+        parse_label, parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match,
+        parse_name, parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
-        parse_written_word_raw, refuse_braced_parameter, refuse_word, refused, reserved_keyword,
-        sugar,
+        parse_written_word_raw, refuse_braced_parameter, refuse_equals, refuse_word, refused,
+        reserved_keyword, sugar,
     },
     crate::{
         Apply, Argument, Dialect, Field, FuncParam, FuncSignature, FuncSugarParam, Infix,
@@ -36,6 +36,7 @@ const DEFINITION_STATES_ITS_RESULT: &[&str] = &[
 fn parse_let_binding<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetBinding<D>> {
     parse_keyword(Keyword::Let)
         .and_keep(parse_let_member::<D>)
+        .and_drop(refuse_equals::<D>(A_TERM_HOLDS_NO_EQUALS))
         .and_drop(parse_terminator("a `let`"))
         .and_drop(parse_whitespace)
         .map(|(binder, signature)| LetBinding { binder, signature })
@@ -285,7 +286,7 @@ fn parse_let_member<'a, D: Grammar>(
 pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     // With room to recurse: a member's body opens a chain again, through no memoized nonterminal.
     recurse(|| {
-        placed(many1(|| parse_let_binding).and(parse_body::<D>))
+        placed(many1(|| parse_let_binding).and(parse_open_body::<D>))
             .map(|(span, (bindings, tail))| {
                 Term::from(Subterm::Let(Let { bindings, tail })).with_span(span)
             })
@@ -332,6 +333,7 @@ pub fn parse_apply_argument<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
                 .map(move |term| Argument { term, plicity })
                 .boxed(),
         })
+        .and_drop(refuse_equals::<D>(AN_ARGUMENT_HAS_NO_NAME))
         .parse(state)
 }
 
@@ -710,14 +712,23 @@ pub fn parse_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>>
 }
 
 /// A body: a `let` chain, or a term. What a function's, a lambda's, an arm's, a test's and a top-level value's definition closes with, a program's final term and a chain's own tail; every other position reads a term, which in a program opens with no `let`, so a value is never a chain and a value that sequences is a function.
+///
+/// A `=` past one is refused where it stands. A lambda's body and a chain's tail are read by [`parse_open_body`], which leaves it to whoever reads the whole.
 pub fn parse_body<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
+    parse_open_body::<D>
+        .and_drop(refuse_equals::<D>(A_TERM_HOLDS_NO_EQUALS))
+        .parse(state)
+}
+
+/// [`parse_body`] with nothing said of what follows it: a lambda ends where its body does and may be an annotation, whose bind's `=` stands next.
+pub fn parse_open_body<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     // A body that opens with `let` is a chain and nothing else, so the chain owns the diagnosis. The look ahead decides without failing, so a body that opens with no `let` is diagnosed by the term grammar alone.
     look_ahead(parse_keyword(Keyword::Let))
         .map(|()| true)
         .or(pure(false))
         .flat_map(|chain| match chain {
             true => commit(parse_let).boxed(),
-            false => parse_term.boxed(),
+            false => parse_term::<D>.boxed(),
         })
         .parse(state)
 }
