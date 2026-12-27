@@ -156,7 +156,7 @@ fn an_arm_whose_guard_computes_through_a_match_inside_it_says_so() {
     }
 }
 
-/// An error in an arm that contradicts the guard around it says so, whatever the arm is of: the guard is asked in the arm, where what the arm solved is in force, a constructor's index as much as a scrutinee's case. A bound given up in the arm is told the same.
+/// An error in an arm that contradicts the guard around it says so, and that the arm may be left out, whatever the arm is of: the guard is asked in the arm, where what the arm solved is in force, a constructor's index as much as a scrutinee's case. A bound given up in the arm is told the same.
 #[test]
 fn an_error_in_an_arm_that_contradicts_the_guard_around_it_says_so() {
     for matched in [
@@ -173,7 +173,9 @@ fn an_error_in_an_arm_that_contradicts_the_guard_around_it_says_so() {
 
             assert!(
                 report.contains(refusal)
-                    && report.contains("this arm is never taken\n│  in it the guard `0 < n`"),
+                    && report.contains(
+                        "this arm is never taken\n│  in it the guard `0 < n` is always `false`\n│  the arm may be left out"
+                    ),
                 "expected the report to say the arm is dead, got: {report}"
             );
         }
@@ -198,14 +200,16 @@ fn a_bound_given_up_under_guards_that_contradict_each_other_says_so() {
         ))
     };
 
-    for (body, said) in [
+    for (body, said, excused) in [
         (
             "match 1 < n | true => 0 | false => match 1 < n | true => 10 / n | false => 0 end end",
             "its guard `1 < n` is always `false`",
+            true,
         ),
         (
             "match both(n, m) | false => 0 | true => match 0 < n | true => 0 | false => 10 / m end end",
             "in it the guard `both(n, m)` is always `false`",
+            false,
         ),
     ] {
         let report = report(body);
@@ -213,6 +217,7 @@ fn a_bound_given_up_under_guards_that_contradict_each_other_says_so() {
         assert!(
             report.contains("undischarged bound")
                 && report.contains(&format!("this arm is never taken\n│  {said}"))
+                && report.contains("the arm may be left out") == excused
                 && !report.contains("a proof was found")
                 && !report.contains(DEFECT_LINE),
             "expected the report to say the arm is dead and no more, got: {report}"
@@ -684,6 +689,28 @@ fn an_arm_at_another_case_than_a_solved_variables_value_says_so() {
             && report.contains(
                 "this arm is never taken\n│  its guard `n` is always `k + 1`\n│  the arm may be left out"
             ),
+        "{report}"
+    );
+}
+
+/// A guard that names a type parameter names a local in every arm, and an arm it rules out is told as any other: never taken, with the guard as it is written, and free to be left out.
+#[test]
+fn a_guard_over_a_type_parameter_says_the_arm_it_rules_out_is_never_taken() {
+    let report = error(
+        r#"
+        use /std/{Nat, List, Eq}
+        let rest(@A: Type, xs: List(A)) -> Nat =>
+            match 0 < List/length(xs)
+            | false => 0
+            | true => match xs | [] => let _: Eq()(1, 2) = Eq/refl(); 1 | [_, ..t] => List/length(t) end
+            end;
+        /std/print("ok")
+        "#,
+    );
+    assert!(
+        report.contains(
+            "this arm is never taken\n│  in it the guard `0 < List/length(xs)` is always `false`\n│  the arm may be left out"
+        ),
         "{report}"
     );
 }

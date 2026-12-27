@@ -180,7 +180,7 @@ fn parted_line(
     ));
 }
 
-/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. What its own scrutinee or indices say also says what to write instead ([`without_the_arm`]).
+/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. What rules it out by itself also says what to write instead ([`without_the_arm`]).
 pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
     said.stating("this arm is never taken");
     match dead {
@@ -194,7 +194,7 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                 "{} guard {} is always {}",
                 match arm {
                     Whose::Own => "its",
-                    Whose::Around => "in it the",
+                    Whose::Around { .. } => "in it the",
                 },
                 Code(guard.spelled(spelling)),
                 Code(case.spelled(spelling)),
@@ -215,7 +215,7 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                 Whose::Own => {
                     said.stating(format_args!("its scrutinee is {scrutinee}, never {asked}"))
                 }
-                Whose::Around => said.stating(format_args!(
+                Whose::Around { .. } => said.stating(format_args!(
                     "in it the scrutinee {scrutinee} is never {asked}"
                 )),
             }
@@ -232,11 +232,13 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
     }
 }
 
-/// What may be written in place of an arm its own scrutinee says is never taken: the match without it, or, where the scrutinee holds what a call computes, `called`, a `let` of that and no match, since a match without the arm is refused there. Nothing of an arm that a scrutinee around it rules out, which its own match asks for.
+/// What may be written in place of an arm that is never taken: the match without it, or, where its own scrutinee holds what a call computes, `called`, a `let` of that and no match, since a match without the arm is refused there. Nothing of an arm that the guards around it rule out only by contradicting one another, which its own match asks for.
 fn without_the_arm(said: &mut Said, arm: Whose, called: &[Reported], spelling: &Rc<Spelling>) {
     match (arm, called) {
-        (Whose::Around, _) => {}
-        (Whose::Own, []) => said.stating("the arm may be left out"),
+        (Whose::Around { excuses: false }, _) => {}
+        (Whose::Own, []) | (Whose::Around { excuses: true }, _) => {
+            said.stating("the arm may be left out")
+        }
         (Whose::Own, called) => {
             let called = called
                 .iter()

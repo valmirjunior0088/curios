@@ -1192,25 +1192,42 @@ pub fn equal_to_value(
     (bound, type_, term): (&Free, &Term, &Term),
     value: &Term,
 ) -> Result<Option<(Term, Term)>, Error> {
+    context.with_frame(|context| {
+        context.define_assuming(bound, type_, term);
+
+        equal_by_computing(context, Lowered::free_var(bound), value)
+    })
+}
+
+/// That `guard` is `case`, the equation as a program states it, and the proof of it that computes, where the arm that assumed the one to be the other is in force: the two under a name are what a `let` there keeps of the arm, whatever a match inside it solves. `None` where the two do not convert.
+pub fn equal_in_its_arm(
+    context: &mut Context,
+    guard: &Term,
+    case: &Term,
+) -> Result<Option<(Term, Term)>, Error> {
+    let [guard, case] = [guard, case].map(|side| zonk_solved_term_metas(context, side));
+
+    equal_by_computing(context, embed(&guard), &case)
+}
+
+/// The equation of `this` and `value` as a program states it, and `Eq/refl()` as its proof. `None` where either names what is not in scope, and where the two do not convert.
+fn equal_by_computing(
+    context: &mut Context,
+    this: Lowered,
+    value: &Term,
+) -> Result<Option<(Term, Term)>, Error> {
     let equality = context.syntax().equality;
     if !in_scope(context, &[equality.family, equality.refl]) {
         return Ok(None);
     }
     let called = |name| Lowered::apply(global(name), Vec::<Lowered>::new());
-    let written = Lowered::apply(
-        called(equality.family),
-        [Lowered::free_var(bound), embed(value)],
-    );
+    let written = Lowered::apply(called(equality.family), [this, embed(value)]);
+    let Some(stated) = stated(context, &written)? else {
+        return Ok(None);
+    };
+    let proof = check(context, &called(equality.refl), &stated)?;
 
-    context.with_frame(|context| {
-        context.define_assuming(bound, type_, term);
-        let Some(stated) = stated(context, &written)? else {
-            return Ok(None);
-        };
-        let proof = check(context, &called(equality.refl), &stated)?;
-
-        Ok(proof.ok().map(|proof| (stated, proof)))
-    })
+    Ok(proof.ok().map(|proof| (stated, proof)))
 }
 
 /// Whether a proof form may apply every name in `names` ([`Context::proof_may_apply`]): a proof form writes only names in scope, which is how a declaration of `/std` the vocabulary reads behaves as it would with no procedure.

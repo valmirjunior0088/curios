@@ -195,8 +195,8 @@ pub enum DeadArm {
 pub enum Whose {
     /// The arm's own.
     Own,
-    /// That of an arm around it, whose case the arm contradicts.
-    Around,
+    /// That of an arm around it, whose case the arm contradicts. `excuses` says whether the guard rules the case out by itself, so that the arm may be left out: guards that contradict one another alone leave no arm out.
+    Around { excuses: bool },
 }
 
 impl DeadArm {

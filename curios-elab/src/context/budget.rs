@@ -67,7 +67,7 @@ impl<'s> Context<'s> {
         self.typing.caches.begin_declaration();
     }
 
-    /// `ask` on an `allowance` of its own, the declaration's budget set aside and after it what it was: for a question whose answer is no verdict, a lint's or a report's, so what it takes is taken from no judgment. An attempt overtaken meanwhile is cut short in it as anywhere ([`Spend::aside`](super::Spend::aside)).
+    /// `ask` on an `allowance` of its own, the declaration's budget set aside and after it what it was: for a question whose answer is no verdict, a lint's or a report's, or one that a run out answers as a no would be, so what it takes is taken from no judgment. An attempt overtaken meanwhile is cut short in it as anywhere ([`Spend::aside`](super::Spend::aside)).
     pub(crate) fn aside<R>(&mut self, allowance: u64, ask: impl FnOnce(&mut Self) -> R) -> R {
         let aside = self.typing.spend.aside(allowance);
         let budget = mem::replace(&mut self.typing.spend, aside);

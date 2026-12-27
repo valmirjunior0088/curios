@@ -665,6 +665,191 @@ fn a_case_a_guard_around_it_decided_is_left_unwritten() {
     }
 }
 
+// A guard is a fact in the arms of a match on a variable it names: the case that puts a value for the variable the guard is false at is left to no arm, of a list, a number, a family whose case solves the number, a match under another on the way, a guard the same match reads ahead of the variable, and one written as a condition. In that case the guard computes, so what the arm around assumed is bound around the match. Each refusal asks a guard that says nothing of the case.
+#[test]
+fn a_case_a_guard_over_its_variable_rules_out_is_left_unwritten() {
+    let program = control(
+        r#"
+        use /std/{Nat, List, print}
+
+        induct Tag: (Nat) -> Type
+        | zero(): (0)
+        | past(n: Nat): (n + 1)
+        end
+
+        let rest(xs: List(Nat)) -> Nat =>
+            match 0 < List/length(xs) | false => 0 | true => match xs | [_, ..t] => List/length(t) end end;
+
+        let before(n: Nat) -> Nat =>
+            match 0 < n | false => 0 | true => match n | k + 1 => k end end;
+
+        let tagged(n: Nat, t: Tag(n)) -> Nat =>
+            match 0 < n | false => 0 | true => match t | past(k) => k end end;
+
+        let after(n: Nat, m: Nat) -> Nat =>
+            match 0 < n + m
+            | false => 0
+            | true => match m | 0 => match n | k + 1 => k end | _ + 1 => 7 end
+            end;
+
+        let paired(n: Nat) -> Nat =>
+            match (0 < n, n) | (false, _) => 0 | (true, k + 1) => k end;
+
+        let headless(n: Nat) -> Nat =>
+            match | 0 < n => match n | k + 1 => k end | _ => 0 end;
+
+        print(
+            Nat/to_str(
+                rest([1, 2, 3]) + before(11) + tagged(101, Tag/past(100)) + after(1001, 0)
+                    + paired(10001) + headless(100001)))
+        "#,
+        b"111112",
+    );
+
+    for (at, edit) in [
+        ("/rest", ("0 < List/length(xs)", "List/length(xs) < 9")),
+        (
+            "/before",
+            (
+                "match 0 < n | false => 0 | true => match n",
+                "match n < 9 | false => 0 | true => match n",
+            ),
+        ),
+        (
+            "/tagged",
+            (
+                "match 0 < n | false => 0 | true => match t",
+                "match n < 9 | false => 0 | true => match t",
+            ),
+        ),
+        ("/after", ("0 < n + m", "n + m < 9")),
+        ("/paired", ("match (0 < n, n)", "match (n < 9, n)")),
+        ("/headless", ("match | 0 < n", "match | n < 9")),
+    ] {
+        program
+            .refused(&[edit])
+            .by_elaborator_in(at, |error| matches!(error, Error::MatrixUncovered { .. }));
+    }
+}
+
+// The guard may name a local no case puts a value for, a type parameter or what the case left out holds: at the case it computes all the same, a comparison, a call, a call that recurses, one a `let` names, and one on a field. Each refusal asks a guard that holds at the case left out.
+#[test]
+fn a_case_a_guard_rules_out_is_left_unwritten_whatever_else_the_guard_names() {
+    let program = control(
+        r#"
+        use /std/{Nat, Bool, List, Option, print}
+
+        let rest(@A: Type, xs: List(A)) -> Nat =>
+            match 0 < List/length(xs) | false => 0 | true => match xs | [_, ..t] => List/length(t) end end;
+
+        let held(@A: Type, o: Option(A), f: (A) -> Nat) -> Nat =>
+            match Option/is_some(o) | false => 0 | true => match o | some(x) => f(x) end end;
+
+        let none_of(o: Option(Nat)) -> Nat =>
+            match Option/is_none(o) | false => 0 | true => match o | none() => 100 end end;
+
+        let any_of(@A: Type, xs: List(A), pred: (A) -> Bool) -> Nat =>
+            match List/any(xs, pred) | false => 0 | true => match xs | [_, ..t] => 1000 + List/length(t) end end;
+
+        let sized(@A: Type, xs: List(A)) -> Nat =>
+            let size = List/length(xs);
+            match 0 < size | false => 0 | true => match xs | [_, ..t] => 10000 + List/length(t) end end;
+
+        let field(p: {Option(Nat), Nat}) -> Nat =>
+            match Option/is_some(p.0) | false => 0 | true => match p.0 | some(x) => x end end;
+
+        let named(n: Nat) -> Nat =>
+            let some = 0 < n;
+            match some | false => 0 | true => match n | k + 1 => k end end;
+
+        print(
+            Nat/to_str(
+                rest([1, 2, 3]) + held(Option/some(10), (x) => x) + none_of(Option/none())
+                    + any_of([5], (x) => x == 5) + sized([7]) + field((Option/some(100000), 0))
+                    + named(1000001)))
+        "#,
+        b"1111112",
+    );
+
+    for (at, edit) in [
+        ("/rest", ("0 < List/length(xs)", "List/length(xs) < 9")),
+        ("/named", ("let some = 0 < n", "let some = n < 9")),
+        (
+            "/held",
+            ("match Option/is_some(o)", "match Option/is_none(o)"),
+        ),
+        (
+            "/none_of",
+            ("match Option/is_none(o)", "match Option/is_some(o)"),
+        ),
+        (
+            "/any_of",
+            (
+                "match List/any(xs, pred)",
+                "match Bool/not(List/any(xs, pred))",
+            ),
+        ),
+        ("/sized", ("match 0 < size", "match size < 9")),
+        (
+            "/field",
+            ("match Option/is_some(p.0)", "match Option/is_none(p.0)"),
+        ),
+    ] {
+        program
+            .refused(&[edit])
+            .by_elaborator_in(at, |error| matches!(error, Error::MatrixUncovered { .. }));
+    }
+}
+
+// A guard is asked of a case where what the case states reaches it, and it may do so through what another arm stands a term for, or from outside the dispatch the case is read at. One too dear to compute closes no case, and neither ends the match nor keeps another guard from closing one. Each refusal asks a guard that holds at the case left out.
+#[test]
+fn a_guard_is_asked_of_each_case_that_may_move_it_and_of_no_other() {
+    let program = control(
+        r#"
+        use /std/{Nat, List, Option, print}
+
+        let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+
+        let through(p: {Option(Nat), Nat}) -> Nat =>
+            match p.0
+            | none() => 0
+            | some(x) => match 0 < Option/unwrap_or(p.0, 0) | false => 0 | true => match x | k + 1 => k end end
+            end;
+
+        let outside(@A: Type, xs: List(A), o: Option(Nat)) -> Nat =>
+            match 0 < List/length(xs)
+            | false => 0
+            | true => match (xs, o) | ([], some(_)) => 0 | ([_, .._], some(n)) => n | ([_, .._], none()) => 10 end
+            end;
+
+        let beside(n: Nat) -> Nat =>
+            match 0 < n
+            | false => 0
+            | true => match slow(100000000 - n) | 0 => match n | k + 1 => k end | _ + 1 => 0 end
+            end;
+
+        print(Nat/to_str(through((Option/some(8), 0)) + outside([1], Option/none())))
+        "#,
+        b"17",
+    );
+
+    for (at, edit) in [
+        (
+            "/through",
+            (
+                "0 < Option/unwrap_or(p.0, 0)",
+                "Option/unwrap_or(p.0, 0) < 9",
+            ),
+        ),
+        ("/outside", ("0 < List/length(xs)", "List/length(xs) < 9")),
+        ("/beside", ("match 0 < n", "match n < 9")),
+    ] {
+        program
+            .refused(&[edit])
+            .by_elaborator_in(at, |error| matches!(error, Error::MatrixUncovered { .. }));
+    }
+}
+
 // The same of a row's one condition: where it holds already no value is left for a row after it.
 #[test]
 fn a_row_whose_condition_holds_already_leaves_nothing_to_take() {

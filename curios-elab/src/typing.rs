@@ -7,12 +7,12 @@ use {
         HeldConversion, HeldFrames, Mode, OpenEmbedding, Opened, Outcome, ParkedChoice,
         ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, Sides,
         SortReader, Sought, Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness,
-        callee, compare_answers, convert_outcome, elaborate, elaborate_func_settle, escape_of,
-        escaped, hold_spines, mismatch, mismatch_at, mismatch_waited, no_witness_error,
-        numeral_default, obligation_shown, pending, problem_outcome, reduce_forced,
-        reduces_to_false, resolved_for_display, retry_discharge, retry_witness, subsume_outcome,
-        synth_neutral, waits_as_reference, waits_for_its_goal, written_intrinsic_former,
-        zonk_solved_term_metas,
+        callee, compare_answers, convert_outcome, elaborate, elaborate_func_settle,
+        equal_in_its_arm, escape_of, escaped, hold_spines, mismatch, mismatch_at, mismatch_waited,
+        no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
+        reduce_forced, reduces_to_false, resolved_for_display, retry_discharge, retry_witness,
+        subsume_outcome, synth_neutral, waits_as_reference, waits_for_its_goal,
+        written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
         Passed, Reported, SlotPositions, TupleLiteral, TypedUse, UntypedName, answer_withheld,
@@ -22,7 +22,7 @@ use {
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
         records_case_equation, scrutinee_solution, solve_indices, unfold_kept_call,
-        written_as_a_case,
+        unfold_rec_apply, written_as_a_case,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -2445,7 +2445,9 @@ pub fn never_asked(
     }
 }
 
-/// Why the arm whose frame is the innermost of `arm` is never taken, where a guard around it says so, with the case that guard always is there: an equation the arm withholds, since what the arm solved leaves its scrutinee naming no local, and which computes to another case than the one its own arm assumed. A proof resting on that guard fails in the arm, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::solve` does). Asked with the frames of `arm` in force.
+/// Why the arm whose frame is the innermost of `arm` is never taken, where a guard around it says so, with the case that guard always is there: an equation the arm withholds, since what the arm solved moves its scrutinee, and which computes to another case than the one its own arm assumed ([`overturned`]). Where the solution leaves the scrutinee naming no local, a proof resting on that guard fails in the arm, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::solve` does). Asked with the frames of `arm` in force.
+///
+/// The arm may be left out where the equation is proved outside it, which is how the case is closed when no arm names it (`Compiler::overturned`, `elaborate/matrix.rs`). What an arm around assumed and recorded nothing of closes none.
 pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<DeadArm> {
     // One that recorded nothing is withheld nowhere: the arm moved it where the frames outside spell it otherwise.
     let outside = arm.outside();
@@ -2455,19 +2457,23 @@ pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<Dea
 
         context.standing_alone_on(&outside, |context| context.certifier_spelling(guard)) != spelled
     });
-    let withheld = arm.withheld().into_iter().map(|entry| entry.written);
-    for (guard, asked) in withheld.chain(moved) {
-        let spelled = context.certifier_spelling(&guard);
-        if records_case_equation(&spelled) {
-            continue;
-        }
-        let Ok(case) = reduce_with(context, &spelled) else {
-            continue;
-        };
-        if another_case(context, &case, &asked, &[]).is_ok_and(|another| another) {
+    let withheld = arm
+        .withheld()
+        .into_iter()
+        .map(|entry| (entry.written, true));
+    let moved = moved.into_iter().map(|assumed| (assumed, false));
+    for ((guard, asked), recorded) in withheld.chain(moved) {
+        if let Ok(Some((handed, case))) = overturned(context, &outside, &guard, &asked) {
+            let excuses = recorded
+                && context
+                    .standing_alone_on(&outside, |context| {
+                        equal_in_its_arm(context, &handed, &asked)
+                    })
+                    .is_ok_and(|equation| equation.is_some());
+
             return Some(never_asked(
                 context,
-                Whose::Around,
+                Whose::Around { excuses },
                 [&guard, &case, &asked],
                 called_parts(context, &case),
             ));
@@ -2475,6 +2481,77 @@ pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<Dea
     }
 
     None
+}
+
+/// The case `guard`, which an arm in force on the frames of `held` assumed to be `asked`, comes to where the context stands, further in, where that is another, beside the guard as it was read there ([`handed_back`]). `None` where it comes to that case, to none, or cannot be read so.
+///
+/// **It is read past its own equation**, which every arm since restates at what it solved: under `0 < List/length(xs)` at a `List(A)`, the arm that puts `[]` for `xs` holds that `0 < List/length([])` is `true`, a term that names `A` still, and the guard as it is written is answered so without being computed. The certifier reads it so too, of an arm it is to refuse, with the arm closed.
+pub fn overturned(
+    context: &mut Context,
+    held: &HeldFrames,
+    guard: &Term,
+    asked: &Term,
+) -> Result<Option<(Term, Term)>, Error> {
+    let handed = context.standing_alone_on(held, |context| handed_back(context, guard))?;
+    let Some(handed) = handed else {
+        return Ok(None);
+    };
+    let case = reduce_with(context, &handed)?;
+
+    Ok(another_case(context, &case, asked, &[])?.then_some((handed, case)))
+}
+
+/// `guard` by value, each local it names handed back by a function applied to it, `((ys: List(A)) => ys)(xs)` for `xs`: the same term to conversion, and one no equation is recorded under, so in either checker it computes as far as what its locals stand for lets it, where the guard as it is written is answered by its equation first. A type is left as it stands, no case being of one. `None` where it names a definition still being checked, which computes to nothing.
+///
+/// **A call of a recursion is read past it as well** ([`past_a_recursion`]): reduction stops at such a call and puts it to the equations before anything opens it, and conversion, which compares its arguments, holds it one with the guard as it is written.
+fn handed_back(context: &mut Context, guard: &Term) -> Result<Option<Term>, Error> {
+    let guard = context.by_value(&zonk_solved_term_metas(context, guard));
+    let named = guard.mentions().locals().copied().collect::<Vec<_>>();
+    let mut handed = Vec::new();
+    for name in named {
+        if context.is_recursive_member(&name) {
+            return Ok(None);
+        }
+        let Some(type_) = context.assumption(&name) else {
+            return Ok(None);
+        };
+        let type_ = zonk_solved_term_metas(context, type_);
+        if matches!(&*type_, Subterm::Sort(_)) {
+            continue;
+        }
+        let parameter = context.fresh(None);
+        let function = Term::func([(parameter, type_)], Term::free_var(&parameter));
+        handed.push((name, Term::apply(function, [Term::free_var(&name)])));
+    }
+
+    past_a_recursion(context, guard.substitute(&handed)).map(Some)
+}
+
+/// `guard`, where the call it is comes to a call of a recursion, as what that call unfolds to, one step into its body and with nothing of it reduced; and `guard` as it is where it comes to none. Where the recursion's `match` is stuck it is the call to conversion, so the call's equation answers it, and where it is not, it computes.
+fn past_a_recursion(context: &mut Context, guard: Term) -> Result<Term, Error> {
+    let mut opened = guard.clone();
+    let mut recursive = false;
+    // Bounded as a dispatch's layers are: a definition may be a call of another any number of times over, or of itself.
+    for _ in 0..RESOLVED_SPELLING_LAYERS {
+        let Subterm::Apply(apply) = &*opened else {
+            break;
+        };
+        recursive |= Reducer::called_member(context, &opened).is_some();
+        let unfolded = unfold_rec_apply(context, apply.clone()).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(guard.clone(), refusal)
+            })
+        })?;
+        let Some(unfolded) = unfolded else {
+            break;
+        };
+        opened = unfolded;
+    }
+
+    Ok(match recursive {
+        true => opened,
+        false => guard,
+    })
 }
 
 /// Why no value takes an arm whose guards cannot all be what their arms assume: the innermost guard in force that the others decide otherwise, read with its own equation withheld and every other in view, with the case they give it. No checker leaves an arm out for it, each answering a guard by the innermost equation that speaks of it, so it is said beside a bound given up and excuses nothing, where [`contradicted_guard`] excuses an arm elaboration built.
@@ -2497,7 +2574,7 @@ pub fn overruled_guard(context: &mut Context) -> Option<DeadArm> {
         if let Some(case) = otherwise {
             return Some(never_asked(
                 context,
-                Whose::Around,
+                Whose::Around { excuses: false },
                 [&guard, &case, &asked],
                 called_parts(context, &case),
             ));

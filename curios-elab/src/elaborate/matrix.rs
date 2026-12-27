@@ -25,15 +25,17 @@ use {
         refused_scrutinee,
     },
     crate::{
-        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, ParkedWork, Passed,
-        PatternShape, Resolved, TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail,
-        expect, expect_as, literal_carriers, quality_of, reduce_with, stuck_on_metavar,
-        tuple_literal, undetermined_type, written_place, zonk_solved_term_metas,
+        BirthMark, BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, Error, HeldFrames, LonePlace,
+        ParkedWork, Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Unreached,
+        WrittenLiteral, check, entail, equal_in_its_arm, expect, expect_as, literal_carriers,
+        overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type,
+        written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
-        Atom, Bound, Build, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed, Keys, Label,
-        Many, Mention, Nat, Proj, Quality, Scope, StructType, Subterm, Telescope, Term, TupleType,
+        Atom, Bound, Build, Exhaustion, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed,
+        Keys, Label, Many, Mention, Nat, Probe, Proj, Quality, Scope, StructType, Subterm,
+        Telescope, Term, TupleType,
     },
     curios_num::{Integer, Natural},
     curios_surface::{
@@ -43,7 +45,7 @@ use {
     },
     std::{
         cell,
-        collections::{BTreeMap, BTreeSet},
+        collections::{BTreeMap, BTreeSet, HashSet},
         mem,
         rc::Rc,
         sync::OnceLock,
@@ -954,6 +956,8 @@ struct Compiler<'m> {
     syntax: SyntaxRegistry,
     /// How many leaves no arm reaches wait behind a proof of `False` their facts have not given yet ([`Compiler::unreached`]): a dispatch reads it around an arm it closes to tell whether that arm waits.
     waiting: usize,
+    /// The dispatches the compiler stands beneath, outermost first.
+    dispatches: Vec<Dispatch>,
     /// Whether what refused the match is the shape a pattern of it is written in ([`Compiler::misshapen`]).
     misshapen: cell::Cell<bool>,
     /// Where the match began to be read, by what had been born: what its head and its pattern settled of a type written outside it is asked where its one row's body begins.
@@ -964,6 +968,98 @@ struct Compiler<'m> {
 
 /// How many cases of a dispatch are asked after beside the first that no arm matches, to be named with it where none matches them either: a family may declare any number, each is asked of the facts in scope, and a reader is served by a few and the count, three in all as a goal's report offers three fits.
 const CASES_BESIDE: usize = 2;
+
+/// A dispatch while its arms are read.
+struct Dispatch {
+    /// The frames that stand where it is entered.
+    held: HeldFrames,
+    /// What the arms around it assume there, once a leaf beneath it has asked.
+    around: Option<Rc<Around>>,
+    /// Each guard around it that closes a leaf no arm reaches, under a name bound around it: the name, the equation of the guard with the case its arm assumed, and its proof ([`Compiler::overturned`]).
+    named: Vec<(Free, Term, Term)>,
+}
+
+/// What the arms around a dispatch assume where it is entered, which each leaf beneath it that no arm reaches asks of ([`Compiler::overturned`]).
+struct Around {
+    /// Each guard in force, once however many spellings it is recorded under.
+    guards: Vec<Guard>,
+    /// What the arms refine, each term beside its value.
+    refined: HashSet<(Term, Term)>,
+}
+
+/// A guard an arm around a dispatch assumed.
+struct Guard {
+    /// The guard as its arm wrote it, and the case it assumed.
+    written: (Term, Term),
+    /// The locals it names by value where the dispatch is entered.
+    names: HashSet<Free>,
+}
+
+impl Around {
+    /// What stands on the frames of `held`.
+    fn of(context: &mut Context, held: &HeldFrames) -> Self {
+        context.standing_alone_on(held, |context| {
+            let mut met = HashSet::new();
+            let written = context
+                .visible_scrutinee_entries()
+                .map(|(_, entry)| entry.written.clone())
+                .filter(|written| met.insert(written.clone()))
+                .collect::<Vec<_>>();
+            let guards = written
+                .into_iter()
+                .map(|written| Guard {
+                    names: named_in(&context.certifier_spelling(&written.0)),
+                    written,
+                })
+                .collect();
+
+            Self {
+                guards,
+                refined: context.in_force_refinements().into_iter().collect(),
+            }
+        })
+    }
+}
+
+impl Guard {
+    /// Whether one of `moved`, each the locals of a term an arm since has refined, may have moved what the guard comes to: where the guard names one of them, or a term it names is refined to a value that does, through any number of `refined`, each the locals of a term and of its value. Reduction brings in a local by no other way.
+    fn may_have_moved(
+        &self,
+        moved: &[HashSet<Free>],
+        refined: &[(HashSet<Free>, HashSet<Free>)],
+    ) -> bool {
+        let mut names = self.names.clone();
+        loop {
+            if moved.iter().any(|term| !term.is_disjoint(&names)) {
+                return true;
+            }
+            let known = names.len();
+            for (term, value) in refined {
+                if !term.is_disjoint(&names) {
+                    names.extend(value);
+                }
+            }
+            if names.len() == known {
+                return false;
+            }
+        }
+    }
+}
+
+/// What a guard says of a leaf no arm reaches ([`Compiler::closed_by`]).
+enum Closing {
+    /// Nothing: it comes to no other case than its arm assumed.
+    Stands,
+    /// It comes to another case, and its equation is not proved where it was asked, or closes nothing.
+    Unproved,
+    /// It rules the leaf out: the arm that closes it, and the type it is at.
+    Closed(Term, Term),
+}
+
+/// The locals `term` names.
+fn named_in(term: &Term) -> HashSet<Free> {
+    term.mentions().locals().copied().collect()
+}
 
 /// The row that cannot fail, while the rows before it are read.
 struct Fallthrough<'m> {
@@ -1010,6 +1106,7 @@ impl<'m> Compiler<'m> {
             texts: BTreeSet::new(),
             syntax: context.syntax(),
             waiting: 0,
+            dispatches: Vec::new(),
             misshapen: cell::Cell::new(false),
             idle: false,
             births,
@@ -1044,7 +1141,9 @@ impl<'m> Compiler<'m> {
         let at = At::Top(mode);
         let compiled = match rows {
             // With no row the match is a vacuous elimination, which has no column to read a dispatch off and is the nominal one.
-            0 => self.variants(context, vec![head], Vec::new(), at)?,
+            0 => self.dispatched(context, |compiler, context| {
+                compiler.variants(context, vec![head], Vec::new(), at)
+            })?,
             _ => {
                 let lines = (0..rows).map(|row| self.line(row)).collect();
 
@@ -1148,55 +1247,82 @@ impl<'m> Compiler<'m> {
             return recurse(|| self.columns(context, columns, lines, at));
         };
 
-        match first {
+        self.dispatched(context, |compiler, context| match first {
             Apart::Fields(fields) => {
-                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
-                    Apart::Fields(other) if fields.agrees(other) => Some(other),
-                    _ => None,
-                })?;
+                let rows =
+                    compiler.typed(context, &columns[0], lines, first, |apart| match apart {
+                        Apart::Fields(other) if fields.agrees(other) => Some(other),
+                        _ => None,
+                    })?;
 
-                self.fields(context, columns, fields, rows, at)
+                compiler.fields(context, columns, fields, rows, at)
             }
             Apart::Case(Case::Variant(_)) => {
-                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
-                    Apart::Case(Case::Variant(variant)) => Some(variant),
-                    _ => None,
-                })?;
+                let rows =
+                    compiler.typed(context, &columns[0], lines, first, |apart| match apart {
+                        Apart::Case(Case::Variant(variant)) => Some(variant),
+                        _ => None,
+                    })?;
 
-                self.variants(context, columns, rows, at)
+                compiler.variants(context, columns, rows, at)
             }
             // A numeral is realized at its column's type, so `0` and `1` share a `Bool`'s column with its truth values.
             Apart::Case(Case::Truth(_)) => {
-                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
-                    Apart::Case(Case::Truth(value)) => Some(Scalar::Truth(value)),
-                    Apart::Case(Case::Number(number @ Number::Literal(_))) => {
-                        Some(Scalar::Number(number))
-                    }
-                    _ => None,
-                })?;
+                let rows =
+                    compiler.typed(context, &columns[0], lines, first, |apart| match apart {
+                        Apart::Case(Case::Truth(value)) => Some(Scalar::Truth(value)),
+                        Apart::Case(Case::Number(number @ Number::Literal(_))) => {
+                            Some(Scalar::Number(number))
+                        }
+                        _ => None,
+                    })?;
 
-                self.booleans(context, columns, rows, at)
+                compiler.booleans(context, columns, rows, at)
             }
             // A character is a dispatch case spelled by its scalar value, so it shares a column with the numerals, and so does a truth value, which makes the column a `Bool`'s ([`Compiler::numbers`]).
             Apart::Case(Case::Number(_)) => {
-                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
-                    Apart::Case(Case::Truth(value)) => Some(Scalar::Truth(value)),
-                    Apart::Case(Case::Number(number)) => Some(Scalar::Number(number)),
-                    _ => None,
-                })?;
+                let rows =
+                    compiler.typed(context, &columns[0], lines, first, |apart| match apart {
+                        Apart::Case(Case::Truth(value)) => Some(Scalar::Truth(value)),
+                        Apart::Case(Case::Number(number)) => Some(Scalar::Number(number)),
+                        _ => None,
+                    })?;
 
-                self.numbers(context, columns, rows, at)
+                compiler.numbers(context, columns, rows, at)
             }
             Apart::Case(Case::Run(run)) => {
                 let sequence = run.sequence();
-                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
-                    Apart::Case(Case::Run(other)) if other.sequence() == sequence => Some(other),
-                    _ => None,
-                })?;
+                let rows =
+                    compiler.typed(context, &columns[0], lines, first, |apart| match apart {
+                        Apart::Case(Case::Run(other)) if other.sequence() == sequence => {
+                            Some(other)
+                        }
+                        _ => None,
+                    })?;
 
-                self.sequence(context, sequence, columns, rows, at)
+                compiler.sequence(context, sequence, columns, rows, at)
             }
-        }
+        })
+    }
+
+    /// The match `read` answers for one dispatch, under a name for each guard around it that a leaf beneath is closed by.
+    fn dispatched(
+        &mut self,
+        context: &mut Context,
+        read: impl FnOnce(&mut Self, &mut Context) -> Result<(Term, Term), Error>,
+    ) -> Result<(Term, Term), Error> {
+        self.dispatches.push(Dispatch {
+            held: context.hold_frames(),
+            around: None,
+            named: Vec::new(),
+        });
+        let answered = read(self, context);
+        let Dispatch { named, .. } = self
+            .dispatches
+            .pop()
+            .expect("a dispatch stands until its arms are read");
+
+        answered.map(|(rebuilt, type_)| (Term::let_block(named, rebuilt), type_))
     }
 
     /// The rows of `column`, which is about to be read apart, each beside what it writes there as `kind` reads it, and its cell taken off: nothing where it writes a name, `_` or nothing, a name being bound to the column, its row put under whichever case of the column the compiler puts it, none of which it states, and which of those make it a stray is the column's to say once it knows its cases ([`Compiler::strayed`]). A row that takes the column apart otherwise than `kind` reads is refused beside `first`, the first row's, before any name is bound.
@@ -1400,6 +1526,9 @@ impl<'m> Compiler<'m> {
             }
             Entailed::Refused(refusal) => refusal,
         };
+        if let Some(closed) = self.overturned(context, &mode)? {
+            return Ok(closed);
+        }
         let frames = context.hold_frames();
         if context.any_unsolved(frames.terms()) {
             let at = case.at().or(self.term.extent());
@@ -1420,6 +1549,119 @@ impl<'m> Compiler<'m> {
 
         // The facts a refusal names are terms of the case's own frame, its binders among them, so it records the scope its reader stands in here, which a report writes them in.
         Err(case.refused(refusal).in_scope(context.reader_scope()))
+    }
+
+    /// The leaf where the context stands, no arm of the match reaching it, closed by a guard around it that comes to another case there: under `match 0 < n | true`, the case of a match on `n` that puts `0` for it. `None` where no guard does.
+    ///
+    /// **The guard is proved where a dispatch is entered with it in force**, the innermost such one: that of the match, or one beneath, which a guard the match itself reads stands around, as `0 < n` does in `match (0 < n, n)`. A guard is an equation its arm assumed, and in a case that puts a value for the variables it names it computes, so nothing there says what the arm around assumed. Bound around the dispatch, `let h: Eq()(0 < n, true) = Eq/refl();`, it keeps what it states whatever the dispatch solves, and in the case it states `false = true`, which a match with no arm closes. A reader names a guard in the same way. It is stated with each local it names handed back by a function ([`overturned`]): a guard that names a type parameter names a local in every case, so its equation stands there too, and would answer for the guard as it is written. It is asked only of a leaf the facts leave open, so a match that is whole without it is written as it was.
+    ///
+    /// **A guard is asked where its answer may be new**: where something an arm since the dispatch refined reaches it ([`Guard::may_have_moved`]), and once, a guard that stands at the case its arm assumed, or that is too dear to compute, doing so from every dispatch it is read at. One that comes to another case and is not proved at a dispatch may be at one further out, where fewer guards are in force.
+    ///
+    /// **Each is asked on an allowance of its own** ([`DEAD_ARM_ALLOWANCE`]): a guard may compute for as long as its program likes, and the match is no less a match for it.
+    fn overturned(
+        &mut self,
+        context: &mut Context,
+        mode: &Mode,
+    ) -> Result<Option<(Term, Term)>, Error> {
+        if self.dispatches.is_empty() {
+            return Ok(None);
+        }
+        let here = context.in_force_refinements();
+        let refined = here
+            .iter()
+            .map(|(term, value)| (named_in(term), named_in(value)))
+            .collect::<Vec<_>>();
+        let mut answered = HashSet::new();
+        for place in (0..self.dispatches.len()).rev() {
+            let held = self.dispatches[place].held.clone();
+            let around = match &self.dispatches[place].around {
+                Some(around) => Rc::clone(around),
+                None => {
+                    let around = Rc::new(Around::of(context, &held));
+                    self.dispatches[place].around = Some(Rc::clone(&around));
+
+                    around
+                }
+            };
+            let moved = here
+                .iter()
+                .zip(&refined)
+                .filter(|(refinement, _)| !around.refined.contains(*refinement))
+                .map(|(_, (term, _))| term.clone())
+                .collect::<Vec<_>>();
+            for guard in &around.guards {
+                if !guard.may_have_moved(&moved, &refined) {
+                    continue;
+                }
+                let (written, asked) = &guard.written;
+                let question = (context.certifier_spelling(written), asked.clone());
+                if answered.contains(&question) {
+                    continue;
+                }
+                let closed = context.aside(DEAD_ARM_ALLOWANCE, |context| {
+                    self.closed_by(context, place, &held, guard, mode)
+                });
+                match closed {
+                    Ok(Closing::Closed(arm, type_)) => return Ok(Some((arm, type_))),
+                    Ok(Closing::Unproved) => {}
+                    Ok(Closing::Stands) => {
+                        answered.insert(question);
+                    }
+                    Err(error) if error.is_exhausted() => {
+                        answered.insert(question);
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+
+        Ok(None)
+    }
+
+    /// What `guard`, in force where the dispatch at `place` was entered on the frames of `held`, says of the leaf where the context stands.
+    fn closed_by(
+        &mut self,
+        context: &mut Context,
+        place: usize,
+        held: &HeldFrames,
+        guard: &Guard,
+        mode: &Mode,
+    ) -> Result<Closing, Error> {
+        let (written, asked) = &guard.written;
+        let Some(Some((handed, _))) = overturned(context, held, written, asked).probed()? else {
+            return Ok(Closing::Stands);
+        };
+        let equation =
+            context.standing_alone_on(held, |context| equal_in_its_arm(context, &handed, asked))?;
+        let Some((stated, proof)) = equation else {
+            return Ok(Closing::Unproved);
+        };
+        // A guard already named there closes this case as well.
+        let bound = self.dispatches[place]
+            .named
+            .iter()
+            .find_map(|(name, held, _)| (*held == stated).then_some(*name));
+        let name = bound.unwrap_or_else(|| context.fresh(None));
+        let closed = context.with_frame(|context| {
+            context.assume(&name, &stated);
+            let reduced = reduce_with(context, &stated)?;
+
+            absurd(
+                context,
+                Term::free_var(&name),
+                reduced,
+                mode.clone(),
+                self.term,
+            )
+        });
+        let Some((arm, type_)) = closed.probed()? else {
+            return Ok(Closing::Unproved);
+        };
+        if bound.is_none() {
+            self.dispatches[place].named.push((name, stated, proof));
+        }
+
+        Ok(Closing::Closed(arm, type_))
     }
 
     /// The bytes the run at `place` holds, where every one of them and its end were read.
