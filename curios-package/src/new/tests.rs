@@ -57,6 +57,13 @@ fn a_name_no_path_could_spell_is_refused_before_writing() {
         .render();
     assert!(refusal.contains("no name a path could spell"), "{refusal}");
     assert!(!root.exists(), "nothing is left behind");
+
+    let root = parent.join("sys");
+    let refusal = scaffold(&root)
+        .expect_err("a root of the compiler's is no package's")
+        .render();
+    assert!(refusal.contains("the compiler's own root"), "{refusal}");
+    assert!(!root.exists(), "nothing is left behind");
 }
 
 /// A member is found under its umbrella however the path to it is spelled: the directory is resolved before anything is looked for above it, so one reached through a link beside the umbrella, whose spelled ancestors hold no manifest, inherits as one spelled from the umbrella does.

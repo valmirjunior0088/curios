@@ -23,6 +23,7 @@ use {
         About, Code, OsError, Report, Said, Source, grown, is_identifier, is_reserved, read_file,
         read_text,
     },
+    curios_module::SYNTAX,
     serde::Deserialize,
     std::{
         collections::BTreeMap,
@@ -362,7 +363,7 @@ impl Document {
                 .stating("this package declares no `name`")
                 .stating("a name is its mount prefix, and every consumer's way to refer to it"));
         };
-        let name = canonical(&spelling).map_err(|refused| refused.value(["name"]))?;
+        let name = package_name(&spelling).map_err(|refused| refused.value(["name"]))?;
 
         let mut executables = BTreeMap::new();
         for (written, row) in self.executables.unwrap_or_default() {
@@ -1123,4 +1124,20 @@ pub fn canonical(written: &str) -> Result<String, Refused> {
         "_" => Err(refuse("it names nothing")),
         _ => Ok(written.to_string()),
     }
+}
+
+/// The name a package gives itself by `written`: a [`canonical`] one, and not the root the compiler mounts beneath every package.
+///
+/// **`std` is a name like any other here**, and the package that takes it is the standard library, compiled in the archived one's place. The root beneath it is no package's in any reading: only the library may name it, so whatever took its name could be reached by nobody.
+pub fn package_name(written: &str) -> Result<String, Refused> {
+    let name = canonical(written)?;
+    if name == SYNTAX.roots.sys {
+        return Err(Refused::of("invalid name")
+            .stating(format_args!(
+                "`{name}` is the compiler's own root, mounted beneath every package"
+            ))
+            .stating("give the package another name"));
+    }
+
+    Ok(name)
 }

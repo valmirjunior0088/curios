@@ -768,7 +768,7 @@ fn fold_source<'u>(
 
 /// Which of the archived roots, claiming `roots` in the fold's order, `first`, a fold's first unit, takes the place of: the last, where `first` claims its prefix.
 ///
-/// The first unit alone, because its predecessors are then exactly the roots before the withheld one — the ones the archived unit was compiled against — and a later unit's would not be; a package named `std` placed later in a fold collides as any other claim does. And the last root alone, because the roots after a withheld one would have been compiled against it: a claim on an earlier root — a package named `sys`, which nothing could name anyway — is left to collide with it as any claim does.
+/// The first unit alone, because its predecessors are then exactly the roots before the withheld one — the ones the archived unit was compiled against — and a later unit's would not be; a package named `std` placed later in a fold collides as any other claim does. And the last root alone, because the roots after a withheld one would have been compiled against it: a claim on an earlier root — `sys`, which a manifest takes for no package's name — is left to collide with it as any claim does.
 pub fn stood_in_for(roots: &[Qualifier], first: Option<&RootSource>) -> Option<usize> {
     let claims = first?.mounts();
     let (index, root) = roots.iter().enumerate().next_back()?;

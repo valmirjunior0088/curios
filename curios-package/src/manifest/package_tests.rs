@@ -157,6 +157,22 @@ fn a_name_no_path_could_spell_is_refused() {
     }
 }
 
+/// The root the compiler mounts beneath every package is no package's to take, and is refused at the name. The library's is: the package that takes it is the library.
+#[test]
+fn a_package_named_as_the_compilers_own_root_is_refused() {
+    assert_eq!(
+        refuse("name = \"sys\""),
+        "invalid name\n  `sys` is the compiler's own root, mounted beneath every package\n  give the package another name"
+    );
+
+    for name in ["std", "system"] {
+        let Manifest::Package(package) = parse(&format!("name = {name:?}")) else {
+            panic!("a manifest declaring `name` is a package");
+        };
+        assert_eq!(package.name, name);
+    }
+}
+
 /// An executable's name is what `curios run <name>` dispatches on, so it cannot be spelled like a file, nor be `_`, which names nothing. A keyword is one, being written in no program.
 #[test]
 fn an_executable_named_by_no_identifier_is_refused() {
