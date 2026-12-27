@@ -4,21 +4,15 @@
 
 use {
     super::*,
-    curios_analysis::{By, Classification, HeldHeads},
+    curios_analysis::{By, HeldHeads},
     curios_core::{ClosedMemo, Consumption, GroundSort, RecursionAt, Term},
-    std::{mem, rc::Rc},
+    std::mem,
 };
 
 /// A memo that stores nothing, so every reduct, sort, typing and verdict is derived again. Its points where what was remembered stops standing are the storing memo's, over tables that stay empty, and the closed machine's table lives one run.
 struct Uncached(Memos);
 
 impl Memo for Uncached {
-    fn classification(&self, _: &Term) -> Option<Rc<Classification>> {
-        None
-    }
-
-    fn store_classification(&mut self, _: Term, _: Classification) {}
-
     fn held(&self, _: &RecursionAt) -> Option<HeldHeads> {
         None
     }

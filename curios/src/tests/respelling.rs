@@ -5,7 +5,6 @@
 //! **Each row's control is its first column.** A pair conversion does not equate outside every arm is no respelling, and a cell over it would be refused for that and say nothing of the position; so each row states the equation at the top of an item, and it is held.
 
 use {
-    super::laws::{Binder, orders},
     crate::test_support::*,
     curios_common::fill,
     curios_module::RootSource,
@@ -15,9 +14,11 @@ use {
 
 const IMPORTS: &str = "use /std/{Nat, Int, Bool, List, Eq, Io, prove} use /std/Bool/{Holds, True}";
 
-/// Three recursive definitions over a list of any element type. Every written call of one takes a universe level of its own, so one call written twice is two spellings apart in an instance, which no unfolding settles. A predicate, a wrapper of it and an alias of `Nat` give the respellings of an argument no implicit takes part in; a family indexed by a truth value is the index a respelling is put at, and a pair of naturals the projection one is spelled through; a proof stuck on a binder, a struct and a family each bounding a field, and a division's bound give the proofs one is spelled through; a structure over a natural, and a structure, a family and an indexed family over a proof, give the types one is spelled in; a match on a call's result, that call behind a definition and a match in another's arm give the guards that meet a second match's scrutinee only where one of the two is unfolded; and a guard whose spelling is a case of another's gives two equations an arm's solution restates together.
-const DEFINITIONS: &str =
-    "let count(@T: Type, l: List(T)) -> Nat => match l | [] => 0 | [_, ..t] => count(t) + 1 end;
+/// A sum and a mask by name, each one with what it unfolds to and another term where nothing unfolds it. Three recursive definitions over a list of any element type. Every written call of one takes a universe level of its own, so one call written twice is two spellings apart in an instance, which no unfolding settles. A predicate, a wrapper of it and an alias of `Nat` give the respellings of an argument no implicit takes part in; a family indexed by a truth value is the index a respelling is put at, and a pair of naturals the projection one is spelled through; a proof stuck on a binder, a struct and a family each bounding a field, and a division's bound give the proofs one is spelled through; a structure over a natural, and a structure, a family and an indexed family over a proof, give the types one is spelled in; a match on a call's result, that call behind a definition and a match in another's arm give the guards that meet a second match's scrutinee only where one of the two is unfolded; and a guard whose spelling is a case of another's gives two equations an arm's solution restates together.
+const DEFINITIONS: &str = "let plus(x: Nat, y: Nat) -> Nat => x + y;
+let added(x: Int, y: Int) -> Int => x + y;
+let masked(x: Int, y: Int) -> Int => Int/and(x, y);
+let count(@T: Type, l: List(T)) -> Nat => match l | [] => 0 | [_, ..t] => count(t) + 1 end;
 let whole(@T: Type, l: List(T)) -> Bool => match l | [] => true | [_, ..t] => whole(t) end;
 let all(@T: Type, l: List(T), p: (T) -> Bool) -> Bool => match l | [] => true | [h, ..t] => match p(h) | true => all(t, p) | false => false end end;
 let small(n: Nat) -> Bool => n < 10;
@@ -38,6 +39,59 @@ let test(e: (Nat) -> Bool, c: Nat) -> Bool => e(c);
 let chain(e: (Nat) -> Bool, r: (Nat) -> Bool, k: (Nat) -> Bool, c: Nat) -> Bool => match e(c) | true => match r(c) | true => k(0) | false => k(1) end | false => k(2) end;
 let first(e: (Nat) -> Bool, x: Nat, c: Nat) -> Bool => e(x + c);
 let second(e: (Nat) -> Bool, r: (Nat) -> Bool, x: Nat, c: Nat) -> Bool => match first(e, x, c) | true => r(c) | false => false end;";
+
+/// One binder of a telescope the sweep reorders: its name, its type, and the binders its type names.
+struct Binder<'a> {
+    name: &'a str,
+    type_: &'a str,
+    needs: &'a [&'a str],
+}
+
+/// `count` orders of `binders`, each a telescope as source: the order they are declared in, that order reversed, and shuffles drawn from a fixed sequence, so every run states the same orders. A binder is kept after the binders its type names, by taking from each candidate order the first binder whose needs are already placed.
+///
+/// **An order is a verdict's adversary.** A binder stands where it is declared, and what is read of a scope is read in that order: the facts the prover takes a bound from, and the variables it names its atoms by. A verdict that rests on one order holds there and fails at another. Two fixed orders cannot tell such a verdict from a rule; a sweep can.
+fn orders(binders: &[Binder<'_>], count: usize) -> Vec<String> {
+    let declared = (0..binders.len()).collect::<Vec<_>>();
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut draw = move |below: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize % below
+    };
+    (0..count)
+        .map(|order| {
+            let mut candidate = declared.clone();
+            match order {
+                0 => {}
+                1 => candidate.reverse(),
+                _ => {
+                    for at in (1..candidate.len()).rev() {
+                        candidate.swap(at, draw(at + 1));
+                    }
+                }
+            }
+            let mut placed: Vec<usize> = Vec::new();
+            while !candidate.is_empty() {
+                let next = candidate
+                    .iter()
+                    .position(|index| {
+                        binders[*index]
+                            .needs
+                            .iter()
+                            .all(|need| placed.iter().any(|done| binders[*done].name == *need))
+                    })
+                    .expect("a binder's needs are binders of the telescope, with no cycle");
+                placed.push(candidate.remove(next));
+            }
+            placed
+                .iter()
+                .map(|index| format!("{}: {}", binders[*index].name, binders[*index].type_))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .collect()
+}
 
 /// The binders every cell is stated under. Two proofs of one bound and a function proving it, two functions and a higher-order one give the atoms that convert without being identical; functions of a type, of a proposition and of a structure, a type family, and a structure's value give the types and the literals a form is spelled with.
 const BINDERS: &[Binder] = &[
@@ -244,32 +298,32 @@ const ARMS: &[Arm] = &[
 const GUARDS: &[Guard] = &[
     Guard {
         guard: "a + b < 10",
-        respelled: "b + a < 10",
-        dual: Some("10 <= b + a"),
+        respelled: "plus(a, b) < 10",
+        dual: Some("10 <= plus(a, b)"),
         refused: &[],
     },
     Guard {
         guard: "a + b + c < 10",
-        respelled: "c + a + b < 10",
-        dual: Some("10 <= c + a + b"),
+        respelled: "plus(plus(a, b), c) < 10",
+        dual: Some("10 <= plus(plus(a, b), c)"),
         refused: &[],
     },
     Guard {
         guard: "a + b < c + 10",
-        respelled: "b + a < 10 + c",
-        dual: Some("10 + c <= b + a"),
+        respelled: "plus(a, b) < plus(10, c)",
+        dual: Some("plus(10, c) <= plus(a, b)"),
         refused: &[],
     },
     Guard {
         guard: "a == b",
-        respelled: "b == a",
+        respelled: "plus(a, 0) == b",
         dual: None,
         refused: &[],
     },
     Guard {
         guard: "f(a + b) < 10",
-        respelled: "f(b + a) < 10",
-        dual: Some("10 <= f(b + a)"),
+        respelled: "f(plus(a, b)) < 10",
+        dual: Some("10 <= f(plus(a, b))"),
         refused: &[],
     },
     Guard {
@@ -280,26 +334,33 @@ const GUARDS: &[Guard] = &[
     },
     Guard {
         guard: "u((x) => x + a) < 5",
-        respelled: "u((x) => a + x) < 5",
-        dual: Some("5 <= u((x) => a + x)"),
+        respelled: "u((x) => plus(x, a)) < 5",
+        dual: Some("5 <= u((x) => plus(x, a))"),
         refused: &[],
     },
     Guard {
         guard: "Nat/in_range(a + b, 1, 5)",
-        respelled: "Nat/in_range(b + a, 1, 5)",
+        respelled: "Nat/in_range(plus(a, b), 1, 5)",
         dual: None,
         refused: &[],
     },
-    // An operation one reader reads, respelled under the comparison another reads: the guard's atom is the bitwise operation, which its own reader holds one with its operands swapped.
+    // A product by a successor beside the sum it steps to, the one respelling whose two sides are two operations.
+    Guard {
+        guard: "f(a * 2) < 10",
+        respelled: "f(a + a) < 10",
+        dual: Some("10 <= f(a + a)"),
+        refused: &[],
+    },
+    // An operation no sum reads, respelled under a comparison and beside a call.
     Guard {
         guard: "Int/and(i, j) < +10",
-        respelled: "Int/and(j, i) < +10",
-        dual: Some("+10 <= Int/and(j, i)"),
+        respelled: "masked(i, j) < +10",
+        dual: Some("+10 <= masked(i, j)"),
         refused: &[],
     },
     Guard {
         guard: "Int/and(i + j, i) == v(i)",
-        respelled: "v(i) == Int/and(i, j + i)",
+        respelled: "masked(added(i, j), i) == v(i)",
         dual: None,
         refused: &[],
     },
@@ -491,6 +552,90 @@ const APART: &[Apart] = &[
     },
 ];
 
+/// A guard with the operands of an operation exchanged in it, and the exchanged form's dual: true wherever the guard is, by a law, so no arm answers it by computation and the prover writes the step where it reads both.
+struct Exchanged {
+    guard: &'static str,
+    exchanged: &'static str,
+    dual: &'static str,
+    /// Whether the exchange stands in what the prover reads, a sum or a product, and not under a call of its author's or an operation it takes whole, whose operands are compared each in its place.
+    read: bool,
+}
+
+const EXCHANGED: &[Exchanged] = &[
+    Exchanged {
+        guard: "a + b < 10",
+        exchanged: "b + a < 10",
+        dual: "10 <= b + a",
+        read: true,
+    },
+    Exchanged {
+        guard: "a * b < c + 10",
+        exchanged: "b * a < 10 + c",
+        dual: "10 + c <= b * a",
+        read: true,
+    },
+    Exchanged {
+        guard: "f(a + b) < 10",
+        exchanged: "f(b + a) < 10",
+        dual: "10 <= f(b + a)",
+        read: false,
+    },
+    Exchanged {
+        guard: "Int/and(i, j) < +10",
+        exchanged: "Int/and(j, i) < +10",
+        dual: "+10 <= Int/and(j, i)",
+        read: false,
+    },
+];
+
+impl Exchanged {
+    /// The exchanged form in the guard's `true` arm, by `True/qed()` and by `prove()`, a match on it there, and its dual by `prove()` in the `false` arm.
+    fn cells(&self) -> Vec<Cell> {
+        let Exchanged {
+            guard,
+            exchanged,
+            dual,
+            read,
+        } = self;
+        let proved = match read {
+            true => Answer::Held,
+            false => Answer::Refused,
+        };
+        let in_true = |fact: String| format!("match {guard} | true => {fact} () | false => () end");
+
+        [
+            (
+                in_true(format!("let _: Holds({exchanged}) = True/qed();")),
+                Answer::Refused,
+            ),
+            (
+                in_true(format!(
+                    "let _: Eq()(match {exchanged} | true => 0 | false => 1 end, 0) = Eq/refl();"
+                )),
+                Answer::Refused,
+            ),
+            (
+                in_true(format!("let _: Holds({exchanged}) = prove();")),
+                proved,
+            ),
+            (
+                format!(
+                    "match {guard} | true => () | false => let _: Holds({dual}) = prove(); () end"
+                ),
+                proved,
+            ),
+        ]
+        .into_iter()
+        .map(|(body, stated)| Cell {
+            at: format!("`{guard}` beside `{exchanged}`, `{body}`"),
+            result: "{}".to_owned(),
+            body,
+            stated,
+        })
+        .collect()
+    }
+}
+
 impl Apart {
     /// The form stated true in the guard's `true` arm, and its dual put to the prover in the `false` arm: each refused.
     fn cells(&self) -> Vec<Cell> {
@@ -587,7 +732,7 @@ enum Fold {
     Equal,
     /// Their `<=`, by `prove()`.
     AtMost,
-    /// Their difference against zero.
+    /// Their difference against zero, by `prove()`: that a number less itself is nought is a law too.
     Difference,
     /// Each compared with zero, the two comparisons against each other.
     Compared,
@@ -610,7 +755,7 @@ const FOLDS: &[Fold] = &[
 const ATOMS: &[Atoms] = &[
     Atoms {
         left: "f(a + b)",
-        right: "f(b + a)",
+        right: "f(plus(a, b))",
         zero: "0",
         nat: true,
         refused: &[],
@@ -624,56 +769,56 @@ const ATOMS: &[Atoms] = &[
     },
     Atoms {
         left: "u((x) => x + a)",
-        right: "u((x) => a + x)",
+        right: "u((x) => plus(x, a))",
         zero: "0",
         nat: true,
         refused: &[],
     },
     Atoms {
         left: "v(i + j)",
-        right: "v(j + i)",
+        right: "v(added(i, j))",
         zero: "+0",
         nat: false,
         refused: &[],
     },
-    // Two spellings of one operation, which its own reader holds one and no checker is asked about.
+    // A product by a successor and the sum it steps to: a match on either is met at the other by its equation.
+    Atoms {
+        left: "a * 2",
+        right: "a + a",
+        zero: "0",
+        nat: true,
+        refused: &[],
+    },
+    // An operation no sum reads, respelled in an operand, alone and under a magnitude and a sign.
     Atoms {
         left: "Int/abs(Int/and(i, j))",
-        right: "Int/abs(Int/and(j, i))",
+        right: "Int/abs(masked(i, j))",
         zero: "0",
         nat: true,
         refused: &[],
     },
     Atoms {
-        left: "Int/abs(Int/and(i + j, i))",
-        right: "Int/abs(Int/and(i, j + i))",
-        zero: "0",
-        nat: true,
-        refused: &[],
-    },
-    Atoms {
-        left: "Int/and(i, j)",
-        right: "Int/and(j, i)",
+        left: "Int/and(i + j, i)",
+        right: "Int/and(added(i, j), i)",
         zero: "+0",
         nat: false,
         refused: &[],
     },
-    // A magnitude over two spellings of one call, which hash apart: its fold leads its operand by the order of its atoms, and is taken again over the classes.
     Atoms {
         left: "Int/abs(Int/of_nat(f(a + b)) - Int/of_nat(c))",
-        right: "Int/abs(Int/of_nat(c) - Int/of_nat(f(b + a)))",
+        right: "Int/abs(Int/of_nat(f(plus(a, b))) - Int/of_nat(c))",
         zero: "0",
         nat: true,
         refused: &[],
     },
     Atoms {
         left: "Int/sign(v(i + j) - i)",
-        right: "Int/sign(v(j + i) - i)",
+        right: "Int/sign(v(added(i, j)) - i)",
         zero: "+0",
         nat: false,
         refused: &[],
     },
-    // One call written twice: two instances of a universe-polymorphic definition, which a number's readers hold one atom.
+    // One call written twice: two instances of a universe-polymorphic definition, one call once their open levels are joined.
     Atoms {
         left: "count(xs)",
         right: "count(xs)",
@@ -705,7 +850,7 @@ impl Atoms {
                     Fold::Top => claim(format!("Eq()({left}, {right})")),
                     Fold::Equal => proved(format!("Holds({left} == {right})")),
                     Fold::AtMost => proved(format!("Holds({left} <= {right})")),
-                    Fold::Difference => claim(format!("Eq()({left} - {right}, {zero})")),
+                    Fold::Difference => proved(format!("Eq()(({left}) - ({right}), {zero})")),
                     Fold::Compared => claim(format!("Eq()({left} <= {zero}, {right} <= {zero})")),
                     Fold::Match => claim(format!(
                         "Eq()(match {left} == {zero} | true => 0 | false => 1 end, match {right} == {zero} | true => 0 | false => 1 end)"
@@ -839,7 +984,7 @@ const SUBSTITUTIONS: &[Substitution] = &[
         refused: &[],
         certifier: &[],
     },
-    // The guard's call in an argument, which conversion compares whole: the fact is no operation of the algebra, whose atoms are classed with every equation in force.
+    // The guard's call in an argument, which conversion compares whole: the fact is a call of a function, and no operation whose operands are compared where they stand.
     Substitution {
         guard: "m(pick(e, k, c))",
         variable: "e(c)",
@@ -849,10 +994,10 @@ const SUBSTITUTIONS: &[Substitution] = &[
         refused: &[],
         certifier: &[],
     },
-    // The second match's scrutinee respelled, with nothing unfolded: the guard's spelling holds `a + b < 10` and no `b + a < 10`, which the arm's equation answers as the readers hold the two one.
+    // The second match's scrutinee respelled, with nothing unfolded: the guard's spelling holds `f(a + b) < 10` and no `f(plus(a, b)) < 10`, which the arm's equation answers as conversion holds the two one.
     Substitution {
-        guard: "(match a + b < 10 | true => k(0) | false => k(1) end)",
-        variable: "b + a < 10",
+        guard: "(match f(a + b) < 10 | true => k(0) | false => k(1) end)",
+        variable: "f(plus(a, b)) < 10",
         case: "true",
         other: "false",
         at_case: "k(0)",
@@ -1086,6 +1231,16 @@ fn a_form_apart_from_its_guard_past_every_reduction_is_answered_by_no_arm() {
 }
 
 #[test]
+fn a_guard_with_its_operands_exchanged_is_the_provers_to_answer_and_no_arms() {
+    let cells = EXCHANGED
+        .iter()
+        .flat_map(Exchanged::cells)
+        .collect::<Vec<_>>();
+    let misplaced = misplaced(&cells);
+    assert!(misplaced.is_empty(), "{}", misplaced.join("\n"));
+}
+
+#[test]
 fn every_fold_over_two_atoms_that_convert_is_on_the_side_stated() {
     let cells = ATOMS.iter().flat_map(Atoms::cells).collect::<Vec<_>>();
     let misplaced = misplaced(&cells);
@@ -1109,7 +1264,7 @@ fn every_guard_under_matches_nested_in_its_arm_is_on_the_side_stated() {
     assert!(misplaced.is_empty(), "{}", misplaced.join("\n"));
 }
 
-/// A comparison guard's case equation answers no dual of its scrutinee, and the dual is proved only where the carrier is totally ordered. In the `false` arm of `match a + b < c`, the equation is of `a + b < c` alone, so `True/qed()` is refused at `c <= b + a`; at `Nat` the prover cites the order's law and fills it, and at `Flt` there is no law to cite, since `+nan < +10.0` and `+10.0 <= +nan` are both `false`: the dual there would be `Holds(10.0 <= e + d)` from a guard that says nothing of it, a step from `False`.
+/// A comparison guard's case equation answers no dual of its scrutinee, and the dual is proved only where the carrier is totally ordered. In the `false` arm of `match a + b < c`, the equation is of `a + b < c` alone, so `True/qed()` is refused at `c <= b + a`; at `Nat` the prover cites the order's law, exchanges the sum's operands and fills it, and at `Flt` there is no law to cite, since `+nan < +10.0` and `+10.0 <= +nan` are both `false`: the dual there would be `Holds(10.0 <= e + d)` from a guard that says nothing of it, a step from `False`.
 #[test]
 fn a_comparison_guards_dual_is_proved_only_at_a_total_order() {
     let guarded = |imports: &str, binders: &str, dual: &str, less: &str, proof: &str| {
@@ -1161,16 +1316,17 @@ fn a_comparison_guards_dual_is_proved_only_at_a_total_order() {
     }
 }
 
-/// A guard that reads an expression only through the types of the binders it names is settled again under an arm on that expression: under `match e(c)` the binders `p` and `q` of `F(e(c))` are units, so the guard `h(p) - h(q)` is nought and the guard's scrutinee `k(0)`, which the guard's spelling, settled outside the arm with `p` and `q` apart, is not. The control is an arm on an expression the guard does not read, `e(d)`, under which `k(0)` is no case the guard's equation reaches and the fact is refused where it is written.
+/// A guard that reads an expression only through the types of the binders it names is settled again under an arm on that expression: under `match e(c)` the binders `p` and `q` of `F(e(c))` are units, so the match on a proof that `h(p)` is `h(q)` is its one arm there and the guard's scrutinee is `k(0)`, which the guard's spelling, settled outside the arm with `p` and `q` apart, is not. The control is an arm on an expression the guard does not read, `e(d)`, under which `k(0)` is no case the guard's equation reaches and the fact is refused where it is written.
 #[test]
 fn a_guard_reading_an_expression_through_its_binders_types_is_settled_again_under_an_arm_on_it() {
     let program = |inner: &str| {
         fill!(
-            "use /std/{Nat, Bool, Io}
+            "use /std/{Nat, Bool, Eq, Io}
 use /std/Bool/{Holds, True}
 let F(b: Bool) -> Type => match b | true => {} | false => Nat end;
-let cell(c: Nat, d: Nat, e: (Nat) -> Bool, k: (Nat) -> Bool, h: (F(e(c))) -> Nat, p: F(e(c)), q: F(e(c))) -> {} =>
-    match (match h(p) - h(q) | 0 => k(0) | _ => k(1) end)
+let same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
+let cell(c: Nat, d: Nat, e: (Nat) -> Bool, k: (Nat) -> Bool, h: (F(e(c))) -> Nat, p: F(e(c)), q: F(e(c)), at: Eq()(h(p), h(q))) -> {} =>
+    match (match same(at) | true => k(0) | false => k(1) end)
     | true => match ${inner} | true => let _: Holds(k(0)) = True/qed(); () | false => () end
     | false => ()
     end;

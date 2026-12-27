@@ -267,7 +267,7 @@ binary_op!(Mul, mul);
 // Subtraction is `num-bigint`'s: it **panics** on underflow rather than truncating, so every call site must already know the difference is a natural. The language-level monus that saturates at zero is [`Natural::monus`] — a different operation, and deliberately not spelled `-`.
 binary_op!(Sub, sub);
 
-// `/` and `%` **panic** on a zero divisor, like `num-bigint`'s, and are for call sites that have already established the divisor is nonzero, as `curios-algebra`'s division laws and `Floating`'s quotient have. A fold that must not trust its operands uses [`Natural::div`]/[`Natural::rem`] instead, which answer a zero divisor with its trap, which is why both spellings exist.
+// `/` and `%` **panic** on a zero divisor, like `num-bigint`'s, and are for call sites that have already established the divisor is nonzero, as `Floating`'s quotient has. A fold that must not trust its operands uses [`Natural::div`]/[`Natural::rem`] instead, which answer a zero divisor with its trap, which is why both spellings exist.
 binary_op!(Div, div);
 binary_op!(Rem, rem);
 

@@ -81,28 +81,36 @@ fn after(split: &str) -> String {
     )
 }
 
-/// `match left - right == 0 | false => k(1) | true => k(0) end`: the guard, `k(0)` exactly where its operands are one term and their difference folds to nought.
-fn read(left: &str, right: &str) -> String {
+/// `match asked == 0 | false => k(1) | true => k(0) end`: the guard, `k(0)` exactly where the equation that assumes another term nought answers `asked`, which is where the two are one.
+fn read(asked: &str) -> String {
     fill!(
-        "#{goal = #BoolType} match #NatEql(#NatSub(${left}, ${right}), 0) | false => k(1) | true => k(0) end",
-        left,
-        right
+        "#{goal = #BoolType} match #NatEql(${asked}, 0) | false => k(1) | true => k(0) end",
+        asked
     )
 }
 
-/// `(c, d, h, k, p, q) => match read | false => 0 | true => arm end`, over the split variable `c`, a second variable `d`, `h : (carried) -> Nat`, `k : (Nat) -> Bool` and `p, q : carried`.
-fn under_the_guard(unit: bool, read: &str, arm: &str) -> Term {
-    term(&fill!(
-        "(c: #BoolType, d: #BoolType, h: (x: ${carried}) -> #NatType, k: (n: #NatType) -> #BoolType, p: ${carried}, q: ${carried}) => #{goal = #NatType} match ${read} | false => 0 | true => ${arm} end",
-        carried = carried(unit),
-        read,
+/// `match assumed | 0 => (match read(asked) | false => 0 | true => arm end) | _ + 1 => 0 end`: `arm` under the equation that `assumed` is nought and the guard over `asked`.
+fn assuming(assumed: &str, asked: &str, arm: &str) -> String {
+    fill!(
+        "#{goal = #NatType} match ${assumed} | 0 => (#{goal = #NatType} match ${read} | false => 0 | true => ${arm} end) | pred + 1 => 0 end",
+        assumed,
+        read = read(asked),
         arm
+    )
+}
+
+/// `(c, d, h, k, p, q) => assuming`, over the split variable `c`, a second variable `d`, `h : (carried, carried) -> Nat`, `k : (Nat) -> Bool` and `p, q : carried`.
+fn under_the_guard(unit: bool, assumed: &str, asked: &str, arm: &str) -> Term {
+    term(&fill!(
+        "(c: #BoolType, d: #BoolType, h: (x: ${carried}, y: ${carried}) -> #NatType, k: (n: #NatType) -> #BoolType, p: ${carried}, q: ${carried}) => ${assuming}",
+        carried = carried(unit),
+        assuming = assuming(assumed, asked, arm)
     ))
 }
 
-/// The board's unit guard, `h(p) - h(q) == 0`, over `arm`.
+/// The board's unit guard, `h(q, p)` nought where `h(p, q)` is, over `arm`: the two are one call where `p` and `q` are one, and each names both, since an equation is asked of no form that names a variable its key does not.
 fn guarding(unit: bool, arm: &str) -> Term {
-    under_the_guard(unit, &read("h(p)", "h(q)"), arm)
+    under_the_guard(unit, "h(p, q)", "h(q, p)", arm)
 }
 
 /// `match c | false => 0 | true => arm end`.
@@ -179,17 +187,24 @@ fn a_guard_settled_in_one_arm_of_a_split_answers_nothing_in_the_other() {
     )));
 }
 
-/// A guard whose operands meet the re-typed binders only as the arms of a stuck elimination, `h(match d | true => p | false => p end)` against the same over `q`, where conversion reads the binders' type off the binders themselves: what the split decided of them is the split's alone. The elimination's goal spells the binders' type, so the guard names the split's variable and is restated by the variable it names, before any type is read.
+/// A guard whose operands meet the re-typed binders only as the arms of a stuck elimination, `h(m(p), m(q))` against `h(m(q), m(p))` with `m(x)` for `match d | true => x | false => x end`, where conversion reads the binders' type off the binders themselves: what the split decided of them is the split's alone. The elimination's goal spells the binders' type, so the guard names the split's variable and is restated by the variable it names, before any type is read.
 #[test]
 fn a_guard_over_eliminations_of_re_typed_binders_answers_nothing_after_the_split() {
     let measured = |x: &str| {
         fill!(
-            "h(#{goal = ${carried}} match d | false => ${x} | true => ${x} end)",
+            "#{goal = ${carried}} match d | false => ${x} | true => ${x} end",
             carried = carried(true),
             x
         )
     };
-    let forged = |arm: &str| under_the_guard(true, &read(&measured("p"), &measured("q")), arm);
+    let call = |x: &str, y: &str| {
+        fill!(
+            "h(${left}, ${right})",
+            left = measured(x),
+            right = measured(y)
+        )
+    };
+    let forged = |arm: &str| under_the_guard(true, &call("p", "q"), &call("q", "p"), arm);
 
     assert!(infer(&mut certifier(), &forged(&split(&settles()))).is_ok());
     assert!(refused_after_the_split(infer(
@@ -282,11 +297,10 @@ fn a_guard_settled_where_inversion_solves_its_operands_type_answers_nothing_afte
     };
     let forged = |arm: &str| {
         term(&fill!(
-            "(c: #BoolType, h: (x: ${carried}) -> #NatType, k: (n: #NatType) -> #BoolType, p: ${carried}, q: ${carried}, e: ${is}) => #{goal = #NatType} match ${read} | false => 0 | true => ${arm} end",
+            "(c: #BoolType, h: (x: ${carried}, y: ${carried}) -> #NatType, k: (n: #NatType) -> #BoolType, p: ${carried}, q: ${carried}, e: ${is}) => ${assuming}",
             carried = carried(true),
             is = family_at("Is", "c"),
-            read = read("h(p)", "h(q)"),
-            arm
+            assuming = assuming("h(p, q)", "h(q, p)", arm)
         ))
     };
 

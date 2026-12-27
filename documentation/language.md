@@ -1606,6 +1606,20 @@ pub let agree(f: (Nat) -> Nat, g: (Nat) -> Nat, same: Eq()(f, g), n: Nat) -> Eq(
 
 Against `(n: Nat) => n + 1`, the same `Eq/refl()` is refused, the two reducing to different terms. Where a type has witnesses of `Eql` and of `Eql/Lawful`, its decision proves the equation too ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)).
 
+Two numbers are one term where they compute to one. A sum brings a successor out of either operand and a product steps on its second, so `n + 1 + 2`, `n + 3` and `3 + n` are one term and so are `n * 2` and `n + n`; and `x + y` and `y + x` are two, equal at every value by a law `Nat/add/comm` states and `prove()` writes. So a value at a type that names one is no value at a type that names the other, and `Eq/subst` takes it across:
+
+```crs
+use /std/{Eq, List, Nat, prove}
+
+pub let grouped: (x: Nat, y: Nat, z: Nat) -> Eq()(x * (y + z), z * x + y * x) =
+    (x, y, z) => prove();
+
+pub let swapped(x: Nat, y: Nat, v: List/Sized(Nat, x + y)) -> List/Sized(Nat, y + x) =>
+    Eq/subst((n: Nat) => List/Sized(Nat, n), Nat/add/comm(x, y), v);
+```
+
+Why: [Conversion computes, and the library proves the ring](design/arithmetic/conversion-computes-and-the-library-proves-the-ring.md).
+
 ### Bounds from the facts in scope
 
 A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds}`. `Holds(b)` is the proposition that the decision `b` holds, the equation `Eq()(b, true)`: it is `True`, proved by `True/qed()` or by `Eq/refl()`, where `b` is `true`, and `False`, which nothing proves, where it is not. Reduction computes a comparison of `Nat` or `Int` from its operands and decides nothing else of it: `Holds(0 <= n)` is `True`, and `Holds(n <= n)` is a bound to prove, by `prove()` below or by a lemma of `/std`.

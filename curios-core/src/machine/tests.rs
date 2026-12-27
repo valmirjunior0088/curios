@@ -49,7 +49,7 @@ fn a_tail_accumulator_fold_carries_values_not_chains() {
     );
 }
 
-/// The same fold with a combining operation nothing folds — `Nat/and(acc + 1, h)` at the byte head, which no rule reads: the left is never the absorbing `0` and never identical to the right, and a successor floor over a stuck `and` is neutral — so the accumulator becomes a genuinely neutral chain one link longer per element, exactly as it would under the hosts. The machine's run-scoped value memo is what keeps re-encountering that chain linear; without it this fold is quadratic in transitions and prices *worse* than the recursive strategy. (`acc + h` builds no chain: the sum normal form merges like terms, so two thousand `h`s become `2000 · h`.)
+/// The same fold with a combining operation nothing folds — `Nat/and(acc + 1, h)` at the byte head, which no rule reads: the left is never the absorbing `0` and never identical to the right, and a successor floor over a stuck `and` is neutral — so the accumulator becomes a genuinely neutral chain one link longer per element, exactly as it would under the hosts. The machine's run-scoped value memo is what keeps re-encountering that chain linear; without it this fold is quadratic in transitions and prices *worse* than the recursive strategy.
 #[test]
 fn a_closed_neutral_accumulator_stays_linear() {
     let n = 2_000usize;

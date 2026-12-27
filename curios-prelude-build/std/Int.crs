@@ -1,7 +1,7 @@
 mod tests
 
 pub use /sys/{let Int}
-pub use /sys/Int/{div, rem, ge, and, or, xor, of_nat, to_nat}
+pub use /sys/Int/{div, rem, ge, or, xor, of_nat, to_nat}
 
 --- A difference, defined on the two forms [`view`] names, with the integers' induction over differences of two widened naturals.
 pub mod sub
@@ -36,7 +36,7 @@ pub use max/{let max}
 
 --- The magnitude of an integer, as a `Nat`, and what it widens back to under a hypothesis on the integer's sign.
 ---
---- Conversion decides `abs` from its operand alone: a negation or a literal factor passes through it, and a non-negative combination of widened naturals is its own preimage. It reads no hypothesis, so under a guard on `+0 <= a` these laws do the rewriting.
+--- `abs` steps on the two forms an integer takes, a widened natural being its own magnitude and `-1 - of_nat(n)` one of `n + 1`, and conversion decides nothing else of it. It reads no hypothesis, so under one on an integer's sign these laws do the rewriting.
 pub mod abs
 pub use abs/{let abs}
 
@@ -46,9 +46,13 @@ pub use sign/{let sign}
 
 --- A product, defined on the two forms, its laws, and the cancellation of a nonzero factor.
 ---
---- Conversion decides a product as a polynomial in its factors and cancels nothing: without the premise that a factor is nonzero, `a * k = b * k` says nothing of `a` and `b`.
+--- A product steps on the two forms its factors take, and conversion decides nothing else of it: that it commutes, associates and distributes are the laws here, and without the premise that a factor is nonzero, `a * k = b * k` says nothing of `a` and `b`.
 pub mod mul
 pub use mul/{let mul}
+
+--- The bits two integers share, a negative's by its two's complement, and what a mask keeps.
+pub mod and
+pub use and/{let and}
 
 --- A left shift, the split of its count, and the one odd mantissa a value has at one count.
 pub mod shl
@@ -70,12 +74,12 @@ pub use ord/{let ord}
 pub mod hash
 pub use hash/{let hash}
 
---- What a proof the elaborator writes from the facts in scope rests on: a polynomial's normal form, the certificate that a sum of facts, each weighed, leaves a bound's difference no less than nought, and the laws it cites at `Int`.
+--- What a proof the elaborator writes from the facts in scope rests on: a sum over atoms, the certificate that a sum of facts, each weighed, leaves a bound's difference no less than nought, and the laws it cites at `Int`.
 mod linear
 
 use /std/{Nat, Bool, Str, Option, Show, Spell, Hash, Eq}
 use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
-use /std/Bool/{True, Holds}
+use /std/Bool/{Holds}
 
 --- That `a` is not zero, decided — what `/` and `%` on `Int` ask of a divisor.
 pub let NonZero(a: Int) -> Prop =>
@@ -87,7 +91,7 @@ pub let NonNeg(a: Int) -> Prop =>
 
 --- An integer is a widened natural, or one below the negation of one: its two canonical forms, as the family's indices.
 ---
---- Matching on [`view`] refines `i` to its form in each arm, which is how a proof takes an integer apart: `Int` has no constructors of its own, and this is the case split they would give. Nothing here is primitive: the view is built from `Int/to_nat` and `Int/abs`, and the order laws in `lt` and `le` go through it and through `Nat`.
+--- Matching on [`view`] refines `i` to its form in each arm, which is how a proof takes an integer apart: `Int` has no constructors of its own, and this is the case split they would give. The view is built from `Int/to_nat` of the integer or of `-1 - i`, whichever is not negative, and the order laws in `lt` and `le` go through it and through `Nat`.
 pub induct Sign: (Int) -> pub Type
 --- `i` is the natural `n`, widened.
 | nonneg(n: Nat): (of_nat(n))
@@ -100,29 +104,12 @@ end
 let difference(a: Nat, b: Nat) -> Int =>
     sub(of_nat(a), of_nat(b));
 
+-- The bound of the second arm is a comparison the arm's own equation decides: `+0 <= -1 - i` is the other answer to `+0 <= i`.
 --- `i`'s form: the natural it is, or the natural one below its negation is.
 pub let view(i: Int) -> Sign(i) =>
     match le(+0, i)
     | true => Sign/nonneg(to_nat(i))
-    | false => Sign/neg(to_nat(-1 - i, @below(i, abs(i), Eq/refl(), True/qed())))
-    end;
-
--- What a failed sign test says of an integer, from the one equation that reads it: where `+0 <= i` is `false`, `abs(i)` widened back is `+0 - i`. A magnitude that is nought makes `i` nought, where the test holds, and a successor's is one more than `-1 - i`.
-let below(
-    i: Int,
-    n: Nat,
-    negated: Eq()(of_nat(n), +0 - i),
-    failed: Holds(Bool/not(le(+0, i))),
-) -> Holds(le(+0, -1 - i)) =>
-    match n
-    | 0 =>
-        let nought: Eq()(i, +0) = Eq/sym(Eq/cong((x: Int) => +0 - x, negated));
-        match Eq/subst((x: Int) => Holds(Bool/not(le(+0, x))), nought, failed)
-        end
-    | m + 1 =>
-        let held: Eq()(of_nat(m), -1 - i) = Eq/cong((x: Int) => x - 1, negated);
-        let refl() = held;
-        True/qed()
+    | false => Sign/neg(to_nat(-1 - i))
     end;
 
 -- Stated over `eql` by name: an operator here would read the witness that names this. On the forms of the two, where a decided equality is `Nat`'s of the naturals they hold.

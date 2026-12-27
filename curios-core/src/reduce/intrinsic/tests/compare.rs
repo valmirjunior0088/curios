@@ -68,7 +68,7 @@ fn a_comparison_of_naturals_computes_by_its_equations() {
     }
 }
 
-// A successor is read through a product of two sums standing undistributed, as a match on it reads one: `(x + 1) * (y + 1)` is a successor, so it is at most no zero and is not zero.
+// A product of two successors is one, `(x + 1) * (y + 1)` being `(x + 1) * y + x + 1`, so it is at most no zero and is not zero: the product's step lays the successor bare.
 #[test]
 fn a_comparison_reads_a_successor_through_a_product() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
@@ -156,6 +156,28 @@ fn a_comparison_of_integers_is_its_naturals() {
     ] {
         assert_eq!(folded(comparison.clone()), reduct, "{comparison:?}");
     }
+}
+
+// `-1 - i` takes each form of an integer to the other, so its sign test is the other answer to its operand's and is stuck where that is, at a variable: an arm's equation on `+0 <= i` is what decides it there. A complement is itself undone by a second one, at a variable as at each form.
+#[test]
+fn a_complement_is_undone_by_another_and_its_sign_test_is_the_other_answer() {
+    let (x, i) = (sym(0, "x"), sym(1, "i"));
+    let complement = |of: &Term| Term::intrinsic(Intrinsic::IntSub(int(-1), of.clone()));
+
+    for integer in [i.clone(), widened(&x), negative(&x), int(4), int(-4)] {
+        assert_eq!(
+            Folding.reduce(complement(&complement(&integer))),
+            Ok(integer)
+        );
+    }
+
+    let sign = |of: &Term| folded(Intrinsic::IntLe(int(0), of.clone()));
+    for (integer, holds) in [(widened(&x), true), (negative(&x), false)] {
+        assert_eq!(sign(&integer), Intrinsic::Bool(holds));
+        assert_eq!(sign(&complement(&integer)), Intrinsic::Bool(!holds));
+    }
+    let stuck = Intrinsic::IntLe(int(0), complement(&i));
+    assert_eq!(folded(stuck.clone()), stuck);
 }
 
 // Soundness gate: whatever a comparison steps to is the comparison, at every value its symbols take. The sides are floors, sums, products and differences at `Nat`, and the two forms of an integer over them at `Int`; a literal pair is decided as the host decides it.

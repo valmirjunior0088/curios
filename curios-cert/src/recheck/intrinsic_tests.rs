@@ -40,7 +40,7 @@ let /absurd : (h: /std/Bool/Holds(#NatLe(301, 256))) -> #{node = InductType} /st
     (h: /std/Bool/Holds(#NatLe(301, 256))) =>
         #ByteBelow(#NatToByte(300, /known(#NatLe(301, 256), h)))(/std/Bool/Holds, /std/Bool/True/qed());
 #{proof = true}
-let /divided : (h: /std/Bool/Holds(/std/Bool/not(#NatEql(0, 0)))) -> /std/Bool/Holds(#NatEql(#NatSub(#NatDiv(7, 0, /known(/std/Bool/not(#NatEql(0, 0)), h)), #NatDiv(7, 0, /known(/std/Bool/not(#NatEql(0, 0)), h))), 0)) =
+let /divided : (h: /std/Bool/Holds(/std/Bool/not(#NatEql(0, 0)))) -> /std/Bool/Holds(#NatLe(0, #NatDiv(7, 0, /known(/std/Bool/not(#NatEql(0, 0)), h)))) =
     (h: /std/Bool/Holds(/std/Bool/not(#NatEql(0, 0)))) => /std/Bool/True/qed();
 "#;
 

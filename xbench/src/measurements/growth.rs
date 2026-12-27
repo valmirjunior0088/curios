@@ -130,8 +130,6 @@ const STATED: Stated = Stated {
         (Growth::Tests, "erase"),
     ],
     past: &[
-        (Growth::ProductCommuted, "elaborate", RING_IN_CONVERSION),
-        (Growth::ProductCommuted, "certify", RING_IN_CONVERSION),
         (Growth::CodomainSummed, "elaborate", RING_IN_CONVERSION),
         (Growth::CodomainSummed, "certify", RING_IN_CONVERSION),
         (Growth::Lists, "elaborate", GENERATED_PROGRAMS),
@@ -162,7 +160,7 @@ const STATED: Stated = Stated {
     ],
 };
 
-/// The specification that holds `ProductCommuted`'s and `CodomainSummed`'s costs, both met where conversion decides the ring's equations.
+/// The specification that holds `CodomainSummed`'s cost.
 const RING_IN_CONVERSION: &str =
     "arithmetic/102, The ring's equations and the theory leave the trusted base";
 
@@ -296,7 +294,7 @@ fn base(growth: Growth) -> usize {
         | Growth::Lets
         | Growth::ChainedMatches => 100,
         Growth::Matches => 200,
-        Growth::ProductCommuted | Growth::Loops => 128,
+        Growth::Loops => 128,
         Growth::Lists | Growth::ListOpen | Growth::Parameters => 400,
         Growth::Calls | Growth::RightPlus | Growth::LeftPlus | Growth::LetsSummed => 250,
         Growth::Definitions

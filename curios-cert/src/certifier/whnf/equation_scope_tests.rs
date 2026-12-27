@@ -940,30 +940,39 @@ fn a_restated_equation_steps_aside_until_its_arm_closes() {
     });
 }
 
-/// A reduct taken under an arm's binding does not outlive the types the binding re-assumed its locals at. Binding `b` to `true`, as the arm of a `match b` at `true` does, records no equation and re-assumes `f : (z: D(b)) -> Nat` and `p`, `q : D(b)` at `D(true)`, where `D(b)` is `match b | false => Nat | true => {}`: there `{}` has one inhabitant, `f(p)` and `f(q)` are one atom, and `(f(p) + f(q)) - (f(p) + f(p))` folds to nought. Before the binding and after it the type is stuck and the difference stands, with the memos on as with them off.
+/// A reduct taken under an arm's binding does not outlive the types the binding re-assumed its locals at. Binding `b` to `true`, as the arm of a `match b` at `true` does, records no equation and re-assumes `f : (z: D(b)) -> Nat` and `p`, `q : D(b)` at `D(true)`, where `D(b)` is `match b | false => Nat | true => {}`: there `{}` has one inhabitant, `f(p)` and `f(q)` are one term, and a match on a proof of `Same(f(p), f(q))` is its one arm at `f(p)`. Before the binding and after it the type is stuck and the match stands, with the memos on as with them off.
 #[test]
 fn a_remembered_reduct_does_not_outlive_the_types_a_binding_re_assumed_its_locals_at() {
     let sequence = |mut certifier: Certifier| {
-        let (locals, [difference]) = hypotheses(
+        declared(
+            &mut certifier,
+            "induct /Same: (x: #NatType, y: #NatType) -> pub Prop\n| same(z: #NatType): (z, z)\nend",
+        );
+        let same = "#{node = InductType} /Same()(f(p), f(q))";
+        let (locals, [matched, taken]) = hypotheses(
             &mut certifier,
             &fill!(
-                "b: #BoolType, f: (z: ${shaped}) -> #NatType, p: ${shaped}, q: ${shaped}",
-                shaped = "#{goal = Type} match b | false => #NatType | true => {} end"
+                "b: #BoolType, f: (z: ${shaped}) -> #NatType, p: ${shaped}, q: ${shaped}, e: ${same}",
+                shaped = "#{goal = Type} match b | false => #NatType | true => {} end",
+                same
             ),
-            "#NatSub(#NatAdd(f(p), f(q)), #NatAdd(f(p), f(p))),",
+            &fill!(
+                "#{goal = #NatType, cases = {family = /Same, stated = ${same}}} match e | same(z) => z end, f(p),",
+                same
+            ),
         );
-        let nought = |certifier: &mut Certifier| {
+        let fires = |certifier: &mut Certifier| {
             certifier
-                .reduce_forced(difference.clone())
-                .map(|reduct| reduct == term("0"))
+                .reduce_forced(matched.clone())
+                .map(|reduct| reduct == taken)
         };
 
-        let before = nought(&mut certifier);
+        let before = fires(&mut certifier);
         let inside = certifier.scoped(|certifier| {
             certifier.bind(&locals[0], &term("#BoolType"), &term("true"));
-            nought(certifier)
+            fires(certifier)
         });
-        let after = nought(&mut certifier);
+        let after = fires(&mut certifier);
 
         [before, inside, after]
     };
@@ -972,38 +981,6 @@ fn a_remembered_reduct_does_not_outlive_the_types_a_binding_re_assumed_its_local
 
     assert_eq!(cached, [Ok(false), Ok(true), Ok(false)]);
     assert_eq!(cached, sequence(Certifier::uncached(1_000_000)));
-}
-
-/// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. [`FOLDING`] is assumed `h(a + b) - h(b + a)`, whose sides conversion holds one. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
-#[test]
-fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
-    let binders = "n: #NatType, a: #NatType, b: #NatType, h: (x: #NatType) -> #NatType";
-    let mut control = certifier();
-    let [written] = under(&mut control, binders, FOLDING);
-    let reduct = control.reduce(written.clone()).expect("reduces");
-    assert_ne!(
-        reduct, written,
-        "the written spelling has to fold, or the probe below is the written spelling's"
-    );
-
-    let mut subject = certifier();
-    let [answer, written] = under(
-        &mut subject,
-        binders,
-        &fill!(
-            "#NatSub(h(#NatAdd(a, b)), h(#NatAdd(b, a))), ${folding}",
-            folding = FOLDING
-        ),
-    );
-    let answered = subject.scoped(|certifier| {
-        certifier
-            .refine(written, answer)
-            .expect("the equation records");
-
-        certifier.reduce(reduct.clone())
-    });
-
-    assert_eq!(answered, Ok(term("0")));
 }
 
 /// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. `NatLe(n + (30 + 34), b)` is assumed `NatLe((0 + a) + 1, b)`, which is no key and folds to the key `NatLe(Succ(1, a), b)`, assumed `true`, only where reduction stops. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
@@ -1308,36 +1285,4 @@ fn an_equation_answers_nothing_while_a_local_older_than_it_is_bound_again() {
         }
         assert_eq!(certifier.refinement_of(&apart), Some(term("3")));
     });
-}
-
-/// What conversion classed under an arm's binding goes with it, and what it classed outside goes where the binding opens: the classes a stuck product keeps for the fold above it rest on the types its atoms' locals stand at, as its reduct does. The memo is asked itself, since a product reduced again classes its atoms again.
-#[test]
-fn a_remembered_classification_does_not_outlive_the_types_a_binding_re_assumed_its_locals_at() {
-    let mut certifier = certifier();
-    let (locals, [product]) = hypotheses(
-        &mut certifier,
-        &fill!(
-            "b: #BoolType, f: (z: ${shaped}) -> #NatType, p: ${shaped}, q: ${shaped}",
-            shaped = "#{goal = Type} match b | false => #NatType | true => {} end"
-        ),
-        "#NatMul(f(p), f(q)),",
-    );
-    let classed = |certifier: &Certifier| {
-        certifier
-            .classification(&product)
-            .map(|classification| classification.classed())
-    };
-
-    assert_eq!(certifier.reduce(product.clone()), Ok(product.clone()));
-    assert_eq!(classed(&certifier), Some(true), "`p` is asked against `q`");
-
-    certifier.scoped(|certifier| {
-        certifier.bind(&locals[0], &term("#BoolType"), &term("true"));
-        assert_eq!(classed(certifier), None, "taken outside the arm");
-
-        assert_eq!(certifier.reduce(product.clone()), Ok(product.clone()));
-        assert_eq!(classed(certifier), Some(true));
-    });
-
-    assert_eq!(classed(&certifier), None, "taken in the arm");
 }

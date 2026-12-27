@@ -1,4 +1,4 @@
-//! The steps a shift, a bitwise operation, a power and an integer's division take past two literals, each its defining equation's, held against the operation computed at every closed instantiation.
+//! The steps a shift, a bitwise operation, a power and an integer's operations take past two literals, each its defining equation's, held against the operation computed at every closed instantiation.
 
 use {crate::reduce::intrinsic::test_support::*, crate::*, curios_num::Integer};
 
@@ -98,7 +98,7 @@ fn a_step_computes_what_its_operation_does() {
     }
 }
 
-// The same at `Int`, whose division and right shift step by the form of each operand: a widened natural and the negation of one's successor, each as the operand the program wrote reduces to it, sums, scaled and a product of two sums among them, at a divisor of either sign.
+// The same at `Int`, each of whose operations steps by the form of each operand: a widened natural and `-1` less one, each as it stands and as a sum or a product of forms reduces to it.
 #[test]
 fn an_integers_step_computes_what_its_operation_does() {
     let (first, second) = (Free::local(0, Some("x")), Free::local(1, Some("y")));
@@ -107,15 +107,17 @@ fn an_integers_step_computes_what_its_operation_does() {
     let sum = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntAdd(left, right));
     let times = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntMul(left, right));
 
+    let below = |natural: Term| Term::intrinsic(Intrinsic::IntSub(int(-1), widened(natural)));
+
     let forms = |natural: &Term| {
         [
             widened(natural.clone()),
             sum(widened(natural.clone()), int(3)),
-            sum(int(-1), times(int(-1), widened(natural.clone()))),
-            sum(int(-5), times(int(-2), widened(natural.clone()))),
+            below(natural.clone()),
+            sum(int(-4), below(natural.clone())),
             times(
                 sum(widened(natural.clone()), int(2)),
-                sum(int(-1), times(int(-1), widened(natural.clone()))),
+                below(natural.clone()),
             ),
         ]
     };
@@ -140,6 +142,20 @@ fn an_integers_step_computes_what_its_operation_does() {
         for count in [lit(0), lit(2), y.clone(), plus(y.clone(), lit(1))] {
             cases.push(Term::intrinsic(Intrinsic::IntShr(dividend.clone(), count)));
         }
+        cases.push(Term::intrinsic(Intrinsic::IntAbs(dividend.clone())));
+        for other in forms(&y) {
+            let operations: [fn(Term, Term) -> Intrinsic; 6] = [
+                Intrinsic::IntAdd,
+                Intrinsic::IntSub,
+                Intrinsic::IntMul,
+                Intrinsic::IntAnd,
+                Intrinsic::IntOr,
+                Intrinsic::IntXor,
+            ];
+            for operation in operations {
+                cases.push(Term::intrinsic(operation(dividend.clone(), other.clone())));
+            }
+        }
     }
 
     for written in cases {
@@ -148,7 +164,15 @@ fn an_integers_step_computes_what_its_operation_does() {
             !matches!(
                 &*stepped,
                 Subterm::Intrinsic(
-                    Intrinsic::IntDiv { .. } | Intrinsic::IntRem { .. } | Intrinsic::IntShr(..)
+                    Intrinsic::IntDiv { .. }
+                        | Intrinsic::IntRem { .. }
+                        | Intrinsic::IntShr(..)
+                        | Intrinsic::IntAbs(..)
+                        | Intrinsic::IntAdd(..)
+                        | Intrinsic::IntMul(..)
+                        | Intrinsic::IntAnd(..)
+                        | Intrinsic::IntOr(..)
+                        | Intrinsic::IntXor(..)
                 )
             ),
             "an operation over two forms stood: {stepped:?}"

@@ -101,11 +101,11 @@ fn a_constructor_an_index_rules_out_still_counts() {
     );
 }
 
-// A match that takes a proposition into data fires on its scrutinee's indices, with the proof unreduced. `p` is a hypothesis, so no reduction takes it to `refl`, and conversion already holds `a + b` and `b + a` one number: the cast along it is its argument, where it stood before on a proof nothing could reduce.
+// A match that takes a proposition into data fires on its scrutinee's indices, with the proof unreduced. `p` is a hypothesis, so no reduction takes it to `refl`, and conversion already holds `a + b` and `plus(a, b)` one number: the cast along it is its argument.
 #[test]
-fn a_cast_along_a_hypothesis_the_algebra_equates_is_its_argument() {
+fn a_cast_along_a_hypothesis_conversion_equates_is_its_argument() {
     assert_eq!(
-        run(A_CAST_ALONG_A_HYPOTHESIS_THE_ALGEBRA_EQUATES_IS_ITS_ARGUMENT),
+        run(A_CAST_ALONG_A_HYPOTHESIS_CONVERSION_EQUATES_IS_ITS_ARGUMENT),
         b"1"
     );
 }
@@ -119,26 +119,28 @@ fn a_cast_along_a_proof_written_as_a_redex_is_its_argument() {
     );
 }
 
-// Where conversion does not hold the two ends one, the cast stands. Its statement is true, and proved by matching on `p`; a rule that fired on the shape of the match alone would accept it by reflexivity. The control is the cast along a hypothesis whose ends the algebra holds one, where it is its argument.
+// Where conversion does not hold the two ends one, the cast stands, at two variables as at a sum and its operands exchanged. Its statement is true, and proved by matching on `p`; a rule that fired on the shape of the match alone would accept it by reflexivity. The control is the cast along a hypothesis whose ends conversion holds one, where it is its argument.
 #[test]
 fn a_cast_along_a_hypothesis_whose_ends_differ_stands() {
-    control(
+    let control = control(
         r#"
         use /std/{Eq, Nat}
 
-        let along(a : Nat, b : Nat, p : Eq()(a + b, b + a), v : Nat) -> Eq()(Eq/subst((_) => Nat, p, v), v) =>
+        let plus(x : Nat, y : Nat) -> Nat => x + y;
+        let along(a : Nat, b : Nat, p : Eq()(a + b, plus(a, b)), v : Nat) -> Eq()(Eq/subst((_) => Nat, p, v), v) =>
             Eq/refl();
 
         /std/print(Nat/to_str(1))
         "#,
         b"1",
-    )
-    .refused(&[
-        ("p : Eq()(a + b, b + a)", "p : Eq()(a, b)"),
-    ])
-    .by_elaborator_in("/along", |error| {
-        matches!(error, Error::TypeMismatch { .. })
-    });
+    );
+    for ends in ["p : Eq()(a, b)", "p : Eq()(a + b, b + a)"] {
+        control
+            .refused(&[("p : Eq()(a + b, plus(a, b))", ends)])
+            .by_elaborator_in("/along", |error| {
+                matches!(error, Error::TypeMismatch { .. })
+            });
+    }
 }
 
 // No checker reduces a proof to take it into data. `slow(n)` proves `n = n` by an induction that reads its hypothesis, so at a hundred billion its proof is a hundred billion steps from `refl`, and a cast that reduced it to fire would run out of steps: closed, the cast is its argument outright; open, `slow(n)` is stuck on `n` and the indices are one all the same; and where a closed match's arm names a payload its equations leave open, as `inner`'s does, the closed machine is handed the payload the instance the match states says and evaluates no more of the proof. The running program casts along it too, with the proof erased.

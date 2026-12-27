@@ -582,14 +582,7 @@ fn a_spelling_settled_again_answers_only_beside_the_own_spelling_it_came_from() 
 
             let anew = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), nat(7)));
             let footing = context.footing(false, None, false, false);
-            context.record_settled_key(
-                &at,
-                Some(Settled {
-                    reduct: anew,
-                    threshold: None,
-                }),
-                footing,
-            );
+            context.record_settled_key(&at, Some(Settled { reduct: anew }), footing);
             assert!(
                 !settled_here(context, &at),
                 "its own spelling settled anew to another term"

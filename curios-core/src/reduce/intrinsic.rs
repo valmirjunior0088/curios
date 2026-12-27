@@ -3,18 +3,12 @@ use compare::*;
 
 mod cost;
 use cost::*;
-pub use cost::{Footprint, image_bound, product_bound, sum_bound};
 
 mod free_monoid;
 use free_monoid::*;
 
-mod laws;
-use laws::*;
-
-mod magnitude;
-use magnitude::*;
-
 mod nat;
+pub use nat::nat_product_step;
 use nat::*;
 
 mod int;
@@ -27,44 +21,10 @@ use {
     super::{ReduceError, Reducer},
     crate::{
         Build, Cost, FUSION_CAP, FreeMonoid, Fronts, Intrinsic, ListItems, Nat, Sequence, Subterm,
-        Term, fronts, int_distributes, int_footprint, int_multiply, int_negate, int_of_nat,
-        int_preimage, int_sum, int_terms, normalize_concat, peel_first_atom, peel_first_elem,
+        Term, fronts, normalize_concat, peel_first_atom, peel_first_elem,
     },
-    curios_algebra::Half,
-    curios_num::{Binary, Floating, Integer, Natural},
+    curios_num::{Binary, Floating},
 };
-
-/// How many symbolic summands a reduced `Nat` holds over its floor.
-fn nat_summands(term: &Term) -> usize {
-    Nat::summands(&Nat::decompose(term).1).len()
-}
-
-/// What the literal a sum or a difference of two reduced `Nat`s computes costs, by the widths of their floors: charged where both are closed literals or each holds a floor, and nothing where one side holds none and the other's stands.
-fn nat_floors_bound(left: &Term, right: &Term) -> Cost {
-    let (floor_left, inner_left) = Nat::decompose(left);
-    let (floor_right, inner_right) = Nat::decompose(right);
-    let closed = Nat::is_zero(&inner_left) && Nat::is_zero(&inner_right);
-    match closed || !(floor_left.is_zero() || floor_right.is_zero()) {
-        true => operand_bound(floor_left.bits(), floor_right.bits()),
-        false => Cost::NOTHING,
-    }
-}
-
-/// [`nat_floors_bound`] for two reduced `Int`s and their constants, spent, answering how many symbolic summands each holds.
-fn int_literals_charged(
-    reducer: &mut impl Reducer,
-    left: &Term,
-    right: &Term,
-) -> Result<(usize, usize), ReduceError> {
-    let (constant_left, summands_left) = int_terms(left);
-    let (constant_right, summands_right) = int_terms(right);
-    let closed = summands_left.is_empty() && summands_right.is_empty();
-    if closed || !(constant_left.is_zero() || constant_right.is_zero()) {
-        reducer.spend(operand_bound(constant_left.bits(), constant_right.bits()))?;
-    }
-
-    Ok((summands_left.len(), summands_right.len()))
-}
 
 pub fn reduce_intrinsic(
     reducer: &mut impl Reducer,
@@ -123,68 +83,9 @@ pub fn reduce_intrinsic(
             }))
         }
         Intrinsic::NatEql(left, right) => reduce_nat_compare(reducer, Relation::Equal, left, right),
-        // Addition combines the literal successor floors and recurses on the symbolic tails: `(il + sl) + (ir + sr) = (il + ir) + (sl + sr)`. A zero tail drops by the unit law; two non-zero tails stay as the neutral `add`. Lifting the combined floor back out with `rebuild` is what makes the unit laws and successor peeling *definitional* — `Nat/add(j + 1, m)` normalises to `(Nat/add(j, m)) + 1` — so an indexed constructor's target meets the goal's expected index without unification. The floor only ever moves outward, so the rewrite terminates.
-        Intrinsic::NatAdd(left, right) => {
-            let left = reducer.reduce_forced(left.clone())?;
-            let right = reducer.reduce_forced(right.clone())?;
-            reducer.spend(nat_floors_bound(&left, &right))?;
-            reducer.spend(sum_bound(nat_summands(&left) + nat_summands(&right)))?;
-            // Through the sum normal form, which is what merges like terms: `x + x` is `2 · x`, and `2 · x + 3 · x` is `5 · x`. Idempotent by construction — `Nat::summands` reads in the order `Nat::from_linear` writes — which is what lets the reducer rebuild a sum it was handed already reduced without changing it.
-            Ok(Term::unwrap_or_clone(Nat::sum(&left, &right)))
-        }
-        // `(il + sl) - k` for a literal subtrahend `k`: when the floor covers it (`sl ≥ k`) the borrow stays within the floor and the tail `il ≥ 0` is untouched, so the result is `il + (sl - k)`. The subtraction twin of the addition floor law (and it gives `x - 0 = x` for any `x`, the unit law `NatAdd` already has): it turns the `succ e - 1` bounds the cons-slice rule produces back into `e`, so a slice over a symbolic cons keeps reducing instead of stalling on a stuck `Nat/sub`. Both-literal subtraction with `k` overshooting the floor truncates to zero; anything else stays neutral.
-        Intrinsic::NatSub(left, right) => {
-            let left = reducer.reduce_forced(left.clone())?;
-            let right = reducer.reduce_forced(right.clone())?;
-            // A borrow never reaches what both sides carry, so `(x + a) - (x + b)` is `a - b` and the floor law below gets to see a literal subtrahend where it would otherwise have seen a sum.
-            reducer.spend(nat_floors_bound(&left, &right))?;
-            let cancelled = Nat::cancellation(&left, &right);
-            reducer.spend(sum_bound(Nat::residuals(&cancelled)))?;
-            let (left, right) = Nat::rebuild_cancelled(cancelled, &left, &right);
-            let (sl, il) = Nat::decompose(&left);
-            let (k, ir) = Nat::decompose(&right);
-
-            if Nat::is_zero(&ir) {
-                if sl >= k {
-                    return Ok(Term::unwrap_or_clone(Nat::rebuild(sl - k, il)));
-                }
-                if Nat::is_zero(&il) {
-                    return Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)));
-                }
-            }
-            // A zero minuend: `0 - x = 0` for every `x`, truncation being what makes it so.
-            if Nat::is_zero(&left) {
-                return Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)));
-            }
-            // A neutral left that is itself a subtraction reassociates: `(a - b) - c = a - (b + c)` holds for truncated subtraction as it does for the integers, and the right-nested form is the one where a later literal subtrahend meets `a`'s floor. The sum is reduced so the cancellation above sees its summands, and the result re-enters this arm for the laws it may now satisfy.
-            if let Subterm::Intrinsic(Intrinsic::NatSub(minuend, subtrahend)) = &*left {
-                let subtrahend = reducer.reduce_forced(Term::intrinsic(Intrinsic::nat_add(
-                    subtrahend.clone(),
-                    right.clone(),
-                )))?;
-                return reduce_intrinsic(reducer, &Intrinsic::nat_sub(minuend.clone(), subtrahend));
-            }
-            Ok(Subterm::Intrinsic(Intrinsic::nat_sub(left, right)))
-        }
-        // Multiplication distributes in full, through `Nat::multiply`: every summand of one operand times every summand of the other, each product a monomial in canonical factor order, the results merged as a linear combination. The literal-factor floor law `(x + 1) · 2 = x · 2 + 2`, the unit and annihilation laws, the nested-factor fold `2 · (3 · x) = 6 · x`, a literal over a symbolic sum, a symbolic factor over a symbolic sum, and `x · y = y · x` are all the one rule; the floor only ever moves outward and a monomial is never nested, so the rewrite terminates.
-        Intrinsic::NatMul(left, right) => {
-            let left = reducer.reduce_forced(left.clone())?;
-            let right = reducer.reduce_forced(right.clone())?;
-            // **A product of two symbolic sums is its own weak-head form.** Distribution is the one quadratic step in the `Nat` normal form — every summand of one operand against every summand of the other — and a web of definitions each naming the one before it twice made it build 1 222 222 monomials to keep 25 412, to answer a comparison a head clash settles. A product with a literal or a single symbolic summand on either side distributes here as it always did, in O(summands); only sum × sum stays stuck, and `Nat::normalize` distributes it where a value is asked for by name — see `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`.
-            if !Nat::distributes(&left, &right) {
-                return Ok(Subterm::Intrinsic(Intrinsic::nat_mul(left, right)));
-            }
-            reducer.spend(operand_bound(
-                left.as_nat().map_or(0, |value| value.bits()),
-                right.as_nat().map_or(0, |value| value.bits()),
-            ))?;
-            // A product over a symbol is written back distributed, as wide as its operands' monomials are long.
-            reducer.spend(product_bound(
-                &Nat::footprint(&left),
-                &Nat::footprint(&right),
-            ))?;
-            Ok(Term::unwrap_or_clone(Nat::multiply(&left, &right)))
-        }
+        Intrinsic::NatAdd(left, right) => reduce_nat_sum(reducer, left, right),
+        Intrinsic::NatSub(left, right) => reduce_nat_difference(reducer, left, right),
+        Intrinsic::NatMul(left, right) => reduce_nat_product(reducer, left, right),
         Intrinsic::NatDiv {
             dividend,
             divisor,
@@ -220,56 +121,15 @@ pub fn reduce_intrinsic(
         Intrinsic::NatAnd(left, right) => reduce_nat_bitwise(reducer, Bitwise::And, left, right),
         Intrinsic::NatOr(left, right) => reduce_nat_bitwise(reducer, Bitwise::Or, left, right),
         Intrinsic::NatXor(left, right) => reduce_nat_bitwise(reducer, Bitwise::Xor, left, right),
-        // `pow` by its defining equations, a case on its exponent (`reduce_nat_pow`).
         Intrinsic::NatPow(left, right) => reduce_nat_pow(reducer, left, right),
-        // `shl(x, k)` is `x · pow(2, k)`: a literal count's power is computed under the shift's own charge, and any other count's is the power's to read.
-        Intrinsic::NatShl(left, right) => {
-            let shifted = reduce_nat_shl(reducer, left, right)?;
-            let shifted = then_coefficient(reducer, shifted, |coefficient, value| {
-                Term::intrinsic(Intrinsic::nat_mul(
-                    Term::intrinsic(Intrinsic::Nat(Nat::new(coefficient))),
-                    value,
-                ))
-            })?;
-            then_powered(reducer, shifted, |value, power| {
-                Term::intrinsic(Intrinsic::nat_mul(value, power))
-            })
-        }
+        Intrinsic::NatShl(left, right) => reduce_nat_shl(reducer, left, right),
         Intrinsic::NatShr(left, right) => reduce_nat_shr(reducer, left, right),
         Intrinsic::IntType => Ok(Subterm::Intrinsic(Intrinsic::IntType)),
         Intrinsic::Int(value) => Ok(Subterm::Intrinsic(Intrinsic::Int(value.clone()))),
-        // `Int`'s comparisons by their four equations over `Nat`'s, a case on the form of each side (`reduce_int_compare`).
         Intrinsic::IntEql(left, right) => reduce_int_compare(reducer, Relation::Equal, left, right),
-        // Addition, subtraction and negation all land in the signed sum normal form (`int_sum`): constants fold, like monomials merge by coefficient, and a subtraction is the sum with the subtrahend's coefficients negated, so `i - i` is `0` and `(i + 1) - 1` is `i` for a symbolic `i`, as `Nat`'s form decides them for its own carrier.
-        Intrinsic::IntAdd(left, right) => {
-            let left = reducer.reduce_forced(left.clone())?;
-            let right = reducer.reduce_forced(right.clone())?;
-            let (minuend, subtrahend) = int_literals_charged(reducer, &left, &right)?;
-            reducer.spend(sum_bound(minuend + subtrahend))?;
-            Ok(Term::unwrap_or_clone(int_sum(&left, &right)))
-        }
-        Intrinsic::IntSub(left, right) => {
-            let left = reducer.reduce_forced(left.clone())?;
-            let right = reducer.reduce_forced(right.clone())?;
-            // The negated subtrahend is a sum written back too, ahead of the difference.
-            let (minuend, subtrahend) = int_literals_charged(reducer, &left, &right)?;
-            reducer.spend(sum_bound(subtrahend))?;
-            reducer.spend(sum_bound(minuend + subtrahend))?;
-            Ok(Term::unwrap_or_clone(int_sum(&left, &int_negate(&right))))
-        }
-        // Distributes past a constant or a single monomial and stays stuck between two symbolic sums, the line `NatMul` draws; `int_normalize` crosses it where a comparison asks.
-        Intrinsic::IntMul(left, right) => {
-            let left = reducer.reduce_forced(left.clone())?;
-            let right = reducer.reduce_forced(right.clone())?;
-            if let (Some(l), Some(r)) = (left.as_int(), right.as_int()) {
-                reducer.spend(operand_bound(l.bits(), r.bits()))?;
-            }
-            if !int_distributes(&left, &right) {
-                return Ok(Subterm::Intrinsic(Intrinsic::IntMul(left, right)));
-            }
-            reducer.spend(product_bound(&int_footprint(&left), &int_footprint(&right)))?;
-            Ok(Term::unwrap_or_clone(int_multiply(&left, &right)))
-        }
+        Intrinsic::IntAdd(left, right) => reduce_int_sum(reducer, left, right),
+        Intrinsic::IntSub(left, right) => reduce_int_difference(reducer, left, right),
+        Intrinsic::IntMul(left, right) => reduce_int_product(reducer, left, right),
         Intrinsic::IntDiv {
             dividend,
             divisor,
@@ -281,82 +141,13 @@ pub fn reduce_intrinsic(
             non_zero,
         } => reduce_int_division(reducer, dividend, divisor, non_zero, Half::Remainder),
         Intrinsic::IntLe(left, right) => reduce_int_compare(reducer, Relation::AtMost, left, right),
-        // Bitwise ops fold on unbounded ℤ, which the running program computes too: `and`, `or`, `xor` on the infinite two's-complement expansion, `shl` as `· 2^n` and `shr` as the arithmetic `⌊·/2^n⌋`. The backend's signed i31 is a fast path that grows into a boxed magnitude, never a width that truncates.
-        Intrinsic::IntAnd(left, right) => Ok(then_laws(
-            reduce_int_binary(
-                reducer,
-                left,
-                right,
-                |left, right| Some(Intrinsic::Int(left & right)),
-                Intrinsic::IntAnd,
-            )?,
-            |l, r| bitwise_laws(l, r, intrinsic),
-        )),
-        Intrinsic::IntOr(left, right) => Ok(then_laws(
-            reduce_int_binary(
-                reducer,
-                left,
-                right,
-                |left, right| Some(Intrinsic::Int(left | right)),
-                Intrinsic::IntOr,
-            )?,
-            |l, r| bitwise_laws(l, r, intrinsic),
-        )),
-        Intrinsic::IntXor(left, right) => Ok(then_laws(
-            reduce_int_binary(
-                reducer,
-                left,
-                right,
-                |left, right| Some(Intrinsic::Int(left ^ right)),
-                Intrinsic::IntXor,
-            )?,
-            |l, r| bitwise_laws(l, r, intrinsic),
-        )),
-        // `abs`: the operand read through what leaves it — a literal factor, a negation, a power — and what is left compared or stuck (`reduce_int_abs`).
+        // The bitwise operations and the shifts compute on unbounded ℤ, as the running program does: `and`, `or`, `xor` on the infinite two's-complement expansion, `shl` as `· 2^n` and `shr` as the floor of a quotient by `2^n`. The backend's signed i31 is a fast path that grows into a boxed magnitude, never a width that truncates.
+        Intrinsic::IntAnd(left, right) => reduce_int_bitwise(reducer, Bitwise::And, left, right),
+        Intrinsic::IntOr(left, right) => reduce_int_bitwise(reducer, Bitwise::Or, left, right),
+        Intrinsic::IntXor(left, right) => reduce_int_bitwise(reducer, Bitwise::Xor, left, right),
         Intrinsic::IntAbs(operand) => reduce_int_abs(reducer, operand),
-        Intrinsic::IntShl(left, right) => {
-            let shifted = then_laws(
-                reduce_int_shift(
-                    reducer,
-                    left,
-                    right,
-                    shift_bound,
-                    |value, amount| value.shl_within(&amount, u64::MAX),
-                    Intrinsic::IntShl,
-                )?,
-                |l, r| shift_laws(l, r, intrinsic),
-            );
-            let shifted = then_coefficient(reducer, shifted, |coefficient, value| {
-                Term::intrinsic(Intrinsic::IntMul(
-                    Term::intrinsic(Intrinsic::Int(Integer::from(coefficient))),
-                    value,
-                ))
-            })?;
-            then_powered(reducer, shifted, |value, power| {
-                let widened = Term::intrinsic(Intrinsic::NatToInt(power));
-                Term::intrinsic(Intrinsic::IntMul(value, widened))
-            })
-        }
-        Intrinsic::IntShr(left, right) => {
-            let shifted = then_laws(
-                reduce_int_shift(
-                    reducer,
-                    left,
-                    right,
-                    |value, amount| {
-                        operand_bound(
-                            value,
-                            amount
-                                .map_or(0, |amount| u64::from(u64::BITS - amount.leading_zeros())),
-                        )
-                    },
-                    |value, amount| Some(&value >> &amount),
-                    Intrinsic::IntShr,
-                )?,
-                |l, r| shift_laws(l, r, intrinsic),
-            );
-            then_shift_by_case(reducer, shifted)
-        }
+        Intrinsic::IntShl(left, right) => reduce_int_shl(reducer, left, right),
+        Intrinsic::IntShr(left, right) => reduce_int_shr(reducer, left, right),
         Intrinsic::FltType => Ok(Subterm::Intrinsic(Intrinsic::FltType)),
         Intrinsic::Flt(flt) => Ok(Subterm::Intrinsic(Intrinsic::Flt(*flt))),
         Intrinsic::FltAdd(left, right) => reduce_flt_binary(
@@ -497,21 +288,7 @@ pub fn reduce_intrinsic(
             }))
         }
         // The conversions preserve the number, never the bits — a bit view belongs to explicit `Bytes` casts. `Int/of_nat` is total: ℕ embeds in ℤ, and both are unbounded here and at run time.
-        Intrinsic::NatToInt(inner) => {
-            let inner = reducer.reduce_forced(inner.clone())?;
-
-            // A round trip through `Int/to_nat` is the integer it was handed — `Intrinsic::undone`. Without it a bound established in `Int` is erased by the trip, which is what `/std/Map`'s `Key(Int)` has to reconstruct an operand across.
-            if let Some(operand) = intrinsic.undone(&inner) {
-                return reducer.reduce(operand.clone()).map(Term::unwrap_or_clone);
-            }
-            // A magnitude widened back is its operand, or the operand negated, where its sign test reduces.
-            if let Some(signed) = widened_magnitude(reducer, &inner)? {
-                return Ok(Term::unwrap_or_clone(signed));
-            }
-
-            // Pushed through `Nat`'s normal form — a literal folds, a floor becomes the constant, a sum and a product widen summand by summand — since the widening is a semiring homomorphism; `int_of_nat` states it.
-            Ok(Term::unwrap_or_clone(int_of_nat(reducer, &inner)?))
-        }
+        Intrinsic::NatToInt(inner) => reduce_nat_to_int(reducer, inner),
         // Into `Flt` the conversions are total and take no proof: rounding is the canonical extension of the embedding, forced by the structure the way monus is for `Nat/sub`, and a magnitude past the largest finite value answers the infinity.
         Intrinsic::NatToFlt(inner) => reduce_nat_unary(
             reducer,
@@ -519,32 +296,7 @@ pub fn reduce_intrinsic(
             |v| Some(Intrinsic::Flt(Floating::of_natural(&v.to_natural()?))),
             Intrinsic::NatToFlt,
         ),
-        // `Int/to_nat` of a negative literal is a value no natural holds — left stuck like a zero divisor, never wrapped. The bound the operation states is false there, so only a hypothesis stating the impossible reaches it, and no natural answers it. A symbolic operand rebuilds the neutral term too, carrying the proof it was handed.
-        Intrinsic::IntToNat { int, non_neg } => {
-            let int = reducer.reduce_forced(int.clone())?;
-
-            // The other half of the round trip: ℕ embeds in ℤ, so a natural widened to `Int` narrows back to itself whatever proof the narrowing was handed — `Intrinsic::undone` — and so does any non-negative combination of widened naturals, which is the image of its preimage. `int_preimage` reads it; a single widened atom is its one-summand case.
-            if let Some(operand) = intrinsic.undone(&int) {
-                return reducer.reduce(operand.clone()).map(Term::unwrap_or_clone);
-            }
-            if int.as_int().is_none() {
-                reducer.spend(image_bound(&int_footprint(&int)))?;
-                if let Some(preimage) = int_preimage(&int) {
-                    return Ok(Term::unwrap_or_clone(preimage));
-                }
-            }
-
-            match int
-                .as_int()
-                .and_then(|value| Natural::try_from(&value).ok())
-            {
-                Some(number) => Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::new(number)))),
-                None => Ok(Subterm::Intrinsic(Intrinsic::IntToNat {
-                    int,
-                    non_neg: non_neg.clone(),
-                })),
-            }
-        }
+        Intrinsic::IntToNat { int, non_neg } => reduce_int_to_nat(reducer, int, non_neg),
         Intrinsic::IntToFlt(inner) => reduce_int_unary(
             reducer,
             inner,

@@ -1,10 +1,10 @@
 //! What a table of atoms reads of a term: which terms it holds one atom, how far a number is taken apart, and that a reading's form states of its atoms what the comparison states of its sides.
 
-use {super::*, crate::Context, curios_common::test_support::SYNTAX, curios_core::Free};
-
-fn context() -> Context<'static> {
-    Context::new(100_000, SYNTAX)
-}
+use {
+    super::*,
+    crate::{Context, convert::test_support::*},
+    curios_core::{Build, Free, Level, UniverseRole, Variance},
+};
 
 fn sym(index: u32, hint: &'static str) -> Term {
     Term::free_var(&Free::local(u64::from(index), Some(hint)))
@@ -191,4 +191,59 @@ fn a_part_is_spelled_as_a_term_that_reads_back_as_it() {
     let bound = form(&mut context, &mut atoms, Integral::Integer, &i, &image(&x));
     let [low, _] = bound.sides();
     assert_eq!(atoms.spell(natural, &low), None);
+}
+
+/// A use one with no class as the two stand, which two classes apart would each take once its open level is joined, joins neither, in whichever order the classing meets the three. Under `w`, over `Wrap` invariant in its level, `w(Wrap.{u}(Nat))` beside `w(Wrap.{0}(Nat))` and `w(Wrap.{1}(Nat))` is joined to neither and its level is left open, where joining it to the class met first would part it from the other. The control is the same use beside one class, which it joins in either order.
+#[test]
+fn a_use_two_classes_apart_would_take_once_joined_joins_neither() {
+    let joins = |order: &[usize]| {
+        let mut context = context();
+        declare_wrap(&mut context, Variance::Invariant);
+        let [reader, over] = ["w", "A"].map(|hint| context.fresh(Some(hint)));
+        let type_ = Term::func_type([(over, Term::type_at(Level::constant(1)))], nat_type());
+        context.assume(&reader, &type_);
+        let w = Term::free_var(&reader);
+        let open = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
+        let calls = [Level::constant(0), open, Level::constant(1)].map(|level| {
+            Term::apply(
+                w.clone(),
+                [Term::induct_type_at(
+                    nominal("Wrap"),
+                    [level],
+                    [nat_type()],
+                    Vec::<Term>::new(),
+                )],
+            )
+        });
+        let atoms = order
+            .iter()
+            .map(|&at| (Integral::Natural, calls[at].clone()))
+            .collect::<Vec<_>>();
+        let before = context.universes().state_token();
+        Classes::default()
+            .join(&mut context, &atoms)
+            .expect("the classing answers");
+
+        !context
+            .universes()
+            .state_token()
+            .requires_the_same_as(&before)
+    };
+
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        assert!(!joins(&order), "the open level is joined in {order:?}");
+    }
+    for order in [[0, 1], [1, 0]] {
+        assert!(
+            joins(&order),
+            "beside one class the use joins it in {order:?}"
+        );
+    }
 }

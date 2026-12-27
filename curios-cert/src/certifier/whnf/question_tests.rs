@@ -22,44 +22,17 @@ fn guarded<T>(
     })
 }
 
-/// A guard answers a term the carriers' readers hold equal to it: its sum commuted, no spelling the key is held under. The control is the order's other comparison over that sum, `10 <= b + a`, which the guard refutes by a lemma and by no equation.
-///
-/// Conversion holds `a + b < 10` and `b + a < 10` equal wherever no arm stands, by their sums. Inside the guard's arm the written spelling is `true` by its equation, so while nothing answered the respelling, conversion refused inside the arm a pair it held outside it. `curios_analysis::answers` is the rule, the elaborator's reducer asks it at the same point, and `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
-#[test]
-fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
-    let mut certifier = certifier();
-    let [guard, commuted, dual] = under(
-        &mut certifier,
-        "a: #NatType, b: #NatType",
-        "#NatLe(#NatAdd(#NatAdd(a, b), 1), 10), #NatLe(#NatAdd(#NatAdd(b, a), 1), 10), #NatLe(10, #NatAdd(b, a))",
-    );
-
-    guarded(&mut certifier, &guard, |certifier| {
-        assert_eq!(
-            certifier
-                .reduce(commuted.clone())
-                .expect("reduces")
-                .as_bool(),
-            Some(true)
-        );
-        assert_eq!(certifier.reduce(dual).expect("reduces").as_bool(), None);
-    });
-
-    assert_eq!(
-        certifier.reduce(commuted).expect("reduces").as_bool(),
-        None,
-        "outside the arm the respelling is the stuck comparison it is"
-    );
-}
-
 /// The hypotheses the tests of what reduction asks conversion share: `a`, `b`, `c` at `Nat`, `f: (Nat) -> Nat` and `h: (Bool) -> Nat`.
 const ASKED: &str = "a: #NatType, b: #NatType, c: #NatType, f: (x: #NatType) -> #NatType, h: (flag: #BoolType) -> #NatType, u: (g: (x: #NatType) -> #NatType) -> #NatType";
 
 /// `f(a + b) < 10`, the guard.
 const GUARD: &str = "#NatLe(#NatAdd(f(#NatAdd(a, b)), 1), 10)";
 
-/// `f(b + a) < 10`, which conversion holds equal to [`GUARD`] and no reader of the carriers' algebra does: its one atom is another term.
-const RESPELLED: &str = "#NatLe(#NatAdd(f(#NatAdd(b, a)), 1), 10)";
+/// `f((x => x + b)(a)) < 10`, which conversion holds equal to [`GUARD`] and reduction leaves another term: a call's argument is reduced by no fold around it.
+const RESPELLED: &str = "#NatLe(#NatAdd(f(((x: #NatType) => #NatAdd(x, b))(a)), 1), 10)";
+
+/// `f(b + a) < 10`, another comparison: that it is [`GUARD`]'s is a law of the sum's.
+const EXCHANGED: &str = "#NatLe(#NatAdd(f(#NatAdd(b, a)), 1), 10)";
 
 /// [`GUARD`], [`RESPELLED`] and then `terms`, each written over [`ASKED`]'s hypotheses opened in `certifier`.
 fn asked<const N: usize>(certifier: &mut Certifier, terms: &str) -> [Term; N] {
@@ -75,15 +48,27 @@ fn asked<const N: usize>(certifier: &mut Certifier, terms: &str) -> [Term; N] {
     )
 }
 
-/// A guard answers a term the certifier's own conversion holds equal to its scrutinee: a call respelled in its argument and, where the scrutinee is no operation of the algebra, the call itself. The controls are the order's other comparison over that call and a call on another argument.
+/// A guard answers a term the certifier's own conversion holds equal to its scrutinee: a call respelled in its argument and, where the scrutinee is no operation of a carrier, the call itself. The controls are the call with its sum exchanged, the order's other comparison over it and a call on another argument.
 ///
 /// The shared rule hands the question back and the certifier asks its conversion; `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
     let mut certifier = certifier();
-    let [guard, respelled, dual, other, key, call, other_call] = asked(
+    let [
+        guard,
+        respelled,
+        exchanged,
+        dual,
+        other,
+        key,
+        call,
+        other_call,
+    ] = asked(
         &mut certifier,
-        "#NatLe(10, f(#NatAdd(b, a))), #NatLe(#NatAdd(f(#NatAdd(a, c)), 1), 10), f(#NatAdd(a, b)), f(#NatAdd(b, a)), f(#NatAdd(a, c))",
+        &fill!(
+            "${exchanged}, #NatLe(10, f(#NatAdd(a, b))), #NatLe(#NatAdd(f(#NatAdd(a, c)), 1), 10), f(#NatAdd(a, b)), f(((x: #NatType) => #NatAdd(x, b))(a)), f(#NatAdd(a, c))",
+            exchanged = EXCHANGED
+        ),
     );
 
     guarded(&mut certifier, &guard, |certifier| {
@@ -91,8 +76,9 @@ fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
             certifier.reduce(respelled).expect("reduces").as_bool(),
             Some(true)
         );
-        assert_eq!(certifier.reduce(dual).expect("reduces").as_bool(), None);
-        assert_eq!(certifier.reduce(other).expect("reduces").as_bool(), None);
+        for apart in [exchanged, dual, other] {
+            assert_eq!(certifier.reduce(apart).expect("reduces").as_bool(), None);
+        }
     });
 
     certifier.scoped(|certifier| {
@@ -158,7 +144,7 @@ fn a_reduct_is_remembered_by_the_reduction_that_took_it() {
     );
 }
 
-/// A question reduction puts to conversion is answered by plain reduction, so an answer that needs a question answered inside a question is refused. Under the guards `f(a + b) < 10` and `h(f(a + b) < 10) < 5`, the term `h(f(b + a) < 10) < 5` is the second guard's scrutinee only to a conversion that asks the first guard about the respelled argument, and it stays stuck. The second guard names every binder the term names, so the filter in front of it passes the term and nothing but the question inside the question stands in the way. That is what ends the regress of reduction asking conversion asking reduction, and it leaves a question one conversion the budget bounds.
+/// A question reduction puts to conversion is answered by plain reduction, so an answer that needs a question answered inside a question is refused. Under the guards `f(a + b) < 10` and `h(f(a + b) < 10) < 5`, the term `h(f((x => x + b)(a)) < 10) < 5` is the second guard's scrutinee only to a conversion that asks the first guard about the respelled argument, and it stays stuck. The second guard names every binder the term names, so the filter in front of it passes the term and nothing but the question inside the question stands in the way. That is what ends the regress of reduction asking conversion asking reduction, and it leaves a question one conversion the budget bounds.
 #[test]
 fn a_question_is_answered_by_reduction_that_asks_nothing() {
     let mut certifier = certifier();
@@ -334,7 +320,7 @@ fn a_verdict_is_remembered_by_the_reduction_that_reached_it() {
     );
 }
 
-/// An equation's reduced spelling is settled by the reduction that asks for it, once for each. Under the guard `f(a + b) < 10`, the inner guard `f(b + a) < 10 && c < 3` reduces to `c < 3` for a judgment, which asks its conversion about the left operand, and stands as written for plain reduction; so `c < 3` is `true` to a judgment and stuck to an analysis, whichever asked first. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
+/// An equation's reduced spelling is settled by the reduction that asks for it, once for each. Under the guard `f(a + b) < 10`, the inner guard `f((x => x + b)(a)) < 10 && c < 3` reduces to `c < 3` for a judgment, which asks its conversion about the left operand, and stands as written for plain reduction; so `c < 3` is `true` to a judgment and stuck to an analysis, whichever asked first. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     let orders = |certifier: &mut Certifier| {
@@ -379,64 +365,12 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     );
 }
 
-/// A stuck fold is taken again over the atoms the certifier's own conversion holds one: a truncated difference of `f(a + b)` and `f(b + a)` is nought, where a fold that pairs atoms by identity left it stuck and conversion was no congruence under it. The controls are a call on another argument, and the two comparisons of the calls, which no fold decides of a term and itself; and a fold that decides no more is left as plain reduction spells it, with nothing respelled written back.
-///
-/// Plain reduction takes no fold again, which the reading through `Driver::force` holds after the judgment's own reduct is remembered. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
-#[test]
-fn a_stuck_fold_is_taken_again_over_atoms_conversion_holds_one() {
-    let mut certifier = certifier();
-    let [difference, other, equal, at_most, undecided] = under(
-        &mut certifier,
-        ASKED,
-        &fill!(
-            "#NatSub(${left}, ${right}), #NatSub(${left}, f(#NatAdd(a, c))), #NatEql(${left}, ${right}), #NatLe(${left}, ${right}), #NatLe(#NatAdd(${left}, 1), #NatMul(${right}, c))",
-            left = "f(#NatAdd(a, b))",
-            right = "f(#NatAdd(b, a))"
-        ),
-    );
-
-    assert_eq!(certifier.reduce(difference.clone()), Ok(term("0")));
-    assert_ne!(certifier.reduce(other), Ok(term("0")));
-    assert_ne!(
-        Driver::force(&mut certifier, &difference),
-        Ok(term("0")),
-        "plain reduction takes no fold again"
-    );
-
-    for undecided in [equal, at_most, undecided] {
-        let plain = Driver::force(&mut certifier, &undecided).expect("reduces");
-        assert_eq!(plain.as_bool(), None);
-        assert_eq!(certifier.reduce(undecided), Ok(plain));
-    }
-}
-
-/// A fold inside a question is not taken again, a question being answered by plain reduction (`a_question_is_answered_by_reduction_that_asks_nothing` holds the same of a guard's lookup): `h(f(a + b) - f(b + a) == 0) - h(true)` stays stuck, its two calls being one only to a conversion that takes the fold in the first one's argument again.
-#[test]
-fn a_fold_inside_a_question_is_not_taken_again() {
-    let mut certifier = certifier();
-    let [equal, nested] = under(
-        &mut certifier,
-        ASKED,
-        &fill!(
-            "${equal}, #NatSub(h(${equal}), h(true))",
-            equal = "#NatEql(#NatSub(f(#NatAdd(a, b)), f(#NatAdd(b, a))), 0)"
-        ),
-    );
-
-    assert_eq!(
-        certifier.reduce(equal).expect("reduces").as_bool(),
-        Some(true),
-        "one question deep the fold is decided, or the refusal below proves nothing"
-    );
-    assert_ne!(certifier.reduce(nested), Ok(term("0")));
-}
-
 /// A `Bool` match on `${scrutinee}` at `Nat`: `2` where it is false, `1` where it is true.
 const ON_BOOL: &str = "#{goal = #NatType} match ${scrutinee} | false => 2 | true => 1 end";
 
-/// A stuck elimination takes the arm the carriers' algebra reads its scrutinee as, in both reductions: a structural `Nat` match on `(a + b + 1) * (b + a + 1)`, whose distribution has a floor, is its successor arm, and plain reduction takes it, the theory asking no judgment. The controls are a product with no floor and a `Bool` match on `(a < b && c < b) && ¬(a < b)`, a contradiction across connectives, which steps as its definition does and no further, so both matches stand. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
+/// A match on a product of two successors takes its successor arm, in both reductions: `(a + b + 1) * (b + a + 1)` steps to one more than a sum, and plain reduction takes the step, which asks no judgment. The controls are a product of two sums that show no successor, and a `Bool` match on `(a < b && c < b) && ¬(a < b)`, a contradiction across connectives, which steps as its definition does and no further, so both matches stand. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
-fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
+fn a_match_on_a_product_of_two_successors_takes_its_successor_arm() {
     let mut certifier = certifier();
     let on_bool = |scrutinee: &str| fill!(ON_BOOL, scrutinee);
     let on_product = |floor: usize| {

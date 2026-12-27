@@ -25,7 +25,10 @@ pub let doubled(x: Nat, k: Nat) -> Eq()(pow(x, 2 * k), pow(x, k) * pow(x, k)) =>
 
 --- A power of one is one.
 pub let one(k: Nat) -> Eq()(pow(1, k), 1) =>
-    match k | 0 => Eq/refl() | kp + 1 => one(kp) end;
+    match k
+    | 0 => Eq/refl()
+    | kp + 1 => Eq/trans(Nat/mul/one_l(pow(1, kp)), one(kp))
+    end;
 
 --- A power of a power is the power to the product of the exponents.
 pub let of_pow(x: Nat, a: Nat, b: Nat) -> Eq()(pow(pow(x, a), b), pow(x, a * b)) =>

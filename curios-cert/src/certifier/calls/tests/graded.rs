@@ -6,8 +6,12 @@ use {
     curios_common::fill,
 };
 
-/// `rec f(h, a, b, n) -> Type`, its successor arm calling `f` at `match ${left} - ${right} == 0 | false => n | true => pred end`.
-const ASKED_ARGUMENT: &str = "#{rec = /f}\nlet /f: (h: (x: #NatType) -> #NatType, a: #NatType, b: #NatType, n: #NatType) -> Type = (h2: (x: #NatType) -> #NatType, a2: #NatType, b2: #NatType, n2: #NatType) => #{goal = Type} match n2 | 0 => #NatType | pred + 1 => /f(h2, a2, b2, #{goal = #NatType} match #NatEql(#NatSub(${left}, ${right}), 0) | false => n2 | true => pred end) end;";
+/// `Same(z, z)`, a proposition whose one case says its payload by either index.
+const SAME: &str =
+    "induct /Same: (x: #NatType, y: #NatType) -> pub Prop\n| same(z: #NatType): (z, z)\nend";
+
+/// A `Type`-valued recursion on its fourth argument, whose successor arm calls it at the predecessor where the match on `e : Same(h(a), ${asked})` is its one arm, and at the caller's own argument where it is not: `match (match e | same(z) => true end) | false => n | true => pred end`.
+const ASKED_ARGUMENT: &str = "#{rec = /f}\nlet /f: (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) -> Type = (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /f(h, a, e, #{goal = #NatType} match (#{goal = #BoolType, cases = {family = /Same, stated = ${instance}}} match e | same(z) => true end) | false => n | true => pred end) end;";
 
 /// The control every accepting fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing, and the gate refuses it.
 #[test]
@@ -91,24 +95,24 @@ fn a_self_call_in_a_leading_binders_type_does_not_descend() {
     ));
 }
 
-/// The size reader reads a call's argument by plain reduction (`Driver::reduce_graded`), which asks the certifier's conversion nothing: an argument below the caller's only to a question — `h(a + b)` and `h(b + a)` one call to conversion and two atoms to the fold — descends on nothing, and the gate refuses the group. The control spells the two calls alike, which the fold pairs with no question, and descends. Totality reads terms this way because conversion's proof irrelevance is sound only while acceptance waits on a totality that rests on no verdict of conversion's.
+/// The size reader reads a call's argument by plain reduction (`Driver::reduce_graded`), which asks the certifier's conversion nothing: an argument below the caller's only to a question — a match on a proof of `Same(h(a), h((x => x)(a)))`, whose two indices are one call to conversion and two as reduction leaves them — descends on nothing, and the gate refuses the group. The control states the two indices alike, which the rule holds one with no question, and descends. Totality reads terms this way because conversion's proof irrelevance is sound only while acceptance waits on a totality that rests on no verdict of conversion's.
 #[test]
 fn a_call_below_its_caller_only_to_a_question_descends_on_nothing() {
-    let group = |left: &str, right: &str| fill!(ASKED_ARGUMENT, left, right);
+    let group = |asked: &str| {
+        let mut certifier = certifier();
+        declared(&mut certifier, SAME);
+        let instance = fill!("#{node = InductType} /Same()(h(a), ${asked})", asked);
 
-    assert!(
-        checked(
-            &mut certifier(),
-            &group("h2(#NatAdd(a2, b2))", "h2(#NatAdd(a2, b2))")
-        )
-        .is_ok(),
-        "the calls spelled alike descend, or the refusal below proves nothing"
+        checked(&mut certifier, &fill!(ASKED_ARGUMENT, instance))
+    };
+
+    assert_eq!(
+        group("h(a)"),
+        Ok(()),
+        "the indices stated alike descend, or the refusal below proves nothing"
     );
     assert!(matches!(
-        checked(
-            &mut certifier(),
-            &group("h2(#NatAdd(a2, b2))", "h2(#NatAdd(b2, a2))")
-        ),
+        group("h(((x: #NatType) => x)(a))"),
         Err(Error::NotDescending { .. }),
     ));
 }

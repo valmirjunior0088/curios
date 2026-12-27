@@ -670,7 +670,7 @@ fn one_size(certifier: &mut Certifier, this: &str, that: &str) -> bool {
     convert(certifier, &term("#NatType"), &this, &that).expect("a verdict within the budget")
 }
 
-/// A method read off two calls of a recursive witness is compared through its path, never forced. Two calls of [`SUMMING_WITNESS`]'s method at `u` and at `v`, levels its group's unfolding does not hold, are one on one tree and apart on two, within a small budget: the method read off each instance is one by the instances' levels and the arguments they were applied to, and the calls part on their trees. Forced, each method would open into a lambda whose body sums the same two calls one binder further in, a round no pair records, until the budget ran out. Inside a sum, the calls on the two trees are one commuted across the two instances, and a sum that repeats one tree is apart from them. `curios`'s `a_recursive_witness_compared_through_a_definition_is_certified_within_a_small_budget` is the program.
+/// A method read off two calls of a recursive witness is compared through its path, never forced. Two calls of [`SUMMING_WITNESS`]'s method at `u` and at `v`, levels its group's unfolding does not hold, are one on one tree and apart on two, within a small budget: the method read off each instance is one by the instances' levels and the arguments they were applied to, and the calls part on their trees. Forced, each method would open into a lambda whose body sums the same two calls one binder further in, a round no pair records, until the budget ran out. Inside a sum, the calls on the two trees are one across the two instances, each in its place, and a sum that repeats one tree is apart from them. `curios`'s `a_recursive_witness_compared_through_a_definition_is_certified_within_a_small_budget` is the program.
 #[test]
 fn a_method_read_off_two_instances_of_a_witness_is_compared_through_its_path() {
     let mut certifier = Certifier::new(10_000);
@@ -697,7 +697,7 @@ fn a_method_read_off_two_instances_of_a_witness_is_compared_through_its_path() {
     assert!(one_size(
         &mut certifier,
         &sum(&sized("u", "l"), &sized("u", "r")),
-        &sum(&sized("v", "r"), &sized("v", "l"))
+        &sum(&sized("v", "l"), &sized("v", "r"))
     ));
     assert!(!one_size(
         &mut certifier,

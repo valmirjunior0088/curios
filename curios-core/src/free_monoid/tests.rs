@@ -1,7 +1,9 @@
 use {
     super::*,
-    crate::spine::test_support::{peeled_sequence, unpaid},
-    curios_algebra::Deduction,
+    crate::{
+        Deduction,
+        spine::test_support::{peeled_sequence, unpaid},
+    },
     std::convert::Infallible,
 };
 

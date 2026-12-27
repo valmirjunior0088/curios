@@ -8,7 +8,6 @@ members = [
     "curios-tracing",
     "curios-common",
     "curios-num",
-    "curios-algebra",
     "curios-parse",
     "curios-print",
     "curios-wasm",
@@ -78,7 +77,6 @@ curios-unicode = { path = "curios-unicode" }
 curios-tracing = { path = "curios-tracing" }
 curios-common = { path = "curios-common" }
 curios-num = { path = "curios-num" }
-curios-algebra = { path = "curios-algebra" }
 curios-parse = { path = "curios-parse" }
 curios-print = { path = "curios-print" }
 curios-wasm = { path = "curios-wasm" }

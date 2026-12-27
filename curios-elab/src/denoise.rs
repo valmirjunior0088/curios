@@ -7,11 +7,11 @@ mod tests;
 
 use {
     super::Context,
-    curios_analysis::{AsReduced, contracted},
+    curios_analysis::contracted,
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Build, Enter, Free, Func, Intrinsic, Match, NodeMemo, Proj, ReduceError, Subterm,
-        Term, Traverse, Visit, reduce_intrinsic,
+        Apply, Build, Cost, Enter, Free, Func, Global, Hearing, Intrinsic, Match, Member, NodeMemo,
+        Proj, ReduceError, Reducer, Subterm, Term, Traverse, Universes, Visit, reduce_intrinsic,
     },
     std::{
         cell::RefCell,
@@ -41,7 +41,44 @@ pub fn contracted_at_head(context: &mut Context, term: &Term) -> Result<Term, Re
     Ok(Contractions::over(context.fresh(None)).at_head(&contracted))
 }
 
-/// `term` with the scrutinee of each `match` it holds that is an operation of `/sys` taken through that operation's own fold, its operands as they stand ([`AsReduced`]): no name is unfolded, and an operation the fold leaves as it was stays.
+/// A reducer that takes every term as reduced already, for a report's own fold of an operation it shows: no operand of it is reduced and no name unfolded, and what the fold builds is charged to the context.
+struct AsWritten<'a, 's>(&'a mut Context<'s>);
+
+impl Reducer for AsWritten<'_, '_> {
+    fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
+        None
+    }
+
+    fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
+        Ok(term)
+    }
+
+    fn reduce(&mut self, term: Term) -> Result<Term, ReduceError> {
+        Ok(term)
+    }
+
+    fn reduce_forced(&mut self, term: Term) -> Result<Term, ReduceError> {
+        Ok(term)
+    }
+
+    fn spend(&mut self, cost: Cost) -> Result<(), ReduceError> {
+        Reducer::spend(self.0, cost)
+    }
+
+    fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
+        Reducer::fresh_binder(self.0, hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        Reducer::hearing(self.0)
+    }
+
+    fn equations_in_force(&self) -> bool {
+        Reducer::equations_in_force(self.0)
+    }
+}
+
+/// `term` with the scrutinee of each `match` it holds that is an operation of `/sys` taken through that operation's own fold, its operands as they stand ([`AsWritten`]): no name is unfolded, and an operation the fold leaves as it was stays.
 fn scrutinees_folded(context: &mut Context, term: &Term) -> Result<Term, ReduceError> {
     let mut operations: Vec<(Term, Intrinsic)> = Vec::new();
     term.walk(
@@ -61,7 +98,7 @@ fn scrutinees_folded(context: &mut Context, term: &Term) -> Result<Term, ReduceE
     );
     let mut folded = HashMap::new();
     for (head, operation) in operations {
-        let value = Term::from(reduce_intrinsic(&mut AsReduced(&mut *context), &operation)?);
+        let value = Term::from(reduce_intrinsic(&mut AsWritten(&mut *context), &operation)?);
         if value != head {
             folded.insert(head.identity(), value);
         }

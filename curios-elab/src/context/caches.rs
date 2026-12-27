@@ -20,7 +20,7 @@ mod test_support;
 use {
     super::{SolutionPrefix, Solutions},
     crate::{Binders, EveryPosition, Relation, UniverseSolver, UniverseStateToken},
-    curios_analysis::{By, Classification, HeldHeads},
+    curios_analysis::{By, HeldHeads},
     curios_common::{Entropy, Keyed},
     curios_core::{
         AsideAnswers, Bound, ClosedMemo, Free, Level, LevelHead, Mention, Quality, QualityMetaId,
@@ -151,7 +151,7 @@ pub struct ElaborationStamp {
 pub struct Caches {
     /// Reducts that may read the scope, for as long as it stands as it did: every boundary of the scope clears them. [`Caches::begin_declaration`] clears every table where the budget is restored, so every node one holds was built under that budget, a hit on it is free, and nothing charges an insertion; a table that outlived the declaration would carry across an item boundary what the work after finalization reduced — the witness goals retried and the parked ones drained — and whether a declaration could afford its reductions would depend on that.
     ///
-    /// **One table for each of the two reductions**, as the certifier's local-bearing memos have: the first for a judgment's, which may ask the elaborator's conversion at a stuck fold, at a missed equation and at a stuck elimination's atoms, and the second for plain reduction, which asks nothing (`Context::plainly`). A term's reduct under one is not its reduct under the other.
+    /// **One table for each of the two reductions**, as the certifier's local-bearing memos have: the first for a judgment's, which may ask the elaborator's conversion at a missed equation and at a one-arm match of a proposition, and the second for plain reduction, which asks nothing (`Context::plainly`). A term's reduct under one is not its reduct under the other.
     reduction: [HashMap<Term, Filed>; 2],
     /// The reducts that stand for the declaration: a [`lasting`] term's, where its reduct is lasting too. See the module documentation for what clears them.
     lasting: [HashMap<Term, Filed>; 2],
@@ -164,9 +164,6 @@ pub struct Caches {
     reduction_door: [HashMap<u64, Term>; 2],
     /// What the closed machine's runs have answered ([`ClosedMemo`]), one for each of the two reductions as the reducts have: each answer discarded and kept wherever a reduct of its life is.
     closed: [ClosedMemo; 2],
-    /// What classifying each stuck operation found (`curios_analysis::Classification`), by the operation as reduction left it, for the stuck fold above it to extend rather than walk the operation again. One no conversion class entered reads the operation alone — its walk reduces nothing and asks nothing — so it stands for the declaration and goes with every table at [`Caches::begin_declaration`]; one the elaborator's conversion classed rests on what that question read, as a judgment's reduct does, and goes wherever the reducts go. Only a judgment's reduction takes a stuck fold again, so there is no table for plain reduction.
-    classifications: HashMap<Term, Rc<Classification>>,
-    classified: HashMap<Term, Rc<Classification>>,
     /// What a climb of each recursion found, by the recursion at the levels it was generalized to, which name no local and hold no metavariable (`curios_analysis::held_pairs`): plain reduction of one reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
     held: HashMap<RecursionAt, HeldHeads>,
     /// The sort of each type classified since the context was last written to — `sort_of_in`'s own answer, remembered so that a type whose graph shares a field is classified once per node where the walk alone classifies it once per path.
@@ -242,8 +239,6 @@ pub struct Window {
     bracket: Bracket,
     scoped: [Scoped; 2],
     certifier_spellings: HashMap<Term, Term>,
-    /// The classifications the elaborator's conversion classed, a judgment's alone, set aside where the bracket reaches a judgment's reduction.
-    classified: HashMap<Term, Rc<Classification>>,
     /// The stamps its sorts and verdicts were judged under.
     judged_at: ElaborationStamp,
 }
@@ -517,24 +512,7 @@ impl Caches {
         self.held.insert(recursion, held);
     }
 
-    /// What classifying the stuck operation `term` found, where it is remembered.
-    pub fn classification(&self, term: &Term) -> Option<Rc<Classification>> {
-        self.classifications
-            .get(term)
-            .or_else(|| self.classified.get(term))
-            .cloned()
-    }
-
-    /// Remember what classifying the stuck operation `term` found, for as long as what it read stands: stored for nothing, as a reduct is.
-    pub fn classification_insert(&mut self, term: Term, classification: Classification) {
-        let table = match classification.classed() {
-            true => &mut self.classified,
-            false => &mut self.classifications,
-        };
-        table.insert(term, Rc::new(classification));
-    }
-
-    /// Every reduct and forced value of both reductions and both lives, the second doors indexing the reducts, the classifications the elaborator's conversion classed, the sorts read through them, and the scrutinees remembered as the certifier spells them.
+    /// Every reduct and forced value of both reductions and both lives, the second doors indexing the reducts, the sorts read through them, and the scrutinees remembered as the certifier spells them.
     fn clear_reductions(&mut self) {
         self.clear_lasting();
         self.clear_scope();
@@ -562,7 +540,7 @@ impl Caches {
         self.held.clear();
     }
 
-    /// The reducts and forced values that may read the scope, with the reducts' second doors and the closed runs' answers of that life, the classifications the elaborator's conversion classed, the sorts, and the scrutinees remembered as the certifier spells them.
+    /// The reducts and forced values that may read the scope, with the reducts' second doors and the closed runs' answers of that life, the sorts, and the scrutinees remembered as the certifier spells them.
     fn clear_scope(&mut self) {
         for table in self.reduction.iter_mut().chain(&mut self.forced) {
             table.clear();
@@ -573,7 +551,6 @@ impl Caches {
         for closed in &mut self.closed {
             closed.clear_scoped();
         }
-        self.classified.clear();
         self.clear_sorts();
         self.clear_apart();
         self.certifier_spellings.get_mut().clear();
@@ -737,7 +714,6 @@ impl Caches {
         self.keys = Sharing::new();
         self.note_redefinition();
         self.proofs.clear();
-        self.classifications.clear();
         self.clear_reductions();
         self.clear_elaborations();
         // A bracket in progress hands back what its window held under the state replaced, which answers for nothing here.
@@ -944,7 +920,6 @@ impl Caches {
             bracket,
             scoped: Default::default(),
             certifier_spellings: mem::take(self.certifier_spellings.get_mut()),
-            classified: HashMap::new(),
             judged_at: self.sorts_at.clone(),
         };
         for &index in bracket.reductions() {
@@ -956,9 +931,6 @@ impl Caches {
             scoped.sorts = mem::take(&mut self.sorts[index]);
             scoped.same = mem::take(&mut self.same[index]);
             scoped.apart = mem::take(&mut self.apart[index]);
-        }
-        if bracket.reductions().contains(&0) {
-            window.classified = mem::take(&mut self.classified);
         }
 
         window
@@ -977,9 +949,6 @@ impl Caches {
             self.apart[index] = scoped.apart;
         }
         *self.certifier_spellings.get_mut() = window.certifier_spellings;
-        if window.bracket.reductions().contains(&0) {
-            self.classified = window.classified;
-        }
     }
 
     /// A judgment stands on held frames, or leaves them, across a refinement in either set of frames or a definition they state otherwise: an elaboration taken on one side must not answer on the other, so the elaborations clear. The reducts go into the window the stand sets aside ([`Caches::enter_window`]).
@@ -1034,7 +1003,6 @@ impl Caches {
                 closed.clear();
             }
         }
-        self.classified.clear();
         self.clear_sorts();
         self.certifier_spellings.get_mut().clear();
         // Entries are metavar-free on both key and value, so an un-solve cannot invalidate them in principle; cleared anyway while the rollback bracket is young — conservative and cheap.

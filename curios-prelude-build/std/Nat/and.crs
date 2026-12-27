@@ -34,6 +34,33 @@ pub let halved(
         end
     end;
 
+-- By recursion on the first operand, halved at each step: the halves' `and` is taken in either order, and the product of the two low bits stands in either.
+--- Commutativity: `and(x, y)` is `and(y, x)`.
+pub let comm(x: Nat, y: Nat) -> Eq()(and(x, y), and(y, x)) =>
+    let every =
+        Nat/descend(
+            (m: Nat) => m,
+            (m: Nat) => (n: Nat) -> Eq()(and(m, n), and(n, m)),
+            (m, ih) =>
+                (n) =>
+                    match m == 0
+                    | true =>
+                        let nought: Eq()(m, 0) = prove();
+                        match nought | refl() => Eq/sym(zero_r(n)) end
+                    | false =>
+                        match n == 0
+                        | true =>
+                            let nought: Eq()(n, 0) = prove();
+                            match nought | refl() => zero_r(m) end
+                        | false =>
+                            let _ = Nat/shr/halves(m);
+                            let inner = ih(Nat/shr(m, 1), prove())(Nat/shr(n, 1));
+                            prove()
+                        end
+                    end,
+            x);
+    every(y);
+
 -- By recursion on the second operand, halved at each step: the halves' `and` is at most the second's half, and a product of two bits is at most the second's.
 --- An `and` is at most its second operand.
 pub let at_most_r(x: Nat, y: Nat) -> Holds(and(x, y) <= y) =>

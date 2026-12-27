@@ -113,7 +113,7 @@ fn a_verdict_the_fold_reaches_holds_at_every_valuation() {
         }
     }
     assert!(
-        decided > 100,
+        decided > 50,
         "a grid that decided almost nothing would hold vacuously: {decided} decided"
     );
 }

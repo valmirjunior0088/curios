@@ -16,8 +16,6 @@ test-support = [
 ]
 
 [dev-dependencies]
-# The carriers and operations `Intrinsic::algebra` declares an intrinsic at, which a fixture reads against the row that types it. Inside this crate's normal graph through `curios-core`, so this adds nothing to what `cargo tree -p curios-cert --edges normal` reaches.
-curios-algebra = { workspace = true }
 # The calls a chain of forcing has entered (`curios_analysis::test_support`), which the suites of unfolding read. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-analysis = { workspace = true, features = ["test-support"] }
 # The printer a test renders a refusal through, as a reporter hands the certifier one ([`curios_core::Notation`]). Tests only: the certifier's own graph never reaches a printer.

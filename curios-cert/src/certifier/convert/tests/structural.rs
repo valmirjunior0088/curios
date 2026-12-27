@@ -44,23 +44,18 @@ fn distinct_literals_do_not_convert() {
     );
 }
 
-/// Like terms convert and a sum against a literal clashes — decided in the fold, which merges eagerly; this pins that deferring products leaves both untouched, in the trusted checker.
+/// A product by a successor is a sum by its step, `x * 2` and `x + x`, and `2 * x` is a sum by a law, which conversion does not take. A successor against nought clashes.
 #[test]
-fn like_terms_convert_and_a_stuck_sum_clashes_with_a_literal() {
+fn a_product_by_a_literal_is_the_sum_it_steps_to_and_a_successor_is_no_nought() {
     let mut certifier = certifier();
     let nat = term("#NatType");
-    let [sum, scaled, stuck] = terms("(#NatAdd(x, x), #NatMul(2, x), #NatAdd(x, 1))");
+    let [sum, scaled, scaling, stuck] =
+        terms("(#NatAdd(x, x), #NatMul(x, 2), #NatMul(2, x), #NatAdd(x, 1))");
 
-    assert_eq!(
-        convert(&mut certifier, &nat, &sum, &scaled),
-        Ok(true),
-        "x + x converts with 2 · x"
-    );
-    assert_eq!(
-        convert(&mut certifier, &nat, &stuck, &term("0")),
-        Ok(false),
-        "x + 1 clashes with 0"
-    );
+    assert_eq!(convert(&mut certifier, &nat, &sum, &scaled), Ok(true));
+    assert_eq!(convert(&mut certifier, &nat, &scaled, &sum), Ok(true));
+    assert_eq!(convert(&mut certifier, &nat, &sum, &scaling), Ok(false));
+    assert_eq!(convert(&mut certifier, &nat, &stuck, &term("0")), Ok(false));
 }
 
 /// Conversion is up to computation, so a redex converts with its value.
@@ -116,7 +111,7 @@ fn different_operations_do_not_convert() {
     );
 }
 
-/// Two stuck operations of one kind are each the whole of their side, so the pair has no atoms to class and is compared operand by operand. Were the pair handed back as its own two atoms, classing them would ask the comparison already in progress: the guard in `curios-analysis`'s `atoms_of` is what hands back none.
+/// Two stuck operations of one kind that no constructor decides are compared operand by operand, and are apart where an operand is.
 #[test]
 fn two_stuck_operations_on_different_operands_do_not_convert() {
     let mut certifier = certifier();
@@ -128,19 +123,29 @@ fn two_stuck_operations_on_different_operands_do_not_convert() {
     );
 }
 
-/// A truncated difference does not commute where a sum does: a chain that paired `-`'s operands as it pairs a sum's would hold `a - b` one with `b - a`, which part at `a := 5`, `b := 3`. The control is the sum, whose operands the chain pairs. `tests::rules`'s twin shares the name.
+/// No operation converts with its operands exchanged. That a sum's and a product's stand in either order is a law of theirs, `Nat/add/comm` and `Nat/mul/comm`, and a chain that took either as a step would be a theory; a difference's do not, `a - b` and `b - a` parting at `a := 5`, `b := 3`. The control is each beside itself respelled, whose operands convert each in its place. `tests::rules`'s twin shares the name.
 #[test]
-fn a_difference_does_not_convert_with_its_operands_swapped() {
+fn an_operation_does_not_convert_with_its_operands_exchanged() {
     let mut certifier = certifier();
     let nat = term("#NatType");
-    let [sum, swapped_sum, difference, swapped_difference] =
-        terms("(#NatAdd(a, b), #NatAdd(b, a), #NatSub(a, b), #NatSub(b, a))");
 
-    assert_eq!(convert(&mut certifier, &nat, &sum, &swapped_sum), Ok(true));
-    assert_eq!(
-        convert(&mut certifier, &nat, &difference, &swapped_difference),
-        Ok(false)
-    );
+    for operation in ["#NatAdd", "#NatMul", "#NatSub"] {
+        let [written, exchanged, respelled] = terms(&fill!(
+            "(${operation}(a, b), ${operation}(b, a), ((x: #NatType) => ${operation}(x, b))(a))",
+            operation
+        ));
+
+        assert_eq!(
+            convert(&mut certifier, &nat, &written, &exchanged),
+            Ok(false),
+            "{operation}"
+        );
+        assert_eq!(
+            convert(&mut certifier, &nat, &written, &respelled),
+            Ok(true),
+            "{operation}"
+        );
+    }
 }
 
 /// The free-monoid peel is what decides `n + 2 ≡ m + 2` by comparing `n` with `m` rather than comparing two opaque symbolic sums.
@@ -157,12 +162,12 @@ fn a_shared_successor_floor_is_peeled_before_comparing() {
     assert_eq!(convert(&mut certifier, &nat, &left, &same), Ok(true));
 }
 
-/// A concatenation computes on its first operand, so one standing last is read after the operands before it and is the flat spelling, past heads that are one number spelled two ways and that only the operand comparison decides, `n + m ≡ m + n`. One standing first is no part of the flat run: its regrouping is `/std`'s `List/concat/assoc`, and no step. `curios_elab`'s twin shares the name.
+/// A concatenation computes on its first operand, so one standing last is read after the operands before it and is the flat spelling, past heads apart as they stand that conversion holds one, a call at `n + m` and one at a call that comes to it. One standing first is no part of the flat run: its regrouping is `/std`'s `List/concat/assoc`, and no step. `curios_elab`'s twin shares the name.
 #[test]
 fn a_concatenation_standing_last_converts_with_its_flat_spelling_past_unlike_heads() {
     let mut certifier = certifier();
     let [last, first, flat] = terms(
-        "(#ListConcat(#NatType, [g(#NatAdd(n, m)), #ListConcat(#NatType, [t, #List(#NatType, [h])])]), #ListConcat(#NatType, [#ListConcat(#NatType, [g(#NatAdd(n, m)), t]), #List(#NatType, [h])]), #ListConcat(#NatType, [g(#NatAdd(m, n)), t, #List(#NatType, [h])]))",
+        "(#ListConcat(#NatType, [g(#NatAdd(n, m)), #ListConcat(#NatType, [t, #List(#NatType, [h])])]), #ListConcat(#NatType, [#ListConcat(#NatType, [g(#NatAdd(n, m)), t]), #List(#NatType, [h])]), #ListConcat(#NatType, [g(((x: #NatType) => #NatAdd(x, m))(n)), t, #List(#NatType, [h])]))",
     );
 
     assert_eq!(

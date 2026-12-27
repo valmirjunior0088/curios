@@ -16,7 +16,6 @@ pub use frames::*;
 use {
     super::{BirthTelescope, Footing, Window},
     crate::DeadArm,
-    curios_analysis::{Threshold, Thresholds},
     curios_common::{Ordered, Persistent, Qualifier},
     curios_core::{
         DefinitionKind, Free, Global, HeadTag, Keys, MetavarSpine, Recursion, Subterm, Term,
@@ -210,11 +209,10 @@ impl PartialEq for ScrutineeEntry {
     }
 }
 
-/// A scrutinee entry's reduced spelling once settled: the form a probe is compared at, solved metavariables materialized, which a hit holds at the probe's instance, and the threshold a probe's form must meet for the shared rule to be asked of it (`curios_analysis::equation_threshold`).
+/// A scrutinee entry's reduced spelling once settled: the form a probe is compared at, solved metavariables materialized, which a hit holds at the probe's instance.
 #[derive(Debug, Clone)]
 pub struct Settled {
     pub reduct: Term,
-    pub threshold: Option<Threshold>,
 }
 
 /// What a settlement remembered, beside the deepest frame it read and what else it rests on: it answers only while both stand.
@@ -444,11 +442,10 @@ impl Probes {
     }
 }
 
-/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, the thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`), and the entries its scan read, those the filter admitted for it that the scan left settled, each by its name.
+/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, and the entries its scan read, those the filter admitted for it that the scan left settled, each by its name.
 #[derive(Debug)]
 pub struct Stuck {
     pub probe: Term,
-    pub thresholds: Thresholds,
     pub read: Vec<EntryName>,
 }
 

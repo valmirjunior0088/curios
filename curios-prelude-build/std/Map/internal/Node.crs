@@ -1030,13 +1030,11 @@ let wedge_count(
     v: V,
     wedging: Wedging(h, k, c, d),
 ) -> Holds(1 < count(wedge_vec(c, d, h, key, k, v).list)) =>
-    let Wedging { full, apart, at_d = at_d } = wedging;
+    let Wedging { full, apart, at_d = _ } = wedging;
     let s = small(k, c);
     let e = empties(@K, @V).list;
     let one = List/set(e, d, h);
     let kept = List/set/length(e, d, h);
-    let apart_d: Holds(digit(k, c) != d) =
-        match at_d | refl() => apart.differs end;
     let last = count_set(one, digit(k, c), @prove(), Node/leaf(key, v));
     let before = count_set(e, d, @prove(), h);
     let gap_d: Eq()(pick(e, d), Node/empty()) = pick_vacant(e, True/qed(), d);

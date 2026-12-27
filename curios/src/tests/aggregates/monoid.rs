@@ -161,16 +161,17 @@ fn a_regrouped_run_still_respects_its_order() {
 
 #[test]
 fn a_symbolic_run_is_the_same_value_however_it_is_grouped() {
-    // **The law above past a head no step opens.** `a_literal_run_is_the_same_value_however_it_is_grouped` regroups literal runs, whose generators the reading takes a step at a time. Here the leading chunks are symbolic, so the regrouping is `/std`'s associativity by induction on the first, and its statement meets the claim's operand by operand: the leading chunks are convertible but unlike, `g(a + b)` against `g(b + a)` and two instances of one universe-polymorphic fold, which the operand comparison under the concatenation decides.
+    // **The law above past a head no step opens.** `a_literal_run_is_the_same_value_however_it_is_grouped` regroups literal runs, whose generators the reading takes a step at a time. Here the leading chunks are symbolic, so the regrouping is `/std`'s associativity by induction on the first, and its statement meets the claim's operand by operand: the leading chunks are convertible but unlike, `g(a + b)` against `g(plus(a, b))` and two instances of one universe-polymorphic fold, which the operand comparison under the concatenation decides.
     //
     // Stated as a program because the two checkers meet it in turn, and the polymorphic fold is the shape a proof about a structural `reverse` reaches on its first inductive step.
     let source = r#"
         use /std/{Str, Eq, Nat, Bytes, List, Io}
+        let plus(x : Nat, y : Nat) -> Nat => x + y;
         let list_law(t : List(Nat), h : Nat, g : (Nat) -> List(Nat), a : Nat, b : Nat)
-            -> Eq()([..[..g(a + b), ..t], ..[h]], [..g(b + a), ..t, ..[h]]) =>
+            -> Eq()([..[..g(a + b), ..t], ..[h]], [..g(plus(a, b)), ..t, ..[h]]) =>
             List/concat/assoc(g(a + b), t, [h]);
         let bytes_law(t : Bytes, g : (Nat) -> Bytes, a : Nat, b : Nat)
-            -> Eq()(0x[..0x[..g(a + b), ..t], 0], 0x[..g(b + a), ..t, 0]) =>
+            -> Eq()(0x[..0x[..g(a + b), ..t], 0], 0x[..g(plus(a, b)), ..t, 0]) =>
             Bytes/concat/assoc(g(a + b), t, 0x[0]);
         let rev(@T : Type, l : List(T)) -> List(T) =>
             match l | [] => [] | [h, ..t] => [..rev(t), ..[h]] end;
@@ -233,7 +234,7 @@ fn a_pointwise_operation_over_runs_past_the_fusion_cap_is_the_operation_over_the
 fn bytes_slice_is_a_monoid_citizen() {
     // A window computes over a run that opens with a byte: none of anything is the empty run, a window at the front of a cons takes its byte and one past it skips it, each a step `refl` checks. The slice algebra past those steps is proved from them, for SYMBOLIC operands that `reduce` cannot fold: `split`, two adjacent windows of one base being the one window across their seam, by induction on the base; `empty`, a step; and `full`, the whole window being its base, `/std`'s `Bytes/slice/whole`.
     //
-    // `split` is where the window's whole bound discipline is visible at once. It takes **one** hypothesis, where a `(start, end)` window would need three, because a count cannot spell a reversed range; and the fused window is passed `@total` — *the second window's own proof, unchanged*. That only type-checks because `(s + l1) + l2` and `s + (l1 + l2)` are convertible, which is the equation `peel_nat_pair` decides. The first window's bound is the one thing actually derived, and only to weaken the total.
+    // `split` is where the window's whole bound discipline is visible at once. It takes **one** hypothesis, where a `(start, end)` window would need three, because a count cannot spell a reversed range; and the fused window's bound is that hypothesis regrouped, `s + (l1 + l2)` against `(s + l1) + l2`, which `prove()` writes. The first window's bound is derived too, and only to weaken the total.
     let source = r#"
         use /std/{Str, Eq, Bytes, Nat, Io, prove}
         use /std/Bool/{Holds}
@@ -243,7 +244,7 @@ fn bytes_slice_is_a_monoid_citizen() {
                     ..Bytes/slice(
                         b, s, l1,
                         @Nat/le/trans(prove(), total)),
-                    ..Bytes/slice(b, s + l1, l2, @total)], Bytes/slice(b, s, l1 + l2, @total)) =>
+                    ..Bytes/slice(b, s + l1, l2, @total)], Bytes/slice(b, s, l1 + l2, @prove())) =>
             match b
             | 0x[] =>
                 match s
@@ -275,7 +276,7 @@ fn bytes_slice_is_a_monoid_citizen() {
 
 #[test]
 fn list_slice_is_a_monoid_citizen() {
-    // The `List` mirror of `bytes_slice_is_a_monoid_citizen`, count-based like it: `split` takes one hypothesis, hands the fused window the second window's own proof and is proved by induction on the list, `empty` is a step, and `full` is `/std`'s `List/slice/whole`.
+    // The `List` mirror of `bytes_slice_is_a_monoid_citizen`, count-based like it: `split` takes one hypothesis, states the fused window's bound from it and is proved by induction on the list, `empty` is a step, and `full` is `/std`'s `List/slice/whole`.
     let source = r#"
         use /std/{Str, Eq, List, Nat, Io, prove}
         use /std/Bool/{Holds}
@@ -285,7 +286,7 @@ fn list_slice_is_a_monoid_citizen() {
                     ..List/slice(
                         @T, a, s, l1,
                         @Nat/le/trans(prove(), total)),
-                    ..List/slice(@T, a, s + l1, l2, @total)], List/slice(@T, a, s, l1 + l2, @total)) =>
+                    ..List/slice(@T, a, s + l1, l2, @total)], List/slice(@T, a, s, l1 + l2, @prove())) =>
             match a
             | [] =>
                 match s

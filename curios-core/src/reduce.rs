@@ -163,7 +163,7 @@ pub trait Reducer {
 
     /// The hearing the judgment in progress is written through ([`Hearing`]): the checker's own while it judges an item declaring the declaration asked, and `None` anywhere else, and for a strategy no checker judges by. A rule both checkers share writes its judgments through the one its driver answers, so they are written alike whichever checker runs it.
     ///
-    /// **Handed back whole**, since a rule that asks its checker by a closure, as the classing does, holds the hearing while the closure holds the checker.
+    /// **Handed back whole**, since a rule that asks its checker by a closure, as a comparison of two operations does, holds the hearing while the closure holds the checker.
     fn hearing(&self) -> Option<Rc<Hearing>>;
 
     /// Whether an arm's equation is in force where this strategy reduces, so that a fold that puts a comparison to reduction for what an arm says of it asks only where one could answer. A strategy no checker judges an arm by answers `false`.

@@ -13,7 +13,7 @@ let fib(n: Nat) -> Nat =>
     | _ => fib(n - 1) + fib(n - 2)
     end;
 
-let law(k: Nat) -> Eq()(fib(k + 2), fib(k) + fib(k + 1)) => Eq/refl();
+let law(k: Nat) -> Eq()(fib(k + 2), fib(k + 1) + fib(k)) => Eq/refl();
 
 /std/print(Nat/to_str(fib(10)))
 "#;

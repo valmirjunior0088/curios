@@ -6,9 +6,11 @@
 //!
 //! **No law of the free monoid is read here.** Associativity, the right unit and a length's sum over a concatenation are lemmas of `/std`'s `List` and `Bytes` subjects, proved by induction from the equations these readers compute, and a reader that took one would hold two values one that no step of a definition does.
 
+mod measure;
+use measure::*;
+
 use {
     super::{Build, Cost, Intrinsic, ListItems, Nat, Subterm, Term},
-    curios_algebra::{Concatenated, Joining, Span, holding, join, locate},
     curios_common::recurse,
     curios_num::{Binary, Natural},
     std::{
@@ -359,7 +361,7 @@ impl Run for ListItems<Term> {
     }
 }
 
-/// The free monoid's normalising *product* — the constructor dual of [`FreeMonoid::uncons`] (the destructor) — shared by `BytesConcat` and `ListConcat` reduction. Normalize a concatenation's already-reduced `operands` as its definition on the first operand computes them: read away the empty operands it reads away (`curios-algebra`'s `join` states which), fuse an all-*fusible*-literal survivor set into one literal, and collapse a lone surviving operand to itself (an `n`-ary concat of one *is* that one). `literal` lends an operand's run when it is a literal this may fuse (`None` for a symbolic chunk *or* for a literal past [`FUSION_CAP`], which is how the cap is applied without this function knowing the carrier's size unit); `whole` says of any other operand whether it is read to its end ([`FreeMonoid::whole`]); `merge` fuses the runs in the carrier's own representation — `Binary::concat`'s bulk copy, `List`'s flatten — and must fuse zero runs to the empty literal; `into_concat` rebuilds the surviving mixed operands.
+/// The free monoid's normalising *product* — the constructor dual of [`FreeMonoid::uncons`] (the destructor) — shared by `BytesConcat` and `ListConcat` reduction. Normalize a concatenation's already-reduced `operands` as its definition on the first operand computes them: read away the empty operands it reads away, fuse an all-*fusible*-literal survivor set into one literal, and collapse a lone surviving operand to itself (an `n`-ary concat of one *is* that one). `literal` lends an operand's run when it is a literal this may fuse (`None` for a symbolic chunk *or* for a literal past [`FUSION_CAP`], which is how the cap is applied without this function knowing the carrier's size unit); `whole` says of any other operand whether it is read to its end ([`FreeMonoid::whole`]); `merge` fuses the runs in the carrier's own representation — `Binary::concat`'s bulk copy, `List`'s flatten — and must fuse zero runs to the empty literal; `into_concat` rebuilds the surviving mixed operands.
 ///
 /// **A nesting stays as it is written.** `x1 ++ (x2 ++ x3)` and the three operands in a row are one reading, and `(x1 ++ x2) ++ x3` is another only a law holds one with it where `x1` is standing; neither is respelled here, since every reader takes a concatenation a stretch at a time and an accumulation that appends to its own result would otherwise recopy its operands at every step.
 ///

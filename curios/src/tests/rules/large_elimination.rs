@@ -323,27 +323,29 @@ fn a_tree_over_every_proposition_is_none_of_them_and_hands_back_no_label() {
     );
 }
 
-// A match that takes a proposition into data is one term however its proof is spelled. Along a hypothesis the algebra equates with its reverse, a cast through `Eq/subst`, a direct match, a local lemma, and along the hypothesis passed through `Eq/sym` twice and through `Eq/trans` with `Eq/refl()`, is its argument in each, in both checkers. Along a hypothesis whose ends nothing holds one, each spelling stands with its proof unreduced: one that fired on the shape of the match would accept its statement by reflexivity. The refused spellings' control is each of them along a hypothesis whose ends are one, where every cast fires.
+// A match that takes a proposition into data is one term however its proof is spelled. Along a hypothesis whose two ends conversion holds one, a cast through `Eq/subst`, a direct match, a local lemma, and along the hypothesis passed through `Eq/sym` twice and through `Eq/trans` with `Eq/refl()`, is its argument in each, in both checkers. Along a hypothesis whose ends nothing holds one, each spelling stands with its proof unreduced: one that fired on the shape of the match would accept its statement by reflexivity. The refused spellings' control is each of them along a hypothesis whose ends are one, where every cast fires.
 #[test]
 fn a_cast_fires_or_stands_alike_in_every_spelling() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Eq}
 
+        let plus(x: Nat, y: Nat) -> Nat => x + y;
+
         let cast(P: (Nat) -> Type, @x: Nat, @y: Nat, q: Eq()(x, y), w: P(x)) -> P(y) =>
             match q | refl() => w end;
 
-        let by_subst(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, b + a), v: P(a + b))
+        let by_subst(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, plus(a, b)), v: P(a + b))
             -> Eq()(Eq/subst(P, p, v), v) => Eq/refl();
-        let by_match(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, b + a), v: P(a + b))
+        let by_match(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, plus(a, b)), v: P(a + b))
             -> Eq()(match p | refl(@z) => v end, v) => Eq/refl();
-        let by_lemma(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, b + a), v: P(a + b))
+        let by_lemma(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, plus(a, b)), v: P(a + b))
             -> Eq()(cast(P, p, v), v) => Eq/refl();
-        let by_sym(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, b + a), v: P(a + b))
+        let by_sym(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, plus(a, b)), v: P(a + b))
             -> Eq()(Eq/subst(P, Eq/sym(Eq/sym(p)), v), v) => Eq/refl();
-        let by_trans(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, b + a), v: P(a + b))
+        let by_trans(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, plus(a, b)), v: P(a + b))
             -> Eq()(cast(P, Eq/trans(p, Eq/refl()), v), v) => Eq/refl();
-        let by_match_sym(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, b + a), v: P(a + b))
+        let by_match_sym(P: (Nat) -> Type, a: Nat, b: Nat, p: Eq()(a + b, plus(a, b)), v: P(a + b))
             -> Eq()(match Eq/sym(Eq/sym(p)) | refl(@z) => v end, v) => Eq/refl();
 
         /std/print("ok")

@@ -3,7 +3,7 @@ mod tests
 pub use /sys/{let Nat}
 pub use /sys/Nat/{succ, div, rem, ge}
 
---- A sum, by recursion on its second operand, and its laws.
+--- A sum, which brings a successor out of either operand, and its laws.
 pub mod add
 pub use add/{let add}
 
@@ -48,7 +48,7 @@ pub use pow/{let pow}
 
 --- A left shift, and splitting its count.
 ---
---- A shift is its value times a power of two, so conversion holds of it what it holds of that product and nothing of its own; the lemma here splits a count at a smaller one, which only a hypothesis allows.
+--- A shift is its value times a power of two, so it steps as that product does and by nothing of its own; the lemma here splits a count at a smaller one, which only a hypothesis allows.
 pub mod shl
 pub use shl/{let shl}
 

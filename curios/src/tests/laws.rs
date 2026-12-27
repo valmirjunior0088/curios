@@ -1,16 +1,16 @@
-//! The definitional-law grid: which equations over the intrinsic carriers the normalizer closes by computation, and which it refuses, stated so that both halves are checked.
+//! Which equations over the intrinsic carriers both checkers close by computation, and which are a law's, stated so that both halves are checked.
 //!
-//! A held row is a law both checkers decide for every value, so it is stated as an `Eq/refl()` proof and compiled. A refused row is a law the normalizer does *not* take — kept here rather than in prose so the refused set is a record rather than a rumor, and so that taking one later is a row moving, not a test appearing. The refused half cannot be stated as a proof, so both halves are also stated as written goals and read back through the `? ≈ Eq/refl()` candidate line, which is the compiler's own answer to "does refl fit here": a held row must get the line and a refused row must not. The two directions check each other — if the candidate search stopped reporting, every held row would fail the goal test. That alone does not keep a refused row from passing vacuously, because the search can stop *partway*: every goal of one program draws its candidate attempts from a single budget, so a program with enough goals runs it dry and every goal after that point reports no candidate at all — which is exactly what a refused row is expected to show, and the refused rows come last. So each program ends on a sentinel, a row `refl` trivially closes, stated after the refused ones: a sentinel without its line means the search ran dry before the refused rows were reached, and the test says so rather than passing them.
+//! A held row is an equation the operations' steps reach, or a congruence under one, so it is stated as an `Eq/refl()` proof and compiled. A refused row is an equation true at every value that no step reaches, which is a lemma of `/std` or a `prove()`'s to write — kept here rather than in prose so what conversion does not decide is a record rather than a rumor. The refused half cannot be stated as a proof, so both halves are also stated as written goals and read back through the `? ≈ Eq/refl()` candidate line, which is the compiler's own answer to "does refl fit here": a held row must get the line and a refused row must not. The two directions check each other — if the candidate search stopped reporting, every held row would fail the goal test. That alone does not keep a refused row from passing vacuously, because the search can stop *partway*: every goal of one program draws its candidate attempts from a single budget, so a program with enough goals runs it dry and every goal after that point reports no candidate at all — which is exactly what a refused row is expected to show, and the refused rows come last. So each program ends on a sentinel, a row `refl` trivially closes, stated after the refused ones: a sentinel without its line means the search ran dry before the refused rows were reached, and the test says so rather than passing them.
 //!
-//! **State a row at every carrier, and state it first.** A grid stating a law at one carrier and not another passes exactly as a complete one does, and what it hides is invisible from reading the two implementations side by side: such an incompleteness is found by stating the row rather than by inspection. A row stated before an implementation moves turns the change that follows into a refactor with an oracle.
+//! **A row is stated at every carrier, and stated first.** An equation stated at one carrier and not another passes exactly as a complete set does, and what it hides is invisible from reading the two implementations side by side. A row stated before an implementation moves turns the change that follows into a refactor with an oracle.
 //!
-//! **Two sources of rows.** `generated` states every family `curios-algebra`'s law table declares, at every carrier declaring it, and holds each instance against the carrier's semantics at closed values as well (`semantics`). `written` states the rest by hand: the laws no family states, the controls beside the laws a rule must stop short of, and the refused candidates. A law a family states is not also written.
+//! `written` states the rows: each operation's steps, the congruences under it, the laws neither checker takes by conversion, and the controls.
 //!
-//! Every refused row is a candidate law or a control, never a bug. A candidate needs a rule in `curios-core`'s `reduce::intrinsic`, which both checkers share, so taking one is an addition to the trusted base, held by the grid that probes it over values (`documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`). A control is a claim that is *not* a law, stated beside the held rows whose rule must stop short of it and marked as one where it stands: a rule widened past its soundness moves a control to the held side, and the goal test names it.
+//! Every refused row is a law or a control, never a bug. A law is refused because conversion computes and compares, and proves nothing: a rule that took one would be an addition to the trusted base (`documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`). A control is a claim that is *not* a law, stated beside the held rows whose step must stop short of it and marked as one where it stands: a step widened past its soundness moves a control to the held side, and the goal test names it.
 //!
 //! **Each checker is asked by itself.** The candidate line is the elaborator's answer, and a compilation asks the certifier only once the elaborator accepts, so neither says what the certifier makes of a row the elaborator refuses: a certifier that held a control would pass both. [`certifier_alone`] puts every row to the certifier with the elaborator's verdict left out, and a refused row must be refused there too, as a mismatch — a budget that ran out compared nothing.
 //!
-//! **The rules no law table states have seeds.** Beta, delta, zeta, iota, eta, irrelevance and the classing that asks whether two atoms are one are conversion's as the carriers' laws are, and `structural` states one equation for each and the near miss beside it, the classing's at two values apart in a level, a sort, a definition, a spelling or a literal, which `contexts` places under every child a term former holds. A seed states no side: [`asked_alone`] reads which side each checker puts it on — the elaborator by the proof it is handed, since a candidate search costs a seed's row more than elaborating it does — and `parted` lists every row a checker puts on the other side than its seed derives, held equal to what the audits find. Why a row's verdict is derived from its seed and asked of each checker alone is `documentation/design/soundness/conversion-is-one-relation-in-both-checkers.md`.
+//! **The rules that are no operation's step have seeds.** Beta, delta, zeta, iota, eta, irrelevance and the comparison of an operation's operands where they stand are conversion's as the carriers' steps are, and `structural` states one equation for each and the near miss beside it, the operands' at two values apart in a level, a sort, a definition, a spelling or a literal, which `contexts` places under every child a term former holds. A seed states no side: [`asked_alone`] reads which side each checker puts it on — the elaborator by the proof it is handed, since a candidate search costs a seed's row more than elaborating it does — and `parted` lists every row a checker puts on the other side than its seed derives, held equal to what the audits find. Why a row's verdict is derived from its seed and asked of each checker alone is `documentation/design/soundness/conversion-is-one-relation-in-both-checkers.md`.
 
 use {
     crate::test_support::*,
@@ -27,20 +27,12 @@ mod audit;
 mod contexts;
 use contexts::*;
 
-mod generated;
-use generated::*;
-
 mod guarded;
-
-mod nested;
 
 mod order;
 
 mod parted;
 use parted::*;
-
-mod semantics;
-use semantics::*;
 
 mod structural;
 use structural::*;
@@ -470,57 +462,4 @@ fn top_level(list: &str) -> Vec<&str> {
     parts.push(list[start..].trim());
     parts.retain(|part| !part.is_empty());
     parts
-}
-
-/// One binder of a telescope the sweep reorders: its name, its type, and the binders its type names.
-pub struct Binder<'a> {
-    pub name: &'a str,
-    pub type_: &'a str,
-    pub needs: &'a [&'a str],
-}
-
-/// `count` orders of `binders`, each a telescope as source: the order they are declared in, that order reversed, and shuffles drawn from a fixed sequence, so every run states the same orders. A binder is kept after the binders its type names, by taking from each candidate order the first binder whose needs are already placed.
-///
-/// **An order is a verdict's adversary.** A binder is minted where it is declared, so its age, and with it a rank — the order a product holds its factors in, the side a linear view puts an atom on — moves with the declaration order, and a verdict that rests on a rank holds at one order and fails at another. Two fixed orders cannot tell such a verdict from a law; a sweep can.
-pub fn orders(binders: &[Binder<'_>], count: usize) -> Vec<String> {
-    let declared = (0..binders.len()).collect::<Vec<_>>();
-    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
-    let mut draw = move |below: usize| {
-        state = state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (state >> 33) as usize % below
-    };
-    (0..count)
-        .map(|order| {
-            let mut candidate = declared.clone();
-            match order {
-                0 => {}
-                1 => candidate.reverse(),
-                _ => {
-                    for at in (1..candidate.len()).rev() {
-                        candidate.swap(at, draw(at + 1));
-                    }
-                }
-            }
-            let mut placed: Vec<usize> = Vec::new();
-            while !candidate.is_empty() {
-                let next = candidate
-                    .iter()
-                    .position(|index| {
-                        binders[*index]
-                            .needs
-                            .iter()
-                            .all(|need| placed.iter().any(|done| binders[*done].name == *need))
-                    })
-                    .expect("a binder's needs are binders of the telescope, with no cycle");
-                placed.push(candidate.remove(next));
-            }
-            placed
-                .iter()
-                .map(|index| format!("{}: {}", binders[*index].name, binders[*index].type_))
-                .collect::<Vec<_>>()
-                .join(", ")
-        })
-        .collect()
 }

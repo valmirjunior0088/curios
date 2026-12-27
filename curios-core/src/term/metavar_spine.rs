@@ -12,10 +12,7 @@
 mod tests;
 
 use {
-    super::{
-        Free, Mention, Mentions, Names, Subterm, Term,
-        rank::{Ranked, SpineRanked},
-    },
+    super::{Free, Mention, Mentions, Names, Subterm, Term},
     crate::{Bound, Build, Shaped, Var, Visit, Visitor},
     curios_common::{Ordered, Sorted, Summary},
     std::{
@@ -52,6 +49,8 @@ impl Summary<Term> for Reaches {
 #[derive(Clone, Copy, Default)]
 struct Facts {
     hash: u64,
+    /// The same of each entry's hash up to its levels and sorts.
+    unlevelled: u64,
     metavar: usize,
     universe_meta: usize,
     universe_data: usize,
@@ -63,6 +62,7 @@ impl Facts {
     fn of(rank: i64, entry: &Term) -> Self {
         Self {
             hash: placed_hash(rank, entry.structural_hash()),
+            unlevelled: placed_hash(rank, entry.hash_up_to_universes()),
             metavar: usize::from(entry.has_metavar()),
             universe_meta: usize::from(entry.has_universe_meta()),
             universe_data: usize::from(entry.has_universe_data()),
@@ -72,6 +72,7 @@ impl Facts {
 
     fn add(&mut self, share: Self) {
         self.hash = self.hash.wrapping_add(share.hash);
+        self.unlevelled = self.unlevelled.wrapping_add(share.unlevelled);
         self.metavar += share.metavar;
         self.universe_meta += share.universe_meta;
         self.universe_data += share.universe_data;
@@ -81,6 +82,7 @@ impl Facts {
     /// Take `share` out.
     fn remove(&mut self, share: Self) {
         self.hash = self.hash.wrapping_sub(share.hash);
+        self.unlevelled = self.unlevelled.wrapping_sub(share.unlevelled);
         self.metavar -= share.metavar;
         self.universe_meta -= share.universe_meta;
         self.universe_data -= share.universe_data;
@@ -145,16 +147,14 @@ pub struct MetavarSpine {
     entries: Ordered<Term, Reaches>,
     facts: Facts,
     held: Held,
-    /// The summary of the entries' ranks, each placed at its rank: what a metavariable's node is ranked by beside its own identity.
-    ranked: SpineRanked,
     /// Whether each entry is known to be its own birth binder: so for the spine a metavariable is born with, and an empty one; not for one a walk rewrote or one built from a list.
     identity: bool,
 }
 
 impl MetavarSpine {
-    /// The rank's summary of the entries, kept as the spine is built and rewritten: what a metavariable's node is ranked by, read without reading an entry.
-    pub(crate) fn ranked(&self) -> &Ranked {
-        self.ranked.ranked()
+    /// The hash of the entries up to their levels and sorts, kept as the spine is built and rewritten: what a metavariable's node is hashed by, read without reading an entry.
+    pub(crate) fn unlevelled(&self) -> u64 {
+        self.facts.unlevelled
     }
 
     pub fn len(&self) -> usize {
@@ -203,7 +203,6 @@ impl MetavarSpine {
         let rank = self.entries.len() as i64;
         self.facts.add(Facts::of(rank, &entry));
         self.held.add(&entry);
-        self.ranked.changed(rank, entry.ranked(), true);
         self.entries.insert(rank, entry);
     }
 
@@ -256,7 +255,6 @@ impl MetavarSpine {
             entries,
             facts: self.facts,
             held: self.held.clone(),
-            ranked: self.ranked.clone(),
             identity: false,
         };
         for (rank, old, new) in replaced {
@@ -264,8 +262,6 @@ impl MetavarSpine {
             spine.facts.add(Facts::of(rank, &new));
             spine.held.remove(&old);
             spine.held.add(&new);
-            spine.ranked.changed(rank, old.ranked(), false);
-            spine.ranked.changed(rank, new.ranked(), true);
         }
 
         Some(spine)

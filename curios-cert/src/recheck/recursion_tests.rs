@@ -420,38 +420,44 @@ fn a_call_typed_first_in_a_siblings_signature_is_recorded_in_the_body() {
     );
 }
 
-/// A call below its parameter only to a judgment's reduction: `k + f(p) - f(q)` is `k` where the certifier's conversion holds `f(p)` and `f(q)` one atom, `{}` having one inhabitant, and stuck to plain reduction, which asks nothing. The annotation on `a` puts the argument to a judgment's reduction in the arm before the call is graded.
+/// A call below its parameter only to a judgment's reduction: `match (match e | refl(z) => true end) | false => n | true => k end`, over a proof of `Same(f(p), f(q))`, is `k` where the certifier's conversion holds `f(p)` and `f(q)` one call, `{}` having one inhabitant, and stuck to plain reduction, which asks nothing. The annotation on `a` puts the argument to a judgment's reduction in the arm before the call is graded.
 const A_CALL_BELOW_ITS_PARAMETER_ONLY_TO_A_JUDGMENT: &str = r#"
+induct /Same: (x: #NatType, y: #NatType) -> pub Prop
+| refl(z: #NatType): (z, z)
+end
 #{rec = /loop}
-let /loop: (f: (z: {}) -> #NatType, p: {}, q: {}, n: #NatType) -> Type =
-    (f: (z: {}) -> #NatType, p: {}, q: {}, n: #NatType) =>
+let /loop: (f: (z: {}) -> #NatType, p: {}, q: {}, e: #{node = InductType} /Same()(f(p), f(q)), n: #NatType) -> Type =
+    (f: (z: {}) -> #NatType, p: {}, q: {}, e: #{node = InductType} /Same()(f(p), f(q)), n: #NatType) =>
         #{goal = Type}
         match n
         | 0 =>
             #NatType
         | k + 1 =>
-            let a: /std/Bool/Holds(#NatEql(#NatSub(#NatAdd(k, f(p)), f(q)), k)) =
-                #{node = Variant}
-                /std/Bool/True/qed();
-            /loop(f, p, q, #NatSub(#NatAdd(k, f(p)), f(q)))
+            let a: #{node = InductType} /Same()(${argument}, k) = #{node = Variant} /Same/refl(k);
+            /loop(f, p, q, e, ${argument})
         end;
 /std/Bool/False
 "#;
+
+/// The argument of the call.
+const BELOW_ONLY_TO_A_JUDGMENT: &str = "#{goal = #NatType} match (#{goal = #BoolType, cases = {family = /Same, stated = #{node = InductType} /Same()(f(p), f(q))}} match e | refl(z) => true end) | false => n | true => k end";
 
 // A call is graded by plain reduction, whose local-bearing reducts are filed apart from a judgment's: the reduct the annotation's comparison took is no answer to the grading, the call is unknown, and the member, a type, does not descend.
 #[test]
 fn a_call_below_its_parameter_only_to_a_judgment_does_not_descend() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_CALL_BELOW_ITS_PARAMETER_ONLY_TO_A_JUDGMENT}",
+        "${PROPOSITIONS}\n${group}",
         PROPOSITIONS,
-        A_CALL_BELOW_ITS_PARAMETER_ONLY_TO_A_JUDGMENT
+        group = fill!(
+            A_CALL_BELOW_ITS_PARAMETER_ONLY_TO_A_JUDGMENT,
+            argument = BELOW_ONLY_TO_A_JUDGMENT
+        )
     ));
 
     assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("loop"))
-                && matches!(verdict.error, Error::NotDescending { .. })),
+        refuses(&verdicts, Some("loop"), |error| {
+            matches!(error, Error::NotDescending { .. })
+        }),
         "{verdicts:?}"
     );
 }

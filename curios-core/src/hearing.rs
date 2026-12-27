@@ -45,10 +45,10 @@ impl Hearing {
     /// The rule deciding whether a term of one type may stand where another is wanted.
     pub const SUBSUMPTION: &str = "subsumption";
 
-    /// The rule deciding what two intrinsics are to each other by the carriers' algebra, conversion's chain both checkers share, or handing back what is left to compare.
-    pub const ALGEBRA: &str = "algebra";
+    /// The rule deciding what two operations of the carriers are to each other, conversion's chain both checkers share, or handing back what is left to compare.
+    pub const OPERATION: &str = "operation";
 
-    /// The rule deciding which opaque atoms are one class, by asking its checker's conversion of them.
+    /// The rule deciding which atoms of a bound are one class, by asking the elaborator's conversion of them.
     pub const CLASSING: &str = "classing";
 
     /// The rule deciding whether a term has a type: checked against one, or one inferred for it.

@@ -20,7 +20,7 @@ pub use by_value::{
 };
 
 mod convert;
-pub use convert::{asked_classes, asked_within, proof_parts, stated_payload, unread_payload};
+pub use convert::{proof_parts, stated_payload, unread_payload};
 
 mod globals;
 use globals::*;
@@ -72,9 +72,7 @@ mod test_support;
 
 use {
     crate::{Beside, Filed},
-    curios_analysis::{
-        Classification, DeclaredPart, Driver, Erased, Judge, MemberLabel, entails, retyped,
-    },
+    curios_analysis::{DeclaredPart, Driver, Erased, Judge, MemberLabel, entails, retyped},
     curios_common::{Plicity, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
@@ -852,11 +850,6 @@ impl<'s> Certifier<'s> {
         prefix
             .is_none_or(|prefix| self.scope.stands(prefix))
             .then_some(answer)
-    }
-
-    /// What classifying the stuck operation `term` found, where it is remembered ([`Memos::classification`]).
-    pub(crate) fn classification(&self, term: &Term) -> Option<Rc<Classification>> {
-        self.memos.classification(term)
     }
 
     /// Assume `universes`' constraints for the item about to be checked, and take the count of its parameters, replacing the previous item's. Like [`Certifier::restore_budget`], this is a declaration-boundary reset.

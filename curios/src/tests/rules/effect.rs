@@ -232,7 +232,7 @@ fn a_description_cannot_be_carried_out_of_its_monad() {
     });
 }
 
-// The carrier is opaque to conversion as well, which is the eliminator a transport would need: held one with what it yields, `Eq/refl()` would inhabit the identification and `Eq/subst` would do the rest, with no elimination of a description written anywhere. It is asserted here rather than in the law grid because it is this rule that rests on it. Its own control equates the description with itself.
+// The carrier is opaque to conversion as well, which is the eliminator a transport would need: held one with what it yields, `Eq/refl()` would inhabit the identification and `Eq/subst` would do the rest, with no elimination of a description written anywhere. It is asserted here rather than in the law suite because it is this rule that rests on it. Its own control equates the description with itself.
 #[test]
 fn a_description_is_not_what_it_yields() {
     control(

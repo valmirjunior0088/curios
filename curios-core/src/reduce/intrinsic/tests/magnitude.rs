@@ -1,4 +1,4 @@
-//! `abs` folded: two literals' worth of grid at both signs and past the machine word, and an operand nothing leaves, which stands as written.
+//! `abs` folded: a literal at both signs and past the machine word, each form of an integer, and an operand no form is read off, which stands as written.
 
 use {
     crate::reduce::intrinsic::test_support::*,
@@ -42,28 +42,22 @@ fn a_literal_folds_to_its_magnitude() {
     }
 }
 
-// A sum of both signs is read from one end, whichever it was written from: `abs(i - j)` and `abs(j - i)` are one term, the stuck node over one operand. An operand that already leads above zero is the node over it.
+// The magnitude is the natural a widened one holds, and one more than the natural a negative one does; an integer no form is read off keeps its magnitude, whatever is known of its sign.
 #[test]
-fn a_sum_of_both_signs_is_read_from_one_end() {
-    let (i, j) = (sym(0, "i"), sym(1, "j"));
-    let minus =
-        |left: &Term, right: &Term| Term::intrinsic(Intrinsic::IntSub(left.clone(), right.clone()));
+fn a_magnitude_is_its_operands_form() {
+    let (x, i, j) = (sym(0, "x"), sym(1, "i"), sym(2, "j"));
+    let widened = Term::intrinsic(Intrinsic::NatToInt(x.clone()));
+    let below = Term::intrinsic(Intrinsic::IntSub(
+        int(&Integer::from(-1i32)),
+        widened.clone(),
+    ));
 
-    assert_eq!(fold(abs(minus(&i, &j))), fold(abs(minus(&j, &i))));
-    assert_eq!(fold(abs(i.clone())), abs(i));
-}
-
-// A magnitude reads no sign, so an operand that leads below zero leaves no product outside its `abs` for a reducer to fold: over a reduced operand, the fold through a reducer that reduces nothing is the term the folding reducer reaches. A classing takes the fold over operands no reducer reduces again (`curios-analysis`'s `classify`), and reads what it builds as it stands.
-#[test]
-fn a_magnitude_leading_below_zero_builds_its_own_normal_form() {
-    let (i, j) = (sym(0, "i"), sym(1, "j"));
-    let minus =
-        |left: &Term, right: &Term| Term::intrinsic(Intrinsic::IntSub(left.clone(), right.clone()));
-    for operand in [minus(&i, &j), minus(&j, &i)] {
-        let reduced = fold(operand.clone());
-        let inert: Term = reduce_intrinsic(&mut Inert, &Intrinsic::IntAbs(reduced))
-            .expect("the inert reducer spends nothing")
-            .into();
-        assert_eq!(inert, fold(abs(operand)));
+    assert_eq!(fold(abs(widened)), x);
+    assert_eq!(fold(abs(below)), fold(plus(x, lit(1))));
+    for standing in [
+        abs(i.clone()),
+        abs(Term::intrinsic(Intrinsic::IntSub(i, j))),
+    ] {
+        assert_eq!(fold(standing.clone()), standing);
     }
 }

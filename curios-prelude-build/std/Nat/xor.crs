@@ -1,7 +1,7 @@
 pub use /sys/Nat/{xor}
 
 use /std/{Nat, Eq, prove}
-use /std/Bool/{False, Holds}
+use /std/Bool/{True, False, Holds}
 
 -- `xor` takes a case on its first operand being nought, then on its second, and between two that are not it is twice the `xor` of their halves and exactly one of their low bits set: these three are its definition. Both checkers take each as a step where its test reduces, in an arm of a match on it too, and the build certifying them holds both to it. Every other law here is proved from them.
 --- Nought flips no bit of the other: `xor(0, y)` is `y`.
@@ -69,6 +69,57 @@ pub let below(
                     end
                 | _ + 2 => match left end
                 end
+            end
+        end
+    end;
+
+-- By recursion on the count: a mask's half is the mask one bit shorter and its low bit is set, so the halves' `xor` is what the half leaves of it, and each low bit is the other's complement.
+--- The `k` low bits a natural leaves of a mask: `xor(pow(2, k) - 1, r)` is `pow(2, k) - 1 - r` where `r` is below the power of two at `k`.
+pub let complement(
+    r: Nat,
+    k: Nat,
+    p: Holds(r < Nat/pow(2, k)),
+) -> Eq()(xor(Nat/pow(2, k) - 1, r), Nat/pow(2, k) - 1 - r) =>
+    match k
+    | 0 =>
+        match r
+        | 0 => Eq/refl()
+        | _ + 1 => match p end
+        end
+    | kp + 1 =>
+        let _ = Nat/pow/positive(2, kp, True/qed());
+        match r
+        | 0 => zero_r(2 * Nat/pow(2, kp) - 1)
+        | rp + 1 =>
+            let m = 2 * Nat/pow(2, kp) - 1;
+            let h = Nat/shr(rp + 1, 1);
+            let _ = Nat/shr/halves(rp + 1);
+            let _ = Nat/shr/halves(m);
+            let inner = complement(h, kp, prove());
+            let step = halved(m, rp + 1, prove(), prove());
+            let half: Eq()(Nat/shr(m, 1), Nat/pow(2, kp) - 1) = prove();
+            let stepped =
+                Eq/subst(
+                    (v: Nat) =>
+                        Eq()(
+                            xor(m, rp + 1),
+                            2 * xor(v, h)
+                                + (m - 2 * Nat/shr(m, 1) + (rp + 1 - 2 * h)
+                                    - 2 * ((m - 2 * Nat/shr(m, 1)) * (rp + 1 - 2 * h)))),
+                    half,
+                    step);
+            let odd: Holds(m - 2 * Nat/shr(m, 1) == 1) = prove();
+            let low: Holds(rp + 1 - 2 * h <= 1) = prove();
+            let split: Eq()(rp + 1, 2 * h + (rp + 1 - 2 * h)) = prove();
+            match m - 2 * Nat/shr(m, 1)
+            | 0 => match odd end
+            | 1 =>
+                match rp + 1 - 2 * h
+                | 0 => prove()
+                | 1 => prove()
+                | _ + 2 => match low end
+                end
+            | _ + 2 => match odd end
             end
         end
     end;

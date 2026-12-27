@@ -62,18 +62,8 @@ pub use order::{
     Revised, TabledReach,
 };
 
-mod atoms;
-pub use atoms::Atoms;
-
 mod nat;
 pub use nat::{ArchivedNat, Nat};
-
-mod int;
-use int::*;
-pub use int::{
-    int_from_linear, int_has_stuck_product, int_monomial, int_normalize, int_same,
-    int_stuck_product, int_terms,
-};
 
 mod universe;
 pub use universe::{
@@ -86,15 +76,12 @@ pub use universe::{
 };
 
 mod intrinsic;
-pub use intrinsic::{
-    ArchivedIntrinsic, Declaration, Intrinsic, IntrinsicHead, Operand, Operands, Produced,
-    Signature,
-};
+pub use intrinsic::{ArchivedIntrinsic, Intrinsic, IntrinsicHead, Operand, Produced, Signature};
 
 mod spine;
 pub use spine::{
-    Peeled, SequenceContents, paired_fronts, peel_commutative, peel_intrinsic, peel_monomial,
-    peel_sequence, peel_spine, sequence_contents,
+    Deduction, Peeled, SequenceContents, paired_fronts, peel_intrinsic, peel_sequence,
+    sequence_contents,
 };
 
 mod free_monoid;
@@ -108,10 +95,9 @@ mod consumption;
 pub use consumption::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption};
 
 mod reduce;
-use reduce::*;
 pub use reduce::{
-    Exhaustion, Probe, ReduceError, Reducer, eta_head, project_literal, reduce_intrinsic,
-    switch_arm,
+    Exhaustion, Probe, ReduceError, Reducer, eta_head, nat_product_step, project_literal,
+    reduce_intrinsic, switch_arm,
 };
 
 mod member;
@@ -169,10 +155,9 @@ pub use term::{
     Func, FuncType, GeneralizedLevels, GroundSort, HeadTag, InductArm, InductType, Instance,
     Inward, Keyed, Keys, LawAsked, LawOrigin, Let, LetBinding, LevelDifferences, Match,
     MentionCache, Mentions, MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
-    Paired, Proj, Ranked, RecGroup, RecMember, RecMemberScopes, ScalarCache, Scalars, Sort,
-    SpineEntries, Struct, StructType, Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant,
-    WantedPremise, WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looked, looks,
-    paired,
+    Paired, Proj, RecGroup, RecMember, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries,
+    Struct, StructType, Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant, WantedPremise,
+    WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looked, looks, paired,
 };
 
 mod walk;

@@ -33,7 +33,7 @@ fn a_case_equation_answers_at_another_instance_of_an_irrelevant_level() {
     for (family, variance) in [("Wrap", Variance::Irrelevant), ("Box", Variance::Invariant)] {
         declare_family(&mut context, family, variance);
     }
-    let at = |family: &str, level: u32, left: &Free, right: &Free| {
+    let at = |family: &str, level: u32, count: Term| {
         Term::apply(
             Term::free_var(&over),
             [
@@ -43,29 +43,26 @@ fn a_case_equation_answers_at_another_instance_of_an_irrelevant_level() {
                     [nat_type.clone()],
                     Vec::<Term>::new(),
                 ),
-                Term::intrinsic(Intrinsic::nat_add(
-                    Term::free_var(left),
-                    Term::free_var(right),
-                )),
+                count,
             ],
         )
     };
 
     for (family, answered) in [("Wrap", true), ("Box", false)] {
         context.with_frame(|context| {
-            let registered = at(family, 0, &asked.a, &asked.b);
+            let registered = at(family, 0, sum(&asked.a, &asked.b));
             let key = key_spelling(context, &registered);
             context.refine_scrutinee_spellings(vec![(key.clone(), registered.clone())], &nat(1));
             assert_eq!(reduce(context, registered), Ok(nat(1)));
 
-            let lifted = at(family, 1, &asked.a, &asked.b);
+            let lifted = at(family, 1, sum(&asked.a, &asked.b));
             assert_eq!(
                 context.scrutinee_reduct(&key_spelling(context, &lifted)),
                 None,
                 "the key reads no variance"
             );
             let levels = context.universes().state_token();
-            for probe in [lifted, at(family, 1, &asked.b, &asked.a)] {
+            for probe in [lifted, at(family, 1, respelled_sum(&asked.a, &asked.b))] {
                 let expected = match answered {
                     true => nat(1),
                     false => probe.clone(),
@@ -106,42 +103,22 @@ fn a_self_entry_served_across_spellings_keeps_the_asking_binder_names() {
     );
 }
 
-/// A guard answers a term the carriers' readers hold equal to it: its sum commuted, no spelling the key is held under. The control is the order's other comparison over that sum, which the guard refutes by a lemma and by no equation. The certifier's `whnf::question_tests` holds this proposition under this name, and `curios_analysis::answers` is the one rule both ask.
-#[test]
-fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
-    let mut context = context();
-    let a = context.fresh(Some("a"));
-    let b = context.fresh(Some("b"));
-    let sum = |left: &Free, right: &Free| {
-        Term::intrinsic(Intrinsic::nat_add(
-            Term::free_var(left),
-            Term::free_var(right),
-        ))
-    };
-    let guard = Term::intrinsic(Intrinsic::nat_lt(sum(&a, &b), nat(10)));
-    let commuted = Term::intrinsic(Intrinsic::nat_lt(sum(&b, &a), nat(10)));
-    let dual = Term::intrinsic(Intrinsic::NatLe(nat(10), sum(&b, &a)));
+/// `left + right`.
+fn sum(left: &Free, right: &Free) -> Term {
+    Term::intrinsic(Intrinsic::nat_add(
+        Term::free_var(left),
+        Term::free_var(right),
+    ))
+}
 
-    assert_eq!(
-        reduce(&mut context, commuted.clone()).map(|reduct| reduct.as_bool()),
-        Ok(None),
-        "with no guard the respelling is the stuck comparison it is"
-    );
+/// `(x => x + right)(left)`, which comes to `left + right` and is another term where nothing reduces it: under a call, whose argument no fold around it reduces.
+fn respelled_sum(left: &Free, right: &Free) -> Term {
+    let x = Free::local(9_000, Some("x"));
 
-    let canonical = key_spelling(&context, &guard);
-    context.refine_scrutinee_spellings(
-        vec![(canonical, guard)],
-        &Term::intrinsic(Intrinsic::Bool(true)),
-    );
-
-    assert_eq!(
-        reduce(&mut context, commuted).map(|reduct| reduct.as_bool()),
-        Ok(Some(true))
-    );
-    assert_eq!(
-        reduce(&mut context, dual).map(|reduct| reduct.as_bool()),
-        Ok(None)
-    );
+    Term::apply(
+        Term::func([(x, Term::intrinsic(Intrinsic::NatType))], sum(&x, right)),
+        [Term::free_var(left)],
+    )
 }
 
 /// The binders and terms the tests of what reduction asks conversion share, as the certifier's `whnf::question_tests` has them: `a`, `b`, `c` at `Nat`, `f: (Nat) -> Nat` and `h: (Bool) -> Nat`.
@@ -204,22 +181,22 @@ impl Asked {
         ))
     }
 
-    fn call(&self, left: &Free, right: &Free) -> Term {
-        Term::apply(
-            Term::free_var(&self.f),
-            [Term::intrinsic(Intrinsic::nat_add(
-                Term::free_var(left),
-                Term::free_var(right),
-            ))],
-        )
+    /// `f(argument)`.
+    fn call(&self, argument: Term) -> Term {
+        Term::apply(Term::free_var(&self.f), [argument])
     }
 
+    /// `f(a + b) < 10`.
     fn guard(&self) -> Term {
-        Term::intrinsic(Intrinsic::nat_lt(self.call(&self.a, &self.b), nat(10)))
+        Term::intrinsic(Intrinsic::nat_lt(self.call(sum(&self.a, &self.b)), nat(10)))
     }
 
+    /// The guard with its call's argument respelled.
     fn respelled(&self) -> Term {
-        Term::intrinsic(Intrinsic::nat_lt(self.call(&self.b, &self.a), nat(10)))
+        Term::intrinsic(Intrinsic::nat_lt(
+            self.call(respelled_sum(&self.a, &self.b)),
+            nat(10),
+        ))
     }
 
     /// Register the guard as holding, for the frame `inside` runs in.
@@ -236,30 +213,35 @@ impl Asked {
     }
 }
 
-/// A guard answers a term the elaborator's own conversion holds equal to its scrutinee: a call respelled in its argument and, where the scrutinee is no operation of the algebra, the call itself. The order's other comparison over that call is no such term. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// A guard answers a term the elaborator's own conversion holds equal to its scrutinee: a call respelled in its argument and, where the scrutinee is no operation, the call itself. The call with its sum exchanged is no such term, nor the order's other comparison over it, nor a call on another argument. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
 fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
     let mut context = context();
     let asked = Asked::over(&mut context);
+    let Asked { a, b, c, .. } = &asked;
     let decided =
         |context: &mut Context, term: Term| reduce(context, term).map(|reduct| reduct.as_bool());
 
     asked.under(&mut context, |context| {
         assert_eq!(decided(context, asked.respelled()), Ok(Some(true)));
-        let dual = Term::intrinsic(Intrinsic::NatLe(nat(10), asked.call(&asked.b, &asked.a)));
-        assert_eq!(decided(context, dual), Ok(None));
-        let other = Term::intrinsic(Intrinsic::nat_lt(asked.call(&asked.a, &asked.c), nat(10)));
-        assert_eq!(decided(context, other), Ok(None));
+        for apart in [
+            Intrinsic::nat_lt(asked.call(sum(b, a)), nat(10)),
+            Intrinsic::NatLe(nat(10), asked.call(sum(a, b))),
+            Intrinsic::nat_lt(asked.call(sum(a, c)), nat(10)),
+        ] {
+            assert_eq!(decided(context, Term::intrinsic(apart)), Ok(None));
+        }
     });
 
     context.with_frame(|context| {
-        let scrutinee = asked.call(&asked.a, &asked.b);
+        let scrutinee = asked.call(sum(a, b));
         let canonical = key_spelling(context, &scrutinee);
         context.refine_scrutinee_spellings(vec![(canonical, scrutinee)], &nat(0));
 
-        assert_eq!(reduce(context, asked.call(&asked.b, &asked.a)), Ok(nat(0)));
-        let other = asked.call(&asked.a, &asked.c);
-        assert_eq!(reduce(context, other.clone()), Ok(other));
+        assert_eq!(reduce(context, asked.call(respelled_sum(a, b))), Ok(nat(0)));
+        for apart in [asked.call(sum(b, a)), asked.call(sum(a, c))] {
+            assert_eq!(reduce(context, apart.clone()), Ok(apart));
+        }
     });
 }
 
@@ -286,7 +268,7 @@ fn a_shared_analysis_reads_a_term_by_reduction_that_asks_nothing() {
     });
 }
 
-/// A question reduction puts to conversion is answered by plain reduction, so an answer that needs a question answered inside a question is refused: under the guards `f(a + b) < 10` and `h(f(a + b) < 10) < 5`, the term `h(f(b + a) < 10) < 5` stays stuck, the second guard naming every binder it names. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// A question reduction puts to conversion is answered by plain reduction, so an answer that needs a question answered inside a question is refused: under the guards `f(a + b) < 10` and `h(f(a + b) < 10) < 5`, the term `h(f((x => x + b)(a)) < 10) < 5` stays stuck, the second guard naming every binder it names. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
 fn a_question_is_answered_by_reduction_that_asks_nothing() {
     let mut context = context();
@@ -497,7 +479,7 @@ fn a_lambdas_annotation_is_left_to_eta() {
     });
 }
 
-/// An entry's reduced spelling is settled by the reduction that asks for it, once for each. Under the guard `f(a + b) < 10`, the inner guard `f(b + a) < 10 && c < 3`, registered in a frame of its own so the outer guard stands while it is settled, reduces to `c < 3` for a judgment, which asks its conversion about the left operand, and stands as written for plain reduction; so `c < 3` is `true` to a judgment and stuck to an analysis, whichever asked first. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// An entry's reduced spelling is settled by the reduction that asks for it, once for each. Under the guard `f(a + b) < 10`, the inner guard `f((x => x + b)(a)) < 10 && c < 3`, registered in a frame of its own so the outer guard stands while it is settled, reduces to `c < 3` for a judgment, which asks its conversion about the left operand, and stands as written for plain reduction; so `c < 3` is `true` to a judgment and stuck to an analysis, whichever asked first. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
 fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     let mut context = context();
@@ -534,73 +516,9 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     });
 }
 
-/// A stuck fold is taken again over the atoms the elaborator's own conversion holds one, a fold that decides no more is left as plain reduction spells it, and plain reduction takes no fold again. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// A match on a product of two successors takes its successor arm, in both reductions: `(a + b + 1) * (b + a + 1)` steps to one more than a sum, and plain reduction takes the step. The controls are a product of two sums that show no successor, and a `Bool` match on `(a < b && c < b) && ¬(a < b)`, a contradiction across connectives, which steps as its definition does and no further, so both matches stand. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
-fn a_stuck_fold_is_taken_again_over_atoms_conversion_holds_one() {
-    let mut context = context();
-    let asked = Asked::over(&mut context);
-    let left = asked.call(&asked.a, &asked.b);
-    let right = asked.call(&asked.b, &asked.a);
-    let difference = Term::intrinsic(Intrinsic::nat_sub(left.clone(), right.clone()));
-    assert_eq!(reduce(&mut context, difference.clone()), Ok(nat(0)));
-    let other = Term::intrinsic(Intrinsic::nat_sub(
-        left.clone(),
-        asked.call(&asked.a, &asked.c),
-    ));
-    assert_ne!(reduce(&mut context, other), Ok(nat(0)));
-
-    let read = curios_analysis::Driver::force(&mut context, &difference).ok();
-    assert!(
-        read.is_some_and(|reduct| reduct != nat(0)),
-        "plain reduction takes no fold again"
-    );
-
-    for undecided in [
-        Intrinsic::nat_eql(left.clone(), right.clone()),
-        Intrinsic::nat_le(left.clone(), right.clone()),
-        Intrinsic::nat_lt(
-            left,
-            Term::intrinsic(Intrinsic::NatMul(right, Term::free_var(&asked.c))),
-        ),
-    ] {
-        let undecided = Term::intrinsic(undecided);
-        let plain = curios_analysis::Driver::force(&mut context, &undecided).ok();
-        assert!(
-            plain
-                .as_ref()
-                .is_some_and(|reduct| reduct.as_bool().is_none())
-        );
-        assert_eq!(reduce(&mut context, undecided).ok(), plain);
-    }
-}
-
-/// A fold inside a question is not taken again, a question being answered by plain reduction: `h(f(a + b) - f(b + a) == 0) - h(true)` stays stuck. The certifier's `whnf::question_tests` holds this proposition under this name.
-#[test]
-fn a_fold_inside_a_question_is_not_taken_again() {
-    let mut context = context();
-    let asked = Asked::over(&mut context);
-    let h = &asked.h;
-    let difference = Term::intrinsic(Intrinsic::nat_sub(
-        asked.call(&asked.a, &asked.b),
-        asked.call(&asked.b, &asked.a),
-    ));
-    let equal = Term::intrinsic(Intrinsic::nat_eql(difference, nat(0)));
-    let nested = Term::intrinsic(Intrinsic::nat_sub(
-        Term::apply(Term::free_var(h), [equal.clone()]),
-        Term::apply(Term::free_var(h), [Term::intrinsic(Intrinsic::Bool(true))]),
-    ));
-
-    assert_eq!(
-        reduce(&mut context, equal).map(|reduct| reduct.as_bool()),
-        Ok(Some(true)),
-        "one question deep the fold is decided, or the refusal below proves nothing"
-    );
-    assert!(reduce(&mut context, nested).is_ok_and(|reduct| reduct != nat(0)));
-}
-
-/// A stuck elimination takes the arm the carriers' algebra reads its scrutinee as, in both reductions: a structural `Nat` match on `(a + b + 1) * (b + a + 1)` is its successor arm, and plain reduction takes it. The controls are a product with no floor and a `Bool` match on `(a < b && c < b) && ¬(a < b)`, a contradiction across connectives, which steps as its definition does and no further, so both matches stand. The certifier's `whnf::question_tests` holds this proposition under this name.
-#[test]
-fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
+fn a_match_on_a_product_of_two_successors_takes_its_successor_arm() {
     let mut context = context();
     let asked = Asked::over(&mut context);
     let [a, b, c] = [&asked.a, &asked.b, &asked.c].map(Term::free_var);
@@ -677,7 +595,7 @@ fn a_guard_over_a_local_definition_answers_a_term_over_its_value() {
     });
 }
 
-/// One call at two level metavariables, and what holds them one: `w(Box.{this}(Nat), a + b)` and `w(Box.{that}(Nat), b + a)` are compared whole, the carriers' readers having no say over an application's first argument, and `Box` is invariant in its level, so they are one term only to a conversion that holds `this = that`.
+/// One call at two level metavariables, and what holds them one: `w(Box.{this}(Nat), a + b)` and `w(Box.{that}(Nat), (x => x + b)(a))` are one in their second argument, and `Box` is invariant in its level, so they are one term only to a conversion that holds `this = that`.
 struct AtTwoLevels {
     asked: Asked,
     scrutinee: Term,
@@ -726,7 +644,7 @@ impl AtTwoLevels {
         let w = binary(context, Term::type_at(Level::constant(1)));
         let this = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
         let that = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
-        let over = |level: &Level, left: &Free, right: &Free| {
+        let over = |level: &Level, second: Term| {
             Term::apply(
                 Term::free_var(&w),
                 [
@@ -736,22 +654,19 @@ impl AtTwoLevels {
                         [Term::intrinsic(Intrinsic::NatType)],
                         Vec::<Term>::new(),
                     ),
-                    Term::intrinsic(Intrinsic::nat_add(
-                        Term::free_var(left),
-                        Term::free_var(right),
-                    )),
+                    second,
                 ],
             )
         };
         AtTwoLevels {
-            scrutinee: over(&this, &asked.a, &asked.b),
-            respelled: over(&that, &asked.b, &asked.a),
+            scrutinee: over(&this, sum(&asked.a, &asked.b)),
+            respelled: over(&that, respelled_sum(&asked.a, &asked.b)),
             asked,
         }
     }
 }
 
-/// An equation's scrutinee and a call with a hole in it: `w(a, a + b)` and `w(?0, b + a)` are compared whole, the carriers' readers having no say over an application's first argument, so they are one term only to a conversion that solves `?0` to `a`, which no question does, joined or not. The hole is the call's, so the call's reduct holds it while it is open.
+/// An equation's scrutinee and a call with a hole in it: `w(a, a + b)` and `w(?0, (x => x + b)(a))` are one in their second argument, so they are one term only to a conversion that solves `?0` to `a`, which no question does, joined or not. The hole is the call's, so the call's reduct holds it while it is open.
 struct AtAHole {
     asked: Asked,
     scrutinee: Term,
@@ -767,21 +682,10 @@ impl AtAHole {
             Vec::new(),
             Term::intrinsic(Intrinsic::NatType),
         );
-        let over = |first: Term, left: &Free, right: &Free| {
-            Term::apply(
-                Term::free_var(&w),
-                [
-                    first,
-                    Term::intrinsic(Intrinsic::nat_add(
-                        Term::free_var(left),
-                        Term::free_var(right),
-                    )),
-                ],
-            )
-        };
+        let over = |first: Term, second: Term| Term::apply(Term::free_var(&w), [first, second]);
         AtAHole {
-            scrutinee: over(Term::free_var(&asked.a), &asked.a, &asked.b),
-            respelled: over(Term::hole(0), &asked.b, &asked.a),
+            scrutinee: over(Term::free_var(&asked.a), sum(&asked.a, &asked.b)),
+            respelled: over(Term::hole(0), respelled_sum(&asked.a, &asked.b)),
             asked,
         }
     }
@@ -792,7 +696,7 @@ impl AtAHole {
     }
 }
 
-/// A reduct taken across a question a hole stood between is taken again once the hole is filled. Under the equation of `w(a, a + b)`, the call `w(?0, b + a)` is the scrutinee only to a conversion that solves the hole, which a question asked with nothing committed does not: it is answered no and the call stays stuck. Once the hole is `a` the call is the equation's value, which a stuck reduct remembered from the first reading would hide.
+/// A reduct taken across a question a hole stood between is taken again once the hole is filled. Under the equation of `w(a, a + b)`, the call `w(?0, (x => x + b)(a))` is the scrutinee only to a conversion that solves the hole, which a question asked with nothing committed does not: it is answered no and the call stays stuck. Once the hole is `a` the call is the equation's value, which a stuck reduct remembered from the first reading would hide.
 #[test]
 fn a_reduct_taken_across_a_question_a_hole_stood_between_is_taken_again() {
     let mut context = context();
@@ -813,7 +717,7 @@ fn a_reduct_taken_across_a_question_a_hole_stood_between_is_taken_again() {
     });
 }
 
-/// A reduct taken by a join goes with the scope that held it. Under the equation of `w(Box.{this}(Nat), a + b)`, the call `w(Box.{that}(Nat), b + a)` is the scrutinee once its open level is joined to the key's: inside a scope, reduction joins the two and reduces the call to the equation's value. Rolled back, the join goes with the scope, and the call reduced again is joined again, which a reduct remembered inside the scope would skip, leaving a value that rests on an equation the store no longer holds.
+/// A reduct taken by a join goes with the scope that held it. Under the equation of `w(Box.{this}(Nat), a + b)`, the call `w(Box.{that}(Nat), (x => x + b)(a))` is the scrutinee once its open level is joined to the key's: inside a scope, reduction joins the two and reduces the call to the equation's value. Rolled back, the join goes with the scope, and the call reduced again is joined again, which a reduct remembered inside the scope would skip, leaving a value that rests on an equation the store no longer holds.
 #[test]
 fn a_reduct_taken_by_a_join_goes_with_the_scope_that_held_it() {
     let mut context = context();
@@ -923,7 +827,7 @@ fn a_clash_of_sorts_leaves_a_spelling_beside_the_solvers_state_standing() {
     });
 }
 
-/// An equation whose sorts clash with a form's keeps no other equation from answering it. The probe is `e(h, a + b)`, at one of two instances of `h` that cannot be held one ([`unheld`]). The older equation assumes `e(h, a + b)` `false` at the other instance, so the probe is compared with it and not answered. The newer one, assumed `true`, comes to `e(h, b + a)` at the probe's instance, which is the probe to conversion alone; conversion reduces both calls, and each is compared with the older equation on the way. `h` is an argument of a call, which the readers leave to conversion.
+/// An equation whose sorts clash with a form's keeps no other equation from answering it. The probe is `e(h, a + b)`, at one of two instances of `h` that cannot be held one ([`unheld`]). The older equation assumes `e(h, a + b)` `false` at the other instance, so the probe is compared with it and not answered. The newer one, assumed `true`, comes to `e(h, (x => x + b)(a))` at the probe's instance, which is the probe to conversion alone; conversion reduces both calls, and each is compared with the older equation on the way.
 #[test]
 fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
     let mut context = context();
@@ -946,13 +850,10 @@ fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
             bool_type.clone(),
         ),
     );
-    let call = |head: &Term, left: &Free, right: &Free| {
-        let sum = Intrinsic::nat_add(Term::free_var(left), Term::free_var(right));
-        Term::apply(Term::free_var(&e), [head.clone(), Term::intrinsic(sum)])
-    };
+    let call = |head: &Term, second: Term| Term::apply(Term::free_var(&e), [head.clone(), second]);
     let Asked { a, b, .. } = &levels.asked;
     let [truth, falsity] = [true, false].map(|value| Term::intrinsic(Intrinsic::Bool(value)));
-    let older = call(&apart, a, b);
+    let older = call(&apart, sum(a, b));
     let newer = Term::bool_match(
         Term::intrinsic(Intrinsic::nat_eql(
             Term::intrinsic(Intrinsic::nat_mul(respelled, nat(0))),
@@ -960,7 +861,7 @@ fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
         )),
         bool_type,
         falsity.clone(),
-        call(&probed, b, a),
+        call(&probed, respelled_sum(a, b)),
     );
 
     context.with_frame(|context| {
@@ -972,7 +873,7 @@ fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
                 let key = key_spelling(context, guard);
                 context.refine_scrutinee_spellings(vec![(key, guard.clone())], value);
             }
-            reduce(context, call(&probed, a, a)).expect("reduces");
+            reduce(context, call(&probed, sum(a, a))).expect("reduces");
             for guard in [&older, &newer] {
                 let key = key_spelling(context, guard);
                 let entry = context
@@ -985,7 +886,7 @@ fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
                 );
             }
 
-            assert_eq!(reduce(context, call(&probed, a, b)), Ok(truth.clone()));
+            assert_eq!(reduce(context, call(&probed, sum(a, b))), Ok(truth.clone()));
         });
     });
 }

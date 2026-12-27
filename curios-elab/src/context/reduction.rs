@@ -9,11 +9,10 @@ use {
         AskedAt, Context, Conversion, Converted, Opened, ScrutineeEntry, Settled,
         UniverseStateToken,
     },
-    curios_analysis::{Classification, HeldHeads},
+    curios_analysis::HeldHeads,
     curios_common::Keyed,
     curios_core::{Bound, ClosedMemo, Free, Level, RecursionAt, ReduceError, Sort, Term},
     curios_surface::{Lowered, Node, Transient},
-    std::rc::Rc,
 };
 
 impl<'s> Context<'s> {
@@ -94,25 +93,6 @@ impl<'s> Context<'s> {
             let levels = Some(self.universe_state());
             let footing = self.footing(true, levels, universes, asked);
             self.file_reduct(term, result, Some(footing));
-        }
-    }
-
-    /// What classifying the stuck operation `term` found, where it is remembered ([`Caches::classification`](super::Caches::classification)).
-    pub(crate) fn classification(&self, term: &Term) -> Option<Rc<Classification>> {
-        self.typing.caches.classification(term)
-    }
-
-    /// Remember what classifying the stuck operation `term` found, unless a question was declined for a commit since `declined` was read, where the classing began: a classification its conversion classed across a declined question is one a later solution can change, as a reduct taken across one is (`reduce`'s `remember`). One no question entered reads the operation alone and is kept.
-    pub(crate) fn keep_classification(
-        &mut self,
-        term: Term,
-        classification: Classification,
-        declined: u64,
-    ) {
-        if term.closed() && (!classification.classed() || self.declined() == declined) {
-            self.typing
-                .caches
-                .classification_insert(term, classification);
         }
     }
 
@@ -690,7 +670,7 @@ impl<'s> Context<'s> {
         Ok(true)
     }
 
-    /// Run `read` with reduction plain: it asks the elaborator's conversion nothing, at a stuck fold, at a missed equation or at a stuck elimination's atoms — the certifier's `Certifier::plainly`, for the certifier's two readers. A question reduction puts to conversion is answered by it, which is what ends the regress, and a shared analysis reads a term by it (`Driver::force`), since totality may rest on no verdict of conversion's. Each of the two keeps its own answers: the reducts, the sorts read through them and the settled spellings (`Frame::scrutinee_spellings`) are all filed by which reduction took them.
+    /// Run `read` with reduction plain: it asks the elaborator's conversion nothing, at a missed equation or at a one-arm match of a proposition — the certifier's `Certifier::plainly`, for the certifier's two readers. A question reduction puts to conversion is answered by it, which is what ends the regress, and a shared analysis reads a term by it (`Driver::force`), since totality may rest on no verdict of conversion's. Each of the two keeps its own answers: the reducts, the sorts read through them and the settled spellings (`Frame::scrutinee_spellings`) are all filed by which reduction took them.
     pub(crate) fn plainly<R>(&mut self, read: impl FnOnce(&mut Self) -> R) -> R {
         let previous = self.typing.asking.set_plain(true);
         let answer = read(self);

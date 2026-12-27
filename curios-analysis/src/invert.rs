@@ -28,12 +28,11 @@ mod tests;
 
 use {
     crate::{Driver, Judge, locals_beneath},
-    curios_algebra::Deduction,
     curios_common::{Keyed, recurse},
     curios_core::{
-        Bound, Build, Entry, Field, Free, Func, FuncType, Global, Names, Nat, Peeled, Proj,
-        StructType, Subterm, Telescope, Term, TupleType, Universes, peel_intrinsic, peel_sequence,
-        sequence_contents,
+        Bound, Build, Deduction, Entry, Field, Free, Func, FuncType, Global, Names, Nat, Peeled,
+        Proj, StructType, Subterm, Telescope, Term, TupleType, Universes, peel_intrinsic,
+        peel_sequence, sequence_contents,
     },
     curios_tracing::profile,
     std::{

@@ -1093,29 +1093,28 @@ fn a_fact_is_read_past_a_proof_beside_a_part_at_a_type_an_arm_reveals() {
     }
 }
 
-/// Two guards an arm spells alike each step aside for the whole arm: `f`'s guard at `b` is, in the `true` arm of `match b`, the guard at `true` around it, and neither recorded one is settled there, where `p` and `q` are units, `h(p)` is `h(q)` and the guard is `k(0)`. After the arm `b` is open and nothing says `k(0)`. The elaborator refuses it in either order of the two, and where the guard at `true` stands alone.
+/// Two guards an arm spells alike each step aside for the whole arm: `f`'s guard at `b` is, in the `true` arm of `match b`, the guard at `true` around it, and neither recorded one is settled there, where `p` and `q` are units, the ends of the proof `e` are one and the guard's cast along it is `k(0)`, as the arm claims. After the arm `b` is open and nothing says `k(0)`. The elaborator refuses it in either order of the two, and where the guard at `true` stands alone; the control claims after the arm what holds of any value.
 #[test]
 fn guards_an_arm_spells_alike_prove_nothing_after_it() {
-    let at = |last: &str| fill!("f(k, h(p), h(q), ${last})", last);
+    let at = |last: &str| fill!("f(e, k, ${last})", last);
     for (outer, inner) in [
         (at("true"), at("b")),
         (at("b"), at("true")),
         (at("true"), "k(7)".to_owned()),
     ] {
-        let error = error(&fill!(
-            r#"
+        let program = |after: &str| {
+            fill!(
+                r#"
             use /std/{Bool, Nat, Eq}
             use /std/Bool/{True, Holds}
 
             let Fam(b: Bool) -> Type => match b | true => {} | false => Nat end;
             let same(b: Bool) -> Bool => b;
-            let f(k: (Nat) -> Bool, x: Nat, y: Nat, c: Bool) -> Bool =>
-                match x - y == 0
-                | true => k(0)
-                | false => match c | true => k(1) | false => k(2) end
-                end;
+            let cast(@x: Nat, @y: Nat, e: Eq()(x, y), b: Bool) -> Bool => match e | refl() => b end;
+            let f(@x: Nat, @y: Nat, e: Eq()(x, y), k: (Nat) -> Bool, c: Bool) -> Bool =>
+                match c | true => cast(e, k(0)) | false => k(2) end;
 
-            let lemma(b: Bool, h: (Fam(b)) -> Nat, k: (Nat) -> Bool, p: Fam(b), q: Fam(b)) -> Nat =>
+            let lemma(b: Bool, h: (Fam(b)) -> Nat, k: (Nat) -> Bool, p: Fam(b), q: Fam(b), e: Eq()(h(p), h(q))) -> Nat =>
                 match ${outer}
                 | false => 0
                 | true =>
@@ -1124,20 +1123,24 @@ fn guards_an_arm_spells_alike_prove_nothing_after_it() {
                     | true =>
                         let w: Nat =
                             match b
-                            | true => let _: Eq()(same(k(5)), k(5)) = Eq/refl(); 1
+                            | true => let _: Eq()(same(k(5)), k(5)) = Eq/refl(); let _: Holds(k(0)) = True/qed(); 1
                             | false => 3
                             end;
-                        let _: Holds(k(0)) = True/qed();
+                        let _: Holds(${after}) = True/qed();
                         w
                     end
                 end;
 
             /std/print("ok")
             "#,
-            outer,
-            inner
-        ));
+                outer,
+                inner,
+                after
+            )
+        };
 
+        assert_eq!(run(&program("true")), b"ok", "under {outer} and {inner}");
+        let error = error(&program("k(0)"));
         assert!(
             error.contains("type mismatch")
                 && error.contains("Holds(k(0))")

@@ -31,8 +31,8 @@ mod tests;
 use {
     super::{ByValue, Certifier, Converted, Error, InductAt, concluded},
     curios_analysis::{
-        By, ClassFound, Classes, Within, case_target_indices, member_named, pinned_instance,
-        reads_as_settled, restuck, unfold_spelling,
+        By, case_target_indices, member_named, pinned_instance, reads_as_settled, restuck,
+        unfold_spelling,
     },
     curios_common::recurse,
     curios_core::{
@@ -1619,11 +1619,11 @@ pub fn held_one(certifier: &mut ByValue, this: &Term, that: &Term) -> Result<boo
 }
 
 impl ByValue<'_, '_> {
-    /// Whether `term` is the scrutinee of the equation at `index`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms that are no operations of the algebra: the second of the four questions a judgment's reduction asks (`documentation/design/soundness/a-question-reduction-asks-is-answered-by-plain-reduction.md`), beside [`asked_classes`], [`asked_within`] and [`unread_payload`].
+    /// Whether `term` is the scrutinee of the equation at `index`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms: one of the two questions a judgment's reduction asks (`documentation/design/soundness/a-question-reduction-asks-is-answered-by-plain-reduction.md`), beside [`unread_payload`].
     ///
     /// Compared in the view the spelling was settled in ([`ByValue::settling`]): under its own equation the key reduces to the case value, and nothing would convert with it.
     ///
-    /// **The two are compared whole**, at the levels they closed at: where the elaborator found two calls one once their open levels were joined, it committed the join, as it asks a classing's two atoms.
+    /// **The two are compared whole**, at the levels they closed at: where the elaborator found two calls one once their open levels were joined, it committed the join.
     ///
     /// **The key is read as it was settled where that is what reducing it gives** ([`reads_as_settled`]): filed as its own reduct in the question's view, and gone with it.
     pub(crate) fn asked_scrutinee(
@@ -1645,28 +1645,6 @@ impl ByValue<'_, '_> {
             })
         })
     }
-}
-
-/// Which of `atoms` are one, as reduction asks of a stuck form beside an equation's scrutinee: each compared with the representative of every class opened before it, by plain reduction ([`ByValue::plainly`]).
-pub fn asked_classes(certifier: &mut ByValue, atoms: &[Term]) -> Result<Classes, ReduceError> {
-    profile!("convert::asked_classes");
-    let hearing = certifier.hearing();
-    certifier.plainly(|certifier| {
-        Classes::of(atoms, hearing.as_deref(), |asked| {
-            ClassFound::decided(asked, |this, that| held_one(certifier, this, that))
-        })
-    })
-}
-
-/// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, as [`asked_classes`] classes a stuck fold's atoms.
-pub fn asked_within(certifier: &mut ByValue, within: &mut Within) -> Result<(), ReduceError> {
-    profile!("convert::asked_within");
-    let hearing = certifier.hearing();
-    certifier.plainly(|certifier| {
-        within.class(hearing.as_deref(), |asked| {
-            ClassFound::decided(asked, |this, that| held_one(certifier, this, that))
-        })
-    })
 }
 
 /// What the instance a match states says of a match with one arm: the instance, the one the arm's constructor builds at the payload its indices state, and that payload.

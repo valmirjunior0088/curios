@@ -1,12 +1,9 @@
-mod algebra;
-pub use algebra::*;
-
 mod signature;
 pub use signature::*;
 
 use {
     super::{Nat, Shaped, Subterm, Term, Visitor},
-    crate::{Build, InItemsAlone, ListItems, int_sum, int_terms},
+    crate::{Build, InItemsAlone, ListItems},
     curios_num::{Binary, Floating, Integer, Natural, Whole},
     std::ptr,
 };
@@ -324,6 +321,23 @@ impl Intrinsic {
         Self::NatMul(left.into(), right.into())
     }
 
+    /// Where `operand` — this conversion's operand, reduced — is the result of the conversion this one undoes, that conversion's own operand: `Byte/of_nat(Byte/to_nat(b))` is `b`, and `Flt/of_le_bytes(Flt/to_le_bytes(x))` is `x`.
+    ///
+    /// **A round trip is the inversion of a constructor, not an equation about arithmetic.** A narrowing states the bound that makes its operand a value of the narrower carrier, so the value it builds *is* that operand, and reading it back is the operand again: a natural below 256 and its byte, an integer not negative and its natural, eight bytes and the float they are, every bit pattern a distinct one and no NaN canonicalized. That is what keeps a bound established at one carrier through the trip.
+    pub(crate) fn undone<'a>(&self, operand: &'a Term) -> Option<&'a Term> {
+        let Subterm::Intrinsic(inner) = &**operand else {
+            return None;
+        };
+        match (self, inner) {
+            (Self::ByteToNat(_), Self::NatToByte { nat: held, .. })
+            | (Self::NatToByte { .. }, Self::ByteToNat(held))
+            | (Self::NatToInt(_), Self::IntToNat { int: held, .. })
+            | (Self::FltToLeBytes(_), Self::FltOfLeBytes { bytes: held, .. })
+            | (Self::FltOfLeBytes { .. }, Self::FltToLeBytes(held)) => Some(held),
+            _ => None,
+        }
+    }
+
     /// `left < right` on `Nat`, as Core spells a strict order: `left + 1 <= right`, the successor written in the sum's normal form, as `/std/Nat/lt` writes it, and the literal floor the two sides share taken off, as the comparison's equation at two successors takes it off, so `n < 64` is `n <= 63`. A floor is read as reduction leaves it and as a successor is written before reduction folds it, a sum's literal last summand, so a bound is spelled as a guard on it reduces to without folding either side. Only the floor: an atom the two sides share as written may be one a reduction of either side folds away — `256 * (m / 256) + m % 256` is `m` — so a spelling that took it off would meet a guard the reduced comparison never meets. A bound that shares no floor stands as written.
     pub fn nat_lt<F, S>(left: F, right: S) -> Self
     where
@@ -344,20 +358,19 @@ impl Intrinsic {
         )
     }
 
-    /// `left < right` on `Int`, as Core spells a strict order: `left + 1 <= right`, as [`Intrinsic::nat_lt`] spells it on `Nat`, the smaller of the two constants taken off both sides.
+    /// `left < right` on `Int`, as Core spells a strict order: `left + 1 <= right`, as `/std/Int/lt` writes it, a literal's successor the literal it is. A constant the two sides share stands on both: taking it off is a law at `Int`, and no step.
     pub fn int_lt<F, S>(left: F, right: S) -> Self
     where
         F: Into<Term>,
         S: Into<Term>,
     {
-        let one = Term::intrinsic(Self::Int(Integer::from(1i32)));
-        let (left, right) = (int_sum(&left.into(), &one), right.into());
-        let shared = std::cmp::min(int_terms(&left).0, int_terms(&right).0);
-        if shared == Integer::from(0i32) {
-            return Self::IntLe(left, right);
-        }
-        let shift = Term::intrinsic(Self::Int(-shared));
-        Self::IntLe(int_sum(&left, &shift), int_sum(&right, &shift))
+        let left = left.into();
+        let one = Integer::from(1i32);
+        let reached = match left.as_int() {
+            Some(value) => Self::Int(value + one),
+            None => Self::IntAdd(left, Term::intrinsic(Self::Int(one))),
+        };
+        Self::IntLe(Term::intrinsic(reached), right.into())
     }
 
     /// A `BytesLen` node from anything term-shaped.

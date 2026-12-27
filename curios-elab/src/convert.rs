@@ -1,3 +1,6 @@
+mod asked;
+pub use asked::{ClassAsked, ClassFound};
+
 mod inhabited;
 use inhabited::*;
 
@@ -7,7 +10,7 @@ mod neutral;
 use neutral::*;
 pub use neutral::{
     Binders, Opened, SortReader, apply_param_types, at_one_instance, hold_at_one_instance,
-    levels_clash_to_conversion, may_be_at_one_instance, synth_neutral,
+    may_be_at_one_instance, synth_neutral,
 };
 
 mod occurrence;
@@ -20,26 +23,26 @@ pub use pairs::*;
 mod sort;
 pub use sort::*;
 
+mod split;
+use split::*;
+
 mod steps;
 pub use steps::unfolded_to;
 use steps::*;
 
 #[cfg(test)]
-mod test_support;
+pub mod test_support;
 #[cfg(test)]
 mod tests;
 
 use {
     super::{Context, applied_head, check, kept_unfolding, normalize_past, reduce, reduce_forced},
     crate::{
-        Applied, Conversion, Converted, Declined, Error, FunctionAsked, HeldFrames, Occurrence,
-        Scoped, Sought, Stated, function_stated, last_arguments, locals_outside_spines,
-        metavar_origins, metavar_spines, read_outside_spines, zonk_solved_term_metas,
+        Applied, Conversion, Converted, Error, FunctionAsked, HeldFrames, Occurrence, Scoped,
+        Sought, Stated, function_stated, last_arguments, locals_outside_spines, metavar_origins,
+        metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
-    curios_analysis::{
-        By, ClassAsked, ClassFound, Classes, member_named, restuck, unfold_kept_call,
-        unfold_rec_apply,
-    },
+    curios_analysis::{By, member_named, restuck, unfold_kept_call, unfold_rec_apply},
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, Build, CalleeId, Carrier, Cases, Cost, Cursor,
@@ -148,22 +151,10 @@ pub struct Escaping {
 /// What a conversion run says beside a mismatch, of the problem the run ended on.
 #[derive(Debug)]
 pub enum Beside {
-    /// What it left uncompared: the two sides the mismatch shows are two it did not decide between.
-    Declined(Declined),
     /// The candidate it found and the metavariable's birth refused: the two sides it was comparing were not found apart, and what is refused is a solution.
     Rejected(Box<Rejected>),
     /// The candidate it found names a binder out of the metavariable's scope: the two sides it was comparing were not found apart, and what is refused is a solution.
     Escaping(Box<Escaping>),
-}
-
-impl Beside {
-    /// What was left uncompared, where that is what was said.
-    pub fn declined(self) -> Option<Declined> {
-        match self {
-            Self::Declined(declined) => Some(declined),
-            Self::Rejected(_) | Self::Escaping(_) => None,
-        }
-    }
 }
 
 /// The binders a candidate lambda abstracts: each one's mark, its label and its domain.
@@ -220,7 +211,7 @@ pub fn same_uncommitted(
     Ok(found_uncommitted(context, &Pairs::default(), this, that)? == ClassFound::One)
 }
 
-/// [`same_uncommitted`] for a pair asked about inside the unfolding of `pairs`, told apart from a pair an open level or sort stood between ([`ClassFound::Withheld`]): what a comparison asks of a part of the problem it has in hand, a classing's atoms among them. A pair a term metavariable stood between is apart, since no join solves one.
+/// [`same_uncommitted`] for a pair asked about inside the unfolding of `pairs`, told apart from a pair an open level or sort stood between ([`ClassFound::Withheld`]): what a comparison asks of a part of the problem it has in hand. A pair a term metavariable stood between is apart, since no join solves one.
 fn found_uncommitted(
     context: &mut Context,
     pairs: &Pairs,
@@ -297,12 +288,17 @@ fn found_uncommitted(
     })
 }
 
-/// What the elaborator's conversion answers a classing's question (`curios-analysis`'s `Classes::of`): whether two atoms are one with nothing committed, and of atoms an open level or sort stood between, whether they are one once those are joined, the join committed where `asked` is [`ClassAsked::Joined`]. What a classing asks of its atoms; whoever has two terms alone asks [`one_once_joined`].
+/// What the elaborator's conversion answers a question of the prover's classes of atoms: whether two atoms are one with nothing committed, and of atoms an open level or sort stood between, whether they are one once those are joined, the join committed where `asked` is [`ClassAsked::Joined`]. Whoever has two terms alone asks [`one_once_joined`].
 pub fn asked_of_atoms(
     context: &mut Context,
     asked: ClassAsked<'_>,
 ) -> Result<ClassFound, ReduceError> {
-    asked_of_atoms_inside(context, &Pairs::default(), asked)
+    let pairs = Pairs::default();
+    match asked {
+        ClassAsked::One(this, that) => found_uncommitted(context, &pairs, this, that),
+        ClassAsked::OnceJoined(this, that) => joined(context, &pairs, this, [that], false),
+        ClassAsked::Joined(first, others) => joined(context, &pairs, first, others, true),
+    }
 }
 
 /// Whether `this` and `that` are one with no term metavariable solved, once each level and sort still open between them is joined, the join kept where they are one and `kept` asks for it, and nothing committed otherwise.
@@ -321,19 +317,6 @@ pub fn one_once_joined(
     };
 
     Ok(found == ClassFound::One)
-}
-
-/// [`asked_of_atoms`] for atoms asked about inside the unfolding of `pairs`, as conversion's own classing asks of its atoms.
-fn asked_of_atoms_inside(
-    context: &mut Context,
-    pairs: &Pairs,
-    asked: ClassAsked<'_>,
-) -> Result<ClassFound, ReduceError> {
-    match asked {
-        ClassAsked::One(this, that) => found_uncommitted(context, pairs, this, that),
-        ClassAsked::OnceJoined(this, that) => joined(context, pairs, this, [that], false),
-        ClassAsked::Joined(first, others) => joined(context, pairs, first, others, true),
-    }
 }
 
 /// Whether `others` each convert with `first` once their open levels and sorts are joined, with no term metavariable solved: each compared with `first` as an ordinary check compares them, nothing withheld, and everything that wrote undone unless `commit` asks for the join and every one is one with `first` by it. A join the solver refuses is no join: the atoms are not one, and nothing of the attempt stands. Nor is one that leaves the levels no model, which is asked here, since an equation is recorded without asking it ([`UniverseSolver::add_eq`](crate::UniverseSolver::add_eq)): two uses a line above has put one over the other are two, as they are to a key's hit. A store with no model before the join keeps no two apart, its conflict being the declaration's to report.
@@ -413,30 +396,6 @@ fn joined<'t>(
     Ok(ClassFound::from(
         one && (modelled || !context.universes().consistent()),
     ))
-}
-
-/// Which of `atoms` are one by `same`, as a classing asks of them (`curios-analysis`'s `Classes::of`). The comparison is one conversion inside another, so it buys its depth with stack.
-pub fn classing(
-    context: &mut Context,
-    atoms: &[Term],
-    same: impl FnMut(&mut Context, ClassAsked<'_>) -> Result<ClassFound, ReduceError>,
-) -> Result<Classes, ReduceError> {
-    let mut classes = Classes::default();
-    classing_among(context, &mut classes, atoms, same)?;
-    Ok(classes)
-}
-
-/// [`classing`] among the classes `classes` already holds (`curios-analysis`'s `Classes::join`): what a reader asks that meets its atoms a term at a time, as the reader of the facts a bound follows from does.
-pub fn classing_among(
-    context: &mut Context,
-    classes: &mut Classes,
-    atoms: &[Term],
-    mut same: impl FnMut(&mut Context, ClassAsked<'_>) -> Result<ClassFound, ReduceError>,
-) -> Result<(), ReduceError> {
-    let hearing = context.hearing();
-    classes.join(atoms, hearing.as_deref(), |asked| {
-        recurse(|| same(context, asked))
-    })
 }
 
 pub fn convert_outcome(
@@ -1206,11 +1165,9 @@ struct Convert {
     blocked: Vec<Problem>,
     // Whether a metavariable was solved since the last `blocked` sweep — the signal that retrying `blocked` could make further progress.
     progress: bool,
-    // What the problem in hand declined to compare. Cleared as each problem is taken up, so one that is parked leaves nothing behind and only the problem a mismatch ends on speaks in its report.
-    declined: Option<Declined>,
-    // The candidate the problem in hand found for a metavariable and saw refused where the metavariable was born. Cleared as each problem is taken up, as what it declined is.
+    // The candidate the problem in hand found for a metavariable and saw refused where the metavariable was born. Cleared as each problem is taken up, so one that is parked leaves nothing behind and only the problem a mismatch ends on speaks in its report.
     rejected: Option<Box<Rejected>>,
-    // The candidate the problem in hand found for a metavariable that names a binder out of the metavariable's scope. Cleared as each problem is taken up, as what it declined is.
+    // The candidate the problem in hand found for a metavariable that names a binder out of the metavariable's scope. Cleared as each problem is taken up, as a refused one is.
     escaping: Option<Box<Escaping>>,
     // Whether whoever handed this run its problem wrote that problem's judgment, which is written no second time: what its step poses or leaves waiting is taken up inside it, read beneath it with no flow.
     handed: bool,
@@ -1341,7 +1298,6 @@ impl Convert {
             pending: VecDeque::new(),
             blocked: Vec::new(),
             progress: false,
-            declined: None,
             rejected: None,
             escaping: None,
             handed: false,
@@ -1401,7 +1357,6 @@ impl Convert {
     /// Say of this run's refusal what a run inside it was refused beside.
     fn refused_beside(&mut self, beside: Option<Beside>) {
         match beside {
-            Some(Beside::Declined(declined)) => self.declined = Some(declined),
             Some(Beside::Rejected(rejected)) => self.rejected = Some(rejected),
             Some(Beside::Escaping(escaping)) => self.escaping = Some(escaping),
             None => {}
@@ -3670,11 +3625,9 @@ impl Convert {
     fn run(&mut self, context: &mut Context) -> Result<Outcome, ReduceError> {
         loop {
             if !self.drain(context)? {
-                // A candidate refused is what the problem came to, whatever it left uncompared on the way.
                 let rejected = self.rejected.take().map(Beside::Rejected);
                 let escaping = self.escaping.take().map(Beside::Escaping);
-                let declined = self.declined.take().map(Beside::Declined);
-                return Ok(Outcome::Mismatch(rejected.or(escaping).or(declined)));
+                return Ok(Outcome::Mismatch(rejected.or(escaping)));
             }
 
             // Fixpoint: retry postponed constraints only when a fresh solution since the last sweep could have unblocked them.
@@ -3770,7 +3723,6 @@ impl Convert {
             relation,
             flow: _,
         } = problem;
-        self.declined = None;
         self.rejected = None;
         self.escaping = None;
         self.reduced = false;

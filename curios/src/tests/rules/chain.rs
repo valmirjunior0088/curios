@@ -2,27 +2,35 @@
 //!
 //! The chain is `curios-analysis`'s `convert_intrinsics`, and the rule is `documentation/design/soundness/conversion-is-one-relation-in-both-checkers.md`. The certifier's halves share each name in `curios_cert`'s `certifier::convert::tests::structural`.
 
-use {super::test_support::*, curios_elab::Error};
+use {super::test_support::*, curios_common::fill, curios_elab::Error};
 
-// A truncated difference does not commute where a sum does: at `a := 5`, `b := 3` one side is `2` and the other `0`, so a chain that read `-` as a commutative operation, pairing its operands as it pairs a sum's, would hold the two one and `Eq/subst` would carry `True` to `False`. The control states the sum, whose operands the chain pairs.
+// No operation converts with its operands exchanged. A chain that read `-` as an operation that commutes would hold two terms one that part at `a := 5`, `b := 3`, where one side is `2` and the other `0`, and `Eq/subst` would carry `True` to `False`; that a sum's and a product's operands stand in either order is a law of theirs, `Nat/add/comm` and `Nat/mul/comm`, which the author cites. The control states each beside itself respelled, whose operands convert each in its place.
 #[test]
-fn a_difference_does_not_convert_with_its_operands_swapped() {
-    control(
-        r#"
+fn an_operation_does_not_convert_with_its_operands_exchanged() {
+    for operator in ["+", "*", "-"] {
+        let respelled = fill!("Eq()(a ${operator} b, same(a) ${operator} b)", operator);
+        let exchanged = fill!("Eq()(a ${operator} b, b ${operator} a)", operator);
+        let refused = fill!("/sys/Eq(Nat)(a ${operator} b, b ${operator} a)", operator);
+
+        control(
+            &fill!(
+                r#"
         use /std/{Nat, Eq}
 
-        let swapped(a: Nat, b: Nat) -> Eq()(a + b, b + a) => Eq/refl();
+        let same(n: Nat) -> Nat => n;
+        let exchanged(a: Nat, b: Nat) -> ${respelled} => Eq/refl();
         /std/print("ok")
         "#,
-        b"ok",
-    )
-    .refused(&[
-        ("Eq()(a + b, b + a)", "Eq()(a - b, b - a)"),
-    ])
-    .by_elaborator_in(
-        "/swapped",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Nat)(a - b, b - a)"),
-    );
+                respelled = respelled.as_str()
+            ),
+            b"ok",
+        )
+        .refused(&[(&respelled, &exchanged)])
+        .by_elaborator_in(
+            "/exchanged",
+            |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == refused),
+        );
+    }
 }
 
 // A proposition apart by a law of `Bool`'s alone is refused as its author wrote it: a conjunction against its operands swapped agrees at every assignment, but a connective steps as its definition does and no further, the law is `/std`'s to prove, and the refusal states the two sides untouched. The control is a conjunction whose first operand is `false`, which is `false`.

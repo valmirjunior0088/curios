@@ -48,86 +48,174 @@ fn an_arms_restatement_naming_no_local_leaves_nothing_the_declaration_reads_afte
     );
 }
 
-/// The board's guard settled by the unit type, with the split on `g(c)`, an expression, where the ticket split on `c`: the inner arm records `g(c) = true`, solves nothing and re-types nothing, so the guard is not restated there. Inside it `F(g(c))` reduces to `{}`, `h(p)` and `h(q)` are one atom, and `u` reduces a stuck form naming the guard's locals, which asks for the guard's reduced spelling.
-const A_GUARD_SETTLED_UNDER_AN_INNER_ARMS_EQUATION: &str = r#"
-((g: (b: #BoolType) -> #BoolType, c: #BoolType, h: (x: #{goal = Type} match g(c)
-        | false =>
-            #NatType
-        | true =>
-            {}
-        end) -> #NatType, k: (n: #NatType) -> #BoolType, p: #{goal = Type} match g(c)
-    | false =>
-        #NatType
-    | true =>
-        {}
-    end, q: #{goal = Type} match g(c)
-    | false =>
-        #NatType
-    | true =>
-        {}
-    end, guard: /std/Bool/Holds(#{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
-        | false =>
-            k(1)
-        | true =>
-            k(0)
-        end)) =>
-    #{goal = /std/Bool/Holds(k(0))} match #{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
-    | false =>
-        k(1)
-    | true =>
-        k(0)
-    end
-    | false =>
-        #{goal = /std/Bool/Holds(k(0)), cases = {family = /std/Bool/False}} match guard
-        end
-    | true =>
-        let w:
-            #{node = InductType}
-            /std/Bool/True() =
-            #{goal = #{node = InductType} /std/Bool/True()} match g(c)
-            | false =>
-                #{node = Variant}
-                /std/Bool/True/qed()
-            | true =>
-                let u: /std/Bool/Holds(#NatEql(#NatSub(#NatAdd(h(p), h(q)), #NatAdd(h(p), h(p))), 0)) =
-                    #{node = Variant}
-                    /std/Bool/True/qed();
-                #{node = Variant}
-                /std/Bool/True/qed()
-            end;
-        #{node = Variant}
-        /std/Bool/True/qed()
-    end)(
-    (b2: #BoolType) => b2,
-    false,
-    (n2: #NatType) => n2,
-    (n3: #NatType) => #NatEql(n3, 1),
-    1,
-    0,
-    #{node = Variant}
-    /std/Bool/True/qed()
-)
-"#;
+/// `/probe`, whose guard a split settles: over `p, q : operand`, units in one arm of the split and numbers in the other, `guard` is assumed, which comes to a case at units that it is not written as, and then stands the split. A claim is made in the arm where the operands are units, and one after the split.
+struct Split {
+    /// What the module declares before `/probe`.
+    declared: &'static str,
+    /// The variables the operands' type, the guard and the split name.
+    given: &'static str,
+    operand: &'static str,
+    /// What is assumed of the operands and `h`, after them.
+    facts: &'static str,
+    /// The match the guard stands inside, before and after it.
+    around: (&'static str, &'static str),
+    guard: &'static str,
+    /// The split, before and after the claim in the arm where the operands are units.
+    split: (&'static str, &'static str),
+}
 
-// Settled with the inner arm's equation in force, the guard's spelling would be `k(0)`, kept with the guard past the arm, and the `qed` after the split would hold at `Holds(k(0))`, which at `g` the identity and `c := false` is `Holds(false)`: the closing term would be admitted at `False`. A settlement withholds the equation it settles and every one inside it, so the spelling is the stuck match and that `qed` is refused. `curios`'s `tests::rules::arm` holds the elaborator to the same term.
+/// The split on `c`, whose `true` arm types the operands at the unit type, under the equation that `h(p, q)` is nought: at units it answers `h(q, p)`, which the guard reads.
+const ON_C: Split = Split {
+    declared: "",
+    given: "c: #BoolType, k: (n: #NatType) -> #BoolType",
+    operand: "#{goal = Type} match c | false => #NatType | true => {} end",
+    facts: "",
+    around: (
+        "#{goal = #{node = InductType} /std/Bool/True()} match h(p, q) | 0 => ",
+        " | j + 1 => #{node = Variant} /std/Bool/True/qed() end",
+    ),
+    guard: "#{goal = #BoolType} match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end",
+    split: (
+        "match c | false => #{node = Variant} /std/Bool/True/qed() | true => ",
+        " end",
+    ),
+};
+
+/// A proposition whose one case says its payload by either index.
+const SAME: &str =
+    "induct /Same: (a: #NatType, b: #NatType) -> pub Prop | refl(n: #NatType): (n, n) end";
+
+/// A guard that comes to `k(0)` at units with no equation in force: a match on `at`, a proof of `Same(h(p, q), h(q, p))`, is its one arm where the two calls are one. What the tests of an arm on an expression settle, since a guard's spelling reads every other equation one height down, where the arm's is not in view.
+const BY_A_PROOF: Split = Split {
+    declared: SAME,
+    around: ("", ""),
+    facts: ", at: #{node = InductType} /Same()(h(p, q), h(q, p))",
+    guard: "#{goal = #BoolType} match (#{goal = #BoolType, cases = {family = /Same, stated = #{node = InductType} /Same()(h(p, q), h(q, p))}} match at | refl(z) => true end) | false => k(1) | true => k(0) end",
+    ..ON_C
+};
+
+impl Split {
+    /// What the certifier says of the module whose claims, in the split's arm and after it, are `claims`.
+    fn verdicts(&self, claims: &[&str]) -> Vec<Refusal> {
+        let [inside, after] = claims else {
+            panic!("a claim inside the split and one after it")
+        };
+        let binders = fill!(
+            "(${given}, h: (x: ${operand}, y: ${operand}) -> #NatType, p: ${operand}, q: ${operand}${facts})",
+            facts = self.facts,
+            given = self.given,
+            operand = self.operand
+        );
+        let claimed = fill!(
+            r#"
+            #{goal = #{node = InductType} /std/Bool/True()} match ${guard}
+            | false => #{node = Variant} /std/Bool/True/qed()
+            | true =>
+                let split: #{node = InductType} /std/Bool/True() =
+                    #{goal = #{node = InductType} /std/Bool/True()} ${opens}
+                        (let inside: /std/Bool/Holds(${inside}) = #{node = Variant} /std/Bool/True/qed();
+                        #{node = Variant} /std/Bool/True/qed())${closes};
+                let after: /std/Bool/Holds(${after}) = #{node = Variant} /std/Bool/True/qed();
+                #{node = Variant} /std/Bool/True/qed()
+            end"#,
+            guard = self.guard,
+            opens = self.split.0,
+            closes = self.split.1,
+            inside,
+            after
+        );
+
+        core_text_refusals(&fill!(
+            r#"
+            ${PROPOSITIONS}
+            ${declared}
+            let /probe : ${binders} -> #{node = InductType} /std/Bool/True() =
+                ${binders} => ${opens}${claimed}${closes};
+            /std/Bool/True/qed()
+            "#,
+            PROPOSITIONS,
+            declared = self.declared,
+            binders,
+            opens = self.around.0,
+            claimed,
+            closes = self.around.1
+        ))
+    }
+
+    /// Hold the split to its guard: `settled`, a case the guard comes to where the operands are units, is claimed inside the split and refused after it, where the guard itself is what stands, and `other`, no case of it, is refused inside. Kept past the split, what answers `settled` there would type it after, where at `c := false` and numbers apart it need not hold.
+    fn holds_its_guard(&self, settled: &str, other: &str) {
+        judged_claim_by_claim(&[(settled, other), (self.guard, settled)], |claims| {
+            self.verdicts(claims)
+        });
+    }
+}
+
+/// A guard settled by the unit type, a match on a proof whose ends are one there, with the split on `g(c)`, an expression, where a ticket of the board split on `c`: the inner arm records `g(c) = true`, solves nothing and re-types nothing, and the operands' type reduces to `{}` there. `curios`'s `tests::rules::arm` holds the elaborator to the same term.
 #[test]
 fn a_guard_settled_under_an_inner_arms_equation_answers_nothing_after_that_arm() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_GUARD_SETTLED_UNDER_AN_INNER_ARMS_EQUATION}",
-        PROPOSITIONS,
-        A_GUARD_SETTLED_UNDER_AN_INNER_ARMS_EQUATION
-    ));
-
-    assert!(
-        matches!(
-            &verdicts[..],
-            [Refusal {
-                name: None,
-                error: Error::Mismatch { .. }
-            }]
+    Split {
+        given: "g: (b: #BoolType) -> #BoolType, c: #BoolType, k: (n: #NatType) -> #BoolType",
+        operand: "#{goal = Type} match g(c) | false => #NatType | true => {} end",
+        split: (
+            "match g(c) | false => #{node = Variant} /std/Bool/True/qed() | true => ",
+            " end",
         ),
-        "{verdicts:?}"
-    );
+        ..BY_A_PROOF
+    }
+    .holds_its_guard("k(0)", "k(1)");
+}
+
+/// The same with the split on `c.0`, the projection a character dispatch reads: the inner arm records `c.0 = 97`.
+#[test]
+fn a_guard_settled_under_a_character_arm_answers_nothing_after_that_arm() {
+    Split {
+        declared: "struct /C: pub Type { code: #NatType }\ninduct /Same: (a: #NatType, b: #NatType) -> pub Prop | refl(n: #NatType): (n, n) end",
+        given: "c: #{node = StructType} /C(), k: (n: #NatType) -> #BoolType",
+        operand: "#{goal = Type} match #{field = Struct(/C, 0)} c.0 | 97 => {} | _ => #NatType end",
+        split: (
+            "match #{field = Struct(/C, 0)} c.0 | 97 => ",
+            " | _ => #{node = Variant} /std/Bool/True/qed() end",
+        ),
+        ..BY_A_PROOF
+    }
+    .holds_its_guard("k(0)", "k(1)");
+}
+
+/// What the certifier's conversion answers of a restated guard inside the split goes with the restatement: the guard is `k(m(r))` at units, and the claim there is `k(m(s))`, which the certifier's conversion holds one with it, `r` and `s` being proofs of one proposition.
+#[test]
+fn a_conversions_answer_through_a_restated_guard_answers_nothing_after_the_split() {
+    Split {
+        given: "c: #BoolType, k: (n: #BoolType) -> #BoolType, m: (t: #{node = InductType} /std/Bool/True()) -> #BoolType, m2: #BoolType, r: #{node = InductType} /std/Bool/True(), s: #{node = InductType} /std/Bool/True()",
+        guard: "#{goal = #BoolType} match #NatEql(h(q, p), 0) | false => k(m2) | true => k(m(r)) end",
+        ..ON_C
+    }
+    .holds_its_guard("k(m(s))", "k(m2)");
+}
+
+/// A guard that reads the split's locals through a definition it hands them to is restated by the split as one that names them where it reads them: a definition's body is closed, so what it reads of them is what the guard hands it, and the guard names `h`, `p` and `q`, whose types name `c`.
+#[test]
+fn a_guard_through_a_definition_answers_nothing_after_the_split() {
+    Split {
+        declared: "let /G: (u: (e: #NatType) -> #NatType, i: #NatType) -> #NatType = (u: (e: #NatType) -> #NatType, i: #NatType) => #{goal = #NatType} match i | 0 => u(0) | j + 1 => j end;",
+        guard: "#{goal = #BoolType} match #NatEql(/G((e: #NatType) => h(q, p), 0), 0) | false => k(1) | true => k(0) end",
+        ..ON_C
+    }
+    .holds_its_guard("k(0)", "k(1)");
+}
+
+/// A guard over a variable an index inversion solved is recorded by value, the variable bound to its solution, so it names `h`, `p` and `q` and the split restates it: `n` is the payload of a proof of `Same(x, h(q, p))`, and its arm solves it to `h(q, p)`.
+#[test]
+fn a_guard_over_an_inversions_solutions_answers_nothing_after_the_split() {
+    Split {
+        declared: SAME,
+        around: (
+            "#{goal = #{node = InductType} /std/Bool/True()} match h(p, q) | 0 => ((x: #NatType, e: #{node = InductType} /Same()(x, h(q, p))) => #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Same}} match e | refl(n) => ",
+            " end)(h(q, p), #{node = Variant} /Same/refl(h(q, p))) | j + 1 => #{node = Variant} /std/Bool/True/qed() end",
+        ),
+        guard: "#{goal = #BoolType} match #NatEql(n, 0) | false => k(1) | true => k(0) end",
+        ..ON_C
+    }
+    .holds_its_guard("k(0)", "k(1)");
 }
 
 /// `Two(n)` has two cases, both at `0`. The scrutinee `w(())` is no variable, so the `a` arm records `w(()) = a`; its index inversion solves `n := 0`, which `w`'s type names, so the equation just assumed is restated at the solution in the same arm, and `inside` reads it. After the match `after` asks the same proposition, `n` open and `w(())` no case.
@@ -177,188 +265,6 @@ fn an_arms_own_equation_restated_at_its_index_solution_answers_nothing_after_the
         "${PROPOSITIONS}\n${AN_ARMS_OWN_EQUATION_RESTATED}",
         PROPOSITIONS,
         AN_ARMS_OWN_EQUATION_RESTATED
-    ));
-
-    assert!(
-        matches!(
-            &verdicts[..],
-            [Refusal {
-                name: None,
-                error: Error::Mismatch { .. }
-            }]
-        ),
-        "{verdicts:?}"
-    );
-}
-
-/// The guard is the match on `h(p) - h(q) == 0`, `a == b` at `true` and `a == b + 1` at `false`, and its `false` arm assumes it `false`. The `true` arm of the split on `c` re-types `p` and `q` at `{}`, where `h(p)` and `h(q)` are one atom, so the guard, restated there, settles to `a == b`; the readers then hold `b == a`, that spelling with its sides in the other order, `false`, and `inside` reads it. After the split `after` asks the same.
-const A_READERS_ANSWER_UNDER_A_SPLIT: &str = r#"
-((c: #BoolType, h: (x: #{goal = Type} match c
-        | false =>
-            #NatType
-        | true =>
-            {}
-        end) -> #NatType, a: #NatType, b: #NatType, p: #{goal = Type} match c
-    | false =>
-        #NatType
-    | true =>
-        {}
-    end, q: #{goal = Type} match c
-    | false =>
-        #NatType
-    | true =>
-        {}
-    end, guard: /std/Bool/Holds(/std/Bool/not(#{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
-        | false =>
-            #NatEql(a, #NatAdd(b, 1))
-        | true =>
-            #NatEql(a, b)
-        end))) =>
-    #{goal = /std/Bool/Holds(/std/Bool/not(#NatEql(b, a)))} match #{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
-    | false =>
-        #NatEql(a, #NatAdd(b, 1))
-    | true =>
-        #NatEql(a, b)
-    end
-    | false =>
-        let w:
-            #{node = InductType}
-            /std/Bool/True() =
-            #{goal = #{node = InductType} /std/Bool/True()} match c
-            | false =>
-                #{node = Variant}
-                /std/Bool/True/qed()
-            | true =>
-                let inside: /std/Bool/Holds(/std/Bool/not(#NatEql(b, a))) =
-                    #{node = Variant}
-                    /std/Bool/True/qed();
-                #{node = Variant}
-                /std/Bool/True/qed()
-            end;
-        let after: /std/Bool/Holds(/std/Bool/not(#NatEql(b, a))) =
-            #{node = Variant}
-            /std/Bool/True/qed();
-        after
-    | true =>
-        #{goal = /std/Bool/Holds(/std/Bool/not(#NatEql(b, a))), cases = {family = /std/Bool/False}} match guard
-        end
-    end)(
-    false,
-    (n2: #NatType) => n2,
-    0,
-    0,
-    1,
-    0,
-    #{node = Variant}
-    /std/Bool/True/qed()
-)
-"#;
-
-// What the readers answered of a restated guard inside the split goes with the restatement: after the split `c` is open, the guard's spelling is the stuck match, `b == a` is nothing the equation answers, and `after` is refused. Kept past the split, the readers' answer would type `after`, and at `c := false`, `a := 0`, `b := 0`, where the guard is `0 == 1`, `false`, `Holds(0 != 0)` is `False`, so the closing term would be admitted at `False`.
-#[test]
-fn a_readers_answer_through_a_restated_guard_answers_nothing_after_the_split() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${OPERATORS}\n${A_READERS_ANSWER_UNDER_A_SPLIT}",
-        PROPOSITIONS,
-        OPERATORS,
-        A_READERS_ANSWER_UNDER_A_SPLIT
-    ));
-
-    assert!(
-        matches!(
-            &verdicts[..],
-            [Refusal {
-                name: None,
-                error: Error::Mismatch { .. }
-            }]
-        ),
-        "{verdicts:?}"
-    );
-}
-
-/// The guard is the match on `h(p) - h(q) == 0`, `k(m(r))` at `true` and `k(m2)` at `false`, and its `true` arm assumes it `true`. The `true` arm of the split on `c` re-types `p` and `q` at `{}`, so the guard, restated there, settles to `k(m(r))`; `inside` asks `k(m(s))`, which no reader takes apart and which the certifier's conversion holds one with `k(m(r))`, `r` and `s` being proofs of one proposition, so the restatement answers it. After the split `after` asks the same.
-const A_CONVERSIONS_ANSWER_UNDER_A_SPLIT: &str = r#"
-((c: #BoolType, h: (x: #{goal = Type} match c
-        | false =>
-            #NatType
-        | true =>
-            {}
-        end) -> #NatType, k: (n: #BoolType) -> #BoolType, m: (t:
-        #{node = InductType}
-        /std/Bool/True()) -> #BoolType, m2: #BoolType, r:
-        #{node = InductType}
-        /std/Bool/True(), s:
-        #{node = InductType}
-        /std/Bool/True(), p: #{goal = Type} match c
-    | false =>
-        #NatType
-    | true =>
-        {}
-    end, q: #{goal = Type} match c
-    | false =>
-        #NatType
-    | true =>
-        {}
-    end, guard: /std/Bool/Holds(#{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
-        | false =>
-            k(m2)
-        | true =>
-            k(m(r))
-        end)) =>
-    #{goal = /std/Bool/Holds(k(m(s)))} match #{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
-    | false =>
-        k(m2)
-    | true =>
-        k(m(r))
-    end
-    | false =>
-        #{goal = /std/Bool/Holds(k(m(s))), cases = {family = /std/Bool/False}} match guard
-        end
-    | true =>
-        let w:
-            #{node = InductType}
-            /std/Bool/True() =
-            #{goal = #{node = InductType} /std/Bool/True()} match c
-            | false =>
-                #{node = Variant}
-                /std/Bool/True/qed()
-            | true =>
-                let inside: /std/Bool/Holds(k(m(s))) =
-                    #{node = Variant}
-                    /std/Bool/True/qed();
-                #{node = Variant}
-                /std/Bool/True/qed()
-            end;
-        let after: /std/Bool/Holds(k(m(s))) =
-            #{node = Variant}
-            /std/Bool/True/qed();
-        after
-    end)(
-    false,
-    (n2: #NatType) => n2,
-    (b2: #BoolType) => b2,
-    (t2:
-        #{node = InductType}
-        /std/Bool/True()) => false,
-    true,
-    #{node = Variant}
-    /std/Bool/True/qed(),
-    #{node = Variant}
-    /std/Bool/True/qed(),
-    1,
-    0,
-    #{node = Variant}
-    /std/Bool/True/qed()
-)
-"#;
-
-// What the certifier's conversion answered of a restated guard inside the split, asked from inside reduction, goes with the restatement: `after` is refused. Kept past the split, the answer would type `after`, and at `c := false`, `p := 1`, `q := 0`, `k` the identity, `m(_) := false`, `m2 := true`, where the guard is `true`, `Holds(k(m(s)))` is `Holds(false)`, so the closing term would be admitted at `False`.
-#[test]
-fn a_conversions_answer_through_a_restated_guard_answers_nothing_after_the_split() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_CONVERSIONS_ANSWER_UNDER_A_SPLIT}",
-        PROPOSITIONS,
-        A_CONVERSIONS_ANSWER_UNDER_A_SPLIT
     ));
 
     assert!(
@@ -488,226 +394,6 @@ fn a_float_comparisons_mirror_is_not_read_under_its_false_arm() {
         matches!(
             &verdicts[..],
             [Refusal { name: Some(f), error: Error::Mismatch { .. } }] if *f == global("f")
-        ),
-        "{verdicts:?}"
-    );
-}
-
-/// The board's guard settled by the unit type, with the split on `c.0`, the projection a character dispatch reads, where the ticket split on `c`: the inner arm records `c.0 = 97`, solves nothing and re-types nothing, so the guard is not restated there. Inside it `F(c.0)` reduces to `{}`, `h(p)` and `h(q)` are one atom, and `one` reduces a stuck form naming the guard's locals, which asks for the guard's reduced spelling. Settled under the arm's equation it would be `k(0)` and outlive the arm, and the term the module closes with, at `c := C { 98 }` and `k := (n) => n == 1`, would be a proof of `False`.
-const A_GUARD_SETTLED_UNDER_A_CHARACTER_ARM: &str = r#"
-struct /C: pub Type { code: #NatType }
-
-((
-    c: #{node = StructType} /C(),
-    h: (x: #{goal = Type} match #{field = Struct(/C, 0)} c.0 | 97 => {} | _ => #NatType end) -> #NatType,
-    k: (n: #NatType) -> #BoolType,
-    p: #{goal = Type} match #{field = Struct(/C, 0)} c.0 | 97 => {} | _ => #NatType end,
-    q: #{goal = Type} match #{field = Struct(/C, 0)} c.0 | 97 => {} | _ => #NatType end,
-    guard: /std/Bool/Holds(
-        #{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0) | false => k(1) | true => k(0) end)) =>
-    #{goal = /std/Bool/Holds(k(0))}
-    match #{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0) | false => k(1) | true => k(0) end
-    | false => #{goal = /std/Bool/Holds(k(0)), cases = {family = /std/Bool/False}} match guard end
-    | true =>
-        let w: #{node = InductType} /std/Bool/True() =
-            #{goal = #{node = InductType} /std/Bool/True()}
-            match #{field = Struct(/C, 0)} c.0
-            | 97 =>
-                let one: /std/Bool/Holds(#NatEql(#NatSub(#NatAdd(h(p), h(q)), #NatAdd(h(p), h(p))), 0)) =
-                    #{node = Variant} /std/Bool/True/qed();
-                #{node = Variant} /std/Bool/True/qed()
-            | _ => #{node = Variant} /std/Bool/True/qed()
-            end;
-        #{node = Variant} /std/Bool/True/qed()
-    end)(
-    /C { 98 },
-    (n2: #NatType) => n2,
-    (n3: #NatType) => #NatEql(n3, 1),
-    1,
-    0,
-    #{node = Variant} /std/Bool/True/qed())
-"#;
-
-// The guard's spelling is settled with the arm's equation withheld, which leaves it the stuck match whatever the arm knows: `one` holds inside the arm, and the `qed` after the split is refused at `Holds(k(0))`, as the module's closing term.
-#[test]
-fn a_guard_settled_under_a_character_arm_answers_nothing_after_that_arm() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_GUARD_SETTLED_UNDER_A_CHARACTER_ARM}",
-        PROPOSITIONS,
-        A_GUARD_SETTLED_UNDER_A_CHARACTER_ARM
-    ));
-
-    assert!(
-        matches!(
-            &verdicts[..],
-            [Refusal {
-                name: None,
-                error: Error::Mismatch { .. }
-            }]
-        ),
-        "{verdicts:?}"
-    );
-}
-
-/// The guard is the match on `G(u, v, 0) - G(u, v, 1) == 0`, `k(1)` at `false` and `k(0)` at `true`, where `G` applies `u` at `0` and `v` past it, and the guard hands it `(e) => h(p)` and `(e) => h(q)`; the goal states its `false` arm at `True` and its `true` arm at `Holds(k(0))`. The `true` arm of the split on `c` re-types `p` and `q` at `{}`, where `h(p)` and `h(q)` are one atom, so the guard settles to `k(0)` there and `u` reads it. After the split the guard's `true` arm asks the same.
-const A_GUARD_THROUGH_A_DEFINITION_UNDER_A_SPLIT: &str = r#"
-let /G: (u: (e: #NatType) -> #NatType, v: (e: #NatType) -> #NatType, i: #NatType) -> #NatType =
-    (u2: (e: #NatType) -> #NatType, v2: (e: #NatType) -> #NatType, i2: #NatType) =>
-        #{goal = #NatType} match i2 | 0 => u2(0) | j + 1 => v2(0) end;
-
-((
-    c: #BoolType,
-    h: (x: #{goal = Type} match c | false => #NatType | true => {} end) -> #NatType,
-    k: (n: #NatType) -> #BoolType,
-    p: #{goal = Type} match c | false => #NatType | true => {} end,
-    q: #{goal = Type} match c | false => #NatType | true => {} end) =>
-    #{
-        goal = /std/Bool/Holds(
-            #{goal = #BoolType}
-            match
-                #{goal = #BoolType}
-                match
-                    #NatEql(
-                        #NatSub(
-                            /G((e1: #NatType) => h(p), (e2: #NatType) => h(q), 0),
-                            /G((e3: #NatType) => h(p), (e4: #NatType) => h(q), 1)),
-                        0)
-                | false => k(1)
-                | true => k(0)
-                end
-            | false => true
-            | true => k(0)
-            end)}
-    match
-        #{goal = #BoolType}
-        match
-            #NatEql(
-                #NatSub(
-                    /G((e1: #NatType) => h(p), (e2: #NatType) => h(q), 0),
-                    /G((e3: #NatType) => h(p), (e4: #NatType) => h(q), 1)),
-                0)
-        | false => k(1)
-        | true => k(0)
-        end
-    | false => #{node = Variant} /std/Bool/True/qed()
-    | true =>
-        let w: #{node = InductType} /std/Bool/True() =
-            #{goal = #{node = InductType} /std/Bool/True()}
-            match c
-            | false => #{node = Variant} /std/Bool/True/qed()
-            | true =>
-                let u: /std/Bool/Holds(k(0)) = #{node = Variant} /std/Bool/True/qed();
-                #{node = Variant} /std/Bool/True/qed()
-            end;
-        #{node = Variant} /std/Bool/True/qed()
-    end)(false, (n2: #NatType) => n2, (n3: #NatType) => #NatEql(n3, 1), 1, 0)
-"#;
-
-// A definition's body is closed, so what it reads of the split's locals is what the guard hands it: the guard names `h`, `p` and `q`, whose types name `c`, the split restates it, its spelling settled inside goes with the restatement, and the `qed` after the split is refused at `Holds(k(0))`. Kept past the split, at `c := false`, `k := (n) => n == 1`, where the guard is `k(1)`, `true`, the goal is `Holds(0 == 1)`, so the closing term would be admitted at `False`.
-#[test]
-fn a_guard_through_a_definition_answers_nothing_after_the_split() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_GUARD_THROUGH_A_DEFINITION_UNDER_A_SPLIT}",
-        PROPOSITIONS,
-        A_GUARD_THROUGH_A_DEFINITION_UNDER_A_SPLIT
-    ));
-
-    assert!(
-        matches!(
-            &verdicts[..],
-            [Refusal {
-                name: None,
-                error: Error::Mismatch { .. }
-            }]
-        ),
-        "{verdicts:?}"
-    );
-}
-
-/// The guard is the match on `n1 - n2 == 0`, `k(1)` at `false` and `k(0)` at `true`, where `n1` and `n2` are the payloads of two `Same` proofs whose arms' index inversions solve them to `h(p)` and `h(q)`; the goal states its `false` arm at `True` and its `true` arm at `Holds(k(0))`. The `true` arm of the split on `c` re-types `p` and `q` at `{}`, so the guard settles to `k(0)` there and `u` reads it. After the split the guard's `true` arm asks the same.
-const A_GUARD_OVER_INVERSIONS_UNDER_A_SPLIT: &str = r#"
-induct /Same: (a: #NatType, b: #NatType) -> pub Prop
-| refl(n: #NatType): (n, n)
-end
-
-((
-    c: #BoolType,
-    h: (x0: #{goal = Type} match c | false => #NatType | true => {} end) -> #NatType,
-    k: (n0: #NatType) -> #BoolType,
-    p: #{goal = Type} match c | false => #NatType | true => {} end,
-    q: #{goal = Type} match c | false => #NatType | true => {} end,
-    x: #NatType,
-    y: #NatType,
-    ex: #{node = InductType} /Same()(x, h(p)),
-    ey: #{node = InductType} /Same()(y, h(q))) =>
-    #{
-        goal = /std/Bool/Holds(
-            #{goal = #BoolType}
-            match #{goal = #BoolType} match #NatEql(#NatSub(x, y), 0) | false => k(1) | true => k(0) end
-            | false => true
-            | true => k(0)
-            end), cases = {family = /Same}}
-    match ex
-    | refl(n1) =>
-        #{
-            goal = /std/Bool/Holds(
-                #{goal = #BoolType}
-                match #{goal = #BoolType} match #NatEql(#NatSub(n1, y), 0) | false => k(1) | true => k(0) end
-                | false => true
-                | true => k(0)
-                end), cases = {family = /Same}}
-        match ey
-        | refl(n2) =>
-            #{
-                goal = /std/Bool/Holds(
-                    #{goal = #BoolType}
-                    match
-                        #{goal = #BoolType} match #NatEql(#NatSub(n1, n2), 0) | false => k(1) | true => k(0) end
-                    | false => true
-                    | true => k(0)
-                    end)}
-            match #{goal = #BoolType} match #NatEql(#NatSub(n1, n2), 0) | false => k(1) | true => k(0) end
-            | false => #{node = Variant} /std/Bool/True/qed()
-            | true =>
-                let w: #{node = InductType} /std/Bool/True() =
-                    #{goal = #{node = InductType} /std/Bool/True()}
-                    match c
-                    | false => #{node = Variant} /std/Bool/True/qed()
-                    | true =>
-                        let u: /std/Bool/Holds(k(0)) = #{node = Variant} /std/Bool/True/qed();
-                        #{node = Variant} /std/Bool/True/qed()
-                    end;
-                #{node = Variant} /std/Bool/True/qed()
-            end
-        end
-    end)(
-    false,
-    (n3: #NatType) => n3,
-    (n4: #NatType) => #NatEql(n4, 1),
-    1,
-    0,
-    1,
-    0,
-    #{node = Variant} /Same/refl(1),
-    #{node = Variant} /Same/refl(0))
-"#;
-
-// A variable an index inversion solved is bound to its solution and the guard is recorded by value, so it names `h`, `p` and `q`, whose types name `c`: the split restates it, its spelling settled inside goes with the restatement, and the `qed` after the split is refused at `Holds(k(0))`. Kept past the split, at `c := false`, `k := (n) => n == 1`, the goal is `Holds(0 == 1)`, so the closing term would be admitted at `False`.
-#[test]
-fn a_guard_over_an_inversions_solutions_answers_nothing_after_the_split() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_GUARD_OVER_INVERSIONS_UNDER_A_SPLIT}",
-        PROPOSITIONS,
-        A_GUARD_OVER_INVERSIONS_UNDER_A_SPLIT
-    ));
-
-    assert!(
-        matches!(
-            &verdicts[..],
-            [Refusal {
-                name: None,
-                error: Error::Mismatch { .. }
-            }]
         ),
         "{verdicts:?}"
     );

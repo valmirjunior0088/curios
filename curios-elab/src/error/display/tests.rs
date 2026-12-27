@@ -80,27 +80,6 @@ fn a_disagreement_the_reader_can_already_see_keeps_its_spelling() {
     );
 }
 
-/// What conversion declined to compare is said beneath the two sides, since they are then two it did not decide between; a mismatch that declined nothing says nothing more.
-#[test]
-fn a_mismatch_says_what_was_not_compared() {
-    let shown = |declined: Option<Declined>| {
-        let error = Error::type_mismatch(family("Left", vec![]), family("Right", vec![]))
-            .declined(declined);
-        let spelling = Rc::new(
-            Spelling::new(&SYNTAX)
-                .with_erased_universes()
-                .with_anonymous_metavars(),
-        );
-        Displayed(&error, spelling, &[]).to_string()
-    };
-
-    assert!(!shown(None).contains("not compared"));
-    assert!(
-        shown(Some(Declined::Unpaired))
-            .contains("not compared: the two sides of a commutative operation share no operand")
-    );
-}
-
 /// A spent budget is reported under what was being compared, with what every stage says of one ([`ReduceError::say_spent`]).
 #[test]
 fn a_spent_budget_is_reported_under_what_was_compared() {

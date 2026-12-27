@@ -1,70 +1,16 @@
 //! The per-carrier operand folds: reduce both sides, and answer from the values when both are literals.
 //!
-//! One function per carrier and arity, each doing the same three things — reduce, match a literal pair, rebuild the redex when the match fails. What a failed match falls through to is the caller's business: the laws in [`laws`](super::laws), or nothing.
+//! One function per carrier and arity, each doing the same three things — reduce, match a literal pair, rebuild the redex when the match fails. What a failed match falls through to is the caller's business: the operation's own steps, or nothing.
 
 use {
-    super::operand_bound,
-    crate::{Cost, Intrinsic, ReduceError, Reducer, Subterm, Term},
-    curios_num::{Floating, Integer, Natural},
+    crate::{Intrinsic, ReduceError, Reducer, Subterm, Term},
+    curios_num::{Floating, Integer},
 };
 
 /// Read an already-reduced `Nat` term as a concrete `usize` index — `None` when it is still symbolic or too large to fit. The shared decode behind the `Bytes`/`List` `get`/`slice` bounds.
 pub fn as_index(term: &Term) -> Option<usize> {
     term.as_nat()
         .and_then(|n| usize::try_from(&n.to_natural()?).ok())
-}
-
-/// `Int/shl` and `Int/shr`: a signed value over a `Nat` count, the signed twins of [`reduce_nat_shl`](super::reduce_nat_shl) and its right shift. `cost` is what the fold may construct from the value's width and the count — [`shift_bound`](super::shift_bound) for a left shift, whose result grows by the count, and [`operand_bound`] for a right shift, whose result never does — and `fold` declines only a left shift by a count too large to be a shift count at all; the right shift is total, a count past the width answering the sign.
-pub fn reduce_int_shift(
-    reducer: &mut impl Reducer,
-    left: &Term,
-    right: &Term,
-    cost: impl FnOnce(u64, Option<u64>) -> Cost,
-    fold: impl FnOnce(Integer, Natural) -> Option<Integer>,
-    rebuild: impl FnOnce(Term, Term) -> Intrinsic,
-) -> Result<Subterm, ReduceError> {
-    let left = reducer.reduce_forced(left.clone())?;
-    let right = reducer.reduce_forced(right.clone())?;
-
-    let folded = match (left.as_int(), right.as_nat().and_then(|n| n.to_natural())) {
-        (Some(value), Some(amount)) => {
-            reducer.spend(cost(value.bits(), u64::try_from(&amount).ok()))?;
-
-            fold(value, amount).map(Intrinsic::Int)
-        }
-        _ => None,
-    };
-
-    Ok(Subterm::Intrinsic(match folded {
-        Some(intrinsic) => intrinsic,
-        None => rebuild(left, right),
-    }))
-}
-
-/// `Int` counterpart of [`reduce_nat_binary`](super::reduce_nat_binary): fold both literal operands or rebuild the neutral term.
-pub fn reduce_int_binary(
-    reducer: &mut impl Reducer,
-    left: &Term,
-    right: &Term,
-    fold: impl FnOnce(Integer, Integer) -> Option<Intrinsic>,
-    rebuild: impl FnOnce(Term, Term) -> Intrinsic,
-) -> Result<Subterm, ReduceError> {
-    let left = reducer.reduce_forced(left.clone())?;
-    let right = reducer.reduce_forced(right.clone())?;
-
-    let folded = match (left.as_int(), right.as_int()) {
-        (Some(l), Some(r)) => {
-            reducer.spend(operand_bound(l.bits(), r.bits()))?;
-
-            fold(l, r)
-        }
-        _ => None,
-    };
-
-    Ok(Subterm::Intrinsic(match folded {
-        Some(intrinsic) => intrinsic,
-        None => rebuild(left, right),
-    }))
 }
 
 /// `Flt` operations fold on literal operands by calling the model, `curios_num::Floating` — binary64 computed exactly over unbounded integers and rounded once, rather than whatever the compiler's host computes. There is no decline gate: the model pins every choice IEEE leaves open, which NaN an operation answers included, and the runtime is held to the same clauses, so `1.0 + 1.0` is `2.0`, `1.0 / 0.0` is `+inf`, `0.0 / 0.0` is the default NaN, and each is true of the running program. A symbolic operand rebuilds the neutral term.

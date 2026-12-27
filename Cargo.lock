@@ -616,7 +616,6 @@ version = "0.17.2"
 dependencies = [
  "clap",
  "curios-abi",
- "curios-algebra",
  "curios-analysis",
  "curios-anf",
  "curios-archive",
@@ -659,17 +658,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "curios-algebra"
-version = "0.17.2"
-dependencies = [
- "curios-num",
-]
-
-[[package]]
 name = "curios-analysis"
 version = "0.17.2"
 dependencies = [
- "curios-algebra",
  "curios-analysis",
  "curios-archive",
  "curios-cert",
@@ -731,7 +722,6 @@ dependencies = [
 name = "curios-cert"
 version = "0.17.2"
 dependencies = [
- "curios-algebra",
  "curios-analysis",
  "curios-archive",
  "curios-common",
@@ -755,7 +745,6 @@ dependencies = [
 name = "curios-core"
 version = "0.17.2"
 dependencies = [
- "curios-algebra",
  "curios-archive",
  "curios-common",
  "curios-num",
@@ -794,7 +783,6 @@ dependencies = [
 name = "curios-elab"
 version = "0.17.2"
 dependencies = [
- "curios-algebra",
  "curios-analysis",
  "curios-archive",
  "curios-cert",

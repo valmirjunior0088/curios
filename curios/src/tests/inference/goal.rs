@@ -105,7 +105,7 @@ fn a_goal_is_offered_a_call_whose_arguments_the_call_infers() {
             "times(@a: Nat, @b: Nat, _p: Gap(a), _q: Gap(b)) -> Gap(a * b) => Gap/gap(a * b)",
             "x: Nat, y: Nat, h: Gap(y), g: Gap(x)",
             "Gap(x * y)",
-            "times(h, g)",
+            "times(g, h)",
         ),
         (
             "under(@F: (Type) -> Type, @A: Type, x: F(A)) -> F(A) => x",

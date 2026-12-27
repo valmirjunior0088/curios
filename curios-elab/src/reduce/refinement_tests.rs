@@ -447,32 +447,6 @@ fn function(context: &mut Context, hint: &str) -> Free {
     name
 }
 
-/// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. `n + (30 + 34)` is assumed `h(a + b) - h(b + a)`, whose sides conversion holds one. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-#[test]
-fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
-    let mut context = context();
-    let [n, a, b] = ["n", "a", "b"].map(|hint| natural(&mut context, hint));
-    let h = function(&mut context, "h");
-    let sum = |left: Term, right: Term| Term::intrinsic(Intrinsic::nat_add(left, right));
-    let written = sum(Term::free_var(&n), sum(nat(30), nat(34)));
-    let answer = Term::intrinsic(Intrinsic::nat_sub(
-        applied(&h, sum(Term::free_var(&a), Term::free_var(&b))),
-        applied(&h, sum(Term::free_var(&b), Term::free_var(&a))),
-    ));
-    let reduct = reduce(&mut context, written.clone()).expect("reduces");
-    assert_ne!(
-        reduct, written,
-        "the written spelling has to fold, or the probe below is the written spelling's"
-    );
-
-    context.with_frame(|context| {
-        let canonical = key_spelling(context, &written);
-        context.refine_scrutinee_spellings(vec![(canonical, written.clone())], &answer);
-
-        assert_eq!(reduce(context, reduct.clone()), Ok(nat(0)));
-    });
-}
-
 /// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. `n + (30 + 34) < b` is assumed `0 + a < b`, which is no key and folds to the key `a < b`, assumed `true`, only where reduction stops. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
 #[test]
 fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {

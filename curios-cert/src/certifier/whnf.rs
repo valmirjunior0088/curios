@@ -24,14 +24,10 @@ mod rules_tests;
 mod test_support;
 
 use {
-    super::{
-        Again, ByValue, Certifier, Probes, asked_classes, asked_within, stated_payload,
-        unread_payload,
-    },
+    super::{Again, ByValue, Certifier, Probes, stated_payload, unread_payload},
     curios_analysis::{
-        Answered, ReductionDriver, RefinedWritten, Thresholds, WeakHeadHost, answers,
-        answers_classed, atoms_within, canonical_operands, could_answer, force, probe_thresholds,
-        read_operands, refold, unfold_kept_call, weak_head,
+        Answered, ReductionDriver, RefinedWritten, WeakHeadHost, answers, canonical_operands,
+        could_answer, force, unfold_kept_call, weak_head,
     },
     curios_common::recurse,
     curios_core::{
@@ -109,10 +105,6 @@ impl WeakHeadHost for ByValue<'_, '_> {
 
     fn refined_reduct(&mut self, value: &Term) -> Result<Option<Term>, ReduceError> {
         refined_reduct(self, value)
-    }
-
-    fn refolded(&mut self, value: &Term) -> Result<Option<Term>, ReduceError> {
-        refolded(self, value)
     }
 
     fn stated_payload(
@@ -316,7 +308,7 @@ pub const WHNF_REFINED_REDUCT: &str = "whnf::refined_reduct";
 ///
 /// **The local-bearing gate is the guard, not an optimization.** `Scope::refine` records only local-bearing written spellings, but a *reduced* spelling is whatever reduction returned and may well be local-free. Refusing to probe on a local-free term is what keeps every refined term local-bearing, which is the half of the evaluation memos' first invariant this component owns: a local-free term's entry outlives the arm, so a local-free term whose reduct came from a case equation is precisely the entry that could outlive the arm that justified it — where a local-bearing term's entry is cleared with the arm's equations and may. It is also what makes the deferral pay — an arm body of literals reduces to local-free forms and settles nothing at all.
 ///
-/// **A settled spelling answers what the readers hold equal to it.** Where no settled spelling is the probe's, each is put to `curios_analysis::answers` with it: the rule the elaborator's reducer asks at the same point, so a guard respelled inside the theory — a sum commuted under it, the sides of an `==` swapped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here.
+/// **A settled spelling answers what this checker's conversion holds equal to it.** Where no settled spelling is the probe's, each is put to `curios_analysis::answers` with it: the rule the elaborator's reducer asks at the same point, so a guard respelled as conversion reads through — a definition unfolded in an operand, a sum stepped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here.
 ///
 /// **The reduced spellings meet in operand-canonical form.** A settled reduct is the key's weak-head form with each operand weak-head reduced, and the value probed against it is brought to the same form here, so that two sides differ by no fold the escalation exists to see through. An operator of `Bool` is no such form: `x && h(7)` under a `match x && g(7)` is stuck at the match on `x` its definition is, as the key is, and conversion holds the two one arm by arm. It is computed only on a miss under a live equation and only for a tagged intrinsic — a `head_key` — which is the gate the elaborator's `reduct_spelling` canonicalizes behind, and what keeps the two checkers reaching the same occurrences.
 fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, ReduceError> {
@@ -329,26 +321,23 @@ fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>,
     // The binders the form names that are proofs, which the filter in front of every equation passes over.
     let proofs = certifier.proofs_named(&canonical)?;
     let admitted = admitted(certifier, &canonical, &proofs)?;
-    // What a settled spelling's threshold must be for the shared rule to be asked of it.
-    let thresholds = probe_thresholds(certifier, &canonical)?;
-    let answer = put_to_reducts(certifier, &canonical, &thresholds, &admitted);
+    let answer = put_to_reducts(certifier, &canonical, &admitted);
     // The equations the scan read: the admitted ones settled where it ended. One it left unsettled it never read, and one height up, with what it read standing, it reaches the answer it reached before it.
     let read = certifier.asked_among(&admitted);
-    certifier.record_stuck(&canonical, &thresholds, &read);
+    certifier.record_stuck(&canonical, &read);
 
     answer
 }
 
-/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `thresholds` being the thresholds it meets a settled spelling at and `admitted` the equations the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted equation as it is settled, innermost first, until one answers or none is left.
+/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `admitted` being the equations the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted equation as it is settled, innermost first, until one answers or none is left.
 ///
 /// **Each equation is read once, and its spelling where its turn comes.** A settlement settles no other equation's spelling at the height in view but the innermost one's own, which has had its turn wherever the filter admits it.
 fn put_to_reducts(
     certifier: &mut ByValue,
     canonical: &Term,
-    thresholds: &Thresholds,
     admitted: &[usize],
 ) -> Result<Option<Term>, ReduceError> {
-    let unsettled = match settled_pass(certifier, canonical, thresholds, admitted)? {
+    let unsettled = match settled_pass(certifier, canonical, admitted)? {
         Pass::Answer(answer) => return Ok(Some(answer)),
         Pass::Unsettled(unsettled) => unsettled,
     };
@@ -360,14 +349,8 @@ fn put_to_reducts(
         let Some(Some(settled)) = certifier.settled_refinement(index) else {
             continue;
         };
-        if settled.reduct == *canonical {
+        if answered(certifier, index, canonical, &settled.reduct)? {
             return Ok(Some(settled.value));
-        }
-        if thresholds.meet(settled.threshold.as_ref())
-            && let Some(answer) =
-                answered(certifier, index, canonical, &settled.reduct, &settled.value)?
-        {
-            return Ok(Some(answer));
         }
     }
 
@@ -389,13 +372,12 @@ enum Pass {
 /// The span a scan's pass over the equations in force opens, once a probe.
 pub const WHNF_SCAN: &str = "whnf::scan";
 
-/// A scan's one pass over the equations in force, before a settlement is paid for: each settled spelling compared with `canonical`, then each settled one among `admitted` put to the rule both reducers share. A term the carriers' readers hold equal to a key is the key's term, and so is one the certifier's own conversion says is; one whose threshold the form does not meet is passed over unread, the rule being silent of it.
+/// A scan's one pass over the equations in force, before a settlement is paid for: each settled spelling compared with `canonical`, then each settled one among `admitted` put to the rule both reducers share. A term the certifier's own conversion holds one with a key is the key's term.
 ///
 /// **Its span is opened once a probe**, so its calls beside [`WHNF_REFINED_REDUCT`]'s tell a scan that passes over the equations again.
 fn settled_pass(
     certifier: &mut ByValue,
     canonical: &Term,
-    thresholds: &Thresholds,
     admitted: &[usize],
 ) -> Result<Pass, ReduceError> {
     profile!(WHNF_SCAN);
@@ -406,11 +388,8 @@ fn settled_pass(
     for &index in admitted {
         match certifier.settled_refinement(index) {
             Some(Some(settled)) => {
-                if thresholds.meet(settled.threshold.as_ref())
-                    && let Some(answer) =
-                        answered(certifier, index, canonical, &settled.reduct, &settled.value)?
-                {
-                    return Ok(Pass::Answer(answer));
+                if answered(certifier, index, canonical, &settled.reduct)? {
+                    return Ok(Pass::Answer(settled.value));
                 }
             }
             Some(None) => {}
@@ -462,11 +441,7 @@ pub fn kept_spelling(
     let Some(spelled) = certifier.scope.again(index, below, certifier.plain()) else {
         return Ok(None);
     };
-    let (reduct, threshold, probes) = (
-        spelled.reduct.clone(),
-        spelled.threshold.clone(),
-        spelled.probes.clone(),
-    );
+    let (reduct, probes) = (spelled.reduct.clone(), spelled.probes.clone());
 
     if certifier.settling(index, height, |certifier| {
         answers_a_probe(certifier, below, &probes)
@@ -483,21 +458,20 @@ pub fn kept_spelling(
 
     Ok(Some(Again {
         reduct,
-        threshold,
         probes,
         unchanged: true,
     }))
 }
 
-/// Whether the equation at `added` answers one of `probes` in the view in force, as the reduction that recorded them would have met it there: by its written or its resolved spelling, a form asked about as it stands; or where the filter admits a stuck form for it, by its own reduced spelling being the form or by what [`answered`] says of the two, settling that spelling where no probe has.
+/// Whether the equation at `added` answers one of `probes` in the view in force, as the reduction that recorded them would have met it there: by its written or its resolved spelling, a form asked about as it stands; or where the filter admits a stuck form for it, by what [`answered`] says of its own reduced spelling, settling that spelling where no probe has.
 fn answers_a_probe(
     certifier: &mut ByValue,
     added: usize,
     probes: &Probes,
 ) -> Result<bool, ReduceError> {
-    let (key, resolved, value) = {
-        let (key, resolved, value) = certifier.scope.equation(added);
-        (key.clone(), resolved.cloned(), value.clone())
+    let (key, resolved) = {
+        let (key, resolved, _) = certifier.scope.equation(added);
+        (key.clone(), resolved.cloned())
     };
     let met = |term: &Term| *term == key || resolved.as_ref() == Some(term);
     if probes.written().iter().any(met) {
@@ -520,12 +494,8 @@ fn answers_a_probe(
         {
             certifier.settle_refinement(added, key.clone())?;
         }
-        let met = stuck
-            .thresholds
-            .meet(certifier.scope.own_threshold(added, certifier.plain()));
         if let Some(Some(reduct)) = certifier.scope.own_reduct(added, certifier.plain())
-            && (reduct == *canonical
-                || met && answered(certifier, added, canonical, &reduct, &value)?.is_some())
+            && answered(certifier, added, canonical, &reduct)?
         {
             return Ok(true);
         }
@@ -543,64 +513,19 @@ fn stands_one_height_down(certifier: &ByValue, other: usize, height: usize) -> b
             .is_some_and(|again| again.unchanged)
 }
 
-/// What the equation at `index` says of the stuck form `term`, its reduced spelling `key` and its case `value`: the shared rule's answer, and where the rule hands a question back, the certifier's conversion's — unless reduction is plain, which asks nothing.
+/// Whether the stuck form `term` is the scrutinee of the equation at `index`, whose reduced spelling is `key`: the shared rule's answer, and where the rule asks conversion, the certifier's own — unless reduction is plain, which asks nothing.
 ///
-/// The elaborator's reducer takes the same steps in the same order, each checker asking its own conversion.
+/// **Reduction asks conversion here and at a one-arm match of a proposition ([`unread_payload`]), and nowhere else.** The elaborator's reducer takes the same steps in the same order, each checker asking its own conversion.
 fn answered(
     certifier: &mut ByValue,
     index: usize,
     term: &Term,
     key: &Term,
-    value: &Term,
-) -> Result<Option<Term>, ReduceError> {
-    Ok(match answers(certifier, term, key, value)? {
-        Answered::Value(value) => Some(value),
-        Answered::Silent => None,
-        _ if certifier.plain() => None,
-        Answered::Atoms(atoms) => {
-            let mut classes = asked_classes(certifier, &atoms)?;
-            answers_classed(certifier, term, key, value, &mut classes)?
-        }
-        Answered::Whole => certifier
-            .asked_scrutinee(index, term, key)?
-            .then(|| value.clone()),
-    })
-}
-
-/// A stuck operation folded once more over its operands as classed, its opaque atoms by the certifier's own conversion and the operations among them by their own readers, where that decides more than the fold did (`curios_analysis::refold`): `None` where the algebra declares it no operation, or where the fold over the classed operands still stands at the operation. Conversion is asked only where some two of its atoms may be one.
-///
-/// **Reduction asks conversion here, at a missed equation and at a one-arm match of a proposition ([`unread_payload`]), and nowhere else.** A fold pairs atoms by identity, so two atoms that convert without being identical — a call under two proofs of its bound, two calls whose arguments commute a sum — left `f(a + b) == f(b + a)` stuck where conversion holds its sides one term, and conversion was no congruence under the fold. Each checker asks its own conversion, the elaborator's reducer at the same point.
-///
-/// **Only of a term that names a local, and never by plain reduction.** A local-free term's reduct is remembered for the declaration and must be one function of the definition store whichever reduction takes it, so nothing is asked of it; and plain reduction asks nothing at all ([`ByValue::plainly`]), which is what answers a question and what a shared analysis reads by.
-///
-/// **What a stuck fold's walk found is kept for the fold above it.** A reduction folds a spine from its leaves, so each operand of a stuck operation was a stuck operation a moment before: its classification is looked up ([`Certifier::classification`]) and extended, and the operation's own is filed where its fold stands, so a long spine is classified once and not once for each level.
-fn refolded(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, ReduceError> {
-    if certifier.plain() || !value.has_local_free() {
-        return Ok(None);
+) -> Result<bool, ReduceError> {
+    match answers(term, key) {
+        Answered::Key => Ok(true),
+        Answered::Silent => Ok(false),
+        Answered::Asked if certifier.plain() => Ok(false),
+        Answered::Asked => certifier.asked_scrutinee(index, term, key),
     }
-    let Subterm::Intrinsic(operation) = &**value else {
-        return Ok(None);
-    };
-    // What each operand's own stuck fold found, so the walk extends it rather than walking the operand again.
-    let kept = read_operands(operation)
-        .iter()
-        .map(|operand| certifier.classification(operand))
-        .collect::<Vec<_>>();
-    let mut within = atoms_within(certifier, operation, &kept)?;
-    match within.classable() {
-        true => {
-            // What a stuck fold puts to conversion: the atoms it pairs, where some two may be one.
-            sample!("whnf::classable_fold", within.atoms());
-            asked_within(certifier, &mut within)?;
-        }
-        // Nothing is put to conversion, and the readers still class the operation's nodes.
-        false => within.open(),
-    }
-    let (folded, classification) = refold(certifier, operation, within, &kept)?;
-    if folded.is_none()
-        && let Some(classification) = classification
-    {
-        certifier.keep_classification(value.clone(), classification);
-    }
-    Ok(folded)
 }

@@ -14,8 +14,8 @@ mod test_support;
 use {
     super::{Again, Certifier, Converted, Error, Settled, kept_spelling, proof_parts},
     curios_analysis::{
-        By, Classification, Driver, Erased, HeldHeads, ReadsProofs, Reducts, Threshold, Thresholds,
-        equation_threshold, held_pairs, reduce_folded, resolved_spelling, unfold_kept_call,
+        By, Driver, Erased, HeldHeads, ReadsProofs, Reducts, held_pairs, reduce_folded,
+        resolved_spelling, unfold_kept_call,
     },
     curios_common::recurse,
     curios_core::{
@@ -253,7 +253,7 @@ impl ByValue<'_, '_> {
         outcome
     }
 
-    /// Run `read` with reduction plain: it asks the certifier's conversion nothing, at a stuck fold, at a missed equation, at a stuck elimination's atoms or at a one-arm match of a proposition.
+    /// Run `read` with reduction plain: it asks the certifier's conversion nothing, at a missed equation or at a one-arm match of a proposition.
     ///
     /// **Two readers need it.** A question reduction puts to conversion is answered by plain reduction: conversion reduces, and left to ask again, a term that reaches itself through an unfolding would be asked about without end, so a question is one conversion the budget bounds, over the reduction that stood before reduction asked anything. And a shared analysis reads a term by it (`Driver::force`): conversion's proof irrelevance is sound because acceptance waits on totality, which must therefore read terms on no verdict of conversion's.
     ///
@@ -355,7 +355,6 @@ impl ByValue<'_, '_> {
                     self.plain,
                     Again {
                         reduct: None,
-                        threshold: None,
                         probes: Rc::default(),
                         unchanged,
                     },
@@ -364,16 +363,11 @@ impl ByValue<'_, '_> {
             };
             profile!("whnf::settle");
             self.certifier.scope.begin_probes();
-            let reduct = self.settling(index, height, |certifier| {
-                certifier
-                    .key_reduct(own)
-                    .and_then(|reduct| thresholded(certifier, reduct))
-            });
+            let reduct = self.settling(index, height, |certifier| certifier.key_reduct(own));
             let probes = Rc::new(self.certifier.scope.end_probes());
-            let ((settled, threshold), outcome) = match reduct.probed() {
-                Ok(Some((settled, threshold))) => ((Some(settled), threshold), Ok(())),
-                Ok(None) => ((None, None), Ok(())),
-                Err(spent) => ((None, None), Err(spent)),
+            let (settled, outcome) = match reduct.probed() {
+                Ok(settled) => (settled, Ok(())),
+                Err(spent) => (None, Err(spent)),
             };
             let unchanged = self.spelled_below(index, height) == Some(settled.as_ref());
             self.certifier.scope.settle_again(
@@ -382,7 +376,6 @@ impl ByValue<'_, '_> {
                 self.plain,
                 Again {
                     reduct: settled,
-                    threshold,
                     probes,
                     unchanged,
                 },
@@ -409,28 +402,16 @@ impl ByValue<'_, '_> {
     fn settle_own(&mut self, index: usize, key: Term) -> Result<(), ReduceError> {
         profile!("whnf::settle");
         self.certifier.scope.begin_probes();
-        let reduct = self.settling(index, index, |certifier| {
-            certifier
-                .key_reduct(key)
-                .and_then(|reduct| thresholded(certifier, reduct))
-        });
+        let reduct = self.settling(index, index, |certifier| certifier.key_reduct(key));
         self.certifier.scope.end_probes();
 
-        match reduct.probed() {
-            Ok(settled) => {
-                let (settled, threshold) = settled.unzip();
-                self.certifier
-                    .scope
-                    .settle_own(index, self.plain, settled, threshold.flatten());
-                Ok(())
-            }
-            Err(spent) => {
-                self.certifier
-                    .scope
-                    .settle_own(index, self.plain, None, None);
-                Err(spent)
-            }
-        }
+        let (settled, outcome) = match reduct.probed() {
+            Ok(settled) => (settled, Ok(())),
+            Err(spent) => (None, Err(spent)),
+        };
+        self.certifier.scope.settle_own(index, self.plain, settled);
+
+        outcome
     }
 
     /// Record that the settlement in progress asked about `term` as it stands, where one records and an equation is in force for it to have met (`Scope::record_written`).
@@ -440,16 +421,9 @@ impl ByValue<'_, '_> {
         }
     }
 
-    /// Record that the settlement in progress put the stuck form `canonical`, meeting a spelling at `thresholds`, to the reduced spellings, its scan having read the equations at `read` (`Scope::record_stuck`).
-    pub(crate) fn record_stuck(
-        &mut self,
-        canonical: &Term,
-        thresholds: &Thresholds,
-        read: &[usize],
-    ) {
-        self.certifier
-            .scope
-            .record_stuck(canonical, thresholds, read);
+    /// Record that the settlement in progress put the stuck form `canonical` to the reduced spellings, its scan having read the equations at `read` (`Scope::record_stuck`).
+    pub(crate) fn record_stuck(&mut self, canonical: &Term, read: &[usize]) {
+        self.certifier.scope.record_stuck(canonical, read);
     }
 
     /// The equations among `admitted` whose reduced spelling this reading's reduction has asked for at the height in view (`Scope::asked_among`).
@@ -596,13 +570,6 @@ impl ByValue<'_, '_> {
         );
     }
 
-    /// Remember what classifying the stuck operation `term` found, stored for nothing as a reduct is ([`ByValue::whnf_store`]).
-    pub(crate) fn keep_classification(&mut self, term: Term, classification: Classification) {
-        self.certifier
-            .memos
-            .store_classification(term, classification);
-    }
-
     /// The closed machine's memo, which lives the declaration as the local-free reducts do.
     pub(crate) fn closed_memo_mut(&mut self) -> &mut ClosedMemo {
         self.certifier.memos.closed()
@@ -730,13 +697,4 @@ impl Driver for Certifier<'_> {
     fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
         self.memos.store_held(recursion, held);
     }
-}
-
-/// A reduced spelling beside its threshold (`curios_analysis::equation_threshold`), which the scrutinee's settlement files with it.
-fn thresholded(
-    certifier: &mut ByValue,
-    reduct: Term,
-) -> Result<(Term, Option<Threshold>), ReduceError> {
-    let threshold = equation_threshold(certifier, &reduct)?;
-    Ok((reduct, threshold))
 }

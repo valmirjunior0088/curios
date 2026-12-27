@@ -1,4 +1,4 @@
-//! The seeds: one equation for each rule of conversion no law table states — beta, delta, zeta, iota at each elimination, a catch-all against the arms it stands for, eta at a function, a record, a struct and a unit, irrelevance, and the classing that asks whether two atoms are one, at two values apart in a level, a sort, a definition, a spelling or a literal — and the near miss beside it.
+//! The seeds: one equation for each rule of conversion that is no operation's step — beta, delta, zeta, iota at each elimination, a catch-all against the arms it stands for, eta at a function, a record, a struct and a unit, irrelevance, and an operation's operand compared where it stands, at two values apart in a level, a sort, a definition, a spelling or a literal — and the near miss beside it.
 //!
 //! A seed is two sides at one type, under one list of binders. A held seed's right side is a neutral of that type, a binder or a call of one, so two held seeds at one type meet at it and chain, and a seed placed under a context keeps a side the context cannot reduce. A near miss differs from the held seed beside it in the one thing its rule must not let pass: a binder dropped, two components swapped, the other arm taken.
 //!
@@ -8,7 +8,7 @@ use super::*;
 
 /// What a seed's program states ahead of its rows: its imports, the declarations the seeds are stated over, and the ones a context places a seed under — a struct over any type, and a definition and a recursive function that each hand an argument back from a match stuck on a count. `through`, `into` and `pair` eliminate a proof of `Zero`, so unfolding one leaves its proof a stuck elimination's scrutinee: what comparing two calls by their spines first is for.
 ///
-/// The atoms' seeds are over recursive functions a call of which stays stuck on a tree or a count. `size`, `measure`, `weight` and `whole` are polymorphic in the tree's level, so each written call takes a level of its own; `measure` is `size` under another name and `weight` is not. `tally` is over any sort and reads nothing of its first argument, and `spent` is over a function at any sort and hands it on to its last call.
+/// The seeds of two values a program writes are over recursive functions a call of which stays stuck on a tree or a count. `size`, `measure`, `weight` and `whole` are polymorphic in the tree's level, so each written call takes a level of its own; `measure` is `size` under another name and `weight` is not. `tally` is over any sort and reads nothing of its first argument, and `spent` is over a function at any sort and hands it on to its last call.
 pub const STRUCTURAL: &str = "use /std/{Eq, Nat, Bool, List, Option, Io} use /std/Bool/{Holds}
 struct Record: pub Type { a: Nat, b: Nat }
 struct Empty: pub Type {}
@@ -149,7 +149,7 @@ pub const SEEDS: &[Seeds] = &[
             ),
         ],
     },
-    // Iota modulo the theory: a scrutinee the carriers' algebra holds equal to a literal or a successor where the fold leaves it standing, a product of two symbolic sums undistributed, is that value where a match takes it apart. A connective is a match on its first operand and holds no law, so a scrutinee its definition steps is a value and one apart from a literal by a law of `Bool`'s is not. Each near miss is a scrutinee the theory leaves open.
+    // Iota over an operation its definition steps: a product of two sums that each hold a successor is one, and a connective is a match on its first operand, so each is the value it steps to where a match takes it apart. A scrutinee apart from a literal by a law of `Bool`'s, and a product of two sums that show no successor, are neither. Each near miss is a scrutinee no step takes.
     Seeds {
         type_: "(Nat) -> Nat",
         binders: "g: (Nat) -> Nat, k: (Nat) -> Nat, b: Bool, x: Nat, y: Nat",
@@ -658,7 +658,7 @@ pub const SEEDS: &[Seeds] = &[
             ),
         ],
     },
-    // Two values a program writes, apart in what the classing asks of two atoms: the elaborator joins two calls' open levels where that makes them one, and the certifier compares the calls at the levels joined. The held seeds' right side is one call, through which they chain.
+    // Two values a program writes, apart in what conversion asks of two calls: the elaborator joins two calls' open levels where that makes them one, and the certifier compares the calls at the levels joined. The held seeds' right side is one call, through which they chain.
     Seeds {
         type_: "Nat",
         binders: "@K: Type, t: Tree(K), u: Tree(K)",
@@ -701,16 +701,17 @@ pub const SEEDS: &[Seeds] = &[
             binders: "",
         }),
         seeds: &[
-            held("a call commuted in a sum", "x + size(t)", "size(t) + x"),
+            held("a call in its place in a sum", "x + size(t)", "x + size(t)"),
             held(
-                "a call commuted in a sum, at another definition",
+                "a call in its place in a sum, at another definition",
                 "x + measure(t)",
-                "size(t) + x",
+                "x + size(t)",
             ),
+            miss("a sum's operands exchanged", "size(t) + x", "x + size(t)"),
             miss(
-                "a call commuted in a sum, beside another operand",
+                "a call in its place in a sum, beside another operand",
                 "y + size(t)",
-                "size(t) + x",
+                "x + size(t)",
             ),
         ],
     },
@@ -757,9 +758,14 @@ pub const SEEDS: &[Seeds] = &[
                 "tally(m, n)",
             ),
             held(
-                "two calls apart in a sort, commuted in a sum",
-                "spent((A: Type, a: A) => a, n) + spent(p, n)",
+                "two calls apart in a sort, each in its place in a sum",
+                "spent((A: Type, a: A) => a, n) + tally(p, n)",
+                "spent((A: Type, a: A) => a, n) + tally(m, n)",
+            ),
+            miss(
+                "two calls apart in a sort, exchanged in a sum",
                 "spent(p, n) + spent((A: Type, a: A) => a, n)",
+                "spent((A: Type, a: A) => a, n) + spent(p, n)",
             ),
             miss(
                 "two calls apart in a sort",
@@ -768,14 +774,14 @@ pub const SEEDS: &[Seeds] = &[
             ),
         ],
     },
-    // One call under two proofs of its bound, in a comparison against a truncated difference: the classing spells the two calls alike, and the comparison is one with its difference written alone. The near misses are the same comparison before the call is cancelled from its two sides, alone and beside a summand: that a sum cancels is a law of the order, and no equation of its definition.
+    // One call under two proofs of its bound, in a comparison against a truncated difference, is one comparison with itself. The near misses are the same comparison with the call added to its two sides, alone and beside a summand: that a sum cancels is a law of the order, and no step of its definition.
     Seeds {
         type_: "Bool",
         binders: "a: Nat, n: Nat, f: (Holds(a < 10)) -> Nat, p1: Holds(a < 10), p2: Holds(a < 10)",
         compound: None,
         seeds: &[
             miss(
-                "one call under two proofs, alone once its sum cancels",
+                "one call under two proofs, added to both sides",
                 "f(p1) + 1 <= f(p2) + (n - f(p2))",
                 "0 < n - f(p2)",
             ),

@@ -10,8 +10,8 @@ mod test_support;
 
 mod arm_heads;
 mod circuit;
-mod classification;
 mod forcing;
+mod operations;
 mod positivity;
 mod reduced;
 mod variance;

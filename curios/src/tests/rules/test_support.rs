@@ -1199,10 +1199,11 @@ pub const A_RECURSIVE_FUNCTION_MATCHING_ITS_PROOF_CONVERTS: &str = r#"
     /std/print(Nat/to_str(1))
     "#;
 
-pub const A_CAST_ALONG_A_HYPOTHESIS_THE_ALGEBRA_EQUATES_IS_ITS_ARGUMENT: &str = r#"
+pub const A_CAST_ALONG_A_HYPOTHESIS_CONVERSION_EQUATES_IS_ITS_ARGUMENT: &str = r#"
     use /std/{Eq, Nat}
 
-    let along(P : (Nat) -> Type, a : Nat, b : Nat, p : Eq()(a + b, b + a), v : P(a + b))
+    let plus(x : Nat, y : Nat) -> Nat => x + y;
+    let along(P : (Nat) -> Type, a : Nat, b : Nat, p : Eq()(a + b, plus(a, b)), v : P(a + b))
         -> Eq()(Eq/subst(P, p, v), v) => Eq/refl();
 
     /std/print(Nat/to_str(1))
@@ -1211,11 +1212,12 @@ pub const A_CAST_ALONG_A_HYPOTHESIS_THE_ALGEBRA_EQUATES_IS_ITS_ARGUMENT: &str = 
 pub const A_CAST_ALONG_A_PROOF_WRITTEN_AS_A_REDEX_IS_ITS_ARGUMENT: &str = r#"
     use /std/{Eq, Nat}
 
-    let through_a_let(P : (Nat) -> Type, a : Nat, b : Nat, p : Eq()(a + b, b + a), v : P(a + b))
+    let plus(x : Nat, y : Nat) -> Nat => x + y;
+    let through_a_let(P : (Nat) -> Type, a : Nat, b : Nat, p : Eq()(a + b, plus(a, b)), v : P(a + b))
         -> Eq()(Eq/subst(P, (() => let q = p; q)(), v), v) => Eq/refl();
 
-    let through_a_function(P : (Nat) -> Type, a : Nat, b : Nat, p : Eq()(a + b, b + a), v : P(a + b))
-        -> Eq()(Eq/subst(P, ((q : Eq()(a + b, b + a)) => q)(p), v), v) => Eq/refl();
+    let through_a_function(P : (Nat) -> Type, a : Nat, b : Nat, p : Eq()(a + b, plus(a, b)), v : P(a + b))
+        -> Eq()(Eq/subst(P, ((q : Eq()(a + b, plus(a, b))) => q)(p), v), v) => Eq/refl();
 
     /std/print(Nat/to_str(1))
     "#;

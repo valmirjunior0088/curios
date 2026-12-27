@@ -22,20 +22,18 @@ pub mod test_support;
 use {
     super::{
         Context, EntryName, Height, KeyHead, Probes, ScrutineeEntry, Settled, SpelledAgain, Stuck,
-        contracted_redexes, hold_at_one_instance, levels_clash_to_conversion,
-        zonk_solved_term_metas,
+        contracted_redexes, hold_at_one_instance, zonk_solved_term_metas,
     },
     crate::{
-        Binders, Error, SortReader, apply_param_types, asked_of_atoms, classing, is_prop,
-        is_prop_to, locals_outside_spines, looked_up, one_once_joined, reduce_with,
-        same_uncommitted, sort_of, unfolded_with, written_sort_of,
+        Binders, Error, SortReader, apply_param_types, is_prop, is_prop_to, locals_outside_spines,
+        looked_up, one_once_joined, reduce_with, same_uncommitted, sort_of, unfolded_with,
+        written_sort_of,
     },
     curios_analysis::{
-        Answered, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge, ReadsProofs,
-        ReductionDriver, Reducts, RefinedWritten, Thresholds, WeakHeadHost, Within, answers,
-        answers_classed, atoms_within, canonical_operands, case_target_indices, could_answer,
-        equation_threshold, force, pinned_instance, probe_thresholds, read_operands,
-        reads_as_settled, reduce_folded, refold, unfold_kept_call, unfold_rec_apply, weak_head,
+        Answered, Driver, HeldHeads, Judge, ReadsProofs, ReductionDriver, Reducts, RefinedWritten,
+        WeakHeadHost, answers, canonical_operands, case_target_indices, could_answer, force,
+        pinned_instance, reads_as_settled, reduce_folded, unfold_kept_call, unfold_rec_apply,
+        weak_head,
     },
     curios_common::recurse,
     curios_core::{
@@ -198,10 +196,6 @@ impl WeakHeadHost for Context<'_> {
 
     fn refined_reduct(&mut self, value: &Term) -> Result<Option<Term>, ReduceError> {
         refined_reduct(self, value)
-    }
-
-    fn refolded(&mut self, value: &Term) -> Result<Option<Term>, ReduceError> {
-        refolded(self, value)
     }
 
     fn stated_payload(
@@ -401,7 +395,7 @@ impl Judge for Context<'_> {
             ))
     }
 
-    /// Typing's reduction, outside `Context::plainly`: a missed equation and two atoms that may be one are asked of this checker's conversion.
+    /// Typing's reduction, outside `Context::plainly`: a missed equation and a one-arm match of a proposition are asked of this checker's conversion.
     fn force_asking(&mut self, term: &Term) -> Result<Term, Self::Error> {
         reduce_with(self, term)
     }
@@ -827,7 +821,7 @@ pub const REDUCE_REFINED_REDUCT: &str = "reduce::refined_reduct";
 ///
 /// **The certifier's `refined_reduct`, so that the two checkers look in the same places.** Every other lookup here asks a key as it was written, so without this a stuck form reduction reached *through* the guard's definition would never meet it: under `match small(k) | true => …`, with `small(n) = n < 10`, the arm's hypothesis `Holds(k < 10)` is the guard itself one definition down, the certifier answers it `true`, and the elaborator would refuse it. A field checked before its struct's parameter is inferred meets the same miss later, parked already unfolded to `?k < 10` and retried as `k < 10`.
 ///
-/// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). What else the readers hold equal to a reduct is the shared rule's to answer ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, newest first, and only when none answers is the newest entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
+/// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). What else conversion holds equal to a reduct is the shared rule's to ask ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, newest first, and only when none answers is the newest entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
 ///
 /// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local its key does not, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must bear a local itself, as the certifier's must: a local-free term has nothing an arm's equation could be about that reduction would not already have decided.
 ///
@@ -852,13 +846,7 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     let proofs = proofs_named(context, &probe)?;
     let in_view = entries_in_view(context);
     let admitted = admitted(context, &probe, &proofs, &in_view)?;
-    // What a settled spelling's threshold must be for the shared rule to be asked of it.
-    let thresholds = probe_thresholds(&mut Reading(&mut *context), &probe)?;
-    let form = Form {
-        probe: &probe,
-        thresholds: &thresholds,
-    };
-    let answer = put_to_spellings(context, &form, &in_view, &admitted);
+    let answer = put_to_spellings(context, &probe, &in_view, &admitted);
     if recording {
         // The entries the scan read: the admitted ones settled where it ended. One it left unsettled it never read, and one height up, with what it read standing, it reaches the answer it reached before it.
         let read = admitted
@@ -867,22 +855,10 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
             .filter(|entry| context.settled_key(&entry.name).is_some())
             .map(|entry| entry.name.clone())
             .collect();
-        context.record_stuck(Stuck {
-            probe,
-            thresholds,
-            read,
-        });
+        context.record_stuck(Stuck { probe, read });
     }
 
     answer
-}
-
-/// A stuck form as a probe puts it to the entries in view.
-struct Form<'f> {
-    /// The form's spelling ([`reduct_spelling`]).
-    probe: &'f Term,
-    /// The thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`).
-    thresholds: &'f Thresholds,
 }
 
 /// An entry in view as a probe's scan reads it.
@@ -907,19 +883,19 @@ fn entries_in_view(context: &Context) -> Vec<InView> {
         .collect()
 }
 
-/// The scan [`refined_reduct`] puts the stuck form `form` to, `in_view` being the entries in view ([`entries_in_view`]) and `admitted` the places among them of those the filter admitted for it: the settled spellings first, newest first, then each unsettled admitted entry as it is settled, newest first, until one answers or none is left.
+/// The scan [`refined_reduct`] puts the stuck form `probe` to, `in_view` being the entries in view ([`entries_in_view`]) and `admitted` the places among them of those the filter admitted for it: the settled spellings first, newest first, then each unsettled admitted entry as it is settled, newest first, until one answers or none is left.
 ///
 /// **Each entry is read once, and its spelling where its turn comes.** A settlement settles no other entry's spelling at the height in view but the newest equation's own, which has had its turn wherever the filter admits it. A comparison that declines is to leave what a spelling rests on as it was ([`hold_at_one_instance`]), and none is known to move it within a pass; an entry's spelling is read again where its turn comes all the same, a lookup, so one that did not stand would be settled there and not passed over.
 fn put_to_spellings(
     context: &mut Context,
-    form: &Form,
+    probe: &Term,
     in_view: &[InView],
     admitted: &[usize],
 ) -> Result<Option<Term>, ReduceError> {
     if in_view.is_empty() {
         return Ok(None);
     }
-    let unsettled = match settled_pass(context, form, in_view, admitted)? {
+    let unsettled = match settled_pass(context, probe, in_view, admitted)? {
         Pass::Answer(answer) => return Ok(Some(answer)),
         Pass::Unsettled(unsettled) => unsettled,
     };
@@ -930,13 +906,11 @@ fn put_to_spellings(
         let Some(Some(settled)) = context.settled_key(&entry.name) else {
             continue;
         };
-        if settled.reduct.hash_up_to_universes() == form.probe.hash_up_to_universes()
-            && hold_at_one_instance(context, form.probe, &settled.reduct)?
+        if settled.reduct.hash_up_to_universes() == probe.hash_up_to_universes()
+            && hold_at_one_instance(context, probe, &settled.reduct)?
+            || answered(context, probe, entry, &settled, true)?
         {
             return Ok(Some(entry.value.clone()));
-        }
-        if let Some(answer) = answered(context, form, entry, &settled)? {
-            return Ok(Some(answer));
         }
     }
 
@@ -954,95 +928,38 @@ fn put_to_spellings(
     Ok(None)
 }
 
-/// A stuck operation folded once more over its operands as classed, its opaque atoms by the elaborator's own conversion and the operations among them by their own readers, where that decides more than the fold did (`curios_analysis::refold`) — the certifier's `refolded`, at the certifier's point, once every equation in force has been asked of the stuck form, and under the certifier's two conditions: only of a term that names a local, and never by plain reduction ([`Context::plainly`]).
+/// Whether the stuck reduct `probe` is the scrutinee of `entry`, an admitted entry settled as `settled`: the shared rule's answer (`curios_analysis::answers`), and where the rule asks conversion, the elaborator's own ([`asked_scrutinee`]) — unless reduction is plain, which asks nothing. The certifier takes the same steps, in the same order, of the same entries.
 ///
-/// Two atoms are one here only where they convert with nothing committed, so a fold over an atom still waiting on a metavariable stays stuck and is taken again once it is solved.
-///
-/// **What a stuck fold's walk found is kept for the fold above it**, as the certifier keeps it: each operand's classification is looked up ([`Context::classification`]) and extended, and the operation's own is filed where its fold stands ([`Context::keep_classification`]).
-fn refolded(context: &mut Context, folded: &Term) -> Result<Option<Term>, ReduceError> {
-    if context.plain() || !folded.has_local_free() {
-        return Ok(None);
-    }
-    let Subterm::Intrinsic(operation) = &**folded else {
-        return Ok(None);
-    };
-    // What each operand's own stuck fold found, so the walk extends it rather than walking the operand again.
-    let kept = read_operands(operation)
-        .iter()
-        .map(|operand| context.classification(operand))
-        .collect::<Vec<_>>();
-    let declined = context.declined();
-    let mut within = atoms_within(context, operation, &kept)?;
-    match within.classable() {
-        true => {
-            // What a stuck fold puts to conversion: the atoms it pairs, where some two may be one.
-            sample!("reduce::classable_fold", within.atoms());
-            asked_within(context, &mut within)?;
-        }
-        // Nothing is put to conversion, and the readers still class the operation's nodes.
-        false => within.open(),
-    }
-    let (taken, classification) = refold(context, operation, within, &kept)?;
-    if taken.is_none()
-        && let Some(classification) = classification
-    {
-        context.keep_classification(folded.clone(), classification, declined);
-    }
-    Ok(taken)
-}
-
-/// What the shared rule says of a stuck reduct against `entry`, an admitted entry settled as `settled`: a term the carriers' readers hold equal to an entry's reduced spelling is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point, of the same entries: one whose threshold the probe's `thresholds` do not meet is passed over unread, the rule being silent of it.
-///
-/// Read at the spellings as reduction left them, which the readers compare as written, and declined where the two disagree on an instance both sides have decided and conversion compares ([`levels_clash_to_conversion`]): past a key the certifier answers by asking its conversion, to which a level a nominal family is irrelevant in is no difference.
+/// The levels a question joins are `kept` where the answer is taken, and left where the question is only whether the entry may answer ([`answers_a_probe`]).
 fn answered(
     context: &mut Context,
-    form: &Form,
+    probe: &Term,
     entry: &InView,
     settled: &Settled,
-) -> Result<Option<Term>, ReduceError> {
-    let Form { probe, thresholds } = *form;
-    let key = &settled.reduct;
-    if !thresholds.meet(settled.threshold.as_ref())
-        || levels_clash_to_conversion(context, probe, key)?
-    {
-        return Ok(None);
+    kept: bool,
+) -> Result<bool, ReduceError> {
+    match answers(probe, &settled.reduct) {
+        Answered::Key => Ok(true),
+        Answered::Silent => Ok(false),
+        Answered::Asked if context.plain() => Ok(false),
+        Answered::Asked => asked_scrutinee(context, &entry.name, probe, &settled.reduct, kept),
     }
-    // Where the rule hands a question back, the elaborator's conversion answers it — unless reduction is plain, which asks nothing. The certifier's steps, in the certifier's order.
-    Ok(
-        match answers(&mut Reading(&mut *context), probe, key, &entry.value)? {
-            Answered::Value(answer) => Some(answer),
-            Answered::Silent => None,
-            _ if context.plain() => None,
-            Answered::Atoms(atoms) => {
-                let mut classes = asked_classes(context, &atoms)?;
-                answers_classed(
-                    &mut Reading(&mut *context),
-                    probe,
-                    key,
-                    &entry.value,
-                    &mut classes,
-                )?
-            }
-            Answered::Whole => asked_scrutinee(context, &entry.name, probe, key, true)?
-                .then(|| entry.value.clone()),
-        },
-    )
 }
 
-/// Whether an arm on `key` answers `term`: whether `term` is `key` to the rule a stuck form is answered by (`curios_analysis::answers`, the pair's atoms classed where the rule hands them back). Both are read as reduction leaves a stuck form. What the procedure that proves a bound asks before it opens a case split, since a split inside an arm on its own guard has a case no value reaches.
+/// Whether an arm on `key` answers `term`: whether `term` is `key` to the rule a stuck form is answered by (`curios_analysis::answers`), the elaborator's conversion asked where the rule asks it, by plain reduction and with nothing committed. Both are read as reduction leaves a stuck form. What the procedure that proves a bound asks before it opens a case split, since a split inside an arm on its own guard has a case no value reaches.
 pub fn answers_guard(context: &mut Context, term: &Term, key: &Term) -> Result<bool, ReduceError> {
-    let holds = Term::intrinsic(Intrinsic::Bool(true));
-    Ok(
-        match answers(&mut Reading(&mut *context), term, key, &holds)? {
-            Answered::Value(_) => true,
-            Answered::Silent | Answered::Whole => false,
-            Answered::Atoms(atoms) => {
-                let mut classes = asked_classes(context, &atoms)?;
-                answers_classed(&mut Reading(&mut *context), term, key, &holds, &mut classes)?
-                    .is_some()
-            }
-        },
-    )
+    match answers(term, key) {
+        Answered::Key => Ok(true),
+        Answered::Silent => Ok(false),
+        Answered::Asked => {
+            context.note_question();
+            context.plainly(|context| {
+                Ok(one_once_joined(context, term, key, false)
+                    .probed()?
+                    .unwrap_or(false))
+            })
+        }
+    }
 }
 
 /// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: an entry's key and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
@@ -1115,36 +1032,7 @@ fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, Reduce
     Ok(proofs)
 }
 
-/// Which of `atoms` are one, as reduction asks of a stuck form beside an equation's scrutinee: each question put to the elaborator's conversion as a classing puts it ([`asked_of_atoms`]), a join it finds committed, by plain reduction ([`Context::plainly`]). A comparison with no value at the type level is that the two are not known to be one.
-fn asked_classes(context: &mut Context, atoms: &[Term]) -> Result<Classes, ReduceError> {
-    profile!("reduce::asked_classes");
-    context.note_question();
-    context.plainly(|context| {
-        classing(context, atoms, |context, asked| {
-            Ok(asked_of_atoms(context, asked)
-                .probed()?
-                .unwrap_or(ClassFound::Apart))
-        })
-    })
-}
-
-/// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, each question put to the elaborator's conversion as [`asked_classes`] puts it.
-fn asked_within(context: &mut Context, within: &mut Within) -> Result<(), ReduceError> {
-    profile!("reduce::asked_within");
-    context.note_question();
-    let hearing = context.hearing();
-    context.plainly(|context| {
-        within.class(hearing.as_deref(), |asked| {
-            recurse(|| {
-                Ok(asked_of_atoms(context, asked)
-                    .probed()?
-                    .unwrap_or(ClassFound::Apart))
-            })
-        })
-    })
-}
-
-/// Whether `term` is the scrutinee of `entry`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms that are no operations of the algebra: compared in the view the spelling was settled in ([`Context::settling`]), since under its own equation the key reduces to the case value.
+/// Whether `term` is the scrutinee of `entry`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms: compared in the view the spelling was settled in ([`Context::settling`]), since under its own equation the key reduces to the case value.
 ///
 /// **The two are put to conversion whole**, as the certifier compares them, and once their open levels are joined ([`one_once_joined`]). The join is `kept` where the answer is taken, as a key's hit commits its two ([`hold_at_one_instance`]), so the certifier compares them at the levels they close at; and left where the question is only whether the entry may answer ([`answers_a_probe`]).
 ///
@@ -1181,57 +1069,6 @@ fn asked_scrutinee(
     })
 }
 
-/// The elaborator as the conversion chain's driver where no comparison stands open, which is how a case equation's lookup reads the chain's readers from inside reduction. It substitutes the metavariables already solved, as the comparing driver does, and has no packed-literal view, since that view hands goals to a queue a lookup does not hold.
-struct Reading<'a, 's>(&'a mut Context<'s>);
-
-impl Reducer for Reading<'_, '_> {
-    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
-        self.0.member_at(name, universes)
-    }
-
-    fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
-        Reducer::unfold_kept(self.0, term)
-    }
-
-    fn reduce(&mut self, term: Term) -> Result<Term, ReduceError> {
-        Reducer::reduce(self.0, term)
-    }
-
-    fn reduce_forced(&mut self, term: Term) -> Result<Term, ReduceError> {
-        Reducer::reduce_forced(self.0, term)
-    }
-
-    fn spend(&mut self, cost: Cost) -> Result<(), ReduceError> {
-        Reducer::spend(self.0, cost)
-    }
-
-    fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
-        Reducer::fresh_binder(self.0, hint)
-    }
-
-    fn hearing(&self) -> Option<Rc<Hearing>> {
-        Reducer::hearing(self.0)
-    }
-
-    fn equations_in_force(&self) -> bool {
-        Reducer::equations_in_force(self.0)
-    }
-}
-
-impl IntrinsicDriver for Reading<'_, '_> {
-    fn prepare(&mut self, intrinsic: Intrinsic) -> Intrinsic {
-        let solved = zonk_solved_term_metas(self.0, &Term::intrinsic(intrinsic.clone()));
-        match &*solved {
-            Subterm::Intrinsic(solved) => solved.clone(),
-            _ => intrinsic,
-        }
-    }
-
-    fn solving_view(&mut self, _: &Intrinsic, _: &Intrinsic) -> Option<bool> {
-        None
-    }
-}
-
 /// What a scan's pass over the entries in view found for a stuck form.
 enum Pass<'e> {
     /// A settled spelling answers: the value it gives the form.
@@ -1248,15 +1085,15 @@ pub const REDUCE_SCAN: &str = "reduce::scan";
 /// **Its span is opened once a probe**, so its calls beside [`REDUCE_REFINED_REDUCT`]'s tell a scan that passes over the entries again.
 fn settled_pass<'e>(
     context: &mut Context,
-    form: &Form,
+    probe: &Term,
     in_view: &'e [InView],
     admitted: &[usize],
 ) -> Result<Pass<'e>, ReduceError> {
     profile!(REDUCE_SCAN);
     for entry in in_view {
         if let Some(Some(settled)) = context.settled_key(&entry.name)
-            && settled.reduct.hash_up_to_universes() == form.probe.hash_up_to_universes()
-            && hold_at_one_instance(context, form.probe, &settled.reduct)?
+            && settled.reduct.hash_up_to_universes() == probe.hash_up_to_universes()
+            && hold_at_one_instance(context, probe, &settled.reduct)?
         {
             return Ok(Pass::Answer(entry.value.clone()));
         }
@@ -1265,8 +1102,8 @@ fn settled_pass<'e>(
     for entry in admitted.iter().map(|at| &in_view[*at]) {
         match context.settled_key(&entry.name) {
             Some(Some(settled)) => {
-                if let Some(answer) = answered(context, form, entry, &settled)? {
-                    return Ok(Pass::Answer(answer));
+                if answered(context, probe, entry, &settled, true)? {
+                    return Ok(Pass::Answer(entry.value.clone()));
                 }
             }
             Some(None) => {}
@@ -1388,7 +1225,7 @@ fn kept_spelling(
     Ok(Some(spelled.kept(footing)))
 }
 
-/// Whether the entries `added`, each by its name beside what it holds, may answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands, found by its hash up to its universes; or where the filter admits a stuck form for one, by its own reduced spelling being the form up to its universes, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back put with no join kept, settling that spelling where no probe has.
+/// Whether the entries `added`, each by its name beside what it holds, may answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands, found by its hash up to its universes; or where the filter admits a stuck form for one, by its own reduced spelling being the form up to its universes, or by what [`answered`] says of the two, a question it puts to conversion keeping no join, settling that spelling where no probe has.
 ///
 /// **A may, and never a hit.** A yes settles the spelling again, which a no would have kept, so it asks the first of the three questions a reader asks of two spellings, whether they could be one, by their hashes, and a collision costs one settlement.
 fn answers_a_probe(
@@ -1424,35 +1261,13 @@ fn answers_a_probe(
             if settled.reduct.hash_up_to_universes() == stuck.probe.hash_up_to_universes() {
                 return Ok(true);
             }
-            if !stuck.thresholds.meet(settled.threshold.as_ref()) {
-                continue;
-            }
-            // The steps [`answered`] takes, but that a whole comparison joins nothing: the settlement a yes pays for asks it again.
-            let answer = match answers(
-                &mut Reading(&mut *context),
-                &stuck.probe,
-                &settled.reduct,
-                &entry.value,
-            )? {
-                Answered::Value(_) => true,
-                Answered::Silent => false,
-                _ if context.plain() => false,
-                Answered::Whole => {
-                    asked_scrutinee(context, name, &stuck.probe, &settled.reduct, false)?
-                }
-                Answered::Atoms(atoms) => {
-                    let mut classes = asked_classes(context, &atoms)?;
-                    answers_classed(
-                        &mut Reading(&mut *context),
-                        &stuck.probe,
-                        &settled.reduct,
-                        &entry.value,
-                        &mut classes,
-                    )?
-                    .is_some()
-                }
+            // A question asked here joins nothing: the settlement a yes pays for asks it again.
+            let entry = InView {
+                name: name.clone(),
+                key: entry.key.clone(),
+                value: entry.value.clone(),
             };
-            if answer {
+            if answered(context, &stuck.probe, &entry, &settled, false)? {
                 return Ok(true);
             }
         }
@@ -1491,10 +1306,6 @@ fn settle_at(
     let settled = context.settling(entry, height, |context| {
         reduce(context, start.clone())
             .and_then(|reduct| reduct_spelling(context, &reduct))
-            .and_then(|spelled| {
-                let threshold = equation_threshold(&mut Reading(&mut *context), &spelled)?;
-                Ok((spelled, threshold))
-            })
             .probed()
     });
     let probes = Rc::new(context.end_probes());
@@ -1513,17 +1324,14 @@ fn settle_at(
             let unsolved = unsolved
                 || reduct
                     .as_ref()
-                    .is_some_and(|(spelled, _)| !spelled.metavars().is_empty());
+                    .is_some_and(|spelled| !spelled.metavars().is_empty());
             // And what a rewrite of levels could: a universe metavariable the key or its spelling holds.
             let universes = start.has_universe_meta()
                 || reduct
                     .as_ref()
-                    .is_some_and(|(spelled, _)| spelled.has_universe_meta());
+                    .is_some_and(|spelled| spelled.has_universe_meta());
             let footing = context.footing(unsolved, levels, universes, asked);
-            let settled = reduct.map(|(spelled, threshold)| Settled {
-                reduct: spelled,
-                threshold,
-            });
+            let settled = reduct.map(|reduct| Settled { reduct });
             (settled, footing, Ok(()))
         }
         Err(error) => {

@@ -280,7 +280,7 @@ fn intrinsic_bytes_concat_recurses_into_operands() {
     assert_eq!(conv(&mut context, &this, &that), Ok(true));
 }
 
-// A concatenation computes on its first operand, so one standing last is read after the operands before it and is the flat spelling, past heads that are one number spelled two ways and that only the operand comparison decides, `n + m ≡ m + n`. One standing first is no part of the flat run: its regrouping is `/std`'s `List/concat/assoc`, and no step. `curios_cert`'s twin shares the name.
+// A concatenation computes on its first operand, so one standing last is read after the operands before it and is the flat spelling, past heads apart as they stand that conversion holds one, a call at `n + m` and one at a call that comes to it. One standing first is no part of the flat run: its regrouping is `/std`'s `List/concat/assoc`, and no step. `curios_cert`'s twin shares the name.
 #[test]
 fn a_concatenation_standing_last_converts_with_its_flat_spelling_past_unlike_heads() {
     let mut context = context();
@@ -290,15 +290,16 @@ fn a_concatenation_standing_last_converts_with_its_flat_spelling_past_unlike_hea
     let t = context.fresh(Some("t"));
     let h = context.fresh(Some("h"));
 
-    let head = |left: &Free, right: &Free| {
-        Term::apply(
-            Term::free_var(&g),
-            [Term::intrinsic(Intrinsic::nat_add(
-                Term::free_var(left),
-                Term::free_var(right),
-            ))],
-        )
-    };
+    let sum = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), Term::free_var(&m)));
+    let x = context.fresh(Some("x"));
+    let respelled = Term::apply(
+        Term::func(
+            [(x, nat_type())],
+            Term::intrinsic(Intrinsic::nat_add(Term::free_var(&x), Term::free_var(&m))),
+        ),
+        [Term::free_var(&n)],
+    );
+    let head = |argument: &Term| Term::apply(Term::free_var(&g), [argument.clone()]);
     let single = Term::intrinsic(Intrinsic::List {
         element: nat_type(),
         items: vec![Term::free_var(&h)].into(),
@@ -306,14 +307,14 @@ fn a_concatenation_standing_last_converts_with_its_flat_spelling_past_unlike_hea
     let cat = |operands: Vec<Term>| Term::intrinsic(Intrinsic::list_concat(nat_type(), operands));
 
     let last = cat(vec![
-        head(&n, &m),
+        head(&sum),
         cat(vec![Term::free_var(&t), single.clone()]),
     ]);
     let first = cat(vec![
-        cat(vec![head(&n, &m), Term::free_var(&t)]),
+        cat(vec![head(&sum), Term::free_var(&t)]),
         single.clone(),
     ]);
-    let flat = cat(vec![head(&m, &n), Term::free_var(&t), single]);
+    let flat = cat(vec![head(&respelled), Term::free_var(&t), single]);
 
     assert_eq!(
         conv(

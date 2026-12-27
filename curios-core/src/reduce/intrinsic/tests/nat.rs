@@ -1,11 +1,6 @@
-//! The steps a `Nat` quotient and remainder take, and the cancellation a symbolic operand admits.
+//! The steps a `Nat` quotient and remainder take, and a floor of no successors.
 
-use {
-    crate::reduce::intrinsic::test_support::*,
-    crate::{spine::test_support::peel_nat_terms, *},
-    curios_algebra::Deduction,
-    curios_common::Qualifier,
-};
+use {crate::reduce::intrinsic::test_support::*, crate::*};
 
 // A quotient and a remainder step by one case, whether the divisor fits the dividend, so each takes the steps that test decides and stands over what is left: a floor that holds a literal divisor three times is three steps, and a literal below the divisor's floor has no whole one and is what is left. The rest stand as they are, the test of each a fact of the order past the comparison's own equations: a symbol alone, which may be either side of the divisor, a dividend that holds a symbolic divisor whole, one whose floor is past a bounded divisor's bound, one that is its divisor less one, and a multiple of a symbol, whose quotient is Euclid's lemma and no step.
 #[test]
@@ -99,81 +94,6 @@ fn a_quotient_and_a_remainder_step_where_the_test_of_the_divisor_is_decided() {
         lit(3),
         "`3 % (y + 4)`"
     );
-}
-
-// A reader holds two summands one only as written. Two occurrences of one polymorphic name carry independently minted instances, and at two instances they are two atoms to it, as two calls at two arguments are: whether they are one number is the checker's conversion's to say, through the classing it asks of the atoms a pair hands back (`curios-analysis`'s `Classes::of`). A reader that left the levels out would hold one two terms that conversion refuses at a level where their types differ. The same summand at one instance cancels.
-#[test]
-fn summands_cancel_only_as_written() {
-    let instanced = |level: u32| {
-        Term::instance(
-            Global::Authored(Qualifier::from(["g"])),
-            vec![crate::Level::constant(level)],
-        )
-    };
-
-    assert!(
-        matches!(
-            peel_nat_terms(
-                &fold(plus(instanced(0), lit(1))),
-                &fold(plus(instanced(0), lit(1))),
-            ),
-            Some(Deduction::Equal)
-        ),
-        "`g<0> + 1` is one number with itself",
-    );
-    assert!(
-        matches!(
-            peel_nat_terms(
-                &fold(plus(instanced(0), lit(1))),
-                &fold(plus(instanced(1), lit(1))),
-            ),
-            Some(Deduction::Equivalent(_))
-        ),
-        "`g<0> + 1` and `g<1> + 1` are two atoms to the reader, undecided",
-    );
-
-    let applied = |argument: Term| Term::apply(instanced(0), vec![argument]);
-    assert!(
-        matches!(
-            peel_nat_terms(
-                &fold(plus(applied(symbol(1, "x")), lit(1))),
-                &fold(plus(applied(symbol(2, "y")), lit(1))),
-            ),
-            Some(Deduction::Equivalent(_))
-        ),
-        "`g<0>(x) + 1` and `g<0>(y) + 1` are undecided, not one number",
-    );
-}
-
-// A product's factors are atoms as written too: a factor at two universe instances is two factors to the reader, at every pair of levels, and the product at one instance is one number with itself.
-#[test]
-fn a_factor_at_two_universe_instances_is_two_factors_to_the_reader() {
-    let instanced = |level: u32| {
-        Term::instance(
-            Global::Authored(Qualifier::from(["g"])),
-            vec![crate::Level::constant(level)],
-        )
-    };
-    let product = |level: u32| {
-        fold(plus(
-            Term::intrinsic(Intrinsic::nat_mul(instanced(level), symbol(1, "x"))),
-            lit(1),
-        ))
-    };
-
-    assert!(matches!(
-        peel_nat_terms(&product(0), &product(0)),
-        Some(Deduction::Equal)
-    ));
-    for level in 1..32 {
-        assert!(
-            !matches!(
-                peel_nat_terms(&product(0), &product(level)),
-                Some(Deduction::Equal)
-            ),
-            "`g<0> · x + 1` and `g<{level}> · x + 1` are two numbers to the reader",
-        );
-    }
 }
 
 // The rules of a window, a get and a set over a sequence read any reduced `Succ` as one generator or more, so a count of none left standing over its tail is a step taken that is not there, and a proof of `False`.

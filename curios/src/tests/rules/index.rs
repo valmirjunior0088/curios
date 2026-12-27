@@ -468,7 +468,7 @@ fn a_parity_disagreement_is_refuted_by_the_facts_and_no_clash() {
     });
 }
 
-// The cancellation's own clash, at the arm whose guard is the whole of its soundness. ℕ is cancellative, so the peel both checkers read concludes impossibility only where one side cancels away and the other keeps a positive *constant*; a truncated difference is an opaque summand, and `a - 1` is `0` at `a` zero and at `a` one. Read as a positive floor — the summand answering where the constant is asked about — the arm would be excused and `absurd(0, Eq/refl())` would be a closed inhabitant of `False`. The control's successor clashes with zero.
+// A successor's clash with nought, at the arm whose guard is the whole of its soundness. The peel both checkers read concludes impossibility only where one side is nought and the other shows a successor; a truncated difference shows none, and `a - 1` is `0` at `a` zero and at `a` one. Read as a positive floor — the summand answering where the constant is asked about — the arm would be excused and `absurd(0, Eq/refl())` would be a closed inhabitant of `False`. The control's successor clashes with zero.
 #[test]
 fn a_truncated_difference_does_not_clash_with_zero() {
     control(
@@ -489,7 +489,7 @@ fn a_truncated_difference_does_not_clash_with_zero() {
     });
 }
 
-// The one place the two numeric carriers' cancellations must part. ℕ's clash rests on every summand being at least zero, so a positive constant facing an emptied side is impossible — which is `a_clash_between_two_forcings_of_one_binder_excuses_the_arm`'s `absurd_successor`, and must stay accepted. An `Int` summand may be negative, so `i + +1` is `+0` at `i` minus one and ℤ's rule concludes impossibility only between two constants. ℕ's rule read at ℤ would excuse this arm and prove `False` at `absurd(-1, Eq/refl())`. The control's two `Int` constants clash.
+// The one place the two numeric carriers' clashes must part. ℕ's rests on every summand being at least zero, so a successor facing nought is impossible — which is `a_clash_between_two_forcings_of_one_binder_excuses_the_arm`'s `absurd_successor`, and must stay accepted. An `Int` summand may be negative, so `i + +1` is `+0` at `i` minus one, and two integers clash only where both are constants. ℕ's rule read at ℤ would excuse this arm and prove `False` at `absurd(-1, Eq/refl())`. The control's two `Int` constants clash.
 #[test]
 fn an_int_successor_does_not_clash_with_zero() {
     control(
@@ -1054,7 +1054,7 @@ fn a_factor_both_indices_share_forces_no_equation_of_the_others() {
     });
 }
 
-// A rounded sum cancels nothing: `1.0 + 1.0e300` and `2.0 + 1.0e300` round to one float, so a summand two float sums share leaves the others' equation unknown, and reading `a = c` off it would prove `Eq()(1.0, 2.0)`. Pairing the shared summand is conversion's sufficient condition, which inversion never reads; nor is a product's, which at a zero factor is zero whatever the factor beside it is. Each control inverts an equation of the operands themselves, which forces it.
+// A rounded sum cancels nothing: `1.0 + 1.0e300` and `2.0 + 1.0e300` round to one float, so a summand two float sums share leaves the others' equation unknown, and reading `a = c` off it would prove `Eq()(1.0, 2.0)`. That two sums are one where their operands are is conversion's sufficient condition, which inversion never reads; nor is a product's, which at a zero factor is zero whatever the factor beside it is. Each control inverts an equation of the operands themselves, which forces it.
 #[test]
 fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
     control(

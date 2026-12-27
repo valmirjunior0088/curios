@@ -380,7 +380,10 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
             "hashing",
             term.structural_hash() == doubled(base.clone(), 60).structural_hash(),
         ),
-        ("ranking", term.rank() == doubled(base.clone(), 60).rank()),
+        (
+            "hashing up to universes",
+            term.hash_up_to_universes() == doubled(base.clone(), 60).hash_up_to_universes(),
+        ),
         ("free variables", term.mentions().contains(x)),
         (
             "a telescope's free variables",

@@ -96,7 +96,7 @@ fn comparisons_decide_symbolic_successor_bounds() {
     ));
 }
 
-// Soundness gate for the distributing `Nat/mul`: on closed inputs it must still agree with the host product — the literal fold the floor distribution subsumes (`il = ir = 0`, so only the floors `sl · sr` remain).
+// Soundness gate for `Nat/mul`'s steps: on closed inputs they come to the host's product.
 #[test]
 fn mul_agrees_with_literal_product() {
     let mut context = context();
@@ -115,9 +115,9 @@ fn mul_agrees_with_literal_product() {
     }
 }
 
-// `Nat/mul` distributes a literal factor over a symbolic successor floor, the multiplicative twin of `NatAdd`'s floor law: `(x + 1) · c` and `x · c + c` reduce to the same normal form (either side may be the literal). Two symbolic operands have no literal factor, so the product stays neutral.
+// `Nat/mul` steps on a successor of its second operand, and where its first shows one: `(x + 1) · 2` and `x · 2 + 2` come to one form, and so do `2 · (x + 1)` and `2 · x + 2`. A product of two operands no successor is read off stands.
 #[test]
-fn mul_distributes_literal_over_symbolic_floor() {
+fn a_product_steps_on_a_successor_of_either_operand() {
     let mut context = context();
     let symbolic = context.fresh(Some("x"));
     let x = || Term::free_var(&symbolic);
@@ -137,7 +137,7 @@ fn mul_distributes_literal_over_symbolic_floor() {
         ),
     );
 
-    // Commutative: `2 · (x + 1) = 2 · x + 2`.
+    // `2 · (x + 1) = 2 · x + 2`.
     assert_eq!(
         reduced(
             &mut context,
@@ -152,7 +152,7 @@ fn mul_distributes_literal_over_symbolic_floor() {
         ),
     );
 
-    // No literal factor ⇒ neutral.
+    // No successor to step on ⇒ neutral.
     assert!(matches!(
         reduced(&mut context, Term::intrinsic(Intrinsic::nat_mul(x(), x()))),
         Subterm::Intrinsic(Intrinsic::NatMul(..)),

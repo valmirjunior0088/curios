@@ -64,7 +64,7 @@ fn a_symbolic_web_compares_against_zero_in_linear_units() {
     );
 }
 
-/// The numeric door at ten definitions, where distribution in full doubles the sum's summands per definition. It compiles because a product of two symbolic sums is its own weak-head form, distributed by `Nat::normalize` only where a value is asked for; because a monomial and each of its factors are one node per distinct structure inside a product, so a merge is a pointer test and a fresh spine is never cache-warmed; and because a traversal re-enters `recurse` per level, so capturing the normal form for a conversion goal chains stack segments instead of running one to its guard page. Without them this size runs for minutes, fills gigabytes and faults. Not a measurement — a refusal to regress to not compiling.
+/// The numeric door at ten definitions, where distribution in full doubles the sum's summands per definition. It compiles because a product of two symbolic sums is its own weak-head form, which nothing in either conversion distributes, so what is compared is the web's graph and not its polynomial. Not a measurement — a refusal to regress to not compiling.
 #[test]
 fn a_ten_definition_numeric_web_compiles() {
     let outcome = compile_only(&numerics(10));
@@ -96,7 +96,7 @@ fn a_proved_web_of_twenty_definitions_compiles() {
     );
 }
 
-/// The compared door at twenty definitions: under a guard on the web at `n`, an arm comparing forms of the web at `m` and `k`. Each of its stuck forms names a binder the guard does not where conversion reads it, so the filter in front of the equation puts it to none, and the arm costs what it would under no guard. Not a measurement — a refusal to regress: put to the equation, each form would settle the guard's web and be classed against it, which runs the declaration out of its budget at this size.
+/// The compared door at twenty definitions: under a guard on the web at `n`, an arm comparing forms of the web at `m` and `k`. Each of its stuck forms names a binder the guard does not where conversion reads it, so the filter in front of the equation puts it to none, and the arm costs what it would under no guard. Not a measurement — a refusal to regress: put to the equation, each form would settle the guard's web and be compared with it, which runs the declaration out of its budget at this size.
 #[test]
 fn a_guard_over_a_web_puts_forms_over_other_binders_to_no_equation() {
     let outcome = compile_only(&predicates(20, Consumed::Compared, true));

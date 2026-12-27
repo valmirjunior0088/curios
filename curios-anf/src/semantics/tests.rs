@@ -279,7 +279,7 @@ fn generators_of() -> Vec<(Constant, Constant)> {
         .collect()
 }
 
-/// Every sequence operation the oracle names a part of `Bytes`'s free monoid is that part, by its own fold: the empty run leaves every sample unchanged on both sides of a concatenation, every three samples associate, and an append is the concatenation of its run and the run of its one generator. A list has no constant to fold; conversion decides its free monoid in both checkers ([The carriers' algebra stays in conversion](../../../documentation/design/arithmetic/the-carriers-algebra-stays-in-conversion.md)).
+/// Every sequence operation the oracle names a part of `Bytes`'s free monoid is that part, by its own fold: the empty run leaves every sample unchanged on both sides of a concatenation, every three samples associate, and an append is the concatenation of its run and the run of its one generator. A list has no constant to fold, and its monoid's laws are `/std`'s lemmas, `List/concat`'s ([Conversion computes, and the library proves the ring](../../../documentation/design/arithmetic/conversion-computes-and-the-library-proves-the-ring.md)).
 #[test]
 fn every_free_monoid_part_the_oracle_names_keeps_its_laws_under_its_fold() {
     let fold = |operation: SequenceOp, operands: &[Constant]| match Semantics::fold_sequence(

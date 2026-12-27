@@ -1,6 +1,6 @@
 //! Every function of the shared layer a judgment of this crate calls, listed: the roster.
 //!
-//! What a verdict reaches of the layer both checkers share is [`ROSTER`]: a function of `curios-analysis`, `curios-core`, `curios-algebra` or `curios-num` enters a judgment's reach by a line added there beside the import that calls it, and the test here fails where a module of the crate imports one the roster does not list, or the roster lists one no module imports. What a listed function calls in turn is its own: `weak_head` and `force` reach the steps of reduction, each step's rule stated in `curios-analysis`'s `reduction` and `curios-core`. What holds each stands where the function is — the audit of conversion's laws, a differential against the path it shortens, a test that its cap refuses — and the grade it is held to is `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md`'s.
+//! What a verdict reaches of the layer both checkers share is [`ROSTER`]: a function of `curios-analysis`, `curios-core` or `curios-num` enters a judgment's reach by a line added there beside the import that calls it, and the test here fails where a module of the crate imports one the roster does not list, or the roster lists one no module imports. What a listed function calls in turn is its own: `weak_head` and `force` reach the steps of reduction, each step's rule stated in `curios-analysis`'s `reduction` and `curios-core`. What holds each stands where the function is — the audit of conversion's laws, a differential against the path it shortens, a test that its cap refuses — and the grade it is held to is `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md`'s.
 //!
 //! **A list, and not a path.** Each module imports a shared function from the crate that defines it: a module re-exporting the layer inside the crate would be a second path to names their crates own, which `documentation/design/visibility-is-decided-at-each-hop.md` rules out. The list names the same reach, and each import says where the function is.
 //!
@@ -18,12 +18,10 @@ use {
 };
 
 /// Every function of the shared layer a judgment of this crate calls, by its crate's path.
-const ROSTER: [&str; 71] = [
+const ROSTER: [&str; 64] = [
     "curios_analysis::another_case",
     "curios_analysis::answers",
-    "curios_analysis::answers_classed",
     "curios_analysis::arm_heads",
-    "curios_analysis::atoms_within",
     "curios_analysis::base_part",
     "curios_analysis::binder_bounds",
     "curios_analysis::blocker",
@@ -31,13 +29,11 @@ const ROSTER: [&str; 71] = [
     "curios_analysis::canonical_operands",
     "curios_analysis::case_target_indices",
     "curios_analysis::catch_all_tests",
-    "curios_analysis::convert_classed",
     "curios_analysis::convert_intrinsics",
     "curios_analysis::could_answer",
     "curios_analysis::decide",
     "curios_analysis::definition_applications",
     "curios_analysis::entails",
-    "curios_analysis::equation_threshold",
     "curios_analysis::force",
     "curios_analysis::grade",
     "curios_analysis::group_applications",
@@ -51,16 +47,13 @@ const ROSTER: [&str; 71] = [
     "curios_analysis::part_calls",
     "curios_analysis::pinned_instance",
     "curios_analysis::positivity_vectors",
-    "curios_analysis::probe_thresholds",
     "curios_analysis::reached_as_reduced",
-    "curios_analysis::read_operands",
     "curios_analysis::reads_as_settled",
     "curios_analysis::recorded_as_written",
     "curios_analysis::recorded_equation",
     "curios_analysis::records_case_equation",
     "curios_analysis::reduce_folded",
     "curios_analysis::refined_by_arm",
-    "curios_analysis::refold",
     "curios_analysis::relevance",
     "curios_analysis::resolved_spelling",
     "curios_analysis::restuck",
@@ -93,12 +86,7 @@ const ROSTER: [&str; 71] = [
 ];
 
 /// The crates whose functions the roster names.
-const SHARED: [&str; 4] = [
-    "curios_analysis",
-    "curios_core",
-    "curios_algebra",
-    "curios_num",
-];
+const SHARED: [&str; 3] = ["curios_analysis", "curios_core", "curios_num"];
 
 /// Every source of this crate that a judgment is written in: its tests and their fixtures are left out, since a test names what it exercises.
 fn sources(directory: &Path, found: &mut Vec<PathBuf>) {

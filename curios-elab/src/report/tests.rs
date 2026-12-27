@@ -177,8 +177,8 @@ fn a_sum_folded_on_both_sides_parts_on_its_operands() {
 }
 
 #[test]
-fn an_atom_refused_beside_a_classings_own_questions_is_where_a_sum_parts() {
-    // `f(a) + f(b)` against `f(c) + f(b)`: pairing the atoms asks of `f(a)` against `f(b)` too, which is refused and is no step of the comparison; the comparison parts on `a` and `c`.
+fn a_sum_parts_where_a_call_beneath_it_does() {
+    // `f(a) + f(b)` against `f(c) + f(b)`: the sums are compared operand by operand, and part on `a` and `c`, the arguments of the first operands' calls.
     let mut context = Context::with_default_budget(SYNTAX);
     let [a, b, c] = ["a", "b", "c"].map(|name| local(&mut context, name));
     let f = context.fresh(Some("f"));

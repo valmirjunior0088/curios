@@ -84,10 +84,7 @@ fn a_retry_reads_each_guard_in_the_frame_it_was_registered_in() {
 fn a_settled_spelling_is_read_wherever_its_frame_is_held() {
     let mut context = context();
     let guard = guard(&mut context, 0);
-    let settled = Settled {
-        reduct: truth(),
-        threshold: None,
-    };
+    let settled = Settled { reduct: truth() };
     let entry = |context: &Context| {
         context
             .visible_scrutinee_entries()

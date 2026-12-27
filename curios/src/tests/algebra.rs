@@ -1,19 +1,19 @@
-//! What the carriers' algebra decides beside the law grid: a law at an instance that changes its atoms, a metavariable solved through the cancellation and through the packed-literal view, and a type that eliminates what the algebra decides — each through both checkers.
+//! What an operation's steps decide beside the rows of the law suite: a step at an instance that opens more of them, a metavariable solved through one and through the packed-literal view, and a type that eliminates what a step decides — each through both checkers.
 
 use crate::test_support::*;
 
-// A law proved over bare atoms holds at an instance whose substitution reshapes them: `x + z - (y + z)` at `x := a + b`, `y := b`, `z := a + 1` cancels a summand the bare statement never had, and both sides fall to `a`; `i - j + j` at `i := k · l`, `j := k + l` cancels a sum against itself. The instantiated type and the one written meet only through what the substitution created.
+// A step proved over bare variables holds at an instance whose substitution lets more steps be taken: `x * (y + 1)` at `x := a + 1`, `y := b + 2` is a product three more steps open, `x + 1 - (y + 1)` at `y := 2` a difference with no difference left in it, and two widened naturals at a sum and a literal one widened sum. The instantiated type and the one written meet only through what the substitution made.
 #[test]
-fn a_law_holds_at_an_instance_that_changes_its_atoms() {
+fn a_step_holds_at_an_instance_that_opens_more_of_them() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Int, Eq}
-        let comm(x: Nat, y: Nat) -> Eq()(x + y, y + x) => Eq/refl();
-        let at_sums(a: Nat, b: Nat) -> Eq()(2 * b + a + 1, (a + 1) + b * 2) => comm(b * 2, a + 1);
-        let cancel(x: Nat, y: Nat, z: Nat) -> Eq()(x + z - (y + z), x - y) => Eq/refl();
-        let at_shared(a: Nat, b: Nat) -> Eq()(a, a + b - b) => cancel(a + b, b, a + 1);
-        let shift(i: Int, j: Int) -> Eq()(i - j + j, i) => Eq/refl();
-        let at_products(k: Int, l: Int) -> Eq()(k * l, k * l - (k + l) + (k + l)) => Eq/sym(shift(k * l, k + l));
+        let step(x: Nat, y: Nat) -> Eq()(x * (y + 1), x * y + x) => Eq/refl();
+        let at_sums(a: Nat, b: Nat) -> Eq()((a + 1) * (b + 3), (a + 1) * b + a + a + a + 3) => step(a + 1, b + 2);
+        let shared(x: Nat, y: Nat) -> Eq()(x + 1 - (y + 1), x - y) => Eq/refl();
+        let at_a_literal(a: Nat) -> Eq()(a + 5 - 3, a + 2) => shared(a + 4, 2);
+        let widened(x: Nat, y: Nat) -> Eq()(Int/of_nat(x) + Int/of_nat(y), Int/of_nat(x + y)) => Eq/refl();
+        let at_a_sum(a: Nat, b: Nat) -> Eq()(Int/of_nat(a + b + 1) + +2, Int/of_nat(a + b + 3)) => widened(a + b + 1, 2);
         /std/print("ok")
         "#),
         b"ok"

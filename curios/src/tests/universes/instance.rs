@@ -87,20 +87,20 @@ fn a_signature_instantiating_one_recursive_definition_twice_keeps_only_its_write
     );
 }
 
-/// `U: Type = Type`, a definition whose value holds its level, so each written `U` is an instance of its own, and `V`, another; the statements over calls at `U` each close by `Eq/refl()`: commuted, repeated, cancelled and alone.
+/// `U: Type = Type`, a definition whose value holds its level, so each written `U` is an instance of its own, and `V`, another; the statements over calls at `U` each close by `Eq/refl()`: summed, repeated, compared and alone.
 const OVER_U: &str = r#"
     use /std/{Nat, Eq}
     let U: Type = Type;
     let V: Type = (Type) -> Type;
-    let commuted(g: (Type) -> Nat, h: (Type) -> Nat) -> Eq()(g(U) + h(U), h(U) + g(U)) => Eq/refl();
+    let summed(g: (Type) -> Nat, h: (Type) -> Nat) -> Eq()(g(U) + h(U), g(U) + h(U)) => Eq/refl();
     let repeated(g: (Type) -> Nat) -> Eq()(g(U) + g(U), g(U) + g(U)) => Eq/refl();
-    let cancelled(g: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x - g(U), x) => Eq/refl();
+    let compared(g: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x - 1 <= 9, g(U) + x - 1 <= 9) => Eq/refl();
     let alone(g: (Type) -> Nat) -> Eq()(g(U), g(U)) => Eq/refl();
     ${control}
     /std/print("held")
     "#;
 
-/// Two calls of one function at `U` are one only at one level, which a classing joins them at, and nothing else is joined: a commuted statement closes at four parameters, its two domains' and one for each function's calls, where held one without their levels its four `U`s stood at four, so at one instance its type stated `g(Type 0) + h(Type 0) = h(Type 0) + g(Type 1)`. A repeated, a cancelled and a lone statement close at two, a domain's and its calls'. The controls cancel a call at `U` against one at `V` and against another function's, which no join makes one.
+/// Two calls of one function at `U` are one only at one level, which conversion joins them at, and nothing else is joined: a statement over a sum of two functions' calls closes at four parameters, its two domains' and one for each function's calls. A repeated statement closes at three, a domain's and one for each summand, which is compared with the summand in its own place and with no other. A compared and a lone statement close at two, a domain's and its calls'. The controls state a call at `U` against one at `V` and against another function's, which no join makes one.
 #[test]
 fn calls_at_a_definition_holding_its_level_close_each_at_its_twins_level() {
     let program = fill!(OVER_U, control = "");
@@ -108,14 +108,14 @@ fn calls_at_a_definition_holding_its_level_close_each_at_its_twins_level() {
 
     let parameters = universe_parameters(&program);
     assert_eq!(
-        ["/commuted", "/repeated", "/cancelled", "/alone"].map(|name| parameters.get(name)),
-        [Some(&4), Some(&2), Some(&2), Some(&2)],
+        ["/summed", "/repeated", "/compared", "/alone"].map(|name| parameters.get(name)),
+        [Some(&4), Some(&3), Some(&2), Some(&2)],
         "{parameters:?}"
     );
 
     for control in [
-        "let apart_definitions(g: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x - g(V), x) => Eq/refl();",
-        "let apart_functions(g: (Type) -> Nat, h: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x - h(U), x) => Eq/refl();",
+        "let apart_definitions(g: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x, g(V) + x) => Eq/refl();",
+        "let apart_functions(g: (Type) -> Nat, h: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x, h(U) + x) => Eq/refl();",
     ] {
         assert!(
             typecheck_within(DEFAULT_BUDGET, &fill!(OVER_U, control)).is_err(),
@@ -132,7 +132,7 @@ const AT_TWO_SORTS: &str = r#"
     /std/print("held")
     "#;
 
-/// Two stuck calls whose heads differ in a sort are apart, where their arguments compared alone would be one: `k`, recursive on its count so that a call of it stays stuck, over a lambda at `Type` and over a proof at `Prop` is refused one, alone and in a sum, while the two commuted in a sum and each written twice close. Conversion holds a literal to the former of the other side's type (`own_type`), and at a proposition any two proofs are one, so read at the proof's type the lambda is one with it, and compared apart from their heads, as a reader that left their sorts out compared them, the two calls would be one; compared whole, each is taken at its own sort, where the two are apart. A `k` that discards its recursion unfolds both calls to one value, which conversion rightly holds one. The certifier's twin of this proposition shares the name.
+/// Two stuck calls whose heads differ in a sort are apart, where their arguments compared alone would be one: `k`, recursive on its count so that a call of it stays stuck, over a lambda at `Type` and over a proof at `Prop` is refused one, alone and in a sum, while a sum of the two, and of each written twice, is one with itself. Conversion holds a literal to the former of the other side's type (`own_type`), and at a proposition any two proofs are one, so read at the proof's type the lambda is one with it, and compared apart from their heads, as a reader that left their sorts out compared them, the two calls would be one; compared whole, each is taken at its own sort, where the two are apart. A `k` that discards its recursion unfolds both calls to one value, which conversion rightly holds one. The certifier's twin of this proposition shares the name.
 #[test]
 fn two_calls_whose_heads_differ_in_a_sort_are_apart_a_lambda_against_a_proof() {
     let (lambda, proof) = ("k((A: Type, a: A) => a, n)", "k(p, n)");
@@ -140,7 +140,7 @@ fn two_calls_whose_heads_differ_in_a_sort_are_apart_a_lambda_against_a_proof() {
 
     for claim in [
         fill!(
-            "Eq()(${lambda} + ${proof}, ${proof} + ${lambda})",
+            "Eq()(${lambda} + ${proof}, ${lambda} + ${proof})",
             lambda,
             proof
         ),
@@ -152,7 +152,7 @@ fn two_calls_whose_heads_differ_in_a_sort_are_apart_a_lambda_against_a_proof() {
     }
     for claim in [
         fill!("Eq()(${lambda}, ${proof})", lambda, proof),
-        fill!("Eq()(${lambda} + y, y + ${proof})", lambda, proof),
+        fill!("Eq()(${lambda} + y, ${proof} + y)", lambda, proof),
     ] {
         assert!(
             typecheck_within(DEFAULT_BUDGET, &program(claim.clone())).is_err(),

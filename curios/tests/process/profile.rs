@@ -389,8 +389,8 @@ fn the_certifier_names_an_arm_s_binder_by_the_arm_and_else_by_its_constructor() 
     }
 }
 
-/// A sum over three atoms of one head, commuted: the sums hold it once `p(a + b)` and `p(b + a)` are classed one, and the classing finds `p(c + 1)` apart from them.
-const CLASSED: &str = "use /std/{Nat, Eq}\n\npub let classed(a: Nat, b: Nat, c: Nat, p: (Nat) -> Nat) -> Eq()(p(a + b) + p(c + 1), p(c + 1) + p(b + a)) => Eq/refl();\n";
+/// Two calls of one definition apart in an argument it does not read, each stuck on the other: conversion compares them as calls, finds `a + b` and `c + 1` apart, and holds the two one once it unfolds them.
+const UNREAD: &str = "use /std/{Nat, Eq}\n\nlet second(_: Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;\n\npub let unread(a: Nat, b: Nat, c: Nat) -> Eq()(second(a + b, c), second(c + 1, c)) => Eq/refl();\n";
 
 /// The judgments `timeline` holds, each slice holding a question (`curios_tracing::judged!`), by its place among the timeline's slices, in the order they began.
 fn judgments(timeline: &Timeline) -> impl Iterator<Item = usize> + '_ {
@@ -504,12 +504,12 @@ fn spine(timeline: &Timeline, at: usize) -> Vec<usize> {
     spine
 }
 
-// A classing finds two atoms apart by its checker's conversion, which hands their arguments to the carriers' algebra both checkers share: in each checker's tree, the refused question reads down its spine to the pair no reader of the algebra decided anything of, apart from their being no one operation.
+// Two calls are compared by their arguments before either is unfolded, and an operation of the carriers by the chain both checkers share: in each checker's tree, the refused question of the two arguments reads down its spine to the pair of operations the chain decided nothing of, apart from their being no one operation.
 #[test]
-fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() {
-    let root = Temporary::new("profile", "classed");
+fn a_refused_comparison_reads_down_to_the_pair_the_chain_decided_nothing_of() {
+    let root = Temporary::new("profile", "unread");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/classed", CLASSED);
+    let output = judged(&root, &stream, "/unread", UNREAD);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -519,22 +519,22 @@ fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() 
                 timeline.slices[outermost(&timeline, at)]
                     .target
                     .starts_with(checker)
-                    && ruled(&timeline, at).0 == Hearing::CLASSING
+                    && ruled(&timeline, at).0 == Hearing::CONVERSION
                     && refused(&timeline, at)
             })
-            .filter_map(|classing| spine(&timeline, classing).last().copied())
+            .filter_map(|refusing| spine(&timeline, refusing).last().copied())
             .collect::<Vec<_>>();
         assert!(
             reached.iter().any(|&innermost| {
                 ruled(&timeline, innermost)
                     == (
-                        Hearing::ALGEBRA,
+                        Hearing::OPERATION,
                         "#NatAdd(a, b) ≡ #Nat(Succ(1, c))",
                         Some(MISMATCH),
                     )
                     && remarks(&timeline, innermost).contains(&("step", "congruence"))
             }),
-            "{checker}'s refused classings end at {:#?}",
+            "{checker}'s refused comparisons end at {:#?}",
             reached
                 .iter()
                 .map(|&innermost| ruled(&timeline, innermost))
@@ -760,7 +760,7 @@ fn a_declaration_judged_twice_is_written_alike() {
 fn a_solution_and_a_typing_are_each_a_judgment() {
     let root = Temporary::new("profile", "typed");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/classed", CLASSED);
+    let output = judged(&root, &stream, "/unread", UNREAD);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);

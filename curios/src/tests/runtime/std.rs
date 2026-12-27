@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_native::test_support::*};
 fn flt_try_of_str_returns_option() {
     // `12.0`, `.5` (empty integer part), and `1e3` parse; `abc` is `none` → default `+4.0`. Values are truncated to `Nat` for an exact assertion: `12 + (0.5*2) + 1000 + 4`.
     //
-    // The bounded `to_nat` over a *computed* subject: discharging `NonNeg` here runs `Flt/try_of_str`'s decimal narrowing at elaboration time, which is what a decided bound over a computed subject costs. It is affordable because the rank a `Nat` comparison orders its atoms by is cached on each node — see `curios-core`'s `Term::ranked`. Written the direct way deliberately, so this is the fixture that notices if it stops being affordable.
+    // The bounded `to_nat` over a *computed* subject: discharging `NonNeg` here runs `Flt/try_of_str`'s decimal narrowing at elaboration time, which is what a decided bound over a computed subject costs. Written the direct way deliberately, so this is the fixture that notices if it stops being affordable.
     assert_eq!(
         run(r#"
         use /std/{Nat, Flt, Str, Option, Io}

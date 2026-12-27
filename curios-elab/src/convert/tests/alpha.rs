@@ -133,15 +133,19 @@ fn value_conversion_does_not_identify_distinct_type_payloads() {
     );
 }
 
-/// The elaborator's half of the certifier's fixture: like terms convert, and a sum against a literal clashes, both in the fold.
+/// The elaborator's half of the certifier's fixture: a product by a successor is a sum by its step and `2 * x` is one by a law, which conversion does not take, and a successor against nought clashes.
 #[test]
-fn like_terms_convert_and_a_stuck_sum_clashes_with_a_literal() {
+fn a_product_by_a_literal_is_the_sum_it_steps_to_and_a_successor_is_no_nought() {
     let mut context = context();
-    let x = context.fresh(Some("x"));
-    let sum = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&x), Term::free_var(&x)));
-    let scaled = Term::intrinsic(Intrinsic::nat_mul(nat(2), Term::free_var(&x)));
+    let x = Term::free_var(&context.fresh(Some("x")));
+    let sum = Term::intrinsic(Intrinsic::nat_add(x.clone(), x.clone()));
+    let scaled = Term::intrinsic(Intrinsic::nat_mul(x.clone(), nat(2)));
+    let scaling = Term::intrinsic(Intrinsic::nat_mul(nat(2), x.clone()));
+    let stuck = Term::intrinsic(Intrinsic::nat_add(x, nat(1)));
+
     assert_eq!(conv(&mut context, &sum, &scaled), Ok(true));
-    let stuck = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&x), nat(1)));
+    assert_eq!(conv(&mut context, &scaled, &sum), Ok(true));
+    assert_eq!(conv(&mut context, &sum, &scaling), Ok(false));
     assert_eq!(conv(&mut context, &stuck, &nat(0)), Ok(false));
 }
 

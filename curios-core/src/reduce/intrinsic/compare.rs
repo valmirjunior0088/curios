@@ -5,7 +5,6 @@
 //! **Nothing else of the order is read.** That `n <= n`, that a summand both sides carry cancels, that a difference is at most its minuend, that a bound which fails is the strict one the other way: each is a lemma of `/std`, which a proof cites, so a rule of the order is checked as any theorem is and never trusted.
 
 use {
-    super::nat_case,
     crate::{Intrinsic, Nat, ReduceError, Reducer, Subterm, Term},
     curios_num::Natural,
 };
@@ -66,34 +65,26 @@ impl Reached {
 }
 
 /// `left <= right` or `left == right` at `Nat`: the successors both sides have are taken off at once, so many steps of one equation, and what is left is an answer or the comparison it is stuck at.
-///
-/// A side whose product of two symbolic sums stands undistributed is read through it as a match on it is (`nat_case`), so taking off what is written may lay bare a successor that is not, and the sides are read again until they share none.
 pub fn reduce_nat_compare(
     reducer: &mut impl Reducer,
     relation: Relation,
     left: &Term,
     right: &Term,
 ) -> Result<Subterm, ReduceError> {
-    let mut left = reducer.reduce_forced(left.clone())?;
-    let mut right = reducer.reduce_forced(right.clone())?;
-    loop {
-        let (left_floor, left_inner) = nat_case(reducer, &left)?;
-        let (right_floor, right_inner) = nat_case(reducer, &right)?;
-        let shared = (&left_floor).min(&right_floor).clone();
-        let (left_floor, right_floor) = (left_floor - &shared, right_floor - &shared);
+    let (left_floor, left) = Nat::decompose(&reducer.reduce_forced(left.clone())?);
+    let (right_floor, right) = Nat::decompose(&reducer.reduce_forced(right.clone())?);
+    let shared = (&left_floor).min(&right_floor).clone();
+    let (left_floor, right_floor) = (left_floor - &shared, right_floor - &shared);
 
-        let ended = relation.ended(
-            Reached::of(&left_floor, &left_inner),
-            Reached::of(&right_floor, &right_inner),
-        );
-        if let Some(holds) = ended {
-            return Ok(Subterm::Intrinsic(Intrinsic::Bool(holds)));
-        }
-        // A side nothing is taken off stands as it was reduced, a product it holds undistributed.
-        if shared.is_zero() {
-            return Ok(Subterm::Intrinsic(relation.of_naturals(left, right)));
-        }
-        left = Nat::rebuild(left_floor, left_inner);
-        right = Nat::rebuild(right_floor, right_inner);
-    }
+    let ended = relation.ended(
+        Reached::of(&left_floor, &left),
+        Reached::of(&right_floor, &right),
+    );
+    Ok(Subterm::Intrinsic(match ended {
+        Some(holds) => Intrinsic::Bool(holds),
+        None => relation.of_naturals(
+            Nat::rebuild(left_floor, left),
+            Nat::rebuild(right_floor, right),
+        ),
+    }))
 }

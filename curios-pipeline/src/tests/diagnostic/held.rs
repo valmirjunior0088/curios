@@ -104,7 +104,7 @@ fn a_pair_names_the_definitions_unfolded_to_reach_it() {
     "#,
     );
     assert!(
-        opened.contains("`double(x)` and `2 * x` differ\n"),
+        opened.contains("`double(x)` and `x + x` differ\n"),
         "unexpected report: {opened}"
     );
 }

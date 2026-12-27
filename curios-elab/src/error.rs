@@ -992,13 +992,6 @@ pub enum Callee {
     Structure(Global),
 }
 
-/// What conversion left uncompared on the way to a mismatch. The two sides a mismatch shows are then two it did not decide between, which is another thing to tell an author than that they differ.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Declined {
-    /// A commutative operation's operands, none of one side paired with one of the other.
-    Unpaired,
-}
-
 /// What was given in the place of what was expected ([`Error::TypeMismatch`]), where a mismatch can tell that the one is what the other is had by, or is written like it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Given {
@@ -1110,7 +1103,6 @@ macro_rules! parts {
             Self::TypeMismatch {
                 inferred,
                 expected,
-                declined: _,
                 parted,
                 unfilled: _,
                 given: _,
@@ -1727,8 +1719,6 @@ pub enum Error {
     TypeMismatch {
         inferred: Box<Reported>,
         expected: Box<Reported>,
-        /// What conversion declined to compare on the way here, where it declined anything.
-        declined: Option<Declined>,
         /// Where the comparison parted beneath what was written, where asking it again for its report found a pair its reader writes.
         parted: Option<Box<Parted>>,
         /// The definition a side of the pair stops at, where a goal is written in it: a name bound to nothing until the goal is filled, so the two may yet agree.
@@ -2642,7 +2632,6 @@ impl Error {
         Self::TypeMismatch {
             inferred: Box::new(Reported::from(inferred)),
             expected: Box::new(Reported::from(expected)),
-            declined: None,
             parted: None,
             unfilled: None,
             given: None,
@@ -2662,30 +2651,6 @@ impl Error {
             undescended: undescended.map(Box::new),
             inferred: Box::new(Reported::from(inferred)),
             expected: Box::new(Reported::from(expected)),
-        }
-    }
-
-    /// This report with what conversion declined to compare on the way to it, where it is a type mismatch; any other report says what it says already.
-    pub fn declined(self, declined: Option<Declined>) -> Self {
-        match self {
-            Self::TypeMismatch {
-                inferred,
-                expected,
-                parted,
-                unfilled,
-                given,
-                among_arms,
-                ..
-            } => Self::TypeMismatch {
-                inferred,
-                expected,
-                declined,
-                parted,
-                unfilled,
-                given,
-                among_arms,
-            },
-            other => other,
         }
     }
 

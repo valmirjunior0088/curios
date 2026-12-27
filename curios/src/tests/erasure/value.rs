@@ -27,7 +27,7 @@ fn every_printed_value_is_the_one_its_proof_states() {
         end
         let tens(@a: Nat, @b: Nat, l: Later(a, b)) -> Nat => match l | mk(@z) => z * 10 end;
 
-        -- A pinned payload that is a tuple, one that is a function, and one stated by an index the algebra computes.
+        -- A pinned payload that is a tuple, one that is a function, and one stated by an index a product's step computes.
         let pair(@t: {Nat, Nat}, e: Eq()(t, (3, 4))) -> Nat => match e | refl(@z) => z.0 * 100 + z.1 end;
         let apply(@f: (Nat) -> Nat, @g: (Nat) -> Nat, e: Eq()(f, g)) -> Nat => match e | refl(@h) => h(5) end;
         let both(@x: Nat, @y: Nat, e: Eq()(x * 2, y + y)) -> Nat => match e | refl(@z) => z + 1 end;

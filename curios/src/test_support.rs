@@ -46,9 +46,6 @@ pub use unfolding::{
     numeric_web, numerics, predicates,
 };
 
-mod laws;
-pub use laws::{nested, summed};
-
 mod ladder;
 pub use ladder::mirror_counts;
 

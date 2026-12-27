@@ -298,7 +298,6 @@ fn with_parting(
     let Error::TypeMismatch {
         inferred,
         expected,
-        declined,
         given,
         among_arms,
         ..
@@ -320,7 +319,6 @@ fn with_parting(
     Error::TypeMismatch {
         inferred,
         expected,
-        declined,
         parted,
         unfilled,
         given,
@@ -1185,7 +1183,7 @@ fn kept_folded(reporting: &Reporting, side: &Term) -> Option<Folded> {
     None
 }
 
-/// `report`, a mismatch's, with what conversion said beside the mismatch. The plain report of two sides notes what was left uncompared, and gives way to a rejected candidate's, its two sides not having been found apart. Any other report says what it says already: one that names the cause, an implicit handed a term of another sort among them, is not replaced by the check that refused the same thing.
+/// `report`, a mismatch's, with what conversion said beside the mismatch. The plain report of two sides gives way to a rejected candidate's, its two sides not having been found apart. Any other report says what it says already: one that names the cause, an implicit handed a term of another sort among them, is not replaced by the check that refused the same thing.
 fn said_beside(reporting: &mut Reporting, report: Error, beside: Option<Beside>) -> Error {
     match (report, beside) {
         (Error::TypeMismatch { .. }, Some(Beside::Rejected(rejected))) => {
@@ -1194,7 +1192,7 @@ fn said_beside(reporting: &mut Reporting, report: Error, beside: Option<Beside>)
         (Error::TypeMismatch { .. }, Some(Beside::Escaping(escaping))) => {
             escaping_binder(reporting, *escaping)
         }
-        (report, beside) => report.declined(beside.and_then(Beside::declined)),
+        (report, _) => report,
     }
 }
 

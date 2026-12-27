@@ -1,12 +1,14 @@
 //! Every equation in force is assumed again in an arm that solves a variable, whatever it names: what a guard says at the arm's types says nothing after it, and what the arm holds of a guard is asked in whatever order.
 //!
-//! Where what is refused is a leak out of an arm, the arm claims `h(p) - h(q)` to be `0`, which holds of units alone, so the control shows its locals typed again there: an arm that typed them as before would leak nothing and be refused all the same.
+//! Where what is refused is a leak out of an arm, the arm claims of two locals what holds of units alone, `h(p)` to be `h(q)` or `h(q, p)` to be the `0` that `h(p, q)` is assumed, so the control shows its locals typed again there: an arm that typed them as before would leak nothing and be refused all the same.
 
 use {
     super::test_support::*, crate::test_support::typecheck, curios_common::fill, curios_elab::Error,
 };
 
-/// A pack whose `p` and `q` are units where its `c` is `true` and numbers where it is `false`, and `test`, a guard over the pack that says `k(0)`. With `h(q)` for its second `h(p)` ([`ONE_IS_THE_OTHER`]) it says so at units alone.
+/// A pack whose `p` and `q` are units where its `c` is `true` and numbers where it is `false`, and `test`, a guard over the pack that is a cast of `k(0)` along the pack's proof `e`, whose ends are one, so it comes to `k(0)` wherever it is read. With `h(q)` for one end ([`ONE_END_IS_ANOTHER`]) they are one at units alone, and at numbers the cast stands.
+///
+/// **The cast computes with no equation in force.** A guard that read an equation of the program's to say `k(0)` would be held inside the arm by whatever holds that equation there, and a leak of the guard's own would show nowhere.
 const PACK: &str = r#"
         use /std/{Bool, Nat, Eq, Option}
         use /std/Bool/{True, Holds}
@@ -15,18 +17,20 @@ const PACK: &str = r#"
         let same(b: Bool) -> Bool => b;
 
         induct Pack: Type
-        | pack(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c))
+        | pack(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c), e: Eq()(h(p), h(p)))
         end
 
         let kept(e: Pack) -> Pack => e;
-        let test(k: (Nat) -> Bool, e: Pack) -> Bool =>
-            match e
-            | pack(c, h, p, q) => match h(p) - h(p) == 0 | true => k(0) | false => k(1) end
-            end;
+        let cast(@x: Nat, @y: Nat, e: Eq()(x, y), b: Bool) -> Bool => match e | refl() => b end;
+        let test(k: (Nat) -> Bool, a: Pack) -> Bool =>
+            match a | pack(_, _, _, _, e) => cast(e, k(0)) end;
 "#;
 
-/// The edit that makes a guard say `k(0)` only where `h(p)` is `h(q)`, which it is at units and need not be at numbers.
-const ONE_IS_THE_OTHER: (&str, &str) = ("h(p) - h(p) == 0", "h(p) - h(q) == 0");
+/// The edit that makes the pack's proof one of `h(p)` and `h(q)`, whose ends are one at units and need not be at numbers.
+const ONE_END_IS_ANOTHER: (&str, &str) = ("e: Eq()(h(p), h(p))", "e: Eq()(h(p), h(q))");
+
+/// The edit that makes a guard say `k(0)` where `h(q, p)` is `0`, which it is at units, where it is `h(p, q)`, and need not be at numbers.
+const ONE_IS_THE_OTHER: (&str, &str) = ("match h(p, q) | 0 => k(0)", "match h(q, p) | 0 => k(0)");
 
 fn mismatched(error: &Error) -> bool {
     matches!(error, Error::TypeMismatch { .. })
@@ -37,7 +41,7 @@ fn over_pack(program: &str) -> String {
     format!("{PACK}{program}\n        /std/print(\"ok\")\n")
 }
 
-// The guard on `test(k, g(y))` names no variable the split solves, and reads the split's locals through the case of `g(y)`. The split's arm asks a question of `g`, which settles both. The refusal's guard is `k(0)` there and is not after the split, whether another question settled the guard before the split or none did. The board holds the certifier to the same terms.
+// The guard on `test(k, g(y))` names no variable the split solves, and reads the split's locals through the case of `g(y)`. The split's arm asks a question of `g`, which settles both. The refusal's guard is `k(0)` there and is not after the split, whether another question settled the guard before the split or none did. `curios-cert`'s `an_arm_that_solves_a_variable_restates_an_equation_that_names_nothing_of_it` holds the certifier to it.
 #[test]
 fn a_guard_read_through_another_equations_case_answers_nothing_after_the_split() {
     for first in ["", "let _first: Eq()(same(k(5)), k(5)) = Eq/refl();"] {
@@ -46,7 +50,7 @@ fn a_guard_read_through_another_equations_case_answers_nothing_after_the_split()
                 r#"
         let lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat) -> Nat =>
             match g(y)
-            | pack(c, h, p, q) =>
+            | pack(c, h, p, q, _) =>
                 match test(k, g(y))
                 | false => 0
                 | true =>
@@ -56,7 +60,7 @@ fn a_guard_read_through_another_equations_case_answers_nothing_after_the_split()
                     | true =>
                         let _split: Nat =
                             match c
-                            | true => let _u: Eq()(kept(g(5)), g(5)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
+                            | true => let _u: Eq()(kept(g(5)), g(5)) = Eq/refl(); let _units: Eq()(h(p), h(q)) = Eq/refl(); 1
                             | false => 3
                             end;
                         let after: Holds(k(0)) = True/qed();
@@ -69,7 +73,7 @@ fn a_guard_read_through_another_equations_case_answers_nothing_after_the_split()
             )),
             b"ok",
         )
-        .refused(&[ONE_IS_THE_OTHER])
+        .refused(&[ONE_END_IS_ANOTHER])
         .by_elaborator_in("/lemma", mismatched);
     }
 }
@@ -85,7 +89,7 @@ fn a_guard_read_through_another_guard_answers_nothing_after_the_split() {
 
         let lemma(k: (Nat) -> Bool, m: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat) -> Nat =>
             match g(y)
-            | pack(c, h, p, q) =>
+            | pack(c, h, p, q, _) =>
                 match test(k, g(y))
                 | false => 0
                 | true =>
@@ -98,7 +102,7 @@ fn a_guard_read_through_another_guard_answers_nothing_after_the_split() {
                         | true =>
                             let _split: Nat =
                                 match c
-                                | true => let _u: Eq()(same(m(5)), m(5)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
+                                | true => let _u: Eq()(same(m(5)), m(5)) = Eq/refl(); let _units: Eq()(h(p), h(q)) = Eq/refl(); 1
                                 | false => 3
                                 end;
                             let after: Holds(m(0)) = True/qed();
@@ -111,7 +115,7 @@ fn a_guard_read_through_another_guard_answers_nothing_after_the_split() {
         ),
         b"ok",
     )
-    .refused(&[ONE_IS_THE_OTHER])
+    .refused(&[ONE_END_IS_ANOTHER])
     .by_elaborator_in("/lemma", mismatched);
 }
 
@@ -124,7 +128,7 @@ fn a_guard_read_through_a_variable_an_outer_arm_solved_answers_nothing_after_the
                 r#"
         let lemma(k: (Nat) -> Bool, e: Pack) -> Nat =>
             match e
-            | pack(c, h, p, q) =>
+            | pack(c, h, p, q, _) =>
                 match test(k, e)
                 | false => 0
                 | true =>
@@ -134,7 +138,7 @@ fn a_guard_read_through_a_variable_an_outer_arm_solved_answers_nothing_after_the
                     | true =>
                         let _split: Nat =
                             match c
-                            | true => let _u: Eq()(same(k(6)), k(6)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
+                            | true => let _u: Eq()(same(k(6)), k(6)) = Eq/refl(); let _units: Eq()(h(p), h(q)) = Eq/refl(); 1
                             | false => 3
                             end;
                         let after: Holds(k(0)) = True/qed();
@@ -147,7 +151,7 @@ fn a_guard_read_through_a_variable_an_outer_arm_solved_answers_nothing_after_the
             )),
             b"ok",
         )
-        .refused(&[ONE_IS_THE_OTHER])
+        .refused(&[ONE_END_IS_ANOTHER])
         .by_elaborator_in("/lemma", mismatched);
     }
 }
@@ -163,21 +167,25 @@ fn a_guard_over_locals_a_split_types_again_answers_nothing_after_it() {
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
         let same(b: Bool) -> Bool => b;
 
-        let lemma(c: Bool, k: (Nat) -> Bool, h: (F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
-            match match h(p) - h(p) == 0 | true => k(0) | false => k(1) end
-            | false => 0
-            | true =>
-                let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
-                match k(9)
+        let lemma(c: Bool, k: (Nat) -> Bool, h: (F(c), F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
+            match h(p, q)
+            | _ + 1 => 0
+            | 0 =>
+                match match h(p, q) | 0 => k(0) | _ => k(1) end
                 | false => 0
                 | true =>
-                    let _split: Nat =
-                        match c
-                        | true => let _u: Eq()(same(k(6)), k(6)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
-                        | false => 3
-                        end;
-                    let after: Holds(k(0)) = True/qed();
-                    4
+                    let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
+                    match k(9)
+                    | false => 0
+                    | true =>
+                        let _split: Nat =
+                            match c
+                            | true => let _u: Eq()(same(k(6)), k(6)) = Eq/refl(); let _units: Holds(h(q, p) == 0) = True/qed(); 1
+                            | false => 3
+                            end;
+                        let after: Holds(k(0)) = True/qed();
+                        4
+                    end
                 end
             end;
 
@@ -189,35 +197,32 @@ fn a_guard_over_locals_a_split_types_again_answers_nothing_after_it() {
     .by_elaborator_in("/lemma", mismatched);
 }
 
-// With no guard at all: in the arm `true` `diff(h(p), h(q))` reduces to `0`, `p` and `q` being units there, and the reduct goes with the arm. The control claims after it what holds of numbers too.
+// With no guard at all: in the arm `true` `moved(e)` reduces to `0`, a cast along a proof whose two ends are one there, `p` and `q` being units, and the reduct goes with the arm. The control claims after it what holds of numbers too, the cast along a proof whose ends are one everywhere.
 #[test]
 fn a_reduct_taken_in_an_arm_goes_with_it() {
     control(
         r#"
-        use /std/{Bool, Nat}
+        use /std/{Bool, Nat, Eq}
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let diff(a: Nat, b: Nat) -> Nat => a - b;
+        let moved(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Nat => match e | refl() => 0 end;
         let zero(n: Nat, _e: Holds(n == 0)) -> Nat => 1;
 
-        let lemma(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
+        let lemma(c: Bool, h: (F(c), F(c)) -> Nat, p: F(c), q: F(c), same: Eq()(h(p, q), h(p, q)), apart: Eq()(h(p, q), h(q, p))) -> Nat =>
             let _split: Nat =
                 match c
-                | true => zero(diff(h(p), h(q)), True/qed())
+                | true => zero(moved(apart), True/qed())
                 | false => 2
                 end;
-            let _after: Holds(diff(h(p), h(p)) == 0) = True/qed();
+            let _after: Holds(moved(same) == 0) = True/qed();
             3;
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[(
-        "Holds(diff(h(p), h(p)) == 0)",
-        "Holds(diff(h(p), h(q)) == 0)",
-    )])
+    .refused(&[("Holds(moved(same) == 0)", "Holds(moved(apart) == 0)")])
     .by_elaborator_in("/lemma", mismatched);
 }
 
@@ -232,18 +237,18 @@ fn a_solution_checked_outside_the_arm_is_checked_at_the_types_there() {
         end
 
         let trio(@A: Type, _a: A, _b: A, _c: A) -> Nat => 1;
-        let seen(@A: Type, n: Nat, _e: Holds(n == 0), a: A) -> A => a;
+        let seen(@A: Type, n: Nat, m: Nat, _e: Eq()(n, m), a: A) -> A => a;
 
         let lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat, z: Nat, w: Eq()(k(5), k(5)), ox: Option(Option(Tagged(z, k(5), w)))) -> Nat =>
             match g(y)
-            | pack(c, h, p, q) =>
+            | pack(c, h, p, q, _) =>
                 match test(k, g(y))
                 | false => 0
                 | true =>
                     let _split: Nat =
                         trio(
                             Option/none(),
-                            match c | true => seen(h(p) - h(q), True/qed(), Option/some(Option/none())) | false => Option/none() end,
+                            match c | true => seen(h(p), h(q), Eq/refl(), Option/some(Option/none())) | false => Option/none() end,
                             ox);
                     let after: Holds(k(0)) = True/qed();
                     4
@@ -253,7 +258,7 @@ fn a_solution_checked_outside_the_arm_is_checked_at_the_types_there() {
         ),
         b"ok",
     )
-    .refused(&[ONE_IS_THE_OTHER])
+    .refused(&[ONE_END_IS_ANOTHER])
     .by_elaborator_in("/lemma", mismatched);
 }
 

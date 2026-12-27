@@ -16,7 +16,6 @@ test-support = ["curios-common/test-support"]
 curios-archive = { workspace = true }
 curios-common = { workspace = true }
 curios-tracing = { workspace = true }
-curios-algebra = { workspace = true }
 curios-core = { workspace = true }
 curios-num = { workspace = true }
 

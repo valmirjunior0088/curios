@@ -1,25 +1,17 @@
-//! What both checkers share about an arm's case equation and the scrutinee it is recorded under: which spellings of a scrutinee carry one, which term one is recorded under, which value of a scrutinee is another case than an arm's, what an elimination reads a stuck scrutinee as, how far a dispatch is opened to resolve its spelling, which recorded equation a probe could reach, which ones its threshold tells it apart from, and which terms an equation answers.
+//! What both checkers share about an arm's case equation and the scrutinee it is recorded under: which spellings of a scrutinee carry one, which term one is recorded under, which value of a scrutinee is another case than an arm's, how far a dispatch is opened to resolve its spelling, which recorded equation a probe could reach, and which terms an equation answers.
 
 #[cfg(test)]
 mod tests;
 
 use {
-    crate::{
-        Classes, Driver, IntrinsicDriver, Invert, Judge, ReductionDriver, atoms_in, atoms_of,
-        classable, classed, intrinsics_agree, invert_indices,
-    },
-    curios_algebra::{Carrier, Integral, Operation},
+    crate::{Driver, Invert, Judge, ReductionDriver, invert_indices, may_be_one},
     curios_common::recurse,
     curios_core::{
-        Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Hearing, Instance,
-        Intrinsic, Keys, Match, Member, Mention, Nat, Operands, ReduceError, Reducer, Subterm,
-        Telescope, Term, Universes, Variant, int_has_stuck_product, int_terms, value_former,
+        Apply, Atom, Bound, Build, Cases, Free, Func, Global, Instance, Intrinsic, Keys, Match,
+        Mention, Nat, ReduceError, Reducer, Subterm, Telescope, Term, Variant, value_former,
     },
-    curios_num::Integer,
-    curios_tracing::profile,
     std::{
         collections::{HashMap, HashSet},
-        rc::Rc,
         slice,
     },
 };
@@ -296,27 +288,6 @@ pub fn written_as_a_case<D: Driver>(driver: &D, term: &Term) -> bool {
     opens_as_a_case(term) || constructed(driver, term).is_some()
 }
 
-/// What the elimination `cases` reads its scrutinee as, `forced` being the scrutinee as reduction forced it, where the carriers' algebra decides more of it than the fold did: a structural `Nat` with no floor as the successor its products of two symbolic sums distribute to ([`Nat::normalize`]). Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to that value's arm; read here, reduction reaches the arm too.
-///
-/// **A value only where the elimination then takes an arm**, a successor, so no stuck form is respelled, and nothing is distributed to learn that it is stuck ([`Nat::distributes_to_successor`]). A match of any other kind reads nothing here.
-///
-/// **Both checkers call it**, in both reductions and at one point, since the distribution asks no judgment, as a fold asks none.
-pub fn read_scrutinee(
-    reducer: &mut impl Reducer,
-    cases: &Cases,
-    forced: &Term,
-) -> Result<Option<Term>, ReduceError> {
-    match cases {
-        Cases::FreeMonoid {
-            carrier: curios_core::Carrier::Nat { .. },
-        } if Nat::decompose(forced).0.is_zero() && Nat::distributes_to_successor(forced) => {
-            profile!("read_scrutinee");
-            Nat::normalize(reducer, forced.clone()).map(Some)
-        }
-        _ => Ok(None),
-    }
-}
-
 /// The places, among `keys`, of those an equation keyed on which could answer `candidate`: those a reduct of which `candidate` could be a term conversion holds equal to, read as conversion reads it and reducing only what conversion would reduce to compare it. `proofs` is the binders `candidate` names that are themselves proofs. The reduction is the caller's, and plain.
 ///
 /// Reduction substitutes only closed definition bodies and subterms of the term it is reducing, so it can introduce a *global* name and can drop a local, but of itself introduces no local the term did not already mention. An equation in view does, through the value it stands for, and this filter does not follow it: under `g(y)` assumed `some(x)`, a guard `pick(g(y), k)` spelled `k(x)` is put to no form for naming `x`, which only refuses.
@@ -507,273 +478,29 @@ fn children(term: &Term) -> Vec<usize> {
     children
 }
 
-/// What an arm's equation says of a term.
-#[derive(Debug, PartialEq)]
+/// What an arm's equation says of a term, before conversion is asked.
+#[derive(Debug, PartialEq, Eq)]
 pub enum Answered {
-    /// The equation gives the term this value.
-    Value(Term),
-    /// It says nothing of the term: nothing the carriers' readers can see, and nothing a checker's conversion could.
+    /// The term is the equation's scrutinee, as reduction spells the two.
+    Key,
+    /// It is another term, and conversion would say so.
     Silent,
-    /// The readers decide nothing of the term against the key, and some two of the pair's atoms may be one: the checker classes them by its own conversion ([`Classes::of`]) and asks [`answers_classed`].
-    Atoms(Vec<Term>),
-    /// The term and the key are no two operations of the algebra, and may be one term by the roots of their paths, the key a classing reads its atoms by: the checker asks its own conversion whether they are, with the equation and every equation inside it withheld, as the key's reduced spelling was settled — under its own equation the key is its case value, and nothing would be the key.
-    Whole,
+    /// The two may be one: the checker asks its own conversion whether they are, with the equation and every equation inside it withheld, as the key's reduced spelling was settled — under its own equation the key is its case value, and nothing would be the key.
+    Asked,
 }
 
-/// What an arm's equation says of `term`, where the equation assumes `value` of a scrutinee whose reduct is `key`. Both terms are as reduction leaves a stuck form, weak-head with their operands reduced.
+/// What an arm's equation says of `term`, where `key` is the reduct of the scrutinee it is about. Both are as reduction leaves a stuck form, weak-head with their operands reduced.
 ///
-/// **One rule, for both reducers.** An equation is a claim about one term, and which terms are that term is answered here once. The term is the key; or the carriers' readers hold the two equal outright (`intrinsics_agree`), as conversion holds them wherever no arm stands — a sum commuted under a call, an `==` swapped. **What follows from an equation and is not its key is no part of this**: that a failed `a <= b` is `b < a` is a lemma a proof cites, and reduction takes no step by it. Past the key the readers pair atoms by identity, and which atoms are one is the checker's conversion's to say: the rule hands the question back ([`Answered::Atoms`], [`Answered::Whole`]) and is asked again with the answer ([`answers_classed`]). A reduction that asks nothing reads either as [`Answered::Silent`].
+/// **One rule, for both reducers.** An equation is a claim about one term, and which terms are that term is conversion's to say: the term is the key, or conversion holds the two one. **What follows from an equation and is not its key is no part of this**: that `b + a < c` is what a guard on `a + b < c` states, and that a failed `a <= b` is `b < a`, are theorems a proof cites, and reduction takes no step by either.
 ///
-/// **It calls no judgment**, since it runs inside reduction.
-///
-/// **Nothing is reduced.** Both terms are reduced already, so the readers are handed a driver that takes every term as it stands (`Reduced`): forcing the term would ask the reducer for the stuck form it is in the middle of probing, forcing the key would meet the key's own equation and read the case value in its place, and forcing an operand again is a lookup at least, and a reduction where the memo has none, at every operand of every stuck form a lookup is made at. A node the fold left as written below an operand is read as the atom it spells, which declines where reducing it might have answered.
-///
-/// **Only two terms of one kind are put to the readers.** The chain is written for the two sides of one comparison, which have one type, and a lookup presents whatever stuck form reduction reached: a pair is read only where both produce a `Bool` or both produce a value of one carrier.
-///
-/// **A probe asks it only of an equation whose threshold its form may meet** ([`Thresholds::meet`]): a checker files each reduced spelling's threshold as it settles it and reads the form's once, so a catch-all's equations cost a probe a comparison each, not a reading.
-pub fn answers(
-    driver: &mut impl IntrinsicDriver,
-    term: &Term,
-    key: &Term,
-    value: &Term,
-) -> Result<Answered, ReduceError> {
-    if term == key {
-        return Ok(Answered::Value(value.clone()));
-    }
-    let operations = match (&**term, &**key) {
-        (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
-            let produced = produces(this);
-            (produced.is_some() && produced == produces(that)).then_some((this, that))
-        }
-        _ => None,
-    };
-    let Some((this, that)) = operations else {
-        // No two operations of one kind: the whole pair is conversion's to decide, wherever the two may be one by the statement a classing reads its atoms by.
-        return Ok(match classable(&[term.clone(), key.clone()]) {
-            true => Answered::Whole,
+/// **It calls no judgment**, since it runs inside reduction, and it reads each term's form alone (`may_be_one`): what it answers `Silent` of is what conversion would refuse, so a chain of guards over one variable costs a probe a comparison of literals each.
+pub fn answers(term: &Term, key: &Term) -> Answered {
+    match term == key {
+        true => Answered::Key,
+        false => match may_be_one(term, key) {
+            true => Answered::Asked,
             false => Answered::Silent,
-        });
-    };
-
-    let mut reduced = Reduced(driver);
-    if intrinsics_agree(&mut reduced, this.clone(), that.clone())? {
-        return Ok(Answered::Value(value.clone()));
-    }
-    let atoms = atoms_of(&mut reduced, term, key)?;
-    if classable(&atoms) {
-        return Ok(Answered::Atoms(atoms));
-    }
-    // No two of the pair's atoms could be one to a checker, so no question is handed back: the pair is read once more as the readers class its nodes.
-    Ok(
-        match answers_classed(driver, term, key, value, &mut Classes::default())? {
-            Some(value) => Answered::Value(value),
-            None => Answered::Silent,
         },
-    )
-}
-
-/// [`answers`] asked again of a pair as its partition spells it, each opaque atom as its class's representative and each node as the first node its readers hold it one with: the value the equation gives the term, or `None` where the classed pair decides nothing either.
-///
-/// The classed spellings are read as they stand, as the pair was: each is the term it was built from with atoms replaced by reduced terms they convert with.
-pub fn answers_classed(
-    driver: &mut impl IntrinsicDriver,
-    term: &Term,
-    key: &Term,
-    value: &Term,
-    classes: &mut Classes,
-) -> Result<Option<Term>, ReduceError> {
-    let mut reduced = Reduced(driver);
-    let Some((this, that)) = classed(&mut reduced, term, key, classes)? else {
-        return Ok(None);
-    };
-    if this == that {
-        return Ok(Some(value.clone()));
-    }
-    let (Subterm::Intrinsic(this_operation), Subterm::Intrinsic(that_operation)) = (&*this, &*that)
-    else {
-        return Ok(None);
-    };
-
-    Ok(
-        intrinsics_agree(&mut reduced, this_operation.clone(), that_operation.clone())?
-            .then(|| value.clone()),
-    )
-}
-
-/// What an operation produces, as far as its declaration says: a `Bool` for a comparison and for every operation on `Bool`, and otherwise a value of the carrier it is declared at. `None` for an intrinsic the algebra does not declare.
-fn produces(intrinsic: &Intrinsic) -> Option<Carrier> {
-    match intrinsic.algebra() {
-        Declaration::Operation {
-            carrier, operation, ..
-        } => Some(match operation {
-            Operation::Equal | Operation::Unequal | Operation::Less | Operation::AtMost => {
-                Carrier::Boolean
-            }
-            _ => carrier,
-        }),
-        Declaration::Opaque => None,
-    }
-}
-
-/// What a case equation is told apart by before [`answers`] reads it: which comparison its key is, and how far apart the literals its two sides hold are — for an `==`, whose sides stand in either order, without which is the greater.
-///
-/// **Two comparisons the readers hold one have one threshold**, since they hold two comparisons one where the sides convert, and a side's literal is a part of its normal form. The atoms are left out: they are what the equations of one catch-all share, and two atoms the readers hold one need not be one term.
-///
-/// **It is what the equations a literal match's catch-all records differ by**: `n == 1`, …, `n == 40` read the same local, and only their constants tell them apart.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Threshold {
-    order: bool,
-    apart: Integer,
-}
-
-impl Threshold {
-    /// The threshold of a `Nat` or `Int` comparison, `None` for any other operation.
-    fn of(comparison: &Intrinsic) -> Option<Self> {
-        let Declaration::Operation {
-            carrier: Carrier::Integral(carrier),
-            operation: operation @ (Operation::AtMost | Operation::Equal),
-            operands: Operands::Two([left, right]),
-        } = comparison.algebra()
-        else {
-            return None;
-        };
-        let literal = |side: &Term| match carrier {
-            Integral::Natural => Integer::from(Nat::decompose(side).0),
-            Integral::Integer => int_terms(side).0,
-        };
-        let apart = literal(left) - literal(right);
-        Some(match operation {
-            Operation::AtMost => Threshold { order: true, apart },
-            _ => Threshold {
-                order: false,
-                apart: Integer::from(apart.magnitude()),
-            },
-        })
-    }
-}
-
-/// The thresholds a stuck form may meet an equation at ([`probe_thresholds`]).
-#[derive(Clone, Debug)]
-pub enum Thresholds {
-    /// Every one: reading the form could take one of its atoms for another, or distribute a product, which moves what its comparisons read.
-    Any,
-    /// That of the comparison the form is, where it is one.
-    Among(Vec<Threshold>),
-}
-
-impl Thresholds {
-    /// Whether an equation at `threshold` may answer the form: always, for an equation with none ([`equation_threshold`]). Where it may not, [`answers`] is silent of the pair, and [`answers_classed`] gives it nothing.
-    pub fn meet(&self, threshold: Option<&Threshold>) -> bool {
-        match (self, threshold) {
-            (Thresholds::Any, _) | (_, None) => true,
-            (Thresholds::Among(among), Some(threshold)) => among.contains(threshold),
-        }
-    }
-}
-
-/// The threshold of an equation whose reduced spelling is `spelling`: a `Nat` or `Int` comparison, with no product the readers distribute, no metavariable and no atom but locals and closed operations — so no classing takes one of its atoms for another, and no solution moves it once filed. `None` for any other spelling, which every stuck form may meet.
-pub fn equation_threshold(
-    driver: &mut impl IntrinsicDriver,
-    spelling: &Term,
-) -> Result<Option<Threshold>, ReduceError> {
-    if spelling.has_metavar() || stuck_product(spelling) {
-        return Ok(None);
-    }
-    let Some(threshold) = threshold_of(spelling) else {
-        return Ok(None);
-    };
-    let inert = atoms_in(&mut Reduced(driver), spelling)?
-        .iter()
-        .all(|atom| match &**atom {
-            Subterm::Var(_) => true,
-            Subterm::Intrinsic(_) => !atom.has_local_free(),
-            _ => false,
-        });
-
-    Ok(inert.then_some(threshold))
-}
-
-/// The thresholds `form`, a stuck form a probe puts to the equations, may meet one at: that of the comparison it is, read as it stands and as the readers prepare it. [`Thresholds::Any`] where either reading has a product the readers distribute, or atoms some two of which may be one.
-pub fn probe_thresholds(
-    driver: &mut impl IntrinsicDriver,
-    form: &Term,
-) -> Result<Thresholds, ReduceError> {
-    let Subterm::Intrinsic(intrinsic) = &**form else {
-        return Ok(Thresholds::Among(Vec::new()));
-    };
-    let prepared = Term::intrinsic(driver.prepare(intrinsic.clone()));
-    let readings = match prepared == *form {
-        true => vec![form.clone()],
-        false => vec![form.clone(), prepared],
-    };
-    let mut among = Vec::new();
-    for reading in &readings {
-        if stuck_product(reading) || classable(&atoms_in(&mut Reduced(driver), reading)?) {
-            return Ok(Thresholds::Any);
-        }
-        among.extend(threshold_of(reading));
-    }
-
-    Ok(Thresholds::Among(among))
-}
-
-/// The threshold of the comparison `term` is, where it is one.
-fn threshold_of(term: &Term) -> Option<Threshold> {
-    match &**term {
-        Subterm::Intrinsic(comparison) => Threshold::of(comparison),
-        _ => None,
-    }
-}
-
-/// Whether `term` holds a product of sums the readers distribute before they compare it.
-fn stuck_product(term: &Term) -> bool {
-    Nat::has_stuck_product(term) || int_has_stuck_product(term)
-}
-
-/// A driver that takes every term as reduced already: asked to reduce one it hands it back, and what the readers build is still charged to the checker's own driver.
-struct Reduced<'a, D>(&'a mut D);
-
-impl<D: IntrinsicDriver> Reducer for Reduced<'_, D> {
-    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
-        self.0.member(name, universes)
-    }
-
-    fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
-        Ok(term)
-    }
-
-    fn reduce(&mut self, term: Term) -> Result<Term, ReduceError> {
-        Ok(term)
-    }
-
-    fn reduce_forced(&mut self, term: Term) -> Result<Term, ReduceError> {
-        Ok(term)
-    }
-
-    fn spend(&mut self, cost: Cost) -> Result<(), ReduceError> {
-        self.0.spend(cost)
-    }
-
-    fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
-        self.0.fresh_binder(hint)
-    }
-
-    fn hearing(&self) -> Option<Rc<Hearing>> {
-        self.0.hearing()
-    }
-
-    fn equations_in_force(&self) -> bool {
-        self.0.equations_in_force()
-    }
-}
-
-impl<D: IntrinsicDriver> IntrinsicDriver for Reduced<'_, D> {
-    fn prepare(&mut self, intrinsic: Intrinsic) -> Intrinsic {
-        self.0.prepare(intrinsic)
-    }
-
-    fn solving_view(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool> {
-        self.0.solving_view(this, that)
     }
 }
 

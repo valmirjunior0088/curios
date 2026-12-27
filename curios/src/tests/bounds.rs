@@ -889,7 +889,7 @@ const ROWS: &[Row] = &[
         "Nat",
         "let _ = Nat/DivMod/of(n, 2); let inner: Holds(f(n / 2) <= n / 2) = g(n / 2); let doubled: Holds(2 * f(n / 2) <= n) = prove(); 0",
     ),
-    // One call under two spellings only conversion holds one: an argument a statement writes as a sum beside the successor an arm refined a variable to, in a proof by recursion whose step is stated at `k + 1`; two orders of one sum; and a quotient over each.
+    // One call under two spellings only conversion holds one: an argument a statement writes as a sum beside the successor an arm refined a variable to, in a proof by recursion whose step is stated at `k + 1`; a sum beside the call that comes to it; and a quotient over each. Two orders of one sum are no spelling of one another, and a call at each is an atom of its own.
     body(
         "f: (Nat) -> Nat, step: (k: Nat) -> Holds(f(k) <= f(k + 1)), n: Nat",
         "Holds(f(0) <= f(n))",
@@ -897,21 +897,21 @@ const ROWS: &[Row] = &[
     ),
     claim(
         "f: (Nat) -> Nat, a: Nat, b: Nat, m: Nat, h: Holds(f(a + b) <= m)",
-        "Holds(f(b + a) <= m + 1)",
+        "Holds(f(((x: Nat) => x + b)(a)) <= m + 1)",
     ),
     body(
         "f: (Nat) -> Nat, a: Nat, b: Nat, m: Nat, h: Holds(2 * m <= f(a + b))",
-        "Holds(m <= f(b + a) / 2)",
-        "let _ = Nat/DivMod/of(f(b + a), 2); prove()",
+        "Holds(m <= f(((x: Nat) => x + b)(a)) / 2)",
+        "let _ = Nat/DivMod/of(f(((x: Nat) => x + b)(a)), 2); prove()",
     ),
-    // One operation under two spellings its own reader holds one: a fact is read a term at a time, and the operation read later takes the spelling of the one read first.
+    // The same of an operation no sum reads, whose operands are respelled one at a time.
     claim(
         "i: Int, j: Int, n: Int, low: Holds(Int/and(i, j) < n)",
-        "Holds(Int/and(j, i) < n + 1)",
+        "Holds(Int/and(((x: Int) => x)(i), j) < n + 1)",
     ),
     claim(
         "i: Int, j: Int, k: Int, n: Int, low: Holds(Int/and(i + j, k) <= n)",
-        "Holds(Int/and(k, j + i) <= n + 1)",
+        "Holds(Int/and(((x: Int) => x + j)(i), k) <= n + 1)",
     ),
     // Two operations whose guards are one comparison to conversion, a magnitude's `+0 <= Int/of_nat(b) - Int/of_nat(a)` and a subtraction's `a <= b`, opened as one split: a second split inside the first would have a case no value reaches.
     claim(

@@ -2,44 +2,29 @@
 //!
 //! Two intrinsics are equal when they are the same operation applied to convertible operands. That is a congruence rule rather than a computation rule — the computation already happened, since both sides arrived in weak-head normal form and a foldable operation would have folded.
 //!
-//! The rule is stated *generically* rather than as one arm per operation, and it is stated once for both checkers: `curios-analysis`'s `convert_intrinsics` runs the carriers' algebra and reads the congruence off the traversal that defines an intrinsic's operands, so a new operation is covered the moment it is representable. What this module keeps is the certifier's own discharge.
+//! The rule is stated *generically* rather than as one arm per operation, and it is stated once for both checkers: `curios-analysis`'s `convert_intrinsics` decides a pair by its constructors and reads the congruence off the traversal that defines an intrinsic's operands, so a new operation is covered the moment it is representable. What this module keeps is the certifier's own discharge.
 
 use {
     super::{Pairs, by_lookup, compare},
     crate::{ByValue, Error},
-    curios_analysis::{
-        ClassFound, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
-        convert_classed, convert_intrinsics,
-    },
-    curios_core::{Intrinsic, Reducer, Term},
-    curios_tracing::profile,
+    curios_analysis::{IntrinsicDriver, Obligation, Outcome, convert_intrinsics},
+    curios_core::Intrinsic,
 };
 
 /// Whether `this` and `that` are the same intrinsic operation on convertible operands.
 ///
-/// The chain that decides the pair or leaves what is left to compare is `curios-analysis`'s `convert_intrinsics`, the elaborator's too. What is the certifier's is the discharge: the atoms the chain hands back are classed by the certifier's own comparison, a residual is compared by a lookup, the levels by entailment, and each operand in order by what the chain says it is compared by, all inside the pairs the goal stands in, stopping at the first that fails.
+/// The chain that decides the pair or leaves what is left to compare is `curios-analysis`'s `convert_intrinsics`, the elaborator's too. What is the certifier's is the discharge: a residual is compared by a lookup and each operand in order by what the chain says it is compared by, all inside the pairs the goal stands in, stopping at the first that fails.
 pub fn convert_intrinsic(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
     this: &Intrinsic,
     that: &Intrinsic,
 ) -> Result<bool, Error> {
-    let outcome = match convert_intrinsics(certifier, this.clone(), that.clone())? {
-        Pass::Settled(outcome) => outcome,
-        Pass::Atoms(atoms) => {
-            let mut classes = classes(certifier, pairs, &atoms)?;
-            convert_classed(certifier, this.clone(), that.clone(), &mut classes)?
-        }
-    };
-    match outcome {
+    match convert_intrinsics(certifier, this.clone(), that.clone())? {
         Outcome::Equal => Ok(true),
-        // The certifier is handed finished terms: operands nothing paired are not going to be.
-        Outcome::Unequal | Outcome::Unpaired => Ok(false),
+        Outcome::Unequal | Outcome::Congruence(None) => Ok(false),
         Outcome::Residual(this, that) => by_lookup(certifier, pairs, &this, &that),
-        Outcome::Congruence(Congruence { operands }) => match operands {
-            Some(operands) => obligations_convert(certifier, pairs, operands),
-            None => Ok(false),
-        },
+        Outcome::Congruence(Some(operands)) => obligations_convert(certifier, pairs, operands),
         Outcome::Heads(parts) | Outcome::Joined(parts) => {
             obligations_convert(certifier, pairs, parts)
         }
@@ -58,15 +43,6 @@ fn obligations_convert(
         }
     }
     Ok(true)
-}
-
-/// Which of `atoms` are one: each compared by a lookup with the representative of every class opened before it, inside the pairs of the goal the pair belongs to, as an operand of the congruence is. A comparison that fails leaves nothing behind, a pair being released where the comparison of its unfoldings returns.
-fn classes(certifier: &mut ByValue, pairs: &mut Pairs, atoms: &[Term]) -> Result<Classes, Error> {
-    profile!("convert::classes");
-    let hearing = certifier.hearing();
-    Classes::of(atoms, hearing.as_deref(), |asked| {
-        ClassFound::decided(asked, |this, that| by_lookup(certifier, pairs, this, that))
-    })
 }
 
 /// The certifier is handed finished terms, so it prepares nothing, and it has no solving view: the elaborator's views only propose solutions, and once they are committed the two spellings agree by reduction. A reading's reduction trusts what it is handed ([`ByValue`]).

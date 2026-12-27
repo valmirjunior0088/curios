@@ -7,10 +7,10 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, Derivable, EnclosingArm,
-        ErasedSite, Error, Followed, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage,
-        PatternShape, RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit,
-        Unread, Watched, Whose, WrittenLiteral, asked_apart,
+        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm, ErasedSite,
+        Error, Followed, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
+        RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, Watched,
+        Whose, WrittenLiteral, asked_apart,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -1275,7 +1275,6 @@ impl Displayed<'_> {
             Error::TypeMismatch {
                 inferred,
                 expected,
-                declined,
                 parted,
                 unfilled,
                 given,
@@ -1322,14 +1321,6 @@ impl Displayed<'_> {
                 if *among_arms {
                     f.stating(
                         "no type is stated for this `match`, so the one expected is another arm's",
-                    );
-                }
-                if let Some(Declined::Unpaired) = declined {
-                    f.stating(
-                        "not compared: the two sides of a commutative operation share no operand",
-                    );
-                    f.stating(
-                        "operands are paired where they are one term, never by the order they stand in",
                     );
                 }
             }

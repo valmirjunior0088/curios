@@ -117,24 +117,23 @@ fn a_guard_at_most_does_not_answer_the_strict_comparison() {
     });
 }
 
-// What a classification learned under an arm's equation lives as long as the arm: inside the `0` arm `f(h(x)) - f(0)` is zero, and after the match nothing says `h(x)` is. The control claims nothing past the arm.
+// What an arm's equation holds one is one as long as the arm: inside the `0` arm `f(h(x))` is `f(0)`, and after the match nothing says `h(x)` is `0`. The control claims after the arm what holds without it.
 #[test]
-fn a_classing_made_under_an_arms_equation_answers_nothing_after_the_arm() {
+fn what_an_arms_equation_holds_one_is_apart_after_the_arm() {
     control(r#"
         use /std/{Nat, Eq}
-        use /std/Bool/{True, Holds}
 
-        let leak(f: (Nat) -> Nat, h: (Nat) -> Nat, x: Nat) -> True =>
-            let warm: Nat = match h(x) | 0 => let seen: Eq()(f(h(x)) - f(0), 0) = Eq/refl(); 0 | k + 1 => 0 end;
-            True/qed();
+        let leak(f: (Nat) -> Nat, h: (Nat) -> Nat, x: Nat) -> Eq()(f(h(x)), f(h(x))) =>
+            let warm: Nat = match h(x) | 0 => let seen: Eq()(f(h(x)), f(0)) = Eq/refl(); 0 | k + 1 => 0 end;
+            Eq/refl();
 
         /std/print(Nat/to_str(0))
         "#, b"0")
-        .refused(&[("-> True =>", "-> Holds(f(h(x)) - f(0) == 0) =>")])
+        .refused(&[("-> Eq()(f(h(x)), f(h(x))) =>", "-> Eq()(f(h(x)), f(0)) =>")])
         .by_elaborator_in("/leak", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// What a guard's spelling settled under a split's re-typing answers is the split's: at `c = true` the operands are units and the guard is `k(0)`, inside a lambda there as anywhere in the arm, and after the split nothing says so. `curios-cert`'s `scope_tests` hold the certifier to the same terms. The control claims nothing past the split.
+// What a guard's spelling settled under a split's re-typing answers is the split's: at `c = true` `p` and `q` are units, `h(q, p)` is the `h(p, q)` the arm around it assumes `0`, and the guard is `k(0)`, inside a lambda there as anywhere in the arm, and after the split nothing says so. `curios-cert`'s `scope_tests` hold the certifier to the same terms. The control claims nothing past the split.
 #[test]
 fn a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split() {
     control(r#"
@@ -142,12 +141,16 @@ fn a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split() 
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let leak(c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), guard: Holds(match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)) -> True =>
-            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
-            | false => match guard end
-            | true =>
-                let split: Nat = match c | false => 0 | true => ((settled: Holds(k(0))) => 0)(True/qed()) end;
-                True/qed()
+        let leak(c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), guard: Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> True =>
+            match h(p, q)
+            | _ + 1 => match nought end
+            | 0 =>
+                match (match h(q, p) | 0 => k(0) | _ => k(1) end)
+                | false => match guard end
+                | true =>
+                    let split: Nat = match c | false => 0 | true => ((settled: Holds(k(0))) => 0)(True/qed()) end;
+                    True/qed()
+                end
             end;
 
         /std/print(Nat/to_str(0))
@@ -164,13 +167,17 @@ fn a_guard_settled_in_one_arm_of_a_split_answers_nothing_in_the_other() {
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | false => {} | true => Nat end;
-        let leak(c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), guard: Holds(match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)) -> True =>
-            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
-            | false => match guard end
-            | true =>
-                match c
-                | false => let settled: Holds(k(0)) = True/qed(); True/qed()
-                | true => True/qed()
+        let leak(c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), guard: Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> True =>
+            match h(p, q)
+            | _ + 1 => match nought end
+            | 0 =>
+                match (match h(q, p) | 0 => k(0) | _ => k(1) end)
+                | false => match guard end
+                | true =>
+                    match c
+                    | false => let settled: Holds(k(0)) = True/qed(); True/qed()
+                    | true => True/qed()
+                    end
                 end
             end;
 
@@ -302,7 +309,7 @@ fn a_case_reads_its_own_familys_parameter_in_a_group() {
     });
 }
 
-// A guard's spelling settled inside an arm of a split on an expression reads that arm's equation nowhere: under `g(c) = true` the operands are units, and `one` asks for the guard's spelling there, which is the stuck match whatever the arm knows, so after the split nothing says `k(0)`. Nothing before the split names `k`, so the guard is first settled inside it. `curios-cert`'s `recheck::equation_tests` hold the certifier to the same term. The control claims nothing past the split.
+// What a guard's spelling settled inside an arm of a split on an expression answers is that arm's: under `g(c) = true` the operands are units, so the match on a proof that `h(p)` is `h(q)` is its one arm and the guard is `k(0)`, which `one` asks for there, and after the split nothing says so. Nothing before the split names `k`, so the guard is first settled inside it. `curios-cert`'s `recheck::equation_tests` hold the certifier to the same term. The control claims nothing past the split.
 #[test]
 fn a_guard_settled_under_an_inner_arms_equation_answers_nothing_after_that_arm() {
     control(r#"
@@ -310,10 +317,11 @@ fn a_guard_settled_under_an_inner_arms_equation_answers_nothing_after_that_arm()
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let leak(g: (Bool) -> Bool, c: Bool, h: (F(g(c))) -> Nat, k: (Nat) -> Bool, p: F(g(c)), q: F(g(c))) -> True =>
-            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
+        let same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
+        let leak(g: (Bool) -> Bool, c: Bool, h: (F(g(c))) -> Nat, k: (Nat) -> Bool, p: F(g(c)), q: F(g(c)), at: Eq()(h(p), h(q))) -> True =>
+            match (match same(at) | true => k(0) | false => k(1) end)
             | true =>
-                let split: {} = match g(c) | false => () | true => let one: Eq()(h(p) + h(q), h(p) + h(p)) = Eq/refl(); () end;
+                let split: {} = match g(c) | false => () | true => let one: Holds(k(0)) = True/qed(); () end;
                 let after: True = True/qed();
                 True/qed()
             | false => True/qed()
@@ -347,7 +355,7 @@ fn a_refused_arm_is_not_withdrawn_by_its_siblings_equation() {
     .by_elaborator_in("/w", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// A guard an inner arm restated is settled in that arm and goes with it: at `c = true` the split re-types `p` and `q` at `{}`, where `h(p) - h(q) == 0` and so the guard is `k(0)`, and settling `inside` asks for the guard's spelling there. The recorded guard steps aside while the split's arm stands, settled nowhere in it, so after the split `after` reads the guard with `c` open, where it is the stuck match and not `k(0)`. Settled inside the arm, the recorded guard's spelling outlived it, and `forged`, closed at `P := (k) => Holds(k(0))`, `c := false` and `k := (n) => n == 1`, stood at `False`. The soundness board's fixed ticket `elimination/2026_10_09_a_guards_reduced_spelling_is_settled_under_one_case_of_a_split_inside_its_arm_and_answers_outside_that_case` holds the same program. The control: inside the split's arm the guard's restatement settles under the arm's re-typing, where `p` and `q` stand at `{}` and the guard is `k(0)`, so `inside` proves `k(0)` there, and after the split `after` claims only what holds anyway.
+// A guard an inner arm restated is settled in that arm and goes with it: at `c = true` the split re-types `p` and `q` at `{}`, where `h(q, p)` is the `h(p, q)` the arm around it assumes `0`, and so the guard is `k(0)`, and settling `inside` asks for the guard's spelling there. The recorded guard steps aside while the split's arm stands, settled nowhere in it, so after the split `after` reads the guard with `c` open, where it is the stuck match and not `k(0)`. Settled inside the arm, the recorded guard's spelling outlived it, and `forged`, closed at `P := (k) => Holds(k(0))`, `c := false` and `k := (n) => n == 1`, stood at `False`. The soundness board's fixed ticket `elimination/2026_10_09_a_guards_reduced_spelling_is_settled_under_one_case_of_a_split_inside_its_arm_and_answers_outside_that_case` holds the same program. The control: inside the split's arm the guard's restatement settles under the arm's re-typing, where `p` and `q` stand at `{}` and the guard is `k(0)`, so `inside` proves `k(0)` there, and after the split `after` claims only what holds anyway.
 #[test]
 fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
     control(r#"
@@ -355,13 +363,17 @@ fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
         use /std/Bool/{True, False, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)) -> P(k) =>
-            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
-            | true => (_: Holds(true)) =>
-                let split: {} = match c | false => () | true => let inside: Holds(k(0)) = True/qed(); () end;
-                let after: Holds(true || k(0)) = True/qed();
-                into(after)
-            | false => (g: Holds(false)) => match g end
+        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> P(k) =>
+            match h(p, q)
+            | _ + 1 => match nought end
+            | 0 =>
+                match (match h(q, p) | 0 => k(0) | _ => k(1) end)
+                | true => (_: Holds(true)) =>
+                    let split: {} = match c | false => () | true => let inside: Holds(k(0)) = True/qed(); () end;
+                    let after: Holds(true || k(0)) = True/qed();
+                    into(after)
+                | false => (g: Holds(false)) => match g end
+                end
             end;
 
         let forged = f;
@@ -372,12 +384,12 @@ fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
             ("into: (Holds(true || k(0))) -> P(k)", "into: (Holds(k(0))) -> P(k)"),
             ("let inside: Holds(k(0)) =", "let inside: Holds(true || k(0)) ="),
             ("let after: Holds(true || k(0)) =", "let after: Holds(k(0)) ="),
-            ("let forged = f;", "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, (n: Nat) => n, (n: Nat) => n == 1, 1, 0, (x: Holds(0 == 1)) => x)(True/qed());"),
+            ("let forged = f;", "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, (x: Nat, _y: Nat) => x, (n: Nat) => n == 1, 0, 1, True/qed(), (x: Holds(0 == 1)) => x)(True/qed());"),
         ])
         .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// A guard restated in the arm of one split is settled in no arm of a second split nested inside it, and the recorded guard stands aside through both: after the splits `after` reads the guard with `c` open, where it is the stuck match and not `k(0)`. The control states `after` at `Holds(true || k(0))`, which holds at every value.
+// A guard restated in the arm of one split is settled in no arm of a second split nested inside it, and the recorded guard stands aside through both: after the splits `after` reads the guard with `c` open, where it is the stuck match and not `k(0)`. The control claims `k(0)` inside both, where `p` and `q` are units and `h(q, p)` is the `h(p, q)` assumed `0`, and states `after` at `Holds(true || k(0))`, which holds at every value.
 #[test]
 fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
     control(
@@ -386,13 +398,17 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, d: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)) -> P(k) =>
-            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
+        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, d: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> P(k) =>
+            match h(p, q)
+            | _ + 1 => match nought end
+            | 0 =>
+            match (match h(q, p) | 0 => k(0) | _ => k(1) end)
             | true => (_: Holds(true)) =>
-                let split: {} = match c | false => () | true => (match d | true => let inside: Holds(true || k(0)) = True/qed(); () | false => () end) end;
+                let split: {} = match c | false => () | true => (match d | true => let inside: Holds(k(0)) = True/qed(); () | false => () end) end;
                 let after: Holds(true || k(0)) = True/qed();
                 into(after)
             | false => (g: Holds(false)) => match g end
+            end
             end;
 
         /std/print("ok")
@@ -405,7 +421,7 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
         ("let after: Holds(true || k(0))", "let after: Holds(k(0))"),
         (
             "/std/print(\"ok\")",
-            "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, true, (n: Nat) => n, (n: Nat) => n == 1, 1, 0, (x: Holds(0 == 1)) => x)(True/qed());\n\n        /std/print(\"ok\")",
+            "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, true, (x: Nat, _y: Nat) => x, (n: Nat) => n == 1, 0, 1, True/qed(), (x: Holds(0 == 1)) => x)(True/qed());\n\n        /std/print(\"ok\")",
         ),
     ])
     .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
@@ -580,7 +596,7 @@ fn a_character_dispatch_on_a_type_an_arm_reduces_is_checked_at_its_scrutinee() {
     });
 }
 
-// A guard's spelling settled inside an arm of a character dispatch reads that arm's equation nowhere: the dispatch reads the code `c.0`, an expression, so under the `'a'` arm the operands are units and `one` asks for the guard's spelling there, which is the stuck match whatever the arm knows, and after the dispatch nothing says `k(0)`. Nothing before the dispatch names `k`, so the guard is first settled inside it. `curios-cert`'s `recheck::equation_tests` hold the certifier to the same term. The control claims nothing past the dispatch.
+// What a guard's spelling settled inside an arm of a character dispatch answers is that arm's: the dispatch reads the code `c.0`, an expression, so under the `'a'` arm the operands are units, the match on a proof that `h(p)` is `h(q)` is its one arm and the guard is `k(0)`, which `one` asks for there, and after the dispatch nothing says so. Nothing before the dispatch names `k`, so the guard is first settled inside it. `curios-cert`'s `recheck::equation_tests` hold the certifier to the same term. The control claims nothing past the dispatch.
 #[test]
 fn a_guard_settled_under_a_character_arm_answers_nothing_after_that_arm() {
     control(r#"
@@ -588,10 +604,11 @@ fn a_guard_settled_under_a_character_arm_answers_nothing_after_that_arm() {
         use /std/Bool/{True, Holds}
 
         let F(n: Nat) -> Type => match n | 'a' => {} | _ => Nat end;
-        let leak(c: Char, h: (F(Char/to_nat(c))) -> Nat, k: (Nat) -> Bool, p: F(Char/to_nat(c)), q: F(Char/to_nat(c))) -> True =>
-            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
+        let same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
+        let leak(c: Char, h: (F(Char/to_nat(c))) -> Nat, k: (Nat) -> Bool, p: F(Char/to_nat(c)), q: F(Char/to_nat(c)), at: Eq()(h(p), h(q))) -> True =>
+            match (match same(at) | true => k(0) | false => k(1) end)
             | true =>
-                let split: {} = match c | 'a' => let one: Eq()(h(p) + h(q), h(p) + h(p)) = Eq/refl(); () | _ => () end;
+                let split: {} = match c | 'a' => let one: Holds(k(0)) = True/qed(); () | _ => () end;
                 let after: True = True/qed();
                 True/qed()
             | false => True/qed()
@@ -697,7 +714,7 @@ fn an_equation_spelled_as_a_value_says_what_the_value_is() {
     });
 }
 
-// Two equations spelled as each other's values each answer once, in an arm a value reaches. Where `k` is `0`, `f` is `box(@m + n)` and its arm assumes `box(@n + m)`, its index; `g` is the other way round. The two are one value, spelled apart, so either answers the other without end if what it answers is put to both again. The refusal claims an index neither has.
+// Two equations spelled as each other's values each answer once, in an arm a value reaches. Where `k` is `0`, `f` is `box(@plus(n, m))` and its arm assumes `box(@n + m)`, its index; `g` is the other way round. The two are one value, spelled apart, so either answers the other without end if what it answers is put to both again. The refusal claims an index neither has.
 #[test]
 fn two_equations_spelled_as_each_others_values_each_answer_once() {
     control(
@@ -708,13 +725,14 @@ fn two_equations_spelled_as_each_others_values_each_answer_once() {
         | box(@k: Nat): (k)
         end
 
+        let plus(x: Nat, y: Nat) -> Nat => x + y;
         let size(@k: Nat, b: Box(k)) -> Nat => match b | box(@j) => j end;
 
         let f(n: Nat, m: Nat, k: Nat) -> Box(n + m) =>
-            match k | 0 => Box/box(@m + n) | _ + 1 => Box/box(@n + m) end;
+            match k | 0 => Box/box(@plus(n, m)) | _ + 1 => Box/box(@n + m) end;
 
-        let g(n: Nat, m: Nat, k: Nat) -> Box(m + n) =>
-            match k | 0 => Box/box(@n + m) | _ + 1 => Box/box(@m + n) end;
+        let g(n: Nat, m: Nat, k: Nat) -> Box(plus(n, m)) =>
+            match k | 0 => Box/box(@n + m) | _ + 1 => Box/box(@plus(n, m)) end;
 
         let traded(n: Nat, m: Nat, k: Nat, e: Eq()(k, 0)) -> Eq()(size(f(n, m, 0)), n + m) =>
             match f(n, m, k)

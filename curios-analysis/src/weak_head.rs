@@ -2,8 +2,8 @@
 
 use {
     crate::{
-        RESOLVED_SPELLING_LAYERS, ReductionDriver, forced_member, member_named, read_scrutinee,
-        tested_dispatch, unfold_rec_apply, unfold_rec_proj,
+        RESOLVED_SPELLING_LAYERS, ReductionDriver, forced_member, member_named, tested_dispatch,
+        unfold_rec_apply, unfold_rec_proj,
     },
     curios_common::recurse,
     curios_core::{
@@ -26,8 +26,6 @@ pub trait WeakHeadHost: ReductionDriver {
     fn refined_written(&mut self, term: &Term) -> RefinedWritten;
     /// What a case equation in force says the stuck form `value` is, by a reduced spelling.
     fn refined_reduct(&mut self, value: &Term) -> Result<Option<Term>, ReduceError>;
-    /// What the checker's conversion folds the stuck operation `value` to.
-    fn refolded(&mut self, value: &Term) -> Result<Option<Term>, ReduceError>;
     /// The payload the instance a closed match states builds `tag` with: `None` where the instance says nothing and the scrutinee is reduced, no payload where the match stands as it is, and the payload where it fires.
     fn stated_payload(
         &mut self,
@@ -150,9 +148,7 @@ pub fn weak_head(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, Reduc
                             let value = host.whnf(head)?;
                             let forced = host.force_rec(value)?;
 
-                            let read = read_scrutinee(host, &cases, &forced)?.unwrap_or(forced);
-
-                            match step_match(read, goal, cases) {
+                            match step_match(forced, goal, cases) {
                                 Step::Stop(stuck) => match tested_dispatch(host, &stuck)? {
                                     Some(arm) => Step::Continue(arm),
                                     None => Step::Stop(stuck),
@@ -189,16 +185,7 @@ pub fn weak_head(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, Reduc
                         call = None;
                         term = refined;
                     }
-                    None => match host.refolded(&value)? {
-                        // A fold the checker's own conversion decided ([`WeakHeadHost::refolded`]): what it folded to is reduced on, as an equation's answer is.
-                        Some(folded) => {
-                            call = None;
-                            term = folded;
-                        }
-                        None => {
-                            return Ok(kept_call(call.as_ref(), value));
-                        }
-                    },
+                    None => return Ok(kept_call(call.as_ref(), value)),
                 }
             }
         }
@@ -996,10 +983,6 @@ impl<H: WeakHeadHost + ClosedHost> WeakHeadHost for Folded<'_, H> {
     }
 
     fn refined_reduct(&mut self, _: &Term) -> Result<Option<Term>, ReduceError> {
-        Ok(None)
-    }
-
-    fn refolded(&mut self, _: &Term) -> Result<Option<Term>, ReduceError> {
         Ok(None)
     }
 

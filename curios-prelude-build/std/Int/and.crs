@@ -1,0 +1,25 @@
+pub use /sys/Int/{and}
+
+use /std/{Nat, Int, Eq, prove}
+use /std/Bool/{True}
+
+-- By [`Int/view`]: at a widened natural it is [`Nat/and/remainder`], and at `-1 - of_nat(n)` an `and` with a mask keeps the bits of the mask that `n` has not, which is what `n`'s remainder leaves of it.
+--- The `k` low bits of an integer are its remainder by the power of two at `k`: `and(i, of_nat(pow(2, k) - 1))` is `i % of_nat(pow(2, k))`, at a negative as at a natural, the bits of a negative being its two's complement's.
+pub let remainder(
+    i: Int,
+    k: Nat,
+) -> Eq()(
+    and(i, Int/of_nat(Nat/pow(2, k) - 1)),
+    Int/of_nat(Int/rem(i, Int/of_nat(Nat/pow(2, k)), @Nat/pow/nonzero(2, k, True/qed())))) =>
+    let _ = Nat/pow/positive(2, k, True/qed());
+    match Int/view(i)
+    | nonneg(n) => Eq/cong(Int/of_nat, Nat/and/remainder(n, k))
+    | neg(n) =>
+        let p = Nat/pow(2, k);
+        let _ = Nat/DivMod/of(n, p);
+        let kept: Eq()(Nat/and(p - 1, n), n % p) =
+            Eq/trans(Nat/and/comm(p - 1, n), Nat/and/remainder(n, k));
+        let flipped: Eq()(Nat/xor(p - 1, n % p), p - (n % p + 1)) =
+            Eq/trans(Nat/xor/complement(n % p, k, prove()), prove());
+        Eq/cong(Int/of_nat, Eq/trans(Eq/cong((r: Nat) => Nat/xor(p - 1, r), kept), flipped))
+    end;

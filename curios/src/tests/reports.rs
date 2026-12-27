@@ -562,7 +562,7 @@ fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {
     );
 }
 
-/// A report leaves out a hidden argument where the call as written gives it back, and writes it where it would not: `low(p)` says both its sides, stated by a comparison, and of `less(g)`, whose difference `7` has several answers, one side is written and the other follows from it.
+/// A report leaves out a hidden argument where the call as written gives it back, and writes it where it would not: `low(p)` says both its sides, stated by a comparison, and of `less(s)`, whose difference is `7`, both sides are written, since a difference of two numbers says neither.
 #[test]
 fn a_report_leaves_out_the_hidden_arguments_a_call_gives_back() {
     let report = error(
@@ -583,7 +583,7 @@ fn a_report_leaves_out_the_hidden_arguments_a_call_gives_back() {
         report.contains("low(p)") && report.contains("less(g)"),
         "{report}"
     );
-    assert!(report.contains("less(@_, @2, s)"), "{report}");
+    assert!(report.contains("less(@9, @2, s)"), "{report}");
 }
 
 /// A hidden argument the call's result names is written where the plain ones leave it several answers, since the type a paste stands at may offer another: `kept(@x, g)` answers `Gap(x)`, and `g: Gap(x - y)` alone has one answer for `y` once `x` is written and none that is `x`'s own. One its argument states bare is left out, though the result names it.

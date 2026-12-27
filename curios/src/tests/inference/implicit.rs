@@ -377,10 +377,13 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
         use /std/{Nat, Eq, Io, prove}
         use /std/Bool/{Holds}
 
+        let doubled(m: Nat, count: Nat) -> Nat =>
+            match count | 0 => m | k + 1 => 2 * doubled(m, k) end;
+
         struct Scale(n: Nat): Type {
             count: Nat,
             half: Nat,
-            joined: Eq()(n, Nat/shl(2 * half + 1, count)),
+            joined: Eq()(n, doubled(2 * half + 1, count)),
         }
 
         let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
@@ -411,7 +414,7 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
             Eq/refl();
 
         pub let rebuilt(n: Nat, ok: Holds(0 < n), m: Nat, e: Eq()(m, n))
-            -> Eq()(m, Nat/shl(2 * of(n, @ok).half + 1, of(n, @ok).count)) =>
+            -> Eq()(m, doubled(2 * of(n, @ok).half + 1, of(n, @ok).count)) =>
             Eq/trans(e, of(n, @ok).joined);
 
         Io/pure(())
@@ -429,10 +432,13 @@ fn a_recursion_a_solution_names_is_itself() {
         use /std/{Nat, Eq, Io, prove}
         use /std/Bool/{Holds}
 
+        let doubled(m: Nat, count: Nat) -> Nat =>
+            match count | 0 => m | k + 1 => 2 * doubled(m, k) end;
+
         struct Scale(n: Nat): Type {
             count: Nat,
             half: Nat,
-            joined: Eq()(n, Nat/shl(2 * half + 1, count)),
+            joined: Eq()(n, doubled(2 * half + 1, count)),
         }
 
         let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>

@@ -95,7 +95,7 @@ macro_rules! profile {
 /// The expression is evaluated only while a recorder listens, so a measurement that is itself expensive to compute costs a run nobody records nothing. It is a [`Magnitude`], a count no less than nought, and what it writes is the one reading a recorder holds a magnitude by: an event of this name carrying it as [`VALUE`].
 ///
 /// ```text
-/// sample!("classify::asked", asked);
+/// sample!("whnf::missed_lookup", asked);
 /// ```
 ///
 /// The name is any const `&'static str`, so a wrapper macro may derive one — `concat!($name, "::nodes")` — and still land on one row per distinct name.

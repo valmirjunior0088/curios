@@ -77,9 +77,6 @@ use reduction::*;
 mod unfolding;
 use unfolding::*;
 
-mod nested;
-use nested::*;
-
 mod standard;
 use standard::*;
 
@@ -299,11 +296,6 @@ const MEASUREMENTS: &[Measurement] = &[
         name: "scrutinee_refinement_measurements",
         spread: Spread::Moves,
         take: scrutinee_refinement_measurements,
-    },
-    Measurement {
-        name: "nested_operation_measurements",
-        spread: Spread::Moves,
-        take: nested_operation_measurements,
     },
     Measurement {
         name: "std_recompile_census",

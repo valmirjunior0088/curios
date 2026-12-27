@@ -1,10 +1,10 @@
-//! Each roster row held to what it types: a literal at the carrier its payload is a value of, a fold's value at the carrier its row states and nowhere past the domain it states, an operation the algebra declares at the carrier it is declared at, a row no fold answers at a description, and a parameterized former at its element's level.
+//! Each roster row held to what it types: a literal at the carrier its payload is a value of, a fold's value at the carrier its row states and nowhere past the domain it states, an operation at the carrier its row states, a row no fold answers at a description, and a parameterized former at its element's level.
 
 use {
     crate::certifier::infer::test_support::*,
     crate::{test_support::*, *},
     curios_common::fill,
-    curios_core::{Declaration, Intrinsic, Reducer, Subterm, Term, Visit},
+    curios_core::{Intrinsic, Reducer, Subterm, Term},
 };
 
 /// The bound a row states of `decision`: what is so of `true` is so of it, for any family of propositions over `Bool`.
@@ -30,19 +30,6 @@ fn flt(value: f64) -> String {
         true => written,
         false => written + ".0",
     }
-}
-
-/// The type a carrier of the algebra is, as the roster spells it.
-fn carried(carrier: curios_algebra::Carrier) -> Term {
-    term(match carrier {
-        curios_algebra::Carrier::Integral(curios_algebra::Integral::Natural) => "#NatType",
-        curios_algebra::Carrier::Integral(curios_algebra::Integral::Integer) => "#IntType",
-        curios_algebra::Carrier::Boolean => "#BoolType",
-        curios_algebra::Carrier::Byte => "#ByteType",
-        curios_algebra::Carrier::Float => "#FltType",
-        curios_algebra::Carrier::Bytes => "#BytesType",
-        curios_algebra::Carrier::List => unreachable!("no intrinsic is declared at a list"),
-    })
 }
 
 /// Whether a reduct is a value of a carrier, the form a fold lands in: a literal, and for `Nat` one with no symbolic part left.
@@ -231,114 +218,6 @@ fn a_bounded_row_is_refused_one_step_past_its_folds_domain() {
                 .is_ok_and(|folded| is_value(&folded)),
             "{application:?} has a value its bound refuses",
         );
-    }
-}
-
-/// The carriers are written a second time inside the trusted base: `Intrinsic::algebra` declares each operation a law reads at a carrier, and a law is stated per operation of a carrier — a bound over the naturals, a negation over a total order — so an operation declared at a carrier its row does not type is a law applied to values it was never true of. Each declaration is read against its row: a conversion from its source into the carrier, a comparison over the carrier into `Bool`, a shift of the carrier by a natural, an integer's magnitude from the integers into the naturals, and every other operation closed on the carrier, over one operand, two, or a fused multiply-add's three.
-///
-/// The tally is every declaration `algebra` makes today, so a grid that stopped reaching them fails. A declaration added there owes [`inside`] its row, and nothing fails until it has one.
-#[test]
-fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
-    let mut declared = 0;
-    let (nat, boolean) = (term("#NatType"), term("#BoolType"));
-
-    for application in inside() {
-        let Subterm::Intrinsic(intrinsic) = &*application else {
-            unreachable!("the grid holds intrinsics");
-        };
-        let Declaration::Operation {
-            carrier,
-            operation,
-            operands,
-        } = intrinsic.algebra()
-        else {
-            continue;
-        };
-        declared += 1;
-
-        let mut certifier = certifier();
-        let mut typed = |term: &Term| {
-            infer(&mut certifier, term)
-                .unwrap_or_else(|error| panic!("{term:?} is refused: {error:?}"))
-        };
-        let result = typed(&application);
-        let operands = operands
-            .as_slice()
-            .iter()
-            .map(|operand| typed(operand))
-            .collect::<Vec<_>>();
-
-        let carrier = carried(carrier);
-        let stated = match operation {
-            curios_algebra::Operation::Conversion { from } => (vec![carried(from)], carrier),
-            curios_algebra::Operation::Equal
-            | curios_algebra::Operation::Unequal
-            | curios_algebra::Operation::Less
-            | curios_algebra::Operation::AtMost => {
-                (vec![carrier.clone(), carrier], boolean.clone())
-            }
-            curios_algebra::Operation::ShiftLeft | curios_algebra::Operation::ShiftRight => {
-                (vec![carrier.clone(), nat.clone()], carrier)
-            }
-            curios_algebra::Operation::Sum
-            | curios_algebra::Operation::Difference
-            | curios_algebra::Operation::Product
-            | curios_algebra::Operation::Quotient
-            | curios_algebra::Operation::Remainder
-            | curios_algebra::Operation::And
-            | curios_algebra::Operation::Or
-            | curios_algebra::Operation::Xor
-            | curios_algebra::Operation::Power => (vec![carrier.clone(), carrier.clone()], carrier),
-            curios_algebra::Operation::Successor => (vec![carrier.clone()], carrier),
-            curios_algebra::Operation::Absolute => (
-                vec![carried(curios_algebra::Carrier::Integral(
-                    curios_algebra::Integral::Integer,
-                ))],
-                carrier,
-            ),
-            curios_algebra::Operation::Residue => (
-                vec![
-                    carried(curios_algebra::Carrier::Integral(
-                        curios_algebra::Integral::Integer,
-                    )),
-                    carried(curios_algebra::Carrier::Integral(
-                        curios_algebra::Integral::Integer,
-                    )),
-                ],
-                carrier,
-            ),
-            curios_algebra::Operation::Concat => {
-                unreachable!("no intrinsic is declared as a concatenation")
-            }
-        };
-
-        assert_eq!((operands, result), stated, "{application:?}");
-    }
-
-    assert_eq!(declared, 35);
-}
-
-/// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.
-#[test]
-fn the_operands_an_operation_is_declared_over_are_the_first_its_traversal_meets() {
-    for application in inside() {
-        let Subterm::Intrinsic(intrinsic) = &*application else {
-            unreachable!("the grid holds intrinsics");
-        };
-        let Declaration::Operation { operands, .. } = intrinsic.algebra() else {
-            continue;
-        };
-        let mut masking = Visit::masking(term("Type"));
-        intrinsic.traverse(&mut masking);
-        let children = masking.take_masked_children();
-        let declared = operands
-            .as_slice()
-            .iter()
-            .map(|operand| (*operand).clone())
-            .collect::<Vec<_>>();
-
-        assert!(declared.len() <= children.len(), "{application:?}");
-        assert_eq!(children[..declared.len()], declared, "{application:?}");
     }
 }
 

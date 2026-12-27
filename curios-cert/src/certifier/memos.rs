@@ -1,4 +1,4 @@
-//! The evaluation memos: what a term weak-head reduces to, what classifying a stuck operation found, the sort a type inhabits, the type inferred for a term, the type a term was checked at and whether two terms converted — each for the rest of the declaration where it is a function of the declaration alone, and otherwise for as long as what it read of the scope stands.
+//! The evaluation memos: what a term weak-head reduces to, the sort a type inhabits, the type inferred for a term, the type a term was checked at and whether two terms converted — each for the rest of the declaration where it is a function of the declaration alone, and otherwise for as long as what it read of the scope stands.
 //!
 //! This is not the kind of store the [`certifier`](super) module documentation warns about. A metavariable heap or a refinement layer *injects* answers a term alone could not produce; a memo replays the certifier's own pure function of `(term, definitions)`, computed once. Refusing even that multiplies the cost of a whole-prelude re-check, spent re-deriving the same prelude spines for every recursive group the totality gate walks; `curios-prelude`'s `memo_parity_in` runs that walk both ways, a share of the prelude to a test.
 //!
@@ -20,7 +20,7 @@
 
 use {
     super::Prefix,
-    curios_analysis::{By, Classification, HeldHeads},
+    curios_analysis::{By, HeldHeads},
     curios_common::Keyed,
     curios_core::{Bound, ClosedMemo, GroundSort, RecursionAt, Sharing, Term},
     std::{collections::HashMap, hash::Hash, mem, rc::Rc},
@@ -98,7 +98,6 @@ pub struct Aside {
     types: HashMap<Term, (Prefix, Term)>,
     checked: HashMap<Checked, (Prefix, ())>,
     converted: [HashMap<Compared, (Prefix, Converted)>; 2],
-    classified: HashMap<Term, Rc<Classification>>,
 }
 
 /// A term beside the type it was checked at, as the table of checks is keyed: told apart from another by its hash, so a probe compares no pair but the one it asks for.
@@ -118,12 +117,6 @@ pub struct Converted {
 ///
 /// **The certifier is right under any memo.** A memo answers nothing the certifier would not derive: a hit hands back what was stored under the same question, and a miss costs the derivation. So one that stores nothing changes no verdict but a resource's — where a budget runs out, and which identities are minted after a hit — and the certifier holds no switch for it: the memo a compile holds is [`Memos`], and the one that stores nothing is its test support's, which the suites holding each verdict the same under both put to it.
 pub trait Memo {
-    /// What classifying the stuck operation `term` found, where it is remembered.
-    fn classification(&self, term: &Term) -> Option<Rc<Classification>>;
-
-    /// Remember what classifying the stuck operation `term` found, for as long as what it read stands.
-    fn store_classification(&mut self, term: Term, classification: Classification);
-
     /// What a climb of `recursion` found, where it is remembered.
     fn held(&self, recursion: &RecursionAt) -> Option<HeldHeads>;
 
@@ -194,7 +187,7 @@ pub trait Memo {
     /// Discard every remembered reduct, sort, type, check and verdict. Called wherever the budget is restored, which is what makes a hit on them free rather than order-dependent.
     fn begin_declaration(&mut self);
 
-    /// Discard what was read off the scope: the local-bearing reducts, the classifications the certifier's conversion classed, and the scoped sorts, types, checks and verdicts. Called wherever the set of case equations in force changes, or what an arm's restated ones settled to is forgotten; wherever a local is re-typed, by an arm or by the bracket that closes it; and wherever a recursion's members begin to be read by value in its bodies: what each is a function of, besides the definition store.
+    /// Discard what was read off the scope: the local-bearing reducts, and the scoped sorts, types, checks and verdicts. Called wherever the set of case equations in force changes, or what an arm's restated ones settled to is forgotten; wherever a local is re-typed, by an arm or by the bracket that closes it; and wherever a recursion's members begin to be read by value in its bodies: what each is a function of, besides the definition store.
     fn begin_equations(&mut self);
 
     /// A settlement narrows the equations in force: the answers read off the scope under the ones it withholds are set aside, of the reductions it reaches — plain reduction's alone inside a span of it, since nothing else runs there, and every scoped table otherwise, as [`Memo::begin_equations`] reaches them — and the settlement starts from none.
@@ -233,9 +226,6 @@ pub struct Memos {
     converted: [Lives<Compared, Converted>; 2],
     /// What the closed machine's runs have answered ([`ClosedMemo`]): a closed term's value is a function of the definition store, as a local-free reduct is, and lives the declaration with them. A memo that remembers nothing keeps one for a run ([`Memo::begin_closed_run`]), which the machine cannot do without: a fold over a neutral accumulator is linear by it.
     closed: ClosedMemo,
-    /// What classifying each stuck operation found (`curios_analysis::Classification`), by the operation as reduction left it, for the stuck fold above it to extend rather than walk the operation again. One no conversion class entered reads the operation alone — its walk reduces nothing and asks nothing — so it lives the declaration, local-bearing as the operation is; one the certifier's conversion classed rests on what that question read, the equations in force and the types the locals stand at, as a local-bearing reduct does, and lives as long as they ([`Memos::begin_equations`]). Only a judgment's reduction takes a stuck fold again, so there is no table for plain reduction.
-    classifications: HashMap<Term, Rc<Classification>>,
-    classified: HashMap<Term, Rc<Classification>>,
     /// What a climb of each recursion found, by the recursion at the levels it was generalized to, which name no local and hold no metavariable (`curios_analysis::held_pairs`): plain reduction of one reads the definition store alone, as a local-free reduct does, and lives the declaration with them. Free on a hit, so two instances of a recursion compared again read the levels the first comparison climbed.
     held: HashMap<RecursionAt, HeldHeads>,
     /// The canonical node of each local-free key the declaration's tables file and ask by ([`Memos::key`]).
@@ -254,8 +244,6 @@ impl Memos {
             checked: Lives::new(),
             converted: [Lives::new(), Lives::new()],
             closed: ClosedMemo::default(),
-            classifications: HashMap::new(),
-            classified: HashMap::new(),
             held: HashMap::new(),
             keys: Sharing::new(),
         }
@@ -271,21 +259,6 @@ impl Memos {
 }
 
 impl Memo for Memos {
-    fn classification(&self, term: &Term) -> Option<Rc<Classification>> {
-        self.classifications
-            .get(term)
-            .or_else(|| self.classified.get(term))
-            .cloned()
-    }
-
-    fn store_classification(&mut self, term: Term, classification: Classification) {
-        let table = match classification.classed() {
-            true => &mut self.classified,
-            false => &mut self.classifications,
-        };
-        table.insert(term, Rc::new(classification));
-    }
-
     fn held(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         self.held.get(recursion).cloned()
     }
@@ -411,7 +384,6 @@ impl Memo for Memos {
         self.whnf.clear();
         self.forced.clear();
         self.closed.clear();
-        self.classifications.clear();
         self.held.clear();
         for sorts in &mut self.sorts {
             sorts.begin_declaration();
@@ -428,7 +400,6 @@ impl Memo for Memos {
         for table in self.local.iter_mut().chain(&mut self.local_forced) {
             table.clear();
         }
-        self.classified.clear();
         for sorts in &mut self.sorts {
             sorts.begin_equations();
         }
@@ -448,7 +419,6 @@ impl Memo for Memos {
             types: HashMap::new(),
             checked: HashMap::new(),
             converted: Default::default(),
-            classified: HashMap::new(),
         };
         for index in reached(plain) {
             aside.local[index] = mem::take(&mut self.local[index]);
@@ -459,7 +429,6 @@ impl Memo for Memos {
         if !plain {
             aside.types = self.types.take_scope();
             aside.checked = self.checked.take_scope();
-            aside.classified = mem::take(&mut self.classified);
         }
 
         aside
@@ -475,7 +444,6 @@ impl Memo for Memos {
         if !aside.plain {
             self.types.scope = aside.types;
             self.checked.scope = aside.checked;
-            self.classified = aside.classified;
         }
     }
 

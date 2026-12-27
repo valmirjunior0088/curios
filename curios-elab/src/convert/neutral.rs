@@ -54,7 +54,7 @@ pub fn identify_universe_levels(
         } => (compared, irrelevant),
         Alignment::Distinct => return Ok(Identification::Distinct),
         Alignment::GroundUnequal => return Ok(Identification::GroundUnequal),
-        Alignment::Curried { apart, .. } => {
+        Alignment::Curried(apart) => {
             sample!("identify::curried", apart.len());
 
             return Ok(Identification::Curried(apart));
@@ -95,7 +95,7 @@ pub fn identify_universe_levels(
 ///
 /// **The sorts are held first, so that a clash of two leaves the solver as it was.** A level held equal to another can be solved to it, which rewrites each constraint that names it; undoing that restores the constraints and not how many times any was rewritten, which is what a reader compares to ask whether the solver moved. Held after the levels, two sorts that clash would leave a question in progress to answer no, as if it had committed something, and a spelling filed beside the solver's state to be settled again.
 ///
-/// It reads no family's variance: the certifier's key is the scrutinee compared with every level, so a key let through on an irrelevant one would answer a term the certifier reduces before it answers. Past a key the guard is [`levels_clash_to_conversion`].
+/// It reads no family's variance: the certifier's key is the scrutinee compared with every level, so a key let through on an irrelevant one would answer a term the certifier reduces before it answers. Past a key the elaborator's conversion is asked, as the certifier's is.
 ///
 /// A hit that holds the two at one instance writes to the solver, as a classing that joins two classes does, and a pair declined for its levels or its sorts is declined for what the solver holds of them. Either is noted as a question put to conversion is ([`Context::note_question`]): a scope rolled back past it withdraws the equations, or what kept the two apart, and with them every reduct taken meanwhile, a call left standing among them. A question asked with nothing committed that meets a hit answers no, as it does wherever answering yes would commit (`same_uncommitted`).
 pub fn hold_at_one_instance(
@@ -185,18 +185,6 @@ pub fn may_be_at_one_instance(
     ))
 }
 
-/// Whether two spellings disagree on a level decided on both sides, as conversion reads the pair: a level a nominal family or a definition applied in full is irrelevant in is no disagreement, two instances apart in it alone being one term. It commits nothing and only ever declines. The guard past a key, where a stuck form is put to an equation's reduced spelling and both checkers answer by what conversion holds one — the certifier by asking its own, so a pair this lets through is one the certifier answers as well. A curried head apart in two decided levels is a clash here, no type being at hand to say otherwise.
-pub fn levels_clash_to_conversion(
-    context: &Context,
-    this: &Term,
-    that: &Term,
-) -> Result<bool, ReduceError> {
-    Ok(matches!(
-        align_universe_levels(context, this, that, context, None)?,
-        Alignment::GroundUnequal | Alignment::Curried { decided: true, .. }
-    ))
-}
-
 /// Align two spellings' levels positionally and classify the first pair that decides the question, committing nothing.
 ///
 /// One walk over the pair, shared with the certifier: [`Term::level_differences`] answers whether the sides differ in nothing but levels and which level pairs they differ in, a ground `Type 0` counted as a level, and it walks the graph rather than the tree, so identifying two spellings costs what the spellings are and not what they unfold to.
@@ -251,7 +239,6 @@ fn align_universe_levels(
     }
 
     let mut apart = Vec::new();
-    let mut decided = false;
     for (this_level, that_level) in differences.curried {
         let this_level = context
             .universes()
@@ -264,11 +251,10 @@ fn align_universe_levels(
         if this_level == that_level {
             continue;
         }
-        decided |= this_level.atoms.is_empty() && that_level.atoms.is_empty();
         apart.push((this_level, that_level));
     }
     if !apart.is_empty() {
-        return Ok(Alignment::Curried { apart, decided });
+        return Ok(Alignment::Curried(apart));
     }
 
     Ok(Alignment::Pending {
@@ -282,11 +268,8 @@ fn align_universe_levels(
 enum Alignment {
     Distinct,
     GroundUnequal,
-    /// A head short of its full application is apart in levels that only its type can call a difference or none: the zonked pairs, and `decided` where one of them is two unequal ground levels.
-    Curried {
-        apart: Vec<(Level, Level)>,
-        decided: bool,
-    },
+    /// A head short of its full application is apart in levels that only its type can call a difference or none: the zonked pairs.
+    Curried(Vec<(Level, Level)>),
     /// The sides differ in their universes alone: the zonked pairs a commitment would have to join, the pairs at irrelevant positions, which it may, and the sorts they differ in, where the reading pairs sorts.
     Pending {
         compared: Vec<(Level, Level)>,

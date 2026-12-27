@@ -118,7 +118,7 @@ let /k: (x: (A: #{level = u} Sort, a: A) -> A, n: #NatType) -> #NatType =
         end;
 "#;
 
-/// Two stuck calls whose heads differ in a sort are apart, where their arguments compared alone would be one: `k` over a lambda at `Type` and over a proof at `Prop` are not one, alone or inside a sum, while the two commuted in a sum are. Conversion holds a literal to the former of the other side's type (`own_type`), and at a proposition any two proofs are one, so read at the proof's type the lambda is one with it, and compared apart from their heads the two calls would be one; compared whole, each is taken at its own sort, where the two are apart. A `k` that discards its recursion unfolds both calls to one value, which conversion rightly holds one. The elaborator's twin of this proposition shares the name.
+/// Two stuck calls whose heads differ in a sort are apart, where their arguments compared alone would be one: `k` over a lambda at `Type` and over a proof at `Prop` are not one, alone or inside a sum, while a sum of the two is one with itself. Conversion holds a literal to the former of the other side's type (`own_type`), and at a proposition any two proofs are one, so read at the proof's type the lambda is one with it, and compared apart from their heads the two calls would be one; compared whole, each is taken at its own sort, where the two are apart. A `k` that discards its recursion unfolds both calls to one value, which conversion rightly holds one. The elaborator's twin of this proposition shares the name.
 #[test]
 fn two_calls_whose_heads_differ_in_a_sort_are_apart_a_lambda_against_a_proof() {
     let mut certifier = certifier();
@@ -136,7 +136,7 @@ fn two_calls_whose_heads_differ_in_a_sort_are_apart_a_lambda_against_a_proof() {
             &mut certifier,
             binders,
             &fill!("#NatAdd(${lambda}, ${proof})", lambda, proof),
-            &fill!("#NatAdd(${proof}, ${lambda})", lambda, proof)
+            &fill!("#NatAdd(${lambda}, ${proof})", lambda, proof)
         ),
         [true; 3]
     );

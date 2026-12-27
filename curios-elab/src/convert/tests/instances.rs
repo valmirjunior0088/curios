@@ -3,7 +3,6 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::{ClassAsked, ClassFound},
     curios_core::{
         Build, Constructors, DefinitionKind, Free, GroundSort, InductDecl, Intrinsic, Level,
         MetavarId, Quality, QualityParam, Telescope, Term, UniverseConstraint,
@@ -409,56 +408,6 @@ fn a_join_that_leaves_the_levels_no_model_is_no_join() {
             universes.may_be_one(&[(low, high)]),
             Ok(!apart),
             "apart: {apart}"
-        );
-    }
-}
-
-/// A use one with no class as the two stand, which two classes apart would each take once its open level is joined, joins neither, in whichever order the classing meets the three. Under `w`, over `Wrap` invariant in its level, `w(Wrap.{u}(Nat))` beside `w(Wrap.{0}(Nat))` and `w(Wrap.{1}(Nat))` is joined to neither and its level is left open, where joining it to the class met first would part it from the other. The control is the same use beside one class, which it joins in either order. The shared classing's twin is `an_atom_that_two_classes_apart_would_take_once_joined_joins_neither`.
-#[test]
-fn a_use_two_classes_apart_would_take_once_joined_joins_neither() {
-    let joins = |order: &[usize]| {
-        let mut context = context();
-        declare_wrap(&mut context, Variance::Invariant);
-        let (w, _) = reader(&mut context, Term::type_at(Level::constant(1)));
-        let open = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
-        let calls = [Level::constant(0), open, Level::constant(1)].map(|level| {
-            Term::apply(
-                w.clone(),
-                [Term::induct_type_at(
-                    nominal("Wrap"),
-                    [level],
-                    [nat_type()],
-                    Vec::<Term>::new(),
-                )],
-            )
-        });
-        let atoms = order
-            .iter()
-            .map(|&at| calls[at].clone())
-            .collect::<Vec<_>>();
-        let before = context.universes().state_token();
-        classing(&mut context, &atoms, asked_of_atoms).expect("the classing answers");
-
-        !context
-            .universes()
-            .state_token()
-            .requires_the_same_as(&before)
-    };
-
-    for order in [
-        [0, 1, 2],
-        [0, 2, 1],
-        [1, 0, 2],
-        [1, 2, 0],
-        [2, 0, 1],
-        [2, 1, 0],
-    ] {
-        assert!(!joins(&order), "the open level is joined in {order:?}");
-    }
-    for order in [[0, 1], [1, 0]] {
-        assert!(
-            joins(&order),
-            "beside one class the use joins it in {order:?}"
         );
     }
 }

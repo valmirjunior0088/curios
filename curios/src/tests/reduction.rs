@@ -599,7 +599,7 @@ fn a_recursive_call_read_twice_is_evaluated_once() {
     );
 }
 
-/// A packed fold costs the elaborator linearly in the length folded. Its per-step bound is the decided `i < i + (kp + 1)`, settled by cancellation; an inductive proof by recursion on the remaining length would make every step pay the steps left, and a fold over a 2 KB literal at the type level would run out of budget where an indexed walk finishes.
+/// A packed fold costs the elaborator linearly in the length folded: a step takes the first byte and hands on the rest, and pays nothing for the steps left.
 #[test]
 fn a_packed_fold_costs_linearly_in_its_length() {
     let program = |bytes: usize| {

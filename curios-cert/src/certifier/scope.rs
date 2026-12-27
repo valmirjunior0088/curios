@@ -5,9 +5,7 @@
 //! `mark` and `retract` are `pub(super)` and the certifier's bracket is their only caller anywhere, opened by `Certifier::scoped` and by a reading's `ByValue::scoped` — that is what makes the bracket the one way to open a binder scope, and the reason this component exposes no other way to shrink a stack.
 
 use {
-    curios_analysis::{
-        Threshold, Thresholds, recorded_as_written, recorded_equation, records_case_equation,
-    },
+    curios_analysis::{recorded_as_written, recorded_equation, records_case_equation},
     curios_core::{Free, Names, Term},
     std::{
         collections::{BTreeMap, HashMap, HashSet},
@@ -75,19 +73,16 @@ pub struct Withheld {
 enum Reduct {
     /// No probe has needed it. Nothing has been reduced for this equation.
     Unasked,
-    /// Settled: the reduct, or `None` where reducing it refused, beside the threshold a probe's form must meet for the shared rule to be asked of it.
-    Known {
-        reduct: Option<Term>,
-        threshold: Option<Threshold>,
-    },
+    /// Settled: the reduct, or `None` where reducing it refused.
+    Known(Option<Term>),
 }
 
 impl Reduct {
-    /// The reduct where one was settled, beside its threshold: `None` where none has been asked for, `Some((None, _))` where reducing the key refused.
-    fn known(&self) -> Option<(Option<&Term>, Option<&Threshold>)> {
+    /// The reduct where one was settled: `None` where none has been asked for, `Some(None)` where reducing the key refused.
+    fn known(&self) -> Option<Option<&Term>> {
         match self {
             Reduct::Unasked => None,
-            Reduct::Known { reduct, threshold } => Some((reduct.as_ref(), threshold.as_ref())),
+            Reduct::Known(reduct) => Some(reduct.as_ref()),
         }
     }
 }
@@ -96,8 +91,6 @@ impl Reduct {
 pub struct Settled {
     /// Its reduced spelling at the height in view.
     pub reduct: Term,
-    /// What a probe's form must meet for the shared rule to be asked of the spelling (`curios_analysis::equation_threshold`).
-    pub threshold: Option<Threshold>,
     /// The value its case assumes.
     pub value: Term,
 }
@@ -106,8 +99,6 @@ pub struct Settled {
 pub struct Again {
     /// The reduct, or `None` where reducing it refused.
     pub reduct: Option<Term>,
-    /// The reduct's threshold (`curios_analysis::equation_threshold`).
-    pub threshold: Option<Threshold>,
     /// The forms the reduction that settled it put to the equations, shared with each height it was kept at.
     pub probes: Rc<Probes>,
     /// Whether it is the equation's spelling one height down as well: a spelling of another equation that read this one stands past the height only where this one does.
@@ -145,8 +136,6 @@ impl Probes {
 pub struct Stuck {
     /// The form, at canonical operands.
     pub form: Term,
-    /// What a reduced spelling's threshold must be for the shared rule to be asked of the form (`curios_analysis::probe_thresholds`).
-    pub thresholds: Thresholds,
     /// The positions of the equations its scan read: those the filter admitted for it that the scan left settled.
     pub read: Vec<usize>,
 }
@@ -584,17 +573,12 @@ impl Scope {
 
     /// The reduced spelling of the equation at `index` as the view in force reads it: its own up to its own height, and past that the one settled again at the view's height. `None` where no probe has asked for it there, `Some(None)` where reducing it refused.
     fn reduct(&self, index: usize, plain: bool) -> Option<Option<&Term>> {
-        self.spelled(index, plain).map(|(reduct, _)| reduct)
-    }
-
-    /// [`Scope::reduct`], beside the spelling's threshold.
-    fn spelled(&self, index: usize, plain: bool) -> Option<(Option<&Term>, Option<&Threshold>)> {
         let height = self.height();
         match height <= index + 1 {
             true => self.refinements[index].reducts[usize::from(plain)].known(),
             false => self
                 .again(index, height, plain)
-                .map(|again| (again.reduct.as_ref(), again.threshold.as_ref())),
+                .map(|again| again.reduct.as_ref()),
         }
     }
 
@@ -603,18 +587,9 @@ impl Scope {
         self.own_spelling(index, plain).map(Option::<&Term>::cloned)
     }
 
-    /// The threshold of the equation at `index`'s own spelling, where it is settled and has one.
-    pub fn own_threshold(&self, index: usize, plain: bool) -> Option<&Threshold> {
-        self.refinements[index].reducts[usize::from(plain)]
-            .known()
-            .and_then(|(_, threshold)| threshold)
-    }
-
     /// [`Scope::own_reduct`], borrowed.
     pub fn own_spelling(&self, index: usize, plain: bool) -> Option<Option<&Term>> {
-        self.refinements[index].reducts[usize::from(plain)]
-            .known()
-            .map(|(reduct, _)| reduct)
+        self.refinements[index].reducts[usize::from(plain)].known()
     }
 
     /// The spelling the equation at `index` was settled to again at `height`, past its own, under the reduction `plain` names, where a probe has asked for it there.
@@ -643,11 +618,10 @@ impl Scope {
 
     /// The equation at `index` as settled at the height in view: `None` where no probe has asked for its spelling there, `Some(None)` where reducing it refused. What [`answers`](curios_analysis::answers) is asked of.
     pub fn settled_refinement(&self, index: usize, plain: bool) -> Option<Option<Settled>> {
-        let (reduct, threshold) = self.spelled(index, plain)?;
+        let reduct = self.reduct(index, plain)?;
 
         Some(reduct.map(|reduct| Settled {
             reduct: reduct.clone(),
-            threshold: threshold.cloned(),
             value: self.refinements[index].value.clone(),
         }))
     }
@@ -661,15 +635,9 @@ impl Scope {
             .collect()
     }
 
-    /// Record what the equation at `index` reduces to as its own spelling, beside its threshold, or that reducing its key refused.
-    pub fn settle_own(
-        &mut self,
-        index: usize,
-        plain: bool,
-        reduct: Option<Term>,
-        threshold: Option<Threshold>,
-    ) {
-        self.refinements[index].reducts[usize::from(plain)] = Reduct::Known { reduct, threshold };
+    /// Record what the equation at `index` reduces to as its own spelling, or that reducing its key refused.
+    pub fn settle_own(&mut self, index: usize, plain: bool, reduct: Option<Term>) {
+        self.refinements[index].reducts[usize::from(plain)] = Reduct::Known(reduct);
     }
 
     /// Record the spelling of the equation at `index` at `height`, past its own.
@@ -701,8 +669,8 @@ impl Scope {
         }
     }
 
-    /// Record that the innermost settlement in progress put the stuck form `canonical`, meeting a spelling at `thresholds`, to the reduced spellings, its scan having read the equations at `read`.
-    pub fn record_stuck(&mut self, canonical: &Term, thresholds: &Thresholds, read: &[usize]) {
+    /// Record that the innermost settlement in progress put the stuck form `canonical` to the reduced spellings, its scan having read the equations at `read`.
+    pub fn record_stuck(&mut self, canonical: &Term, read: &[usize]) {
         let Some(probes) = self.probing.last_mut() else {
             return;
         };
@@ -718,7 +686,6 @@ impl Scope {
         probes.put.insert(canonical.clone(), probes.stuck.len());
         probes.stuck.push(Stuck {
             form: canonical.clone(),
-            thresholds: thresholds.clone(),
             read: read.to_vec(),
         });
     }

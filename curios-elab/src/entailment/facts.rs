@@ -30,7 +30,7 @@ use {
         Polynomial, Reported, answers_guard, arm_spelling, compared, is_whole, negation_of,
         open_layer, reduce_with, solved, synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
-    curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, is_node},
+    curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost},
     curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
     curios_core::{
         Apply, Build, Cases, Enter, Entry, Free, Global, HeadKey, Instance, Intrinsic, Match,
@@ -1630,7 +1630,7 @@ fn name_within(
     }
 }
 
-/// What the leaf `stated` stands for as written: a local definition's value, or the layer of the view a call opens to by its heads alone — as an operator written through its concept opens to the operation its witness resolves, `width(s) - width(t)` to the subtraction of `width(s)` and `width(t)`. `None` where it stands for neither, as a call whose body the view reads as an atom does.
+/// What the leaf `stated` stands for as written: a local definition's value, or the operation of `/sys` a call opens to by its heads alone — as an operator written through its concept opens to the operation its witness resolves, `width(s) - width(t)` to the subtraction of `width(s)` and `width(t)`. `None` where it stands for neither, as a call whose body is stuck on a match does.
 fn beneath(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> {
     if let Subterm::Var(var) = &**stated
         && let Some(name) = var.as_free()
@@ -1646,7 +1646,7 @@ fn beneath(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> 
         ));
     }
     open_until(context, stated, |term| match &**term {
-        Subterm::Intrinsic(intrinsic) if is_node(intrinsic) => Some(term.clone()),
+        Subterm::Intrinsic(_) => Some(term.clone()),
         _ => None,
     })
 }

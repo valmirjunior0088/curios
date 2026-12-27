@@ -28,18 +28,23 @@ fn agreed(operation: impl Fn(Term, Term) -> Intrinsic) -> Option<HeldConversion>
         .expect("the question fits its budget")
 }
 
-// A product holds its operands in an order that is a hash once it is reduced, so their places say nothing of which is whose. A comparison's are in their places by what it means.
+// An operation's operands are each compared in its place, a product's and a sum's as a comparison's, so two applications of one agree on what stands in each.
 #[test]
-fn an_operation_that_commutes_agrees_on_no_operand() {
-    assert_eq!(agreed(Intrinsic::nat_mul), None);
-
-    let compared = agreed(Intrinsic::nat_le).expect("two comparisons agree");
-    assert_eq!(
-        compared
-            .solved
-            .iter()
-            .map(|(id, _)| *id)
-            .collect::<Vec<_>>(),
-        [MetavarId(0), MetavarId(1)]
-    );
+fn two_applications_of_an_operation_agree_on_each_operand() {
+    for operation in [
+        Intrinsic::nat_mul,
+        Intrinsic::nat_add,
+        Intrinsic::nat_le,
+        Intrinsic::nat_eql,
+    ] {
+        let compared = agreed(operation).expect("two applications agree");
+        assert_eq!(
+            compared
+                .solved
+                .iter()
+                .map(|(id, _)| *id)
+                .collect::<Vec<_>>(),
+            [MetavarId(0), MetavarId(1)]
+        );
+    }
 }

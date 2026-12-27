@@ -100,7 +100,7 @@ fn an_arm_absent_where_a_sum_may_meet_its_target_is_refused() {
     }
 }
 
-// The carriers' algebra concludes a clash only where every value of the scrutinee's variables keeps the two apart, and each index below meets its one case's target at some value: a floorless sum, a product and a truncated difference are each a successor somewhere, a power of a base that may be zero is zero at `a = 0`, and a window, a concatenation of chunks and a fill of unknown count are each empty somewhere. So no arm is excused and each empty match is refused. `curios_cert`'s `recheck::case_tests` puts the module to the certifier under this name, with the controls a clash does excuse beside it. Each control's index clashes with its case's target at every value — `0`, `a * 0` and `0 - b` against a successor, a successor against zero, and a window, a run and a fill each opening with or counting a byte against the empty value — so each empty match is excused.
+// Conversion concludes a clash of two numbers only where every value of the scrutinee's variables keeps the two apart, and each index below meets its one case's target at some value: a sum with no successor, a product and a truncated difference are each a successor somewhere, a power of a base that may be zero is zero at `a = 0`, and a window, a concatenation of chunks and a fill of unknown count are each empty somewhere. So no arm is excused and each empty match is refused. `curios_cert`'s `recheck::case_tests` puts the module to the certifier under this name, with the controls a clash does excuse beside it. Each control's index clashes with its case's target at every value — `0`, `a * 0` and `0 - (b + 1)` against a successor, a successor against zero, and a window, a run and a fill each opening with or counting a byte against the empty value — so each empty match is excused.
 #[test]
 fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
     let refusals = control(
@@ -123,7 +123,7 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
 
         pub let sum(a: Nat, b: Nat, v: Ix(0)) -> False => match v end;
         pub let product(a: Nat, b: Nat, v: Ix(a * 0)) -> False => match v end;
-        pub let difference(a: Nat, b: Nat, v: Ix(0 - b)) -> False => match v end;
+        pub let difference(a: Nat, b: Nat, v: Ix(0 - (b + 1))) -> False => match v end;
         pub let power(a: Nat, b: Nat, v: Iz(pow(a, b + 1) + 1)) -> False => match v end;
         pub let window(
             xs: Bytes,
@@ -145,7 +145,7 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
     .refused(&[
         ("v: Ix(0))", "v: Ix(a + b))"),
         ("Ix(a * 0)", "Ix(a * b)"),
-        ("Ix(0 - b)", "Ix(a - b)"),
+        ("Ix(0 - (b + 1))", "Ix(a - b)"),
         ("pow(a, b + 1) + 1", "pow(a, b + 1)"),
         ("0x[1, ..Bytes/slice(xs, s, l)]", "Bytes/slice(xs, s, l)"),
         ("0x[1, ..xs]", "0x[..xs, ..ys]"),

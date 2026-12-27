@@ -12,18 +12,15 @@ use {
 /// How far above its lowering each declaration's binders are counted from in the second elaboration.
 const RAISED: u64 = 1_000;
 
-/// The magnitude of a product, case by case: each arm's `Eq/refl()` solves the equality's implicits through the products of the two binders, spelled in the order the fold puts their factors in. `/std`'s own declarations are held so by the bench's `std_identity_census`.
+/// A bound over a product and its factors exchanged: the proof the elaborator writes names the atoms it read and puts them in an order of its own. `/std`'s own declarations are held so by the bench's `std_identity_census`.
 #[test]
-fn a_solution_through_a_product_is_spelled_alike_from_any_floor() {
+fn a_proof_over_a_product_is_spelled_alike_from_any_floor() {
     let modules = mounted(
         "lib",
-        "use /std/{Int, Eq}
+        "use /std/{Nat, prove}
+use /std/Bool/{Holds}
 
-pub let magnitude_of_product(a: Int, b: Int) -> Eq()(Int/abs(a * b), Int/abs(a) * Int/abs(b)) =>
-    match Int/view(a)
-    | nonneg(_) => match Int/view(b) | nonneg(_) => Eq/refl() | neg(_) => Eq/refl() end
-    | neg(_) => match Int/view(b) | nonneg(_) => Eq/refl() | neg(_) => Eq/refl() end
-    end;",
+pub let exchanged(a: Nat, b: Nat, c: Nat, h: Holds(a * b <= c)) -> Holds(b * a <= c + 1) => prove();",
     );
     with_prelude(|prelude| {
         let source = UnitSource::mounted(&modules);

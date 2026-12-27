@@ -11,8 +11,8 @@ mod mentions;
 use mentions::*;
 pub use mentions::{MentionCache, Mentions, MentionsIter, Names};
 
-mod rank;
-pub use rank::Ranked;
+mod unlevelled;
+use unlevelled::*;
 
 mod shape;
 pub use shape::*;
@@ -39,7 +39,6 @@ use {
         Quality, QualityMetaId, Shaped, Traverse, UniverseMetaId, Universes, Var, Variance, Visit,
         Visitor, universe_metas,
     },
-    curios_algebra::Rank,
     curios_common::recurse,
     std::{
         cell::Cell,
@@ -79,9 +78,9 @@ struct Node {
     /// The one derivation left lazy. A set of mentions per node would dominate the archive it is stored in, and unlike the scalars it is wanted by a minority of nodes on a given compilation.
     #[archived_skip]
     mentions: MentionCache,
-    /// What the node is ranked by among the atoms of a reading and hashed by up to its levels and sorts, made of its children's and filled on first demand for the node and every node beneath it (`term/rank.rs`); a node that holds no minted identity, level or sort is ranked by its structural hash, which the scalars keep, and summarized as that hash where an atom above it asks. Behind a pointer, since a minority of nodes are ever ranked and a rank hands the summary out as its tie.
+    /// The node's hash up to its levels and sorts, made of its children's and filled on first demand for the node and every node beneath it (`term/unlevelled.rs`): lazy, since a minority of nodes are ever asked for it.
     #[archived_skip]
-    ranked: std::cell::OnceCell<Rc<rank::Ranked>>,
+    unlevelled: std::cell::OnceCell<u64>,
     subterm: Subterm,
 }
 
@@ -90,7 +89,7 @@ impl Node {
         Node {
             scalars: ScalarCache::default(),
             mentions: MentionCache::default(),
-            ranked: std::cell::OnceCell::new(),
+            unlevelled: std::cell::OnceCell::new(),
             subterm,
         }
     }
@@ -151,81 +150,49 @@ impl Term {
         self.scalars().hash
     }
 
-    /// The cached structural hash: what a hash table keys a term by, and the rank of a term that holds no minted identity, level or sort. It reads each identity by its value, so no order is taken from it but through [`Term::rank`]. Deterministic because the hasher is seeded with fixed keys; two distinct terms hashing alike are not distinguished.
+    /// The cached structural hash: what a hash table keys a term by. It reads each identity by its value, which follows every walk that minted before it, so no order is taken from it. Deterministic because the hasher is seeded with fixed keys; two distinct terms hashing alike are not distinguished.
     pub(crate) fn structural_hash(&self) -> u64 {
         self.get_or_init_hash()
     }
 
-    /// What this term is ordered by among the atoms of one reading, and among the factors a fold puts in order: its shape as the key, then its identities by age, each by the positions it holds, as the tie, compared and never read as a value (`term/rank.rs`). Its levels and sorts are no part of it, so two spellings apart in them alone rank alike and a level solved moves no rank. A term that holds no binder, metavariable, level or sort is ranked by its structural hash; any other's summary is memoized on its node and handed out as its own tie.
-    pub(crate) fn rank(&self) -> Rank {
-        if self.ranks_by_structure() {
-            return Rank::from(self.structural_hash());
-        }
-        let ranked = Rc::clone(self.ranked());
-        Rank::Tied(ranked.shape(), ranked)
-    }
-
-    /// This term's hash up to its levels and sorts: one for every spelling of it apart in them alone, read off its rank's summary whole, each identity by its value as the structural hash reads one. What a table finds a candidate by where it holds spellings that are one up to their levels and sorts, and never an answer: two terms of one hash are one term up to them, or a collision.
+    /// This term's hash up to its levels and sorts: one for every spelling of it apart in them alone, each identity by its value as the structural hash reads one. What a table finds a candidate by where it holds spellings that are one up to their levels and sorts, and never an answer: two terms of one hash are one term up to them, or a collision.
+    ///
+    /// Memoized per node, the subtree's filled bottom-up on a post-order [`Term::walk`] on first demand, as the mentions are: a term that holds no level or sort is its structural hash, and a metavariable's is read off its spine's, which the spine keeps as it is built, so its entries go unvisited.
     pub fn hash_up_to_universes(&self) -> u64 {
-        match self.ranks_by_structure() {
-            true => self.structural_hash(),
-            false => self.ranked().whole(),
+        if let Some(hash) = self.inner.unlevelled.get() {
+            return *hash;
         }
-    }
-
-    /// Whether this term holds no binder, metavariable, level or sort, so that it is its own spelling up to its levels and sorts and its structural hash already reads nothing a summary would leave out.
-    fn ranks_by_structure(&self) -> bool {
-        !self.has_local_free() && !self.has_metavar() && !self.has_universes()
-    }
-
-    /// Fill the memoized summary bottom-up on a post-order [`Term::walk`], as [`Term::warm_mentions`] fills the mentions: each node's is its children's joined with its own identities, a node holding no identity, level or sort is its structural hash, and a metavariable's is its spine's, which the spine keeps as it is built, so its entries go unvisited.
-    fn warm_ranked(&self) {
-        if self.inner.ranked.get().is_some() {
-            return;
-        }
+        let fill = |term: &Term, hash: u64| {
+            let _ = term.inner.unlevelled.set(hash);
+        };
         self.walk(
             &mut (),
             |_, term| {
-                if term.inner.ranked.get().is_some() {
+                if term.inner.unlevelled.get().is_some() {
                     return Enter::Skip(());
                 }
-                if term.ranks_by_structure() {
-                    let _ = term
-                        .inner
-                        .ranked
-                        .set(Rc::new(rank::Ranked::closed(term.structural_hash())));
+                if !term.has_universes() {
+                    fill(term, term.structural_hash());
                     return Enter::Skip(());
                 }
                 if let Subterm::Metavar(metavar) = term.look() {
-                    let _ = term
-                        .inner
-                        .ranked
-                        .set(Rc::new(rank::Ranked::of_metavar(metavar)));
+                    fill(term, unlevelled_metavar(metavar));
                     return Enter::Skip(());
                 }
                 Enter::Descend
             },
-            |_, term, _| {
-                let _ = term
-                    .inner
-                    .ranked
-                    .set(Rc::new(rank::Ranked::of(term.look())));
-            },
+            |_, term, _| fill(term, unlevelled(term.look())),
         );
+        self.unlevelled_filled()
     }
 
-    /// This term's summary, warming the whole subtree on first demand.
-    pub(crate) fn ranked(&self) -> &Rc<rank::Ranked> {
-        self.warm_ranked();
-        self.ranked_filled()
-    }
-
-    /// This node's summary, which a walk has filled: what a parent reads of each child at its own fill.
-    fn ranked_filled(&self) -> &Rc<rank::Ranked> {
-        self.inner
-            .ranked
+    /// This node's hash up to its levels and sorts, which a walk has filled: what a parent reads of each child at its own fill.
+    fn unlevelled_filled(&self) -> u64 {
+        *self
+            .inner
+            .unlevelled
             .get()
-            .expect("warm_ranked fills the summary")
+            .expect("a parent's hash is filled after its children's")
     }
 
     /// Whether any *free* variable — a binder some scope opened — occurs in this term, read off the newest one the node keeps (`Term::newest_local`). Binder labels inside `Scope`s are closed occurrences, not free variables, and never count. Cached per node and computed from the children's cached scalars, so a shared subterm — a DAG-shaped lowered literal — pays O(degree) here, not O(size): the elaboration cache gates every `elaborate` call on this bit and must not re-walk shared chains.
@@ -255,7 +222,7 @@ impl Term {
         self.scalars().has_universe_data
     }
 
-    /// Whether this term spells a level or a sort anywhere: a sort, or a universe instance or vector that is not empty, ground ones and level zero included. Every spelling of it up to its levels and sorts answers alike, so a term spelling none is its own spelling up to them, which is what the rank reads off its structural hash ([`Term::rank`]).
+    /// Whether this term spells a level or a sort anywhere: a sort, or a universe instance or vector that is not empty, ground ones and level zero included. Every spelling of it up to its levels and sorts answers alike, so a term spelling none is its own spelling up to them, and its hash up to them is its structural one ([`Term::hash_up_to_universes`]).
     pub(crate) fn has_universes(&self) -> bool {
         self.scalars().has_universes
     }

@@ -1,20 +1,41 @@
-//! The peels inversion (`invert`) and conversion (`convert`) read two intrinsics by. Inversion's are its constructors' alone, [`peel_intrinsic`] and [`peel_sequence`]; the rest are conversion's. An intrinsic whose values are a literal run of generators over a symbolic tail — a `Nat` count or sum, a `Bytes` byte run, a `List` element run — reduces two values by stripping what they carry in common; the residual tails go back to the caller's own recursion. `Bool`/`Int` are the degenerate, zero-generator spines. The point of the seam: a new instance that pays for nothing is one entry of `PEELS` and nothing else, and one that is paid for is read apart, as [`peel_sequence`] is — the drivers, the verdict vocabulary (`curios-algebra`'s `Deduction`), and the termination argument are shared. `Bytes` and `List` are read as their constructors alone ([`peel_sequence`]): no law of the free monoid is a peel's.
+//! The peels inversion (`invert`) and conversion (`convert`) read two intrinsics by: what two values written with constructors conclude of their equation, by those constructors and by no law. A literal is one or another, two naturals share the successors both have, and two sequences the generators they open with.
 //!
-//! `Nat` is the one whose gate is a *shape* rather than a carrier, because it is the one commutative member: its values are also spelled as `NatAdd` spines, which no `Intrinsic::Nat` arm can match. See [`peel_nat_pair`].
+//! **The two read one statement.** What a peel concludes holds both ways, so inversion solves by what conversion decides by, and where conversion may compare what inversion may not solve from, two concatenations operand by operand, [`paired_fronts`] says so and [`peel_sequence`] keeps it back.
 
 use {
-    super::{
-        Atoms, Build, Cost, Declaration, Fronts, Intrinsic, Nat, Operands, Sequence, Term, fronts,
-        int_cancellation, int_monomial, int_rebuild_cancelled,
-    },
-    curios_algebra::{Conclusion, Deduction, pair_factors},
+    super::{Build, Cost, Fronts, Intrinsic, Nat, Sequence, Term, fronts},
     curios_num::Natural,
 };
 
-/// What a peel concludes, over the pair of residuals it hands back. Every peel here is at [`Deduction`]'s strength — a residual it hands back holds exactly when the pair does, a common prefix or summand peeled off or a side regrouped — except [`peel_monomial`]'s, which is merely sufficient and are therefore [`Conclusion`]s only conversion reads. `Undecided` is a pair the peel reads and makes no progress on, which every reader treats as the refusing direction, so declining can only cost reductions; `None` beside it is a pair the peel does not read at all.
+/// What a comparison concludes where inversion may read it: every residual is equivalent to the equation it came from, so reading one as an equation to deduce is sound.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Deduction<R> {
+    /// The two are one.
+    Equal,
+    /// The two are apart, whatever a variable of either stands for.
+    Impossible,
+    /// The residual holds exactly when the equation does.
+    Equivalent(R),
+    /// Nothing concluded, and nothing refused: the caller keeps its own fallback.
+    Undecided,
+}
+
+impl<R> Deduction<R> {
+    /// The same verdict over a residual `rebuild` makes of this one's.
+    pub fn map<S>(self, rebuild: impl FnOnce(R) -> S) -> Deduction<S> {
+        match self {
+            Deduction::Equal => Deduction::Equal,
+            Deduction::Impossible => Deduction::Impossible,
+            Deduction::Equivalent(residual) => Deduction::Equivalent(rebuild(residual)),
+            Deduction::Undecided => Deduction::Undecided,
+        }
+    }
+}
+
+/// What a peel concludes, over the pair of residuals it hands back: a residual holds exactly when the pair does. `Undecided` is a pair the peel reads and makes no progress on.
 pub type Verdict = Deduction<(Term, Term)>;
 
-/// What inversion reads of a reduced intrinsic pair, by constructors alone: two literals are one or two, and two naturals share the successors both have (`peel_successors`). `None` for any other pair, two operations among them, whose equation no constructor decides: that `m + k` is `n + k` where `m` is `n` and nowhere else is a law, which its author proves.
+/// What two reduced intrinsics conclude by constructors alone: two literals are one or two, and two naturals share the successors both have (`peel_successors`). `None` for any other pair, two operations among them, whose equation no constructor decides: that `m + k` is `n + k` where `m` is `n` and nowhere else is a law, which its author proves.
 pub fn peel_intrinsic(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
     match (left, right) {
         // Finite scalars are the degenerate (zero-generator) spines: no tail.
@@ -51,197 +72,11 @@ fn peel_successors(left: &Nat, right: &Nat) -> Verdict {
     }
 }
 
-/// One of the peels at [`Deduction`]'s strength: what it concludes of a pair, or `None` for a pair that is not its shape.
-type Peel = fn(&Intrinsic, &Intrinsic) -> Option<Verdict>;
-
-/// The peels at [`Deduction`]'s strength that pay for nothing: `Nat` the free commutative monoid on its summands, `Int` the group, and a symmetric operation's two orders. Each answers `None` for a pair that is not its shape, so the three are one set of alternatives. Two values of `Bytes` or of `List` are no shape of theirs and are read apart, by [`peel_sequence`], since that reading is paid for.
-const PEELS: [Peel; 3] = [peel_nat_pair, peel_int_pair, peel_symmetric];
-
-/// What `PEELS` conclude of a pair, or `None` where the pair is no peel's shape: the one statement of the list, which conversion reads between its own sufficient pairings. Inversion reads none of them: each is a law.
-///
-/// **A peel's place in the list decides no verdict.** Every peel is asked of every pair, in every build, and the pair is answered as the strongest concludes (`strongest`), so a pair one peel decides is never left undecided, or handed on as a residual, by where another stands.
-pub fn peel_spine(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    strongest(&PEELS, left, right)
-}
-
-/// The strongest of what `peels` conclude of a pair: a decision before a residual, a residual before a pair left undecided, and the earlier of two alike. `None` where none answers.
-///
-/// Every peel is exact, so two that answer one pair cannot honestly part: one concluding the pair equal where another concludes it impossible is a peel that is wrong, and the pair is refused with a panic in every build, where an answer either way would be a verdict resting on which was asked first.
-fn strongest(peels: &[Peel], left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    let strength = |verdict: &Verdict| match verdict {
-        Deduction::Equal | Deduction::Impossible => 2,
-        Deduction::Equivalent(_) => 1,
-        Deduction::Undecided => 0,
-    };
-
-    peels
-        .iter()
-        .filter_map(|peel| peel(left, right))
-        .reduce(|strongest, answer| {
-            assert!(
-                !matches!(
-                    (&strongest, &answer),
-                    (Deduction::Equal, Deduction::Impossible)
-                        | (Deduction::Impossible, Deduction::Equal)
-                ),
-                "two peels part over one pair: one concludes it equal and one impossible",
-            );
-
-            match strength(&answer) > strength(&strongest) {
-                true => answer,
-                false => strongest,
-            }
-        })
-}
-
-/// The `Int` peel: ℤ under `+` is a group, so two reduced sums are one value exactly when their difference is zero, and `curios-algebra`'s cancellation moves that difference to the two sides by sign. Two constant residuals decide `Equal` or `Impossible`; a pair the cancellation changed carries on as `Equivalent` over its residuals, so `i + a ~ i + b` becomes `a ~ b` for the caller; and a pair it left untouched is `Undecided`, the stability [`peel_nat_pair`] rests on for the same reason. `None` when neither side is a literal, a sum spine or a product, so the caller keeps its own handling.
-pub fn peel_int_pair(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    // Gated before lifting, as [`peel_nat_pair`] is, so a pair that is not an `Int` costs a shape test rather than two allocations.
-    (int_shaped_intrinsic(left) || int_shaped_intrinsic(right)).then(|| {
-        let this = Term::intrinsic(left.clone());
-        let that = Term::intrinsic(right.clone());
-
-        int_cancellation(&this, &that)
-            .deduction()
-            .map(|cancelled| int_rebuild_cancelled(cancelled, &this, &that))
-    })
-}
-
-/// A symmetric operation — an equality or an inequality at any carrier the algebra declares one of, and the bitwise `and`, `or` and `xor` on ℤ — denotes one value with its operands in either order, so two of one operation are `Equal` when their operand pairs are one pair swapped, and `Undecided` otherwise, never `Impossible`. `None` for any other pair.
-///
-/// Decided here rather than by spelling the operands in one order at the fold, because a comparison is what a guard refines on, and a refinement is recorded under the guard's *written* spelling: both checkers canonicalize a probe's operands and never its node, so a fold that swapped them would take `rem == 1` past its own refinement inside `Str/utf8/step`. The peel changes no spelling, so every key stays where it was written.
-pub fn peel_symmetric(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    let commuting = |intrinsic: &Intrinsic| match intrinsic.algebra() {
-        Declaration::Operation {
-            carrier,
-            operation,
-            operands: Operands::Two([a, b]),
-        } if operation.commutes(carrier) => Some(((carrier, operation), a.clone(), b.clone())),
-        _ => None,
-    };
-    match (commuting(left), commuting(right)) {
-        (Some((this, a, b)), Some((that, c, d))) if this == that => {
-            // Swapped alone: two terms spelled alike never reach a peel.
-            Some(match a == d && b == c {
-                true => Deduction::Equal,
-                false => Deduction::Undecided,
-            })
-        }
-        _ => None,
-    }
-}
-
-/// Two applications of one operation the law table declares commutative, with one operand of each paired by identity in either order: the two operands left over are a [`Conclusion::Sufficient`] residual. `None` for anything else — both operands paired is an equality a reader before this one decides, and neither paired is no pairing at all — so nothing is ever concluded from the order a term holds its operands in.
-///
-/// **This is the congruence of a commutative operation.** A positional congruence compares the first operand with the first and the second with the second, and the order a term holds two operands in is how they were written or, where a fold or a view sorts them, a structural hash: so a positional verdict moves with the spelling or with the order binders were declared in, and where an operand is an unsolved metavariable it also picks which of two solutions is committed. Pairing by identity reads neither.
-///
-/// **Conversion's alone**, as the monomial pairing is: `a ⋆ b` against `a ⋆ d` holds where `b` and `d` are one and may hold where they are not — `and(a, b)` against `and(a, d)` at `a = 0` — so the residual is sufficient and inversion may not deduce it. It is not in [`peel_intrinsic`].
-pub fn peel_commutative(left: &Intrinsic, right: &Intrinsic) -> Option<Conclusion<(Term, Term)>> {
-    let (this, a, b) = left.commutative()?;
-    let (that, c, d) = right.commutative()?;
-    if this != that {
-        return None;
-    }
-    let (left, right) = if a == c {
-        (b, d)
-    } else if a == d {
-        (b, c)
-    } else if b == c {
-        (a, d)
-    } else if b == d {
-        (a, c)
-    } else {
-        return None;
-    };
-    Some(Conclusion::Sufficient((left.clone(), right.clone())))
-}
-
-/// Two monomials of one carrier — two `Nat` products or two `Int` products — with their factors paired by identity before anything reads them in order: one coefficient and one multiset of factors is `Equal`, and one factor left on each side is `Sufficient` over that pair. `None` for anything else, so the caller's shape congruence decides.
-///
-/// **A monomial's factor order is a rank, and a rank is not a value.** The product fold sorts factors by their rank, which is canonical only while every factor is what it will stay: an unsolved metavariable ranks as itself and not as the term it is solved to, and so does a factor convertible to another without being identical. The shape congruence compared factors in that order, so `c · ?d · k` against `d · c · k` paired `c` with `d` and refused, where cancellation leaves `?d` against `d` and solves it — and whether the positions happened to line up could turn on a comment line elsewhere in the file. Summands have had exactly this pairing, by cancellation, all along; this is the product's.
-///
-/// **Conversion's alone, never inversion's.** The residual is a sufficient condition — equal residuals make equal monomials — and `x · f = x · g` does not give `f = g` at `x = 0`, so this is a [`Conclusion`], which inversion's entry cannot hand on: it is not in [`peel_intrinsic`], and both converters ask for it by name.
-pub fn peel_monomial(left: &Intrinsic, right: &Intrinsic) -> Option<Conclusion<(Term, Term)>> {
-    match (left, right) {
-        (Intrinsic::NatMul(..), Intrinsic::NatMul(..)) => {
-            let (left_coefficient, left_factors) = Nat::monomial(&Term::intrinsic(left.clone()));
-            let (right_coefficient, right_factors) = Nat::monomial(&Term::intrinsic(right.clone()));
-            paired(
-                (&left_coefficient, &left_factors),
-                (&right_coefficient, &right_factors),
-            )
-        }
-        (Intrinsic::IntMul(..), Intrinsic::IntMul(..)) => {
-            let (left_coefficient, left_factors) = int_monomial(&Term::intrinsic(left.clone()));
-            let (right_coefficient, right_factors) = int_monomial(&Term::intrinsic(right.clone()));
-            paired(
-                (&left_coefficient, &left_factors),
-                (&right_coefficient, &right_factors),
-            )
-        }
-        _ => None,
-    }
-}
-
-/// Two monomials' factors paired by `curios-algebra`'s `pair_factors` over their atoms, each leftover read back as the factor it was on its own side.
-fn paired<C: PartialEq>(
-    left: (&C, &[Term]),
-    right: (&C, &[Term]),
-) -> Option<Conclusion<(Term, Term)>> {
-    let mut atoms = Atoms::default();
-    let mut read = |factors: &[Term]| {
-        factors
-            .iter()
-            .map(|factor| atoms.handle(factor))
-            .collect::<Vec<_>>()
-    };
-    let (left_atoms, right_atoms) = (read(left.1), read(right.1));
-    let conclusion = pair_factors((left.0, &left_atoms), (right.0, &right_atoms))?;
-    Some(conclusion.map(|(at, other)| (left.1[at].clone(), right.1[other].clone())))
-}
-
 fn decide(equal: bool) -> Verdict {
     match equal {
         true => Deduction::Equal,
         false => Deduction::Impossible,
     }
-}
-
-/// The `Nat` peel over two reduced intrinsics, at the shape [`peel_intrinsic`] and the two congruences hold their operands in. `None` means neither side is a shape the cancellation can read, so the caller keeps its own handling.
-///
-/// **The gate is a shape, not a carrier, and that is the whole of what floorless sums needed.** `Nat::decompose` reads a successor floor and `Nat::summands` reads a `NatAdd` spine; those two shapes are what the cancellation acts on, and a `Nat`-valued operation that is neither rides in as an opaque summand either way. Admitting a pair where *one* side is one of them is what reaches the mixed case — `(s + 1) + l` reduces to a floored `Succ(1, s + l)` while `s + l` stays a bare `NatAdd`, so a gate demanding both sides be `Intrinsic::Nat` sees neither the reassociation nor the shared floor and hands the pair to a shape congruence that refuses it.
-///
-/// Sound at that width for the reason [`peel_sequence`] already rests on: conversion and inversion ask about pairs that inhabit one type, so a side carrying a floor or a sum spine makes both sides `Nat`s.
-///
-/// `Nat` is the free commutative monoid on its symbolic summands: `k + a ~ k' + t` cancels everything the two sides carry in common and the leftover rides on whichever side kept it — `2 ~ ?n + 1` becomes `1 ~ ?n`, and `x + a ~ x + b` becomes `a ~ b`.
-///
-/// The cancellation itself is `curios-algebra`'s, the one `Nat::cancellation` runs for the fold of a subtraction — one law, two readers — and so is what it concludes: both residuals gone is equality, a surviving positive floor against nothing is impossible, and anything else is a smaller pair for the caller to keep comparing. `Nat::cancellation_deduced` rebuilds that pair as terms, and this function only gates it. A non-canonical `Succ(0, _)` needs no guard of its own: `Nat::rebuild` collapses a zero floor, so no arm states it.
-///
-/// Cancelling *summands* rather than only the successor spine is what lets a commuted sum decide equal here instead of being handed to a structural comparison that would refuse it.
-///
-/// **A pass that changed nothing must decline, not carry.** Every `Equivalent` off a floored pair strips a shared floor, and that structural decrease is the termination argument; a floorless pair sharing no summand comes back from the cancellation *identically* — its no-progress arm returns the operands untouched on purpose — and handing that back as `Equivalent` re-enters the same congruence on the same terms and never settles. So a cancellation that took nothing off is `Undecided`, and the pair falls through to the caller's shape congruence, exactly as `Bytes`'s and `List`'s peels do.
-///
-/// `Undecided` therefore stays unreachable for a pair of `Nat` *carriers*: two `Nat`s that are not both zero and not zero-against-floored are both `Succ`-headed, so they share a positive floor and always progress.
-pub fn peel_nat_pair(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    // Gated before lifting, so a pair that is not a `Nat` at all costs a shape test rather than two allocations.
-    (nat_shaped_intrinsic(left) || nat_shaped_intrinsic(right)).then(|| {
-        Nat::cancellation_deduced(
-            &Term::intrinsic(left.clone()),
-            &Term::intrinsic(right.clone()),
-        )
-    })
-}
-
-fn nat_shaped_intrinsic(intrinsic: &Intrinsic) -> bool {
-    matches!(intrinsic, Intrinsic::Nat(_) | Intrinsic::NatAdd(..))
-}
-
-/// Whether a reduced intrinsic is one of the shapes the `Int` cancellation reads: a literal, a sum spine, or a product.
-fn int_shaped_intrinsic(intrinsic: &Intrinsic) -> bool {
-    matches!(
-        intrinsic,
-        Intrinsic::Int(_) | Intrinsic::IntAdd(..) | Intrinsic::IntMul(..)
-    )
 }
 
 /// What two values of one sequence carrier are one exactly where, once read together.
@@ -276,7 +111,7 @@ pub fn peel_sequence<E>(
 
 /// Two intrinsics read together from their fronts (`fronts`) beside the sequence they are values of, or `None` where they are not two values of one carrier.
 ///
-/// **Conversion's alone**, as the monomial pairing is: what it hands back may be a pairing that is merely sufficient ([`Fronts::Operands`]), which conversion may establish an equation by and nothing may be solved from. Inversion reads [`peel_sequence`].
+/// **Conversion's alone**: what it hands back may be a pairing that is merely sufficient ([`Fronts::Operands`]), which conversion may establish an equation by and nothing may be solved from. Inversion reads [`peel_sequence`].
 pub fn paired_fronts<E>(
     left: &Intrinsic,
     right: &Intrinsic,
@@ -345,8 +180,6 @@ pub fn sequence_contents(intrinsic: &Intrinsic) -> Option<SequenceContents> {
     })
 }
 
-#[cfg(test)]
-mod commutative_tests;
 #[cfg(test)]
 mod monoid_tests;
 #[cfg(test)]

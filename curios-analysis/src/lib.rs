@@ -13,9 +13,8 @@ pub use by::By;
 
 mod case_equation;
 pub use case_equation::{
-    Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, Threshold, Thresholds, another_case, answers,
-    answers_classed, catch_all_tests, constructed, could_answer, equation_threshold,
-    probe_thresholds, read_scrutinee, reads_as_settled, recorded_as_written, recorded_equation,
+    Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, another_case, answers, catch_all_tests,
+    constructed, could_answer, reads_as_settled, recorded_as_written, recorded_equation,
     records_case_equation, tested_dispatch, written_as_a_case,
 };
 
@@ -32,18 +31,14 @@ pub use weak_head::{
     resolved_spelling, restuck, step_let, unfold_kept_call, unfold_spelling, weak_head,
 };
 
-mod classify;
-use classify::*;
-pub use classify::{
-    AsReduced, ClassAsked, ClassFound, Classes, Classification, Pairing, Within, atoms_in,
-    atoms_within, classed_in, is_node, read_operands, refold,
-};
+mod pairing;
+pub use pairing::Pairing;
+use pairing::*;
 
 mod conversion;
 use conversion::*;
 pub use conversion::{
-    Congruence, IntrinsicDriver, Obligation, Outcome, Pass, convert_classed, convert_intrinsics,
-    written_congruence,
+    IntrinsicDriver, Obligation, Outcome, convert_intrinsics, written_congruence,
 };
 
 mod invert;
@@ -99,9 +94,6 @@ pub use entail::entails;
 
 mod satisfy;
 pub use satisfy::{model, satisfiable};
-
-#[cfg(test)]
-mod tests;
 
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_analysis::test_support::Chain` says at its use site that the caller reached for scaffolding rather than product API. The path is the warning label.
 #[cfg(feature = "test-support")]

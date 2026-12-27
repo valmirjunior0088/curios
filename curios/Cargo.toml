@@ -74,8 +74,6 @@ curios-package = { workspace = true, features = ["test-support"] }
 curios-wonder = { workspace = true, features = ["test-support"] }
 # Its test support too: the decoder a suite reads a filed stream with, and the capture that keeps what a recording records in the same process. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-profile = { workspace = true, features = ["test-support"] }
-# The law table the generated grid states and holds at closed values, and its test support, the equations each family states.
-curios-algebra = { workspace = true, features = ["test-support"] }
 # Where a totality refusal stands, erased as a proof or as a type, which the rules' suites hold a refusal to.
 curios-analysis = { workspace = true }
 # The certifier's refusals, which the rules' suites hold a refusal to.

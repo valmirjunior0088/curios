@@ -3,23 +3,17 @@
 use {
     crate::reduce::intrinsic::test_support::*,
     crate::{
-        spine::{
-            peel_int_pair,
-            test_support::{peel_nat_terms, peeled_sequence, sequence_parts},
-        },
+        spine::test_support::{peeled_sequence, sequence_parts},
         *,
     },
-    curios_algebra::Deduction,
     curios_num::Integer,
 };
 
-// Soundness gate for the peel's own verdicts over values: `Nat::cancellation` decides all three, and the law behind them is otherwise argued only in code comments.
+// Soundness gate for what two naturals conclude by their constructors (`peel_intrinsic`), over values.
 //
-// Each verdict is believed by a different consumer, so each has its own obligation. A `Deduction::Equal` reaches conversion as a definitional equation, and congruence carries a false one to `False`. A `Deduction::Impossible` reaches inversion as *impossible*, which excuses an omitted arm — the vacuous-elimination route. `Deduction::Equivalent` is the one with no property stated anywhere, and it needs the strongest: the caller compares the residuals and reports *their* verdict as the original pair's, so the residuals must be equi-satisfiable with the pair they replaced, not merely implied by it. A residual pair that disagreed where the originals agreed would turn a later clash into a clash on the originals.
+// Each verdict is believed by a different consumer, so each has its own obligation. A `Deduction::Equal` reaches conversion as a definitional equation, and congruence carries a false one to `False`. A `Deduction::Impossible` reaches inversion as *impossible*, which excuses an omitted arm. A `Deduction::Equivalent` replaces the pair by its residuals, so those must hold exactly where the pair does. And a pair the constructors do not decide, two sums among them, claims nothing: that `x + y` is `y + x` is a law.
 //
-// So each verdict is checked against ground truth at every closed instantiation of its symbols, which is the only thing that can distinguish a valid equation from a plausible one. The grid reaches what cancelling *summands* newly decides rather than the successor spine alone: a commuted sum, a summand carried at multiplicity two, a floor surviving over shared summands, and two spellings of one number that share no summand syntactically.
-//
-// It reaches the **floorless** pairs too, which the peel's gate admits because it accepts a sum spine. Those are the pairs no `Intrinsic::Nat` carrier can express — `(x + y) + z` reduces to a bare `NatAdd`, not to a successor floor — and the reassociation among them is what a carrier gate would hide. `Deduction::Undecided` is *reachable* and carries its own case: a floorless pair sharing no summand comes back from the cancellation untouched, and returning it as `Equivalent` would re-enter the same congruence on the same terms forever.
+// So each verdict is checked against ground truth at every closed instantiation of its symbols, which is the only thing that can distinguish a valid equation from a plausible one.
 #[test]
 fn every_nat_peel_verdict_holds_at_every_closed_instantiation() {
     let (first, second, third) = (
@@ -74,12 +68,14 @@ fn every_nat_peel_verdict_holds_at_every_closed_instantiation() {
             fold(plus(plus(x.clone(), y.clone()), lit(1))),
         ),
         ("0 ~ x + 1", lit(0), fold(plus(x.clone(), lit(1)))),
+        ("2 ~ 2", lit(2), lit(2)),
+        ("2 ~ 5", lit(2), lit(5)),
         (
             "2·x + 1 ~ x + x + 1",
             fold(plus(scaled(2, x.clone()), lit(1))),
             fold(plus(plus(x.clone(), x.clone()), lit(1))),
         ),
-        // The floorless pairs. The first is the one a carrier gate would hide: both sides reduce to a bare `NatAdd`, so no `Intrinsic::Nat` ever carried them to the cancellation.
+        // Two sums, and a successor over a sum against the sum: no constructor of either decides them.
         (
             "x + y + z ~ x + (y + z)",
             fold(plus(plus(x.clone(), y.clone()), z.clone())),
@@ -90,7 +86,6 @@ fn every_nat_peel_verdict_holds_at_every_closed_instantiation() {
             fold(plus(x.clone(), y.clone())),
             fold(plus(y.clone(), x.clone())),
         ),
-        // A floored side against a floorless one, which the carrier gate could not admit either: the shared summands cancel and the floor is what is left to decide on.
         (
             "x + y + 1 ~ x + y",
             fold(plus(plus(x.clone(), y.clone()), lit(1))),
@@ -101,14 +96,17 @@ fn every_nat_peel_verdict_holds_at_every_closed_instantiation() {
             fold(plus(x.clone(), y.clone())),
             fold(plus(x.clone(), z.clone())),
         ),
-        // Nothing shared and no floor to strip: the pair comes back untouched, and declining is the only answer that terminates.
         ("x + y ~ z", fold(plus(x.clone(), y.clone())), z.clone()),
     ];
 
     let (mut equal, mut clash, mut carried, mut stuck) = (0, 0, 0, 0);
 
     for (label, left, right) in cases {
-        let peel = peel_nat_terms(&left, &right).expect("a `Nat`-shaped pair");
+        let peel = match (&*left, &*right) {
+            (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => peel_intrinsic(this, that),
+            _ => None,
+        }
+        .unwrap_or(Deduction::Undecided);
 
         match &peel {
             Deduction::Equal => equal += 1,
@@ -136,7 +134,7 @@ fn every_nat_peel_verdict_holds_at_every_closed_instantiation() {
                             agree,
                             "`{label}`'s residuals disagree with the pair they replaced at x = {a}, y = {b}, z = {c}",
                         ),
-                        // A declined pair claims nothing about its values, so there is nothing to check against ground truth — the obligation it carries is termination, and the count below is what holds the case in the grid.
+                        // An undecided pair claims nothing about its values, so there is nothing to check against ground truth: the count below is what holds the case in the grid.
                         Deduction::Undecided => {}
                     }
                 }
@@ -145,10 +143,10 @@ fn every_nat_peel_verdict_holds_at_every_closed_instantiation() {
     }
 
     // Every verdict above holds vacuously of a grid that reaches only one of them, and `Equivalent` is the one a shape falls to when nothing fires — so a grid that decided nothing would pass while checking nothing. This is the count that says otherwise.
-    // `2·x + 1 ~ x + x + 1` is `Equal`, not `Equivalent`: the sum normal form merges like terms, so both sides *reduce* to `2·x + 1`, so the peel has nothing left to carry.
+    // `2·x + 1 ~ x + x + 1` is `Equivalent`: the successor both sides share comes off and `2·x ~ x + x` is what is left, which the peel says nothing of.
     assert_eq!(
         (equal, clash, carried, stuck),
-        (4, 4, 4, 1),
+        (1, 2, 7, 5),
         "the grid stopped reaching every peel verdict",
     );
 }
@@ -353,124 +351,6 @@ fn every_bytes_peel_verdict_holds_at_every_closed_instantiation() {
     );
 }
 
-// The `Int` peel's verdicts over values — the signed twin of the `Nat` grid, over a group rather than a cancellative monoid: a subtraction is a negative coefficient, so the difference of two sides cancels in full and a pair whose residuals are two constants decides. The obligations are the `Nat` grid's three, held at instantiations that include a negative, since a rule sound on ℕ and wrong below zero is the defect a signed carrier can have and its unsigned twin cannot.
-#[test]
-fn every_int_peel_verdict_holds_at_every_closed_instantiation() {
-    let (first, second, third) = (
-        Free::local(0, Some("i")),
-        Free::local(1, Some("j")),
-        Free::local(2, Some("k")),
-    );
-    let (i, j, k) = (
-        Term::free_var(&first),
-        Term::free_var(&second),
-        Term::free_var(&third),
-    );
-    let integer = |value: i32| Term::intrinsic(Intrinsic::Int(Integer::from(value)));
-    let add = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntAdd(left, right));
-    let sub = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntSub(left, right));
-    let mul = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntMul(left, right));
-
-    let value_at = |term: &Term, a: i32, b: i32, c: i32| {
-        let closed = at(term.clone(), &first, integer(a));
-        let closed = at(closed, &second, integer(b));
-        let closed = fold(at(closed, &third, integer(c)));
-        closed.as_int().expect("a closed Int folds to a literal")
-    };
-
-    let cases = [
-        (
-            "i + j ~ j + i",
-            fold(add(i.clone(), j.clone())),
-            fold(add(j.clone(), i.clone())),
-        ),
-        (
-            "i + 2 ~ i + 1",
-            fold(add(i.clone(), integer(2))),
-            fold(add(i.clone(), integer(1))),
-        ),
-        (
-            "i + 1 ~ j + 1",
-            fold(add(i.clone(), integer(1))),
-            fold(add(j.clone(), integer(1))),
-        ),
-        ("i - i ~ 0", fold(sub(i.clone(), i.clone())), integer(0)),
-        (
-            "(i + j) - j ~ i",
-            fold(sub(add(i.clone(), j.clone()), j.clone())),
-            i.clone(),
-        ),
-        (
-            "i + i ~ 2 * i",
-            fold(add(i.clone(), i.clone())),
-            fold(mul(integer(2), i.clone())),
-        ),
-        (
-            "i * j ~ j * i",
-            fold(mul(i.clone(), j.clone())),
-            fold(mul(j.clone(), i.clone())),
-        ),
-        // Nothing shared and one constant: the pair comes back untouched, and declining is the only answer that terminates.
-        ("i + 1 ~ k", fold(add(i.clone(), integer(1))), k.clone()),
-    ];
-
-    let (mut equal, mut clash, mut carried, mut stuck) = (0, 0, 0, 0);
-
-    for (label, left, right) in cases {
-        let peel = peel_int_pair(&as_intrinsic_int(&left), &as_intrinsic_int(&right))
-            .expect("an `Int`-shaped pair");
-
-        match &peel {
-            Deduction::Equal => equal += 1,
-            Deduction::Impossible => clash += 1,
-            Deduction::Equivalent(_) => carried += 1,
-            Deduction::Undecided => stuck += 1,
-        }
-
-        for a in [-3i32, 0, 1, 5] {
-            for b in [-3i32, 0, 1, 5] {
-                for c in [-3i32, 0, 5] {
-                    let agree = value_at(&left, a, b, c) == value_at(&right, a, b, c);
-
-                    match &peel {
-                        Deduction::Equal => assert!(
-                            agree,
-                            "`{label}` was decided equal but differs at i = {a}, j = {b}, k = {c}"
-                        ),
-                        Deduction::Impossible => assert!(
-                            !agree,
-                            "`{label}` was decided impossible but holds at i = {a}, j = {b}, k = {c}"
-                        ),
-                        Deduction::Equivalent((residual_left, residual_right)) => assert_eq!(
-                            value_at(residual_left, a, b, c) == value_at(residual_right, a, b, c),
-                            agree,
-                            "`{label}`'s residuals disagree with the pair they replaced at i = {a}, j = {b}, k = {c}",
-                        ),
-                        Deduction::Undecided => {}
-                    }
-                }
-            }
-        }
-    }
-
-    assert_eq!(
-        (equal, clash, carried, stuck),
-        (5, 1, 1, 1),
-        "the grid stopped reaching every peel verdict",
-    );
-}
-
-/// A term as the intrinsic it is, or a bare variable as the intrinsic `0 + v` the peel's gate admits — the grid's `k` is a variable, and a variable against a sum is exactly the pair the gate is for.
-fn as_intrinsic_int(term: &Term) -> Intrinsic {
-    match &**term {
-        Subterm::Intrinsic(intrinsic) => intrinsic.clone(),
-        _ => Intrinsic::IntAdd(
-            term.clone(),
-            Term::intrinsic(Intrinsic::Int(Integer::from(0))),
-        ),
-    }
-}
-
 // The `List` half of the grid above, separate because the two carriers differ exactly where a copied rule would be wrong: a `List` literal holds *terms*, so two elements that differ as written may still be one value, and a reading never holds them apart. `[a + b]` against `[b + a]` is a pair of generators handed to conversion, never a clash, while a run against the empty value still is one, a length being read off the spelling.
 #[test]
 fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
@@ -634,11 +514,11 @@ fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
     );
 }
 
-// Soundness gate for the open-term reduction laws the code comments beside the folds assert and nothing else stated: the subtraction borrow within the floor, the literal-factor distribution of `·` on either side, the empty window `slice(b, i, 0) = 0x[]` over a symbolic base and start, the cons peels of `len`, `get`, `slice`, `map` and `fold` over a symbolic tail and symbolic bounds, and an append as the concatenation it is defined as. Each case states the law's own reduct and holds the pair to two obligations. The open fold must land on exactly that reduct — so the law demonstrably fired, and where its comment claims, which is what keeps a case from passing vacuously when a rule stops firing. And the original and the reduct must agree as values at every closed instantiation, which is what a definitional equation promises and the only thing a false one fails. Instantiations respect the operations' `/sys` preconditions (`i < len` for `get`, `s + l <= len` for `slice`), since a program outside them cannot be written.
+// Soundness gate for the steps a fold takes past literals: the successors a sum brings out, a product takes one at a time and a difference drops, each operation of an integer on the two forms, the complement undone, the empty window `slice(b, i, 0) = 0x[]` over a symbolic base and start, the cons peels of `len`, `get`, `slice`, `map` and `fold` over a symbolic tail and symbolic bounds, and an append as the concatenation it is defined as. Each case states the step's own reduct and holds the pair to two obligations. The open fold must land on exactly that reduct, which is what keeps a case from passing vacuously when a rule stops firing. And the original and the reduct must agree as values at every closed instantiation, which is what a definitional equation promises and the only thing a false one fails. Instantiations respect the operations' `/sys` preconditions (`i < len` for `get`, `s + l <= len` for `slice`), since a program outside them cannot be written.
 //
 // `map`'s ground truth is structural rather than numeric: the mapped function stays a free symbol, so both sides fold to element runs of identical stuck applications, and their agreement says no element was dropped, duplicated or reordered — which is the whole of what its step claims.
 #[test]
-fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
+fn every_step_preserves_the_value_at_every_closed_instantiation() {
     let nat_x = Free::local(0, Some("x"));
     let nat_y = Free::local(1, Some("y"));
     let bytes_base = Free::local(2, Some("b"));
@@ -651,8 +531,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let fun = Free::local(9, Some("f"));
     let int_i = Free::local(11, Some("i"));
     let nat_z = Free::local(12, Some("z"));
-    let int_j = Free::local(14, Some("j"));
-    let j = Term::free_var(&int_j);
     let int_add = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntAdd(left, right));
     let int_sub = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntSub(left, right));
     let int_mul = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntMul(left, right));
@@ -732,13 +610,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
         ]
     };
     let int_abs = |operand: Term| Term::intrinsic(Intrinsic::IntAbs(operand));
-    let pairs = || {
-        vec![
-            vec![(&int_i, integer(-3)), (&int_j, integer(5))],
-            vec![(&int_i, integer(0)), (&int_j, integer(-1))],
-            vec![(&int_i, integer(7)), (&int_j, integer(7))],
-        ]
-    };
     let narrow = |int: Term| {
         Term::intrinsic(Intrinsic::IntToNat {
             int,
@@ -816,25 +687,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             ],
         ),
         (
-            "(x + 1) - (x + 2) = 0",
-            sub(plus(x.clone(), lit(1)), plus(x.clone(), lit(2))),
-            lit(0),
-            vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(4))]],
-        ),
-        (
-            "(x + y + 3) - (y + 1) = x + 2",
-            sub(
-                plus(plus(x.clone(), y.clone()), lit(3)),
-                plus(y.clone(), lit(1)),
-            ),
-            plus(x.clone(), lit(2)),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
-                vec![(&nat_x, lit(7)), (&nat_y, lit(1))],
-            ],
-        ),
-        (
             "(x + 1) * 2 = x * 2 + 2",
             mul(plus(x.clone(), lit(1)), lit(2)),
             plus(mul(x.clone(), lit(2)), lit(2)),
@@ -846,17 +698,11 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             plus(mul(lit(3), x.clone()), lit(6)),
             vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(3))]],
         ),
-        // The unit and annihilation laws, on either side, and the nested literal factor — the three shapes the distribution above left neutral, each of which a first `*` theorem meets.
+        // A product by one and by nought, from either side.
         (
             "x * 1 = x",
             mul(x.clone(), lit(1)),
             x.clone(),
-            vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(7))]],
-        ),
-        (
-            "1 * (x + 2) = x + 2",
-            mul(lit(1), plus(x.clone(), lit(2))),
-            plus(x.clone(), lit(2)),
             vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(7))]],
         ),
         (
@@ -870,18 +716,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             mul(lit(0), x.clone()),
             lit(0),
             vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(7))]],
-        ),
-        (
-            "2 * (3 * x) = 6 * x",
-            mul(lit(2), mul(lit(3), x.clone())),
-            mul(lit(6), x.clone()),
-            vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(5))]],
-        ),
-        (
-            "(x * 2) * 3 = 6 * x",
-            mul(mul(x.clone(), lit(2)), lit(3)),
-            mul(lit(6), x.clone()),
-            vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(5))]],
         ),
         // Decided on the *length* alone, where a `(start, end)` window would compare two subjects — which is what a count buys.
         (
@@ -986,7 +820,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 ],
             ],
         ),
-        // The steps a bitwise operation and a shift on ℕ take at a literal nought, each its defining equation's and no law's: `or` at a first operand that is nought, a left shift by no bits.
+        // The steps a bitwise operation and a shift on ℕ take at a literal nought: `or` at a first operand that is nought, a left shift by no bits.
         (
             "or(0, x) = x",
             Term::intrinsic(Intrinsic::NatOr(lit(0), x.clone())),
@@ -999,73 +833,79 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             x.clone(),
             nats(),
         ),
-        // A left shift by a literal count is the coefficient `2ᵏ`, so it lands in the sum normal form: over a bare symbol, and over a floored one, where the product's own fold distributes it.
+        // The successors either side of a sum has come out in front, both sides of a difference drop the ones they share, and a product of two sums that hold one takes a step for each its second has.
         (
-            "shl(x, 3) = 8 * x",
-            Term::intrinsic(Intrinsic::NatShl(x.clone(), lit(3))),
-            mul(lit(8), x.clone()),
+            "(x + 3) + (y + 2) = (x + y) + 5",
+            plus(plus(x.clone(), lit(3)), plus(y.clone(), lit(2))),
+            plus(plus(x.clone(), y.clone()), lit(5)),
+            forms(),
+        ),
+        (
+            "(x + 3) - (y + 1) = (x + 2) - y",
+            sub(plus(x.clone(), lit(3)), plus(y.clone(), lit(1))),
+            sub(plus(x.clone(), lit(2)), y.clone()),
+            forms(),
+        ),
+        (
+            "(x + 1) * (y + 2) = ((x + 1) * y + x) + x + 2",
+            mul(plus(x.clone(), lit(1)), plus(y.clone(), lit(2))),
+            plus(
+                plus(
+                    plus(mul(plus(x.clone(), lit(1)), y.clone()), x.clone()),
+                    x.clone(),
+                ),
+                lit(2),
+            ),
+            forms(),
+        ),
+        // Each operation of an integer on the two forms, and a complement undone at a variable.
+        (
+            "below(x) + below(y) = below(x + y + 1)",
+            int_add(below(x.clone()), below(y.clone())),
+            below(plus(plus(x.clone(), y.clone()), lit(1))),
+            forms(),
+        ),
+        (
+            "x + below(y) = x - (y + 1)",
+            int_add(widen(x.clone()), below(y.clone())),
+            int_sub(widen(x.clone()), widen(next.clone())),
+            forms(),
+        ),
+        (
+            "(x + 1) - (y + 1) = x - y, widened",
+            int_sub(widen(plus(x.clone(), lit(1))), widen(next.clone())),
+            int_sub(widen(x.clone()), widen(y.clone())),
+            forms(),
+        ),
+        (
+            "below(x) * below(y) = (x + 1) * (y + 1)",
+            int_mul(below(x.clone()), below(y.clone())),
+            widen(mul(plus(x.clone(), lit(1)), next.clone())),
+            forms(),
+        ),
+        (
+            "and(below(x), below(y)) = below(or(x, y))",
+            Term::intrinsic(Intrinsic::IntAnd(below(x.clone()), below(y.clone()))),
+            below(Term::intrinsic(Intrinsic::NatOr(x.clone(), y.clone()))),
+            forms(),
+        ),
+        (
+            "xor(below(x), y) = below(xor(x, y))",
+            Term::intrinsic(Intrinsic::IntXor(below(x.clone()), widen(y.clone()))),
+            below(Term::intrinsic(Intrinsic::NatXor(x.clone(), y.clone()))),
+            forms(),
+        ),
+        (
+            "abs(below(x)) = x + 1",
+            int_abs(below(x.clone())),
+            plus(x.clone(), lit(1)),
             nats(),
         ),
         (
-            "shl(x + 1, 2) = 4 * x + 4",
-            Term::intrinsic(Intrinsic::NatShl(plus(x.clone(), lit(1)), lit(2))),
-            plus(mul(lit(4), x.clone()), lit(4)),
-            nats(),
-        ),
-        (
-            "shl(i, 3) = 8 * i",
-            Term::intrinsic(Intrinsic::IntShl(i.clone(), lit(3))),
-            int_mul(integer(8), i.clone()),
-            ints(),
-        ),
-        (
-            "i + 0 = i",
-            Term::intrinsic(Intrinsic::IntAdd(i.clone(), integer(0))),
+            "-1 - (-1 - i) = i",
+            int_sub(integer(-1), int_sub(integer(-1), i.clone())),
             i.clone(),
             ints(),
-        ),
-        (
-            "0 + i = i",
-            Term::intrinsic(Intrinsic::IntAdd(integer(0), i.clone())),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "i - 0 = i",
-            Term::intrinsic(Intrinsic::IntSub(i.clone(), integer(0))),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "i - i = 0",
-            Term::intrinsic(Intrinsic::IntSub(i.clone(), i.clone())),
-            integer(0),
-            ints(),
-        ),
-        (
-            "i * 1 = i",
-            Term::intrinsic(Intrinsic::IntMul(i.clone(), integer(1))),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "0 * i = 0",
-            Term::intrinsic(Intrinsic::IntMul(integer(0), i.clone())),
-            integer(0),
-            ints(),
-        ),
-        // Subtraction's zero minuend and reassociation.
-        ("0 - x = 0", sub(lit(0), x.clone()), lit(0), nats()),
-        (
-            "(x - y) - 3 = x - (y + 3)",
-            sub(sub(x.clone(), y.clone()), lit(3)),
-            sub(x.clone(), plus(y.clone(), lit(3))),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(9)), (&nat_y, lit(2))],
-                vec![(&nat_x, lit(4)), (&nat_y, lit(2))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(9))],
-            ],
         ),
         // A quotient and a remainder at ℕ take the case their defining equations are, as often as a literal divisor fits the dividend's floor and no further, and a zero dividend is below every divisor with a floor.
         (
@@ -1160,79 +1000,13 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             below(nat_shr(x.clone(), y.clone())),
             forms(),
         ),
-        // A form is read through a product of two symbolic sums the fold leaves standing, distributed for the case: `-((x + 1) * (y + 1))` is below zero.
-        (
-            "-((x + 1) * (y + 1)) / 2 = below((x * y + x + y) / 2)",
-            int_div(
-                int_sub(
-                    integer(0),
-                    widen(mul(plus(x.clone(), lit(1)), next.clone())),
-                ),
-                integer(2),
-            ),
-            below(nat_div(
-                plus(plus(mul(x.clone(), y.clone()), x.clone()), y.clone()),
-                lit(2),
-                qed(),
-            )),
-            forms(),
-        ),
-        // The bitwise lattice on ℤ's two's-complement expansion, where `-1` has every bit set: the unit of `and` and the absorber of `or`, beside the zero laws ℕ has; and the shifts by no bits.
-        (
-            "and(i, -1) = i",
-            Term::intrinsic(Intrinsic::IntAnd(i.clone(), integer(-1))),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "and(0, i) = 0",
-            Term::intrinsic(Intrinsic::IntAnd(integer(0), i.clone())),
-            integer(0),
-            ints(),
-        ),
-        (
-            "or(-1, i) = -1",
-            Term::intrinsic(Intrinsic::IntOr(integer(-1), i.clone())),
-            integer(-1),
-            ints(),
-        ),
-        (
-            "or(i, 0) = i",
-            Term::intrinsic(Intrinsic::IntOr(i.clone(), integer(0))),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "and(i, i) = i",
-            Term::intrinsic(Intrinsic::IntAnd(i.clone(), i.clone())),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "xor(i, i) = 0",
-            Term::intrinsic(Intrinsic::IntXor(i.clone(), i.clone())),
-            integer(0),
-            ints(),
-        ),
-        (
-            "xor(0, i) = i",
-            Term::intrinsic(Intrinsic::IntXor(integer(0), i.clone())),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "shl(i, 0) = i",
-            Term::intrinsic(Intrinsic::IntShl(i.clone(), lit(0))),
-            i.clone(),
-            ints(),
-        ),
         (
             "shr(i, 0) = i",
             Term::intrinsic(Intrinsic::IntShr(i.clone(), lit(0))),
             i.clone(),
             ints(),
         ),
-        // `Int/of_nat` as an ordered-semiring embedding: widening goes through a sum, a product and a floor; narrowing a non-negative combination of widened naturals reads its preimage back; and a comparison of two such combinations is decided by their preimages' — the floor `0 <= Int/of_nat(x)` being the one `Nat` already has.
+        // `Int/of_nat` goes through a sum, a product, a floor and a shift, a sum of widened naturals narrows back to its preimage, and comparing two widened naturals is comparing them, the floor `0 <= Int/of_nat(x)` being the one `Nat` already has.
         (
             "to_int(x + y) = to_int(x) + to_int(y)",
             widen(plus(x.clone(), y.clone())),
@@ -1281,40 +1055,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(2)), (&nat_y, lit(9))],
             ],
         ),
-        // A left shift by a symbolic count is its value times the power `pow(2, k)`, the count's literal floor peeled into the coefficient, at both carriers; a right shift of an integer takes a floored count in two steps, below zero too.
-        (
-            "shl(y, x + 1) = 2 * shl(y, x)",
-            Term::intrinsic(Intrinsic::NatShl(y.clone(), plus(x.clone(), lit(1)))),
-            mul(
-                lit(2),
-                Term::intrinsic(Intrinsic::NatShl(y.clone(), x.clone())),
-            ),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(3))],
-                vec![(&nat_x, lit(5)), (&nat_y, lit(7))],
-            ],
-        ),
-        (
-            "shl(2, x) = shl(1, x + 1)",
-            Term::intrinsic(Intrinsic::NatShl(lit(2), x.clone())),
-            Term::intrinsic(Intrinsic::NatShl(lit(1), plus(x.clone(), lit(1)))),
-            nats(),
-        ),
-        (
-            "shl(shl(i, x), y) = shl(shl(i, y), x)",
-            Term::intrinsic(Intrinsic::IntShl(
-                Term::intrinsic(Intrinsic::IntShl(i.clone(), x.clone())),
-                y.clone(),
-            )),
-            Term::intrinsic(Intrinsic::IntShl(
-                Term::intrinsic(Intrinsic::IntShl(i.clone(), y.clone())),
-                x.clone(),
-            )),
-            vec![
-                vec![(&int_i, integer(-3)), (&nat_x, lit(0)), (&nat_y, lit(2))],
-                vec![(&int_i, integer(5)), (&nat_x, lit(3)), (&nat_y, lit(1))],
-            ],
-        ),
         (
             "to_int(shl(z, x)) = shl(to_int(z), x)",
             widen(Term::intrinsic(Intrinsic::NatShl(z.clone(), x.clone()))),
@@ -1324,18 +1064,12 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(3)), (&nat_z, lit(7))],
             ],
         ),
-        // `pow` by the two steps of its recursion: a floor is so many factors, a literal base's one coefficient, what is under it one power whatever it is a sum of, and a product of two sums in the exponent is distributed first, as a match's scrutinee is. A shift is read through it, `shl(1, x)` and `pow(2, x)` one atom.
+        // `pow` by the two steps of its recursion, a floor being so many factors, each outside the next, and a left shift as its value times the power at its count.
         ("pow(x, 0) = 1", nat_pow(x.clone(), lit(0)), lit(1), nats()),
         (
             "pow(x, 1) = x",
             nat_pow(x.clone(), lit(1)),
             x.clone(),
-            nats(),
-        ),
-        (
-            "pow(x, 3) = x * x * x",
-            nat_pow(x.clone(), lit(3)),
-            mul(mul(x.clone(), x.clone()), x.clone()),
             nats(),
         ),
         (
@@ -1349,12 +1083,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             ],
         ),
         (
-            "pow(2, x + 3) = 8 * pow(2, x)",
-            nat_pow(lit(2), plus(x.clone(), lit(3))),
-            mul(lit(8), nat_pow(lit(2), x.clone())),
-            nats(),
-        ),
-        (
             "pow(z, x + y + 1) = z * pow(z, x + y)",
             nat_pow(z.clone(), plus(plus(x.clone(), y.clone()), lit(1))),
             mul(z.clone(), nat_pow(z.clone(), plus(x.clone(), y.clone()))),
@@ -1365,39 +1093,9 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             ],
         ),
         (
-            "pow(z, (x + 1) * (y + 1)) = z * pow(z, x * y + x + y)",
-            nat_pow(
-                z.clone(),
-                mul(plus(x.clone(), lit(1)), plus(y.clone(), lit(1))),
-            ),
-            mul(
-                z.clone(),
-                nat_pow(
-                    z.clone(),
-                    plus(plus(mul(x.clone(), y.clone()), x.clone()), y.clone()),
-                ),
-            ),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(4)), (&nat_z, lit(3))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(1)), (&nat_z, lit(5))],
-            ],
-        ),
-        (
-            "pow(1, x + 1) = pow(1, x)",
-            nat_pow(lit(1), plus(x.clone(), lit(1))),
-            nat_pow(lit(1), x.clone()),
-            nats(),
-        ),
-        (
             "pow(0, x + 1) = 0",
             nat_pow(lit(0), plus(x.clone(), lit(1))),
             lit(0),
-            nats(),
-        ),
-        (
-            "shl(1, x) = pow(2, x)",
-            Term::intrinsic(Intrinsic::NatShl(lit(1), x.clone())),
-            nat_pow(lit(2), x.clone()),
             nats(),
         ),
         (
@@ -1409,87 +1107,11 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(5)), (&nat_y, lit(7))],
             ],
         ),
-        // `abs` reads its operand through what no substitution undoes — a literal factor of every coefficient, a negation of all of them, a power every monomial holds — and what is left is a preimage or the stuck node over it.
-        (
-            "abs(0 - i) = abs(i)",
-            int_abs(int_sub(integer(0), i.clone())),
-            int_abs(i.clone()),
-            ints(),
-        ),
-        (
-            "abs(8 * i) = 8 * abs(i)",
-            int_abs(int_mul(integer(8), i.clone())),
-            mul(lit(8), int_abs(i.clone())),
-            ints(),
-        ),
-        (
-            "abs(-8 * i) = 8 * abs(i)",
-            int_abs(int_mul(integer(-8), i.clone())),
-            mul(lit(8), int_abs(i.clone())),
-            ints(),
-        ),
-        (
-            "abs(2 * i - 2 * j) = 2 * abs(i - j)",
-            int_abs(int_sub(
-                int_mul(integer(2), i.clone()),
-                int_mul(integer(2), j.clone()),
-            )),
-            mul(lit(2), int_abs(int_sub(i.clone(), j.clone()))),
-            pairs(),
-        ),
-        (
-            "abs(-4 * i - 6 * j - 2) = 2 * abs(2 * i + 3 * j + 1)",
-            int_abs(int_sub(
-                int_sub(
-                    int_mul(integer(-4), i.clone()),
-                    int_mul(integer(6), j.clone()),
-                ),
-                integer(2),
-            )),
-            mul(
-                lit(2),
-                int_abs(int_add(
-                    int_add(
-                        int_mul(integer(2), i.clone()),
-                        int_mul(integer(3), j.clone()),
-                    ),
-                    integer(1),
-                )),
-            ),
-            pairs(),
-        ),
         (
             "abs(to_int(x)) = x",
             int_abs(widen(x.clone())),
             x.clone(),
             nats(),
-        ),
-        (
-            "abs(0 - to_int(x) - 1) = x + 1",
-            int_abs(int_sub(int_sub(integer(0), widen(x.clone())), integer(1))),
-            plus(x.clone(), lit(1)),
-            nats(),
-        ),
-        (
-            "abs(shl(i, x)) = shl(abs(i), x)",
-            int_abs(Term::intrinsic(Intrinsic::IntShl(i.clone(), x.clone()))),
-            Term::intrinsic(Intrinsic::NatShl(int_abs(i.clone()), x.clone())),
-            vec![
-                vec![(&int_i, integer(-3)), (&nat_x, lit(0))],
-                vec![(&int_i, integer(5)), (&nat_x, lit(3))],
-            ],
-        ),
-        (
-            "shl(i, x + 2) = 4 * shl(i, x)",
-            Term::intrinsic(Intrinsic::IntShl(i.clone(), plus(x.clone(), lit(2)))),
-            int_mul(
-                integer(4),
-                Term::intrinsic(Intrinsic::IntShl(i.clone(), x.clone())),
-            ),
-            vec![
-                vec![(&int_i, integer(-3)), (&nat_x, lit(0))],
-                vec![(&int_i, integer(5)), (&nat_x, lit(3))],
-            ],
         ),
         // Each operation's own step on a generator, over a symbolic tail: a length counts it, a map applies its function to it, an index and a window pass it, and an append is the concatenation it is defined as. What an operation is over a concatenation whose first operand stands is a lemma of `/std`, and no row here.
         (
@@ -1608,135 +1230,13 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&list_base, nat_list(&[1, 2])), (&nat_elem, lit(5))],
             ],
         ),
-        // The signed sum normal form: a subtraction is a negative coefficient, so a difference cancels in full, a constant folds to one trailing literal, and a single monomial distributes over a sum.
-        (
-            "i - i = 0",
-            int_sub(i.clone(), i.clone()),
-            integer(0),
-            ints(),
-        ),
-        (
-            "(i + 1) - 1 = i",
-            int_sub(int_add(i.clone(), integer(1)), integer(1)),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "(i + j) - j = i",
-            int_sub(int_add(i.clone(), j.clone()), j.clone()),
-            i.clone(),
-            vec![
-                vec![(&int_i, integer(-3)), (&int_j, integer(5))],
-                vec![(&int_i, integer(0)), (&int_j, integer(-1))],
-            ],
-        ),
-        (
-            "i - (i + 1) = -1",
-            int_sub(i.clone(), int_add(i.clone(), integer(1))),
-            integer(-1),
-            ints(),
-        ),
-        (
-            "i * (j + 1) = i * j + i",
-            int_mul(i.clone(), int_add(j.clone(), integer(1))),
-            int_add(int_mul(i.clone(), j.clone()), i.clone()),
-            vec![
-                vec![(&int_i, integer(-3)), (&int_j, integer(5))],
-                vec![(&int_i, integer(2)), (&int_j, integer(-7))],
-            ],
-        ),
-        (
-            "0 - i = -1 * i",
-            int_sub(integer(0), i.clone()),
-            int_mul(integer(-1), i.clone()),
-            ints(),
-        ),
-        // The sum normal form as a linear combination: like terms merge by coefficient, and a literal distributes over a symbolic sum.
-        (
-            "x + x = 2 * x",
-            plus(x.clone(), x.clone()),
-            mul(lit(2), x.clone()),
-            nats(),
-        ),
-        (
-            "2 * x + 3 * x = 5 * x",
-            plus(mul(lit(2), x.clone()), mul(lit(3), x.clone())),
-            mul(lit(5), x.clone()),
-            nats(),
-        ),
-        (
-            "(x + y) * 2 = 2 * x + 2 * y",
-            mul(plus(x.clone(), y.clone()), lit(2)),
-            plus(mul(lit(2), x.clone()), mul(lit(2), y.clone())),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
-                vec![(&nat_x, lit(7)), (&nat_y, lit(1))],
-            ],
-        ),
-        (
-            "(x + y + 1) + (x + 2) = 2 * x + y + 3",
-            plus(
-                plus(plus(x.clone(), y.clone()), lit(1)),
-                plus(x.clone(), lit(2)),
-            ),
-            plus(plus(mul(lit(2), x.clone()), y.clone()), lit(3)),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
-                vec![(&nat_x, lit(7)), (&nat_y, lit(1))],
-            ],
-        ),
-        // Monomials: a product of symbols has one factor order, a product spine flattens, and a symbolic factor distributes over a symbolic sum.
-        (
-            "x * y = y * x",
-            mul(x.clone(), y.clone()),
-            mul(y.clone(), x.clone()),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(3))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
-            ],
-        ),
-        (
-            "(x * y) * z = x * (y * z)",
-            mul(mul(x.clone(), y.clone()), z.clone()),
-            mul(x.clone(), mul(y.clone(), z.clone())),
-            vec![
-                vec![(&nat_x, lit(1)), (&nat_y, lit(2)), (&nat_z, lit(3))],
-                vec![(&nat_x, lit(4)), (&nat_y, lit(0)), (&nat_z, lit(3))],
-            ],
-        ),
-        (
-            "x * (y + z) = x * y + x * z",
-            mul(x.clone(), plus(y.clone(), z.clone())),
-            plus(mul(x.clone(), y.clone()), mul(x.clone(), z.clone())),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(2)), (&nat_z, lit(3))],
-                vec![(&nat_x, lit(4)), (&nat_y, lit(5)), (&nat_z, lit(6))],
-            ],
-        ),
-        (
-            "(x + 1) * (y + 2) = x * y + 2 * x + y + 2",
-            mul(plus(x.clone(), lit(1)), plus(y.clone(), lit(2))),
-            plus(
-                plus(
-                    plus(mul(x.clone(), y.clone()), mul(lit(2), x.clone())),
-                    y.clone(),
-                ),
-                lit(2),
-            ),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(3)), (&nat_y, lit(7))],
-            ],
-        ),
     ];
 
     for (label, term, reduct, samples) in cases {
         assert_eq!(
             fold(term.clone()),
             fold(reduct.clone()),
-            "`{label}`: the open fold did not land on the law's stated reduct",
+            "`{label}`: the open fold did not land on the stated reduct",
         );
 
         for (index, sample) in samples.iter().enumerate() {

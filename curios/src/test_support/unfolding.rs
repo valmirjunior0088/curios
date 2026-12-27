@@ -155,7 +155,7 @@ pub fn consumer(suffix: &str, consumed: Consumed) -> String {
     match top{suffix}(n)
     | true =>
         let _: Eq()(top{suffix}(m) || top{suffix}(k), top{suffix}(m) || top{suffix}(k)) = Eq/refl();
-        let _: Eq()(top{suffix}(m + k), top{suffix}(k + m)) = Eq/refl();
+        let _: Eq()(top{suffix}(m + k), top{suffix}(m + (k + 0))) = Eq/refl();
         let _: Eq()(top{suffix}(m * 2) && top{suffix}(k), top{suffix}(m * 2) && top{suffix}(k)) = Eq/refl();
         let _: Bool/Holds(top{suffix}(n) || top{suffix}(m)) = Bool/True/qed();
         \"y\"

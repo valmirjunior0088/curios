@@ -3,15 +3,15 @@
 use {
     super::test_support::*,
     curios_analysis::{
-        Declarations, Invert, PositivityRefusal, group_totality, invert_indices,
+        Declarations, Invert, PositivityRefusal, could_answer, group_totality, invert_indices,
         positivity_vectors, variance_vectors,
     },
     curios_cert::{Certifier, Error, test_support::hold},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Apply, Argument, Build, Carrier, Cases, Field, Free, Global, GroundSort, InductArm,
-        InductType, Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId,
-        MetavarOrigin, MetavarSpine, Nat, One, Proj, RecGroup, RecMember, Scope, Struct,
+        Apply, Argument, Build, Carrier, Cases, Exhaustion, Field, Free, Global, GroundSort,
+        InductArm, InductType, Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar,
+        MetavarId, MetavarOrigin, MetavarSpine, Nat, One, Proj, RecGroup, RecMember, Scope, Struct,
         StructType, Subterm, Term, Totality, Tuple, Two, UniverseContext, Universes, Variant,
         test_support::{BuildMatch, recursing},
     },
@@ -696,7 +696,7 @@ fn a_binder_forced_to_a_top_level_name_is_solved_to_it() {
     }
 }
 
-/// The walks of the crate that read through a checker, over one doubling term, as `src/tests.rs` holds those that read through a reducer alone: a tuple sixty levels deep, each level holding the one below twice, a tree no walk per path finishes and a graph of sixty-one nodes. A walk the crate adds that reads through a checker joins the table here.
+/// Every walk of the crate over whole terms, over one doubling term: a tuple sixty levels deep, each level holding the one below twice, a tree no walk per path finishes and a graph of sixty-one nodes. A walk the crate adds joins the table here, so one a change makes per-path again stalls its row rather than waiting for a profile.
 #[test]
 fn every_walk_answers_a_doubling_term_in_its_own_size() {
     let x = Free::local(910, Some("x"));
@@ -737,7 +737,16 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         certifier
     };
 
+    let form = Term::apply(Term::free_var(&z), [doubled(Term::free_var(&x))]);
+    let key = Term::apply(Term::free_var(&z), [Term::free_var(&x)]);
+
     let rows: Vec<(&str, bool)> = vec![
+        (
+            "a stuck form read for the keys that could answer it",
+            certifier()
+                .reading(|certifier| could_answer(certifier, [&key], &form, &[]))
+                .is_ok(),
+        ),
         (
             "an index inverted against a target of its shape",
             matches!(
@@ -769,6 +778,34 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
     for (walk, answered) in rows {
         assert!(answered, "{walk} over a doubling term did not answer");
     }
+}
+
+/// Reading an argument's size through what stands before it is a probe: where the budget cannot afford the reading, the engine answers with the refusal. Reading the argument as nothing would classify the group `Unfounded`, a verdict with no cause in the term that the drivers would report as non-termination. The control is the same group with the budget to read it.
+#[test]
+fn a_size_the_budget_cannot_read_refuses_the_classification() {
+    let nat = || Term::intrinsic(Intrinsic::NatType);
+    let f = Free::local(2, Some("f"));
+    let n = Free::local(3, Some("n"));
+    let v = Free::local(4, Some("v"));
+    let identity = Term::func([(v, nat())], Term::free_var(&v));
+    let group = &RecGroup::closing(vec![RecMember {
+        label: f,
+        type_: Term::func_type([(n, nat())], nat()),
+        body: Term::func(
+            [(n, nat())],
+            Term::apply(
+                Term::free_var(&f),
+                [Term::apply(identity, [Term::free_var(&n)])],
+            ),
+        ),
+    }]);
+
+    let mut starved = Certifier::new(0);
+    assert!(group_totality(&mut starved, group).is_err_and(|error| error.is_exhausted()));
+    assert_eq!(
+        group_totality(&mut certifier(), group),
+        Ok(Totality::Unfounded)
+    );
 }
 
 /// A `Bool` the certifier holds as `true`, or as a name with no value, for a match on it to fire or to stand stuck on a neutral.
