@@ -13,16 +13,26 @@ pub struct Client: pub Type {
     stagger: Duration,
     --- How many redirects it follows before refusing.
     redirects: Nat,
+    --- Whether a redirect is followed: given the request that was sent and the one the redirect asks for, as `redirected` makes it, with its method, its headers and its content. One it does not admit is the reply, its `Location` and its cookies with it, and one it admits counts against `redirects`. It is given names and not the addresses they resolve to, so a name that points inside the program's own network looks like any other. The reply does not say which request it answers: a program that must know admits none, and follows by hand with `redirected`.
+    follow: (Request, Request) -> Bool,
     --- What a reply may hold: one past them is refused as it arrives, before the rest of it is read.
     limits: Limits,
 }
 
---- Thirty seconds, a quarter of a second for each address, as RFC 8305 recommends (§8), three redirects, and `Limits/client`'s bounds.
+--- Whether `next` is under TLS where `sent` was: all that `default` asks of a redirect, since what comes back in the clear comes from nobody authenticated, and a request that keeps its content would send it in the clear. A policy of a program's own keeps it by asking it: `follow = (sent, next) => Client/keeps_tls(sent, next) && ..`.
+pub let keeps_tls(sent: Request, next: Request) -> Bool =>
+    match (Url/scheme(sent.url), Url/scheme(next.url))
+    | (https(), http()) => false
+    | _ => true
+    end;
+
+--- Thirty seconds, a quarter of a second for each address, as RFC 8305 recommends (§8), three redirects, none of them from `https` to `http`, and `Limits/client`'s bounds.
 pub let default: Client =
     Client {
         timeout = Duration/of_secs(30),
         stagger = Duration/of_millis(250),
         redirects = 3,
+        follow = keeps_tls,
         limits = Limits/client };
 
 -- The reply to a request of `method`, read through `r` as its framing delimits it: every 1xx reply ahead of the final one is passed over (RFC 9110 §15.2), and the reading stops where the final reply's framing ends.
@@ -184,21 +194,27 @@ let redirected(request: Request, code: Nat, target: Url) -> Request =>
     | false => Request { ..request, url = target, headers = kept }
     end;
 
-let follow(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
+-- The reply to `request`, each redirect `c.follow` admits taken on to the request it asks for while `left` allows. One it does not admit is the reply, whatever is left; one past the limit is an error. Each request is made of the one before it, so what one hop held back no later hop sends.
+let pursue(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
     let response = exchange(c, request)!;
     let pointed = Io/Try/attempt(Io/pure(redirect_of(request, response)))!;
     match pointed
     | none() => Io/Try/pure(response)
     | some(target) =>
-        match left
-        | 0 => Io/Try/raise(Error/redirected(c.redirects))
-        | rest + 1 => follow(c, redirected(request, response.status.code, target), rest)
+        let next = redirected(request, response.status.code, target);
+        match c.follow(request, next)
+        | false => Io/Try/pure(response)
+        | true =>
+            match left
+            | 0 => Io/Try/raise(Error/redirected(c.redirects))
+            | rest + 1 => pursue(c, next, rest)
+            end
         end
     end;
 
---- One exchange: connect by the scheme, send the request whole and read the reply beside it, as its framing delimits it and no further, and follow a redirect while the limit allows — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
+--- One exchange: connect by the scheme, send the request whole and read the reply beside it, as its framing delimits it and no further, and follow each redirect `c.follow` admits while the limit allows, one it does not being the reply — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
 pub let perform(c: Client, request: Request) -> Io/Try(Error, Response) =>
-    let outcome = Io/timeout(c.timeout, Io/Try/run(follow(c, request, c.redirects)))!;
+    let outcome = Io/timeout(c.timeout, Io/Try/run(pursue(c, request, c.redirects)))!;
     match outcome
     | none() => Io/Try/raise(Error/timeout())
     | some(r) => Io/Try/attempt(Io/pure(r))

@@ -1,7 +1,7 @@
 -- What a redirect asks for: RFC 9110 §15.4's methods and contents, and the credentials handed on only within the origin.
 use /std/{Str, Nat, Bytes, List, Option, Test}
 use /std/http/{Method, Url, Request, Response, Field}
-use /std/http/Client/{redirected, redirect_of, peer}
+use /std/http/Client/{redirected, redirect_of, peer, keeps_tls}
 
 let sent: Request =
     Request {
@@ -82,6 +82,16 @@ test a_redirect_to_another_origin_hands_on_no_credentials =>
         Test/equal(
             carried(redirected(sent, 307, Url/of_str("http://a.example/form"))),
             "POST http://a.example/form content-type,accept 2")]);
+
+-- The default refuses one thing of a redirect, that it leaves TLS.
+test the_default_admits_every_redirect_but_one_out_of_tls =>
+    let clear = Request/get(Url/of_str("http://a.example/"));
+    let under_tls = Request/get(Url/of_str("https://a.example/"));
+    Test/all([
+        Test/equal(keeps_tls(clear, clear), true),
+        Test/equal(keeps_tls(clear, under_tls), true),
+        Test/equal(keeps_tls(under_tls, under_tls), true),
+        Test/equal(keeps_tls(under_tls, clear), false)]);
 
 -- A connection names an address without the brackets its URL writes, and a name as its URL holds it, so one spelled with an escape is the name it spells; one that holds an escape still is no name to connect to.
 test a_connection_names_an_address_without_its_brackets =>

@@ -211,7 +211,7 @@ pub use Toml/{let Toml}
 -- Applications: protocols and frameworks.
 --- HTTP/1.1 over `tcp`: the vocabulary of an exchange as data, a client that performs one and a server that answers one.
 ---
---- Messages are parsed as RFC 9112 frames them, by readers that hold no stream, and every message the types admit can be sent: a field name is a token, a field value holds no control octet, and the renderer writes the framing fields. Each end handles one message per connection, with whole bodies, within limits it states: the client has a deadline and a redirect limit, and the server answers a malformed request with its status and closes only once the peer has the reply.
+--- Messages are parsed as RFC 9112 frames them, by readers that hold no stream, and every message the types admit can be sent: a field name is a token, a field value holds no control octet, and the renderer writes the framing fields. Each end handles one message per connection, with whole bodies, within limits it states: the client has a deadline, a redirect limit and a say in which redirects are followed, and the server answers a malformed request with its status and closes only once the peer has the reply.
 pub mod http
 
 --- A command line described as data: the commands, options and positionals a program declares, and the parse a line reads into.

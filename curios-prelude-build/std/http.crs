@@ -51,7 +51,7 @@ pub use Request/{let Request}
 pub mod Response
 pub use Response/{let Response}
 
---- How an exchange is performed: the timeout, the redirect limit and how much of a reply is taken.
+--- How an exchange is performed: its deadline, the time each address has, which redirects are followed and how many, and how much of a reply is taken.
 pub mod Client
 pub use Client/{let Client}
 
@@ -76,7 +76,7 @@ pub induct Error: pub Type
 | timeout()
 --- The redirect chain ran past the client's limit, after this many.
 | redirected(Nat)
---- A redirect whose `Location` the client cannot follow, no text or no URL it reads, the payload saying why. A redirect with no `Location` is no error: it is the reply.
+--- A redirect whose `Location` the client cannot follow, no text or no URL it reads, the payload saying why. A redirect with no `Location`, or one the client's `follow` does not admit, is no error: it is the reply.
 | unfollowed(Str)
 --- The host, this one, is a name no connection is made to: it holds a `%XX` that spells no letter, no digit and none of `-._~`, so an octet past ASCII, a reserved character or one no name writes. A name past ASCII is reached by the ASCII spelling its registry gives it, `xn--caf-dma` for `café`.
 | unresolvable(Str)

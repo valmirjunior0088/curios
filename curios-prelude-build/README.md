@@ -354,6 +354,22 @@ A concept states the operations a form or generic code dispatches through. What 
 - **A bound of the handshake's own in `Listener/serve_tls`**, settled on 2026-12-22 and dropped on 2026-12-26: the handshake is made by a connection's first read, write or finish, so it stands inside the time an `http/Server` gives the request, and a handler of another protocol bounds it where it bounds that read, as it does in the clear. It would cost every such server an argument, and the host a row that makes a handshake alone.
 - **A `timeout` and a `pace` for each of the three**: a program that needs them apart asks for it, and the fields are split then.
 
+### A program decides which redirects its client follows
+
+**Decision.** `http/Client` asks its `follow` of each redirect, given the request that was sent and the one the redirect asks for, and goes on where it says yes; where it says no, the redirect is the reply. `Client/default` says no to one thing, a redirect from `https` to `http` (`Client/keeps_tls`). `redirects` bounds how many are followed, and only one that would be followed meets it.
+
+**Rationale.**
+
+- **The server chooses where the program's request goes next**, and with it who reads its content and the headers under names of the program's own. Which hosts are meant only the program knows, so it is asked, as Go asks [`CheckRedirect`](https://pkg.go.dev/net/http#Client) and reqwest a [`redirect::Policy`](https://docs.rs/reqwest/latest/reqwest/redirect/struct.Policy.html). curl followed a redirect to any scheme it spoke, `file://` among them, until it was given a list of the ones to follow ([CVE-2009-0037](https://curl.se/docs/CVE-2009-0037.html)).
+- **The default refuses what the client can judge by itself.** A program that asked under TLS asked for a peer that is authenticated, and a reply in the clear is from nobody who is; .NET refuses the same.
+- **A redirect that is not followed is the reply**, as Go's `ErrUseLastResponse` and .NET have it: its `Location` and its cookies are what a program needs to go on by hand, and an error would lose them.
+
+**Rejected.**
+
+- **A switch for `https` to `http`**, which is one refusal of a set only the program can list.
+- **A list of schemes or of hosts to follow**, as curl's: a function states either, and what it may ask of the request's method and content too.
+- **The limit left to the policy**, handed every request so far as Go's is: a program that writes one and forgets to count follows without end, where `redirects` still stands.
+
 ### An HTTP message is read through one framing core, and made as one a wire can carry
 
 **Decision.** `/std/http` reads a message of either direction through pieces that hold no stream: a head, a body of a stated length, each chunk of a chunked one and a body the close ends are each a function of the bytes held that answers the piece and how many of them it used, a refusal, or that more is wanted, with where to resume (`http/read`), and how a body is delimited is read once, by RFC 9112 §6.3's rules in order (`http/Framing`). The server, the client and the readers of a message held entire are three owners of a stream that ask the same pieces, and each decides what a stream that ended means. A message a program makes is one a wire can carry, by its type: a field's name is a token and its value holds no control octet but the tab, a status code is three digits, and a reply holds content only where its status carries any, each a hidden proposition a literal discharges and a run-time reader answers as an `Option`; a URL is written percent-encoded, a host held under one spelling, its letters in lower case, an escape of an unreserved character as that character and an address in the form the WHATWG URL standard writes, so two spellings of one host compare equal, while a name with a dot after it and an IPv6 address that maps an IPv4 one are hosts of their own, and which machine a name reaches is the lookup's to say, and the renderers write the framing fields, `Connection: close` and a request's `Host`, themselves, so `render` refuses nothing. A refusal is a value with the reply a server owes it, the bounds a message is read within are a value on both ends, and a connection's end is part of the protocol: a server answers, ends its sending half, reads on until its peer closes or falls quiet, and only then closes, while a client stops where a reply's framing ends and reports one its peer closed on early as `incomplete`, with what arrived.

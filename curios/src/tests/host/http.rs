@@ -808,3 +808,89 @@ fn a_redirect_goes_where_its_location_resolves(client: &Compiled) {
         "unresolvable caf%C3%A9"
     );
 }
+
+/// Clients of several policies, each asked for a page that redirects, and what each answers on a line of its own: the status, the `location` and the `set-cookie` of the reply, `-` for a field it does not have, or the failure.
+const POLICIES: &str = r#"
+    use /std/{Str, Nat, Option, Show, Io, print}
+    use /std/http/{Client, Field, Request, Response, Url}
+    let shown(r: Response, name: Str) -> Str =>
+        Option/unwrap_or(
+            Option/bind(Response/header(r, name), (value) => Field/Value/try_to_str(value)),
+            "-");
+    let told(c: Client, request: Request) -> Io({}) =>
+        let r = Io/Try/run(Client/perform(c, request))!;
+        print(
+            Str/concat(
+                match r
+                | success(reply) =>
+                    Str/join(
+                        [Nat/to_str(reply.status.code), shown(reply, "location"), shown(reply, "set-cookie")],
+                        " ")
+                | failure(e) => Show/show(e)
+                end,
+                "\n"));
+    let one_host: Client =
+        Client { ..Client/default, follow = (sent, next) => Url/host(sent.url) == Url/host(next.url) };
+    let any: Client =
+        Client { ..Client/default, follow = (_, _) => true };
+    let none: Client =
+        Client { ..Client/default, redirects = 0, follow = (_, _) => false };
+    let uncredentialed: Client =
+        Client {
+            ..Client/default,
+            follow = (_, next) => Option/is_none(Request/header(next, "authorization")) };
+    let speaking(url: Url) -> Request =>
+        Request/with_header(Request/get(url), "authorization", "Basic eDp5");
+    let program() -> Io({}) =>
+        let hops = Request/get(Url/of_str("http://example.com/"));
+        let () = told(Client/default, hops)!;
+        let () = told(one_host, hops)!;
+        let () = told(Client { ..Client/default, redirects = 0 }, hops)!;
+        let () = told(none, hops)!;
+        let secure = Request/get(Url/of_str("https://secure.example/"));
+        let () = told(Client/default, secure)!;
+        let () = told(any, secure)!;
+        let () = told(uncredentialed, speaking(Url/of_str("http://a.example/")))!;
+        told(uncredentialed, speaking(Url/of_str("http://b.example/")));
+    program()
+    "#;
+
+// A program decides which redirects its client follows, and one it does not admit is the reply, with its address and its cookie. The policy is asked at every hop, and before the limit, which is an error only for a redirect that would have been followed. Left to itself the client refuses to leave TLS and nothing else. And what speaks for the user stays behind once dropped: sent to another origin and redirected within it, a request meets the limit, never having carried it again, where one redirected within its first origin does carry it and is refused.
+#[test]
+fn a_client_follows_the_redirects_its_program_admits() {
+    let to = |location: &str, cookie: &str| {
+        format!(
+            "HTTP/1.1 302 Found\r\nLocation: {location}\r\nSet-Cookie: {cookie}\r\nContent-Length: 0\r\n\r\n"
+        )
+    };
+    let page = || "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_string();
+    let (system, io) = MockHost::builder()
+        .net([
+            ("example.com:80", to("http://example.com:8080/", "first=1")),
+            ("example.com:8080", to("http://other.example/", "second=2")),
+            ("other.example:80", page()),
+            ("secure.example:443", to("http://secure.example/", "s=1")),
+            ("secure.example:80", page()),
+            ("a.example:80", to("http://b.example/", "a=1")),
+            ("b.example:80", to("/again", "b=1")),
+        ])
+        .build();
+    run_text(POLICIES, system).expect("expected result");
+
+    assert_eq!(
+        String::from_utf8(io.output())
+            .expect("lines of text")
+            .lines()
+            .collect::<Vec<_>>(),
+        [
+            "200 - -",
+            "302 http://other.example/ second=2",
+            "there were more redirects than the limit of 0",
+            "302 http://example.com:8080/ first=1",
+            "302 http://secure.example/ s=1",
+            "200 - -",
+            "there were more redirects than the limit of 3",
+            "302 /again b=1",
+        ]
+    );
+}
