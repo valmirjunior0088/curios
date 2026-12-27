@@ -91,9 +91,7 @@ fn a_minimum_accepts_its_version_and_every_later_one() {
         .expect("this compiler is older than the minimum")
         .render();
     assert!(
-        error.contains(&format!(
-            "this package requires Curios `{required}` or later\n"
-        )),
+        error.contains(&format!("`app` requires Curios `{required}` or later\n")),
         "{error}"
     );
     assert!(
@@ -177,7 +175,7 @@ fn another_version_newer_or_older_names_the_manifest_and_both_versions() {
             "{error}"
         );
         assert!(
-            error.contains(&format!("this package requires Curios `{required}`\n")),
+            error.contains(&format!("`app` requires Curios `{required}`\n")),
             "{error}"
         );
         assert!(
@@ -280,7 +278,7 @@ fn dependencies_use_their_own_umbrella_and_never_the_consumers() {
         error.contains(&root.join("vendor/curios.toml").display().to_string()),
         "{error}"
     );
-    assert!(error.contains("requires Curios"), "{error}");
+    assert!(error.contains("`base` requires Curios"), "{error}");
     fs::remove_file(root.join("vendor/curios.toml")).unwrap();
     let error = order(&governing)
         .err()

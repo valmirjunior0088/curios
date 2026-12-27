@@ -37,7 +37,7 @@ impl CompilerVersion {
     }
 
     /// Refuse every compiler this statement does not accept before a package is compiled or its cached executable is selected, at the `compiler` of `manifest`, which states it: every compiler but the one version, or every one older than it where it is a minimum.
-    fn require_current(&self, manifest: &Path) -> Result<(), Box<Report>> {
+    fn require_current(&self, package: &str, manifest: &Path) -> Result<(), Box<Report>> {
         let current = Self::current();
         let running = current.version.cmp_precedence(&self.version);
         let accepted = match self.minimum {
@@ -47,10 +47,10 @@ impl CompilerVersion {
         if !accepted {
             let required = match self.minimum {
                 true => format!(
-                    "this package requires Curios {} or later",
+                    "`{package}` requires Curios {} or later",
                     Code(&self.version)
                 ),
-                false => format!("this package requires Curios {}", Code(&self.version)),
+                false => format!("`{package}` requires Curios {}", Code(&self.version)),
             };
             return Err(Refused::of("compiler mismatch")
                 .stating(required)
@@ -103,7 +103,7 @@ pub fn require_compiler(
     umbrella: Option<(&Umbrella, &Path)>,
 ) -> Result<(), Box<Report>> {
     let (stated, owner) = compiler_requirement(package, directory, umbrella)?;
-    stated.require_current(&owner)
+    stated.require_current(&package.name, &owner)
 }
 
 /// Resolve the declaration before comparing versions: file placement may discover that a nearby package does not own the file at all.
