@@ -1101,3 +1101,36 @@ fn a_callback_crosses_from_a_proof_to_no_datum_it_was_built_from() {
         ],
     );
 }
+
+/// A recursion calls itself inside a type it builds, a function type or a tuple type, after a match whose case solved its parameter: both checkers read the call at the parameter, below which it stands.
+#[test]
+fn a_type_built_after_an_inversion_calls_itself_below_its_parameter() {
+    control(
+        r#"
+        use /std/{Nat, Bool}
+
+        induct Q: (i: Nat) -> Type
+        | c(k: Nat): (k)
+        end
+
+        let d(t: Nat, q: Q(t)) -> Type =>
+            match q
+            | c(_) =>
+                match t == 0
+                | false => (d(t - 1, Q/c(t - 1))) -> Nat
+                | true => Nat
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .edited(
+        &[(
+            "(d(t - 1, Q/c(t - 1))) -> Nat",
+            "{d(t - 1, Q/c(t - 1)), Nat}",
+        )],
+        b"ok",
+    );
+}

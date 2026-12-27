@@ -38,6 +38,18 @@ fn a_lets_tail_is_typed_over_its_binder_and_its_type_stated_by_value() {
     );
 }
 
+/// A type former's parts sit where the names in them are bound: a function type over a local bound at `Type 1` is at `Type 1`, though the local stands for `Nat`.
+#[test]
+fn a_function_type_over_a_let_bound_type_is_sized_by_the_type_the_let_states() {
+    assert_eq!(
+        infer(
+            &mut certifier(),
+            &term("(let A: #{level = 1} Type = #NatType; (x: A) -> #NatType)")
+        ),
+        Ok(term("#{level = 1} Type"))
+    );
+}
+
 /// Reduction reads by value where typing enters it: a lambda checks against a `let`-bound function type, which the rule reduces to find its telescope.
 #[test]
 fn a_lambda_checks_against_a_let_bound_function_type() {

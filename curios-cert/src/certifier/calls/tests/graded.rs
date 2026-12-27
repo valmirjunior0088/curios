@@ -181,6 +181,38 @@ fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
     assert!(descends(&mut certifier, group));
 }
 
+/// The fixture of the guard above, its `false` arm a type `${built}` states: `/d(t, q)` calls itself inside a type it builds, after an inversion solved `t`.
+const BUILDING: &str = "#{rec = /d}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => ${built} | true => #NatType end end;";
+
+/// Whether [`BUILDING`]'s calls descend at `built`, where `/Q` is declared.
+fn building(built: &str) -> bool {
+    let mut certifier = certifier();
+    declared(
+        &mut certifier,
+        "induct /Q: (i: #NatType) -> pub Type\n| c(k: #NatType): (k)\nend",
+    );
+
+    descends(&mut certifier, &fill!(BUILDING, built))
+}
+
+/// A function type's parts are typed as they stand, so a call in its domain is graded at the variable it names and not at what an inversion solved the variable to. The control calls at the caller's own arguments.
+#[test]
+fn a_call_in_a_function_type_after_an_inversion_is_graded_as_it_is_written() {
+    assert!(building(
+        "(/d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1)))) -> #NatType"
+    ));
+    assert!(!building("(/d(t, q)) -> #NatType"));
+}
+
+/// A tuple type's fields are typed as they stand, as a function type's parts are.
+#[test]
+fn a_call_in_a_tuple_type_after_an_inversion_is_graded_as_it_is_written() {
+    assert!(building(
+        "{/d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1))), #NatType}"
+    ));
+    assert!(!building("{/d(t, q), #NatType}"));
+}
+
 /// A case of an expression takes its value apart as a case of a binder does, so the binders it opens are below the value the expression reads at: a payload of a case on `x.next` is below `x`, and the call on it descends.
 #[test]
 fn a_case_on_a_field_takes_apart_what_is_below_the_record() {

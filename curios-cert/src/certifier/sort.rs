@@ -277,18 +277,18 @@ fn func_sort<C: Opens>(
 
 /// The sort of `type_`, having **typed** every part a type former binds rather than classifying it — [`ByValue::sort_of`]'s judgment counterpart, and the one `infer` calls.
 ///
-/// Only the two binder-carrying formers differ from the lookup, because only they hold a part nothing else establishes: a nominal occurrence's arguments are typed where the occurrence is inferred, an intrinsic former's element type by `infer_intrinsic`, and a neutral's sort is read off a binder that was assumed at a type its own telescope had checked. So every other shape delegates, on the *already reduced* term, and the memo makes that second reduction free.
+/// Only the two binder-carrying formers differ from the lookup, because only they hold a part nothing else establishes: a nominal occurrence's arguments are typed where the occurrence is inferred, an intrinsic former's element type by `infer_intrinsic`, and a neutral's sort is read off a binder that was assumed at a type its own telescope had checked. So every other shape delegates.
+///
+/// **The former is taken as it stands**, and no door reads it first: a door puts each bound local's value in its place, a `let`'s and an arm's solution alike, so a call inside a part would be typed, and recorded, at another argument than the one written, which the size order reads by the variable.
 pub fn infer_sort(certifier: &mut Certifier, type_: &Term) -> Result<GroundSort, Error> {
-    let reduced = certifier.reduce_forced(type_.clone())?;
-
-    match &*reduced {
+    match &**type_ {
         Subterm::TupleType(TupleType { telescope }) if !telescope.is_empty() => {
             tuple_sort(certifier, telescope.clone(), infer_type)
         }
         Subterm::FuncType(FuncType { telescope, .. }) => {
             func_sort(certifier, telescope.clone(), infer_type)
         }
-        _ => sort_of(certifier, &reduced),
+        _ => sort_of(certifier, type_),
     }
 }
 
