@@ -379,3 +379,28 @@ fn a_choice_refused_at_the_drain_is_reported_where_it_is_written() {
         );
     }
 }
+
+// `()` takes nothing apart, so where nothing decided what its value is, what is offered is the one type it is the pattern of, written beside it.
+#[test]
+fn a_unit_pattern_nothing_types_is_refused_with_the_type_to_write() {
+    let program = |pattern: &str| {
+        fill!(
+            r#"
+            use /std/{Io}
+            let wait() -> Io({}) =>
+                let ${pattern} = Io/never()!;
+                Io/pure(());
+            /std/print("ok")
+            "#,
+            pattern
+        )
+    };
+    let report = error(&program("()"));
+    assert!(
+        report.contains(
+            "undetermined type\n│  a tuple pattern of 0 fields takes apart a value whose type is not known here\n│  write its type beside the pattern, `let (): {} = ...;`\n│  or supply the implicit argument `A` of `Io/never` explicitly, `Io/never(@...)`"
+        ),
+        "{report}"
+    );
+    assert_eq!(run(&program("(): {}")), b"ok");
+}

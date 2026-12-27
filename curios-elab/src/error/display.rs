@@ -1495,6 +1495,10 @@ impl Displayed<'_> {
                         "write the type where `{}` is bound",
                         spelling.label(subject)
                     )),
+                    // `()` takes nothing apart, so there is no name to bind first.
+                    (None, TypedUse::Tuple(0)) => {
+                        f.stating("write its type beside the pattern, `let (): {} = ...;`");
+                    }
                     (None, TypedUse::Tuple(_)) => f.stating(
                         "write the type where the value is bound, `let x: {A, B} = ...;`, and take `x` apart",
                     ),
