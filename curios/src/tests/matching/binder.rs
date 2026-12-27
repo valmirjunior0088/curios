@@ -444,7 +444,7 @@ fn a_tuple_pattern_takes_apart_every_field_of_its_tuple() {
     ));
     assert!(
         error.contains(
-            "a tuple pattern of 2 fields matches a tuple of 2 fields\n│  scrutinee: `Nat`\n"
+            "a tuple pattern matches a tuple\n│  scrutinee: `Nat`\n│  which is no tuple type"
         ),
         "{error}"
     );
@@ -459,10 +459,7 @@ fn a_tuple_pattern_takes_apart_every_field_of_its_tuple() {
 #[test]
 fn a_tuple_pattern_over_a_type_that_does_not_reduce_says_so() {
     for (pattern, rule) in [
-        (
-            "(_, _)",
-            "a tuple pattern of 2 fields matches a tuple of 2 fields",
-        ),
+        ("(_, _)", "a tuple pattern matches a tuple"),
         ("()", "`()` matches the value of `{}`"),
     ] {
         let error = error(&fill!(

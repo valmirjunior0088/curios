@@ -2390,8 +2390,11 @@ impl Displayed<'_> {
                 reduced,
             } => {
                 f.text("pattern mismatch");
+                let tuple = matches!(&**reduced.held(), Subterm::TupleType(_));
                 match written {
                     0 => f.stating("`()` matches the value of `{}`"),
+                    // How many fields the pattern has is nothing against a value that has none.
+                    _ if !tuple => f.stating("a tuple pattern matches a tuple"),
                     1 => f.stating("a tuple pattern of 1 field matches a tuple of 1 field"),
                     _ => f.stating(format_args!(
                         "a tuple pattern of {written} fields matches a tuple of {written} fields"
@@ -2409,6 +2412,7 @@ impl Displayed<'_> {
                     _ if !readable(reduced.held()) => {
                         f.stating("which does not reduce to a tuple type");
                     }
+                    _ if !tuple && *written > 0 => f.stating("which is no tuple type"),
                     _ => {}
                 }
             }
