@@ -82,6 +82,14 @@ fn a_recursion_whose_members_each_state_a_value_is_accepted() {
             ),
         ),
         (
+            "a carrier behind a definition",
+            fill!(
+                "let /Held: Type = ${carried};\n${f}",
+                carried,
+                f = a_loop_stating("/Held", "(c: /Held) => (k: #NatType) => c")
+            ),
+        ),
+        (
             "a member before it",
             r#"
 #{rec = /f, inhabitant = () => (k: #NatType) => 0}
@@ -133,7 +141,7 @@ fn a_recursion_a_member_of_which_states_no_value_is_refused() {
         |error: &Error| matches!(error, Error::NoValue { member, .. } if *member == global("f"));
     let malformed = |error: &Error| matches!(error, Error::MalformedInhabitant);
     let mismatched = |error: &Error| matches!(error, Error::Mismatch { .. });
-    let rows: [(&str, String, Refused<'_>); 19] = [
+    let rows: [(&str, String, Refused<'_>); 20] = [
         ("nothing", a_loop("#NatType", ""), &no_value),
         ("nothing, at a type with no value", a_loop(EMPTY, ""), &no_value),
         ("no literal", a_loop_stating("#NatType", "0"), &malformed),
@@ -145,6 +153,15 @@ fn a_recursion_a_member_of_which_states_no_value_is_refused() {
         (
             "a parameter at what it answers",
             a_loop_stating(EMPTY, &fill!("(e: ${EMPTY}) => (k: #NatType) => e", EMPTY)),
+            &malformed,
+        ),
+        (
+            "a parameter at what it answers, behind a definition",
+            fill!(
+                "let /Not: Type = ${EMPTY};\n${f}",
+                EMPTY,
+                f = a_loop_stating(EMPTY, "(c: /Not) => (k: #NatType) => c")
+            ),
             &malformed,
         ),
         (
@@ -290,7 +307,7 @@ let /f: (k: #NatType) -> #{level = u + 1} Type =
     }
 }
 
-/// An inhabitant names `/base`, and an edit takes `/base` away or puts it at another type; and one is itself what an edit moves. The rest of the loop's text stands, and its verdict over the baseline stands with it only where a value is still stated.
+/// An inhabitant names `/base`, and an edit takes `/base` away or puts it at another type; and one is itself what an edit moves, to `/later` among others, which stands after the loop and is in the baseline too. The rest of the loop's text stands, and its verdict over the baseline stands with it only where a value is still stated.
 #[test]
 fn an_inhabitant_is_typed_again_where_it_or_what_it_names_has_changed() {
     let base = |type_: &str, body: &str| {
@@ -301,12 +318,13 @@ fn an_inhabitant_is_typed_again_where_it_or_what_it_names_has_changed() {
         )
     };
     let baseline = versioned(core_text_module(&fill!(
-        "${base}\n${f}",
+        "${base}\n${f}\nlet /later: (k: #NatType) -> #NatType = (k: #NatType) => 0;",
         base = base("#NatType", "0"),
         f = a_loop_stating("#NatType", "() => /base")
     )));
     let certification = walked(&baseline).certification().clone();
     let undeclared = names("base");
+    let later = names("later");
 
     for (told, replaced_name, item, name, refused) in [
         ("another body", "base", base("#NatType", "1"), "base", None),
@@ -330,6 +348,13 @@ fn an_inhabitant_is_typed_again_where_it_or_what_it_names_has_changed() {
             a_loop_stating("#NatType", "() => (k: #NatType) => 0"),
             "f",
             None,
+        ),
+        (
+            "a definition after it",
+            "f",
+            a_loop_stating("#NatType", "() => /later"),
+            "f",
+            Some(&later),
         ),
         (
             "an inhabitant that is none",

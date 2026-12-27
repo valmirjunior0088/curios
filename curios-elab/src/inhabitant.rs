@@ -6,9 +6,11 @@
 
 use {
     crate::{
-        Context, Entailed, Error, Expectation, Mode, Outcome, Trivial, convert_outcome, elaborate,
-        entail, is_prop, reduce_with, subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
+        Context, Entailed, Error, Expectation, Mode, Outcome, Sought, Spines, Trivial,
+        convert_outcome, elaborate, entail, hold_spines, is_prop, reduce_with, subsume_outcome,
+        trivially_inhabited, zonk_solved_term_metas,
     },
+    curios_analysis::stopped_at,
     curios_common::{Plicity, recurse},
     curios_core::{
         Advance, Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, Exhaustion, Free,
@@ -45,30 +47,37 @@ pub fn inhabitant(
         chosen_again: 0,
         unmet: Vec::new(),
     };
-    let Some(value) = search.member(context, type_, body)? else {
-        return Ok(None);
-    };
+    // The carriers the search assumes are the literal's own to bind, so none is in scope past it.
+    context.with_frame(|context| {
+        let Some(value) = search.member(context, type_, body)? else {
+            return Ok(None);
+        };
 
-    literal(context, &search.carriers, &value, type_)
+        literal(context, &search.carriers, &value, type_)
+    })
 }
 
-/// The function literal of `value`, a term at `type_`, over each of `carriers` it rests on, elaborated: `None` where `value` is none of `type_`.
+/// The function literal of `value`, a term at `type_`, over each of `carriers` it rests on, one the type of another names among them, elaborated: `None` where `value` is none of `type_`. `carriers` stands in the order each was met, so a type names those before it alone.
 fn literal(
     context: &mut Context,
     carriers: &[(Plicity, Free, Term)],
     value: &Term,
     type_: &Term,
 ) -> Result<Option<Term>, Error> {
-    let carriers = carriers
-        .iter()
-        .filter(|(_, name, _)| value.mentions_free(name))
-        .cloned()
-        .collect::<Vec<_>>();
+    let mut bound = Vec::<(Plicity, Free, Term)>::new();
+    for carrier in carriers.iter().rev() {
+        let (_, name, _) = carrier;
+        if value.mentions_free(name) || bound.iter().any(|(_, _, type_)| type_.mentions_free(name))
+        {
+            bound.push(carrier.clone());
+        }
+    }
+    bound.reverse();
 
     fitted(
         context,
-        &Term::func_marked(carriers.clone(), value.clone()),
-        &Term::func_type_marked(carriers, type_.clone()),
+        &Term::func_marked(bound.clone(), value.clone()),
+        &Term::func_type_marked(bound, type_.clone()),
     )
 }
 
@@ -144,7 +153,7 @@ enum Filled {
 enum Step {
     Component(usize),
     Field(Global, usize),
-    /// Applied over the function type's telescope, a hole for each argument, which the comparison with the type asked may have solved.
+    /// Applied over the function type's telescope to an argument each: a hole, which the comparison with the type asked may have solved, or a value built already.
     Applied(Telescope<Term>, Vec<Term>),
 }
 
@@ -431,7 +440,7 @@ impl Search<'_> {
                 Ok(self.entries(context, telescope, None)?.map(Term::tuple))
             }
             Subterm::InductType(family) => self.entering(family.name, type_, |search| {
-                search.constructed(context, family, type_)
+                search.constructed(context, family)
             }),
             Subterm::StructType(record) => {
                 let fields = fields_of(context, record)?;
@@ -461,6 +470,7 @@ impl Search<'_> {
     ) -> Result<Option<Term>, Error> {
         let around = self.opened.len();
         let barren = mem::take(&mut self.barren);
+        let carriers = self.carriers.len();
         let answered = context.with_frame(|context| {
             let mut cursor = telescope.cursor();
             while let Some(Entry { mark, domain, .. }) = cursor.entry() {
@@ -478,6 +488,10 @@ impl Search<'_> {
             Ok::<_, Error>(value.map(|value| zonk_solved_term_metas(context, &value)))
         });
         self.barren = barren;
+        // A carrier is closed over the parameters it was met under, so it stands past them.
+        for (_, name, type_) in &self.carriers[carriers..] {
+            context.assume(name, type_);
+        }
         let parameters = self.opened.split_off(around);
         self.made.retain(|_, made| {
             !parameters
@@ -488,7 +502,7 @@ impl Search<'_> {
         Ok(answered?.map(|value| Term::func_marked(parameters, value)))
     }
 
-    /// The local standing for `carrier`, an effect's, at the parameters opened around it: the one value taken without a term, as the certifier takes it.
+    /// The local standing for `carrier`, an effect's, at the parameters opened around it: the one value taken without a term, as the certifier takes it. It is in scope from here on, so a type that names it is one an index may be found at.
     fn carrier(&mut self, context: &mut Context, carrier: &Term) -> Term {
         let name = context.fresh(None);
         let local = Term::free_var(&name);
@@ -504,6 +518,7 @@ impl Search<'_> {
                 ),
             ),
         };
+        context.assume(&name, &type_);
         self.carriers.push((Plicity::Explicit, name, type_));
 
         value
@@ -529,12 +544,11 @@ impl Search<'_> {
         built
     }
 
-    /// The first constructor of `family` that targets `type_`, the instance asked, and whose payload is built.
+    /// The first constructor of `family`, at the instance asked, that targets it and whose payload is built.
     fn constructed(
         &mut self,
         context: &mut Context,
         family: &InductType,
-        type_: &Term,
     ) -> Result<Option<Term>, Error> {
         let tags = context
             .induct_decl(&family.name)
@@ -542,9 +556,25 @@ impl Search<'_> {
             .constructor_order()
             .cloned()
             .collect::<Vec<_>>();
+        // Each index is computed before what it is made of is read off it: an argument it ignores is any value, and not the one a call in the type asked happens to hold.
+        let indices = family
+            .indices
+            .iter()
+            .map(|index| reduce_with(context, index))
+            .collect::<Result<Vec<_>, _>>()?;
+        let asked = Term::induct_type_at(
+            family.name,
+            family.universes.clone(),
+            family.params.clone(),
+            indices,
+        );
         for tag in tags {
             let payload = payload_of(context, family, &tag)?;
             let (holes, targets) = holes(context, &payload);
+            let targets = targets
+                .iter()
+                .map(|target| reduce_with(context, target))
+                .collect::<Result<Vec<_>, _>>()?;
             let target = Term::induct_type_at(
                 family.name,
                 family.universes.clone(),
@@ -553,7 +583,7 @@ impl Search<'_> {
             );
             let built = self.fitting(
                 context,
-                |context| compared(context, &Term::type_ground(), &target, type_),
+                |context| compared(context, &Term::type_ground(), &target, &asked),
                 |search, context| search.entries(context, &payload, Some(&holes)),
             )?;
             if let Some(payload) = built {
@@ -571,6 +601,8 @@ impl Search<'_> {
     }
 
     /// What `build` builds where `compare` holds, which solves what of it the comparison settles. One that waits on a part not built yet, an index that applies one, is asked again at what was built, and what does not hold then is no value.
+    ///
+    /// **What a comparison waits over is guessed, as a completing term guesses.** `?a + ?b` against `x + y` holds at more values than one, so the comparison answers none; an argument written `_` is read off the pair of operands it stands in, and so is one here ([`hold_spines`]).
     fn fitting<T>(
         &mut self,
         context: &mut Context,
@@ -579,8 +611,16 @@ impl Search<'_> {
     ) -> Result<Option<T>, Error> {
         kept_where_found(context, |context| {
             let before = compare(context)?;
-            if matches!(before, Outcome::Mismatch(_)) {
-                return Ok(None);
+            match &before {
+                Outcome::Converts => {}
+                Outcome::Blocked(waiting) => {
+                    for problem in waiting {
+                        hold_spines(context, problem, Sought::Solution, Spines::Held).map_err(
+                            |error| spent_comparing(error, &problem.this, &problem.that),
+                        )?;
+                    }
+                }
+                Outcome::Mismatch(_) => return Ok(None),
             }
             let Some(built) = build(self, context)? else {
                 return Ok(None);
@@ -731,6 +771,7 @@ impl Search<'_> {
                 opened: Vec::new(),
                 path: Vec::new(),
                 past,
+                stuck: false,
             };
             if let Some(value) = self.part(context, &mut reached, part, &own, &type_)? {
                 return Ok(Some(value));
@@ -791,20 +832,72 @@ impl Search<'_> {
                     })
                 }
                 Subterm::FuncType(FuncType { telescope }) => {
-                    let (holes, answer) = holes(context, telescope);
-                    let applied = Term::apply_marked(
-                        part,
-                        telescope.marks().into_iter().zip(holes.iter().cloned()),
-                    );
-                    reached.path.push(Step::Applied(telescope.clone(), holes));
-                    let found = self.part(context, reached, applied, &answer, type_);
-                    reached.path.pop();
+                    let around = mem::take(&mut reached.stuck);
+                    let (holes, _) = holes(context, telescope);
+                    let mut found =
+                        self.applied(context, reached, &part, telescope, holes, type_)?;
+                    if found.is_none() && reached.stuck {
+                        reached.stuck = false;
+                        found = kept_where_found(context, |context| {
+                            let root = reached.root;
+                            let arguments = self
+                                .beside(root, |search| search.entries(context, telescope, None))?;
+                            let Some(arguments) = arguments else {
+                                return Ok(None);
+                            };
 
-                    found
+                            self.applied(context, reached, &part, telescope, arguments, type_)
+                        })?;
+                    }
+                    reached.stuck |= around;
+
+                    Ok(found)
                 }
-                _ => Ok(None),
+                _ => {
+                    reached.stuck |= stuck_on_a_hole(&own);
+                    Ok(None)
+                }
             }
         })
+    }
+
+    /// [`Search::part`] of `part`, a function over `telescope`, applied to `arguments`, at what it answers of them.
+    fn applied(
+        &mut self,
+        context: &mut Context,
+        reached: &mut Reached,
+        part: &Term,
+        telescope: &Telescope<Term>,
+        arguments: Vec<Term>,
+        type_: &Term,
+    ) -> Result<Option<Term>, Error> {
+        let answer = telescope.open(&arguments.iter().collect::<Vec<_>>());
+        let applied = Term::apply_marked(
+            part.clone(),
+            telescope.marks().into_iter().zip(arguments.iter().cloned()),
+        );
+        reached
+            .path
+            .push(Step::Applied(telescope.clone(), arguments));
+        let found = self.part(context, reached, applied, &answer, type_);
+        reached.path.pop();
+
+        found
+    }
+
+    /// What `build` builds with the parameter `root` set aside, as one that is applied is while its arguments are built.
+    fn beside<T>(
+        &mut self,
+        root: Free,
+        build: impl FnOnce(&mut Self) -> Result<Option<T>, Error>,
+    ) -> Result<Option<T>, Error> {
+        self.applying.push(root);
+        let barren = mem::take(&mut self.barren);
+        let built = build(self);
+        self.barren = barren;
+        self.applying.pop();
+
+        built
     }
 
     /// [`Search::part`] over the entries of `fields`, `step` saying how each is read off the part that holds them.
@@ -835,13 +928,7 @@ impl Search<'_> {
 
     /// The part `reached` stands at, each function on the way applied to a value of each parameter, the parameter itself set aside.
     fn along(&mut self, context: &mut Context, reached: &Reached) -> Result<Option<Term>, Error> {
-        self.applying.push(reached.root);
-        let barren = mem::take(&mut self.barren);
-        let part = self.walked(context, reached);
-        self.barren = barren;
-        self.applying.pop();
-
-        part
+        self.beside(reached.root, |search| search.walked(context, reached))
     }
 
     fn walked(&mut self, context: &mut Context, reached: &Reached) -> Result<Option<Term>, Error> {
@@ -873,6 +960,8 @@ struct Reached {
     path: Vec<Step>,
     /// How many values are still to be passed over.
     past: usize,
+    /// Whether a type met since the innermost function was applied to holes is stuck on one ([`stuck_on_a_hole`]), so that a value of each argument may show more of it.
+    stuck: bool,
 }
 
 impl Reached {
@@ -955,6 +1044,17 @@ fn holes<B: Bound>(context: &mut Context, telescope: &Telescope<B>) -> (Vec<Term
     }
 
     (holes, cursor.body().expect("a cursor past every entry"))
+}
+
+/// Whether `type_`, reduced, may come to more once the holes it holds are filled: a call, a match, a projection or an operation, and one that ends in no local, which nothing unfolds. A call that comes to a match on a hole is read back as the call, so the hole may stand in an argument.
+fn stuck_on_a_hole(type_: &Term) -> bool {
+    let waits = match &**type_ {
+        Subterm::Apply(_) | Subterm::Match(_) | Subterm::Proj(_) => true,
+        Subterm::Intrinsic(operation) => !operation.is_type_former(),
+        _ => false,
+    };
+
+    waits && type_.has_metavar() && !matches!(&**stopped_at(type_), Subterm::Var(_))
 }
 
 /// What comparing `one` with `another` at `type_` tells, what it solves kept.

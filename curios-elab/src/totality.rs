@@ -15,8 +15,8 @@ use {
     curios_analysis::{Undescended, codomain, group_totality, undescended},
     curios_common::strongly_connected,
     curios_core::{
-        Definition, Enter, Extent, Free, Global, Item, MetavarId, RecGroup, RecMember, Subterm,
-        Term, Totality,
+        Bound, Definition, Enter, Extent, Free, Global, Item, MetavarId, RecGroup, RecMember,
+        Subterm, Term, Totality,
     },
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -215,8 +215,13 @@ impl Settling {
             return Ok(vec![None; self.names.len()]);
         }
         self.refuse_evaluation_cycle(context, bodies)?;
-        // Nothing is asked of a declaration refused already: one that holds a goal, and one whose levels no assignment meets, which closing them says.
-        if context.holds_goals() || !context.universes().consistent() {
+        // Nothing is asked of a declaration refused already: one that holds a goal, one whose levels no assignment meets, and one an argument of which nothing determined, each said as it closes. A search would give such an argument a value nobody wrote.
+        let open = self
+            .types
+            .iter()
+            .chain(bodies)
+            .any(|term| zonk_solved_term_metas(context, term).has_metavar());
+        if open || context.holds_goals() || !context.universes().consistent() {
             return Ok(vec![None; self.names.len()]);
         }
 

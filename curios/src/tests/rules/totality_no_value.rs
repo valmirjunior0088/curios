@@ -686,6 +686,13 @@ fn what_an_arm_answers_is_a_value() {
             )],
             "/settle",
         ),
+        // The search builds no proposition, so an arm is what shows one.
+        (
+            "use /std/{Nat}\nuse /std/Bool/{True}\npub let claim(n: Nat) -> Prop => match n == 7 | true => True | false => claim(n + 1) end;\n/std/print(\"claim\")\n",
+            "claim",
+            vec![("| true => True", "| true => claim(n + 2)")],
+            "/claim",
+        ),
     ] {
         control(source, prints.as_bytes())
             .refused(&edits)
@@ -693,7 +700,7 @@ fn what_an_arm_answers_is_a_value() {
     }
 }
 
-/// A value may name a member before its own, which has one by then: `one` shows its value in an arm and `other` answers `one`, in either order of writing. Two that show none each answer the other, and neither is a value.
+/// A value may name a member before its own, which has one by then: `one` shows its value in an arm and `other` answers `one`. The members stand in the order of their names, whatever order they are written in. Two that show none each answer the other, and neither is a value.
 #[test]
 fn a_member_answering_an_earlier_one_has_a_value() {
     control(
@@ -711,6 +718,120 @@ fn a_member_answering_an_earlier_one_has_a_value() {
     )
     .refused(&[("| true => Positive { n = 7 }", "| true => other(n)")])
     .for_no_value("/one");
+}
+
+/// An index that computes with its constructor's arguments is read off the one asked, operand by operand, as an argument written `_` is: `x * 2` and `y` for the `a` and `b` of `a + b`, though a sum is one of many. It is computed first, so an argument it ignores is any value: `0`, and not the `z` that `pick(x, z, y)` hands it. A proof among them is read off as any argument is, where none would be found again. One that no arguments come to has no value.
+#[test]
+fn an_index_that_computes_is_read_off_the_one_asked() {
+    for (source, edits) in [
+        (
+            "use /std/{Nat}\ninduct Split: (n: Nat) -> Type | at(a: Nat, b: Nat): (a + b) end\npub let spin(x: Nat, y: Nat) -> Split(x * 2 + y) => spin(x, y);\n/std/print(\"spin\")\n",
+            &[("(a + b)", "(a + b + 1)")],
+        ),
+        (
+            "use /std/{Nat, List}\ninduct Counted: (n: Nat) -> Type | of(xs: List(Nat)): (List/length(xs)) end\npub let spin(ys: List(Nat), k: Nat) -> Counted(List/length(ys)) => spin(ys, k);\n/std/print(\"spin\")\n",
+            &[("(List/length(xs))", "(List/length(xs) + 1)")],
+        ),
+        (
+            "use /std/{Nat}\ninduct Pair: (a: Nat, b: Nat) -> Type | pair(a: Nat, b: Nat): (a, a + b) end\npub let spin(x: Nat, y: Nat) -> Pair(x, x + y) => spin(x, y);\n/std/print(\"spin\")\n",
+            &[("(a, a + b)", "(a, a + b + 1)")],
+        ),
+        (
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\nlet pick(a: Nat, _: Nat, c: Nat) -> Nat => a + c;\ninduct Three: (n: Nat) -> Type | at(a: Nat, b: Nat, c: Nat): (pick(a, b, c)) end\nlet middle(@n: Nat, t: Three(n)) -> Nat => match t | at(_, b, _) => b end;\nstruct Kept(x: Nat, y: Nat, z: Nat): Type { s: Three(pick(x, z, y)), @ok: Holds(middle(s) <= 0) }\npub let spin(x: Nat, y: Nat, z: Nat) -> Kept(x, y, z) => spin(x, y, z);\n/std/print(\"spin\")\n",
+            &[("middle(s) <= 0", "middle(s) < 0")],
+        ),
+        (
+            "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\nlet size(n: Nat) -> Nat => match n | 0 => 1 | k + 1 => size(k) + 1 end;\nlet size_pos(n: Nat) -> Holds(0 < size(n)) => match n | 0 => prove() | _ + 1 => prove() end;\ninduct Over: (n: Nat, p: Holds(0 < n)) -> Type | at(n: Nat, p: Holds(0 < n)): (n, p) end\npub let spin(y: Nat, k: Nat) -> Over(size(y), size_pos(y)) => spin(y, k);\n/std/print(\"spin\")\n",
+            &[(
+                "at(n: Nat, p: Holds(0 < n))",
+                "at(n: Nat, p: Holds(0 < n), q: Holds(n < 0))",
+            )],
+        ),
+    ] {
+        control(source, b"spin")
+            .refused(edits)
+            .for_no_value("/spin");
+    }
+}
+
+/// What a parameter answers may come to a type only once it is applied: `At(A, n)` is a match on `n`, a pair at the `0` built for it. Where the pair stands at another number, nothing is read of it.
+#[test]
+fn a_part_is_read_of_an_answer_that_computes_on_its_argument() {
+    for (source, edits) in [
+        (
+            "use /std/{Nat}\nlet At(A: Type, n: Nat) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub let spin(@A: Type, give: (n: Nat) -> At(A, n), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
+            &[(
+                "0 => {A, Nat} | _ + 1 => Nat",
+                "0 => Nat | _ + 1 => {A, Nat}",
+            )],
+        ),
+        (
+            "use /std/{Nat}\nlet At(A: Type, n: Nat) -> Type => match n == 0 | true => (Nat) -> {A, Nat} | false => Nat end;\npub let spin(@A: Type, give: (n: Nat) -> At(A, n), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
+            &[(
+                "true => (Nat) -> {A, Nat} | false => Nat",
+                "true => Nat | false => (Nat) -> {A, Nat}",
+            )],
+        ),
+        (
+            "use /std/{Nat, Io}\nlet At(A: Type, n: Nat, _: Io(Nat)) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub let spin(@A: Type, give: (act: Io(Nat)) -> (n: Nat, more: Io(Nat)) -> At(A, n, more), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
+            &[(
+                "0 => {A, Nat} | _ + 1 => Nat",
+                "0 => Nat | _ + 1 => {A, Nat}",
+            )],
+        ),
+        (
+            "use /std/{Nat}\nlet At(A: Type, n: Nat) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub let spin(@A: Type, give: (n: Nat) -> {Nat, (m: Nat) -> At(A, n + m)}, k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
+            &[(
+                "0 => {A, Nat} | _ + 1 => Nat",
+                "0 => Nat | _ + 1 => {A, Nat}",
+            )],
+        ),
+    ] {
+        control(source, b"spin")
+            .refused(edits)
+            .for_no_value("/spin");
+    }
+}
+
+/// An argument nothing determines is told as one, and no value is looked for: a search would give it a value nobody wrote, and accept the first of these, `Any()` read as `Any(@k)`. One stands in what a loop answers and one in its body.
+#[test]
+fn an_argument_left_open_is_no_search_s_to_fill() {
+    for (source, given) in [
+        (
+            "use /std/{Nat}\ninduct Sing: (n: Nat) -> Type | at(n: Nat): (n) end\nlet Any(@n: Nat) -> Type => Sing(n);\npub let spin(k: Nat) -> Any() => spin(k);\n/std/print(\"spin\")\n",
+            ("Any() =>", "Any(@k) =>"),
+        ),
+        (
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\nlet same(@n: Nat, k: Nat) -> Nat => k + n * 0;\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub let spin(k: Nat) -> Positive => match k == 3 | true => Positive { n = 7 } | false => spin(same(k)) end;\n/std/print(\"spin\")\n",
+            ("same(k)", "same(@1, k)"),
+        ),
+    ] {
+        let report = error(source);
+        assert!(report.contains("was not inferred"), "{report}");
+        assert!(!report.contains("no value"), "{report}");
+
+        let (left_open, written) = given;
+        assert_eq!(run(&source.replace(left_open, written)), b"spin");
+    }
+}
+
+/// A field that names an effect before it is built at the action that stands for it, closed over what it is met under. Where that field asks a number below `0` as well, it has no value.
+#[test]
+fn a_field_that_names_an_action_is_built_at_it() {
+    for (source, edits) in [
+        (
+            "use /std/{Nat, Io}\nuse /std/Bool/{Holds}\ninduct Ran: (act: Io(Nat)) -> Type | ran(act: Io(Nat), n: Nat, @ok: Holds(n <= 0)): (act) end\nstruct Log: Type { act: Io(Nat), seen: Ran(act) }\npub let spin(n: Nat) -> Log => spin(n);\n/std/print(\"spin\")\n",
+            &[("Holds(n <= 0)", "Holds(n < 0)")],
+        ),
+        (
+            "use /std/{Nat, Io}\nuse /std/Bool/{Holds}\ninduct Ran: (act: Io(Nat)) -> Type | ran(act: Io(Nat), n: Nat, @ok: Holds(n <= 0)): (act) end\nstruct Log: Type { act: (Nat) -> Io(Nat), seen: Ran(act(0)), again: Ran(act(1)) }\npub let spin(n: Nat) -> Log => spin(n);\n/std/print(\"spin\")\n",
+            &[("Holds(n <= 0)", "Holds(n < 0)")],
+        ),
+    ] {
+        control(source, b"spin")
+            .refused(edits)
+            .for_no_value("/spin");
+    }
 }
 
 // An arm's answer that uses what the arm binds is a value with a value of its type put for each: `0` for the `v` of `some(v)`, `0` and `[]` for a list's head and tail, and for an action one that stands for any. One that holds of `v` only under a guard is none, `0` not meeting it, and neither is one whose binder has no value to put, an `a: A` of a type the caller chooses.
