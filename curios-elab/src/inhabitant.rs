@@ -17,7 +17,10 @@ use {
     },
     curios_num::{Binary, Floating},
     curios_surface::embed,
-    std::collections::{BTreeSet, HashMap},
+    std::{
+        collections::{BTreeSet, HashMap},
+        mem,
+    },
 };
 
 /// How often one search chooses an entry again. A proof that rests on several entries is asked at every choice of them together, `n^k` for `k` entries of `n` values each, so a type that has no value would otherwise spend the declaration's budget before it was refused.
@@ -37,6 +40,8 @@ pub fn inhabitant(
         entered: Vec::new(),
         applying: Vec::new(),
         made: HashMap::new(),
+        barren: HashMap::new(),
+        kept_out: BTreeSet::new(),
         chosen_again: 0,
         unmet: Vec::new(),
     };
@@ -112,12 +117,16 @@ struct Search<'b> {
     opened: Vec<(Plicity, Free, Term)>,
     /// Each carrier of an effect a value rests on, as the local standing for it at its type.
     carriers: Vec<(Plicity, Free, Term)>,
-    /// The families and structures being built, each by its name and the instance asked, entered where [`enters`] lets it be.
+    /// The families and structures being built, each by its name and the instance asked, entered where none of them keeps it out ([`kept_out_by`]).
     entered: Vec<(Global, Term)>,
     /// The parameters being applied, each set aside while its arguments are built.
     applying: Vec<Free>,
     /// The value made of each type asked so far, those that name a parameter since left dropped as it is.
     made: HashMap<Term, Term>,
+    /// Each type asked so far of which none is made, by the places in `entered` that rests on ([`Search::kept_out`]): dropped as one of them is left, and set aside while the scope is another.
+    barren: HashMap<Term, BTreeSet<usize>>,
+    /// The places in `entered` of those that kept a former from being entered, in what is being made.
+    kept_out: BTreeSet<usize>,
     /// How often an entry was chosen again, [`CHOSEN_AGAIN`] at most.
     chosen_again: usize,
     /// What the arms being read bind and no value stands for, each a name an answer may not hold.
@@ -327,12 +336,17 @@ impl Search<'_> {
 
     /// A value of `type_` the scope is not asked for: for a proposition the prover's, and otherwise one its formers build.
     ///
-    /// **One is made once for each type.** A structure that holds another twice would otherwise build it twice at each level, and one of sixty levels more often than any budget allows; the value is one term, held at both places, so what is built grows with the types and not with the paths through them.
+    /// **One is made once for each type.** A structure that holds another twice would otherwise build it twice at each level, and one of sixty levels more often than any budget allows; the value is one term, held at both places, so what is built grows with the types and not with the paths through them. A type of which none is made is asked once as well, for as long as what kept a former out stands and the scope is the same.
     fn made(&mut self, context: &mut Context, type_: &Term) -> Result<Option<Term>, Error> {
         if let Some(made) = self.made.get(type_) {
             return Ok(Some(made.clone()));
         }
+        if let Some(rests_on) = self.barren.get(type_) {
+            self.kept_out.extend(rests_on);
+            return Ok(None);
+        }
         step(context, type_)?;
+        let around = mem::take(&mut self.kept_out);
         let reduced = reduce_with(context, type_)?;
         let proof = match is_prop(context, &reduced)? {
             true => self.proof(context, type_)?,
@@ -342,12 +356,21 @@ impl Search<'_> {
             Some(proof) => Some(proof),
             None => self.built(context, &reduced)?,
         };
-        if let Some(made) = &made
-            && !type_.has_metavar()
-        {
-            let made = zonk_solved_term_metas(context, made);
-            if !made.has_metavar() {
-                self.made.insert(type_.clone(), made);
+        // One entered in making it is entered again wherever it is asked, and keeps the same out.
+        let mut rests_on = mem::replace(&mut self.kept_out, around);
+        rests_on.retain(|place| *place < self.entered.len());
+        self.kept_out.extend(&rests_on);
+        if !type_.has_metavar() {
+            match &made {
+                Some(made) => {
+                    let made = zonk_solved_term_metas(context, made);
+                    if !made.has_metavar() {
+                        self.made.insert(type_.clone(), made);
+                    }
+                }
+                None => {
+                    self.barren.insert(type_.clone(), rests_on);
+                }
             }
         }
 
@@ -437,6 +460,7 @@ impl Search<'_> {
         build: impl FnOnce(&mut Self, &mut Context, &[&Term], &Term) -> Result<Option<Term>, Error>,
     ) -> Result<Option<Term>, Error> {
         let around = self.opened.len();
+        let barren = mem::take(&mut self.barren);
         let answered = context.with_frame(|context| {
             let mut cursor = telescope.cursor();
             while let Some(Entry { mark, domain, .. }) = cursor.entry() {
@@ -453,6 +477,7 @@ impl Search<'_> {
 
             Ok::<_, Error>(value.map(|value| zonk_solved_term_metas(context, &value)))
         });
+        self.barren = barren;
         let parameters = self.opened.split_off(around);
         self.made.retain(|_, made| {
             !parameters
@@ -491,12 +516,15 @@ impl Search<'_> {
         instance: &Term,
         within: impl FnOnce(&mut Self) -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
-        if !enters(&self.entered, former, instance) {
+        if let Some(place) = kept_out_by(&self.entered, former, instance) {
+            self.kept_out.insert(place);
             return Ok(None);
         }
+        let place = self.entered.len();
         self.entered.push((former, instance.clone()));
         let built = within(self);
         self.entered.pop();
+        self.barren.retain(|_, rests_on| !rests_on.contains(&place));
 
         built
     }
@@ -742,7 +770,9 @@ impl Search<'_> {
 
             let own = reduce_with(context, own)?;
             match &*own {
-                Subterm::StructType(record) if enters(&reached.opened, record.name, &own) => {
+                Subterm::StructType(record)
+                    if kept_out_by(&reached.opened, record.name, &own).is_none() =>
+                {
                     let fields = fields_of(context, record)?;
                     reached.opened.push((record.name, own.clone()));
                     let found = self.within(context, reached, &fields, type_, |index| {
@@ -803,31 +833,33 @@ impl Search<'_> {
         Ok(None)
     }
 
-    /// The part `reached` stands at, each function on the way applied to a value of each parameter.
+    /// The part `reached` stands at, each function on the way applied to a value of each parameter, the parameter itself set aside.
     fn along(&mut self, context: &mut Context, reached: &Reached) -> Result<Option<Term>, Error> {
         self.applying.push(reached.root);
-        let mut part = Some(Term::free_var(&reached.root));
+        let barren = mem::take(&mut self.barren);
+        let part = self.walked(context, reached);
+        self.barren = barren;
+        self.applying.pop();
+
+        part
+    }
+
+    fn walked(&mut self, context: &mut Context, reached: &Reached) -> Result<Option<Term>, Error> {
+        let mut part = Term::free_var(&reached.root);
         for step in &reached.path {
-            let Some(held) = part else { break };
             part = match step {
-                Step::Component(index) => Some(Term::proj(held, *index)),
-                Step::Field(record, index) => Some(Term::proj_struct(held, *record, *index)),
+                Step::Component(index) => Term::proj(part, *index),
+                Step::Field(record, index) => Term::proj_struct(part, *record, *index),
                 Step::Applied(telescope, holes) => {
-                    match self.entries(context, telescope, Some(holes)) {
-                        Ok(arguments) => arguments.map(|arguments| {
-                            Term::apply_marked(held, telescope.marks().into_iter().zip(arguments))
-                        }),
-                        Err(refusal) => {
-                            self.applying.pop();
-                            return Err(refusal);
-                        }
-                    }
+                    let Some(arguments) = self.entries(context, telescope, Some(holes))? else {
+                        return Ok(None);
+                    };
+                    Term::apply_marked(part, telescope.marks().into_iter().zip(arguments))
                 }
             };
         }
-        self.applying.pop();
 
-        Ok(part)
+        Ok(Some(part))
     }
 }
 
@@ -942,11 +974,10 @@ fn spent_comparing(error: ReduceError, one: &Term, another: &Term) -> Error {
     })
 }
 
-/// Whether `former` may be entered at `instance` inside the `entered` ones: anywhere where none of them is it, and otherwise at a proper part of the instance it was last entered at, so each former's instances shrink along a path of the search and the search ends. Met again at the same instance it is data that never ends, which has no value.
-fn enters(entered: &[(Global, Term)], former: Global, instance: &Term) -> bool {
-    entered
-        .iter()
-        .rev()
-        .find(|(name, _)| *name == former)
-        .is_none_or(|(_, outer)| outer != instance && outer.mentions_term(instance))
+/// The place among the `entered` ones of the one that keeps `former` from being entered at `instance` inside them, and `None` where it may be: anywhere where none of them is it, and otherwise at a proper part of the instance it was last entered at, so each former's instances shrink along a path of the search and the search ends. Met again at the same instance it is data that never ends, which has no value.
+fn kept_out_by(entered: &[(Global, Term)], former: Global, instance: &Term) -> Option<usize> {
+    let place = entered.iter().rposition(|(name, _)| *name == former)?;
+    let (_, outer) = &entered[place];
+
+    (outer == instance || !outer.mentions_term(instance)).then_some(place)
 }

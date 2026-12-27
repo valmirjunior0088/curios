@@ -554,6 +554,49 @@ fn a_value_is_made_once_for_a_type_met_on_many_paths() {
     );
 }
 
+/// A type of which nothing is made is asked once as well: a family of sixty levels, each constructor of each level holding the one below, which at last holds a proof that a number is below `0`, is found to have no value where asking it on every path to it would ask 2⁶⁰ times. So the loop is accepted by the constructor beside it, and refused without that one.
+#[test]
+fn a_type_with_no_value_is_asked_once_however_many_paths_reach_it() {
+    let families = (1..=60)
+        .map(|level| {
+            fill!(
+                "induct T${level}: Type | a(x: T${below}) | b(x: T${below}, n: Nat) end\n",
+                level,
+                below = level - 1
+            )
+        })
+        .collect::<String>();
+
+    control(
+        &fill!(
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct T0: Type { n: Nat, @ok: Holds(n < 0) }\n${families}induct Top: Type | a(x: T60) | c() end\npub let spin(n: Nat) -> Top => spin(n);\n/std/print(\"spin\")\n",
+            families
+        ),
+        b"spin",
+    )
+    .refused(&[(" | c() end", " end")])
+    .for_no_value("/spin");
+}
+
+/// What a type lacks while another is being built it may have past it: `X` holds an `A`, so it has no value inside the first constructor of `A`, and has one where `A` is built by its second. A loop answering both is accepted, and refused where that second constructor asks for an `X`.
+#[test]
+fn a_type_with_no_value_inside_another_is_asked_again_past_it() {
+    control(
+        r#"
+        use /std/{Nat}
+        induct A: Type | first(x: X) | last() end
+        induct X: Type | x(a: A, n: Nat) end
+        struct Top: Type { a: A, x: X }
+        pub let spin(n: Nat) -> Top => spin(n);
+
+        /std/print("spin")
+        "#,
+        b"spin",
+    )
+    .refused(&[("last()", "last(x: X)")])
+    .for_no_value("/spin");
+}
+
 // A field is chosen again where a later one that rests on it has no value: `Found(p)` holds a number and a proof that `p` holds of it, which `0` does not have and the `at` a search is handed beside its proof does, and `Between(low, high)` two proofs about one number, the second of which `low` alone meets. Handed no such number, or no proof between the bounds, neither has a value.
 #[test]
 fn a_field_is_chosen_again_where_a_later_one_rests_on_it() {
