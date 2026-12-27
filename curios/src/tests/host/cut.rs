@@ -15,7 +15,7 @@ fn cut_after(passes: usize) -> Vec<&'static str> {
 /// How many counts of passes a sweep cuts after, from none: more than any action here takes to end by itself.
 const PASSES: usize = 16;
 
-/// A program racing `action`, a `Try(Io/Error, {})` written over the names `imports` bring, against a branch that yields a pass for each of its arguments and then answers: it prints `ended` where the action answered first, and `cut` where it was dropped.
+/// A program racing `action`, an `Io/Try(Io/Error, {})` written over the names `imports` bring, against a branch that yields a pass for each of its arguments and then answers: it prints `ended` where the action answered first, and `cut` where it was dropped.
 fn raced(imports: &str, action: &str) -> String {
     fill!(
         r#"

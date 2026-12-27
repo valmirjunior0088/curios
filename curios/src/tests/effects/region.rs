@@ -240,7 +240,7 @@ fn a_long_sequencing_chain_compiles_and_runs() {
 
 /// A `!` reads its region's monad from a type whose *value slot* is still open, which is what a lambda checked against a caller's signature always has.
 ///
-/// The region here is `Try(Io/Error, ?)`: rigid head, rigid context arguments, and only the slot the `!` itself solves left open. Refusing it as `which is no monad` would be wrong twice — the type is one whose monad is plainly `(X) => Try(Io/Error, X)`, and what would be missing is the reading, not the monad — and annotating the enclosing result type, which changes nothing about the monad, would make the identical program compile.
+/// The region here is `Io/Try(Io/Error, ?)`: rigid head, rigid context arguments, and only the slot the `!` itself solves left open. Refusing it as `which is no monad` would be wrong twice — the type is one whose monad is plainly `(X) => Io/Try(Io/Error, X)`, and what would be missing is the reading, not the monad — and annotating the enclosing result type, which changes nothing about the monad, would make the identical program compile.
 #[test]
 fn a_bang_reads_its_monad_where_only_the_value_slot_is_open() {
     let source = r#"
