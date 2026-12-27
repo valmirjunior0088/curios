@@ -740,6 +740,86 @@ fn a_signal_ends_a_program_that_computes_with_nothing_to_release() {
     }
 }
 
+/// A program one of whose branches prints a million letters, more than its reader takes at once, while the other computes for some seconds without waiting, in the one scope with something to release: its release is what `RELEASE` is replaced by, which waits for nothing.
+const PRINTING_BESIDE: &str = r#"
+use /std/{Io, Nat, Str, print}
+let count(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => count(k, (sum * 7 + k) % 1000003) end;
+let computing() -> Io({}) =>
+    Io/scope((s) =>
+        let _ = Io/defer(s, RELEASE)!;
+        let () = Io/yield()!;
+        match count(400000000, 1) < 1000003 | true => Io/pure(()) | false => print("past|") end);
+let entry() -> Io({}) =>
+    let _ = Io/both(computing(), print(Str/repeat("x", 1000000)))!;
+    print("after|");
+entry()
+"#;
+
+// What a program printed reaches its reader whole where a signal asks it to end while it computes and its last release runs before it waits: the process ends there, once what the host still holds of its output is handed on.
+#[test]
+fn a_program_ended_as_its_last_release_runs_hands_on_what_it_printed() {
+    let (ended, written) = signalled(
+        &mut curios(),
+        &PRINTING_BESIDE.replace("RELEASE", "Io/pure(())"),
+        &[("x", "TERM")],
+    );
+
+    assert_eq!((ended, written.len()), (Some(15), 1_000_000));
+    assert!(written.bytes().all(|byte| byte == b'x'), "another wrote");
+}
+
+// Where nobody takes what it printed it is waited on, as a process's exit waits, and a second signal ends it at once. The release makes a directory, which says that it has run.
+#[test]
+fn a_second_signal_ends_a_program_whose_output_nobody_takes() {
+    let root = Temporary::new("run", "output-nobody-takes");
+    fs::create_dir_all(&root).expect("the test's directory is made");
+    let released = root.join("released");
+    let release = format!(
+        r#"Io/bind(Io/Try/run(/std/fs/create_dir(/std/Path/of_str("{}"))), (_) => Io/pure(()))"#,
+        released.display()
+    );
+    let mut child = curios()
+        .env_remove(CABINET)
+        .args(["run", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the command starts");
+    child
+        .stdin
+        .take()
+        .expect("standard input is piped")
+        .write_all(PRINTING_BESIDE.replace("RELEASE", &release).as_bytes())
+        .expect("the command takes the program");
+    let mut stdout = child.stdout.take().expect("standard output is piped");
+    let id = child.id().to_string();
+    let send = |signal: &str| {
+        let sent = Command::new("kill")
+            .args([signal, &id])
+            .status()
+            .expect("the signal is sent");
+        assert!(sent.success(), "{sent:?}");
+    };
+
+    stdout.read_exact(&mut [0]).expect("the program prints");
+    send("-TERM");
+    for _ in 0..1_000 {
+        if released.exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(released.exists(), "the release has not run");
+    thread::sleep(Duration::from_millis(500));
+    let waiting = child.try_wait().expect("the command is asked after");
+    assert_eq!(waiting, None, "its output was dropped");
+    send("-INT");
+    let status = ended_within(&mut child, Duration::from_secs(20));
+
+    assert_eq!(unix::process::ExitStatusExt::signal(&status), Some(2));
+}
+
 // One that has something to release and computes is waited for: it goes on to its next wait, where it is released, unless a second signal ends it first.
 #[test]
 fn a_signal_waits_for_a_program_that_computes_with_something_to_release() {

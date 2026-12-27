@@ -1068,7 +1068,7 @@ impl OsHost {
         Ok(())
     }
 
-    /// Hand on what is still held of standard output's and standard error's writes, waiting on each stream's reader as a process's exit waits on it: what a write a `select` or `timeout` cut left held is written once nothing else will. A stream that fails drops the rest and nothing says so: a program that returned has had its streams flushed by `Compiled::run` and its loss told there, and what is left here is an exit's, a trap's, a test's, or the stream after the one that was lost.
+    /// Hand on what is still held of standard output's and standard error's writes, waiting on each stream's reader as a process's exit waits on it: what a write a `select` or `timeout` cut left held is written once nothing else will. A stream that fails drops the rest and nothing says so: a program that returned has had its streams flushed by `Compiled::run` and its loss told there, and what is left here is an exit's, a trap's, a test's, that of a run a signal ends ([`Releases::emptied`]), or the stream after the one that was lost.
     fn hand_on_standard_at_end(&self) {
         for stream in 0..2 {
             let Some(owner) = self.standard_stream(stream + 1) else {
@@ -1365,23 +1365,41 @@ impl Releases {
         }
     }
 
-    /// One scope fewer has one. Where that leaves no run with any, a signal this one was asked to end by and has not been told of, since it has not waited since, has nothing left to wait for, and ends the process.
-    fn emptied(&self) {
+    /// One scope fewer has one. Where that leaves no run with any, a signal this one was asked to end by and has not been told of, since it has not waited since, has nothing left to wait for, and ends the process, once `hand_on` has handed on what the host holds of the program's output, as the end of a run does.
+    ///
+    /// `hand_on` waits on whoever reads the output, so it is run with nothing locked and nothing pending: a signal that comes meanwhile ends the process at once. A run beside this one that came to have a release meanwhile is waited for, and this one goes on, to be told where it next waits.
+    fn emptied(&self, hand_on: impl FnOnce()) {
         let before = self.scopes.fetch_sub(1, Ordering::SeqCst);
         assert_ne!(
             before, 0,
             "a scope tells that its releases have run after it told that one was pending"
         );
 
-        if before == 1 {
+        if before > 1 {
+            return;
+        }
+
+        let ending = |endings: &Endings| {
+            ASKED
+                .get()
+                .copied()
+                .filter(|_| endings.pending == 0 && !self.told.load(Ordering::SeqCst))
+        };
+        let asked = {
             let mut endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
             endings.pending -= 1;
-            if endings.pending == 0
-                && !self.told.load(Ordering::SeqCst)
-                && let Some(signal) = ASKED.get()
-            {
-                end_by(&endings, *signal);
-            }
+
+            ending(&endings)
+        };
+        if asked.is_none() {
+            return;
+        }
+
+        hand_on();
+
+        let endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(signal) = ending(&endings) {
+            end_by(&endings, signal);
         }
     }
 
@@ -1561,7 +1579,7 @@ fn ignored() -> Option<u64> {
 /// The thread that meets a terminating signal, once somebody has asked for it, or none where the system refused it.
 static WATCHING: OnceLock<Option<Watching>> = OnceLock::new();
 
-/// Start, once in the process, the thread that meets a terminating signal, or answer none where the system refuses the thread or a pipe. A key left to a child ends nothing here ([`Endings::leave_to_children`]). Of the rest, the first `SIGINT` or `SIGTERM` that finds a run with a release pending asks it to end, as an exit does ([`HostOps::wait`]), and whoever ran it ends the process by that signal once it has ([`end_as_signalled`]). Any other the thread meets, the second among them, ends the process at once ([`end_by`]): one that comes while no run has any, or while the run asked to end computes without waiting or waits in a release. A run asked to end whose last release runs before it has waited is ended there ([`Releases::emptied`]).
+/// Start, once in the process, the thread that meets a terminating signal, or answer none where the system refuses the thread or a pipe. A key left to a child ends nothing here ([`Endings::leave_to_children`]). Of the rest, the first `SIGINT` or `SIGTERM` that finds a run with a release pending asks it to end, as an exit does ([`HostOps::wait`]), and whoever ran it ends the process by that signal once it has ([`end_as_signalled`]). Any other the thread meets, the second among them, ends the process at once ([`end_by`]): one that comes while no run has any, or while the run asked to end computes without waiting or waits in a release. A run asked to end whose last release runs before it has waited is ended there, once what the host holds of its output is handed on ([`Releases::emptied`]).
 ///
 /// **A signal is caught only by who needs it met, and none the process was started ignoring is** ([`Watching::catch`]). The system keeps one action a signal, and a handler replaces the one the process was started with. So a run has the two that ask a program to end caught from its first release on, [`REQUESTS`], and leaves `SIGHUP`, a terminal's closing and no request, and `SIGQUIT` as they stand; one that waits for a child that talks to its user has the two a key sends caught, [`KEYS`]; who takes a terminal, or draws a status on one, has them all caught, since it must be given back.
 ///
@@ -2294,7 +2312,7 @@ impl HostOps for OsHost {
     fn releases_pending(&self, pending: bool) {
         match pending {
             true => self.releases.filed(),
-            false => self.releases.emptied(),
+            false => self.releases.emptied(|| self.hand_on_standard_at_end()),
         }
     }
 
