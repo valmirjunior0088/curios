@@ -57,12 +57,7 @@ fn a_negated_comparison_over_an_operand_with_no_value_is_read_as_written() {
         divisor: nat(0),
         non_zero: Term::free_var(&x),
     });
-    let negated = |comparison: Intrinsic| {
-        Term::intrinsic(Intrinsic::BoolXor(
-            Term::intrinsic(comparison),
-            Term::intrinsic(Intrinsic::Bool(true)),
-        ))
-    };
+    let negated = |comparison: Intrinsic| Term::negated(Term::intrinsic(comparison));
 
     let equal = negated(Intrinsic::nat_eql(undefined.clone(), nat(0)));
     let swapped = negated(Intrinsic::nat_eql(nat(0), undefined.clone()));
@@ -355,7 +350,7 @@ fn a_form_the_rule_answers_from_an_equation_meets_its_threshold() {
 
 /// One rule says what an elimination reads a stuck scrutinee as, and both reducers ask it: a structural `Nat` with no floor as the successor its products of two sums distribute to.
 ///
-/// The controls are what the rule must not answer: a product whose distribution has no floor, the same product under a literal switch, and a `Bool` connective, which steps as its definition does and no further, so a contradiction across connectives leaves a `Bool` match stuck.
+/// The controls are what the rule must not answer: a product whose distribution has no floor, the same product under a literal switch, and a conjunction, the match on its first operand that steps as such and no further, so a contradiction across its operands leaves a `Bool` match stuck.
 #[test]
 fn an_elimination_reads_its_scrutinee_as_the_algebra_decides_it() {
     let mut certifier = certifier();
@@ -369,8 +364,6 @@ fn an_elimination_reads_its_scrutinee_as_the_algebra_decides_it() {
     let [b, c, x, y] = [b, c, x, y].map(|binder| Term::free_var(&binder));
     let truth = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
     let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
-    let and = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolAnd(left, right));
-    let not = |term: Term| Term::intrinsic(Intrinsic::BoolXor(term, truth(true)));
     let add = |left: Term, right: Term| Term::intrinsic(Intrinsic::nat_add(left, right));
     let product = |floor: usize| {
         let sum = |first: &Term, second: &Term| add(add(first.clone(), second.clone()), nat(floor));
@@ -413,7 +406,8 @@ fn an_elimination_reads_its_scrutinee_as_the_algebra_decides_it() {
 
     assert_eq!(read(&naturals, product(0)), None);
     assert_eq!(read(&switch, product(1)), None);
-    assert_eq!(read(&bools, and(and(b.clone(), c), not(b))), None);
+    let conjunction = Term::conjoined(Term::conjoined(b.clone(), c), Term::negated(b));
+    assert_eq!(read(&bools, conjunction), None);
 }
 
 /// A stuck call the readers decide nothing of is handed back whole, whatever its head and its instance: `f.{1}(a)`, `f.{1}(b)` and `g.{0}(a)` beside a key `f.{0}(a)` whose equation assumes `true` are each the checker's to compare with the key, by its own conversion and nothing of the rule's.

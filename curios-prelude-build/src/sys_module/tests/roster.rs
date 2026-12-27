@@ -6,7 +6,10 @@ use {
     super::*,
     curios_common::Plicity,
     curios_module::SYNTAX,
-    curios_surface::{FuncSignature, FuncSugarParam, LetSignature, Name, Pattern, Subterm},
+    curios_surface::{
+        FuncSignature, FuncSugarParam, LetSignature, Match, MatchPattern, MatrixArm, Name, Pattern,
+        Subterm,
+    },
 };
 
 /// The parameters `declaration` states, a function's.
@@ -171,10 +174,20 @@ fn a_bound_is_the_tables_proposition_over_the_parameters_it_names() {
         parameters(&declaration)[2].type_,
         applied(
             Subterm::Name(Name::new(true, SYNTAX.proof.holds.qualifier())).into(),
-            vec![intrinsic(Intrinsic::BoolXor(
-                intrinsic(Intrinsic::NatEql(name("b"), nat_lit(0))),
-                intrinsic(Intrinsic::Bool(true)),
-            ))]
+            vec![
+                Subterm::Match(Match {
+                    head: intrinsic(Intrinsic::NatEql(name("b"), nat_lit(0))),
+                    arms: [true, false]
+                        .map(|case| {
+                            MatrixArm::of(
+                                MatchPattern::Bool(case),
+                                intrinsic(Intrinsic::Bool(!case)),
+                            )
+                        })
+                        .into(),
+                })
+                .into()
+            ]
         )
     );
 }

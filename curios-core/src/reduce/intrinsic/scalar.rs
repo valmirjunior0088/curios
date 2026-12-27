@@ -4,7 +4,7 @@
 
 use {
     super::operand_bound,
-    crate::{Build, Cost, Intrinsic, ReduceError, Reducer, Subterm, Term},
+    crate::{Cost, Intrinsic, ReduceError, Reducer, Subterm, Term},
     curios_num::{Floating, Integer, Natural},
 };
 
@@ -12,41 +12,6 @@ use {
 pub fn as_index(term: &Term) -> Option<usize> {
     term.as_nat()
         .and_then(|n| usize::try_from(&n.to_natural()?).ok())
-}
-
-/// What one arm of a `Bool` connective's definition answers, the definition being a match on its first operand: a literal, the second operand, or the second operand's negation, `xor(b, true)`, which is how `Bool/not` is spelled once unfolded.
-pub enum Branch {
-    Literal(bool),
-    Second,
-    NegatedSecond,
-}
-
-/// A `Bool` connective as its definition steps: its first operand reduced, and where that is a literal, the answer `branch` names for it, so `true && b` is `b` and `false && b` is `false`. Nothing else of a connective is definitional: `b && true` is stuck where `b` is, as a match on `b` is, and what it is equal to is a law of `/std`'s.
-///
-/// **The second operand is read only by an arm that answers it.** Under a stuck first operand the match is stuck, and its second operand stays as written, as a stuck match's arms do: reducing it would be work no answer uses, and it made weak-head reduction of a `&&`/`||` tree its *full* normalization, a web of predicate definitions each naming the one before it twice unfolding `2^n` times under any demand on its top, since a local-bearing term is remembered by nothing — the cliff the bench's `scrutinee_refinement_measurements` records where the web is `proved`. Conversion compares that operand lazily through its own reduction, so no equality decision moves.
-pub fn reduce_bool_binary(
-    reducer: &mut impl Reducer,
-    left: &Term,
-    right: &Term,
-    branch: impl FnOnce(bool) -> Branch,
-    rebuild: impl FnOnce(Term, Term) -> Intrinsic,
-) -> Result<Subterm, ReduceError> {
-    let left = reducer.reduce_forced(left.clone())?;
-    let Some(first) = left.as_bool() else {
-        return Ok(Subterm::Intrinsic(rebuild(left, right.clone())));
-    };
-
-    Ok(match branch(first) {
-        Branch::Literal(value) => Subterm::Intrinsic(Intrinsic::Bool(value)),
-        Branch::Second => Term::unwrap_or_clone(reducer.reduce_forced(right.clone())?),
-        Branch::NegatedSecond => {
-            let right = reducer.reduce_forced(right.clone())?;
-            Subterm::Intrinsic(match right.as_bool() {
-                Some(value) => Intrinsic::Bool(!value),
-                None => Intrinsic::BoolXor(right, Term::intrinsic(Intrinsic::Bool(true))),
-            })
-        }
-    })
 }
 
 /// `Int/shl` and `Int/shr`: a signed value over a `Nat` count, the signed twins of [`reduce_nat_shl`](super::reduce_nat_shl) and its right shift. `cost` is what the fold may construct from the value's width and the count — [`shift_bound`](super::shift_bound) for a left shift, whose result grows by the count, and [`operand_bound`] for a right shift, whose result never does — and `fold` declines only a left shift by a count too large to be a shift count at all; the right shift is total, a count past the width answering the sign.

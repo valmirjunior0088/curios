@@ -66,21 +66,16 @@ fn bool_and_byte_keep_their_shapes() {
         ],
         curios_core::Term::free_var(&value),
     );
-    // Bool stays Bool-shaped and Byte stays Byte-shaped: the conjunction is an operation on booleans and the narrowing answers a byte, and the one natural is the literal the program narrows.
+    let natural = |value: usize| {
+        curios_core::Term::intrinsic(curios_core::Intrinsic::Nat(curios_core::Nat::new(value)))
+    };
+    // Bool stays Bool-shaped and Byte stays Byte-shaped: the comparison answers a boolean and the narrowing a byte, and the naturals are the literals the program compares and narrows.
     let body = curios_core::Term::let_(
         &b,
         curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType),
-        curios_core::Term::intrinsic(curios_core::Intrinsic::BoolAnd(
-            curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(true)),
-            curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(false)),
-        )),
+        curios_core::Term::intrinsic(curios_core::Intrinsic::nat_eql(natural(1), natural(2))),
         // Erasure drops the narrowing's bound, which is the half this asserts.
-        curios_core::Term::intrinsic(curios_core::Intrinsic::nat_to_byte(
-            curios_core::Term::intrinsic(curios_core::Intrinsic::Nat(curios_core::Nat::new(
-                7usize,
-            ))),
-            known,
-        )),
+        curios_core::Term::intrinsic(curios_core::Intrinsic::nat_to_byte(natural(7), known)),
     );
     let erased = erase(
         &module(Vec::new(), body),
@@ -90,7 +85,7 @@ fn bool_and_byte_keep_their_shapes() {
         curios_anf::test_support::shape(&erased),
         "\
 entry
-  Let ~v0$b = Operation BoolAnd [Bool(true), Bool(false)]
+  Let ~v0$b = Operation NatEql [Nat(1), Nat(2)]
   Let ~v1 = Operation NatToByte [Nat(7)]
   Return ~v1
 "

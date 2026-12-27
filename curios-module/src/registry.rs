@@ -48,6 +48,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         le: field(&[STD, "ops", "Cmp"], "le"),
         and: field(&[STD, "ops", "And"], "and"),
         or: field(&[STD, "ops", "Or"], "or"),
+        not: name(&[STD, "Bool", "not"]),
     },
     eql: EqlSyntax {
         eql: field(&[STD, "ops", "Eql", "Eql"], "eql"),

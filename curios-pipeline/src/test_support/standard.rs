@@ -31,7 +31,16 @@ pub fn edits() -> [Edit; 2] {
         Edit {
             label: "hub",
             file: "Bool.crs",
-            edit: |text| text.replacen("xor(b, true)", "xor(true, b)", 1),
+            edit: |text| {
+                let body = "match b | true => false | false => true end;";
+                assert!(text.contains(body), "`/std/Bool/not` is written `{body}`");
+
+                text.replacen(
+                    body,
+                    "match b | true => false | false => match b | true => false | false => true end end;",
+                    1,
+                )
+            },
         },
     ]
 }

@@ -175,6 +175,25 @@ let /std/Bool/Holds : (b: #BoolType) -> Prop =
         end;
 "#;
 
+/// The operators of `Bool`, each the match `/std` defines it as.
+pub const OPERATORS: &str = r#"
+let /std/Bool/not : (b: #BoolType) -> #BoolType =
+    (b: #BoolType) =>
+        #{goal = #BoolType} match b | false => true | true => false end;
+
+let /std/Bool/and : (a: #BoolType, b: #BoolType) -> #BoolType =
+    (a: #BoolType, b: #BoolType) =>
+        #{goal = #BoolType} match a | false => false | true => b end;
+
+let /std/Bool/or : (a: #BoolType, b: #BoolType) -> #BoolType =
+    (a: #BoolType, b: #BoolType) =>
+        #{goal = #BoolType} match a | false => b | true => true end;
+
+let /std/Bool/eql : (a: #BoolType, b: #BoolType) -> #BoolType =
+    (a: #BoolType, b: #BoolType) =>
+        #{goal = #BoolType} match a | false => /std/Bool/not(b) | true => b end;
+"#;
+
 /// The step from a proof of `Holds(b)` to the bound an operation's row states of `b`, by a match on `b`, where `/sys/Bool/known_of_holds` matches on the proof: what a fixture hands an operation its proof through, as every declaration of `/sys` does. It stands over [`PROPOSITIONS`].
 pub const KNOWN_OF_HOLDS: &str = r#"
 #{proof = true}

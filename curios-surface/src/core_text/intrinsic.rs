@@ -35,22 +35,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
         Intrinsic::Bytes(bytes) => bracketed_packed(bytes.as_bytes()),
         Intrinsic::Handle(handle) => called("Handle", vec![value(numeral(handle))]),
         Intrinsic::BoolType => called("BoolType", Vec::new()),
-        Intrinsic::BoolAnd(operand0, operand1) => called(
-            "BoolAnd",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
-        Intrinsic::BoolOr(operand0, operand1) => called(
-            "BoolOr",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
-        Intrinsic::BoolXor(operand0, operand1) => called(
-            "BoolXor",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
-        Intrinsic::BoolEql(operand0, operand1) => called(
-            "BoolEql",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
         Intrinsic::NatType => called("NatType", Vec::new()),
         Intrinsic::NatEql(operand0, operand1) => called(
             "NatEql",
@@ -611,22 +595,6 @@ pub fn intrinsic_read(
         "BoolType" => {
             operands::<0>(intrinsic, span)?;
             Intrinsic::BoolType
-        }
-        "BoolAnd" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::BoolAnd(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "BoolOr" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::BoolOr(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "BoolXor" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::BoolXor(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "BoolEql" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::BoolEql(term(operand0, reader)?, term(operand1, reader)?)
         }
         "NatType" => {
             operands::<0>(intrinsic, span)?;

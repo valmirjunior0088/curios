@@ -341,8 +341,8 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
         let [guard, _, probe, inner] = asked(
             certifier,
             &fill!(
-                "#NatLe(#NatAdd(c, 1), 3), #BoolAnd(${respelled}, #NatLe(#NatAdd(c, 1), 3))",
-                respelled = RESPELLED
+                "#NatLe(#NatAdd(c, 1), 3), ${conjunction}",
+                conjunction = and(RESPELLED, "#NatLe(#NatAdd(c, 1), 3)")
             ),
         );
         let judged = |certifier: &mut Certifier| {
@@ -449,7 +449,10 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
         &mut certifier,
         ASKED,
         &[
-            on_bool("#BoolAnd(#BoolAnd(#NatLe(#NatAdd(a, 1), b), #NatLe(#NatAdd(c, 1), b)), #BoolXor(#NatLe(#NatAdd(a, 1), b), true))"),
+            on_bool(&and(
+                &and("#NatLe(#NatAdd(a, 1), b)", "#NatLe(#NatAdd(c, 1), b)"),
+                &not("#NatLe(#NatAdd(a, 1), b)"),
+            )),
             on_product(1),
             on_product(0),
         ]

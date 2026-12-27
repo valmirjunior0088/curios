@@ -218,8 +218,8 @@ let /lemma : (
         match
             /stall_r2(100000000000)
         | mk(x, y) =>
-            #BoolOr(
-                #BoolOr(#BoolXor(#NatEql(x, 5), true), #BoolXor(#NatEql(y, 9), true)),
+            /std/Bool/or(
+                /std/Bool/or(/std/Bool/not(#NatEql(x, 5)), /std/Bool/not(#NatEql(y, 9))),
                 #{
                     goal = #BoolType,
                     cases = {family = /Same, 
@@ -247,8 +247,8 @@ let /lemma : (
             match
                 /stall_r2(100000000000)
             | mk(x, y) =>
-                #BoolOr(
-                    #BoolOr(#BoolXor(#NatEql(x, 5), true), #BoolXor(#NatEql(y, 9), true)),
+                /std/Bool/or(
+                    /std/Bool/or(/std/Bool/not(#NatEql(x, 5)), /std/Bool/not(#NatEql(y, 9))),
                     #{
                         goal = #BoolType,
                         cases = {family = /Same, 
@@ -272,8 +272,9 @@ let /lemma : (
 #[test]
 fn a_match_that_reads_nothing_of_its_proof_answers_as_the_strategy_does() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${MATCHES_THAT_READ_NOTHING_OF_THEIR_PROOF}",
+        "${PROPOSITIONS}\n${OPERATORS}\n${MATCHES_THAT_READ_NOTHING_OF_THEIR_PROOF}",
         PROPOSITIONS,
+        OPERATORS,
         MATCHES_THAT_READ_NOTHING_OF_THEIR_PROOF
     ));
 
@@ -333,24 +334,24 @@ let /second : (a: #BoolType, b: #BoolType) -> #BoolType =
 let /pick : (a: #BoolType) -> (b: #BoolType) -> #BoolType =
     (a: #BoolType) =>
         (b: #BoolType) =>
-            #BoolOr(a, b);
+            /std/Bool/or(a, b);
 let /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
-        #BoolOr(
-            #BoolOr(
+        /std/Bool/or(
+            /std/Bool/or(
                 ((x: #BoolType, y: #BoolType) => /second(y, x))(c, true),
                 ((x: #BoolType) => /second(x, x))(c)
             ),
             ((x: #BoolType) => /pick(x)(x))(c)
         )
     )
-) -> /std/Bool/Holds(#BoolOr(#BoolOr(c, c), #BoolOr(c, c))) =
+) -> /std/Bool/Holds(/std/Bool/or(/std/Bool/or(c, c), /std/Bool/or(c, c))) =
     (
         c: #BoolType,
         h: /std/Bool/Holds(
-            #BoolOr(
-                #BoolOr(
+            /std/Bool/or(
+                /std/Bool/or(
                     ((x: #BoolType, y: #BoolType) => /second(y, x))(c, true),
                     ((x: #BoolType) => /second(x, x))(c)
                 ),
@@ -366,8 +367,9 @@ let /lemma : (
 #[test]
 fn a_literal_that_only_looks_like_an_eta_redex_is_applied_as_it_is() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${LITERALS_THAT_ONLY_LOOK_LIKE_ETA_REDEXES}",
+        "${PROPOSITIONS}\n${OPERATORS}\n${LITERALS_THAT_ONLY_LOOK_LIKE_ETA_REDEXES}",
         PROPOSITIONS,
+        OPERATORS,
         LITERALS_THAT_ONLY_LOOK_LIKE_ETA_REDEXES
     ));
 
@@ -453,8 +455,8 @@ let /parity : (n: #NatType) -> #NatType =
 let /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
-        #BoolOr(
-            #BoolAnd(
+        /std/Bool/or(
+            /std/Bool/and(
                 #NatEql(/parity(3), 1),
                 #NatEql(
                     #ListFold(#NatType, #NatType, #List(#NatType, []), /parity(3), (a: #NatType, b: #NatType) => b),
@@ -468,8 +470,8 @@ let /lemma : (
     (
         c: #BoolType,
         h: /std/Bool/Holds(
-            #BoolOr(
-                #BoolAnd(
+            /std/Bool/or(
+                /std/Bool/and(
                     #NatEql(/parity(3), 1),
                     #NatEql(
                         #ListFold(#NatType, #NatType, #List(#NatType, []), /parity(3), (a: #NatType, b: #NatType) => b),
@@ -488,8 +490,9 @@ let /lemma : (
 #[test]
 fn two_recursive_calls_reached_at_both_demands_in_one_run_keep_their_own_values() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${TWO_CALLS_AT_BOTH_DEMANDS_IN_ONE_RUN}",
+        "${PROPOSITIONS}\n${OPERATORS}\n${TWO_CALLS_AT_BOTH_DEMANDS_IN_ONE_RUN}",
         PROPOSITIONS,
+        OPERATORS,
         TWO_CALLS_AT_BOTH_DEMANDS_IN_ONE_RUN
     ));
 

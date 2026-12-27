@@ -14,8 +14,7 @@
 //! - Where all of those leave one, through the bounds the facts give over the integers alone: a row whose coefficients share a factor its constant does not, rounded where the values found break it, and split on ([`roundings`]): `2 * a != 3`, which no fact is needed for. A consequence no such bound gives is refused, as `omega` without its dark and grey shadows refuses it.
 //! - Where every one of those leaves one, through the values a decision chooses, each read as the two it is chosen between, off what it computes to and under no name ([`choices`]): `Nat/min(x, y) <= x`, and a bound through a clamp a program wrote. Asked last, since each such value doubles the cases.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
-//! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]).
-//! - A match that says `&&`, `||` or `Bool/not` of its first operand, as the operator, the proof restated of the match ([`operated`]).
+//! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]). `&&`, `||` and `Bool/not` are read at the match each unfolds to, so a match a program writes itself is read as they are.
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A term equal to itself, `Holds(a == a)`, by a law of the recursion being elaborated, where nothing above proves it ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give is taken ahead of it.
 //! - An equation whose two sides convert with nothing solved, at any type, by `Eq/refl()`, where nothing above proves it ([`asked_last`]). One whose sides are one as written never comes here: it is the fill's.
@@ -220,7 +219,7 @@ fn asked_last(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error
     {
         return Ok(Some(proof));
     }
-    if let Some(Headed::Equation(left, right)) = headed(context, bound)?
+    if let Some(Headed::Equation(_, left, right)) = headed(context, bound)?
         && converted(context, &left, &right, bound)?
     {
         return reflexive(context, bound);
@@ -245,12 +244,6 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
         && let Some((first, second)) = conjunction(context, stated.as_ref().unwrap_or(decision))?
     {
         return conjoined(context, bound, reduced, &first, &second);
-    }
-    // A match that says one of `Bool`'s operators is proved as the operator is.
-    if let Some(Goal::Decision(decision)) = &goal
-        && let Some(matched) = matched(context, stated.as_ref().unwrap_or(decision))?
-    {
-        return operated(context, bound, &matched);
     }
     // An equation at a type that decides its equality is proved as the decision is, and crossed by the laws of that equality.
     if goal.is_none()
@@ -355,22 +348,24 @@ fn stated_by_a_fact(
     stated_by: StatedBy,
 ) -> Result<Option<Entailed>, Error> {
     profile!("entailment::stated_by_a_fact");
+    let about = truth_value_of(context, bound)?;
+    let about = about.as_ref();
     for (name, type_) in binders(context) {
         for statement in statements(context, &name, &type_)? {
             if stated_by == StatedBy::Heads
-                && let Some(entailed) = stating(context, &statement, bound)?
+                && let Some(entailed) = stating(context, &statement, bound, about)?
             {
                 return Ok(Some(entailed));
             }
             for conjunct in conjuncts(context, &statement, stated_by)? {
-                if let Some(entailed) = stating(context, &conjunct, bound)? {
+                if let Some(entailed) = stating(context, &conjunct, bound, about)? {
                     return Ok(Some(entailed));
                 }
             }
         }
     }
     for conjunct in guard_conjuncts(context, stated_by)? {
-        if let Some(entailed) = stating(context, &conjunct, bound)? {
+        if let Some(entailed) = stating(context, &conjunct, bound, about)? {
             return Ok(Some(entailed));
         }
     }
@@ -378,11 +373,20 @@ fn stated_by_a_fact(
 }
 
 /// What `statement` makes of `bound` where what it states converts with the bound with nothing solved: its proof, checked against the bound, or what the check said where it refuses.
+///
+/// **What both are about is asked first.** `about` is the truth value the bound says something of ([`truth_value_of`]), and a statement about another one is not the bound whatever it says: the other side of its equation may be anything to compute, and nothing asks for it.
 fn stating(
     context: &mut Context,
     statement: &Statement,
     bound: &Term,
+    about: Option<&Term>,
 ) -> Result<Option<Entailed>, Error> {
+    if let Some(about) = about
+        && let Some(stated) = truth_value_of(context, &statement.stated)?
+        && !converted(context, &stated, about, bound)?
+    {
+        return Ok(None);
+    }
     match converted(context, &statement.stated, bound, bound)? {
         true => Ok(Some(match check(context, &statement.proof, bound)? {
             Ok(proof) => Entailed::Proved(proof),
@@ -398,51 +402,6 @@ fn converted(context: &mut Context, this: &Term, that: &Term, bound: &Term) -> R
         Error::from_reduce(error, |refusal| {
             Error::reduce_exhausted(bound.clone(), refusal)
         })
-    })
-}
-
-/// A bound whose decision is the match one of `Bool`'s operators is, proved by a fact that states it or through the operator: `Holds` of that is a bound of its own, asked of the fill and then of this procedure, and its proof is restated of the match ([`Matched::to_match`]). Refused, it is refused as the operator's bound is.
-fn operated(context: &mut Context, bound: &Term, matched: &Matched) -> Result<Entailed, Error> {
-    let outright = |context: &mut Context, stated_by| {
-        context.with_entailing(|context| stated_by_a_fact(context, bound, stated_by))
-    };
-    let entailed = match outright(context, StatedBy::Heads)? {
-        Some(entailed) => entailed,
-        None => match through_operator(context, bound, matched)? {
-            Entailed::Refused(refusal) => {
-                outright(context, StatedBy::Reduct)?.unwrap_or(Entailed::Refused(refusal))
-            }
-            proved => proved,
-        },
-    };
-    if let Entailed::Proved(proof) = &entailed {
-        context.credit(proof);
-    }
-    Ok(entailed)
-}
-
-/// The half of [`operated`] no fact states.
-fn through_operator(
-    context: &mut Context,
-    bound: &Term,
-    matched: &Matched,
-) -> Result<Entailed, Error> {
-    let operator = embed(&Term::intrinsic(matched.operator()));
-    let holding = case_of(context, operator, true);
-    let Some(asked) = stated(context, &holding)? else {
-        return Ok(Entailed::Refused(Refusal::default()));
-    };
-    let proof = match trivially_inhabited(context, &asked)? {
-        Trivial::Proof(proof) => proof,
-        Trivial::Reduct(reduct) => match entail(context, &asked, &reduct)? {
-            Entailed::Proved(proof) => proof,
-            refused => return Ok(refused),
-        },
-    };
-    let proof = matched.to_match(context, embed(&proof));
-    Ok(match check(context, &proof, bound)? {
-        Ok(proof) => Entailed::Proved(proof),
-        Err(checked) => Entailed::Refused(Refusal::rejected(checked)),
     })
 }
 
@@ -637,7 +596,7 @@ fn read_through_a_member(context: &Context, proof: &Term) -> bool {
 fn reflexivity(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
     let decision = match headed(context, bound)? {
         Some(Headed::Decision(decision)) => zonk_solved_term_metas(context, &decision),
-        Some(Headed::Equation(left, right)) => {
+        Some(Headed::Equation(_, left, right)) => {
             let [left, right] = [left, right].map(|side| zonk_solved_term_metas(context, &side));
 
             return match one_as_written(&left, &right) {

@@ -252,28 +252,6 @@ fn byte_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     ]
 }
 
-// `Bool` rides the same i31ref/u32 carrier as `Nat`, with `false`/`true` as `0`/`1`. `and`/`or`/`xor` are bitwise machine ops on those bits — exact boolean logic — and `eql` is the `Nat` equality op (`i32.eq`) on that single bit, so all four are intrinsics rather than `match` definitions. `not` has no machine instruction; `/std/Bool` defines it as `xor(b, true)`.
-fn bool_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
-    vec![
-        documented(
-            &["True when both are."],
-            binary("and", syntax, Intrinsic::BoolAnd),
-        ),
-        documented(
-            &["True when either is."],
-            binary("or", syntax, Intrinsic::BoolOr),
-        ),
-        documented(
-            &["True when exactly one is."],
-            binary("xor", syntax, Intrinsic::BoolXor),
-        ),
-        documented(
-            &["Whether the two are equal."],
-            binary("eql", syntax, Intrinsic::BoolEql),
-        ),
-    ]
-}
-
 fn int_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     vec![
         documented(
@@ -965,7 +943,6 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
             &["The two truth values, `true` and `false`."],
             constant("Bool", syntax, Intrinsic::BoolType),
             [
-                items(bool_ops(syntax)),
                 propositions(syntax),
                 vec![known_of_holds()],
             ]

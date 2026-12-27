@@ -436,12 +436,8 @@ impl Term {
                 .as_free()
                 .copied()
                 .map(|local| HeadTag::Name(Mention::Local(local))),
-            // A decidable comparison's normal form is an intrinsic node, not an application, so it has no named head. Scrutinee refinement keys on this tag and the reducer's probe gates on it, so an untagged key could be registered but never looked up, and an operator-spelled scrutinee would lose its arm refinement where the equivalent `Nat/le(a, b)` keeps it. The boolean connectives are tagged for the same reason: `match x && g(7)` resolves to a `BoolAnd` the way `a <= b` resolves to a `NatLe`, and a `Bool`-valued scrutinee is one a program matches on.
+            // A decidable comparison's normal form is an intrinsic node, not an application, so it has no named head. Scrutinee refinement keys on this tag and the reducer's probe gates on it, so an untagged key could be registered but never looked up, and an operator-spelled scrutinee would lose its arm refinement where the equivalent `Nat/le(a, b)` keeps it. An operator of `Bool` needs none: `x && g(7)` is met at the match it is stuck at, against the reduced spelling its arm's equation keeps.
             Subterm::Intrinsic(intrinsic) => match intrinsic {
-                Intrinsic::BoolAnd(..) => Some(HeadTag::Intrinsic("intrinsic:BoolAnd")),
-                Intrinsic::BoolOr(..) => Some(HeadTag::Intrinsic("intrinsic:BoolOr")),
-                Intrinsic::BoolXor(..) => Some(HeadTag::Intrinsic("intrinsic:BoolXor")),
-                Intrinsic::BoolEql(..) => Some(HeadTag::Intrinsic("intrinsic:BoolEql")),
                 Intrinsic::NatEql(..) => Some(HeadTag::Intrinsic("intrinsic:NatEql")),
                 Intrinsic::NatLe(..) => Some(HeadTag::Intrinsic("intrinsic:NatLe")),
                 Intrinsic::IntEql(..) => Some(HeadTag::Intrinsic("intrinsic:IntEql")),

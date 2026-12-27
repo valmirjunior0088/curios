@@ -199,7 +199,9 @@ fn a_library_definition_is_answered_with_its_type_and_text() {
     assert_eq!(described.witnesses, None);
     assert_eq!(
         described.declaration.as_ref().map(Declaration::written),
-        Some("--- The other value.\npub let not(b: Bool) -> Bool =>\n    xor(b, true);"),
+        Some(
+            "--- The other value.\npub let not(b: Bool) -> Bool =>\n    match b | true => false | false => true end;"
+        ),
     );
 }
 

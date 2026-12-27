@@ -67,6 +67,8 @@ struct Certified {
 pub struct Spelling {
     /// The root every intrinsic is written under, read off the registry the spelling is made with ([`RootSyntax::sys`](curios_common::RootSyntax)).
     sys: &'static str,
+    /// The function `a != b` is a call of, read off the registry as `sys` is ([`OperatorSyntax::not`](curios_common::OperatorSyntax::not)).
+    not: Global,
     /// axis (a) — local binders to their source-style names.
     pretty: Option<Rc<Rename>>,
     /// axis (b) without a reader — global qualified names to their shortest unambiguous suffix.
@@ -201,18 +203,22 @@ impl ReaderNames {
 impl Spelling {
     /// The faithful spelling under `syntax`: core's own names, every universe shown, and each intrinsic under the root `syntax` mounts `/sys` at. Every other spelling is this one with axes set.
     pub fn new(syntax: &SyntaxRegistry) -> Self {
-        Self::rooted(syntax.roots.sys)
+        Self::rooted(
+            syntax.roots.sys,
+            Global::Authored(syntax.operator.not.qualifier()),
+        )
     }
 
     /// The faithful spelling under this one's root: core's own names, nothing abbreviated, every universe shown — what a report falls back to where its reader's spelling would write two different terms alike.
     pub fn unabbreviated(&self) -> Self {
-        Self::rooted(self.sys)
+        Self::rooted(self.sys, self.not)
     }
 
-    /// The faithful spelling writing each intrinsic under `sys`.
-    fn rooted(sys: &'static str) -> Self {
+    /// The faithful spelling writing each intrinsic under `sys`, and a call of `not` over an equality as `!=`.
+    fn rooted(sys: &'static str, not: Global) -> Self {
         Self {
             sys,
+            not,
             pretty: None,
             shorten: None,
             erase_universes: false,
@@ -237,6 +243,11 @@ impl Spelling {
     /// The root every intrinsic is written under.
     pub fn sys(&self) -> &'static str {
         self.sys
+    }
+
+    /// The function `a != b` is a call of.
+    pub fn not(&self) -> &Global {
+        &self.not
     }
 
     /// Rename local binders to source-style names (axis (a)).
@@ -1257,19 +1268,6 @@ pub enum IntrinsicForm<T = Term> {
     Handle(u32),
 }
 
-/// The operands of the `a != b` a reader writes, where `xor(compared, negation)` is one: `a != b` elaborates to `Bool/not(a == b)`, which is `xor(a == b, true)`, so `compared` is an equality the table writes `==` and `negation` the literal `true`.
-fn negated_equality<T: IntrinsicOperand>(compared: &T, negation: &T) -> Option<(T, T)> {
-    if !matches!(negation.as_intrinsic(), Some(Intrinsic::Bool(true))) {
-        return None;
-    }
-    // An equality holds no proof, so whether its reader states one is never asked.
-    let states: fn(&T) -> bool = |_| false;
-    match intrinsic_form(compared.as_intrinsic()?.clone(), states) {
-        IntrinsicForm::Infix(InfixOp::Eql, left, right) => Some((left, right)),
-        _ => None,
-    }
-}
-
 /// The absolute path a reader writes an intrinsic's `path` by: an operation at its own path, and a carrier's type at the root, where `/sys` hoists it — `/sys/Bool`.
 pub fn intrinsic_path(sys: &str, path: &str) -> Qualifier {
     Qualifier::from(iter::once(sys).chain(path.split('/')))
@@ -1447,17 +1445,6 @@ fn operated_form<T: IntrinsicOperand>(
     match intrinsic {
         Intrinsic::BoolType => IntrinsicForm::Named("Bool"),
         Intrinsic::Bool(value) => IntrinsicForm::Bool(value),
-        Intrinsic::BoolAnd(l, r) => operated("&&", "Bool/and", l, r),
-        Intrinsic::BoolOr(l, r) => operated("||", "Bool/or", l, r),
-        Intrinsic::BoolXor(l, r) => match negated_equality(&l, &r).filter(|_| operators) {
-            Some((left, right)) => IntrinsicForm::Infix(InfixOp::Neq, left, right),
-            None => IntrinsicForm::Call {
-                path: "Bool/xor".into(),
-                implicits: vec![],
-                explicits: vec![l, r],
-            },
-        },
-        Intrinsic::BoolEql(l, r) => operated("==", "Bool/eql", l, r),
         Intrinsic::NatType => IntrinsicForm::Named("Nat"),
         Intrinsic::Nat(Nat::Zero) => IntrinsicForm::Nat(Natural::zero()),
         // A successor over `0` is a plain numeral; over a symbolic tail it is that tail plus its literal floor.

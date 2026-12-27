@@ -12,7 +12,7 @@
 //!
 //! **A comparison is in no step.** `<=` and `==` compute by their defining equations, and two that do not compute to one form are one where their operands convert, `==` with its two in either order; what else one proposition of the order says of another is a lemma of `/std`.
 //!
-//! `Bool`'s connectives are in no step: each is a match on its first operand, which reduction takes, and what one is equal to past that is a law `/std` states.
+//! `Bool`'s operators are in no step: each is a definition of `/std`'s, a match on its first operand, and what one is equal to past that is a law `/std` states.
 //!
 //! **The chain decides; each checker discharges.** What it cannot settle comes back — a residual pair, the congruence's operands, or the atoms it needs classed before it can read on — rather than being compared here, because the two checkers compare differently and must: the elaborator enqueues and may solve, while the certifier compares in order, inside the pairs its goal stands in. Nothing here calls a judgment.
 //!

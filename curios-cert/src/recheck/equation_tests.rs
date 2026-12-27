@@ -208,13 +208,13 @@ const A_READERS_ANSWER_UNDER_A_SPLIT: &str = r#"
         #NatType
     | true =>
         {}
-    end, guard: /std/Bool/Holds(#BoolXor(#{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
+    end, guard: /std/Bool/Holds(/std/Bool/not(#{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
         | false =>
             #NatEql(a, #NatAdd(b, 1))
         | true =>
             #NatEql(a, b)
-        end, true))) =>
-    #{goal = /std/Bool/Holds(#BoolXor(#NatEql(b, a), true))} match #{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
+        end))) =>
+    #{goal = /std/Bool/Holds(/std/Bool/not(#NatEql(b, a)))} match #{goal = #BoolType} match #NatEql(#NatSub(h(p), h(q)), 0)
     | false =>
         #NatEql(a, #NatAdd(b, 1))
     | true =>
@@ -229,18 +229,18 @@ const A_READERS_ANSWER_UNDER_A_SPLIT: &str = r#"
                 #{node = Variant}
                 /std/Bool/True/qed()
             | true =>
-                let inside: /std/Bool/Holds(#BoolXor(#NatEql(b, a), true)) =
+                let inside: /std/Bool/Holds(/std/Bool/not(#NatEql(b, a))) =
                     #{node = Variant}
                     /std/Bool/True/qed();
                 #{node = Variant}
                 /std/Bool/True/qed()
             end;
-        let after: /std/Bool/Holds(#BoolXor(#NatEql(b, a), true)) =
+        let after: /std/Bool/Holds(/std/Bool/not(#NatEql(b, a))) =
             #{node = Variant}
             /std/Bool/True/qed();
         after
     | true =>
-        #{goal = /std/Bool/Holds(#BoolXor(#NatEql(b, a), true)), cases = {family = /std/Bool/False}} match guard
+        #{goal = /std/Bool/Holds(/std/Bool/not(#NatEql(b, a))), cases = {family = /std/Bool/False}} match guard
         end
     end)(
     false,
@@ -258,8 +258,9 @@ const A_READERS_ANSWER_UNDER_A_SPLIT: &str = r#"
 #[test]
 fn a_readers_answer_through_a_restated_guard_answers_nothing_after_the_split() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_READERS_ANSWER_UNDER_A_SPLIT}",
+        "${PROPOSITIONS}\n${OPERATORS}\n${A_READERS_ANSWER_UNDER_A_SPLIT}",
         PROPOSITIONS,
+        OPERATORS,
         A_READERS_ANSWER_UNDER_A_SPLIT
     ));
 
@@ -378,7 +379,7 @@ let /w : (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))
     (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))) =>
         #{goal = /std/Bool/False} match g(e)
         | false =>
-            let k: /std/Bool/Holds(#BoolEql(g(e), false)) =
+            let k: /std/Bool/Holds(/std/Bool/eql(g(e), false)) =
                 /std/Bool/True/qed();
             #{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match h
             end
@@ -392,8 +393,9 @@ let /w : (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))
 #[test]
 fn a_refused_arm_is_not_withdrawn_by_its_siblings_equation() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_REFUSED_ARM_BESIDE_ITS_SIBLINGS_EQUATION}",
+        "${PROPOSITIONS}\n${OPERATORS}\n${A_REFUSED_ARM_BESIDE_ITS_SIBLINGS_EQUATION}",
         PROPOSITIONS,
+        OPERATORS,
         A_REFUSED_ARM_BESIDE_ITS_SIBLINGS_EQUATION
     ));
 

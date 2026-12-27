@@ -111,7 +111,7 @@ fn always_reads(value: &Term, sought: impl Fn(&Term) -> bool) -> bool {
 
 /// The parts of `term` its reduction reduces whatever they are and whatever arm the reader stands in: what it matches on, what a successor stands on, both sides of a sum, a difference, a product, a quotient or a remainder, and each operand of a concatenation. Each fold reduces them before it looks at any.
 ///
-/// **A part put here wrongly loses a fact, and one left out leaves a circle to the budget.** So nothing is read beneath a form an equation may answer as written, a projection, a call, a connective or a comparison ([`Term::head_key`]): an arm around the reader may answer it, and its parts are then read by nobody. Nor is an arm here, a payload or a list's element, nor what a match that states the proposition it eliminates is on, which that may decide alone. The operations not named read their operands too, and wait for a program that needs them.
+/// **A part put here wrongly loses a fact, and one left out leaves a circle to the budget.** So nothing is read beneath a form an equation may answer as written, a projection, a call or a comparison ([`Term::head_key`]): an arm around the reader may answer it, and its parts are then read by nobody. Nor is an arm here, a payload or a list's element, nor what a match that states the proposition it eliminates is on, which that may decide alone. The operations not named read their operands too, and wait for a program that needs them.
 fn always_read(term: &Term) -> Vec<&Term> {
     match &**term {
         Subterm::Match(Match { head, cases, .. }) if cases.stated().is_none() => vec![head],
@@ -298,7 +298,7 @@ pub fn written_as_a_case<D: Driver>(driver: &D, term: &Term) -> bool {
 
 /// What the elimination `cases` reads its scrutinee as, `forced` being the scrutinee as reduction forced it, where the carriers' algebra decides more of it than the fold did: a structural `Nat` with no floor as the successor its products of two symbolic sums distribute to ([`Nat::normalize`]). Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to that value's arm; read here, reduction reaches the arm too.
 ///
-/// **A value only where the elimination then takes an arm**, a successor, so no stuck form is respelled, and nothing is distributed to learn that it is stuck ([`Nat::distributes_to_successor`]). A match of any other kind reads nothing here: a `Bool` connective is a match on its first operand, which the fold takes, and nothing past it is definitional.
+/// **A value only where the elimination then takes an arm**, a successor, so no stuck form is respelled, and nothing is distributed to learn that it is stuck ([`Nat::distributes_to_successor`]). A match of any other kind reads nothing here.
 ///
 /// **Both checkers call it**, in both reductions and at one point, since the distribution asks no judgment, as a fold asks none.
 pub fn read_scrutinee(
@@ -657,7 +657,7 @@ impl Threshold {
 pub enum Thresholds {
     /// Every one: reading the form could take one of its atoms for another, or distribute a product, which moves what its comparisons read.
     Any,
-    /// Those of the comparisons the form is or holds under its connectives.
+    /// That of the comparison the form is, where it is one.
     Among(Vec<Threshold>),
 }
 
@@ -671,7 +671,7 @@ impl Thresholds {
     }
 }
 
-/// The threshold of an equation whose reduced spelling is `spelling`: a `Nat` or `Int` comparison, under any connective with a literal, with no product the readers distribute, no metavariable and no atom but locals and closed operations — so no classing takes one of its atoms for another, and no solution moves it once filed. `None` for any other spelling, which every stuck form may meet.
+/// The threshold of an equation whose reduced spelling is `spelling`: a `Nat` or `Int` comparison, with no product the readers distribute, no metavariable and no atom but locals and closed operations — so no classing takes one of its atoms for another, and no solution moves it once filed. `None` for any other spelling, which every stuck form may meet.
 pub fn equation_threshold(
     driver: &mut impl IntrinsicDriver,
     spelling: &Term,
@@ -679,10 +679,9 @@ pub fn equation_threshold(
     if spelling.has_metavar() || stuck_product(spelling) {
         return Ok(None);
     }
-    let mut thresholds = Vec::new();
-    if !comparisons(spelling, &mut thresholds) || thresholds.len() != 1 {
+    let Some(threshold) = threshold_of(spelling) else {
         return Ok(None);
-    }
+    };
     let inert = atoms_in(&mut Reduced(driver), spelling)?
         .iter()
         .all(|atom| match &**atom {
@@ -691,10 +690,10 @@ pub fn equation_threshold(
             _ => false,
         });
 
-    Ok(thresholds.pop().filter(|_| inert))
+    Ok(inert.then_some(threshold))
 }
 
-/// The thresholds `form`, a stuck form a probe puts to the equations, may meet one at: those of each comparison it is or holds under its connectives, read as it stands and as the readers prepare it. [`Thresholds::Any`] where either reading has a product the readers distribute, or atoms some two of which may be one.
+/// The thresholds `form`, a stuck form a probe puts to the equations, may meet one at: that of the comparison it is, read as it stands and as the readers prepare it. [`Thresholds::Any`] where either reading has a product the readers distribute, or atoms some two of which may be one.
 pub fn probe_thresholds(
     driver: &mut impl IntrinsicDriver,
     form: &Term,
@@ -712,34 +711,18 @@ pub fn probe_thresholds(
         if stuck_product(reading) || classable(&atoms_in(&mut Reduced(driver), reading)?) {
             return Ok(Thresholds::Any);
         }
-        comparisons(reading, &mut among);
+        among.extend(threshold_of(reading));
     }
 
     Ok(Thresholds::Among(among))
 }
 
-/// The thresholds of the comparisons `term` is or holds under its `Bool` connectives, pushed onto `found`: whether every other leaf is a literal.
-fn comparisons(term: &Term, found: &mut Vec<Threshold>) -> bool {
-    recurse(|| match &**term {
-        Subterm::Intrinsic(Intrinsic::Bool(_)) => true,
-        Subterm::Intrinsic(
-            Intrinsic::BoolAnd(left, right)
-            | Intrinsic::BoolOr(left, right)
-            | Intrinsic::BoolXor(left, right)
-            | Intrinsic::BoolEql(left, right),
-        ) => {
-            let left = comparisons(left, found);
-            comparisons(right, found) && left
-        }
-        Subterm::Intrinsic(comparison) => match Threshold::of(comparison) {
-            Some(threshold) => {
-                found.push(threshold);
-                true
-            }
-            None => false,
-        },
-        _ => false,
-    })
+/// The threshold of the comparison `term` is, where it is one.
+fn threshold_of(term: &Term) -> Option<Threshold> {
+    match &**term {
+        Subterm::Intrinsic(comparison) => Threshold::of(comparison),
+        _ => None,
+    }
 }
 
 /// Whether `term` holds a product of sums the readers distribute before they compare it.

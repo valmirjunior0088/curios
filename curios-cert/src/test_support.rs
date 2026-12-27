@@ -163,6 +163,32 @@ pub fn read_module(text: &str) -> Definitions {
     definitions
 }
 
+/// `a && b`, the match `/std` defines it as.
+pub fn and(a: &str, b: &str) -> String {
+    fill!(
+        "#{goal = #BoolType} match ${a} | false => false | true => ${b} end",
+        a,
+        b
+    )
+}
+
+/// `a || b`, the match `/std` defines it as.
+pub fn or(a: &str, b: &str) -> String {
+    fill!(
+        "#{goal = #BoolType} match ${a} | false => ${b} | true => true end",
+        a,
+        b
+    )
+}
+
+/// `Bool/not(a)`, the match `/std` defines it as.
+pub fn not(a: &str) -> String {
+    fill!(
+        "#{goal = #BoolType} match ${a} | false => true | true => false end",
+        a
+    )
+}
+
 /// The term `text` closes with, Curios/Core read with nothing in scope and declaring nothing: a candidate a suite below the walk puts to one judgment.
 ///
 /// # Panics

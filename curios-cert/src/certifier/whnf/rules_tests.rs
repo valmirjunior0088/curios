@@ -283,14 +283,23 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
     assert_eq!(certifier.reduce_forced(applied), Ok(y));
 }
 
-/// A boolean operation reduces its right operand only once its left is a literal, an equality as much as a connective, each being a match on its left operand. The left here is a local, so the right — a fold that would answer `true` — is handed back as written; with the left `true`, the same right folds and so does the whole. This is the rule that keeps weak-head reduction of a `&&`/`||` tree from being its full normalization, which on a web of predicate definitions naming each other twice would be `2^n` under every demand — see `reduce_bool_binary`.
+/// An operator of `Bool` reduces its right operand only once its left is a literal, an equality as much as a conjunction, each being a match on its left operand. The left here is a local, so the right — a fold that would answer `true` — is handed back as written; with the left `true`, the same right folds and so does the whole. This is the rule that keeps weak-head reduction of a `&&`/`||` tree from being its full normalization, which on a web of predicate definitions naming each other twice would be `2^n` under every demand.
 #[test]
 fn a_stuck_left_operand_leaves_the_right_as_written() {
     let mut certifier = certifier();
     let [stuck, equality, open] = under(
         &mut certifier,
         "x: #BoolType",
-        "#BoolAnd(x, #BoolAnd(true, true)), #BoolEql(x, #BoolAnd(true, true)), #BoolAnd(true, #BoolAnd(true, true))",
+        &fill!(
+            "${stuck}, ${equality}, ${open}",
+            stuck = and("x", &and("true", "true")),
+            equality = fill!(
+                "#{goal = #BoolType} match x | false => ${negated} | true => ${right} end",
+                negated = not(&and("true", "true")),
+                right = and("true", "true")
+            ),
+            open = and("true", &and("true", "true"))
+        ),
     );
 
     assert_eq!(

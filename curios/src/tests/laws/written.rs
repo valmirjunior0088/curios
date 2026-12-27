@@ -879,12 +879,14 @@ const CARRIERS: &[Carrier] = &[
     Carrier {
         name: "Bool",
         binders: "b: Bool, c: Bool, d: Bool, x: Nat, y: Nat, p: (Nat) -> Bool",
-        // `!=` at `Bool` is `xor` of the equality, which steps on its first operand: `true != b` is `Bool/not(b)`.
-        held: &["Eq()(true != b, Bool/not(b))"],
-        refused: &[
-            // Each connective is a match on its first operand and steps as its definition does, so every law past that is `/std`'s to prove and neither conversion holds it: a leaf beside its own spelling, an equality against a literal on the right, a negation undone, commuted, reassociated and repeated leaves, the laws that relate one connective to another, and a comparison beside its dual negated.
-            "Eq()(p(x + 1) && p(y + 1), p(y + 1) && p(x + 1))",
+        // `==` and `Bool/not` are each a match on their first operand, so two of them are one where the arms are: `true != b` steps to `Bool/not(b)`, and `b == false` answers in each arm what `Bool/not(b)` does.
+        held: &[
+            "Eq()(true != b, Bool/not(b))",
             "Eq()(b == false, Bool/not(b))",
+        ],
+        refused: &[
+            // Each connective is a match on its first operand and steps as its definition does, so every law past that is `/std`'s to prove and neither conversion holds it: a leaf beside its own spelling, a disequality against a literal on the right, a negation undone, commuted, reassociated and repeated leaves, the laws that relate one connective to another, and a comparison beside its dual negated.
+            "Eq()(p(x + 1) && p(y + 1), p(y + 1) && p(x + 1))",
             "Eq()(b != true, Bool/not(b))",
             "Eq()(Bool/not(Bool/not(b)), b)",
             "Eq()((b && c) && b, c && b)",

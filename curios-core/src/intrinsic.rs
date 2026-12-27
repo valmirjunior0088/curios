@@ -23,10 +23,6 @@ use {
 pub enum Intrinsic<T = Term> {
     BoolType,
     Bool(bool),
-    BoolAnd(T, T),
-    BoolOr(T, T),
-    BoolXor(T, T),
-    BoolEql(T, T),
     NatType,
     Nat(Nat<T>),
     NatEql(T, T),
@@ -299,17 +295,6 @@ impl Intrinsic {
         S: Into<Term>,
     {
         Self::NatLe(left.into(), right.into())
-    }
-
-    /// The operand a `Bool` connective is a match on, its first: what it waits on where it is stuck. `None` for any other operation.
-    pub fn connective_scrutinee(&self) -> Option<&Term> {
-        match self {
-            Self::BoolAnd(first, _)
-            | Self::BoolOr(first, _)
-            | Self::BoolXor(first, _)
-            | Self::BoolEql(first, _) => Some(first),
-            _ => None,
-        }
     }
 
     /// A `NatAdd` node from anything term-shaped.
@@ -750,10 +735,6 @@ impl<T: Shaped> Intrinsic<T> {
             | Intrinsic::NatShl(a, b)
             | Intrinsic::NatPow(a, b)
             | Intrinsic::NatShr(a, b)
-            | Intrinsic::BoolAnd(a, b)
-            | Intrinsic::BoolOr(a, b)
-            | Intrinsic::BoolXor(a, b)
-            | Intrinsic::BoolEql(a, b)
             | Intrinsic::IntEql(a, b)
             | Intrinsic::IntAdd(a, b)
             | Intrinsic::IntSub(a, b)
@@ -1063,10 +1044,6 @@ impl<T> Intrinsic<T> {
                 nat: operand(nat)?,
                 below: operand(below)?,
             },
-            Intrinsic::BoolAnd(l, r) => try_binary(l, r, operand, Intrinsic::BoolAnd)?,
-            Intrinsic::BoolOr(l, r) => try_binary(l, r, operand, Intrinsic::BoolOr)?,
-            Intrinsic::BoolXor(l, r) => try_binary(l, r, operand, Intrinsic::BoolXor)?,
-            Intrinsic::BoolEql(l, r) => try_binary(l, r, operand, Intrinsic::BoolEql)?,
             Intrinsic::IntType => Intrinsic::IntType,
             Intrinsic::Int(value) => Intrinsic::Int(value.clone()),
             Intrinsic::IntEql(l, r) => try_binary(l, r, operand, Intrinsic::IntEql)?,

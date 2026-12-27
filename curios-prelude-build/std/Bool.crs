@@ -26,7 +26,7 @@ use /std/ops/{Cmp, Ord, Eql, Or, And}
 
 --- The other value.
 pub let not(b: Bool) -> Bool =>
-    xor(b, true);
+    match b | true => false | false => true end;
 
 --- `true` or `false`, as written.
 pub let to_str(b: Bool) -> Str =>

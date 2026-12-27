@@ -197,39 +197,117 @@ pub fn numeral_pattern<D: Dialect>(value: Numeral) -> MatchPattern<D> {
     })
 }
 
-/// `xor(a == b, true)` as the `a != b` a reader writes, where `a == b` is written by the operator ([`negated_written_equality`]). `None` for any other negation, which the table writes.
-fn written_disequality(intrinsic: &curios_core::Intrinsic<Lowered>, frame: Frame) -> Option<Term> {
-    let (left, right) = negated_written_equality(intrinsic)?;
-    Some(infix(
-        (),
-        InfixOp::Neq,
-        sub(left.clone(), frame)?,
-        sub(right.clone(), frame)?,
-    ))
-}
-
-/// The two sides of `xor(a == b, true)` where `a == b` is written by the operator: the one `a != b` the table ([`intrinsic_form`]) cannot read, since the operator is a node of lowering's alone.
-fn negated_written_equality(
-    intrinsic: &curios_core::Intrinsic<Lowered>,
-) -> Option<(&Lowered, &Lowered)> {
-    let curios_core::Intrinsic::BoolXor(compared, negation) = intrinsic else {
+/// The two sides of the `a != b` a reader writes, where `term` is one: `Bool/not(a == b)`, which is what the operator elaborates to, or the match that unfolds to, over an `a == b` a report writes by its operator.
+fn written_disequality(term: &Lowered, spelling: &Spelling) -> Option<(Lowered, Lowered)> {
+    let Node::Core(shape) = &**term else {
         return None;
     };
-    if !matches!(
-        negation.as_intrinsic(),
-        Some(curios_core::Intrinsic::Bool(true))
-    ) {
-        return None;
+    let compared = match shape {
+        curios_core::Subterm::Apply(curios_core::Apply { head, arguments })
+            if named_by(head) == Some(spelling.not()) =>
+        {
+            let [compared] = &arguments[..] else {
+                return None;
+            };
+            &compared.term
+        }
+        curios_core::Subterm::Match(curios_core::Match {
+            head,
+            cases:
+                curios_core::Cases::Bool {
+                    false_case,
+                    true_case,
+                },
+            ..
+        }) if [false_case, true_case].map(literal_bool) == [Some(true), Some(false)] => head,
+        _ => return None,
+    };
+    match &**compared {
+        Node::Transient(Transient::Infix(LoweredInfix {
+            op: InfixOp::Eql,
+            left,
+            right,
+        })) => Some((left.clone(), right.clone())),
+        // An equality holds no proof, so whether its reader states one is never asked.
+        Node::Core(curios_core::Subterm::Intrinsic(equality)) => {
+            match intrinsic_form(equality.clone(), |_| false) {
+                IntrinsicForm::Infix(InfixOp::Eql, left, right) => Some((left, right)),
+                _ => None,
+            }
+        }
+        _ => None,
     }
-    let Node::Transient(Transient::Infix(LoweredInfix {
-        op: InfixOp::Eql,
-        left,
-        right,
-    })) = &**compared
+}
+
+/// The operator `&&` or `||` and its two sides, where `term` is the match one unfolds to and its second side is written the same outside the arm it stands in ([`stands_outside`]). One that is not says more than the operator, whose sides know nothing of each other, and is written as the match it is.
+fn written_connective(term: &Lowered) -> Option<(InfixOp, &Lowered, &Lowered)> {
+    let Node::Core(curios_core::Subterm::Match(curios_core::Match {
+        head,
+        cases: curios_core::Cases::Bool {
+            false_case,
+            true_case,
+        },
+        ..
+    })) = &**term
     else {
         return None;
     };
-    Some((left, right))
+    let (op, second) = match [false_case, true_case].map(literal_bool) {
+        [Some(false), None] => (InfixOp::And, true_case),
+        [None, Some(true)] => (InfixOp::Or, false_case),
+        _ => return None,
+    };
+
+    stands_outside(second, head).then_some((op, head, second))
+}
+
+/// Whether `side`, an arm of a match on `head`, reads the same outside it: a term `head` holds as an operand, a variable, or a call, a field or an operation over those that leaves no proof out. A proof the reader is not shown may rest on the case the arm is of.
+fn stands_outside(side: &Lowered, head: &Lowered) -> bool {
+    if head
+        .as_intrinsic()
+        .is_some_and(|scrutinee| scrutinee.operands().contains(&side))
+    {
+        return true;
+    }
+    let stands = |part: &Lowered| recurse(|| stands_outside(part, head));
+    match &**side {
+        Node::Core(curios_core::Subterm::Var(_)) => true,
+        Node::Core(curios_core::Subterm::Intrinsic(operation)) => {
+            operation.bound().is_none() && operation.operands().into_iter().all(stands)
+        }
+        Node::Core(curios_core::Subterm::Proj(projection)) => stands(&projection.head),
+        Node::Core(curios_core::Subterm::Apply(call)) => {
+            (named_by(&call.head).is_some() || stands(&call.head))
+                && call
+                    .arguments
+                    .iter()
+                    .all(|argument| argument.plicity == Plicity::Explicit && stands(&argument.term))
+        }
+        Node::Core(curios_core::Subterm::Match(_)) => written_connective(side)
+            .is_some_and(|(_, first, second)| stands(first) && stands(second)),
+        // A quotient and a remainder leave the proof of their divisor to the reader's scope.
+        Node::Transient(Transient::Infix(LoweredInfix { op, left, right })) => {
+            !matches!(op, InfixOp::Div | InfixOp::Rem) && stands(left) && stands(right)
+        }
+        _ => false,
+    }
+}
+
+/// The literal of `Bool` that `term` is.
+fn literal_bool(term: &Lowered) -> Option<bool> {
+    match term.as_intrinsic() {
+        Some(curios_core::Intrinsic::Bool(value)) => Some(*value),
+        _ => None,
+    }
+}
+
+/// The declaration `head` names.
+fn named_by(head: &Lowered) -> Option<&curios_core::Global> {
+    match &**head {
+        Node::Core(curios_core::Subterm::Instance(instance)) => Some(&instance.name),
+        Node::Transient(Transient::Name(name)) => Some(name),
+        _ => None,
+    }
 }
 
 fn apply<D: Dialect>(head: Term<D>, arguments: Vec<Argument<D>>) -> Term<D> {
@@ -247,6 +325,18 @@ fn placeholder<D: Dialect>(leave: D::Leave) -> Term<D> {
 
 /// One node of the tree: one of Core's shapes, or a form only lowering writes, as the surface writes it.
 fn tree(term: Lowered, frame: Frame) -> Option<Term> {
+    if let Some((left, right)) = written_disequality(&term, frame.spelling) {
+        return Some(infix(
+            (),
+            InfixOp::Neq,
+            sub(left, frame)?,
+            sub(right, frame)?,
+        ));
+    }
+    if let Some((op, first, second)) = written_connective(&term) {
+        let (first, second) = (first.clone(), second.clone());
+        return Some(infix((), op, sub(first, frame)?, sub(second, frame)?));
+    }
     match term.into_node() {
         Node::Core(subterm) => written_shape(subterm, frame),
         Node::Transient(transient) => written_transient(transient, frame),
@@ -265,9 +355,7 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
         // An instance is the name it is of, since no source states the levels.
         curios_core::Subterm::Instance(curios_core::Instance { name, .. }) => global(&name, frame)?,
         curios_core::Subterm::Intrinsic(intrinsic) => {
-            if let Some(written) = written_disequality(&intrinsic, frame)
-                .or_else(|| written_strict_order(&intrinsic, frame))
-            {
+            if let Some(written) = written_strict_order(&intrinsic, frame) {
                 return Some(written);
             }
             let form = intrinsic_form(intrinsic, |proof| states(frame.spelling, proof));
@@ -1204,12 +1292,15 @@ fn written_successor_bound(
 
 /// The operator a reader of `spelling` reads at the head of `term`, as a report writes it: lowering's own, the `!=` over lowering's `==` and the `<` over its `+ 1`, which a report writes where the table cannot read them, or the one the table writes an intrinsic by ([`intrinsic_form`]). `None` where the head is no operator.
 pub fn written_operator(term: &Lowered, spelling: &Spelling) -> Option<InfixOp> {
+    if written_disequality(term, spelling).is_some() {
+        return Some(InfixOp::Neq);
+    }
+    if let Some((op, ..)) = written_connective(term) {
+        return Some(op);
+    }
     match &**term {
         Node::Transient(Transient::Infix(LoweredInfix { op, .. })) => Some(*op),
         Node::Core(curios_core::Subterm::Intrinsic(intrinsic)) => {
-            if negated_written_equality(intrinsic).is_some() {
-                return Some(InfixOp::Neq);
-            }
             if written_successor_bound(intrinsic).is_some() {
                 return Some(InfixOp::Lt);
             }

@@ -72,10 +72,10 @@ pub enum Operation {
 }
 
 impl Operation {
-    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, and at ℤ the bitwise `and`, `or` and `xor`. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does, and no bitwise operation at ℕ: each is defined by a match on its first operand, so that it commutes is no step of either checker's.
+    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, and at ℤ the bitwise `and`, `or` and `xor`. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. No bitwise operation at ℕ does: each is defined by a match on its first operand, so that it commutes is no step of either checker's.
     pub fn commutes(self, carrier: Carrier) -> bool {
         match self {
-            Operation::Equal | Operation::Unequal => carrier != Carrier::Boolean,
+            Operation::Equal | Operation::Unequal => true,
             Operation::And | Operation::Or | Operation::Xor => {
                 carrier == Carrier::Integral(Integral::Integer)
             }

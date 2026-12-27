@@ -17,7 +17,8 @@ mod tests;
 use {
     curios_algebra::{Atom, Combination, Integral, Monomial, Operation, Summand},
     curios_core::{
-        Atoms, Build, Intrinsic, Nat, Subterm, Term, int_from_linear, int_monomial, int_terms,
+        Atoms, Build, Cases, Intrinsic, Match, Nat, Subterm, Term, int_from_linear, int_monomial,
+        int_terms,
     },
     curios_num::{Integer, Natural},
 };
@@ -29,18 +30,10 @@ pub struct LinearView {
     pub form: LinearForm,
 }
 
-/// The `Nat` or `Int` comparison `comparison` states, as its carrier, its relation and its two sides: what [`ordered`] reads, and `!=` by the negated equality it is spelled as, `xor(a == b, true)` with its operands either way round, which is what `!=` and `Bool/not` of `==` elaborate to. `None` for anything else.
-fn compared(comparison: &Intrinsic) -> Option<(Integral, Operation, [&Term; 2])> {
-    let Intrinsic::BoolXor(left, right) = comparison else {
+/// The `Nat` or `Int` comparison `comparison` states, as its carrier, its relation and its two sides: what [`ordered`] reads, and `!=` by the negated equality it is spelled as, `Bool/not` of an `==` as that unfolds ([`negation_of`]). `None` for anything else.
+fn compared(comparison: &Term) -> Option<(Integral, Operation, [&Term; 2])> {
+    let Some(negated) = negation_of(comparison) else {
         return ordered(comparison);
-    };
-    let negated = match (left.as_bool(), right.as_bool()) {
-        (_, Some(true)) => left,
-        (Some(true), _) => right,
-        _ => return None,
-    };
-    let Subterm::Intrinsic(negated) = &**negated else {
-        return None;
     };
     match ordered(negated)? {
         (carrier, Operation::Equal, operands) => Some((carrier, Operation::Unequal, operands)),
@@ -48,8 +41,29 @@ fn compared(comparison: &Intrinsic) -> Option<(Integral, Operation, [&Term; 2])>
     }
 }
 
+/// What `decision` is `Bool/not` of, as that unfolds: `c`, of `match c | true => false | false => true end`. `None` where `decision` is no negation.
+pub fn negation_of(decision: &Term) -> Option<&Term> {
+    match &**decision {
+        Subterm::Match(Match {
+            head,
+            cases:
+                Cases::Bool {
+                    false_case,
+                    true_case,
+                },
+            ..
+        }) if false_case.as_bool() == Some(true) && true_case.as_bool() == Some(false) => {
+            Some(head)
+        }
+        _ => None,
+    }
+}
+
 /// A `Nat` or `Int` comparison by its own node, `<=` or `==`, as its carrier, its relation and its two sides: `<` among them as the `a + 1 <= b` it is spelled as ([`Intrinsic::nat_lt`], [`Intrinsic::int_lt`]). `None` for anything else.
-pub fn ordered(comparison: &Intrinsic) -> Option<(Integral, Operation, [&Term; 2])> {
+pub fn ordered(comparison: &Term) -> Option<(Integral, Operation, [&Term; 2])> {
+    let Subterm::Intrinsic(comparison) = &**comparison else {
+        return None;
+    };
     Some(match comparison {
         Intrinsic::NatLe(left, right) => (Integral::Natural, Operation::AtMost, [left, right]),
         Intrinsic::NatEql(left, right) => (Integral::Natural, Operation::Equal, [left, right]),
@@ -69,7 +83,7 @@ impl LinearViews {
     /// The view of `comparison`, when it is a `Nat` or `Int` ordering or equality — `<`, `<=`, `==` or `!=`, which is every comparison the roster builds, the last read off the negated equality it is spelled as ([`compared`]) — and `None` for anything else.
     ///
     /// **A truncated difference is the atom it is.** A fact summed with others stands inside their sum, where `a - b` is an atom whatever the fact alone would let it be read as.
-    pub fn view(&mut self, comparison: &Intrinsic) -> Option<LinearView> {
+    pub fn view(&mut self, comparison: &Term) -> Option<LinearView> {
         let (carrier, relation, [left, right]) = compared(comparison)?;
 
         let mut nonnegative = Vec::new();

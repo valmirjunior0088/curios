@@ -386,9 +386,17 @@ fn a_bool_tree_converts_with_the_bare_term_only_where_its_definition_steps_to_it
         Term::free_var(&context.fresh(Some("b"))),
         Term::free_var(&context.fresh(Some("c"))),
     );
-    let or = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolOr(left, right));
-    let absorbed = or(b.clone(), Term::intrinsic(Intrinsic::BoolAnd(b.clone(), c)));
-    let stepped = or(Term::intrinsic(Intrinsic::Bool(false)), b.clone());
+    let truth = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
+    let or = |left: Term, right: Term| {
+        Term::bool_match(
+            left,
+            Term::intrinsic(Intrinsic::BoolType),
+            right,
+            truth(true),
+        )
+    };
+    let absorbed = or(b.clone(), Term::conjoined(b.clone(), c));
+    let stepped = or(truth(false), b.clone());
 
     assert_eq!(conv(&mut context, &absorbed, &b), Ok(false));
     assert_eq!(conv(&mut context, &b, &absorbed), Ok(false));

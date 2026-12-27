@@ -217,6 +217,29 @@ const ROWS: &[Row] = &[
         "match Bool/not(x <= 5) | true => let _: Holds(5 <= x) = prove(); () | false => let _: Holds(x < 6) = prove(); () end",
     ),
     claim("i: Int, p: Holds(Bool/not(i < +0))", "Holds(+0 < i + +1)"),
+    // A negation spelled by another function, whose arms open to `Bool/not`'s: as a hypothesis, in a conjunction, as the goal and as a guard, in each of its arms.
+    claim(
+        "a: Nat, b: Nat, h: Holds(Bool/xor(a == b, true)), p: Holds(a <= b)",
+        "Holds(a < b)",
+    ),
+    claim(
+        "a: Nat, b: Nat, h: Holds(Bool/xor(a == b, true) && a <= b)",
+        "Holds(a < b)",
+    ),
+    claim(
+        "a: Nat, b: Nat, p: Holds(a < b)",
+        "Holds(Bool/xor(a == b, true))",
+    ),
+    body(
+        "a: Nat, b: Nat, p: Holds(a <= b)",
+        "{}",
+        "match Bool/xor(a == b, true) | true => let _: Holds(a < b) = prove(); () | false => () end",
+    ),
+    body(
+        "a: Nat, b: Nat",
+        "{}",
+        "match Bool/xor(a == b, true) | true => () | false => let _: Holds(a <= b) = prove(); () end",
+    ),
     claim(
         "x: Nat, p: Holds(Bool/not(Bool/not(x < 10)))",
         "Holds(x < 11)",
@@ -993,6 +1016,11 @@ const CONTROLS: &[Row] = &[
         "{}",
         "match n | 0 => () | _ => let _: Holds(c) = prove(); () end",
     ),
+    // A comparison spelled by the function that spells a negation with another operand.
+    claim(
+        "a: Nat, b: Nat, h: Holds(Bool/xor(a == b, false)), p: Holds(a <= b)",
+        "Holds(a < b)",
+    ),
     // A match on a comparison that says none of `Bool`'s operators: an implication.
     claim(
         "i: Nat, n: Nat, m: Nat, p: Holds(match i < n | true => n < m | false => true end)",
@@ -1562,8 +1590,8 @@ Io/pure(())";
     let first = core_elab(pinned);
     assert_eq!(core_elab(pinned), first);
     assert!(
-        first.contains("#BoolAnd("),
-        "the bound follows from the range guard's first conjunct and the comparison:\n{first}"
+        first.contains(&SYNTAX.entailment.linear.whole.symbol()),
+        "the bound is the sum of the range guard's first conjunct and the comparison:\n{first}"
     );
 }
 

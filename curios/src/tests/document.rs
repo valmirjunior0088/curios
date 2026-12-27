@@ -400,6 +400,12 @@ fn an_adopted_signature_marks_its_carriers_and_operations() {
             "/std/Byte"
         ]
     );
+
+    // Core states a decision no comparison is by the match `!=` or `&&` unfolds to, and a page writes the operator.
+    let (text, _) = shown(&documentation, "/std/Nat", "div");
+    assert!(text.contains("(b != 0)"), "{text}");
+    let (text, _) = shown(&documentation, "/std/Flt", "to_nat");
+    assert!(text.contains(" && "), "{text}");
 }
 
 /// **A written name links what the lowering resolved it to.** `begins` names `Str/At/starts` through `Str`, which its module imports, and `At`, a child of that module: a page that resolved the text again by its own reading of the imports found only what a `use` brings in one level deep, and left the path plain. Read off the lowered unit at the place it was written, it is the declaration the compiler took it for.

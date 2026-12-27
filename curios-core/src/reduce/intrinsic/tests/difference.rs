@@ -1,9 +1,9 @@
 //! What the fold decides of a comparison a truncated difference stands in, held to the carrier's own values.
 
-use {
-    crate::reduce::intrinsic::test_support::*,
-    crate::{test_support::*, *},
-};
+use crate::{reduce::intrinsic::test_support::*, *};
+
+/// A comparison of two naturals, by the term it is.
+type Compared = fn(Term, Term) -> Term;
 
 /// The sides a difference can stand on, each with the spelling to name it by: bare, floored, nested, inside a sum, scaled, and over a masked operand.
 fn sides() -> Vec<(&'static str, Term)> {
@@ -53,13 +53,19 @@ fn sides() -> Vec<(&'static str, Term)> {
 }
 
 /// The four comparisons the roster builds, each by the spelling to name it by.
-fn comparisons() -> Vec<(&'static str, Relation)> {
+fn comparisons() -> Vec<(&'static str, Compared)> {
     vec![
-        ("<=", |left, right| Intrinsic::nat_le(left, right)),
-        ("<", |left, right| Intrinsic::nat_lt(left, right)),
-        ("==", |left, right| Intrinsic::nat_eql(left, right)),
+        ("<=", |left, right| {
+            Term::intrinsic(Intrinsic::nat_le(left, right))
+        }),
+        ("<", |left, right| {
+            Term::intrinsic(Intrinsic::nat_lt(left, right))
+        }),
+        ("==", |left, right| {
+            Term::intrinsic(Intrinsic::nat_eql(left, right))
+        }),
         ("!=", |left, right| {
-            Intrinsic::nat_eql(left, right).negated()
+            Term::negated(Term::intrinsic(Intrinsic::nat_eql(left, right)))
         }),
     ]
 }
@@ -86,7 +92,7 @@ fn a_verdict_the_fold_reaches_holds_at_every_valuation() {
     for (left_name, left) in &sides {
         for (right_name, right) in &sides {
             for (symbol, spell) in &comparisons {
-                let comparison = Term::intrinsic(spell(left.clone(), right.clone()));
+                let comparison = spell(left.clone(), right.clone());
                 let folded = fold(comparison.clone());
                 let Subterm::Intrinsic(Intrinsic::Bool(verdict)) = &*folded else {
                     continue;
@@ -151,7 +157,7 @@ fn an_undecided_comparison_folds_to_a_fixed_point() {
     for (left_name, left) in &sides {
         for (right_name, right) in &sides {
             for (symbol, spell) in &comparisons {
-                let comparison = Term::intrinsic(spell(left.clone(), right.clone()));
+                let comparison = spell(left.clone(), right.clone());
                 let folded = fold(comparison);
                 if matches!(&*folded, Subterm::Intrinsic(Intrinsic::Bool(_))) {
                     continue;

@@ -442,6 +442,68 @@ fn a_report_over_a_nest_of_redexes_grows_by_its_levels() {
     }
 }
 
+// `&&`, `||` and `!=` are functions of `/std`, and a term reduced past one is the match it unfolds to: a report writes the match by the operator, a program's own among them, and as a match where its arm needs the case it is of, which the operator's operand would not have.
+#[test]
+fn a_report_writes_a_match_by_the_operator_that_unfolds_to_it() {
+    for (decision, written) in [
+        ("match x | true => y | false => false end", "x && y"),
+        ("match x | true => true | false => y end", "x || y"),
+        ("match n == 0 | true => false | false => true end", "n != 0"),
+        (
+            "match n < List/length(xs) | true => List/get(xs, n) == 0 | false => false end",
+            "match n < List/length(xs) | true => List/get(xs, n) == 0 | false => false end",
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Bool, List, Eq}
+            let shown(x: Bool, y: Bool, n: Nat, xs: List(Nat)) -> Eq()(${decision}, true) =>
+                Eq/refl();
+            /std/print("ok")
+            "#,
+            decision
+        ));
+        assert!(
+            report.contains(&format!("│  `{written}` and `true` differ\n")),
+            "{report}"
+        );
+    }
+}
+
+// A comparison goes on through the match an operator unfolds to, which a report writes by the operator, so two conditions that differ in one operand are told by that operand, however deep a predicate that recurses through the operator holds it.
+#[test]
+fn a_report_names_the_operand_two_conditions_part_at() {
+    for (left, right, parted) in [
+        ("a != 0 && b != 0", "a != 0 && c != 0", "`b` and `c` differ"),
+        ("a == 0 || b == 0", "a == 0 || c == 0", "`b` and `c` differ"),
+        ("a != 0", "b != 0", "`a` and `b` differ"),
+        (
+            "Bool/not(p(a))",
+            "Bool/not(p(b))",
+            "`a` and `b` differ, with `Bool/not` unfolded",
+        ),
+        (
+            "every([1, 2, 3, b], p)",
+            "every([1, 2, 3, c], p)",
+            "`b` and `c` differ, with `every` unfolded",
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Bool, List, Eq}
+            let every(xs: List(Nat), p: (Nat) -> Bool) -> Bool =>
+                match xs | [] => true | [x, ..rest] => p(x) && every(rest, p) end;
+            let shown(a: Nat, b: Nat, c: Nat, p: (Nat) -> Bool) -> Eq()(${left}, ${right}) =>
+                Eq/refl();
+            /std/print("ok")
+            "#,
+            left,
+            right
+        ));
+        assert!(report.contains(&format!("│  {parted}\n")), "{report}");
+    }
+}
+
 // An operator is written by its sign where the carrier's own witness answers it and by its function's call where a premise answers it first, though both are one node: what was written outside a `use` binder is not read under it.
 #[test]
 fn a_report_writes_an_operator_anew_under_a_premise() {

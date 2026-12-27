@@ -10,7 +10,7 @@
 //!
 //! **A node the table leaves an operand out of is one with another of its kind where the operands it reads are.** A quotient carries a proof its meaning does not read, and its value is a function of its dividend and its divisor: two quotients of one dividend by one divisor are one, whatever their proofs, with no checker asked. Such a node is handed out as an atom once the operands its meaning reads are walked, no checker is asked whether two of them convert, and a walk that spells it holds it to the first node of its kind spelled over the same operands ([`Classes`]'s `unread`).
 //!
-//! **A node is forced before it is read.** A stuck connective keeps its second operand as written, and an operand written as a call — a negation, an operator still spelled through its witness — is an operation only once it is reduced, so each node is reduced as a [`Probe`] before the walk asks the table what it is. An atom is therefore handed out in weak-head form, which is what lets its head say whether it may be another's.
+//! **A node is forced before it is read.** An operand written as a call — an operator still spelled through its witness — is an operation only once it is reduced, so each node is reduced as a [`Probe`] before the walk asks the table what it is. An atom is therefore handed out in weak-head form, which is what lets its head say whether it may be another's.
 //!
 //! **A stuck operation is classified once, from what its operands' classifications found.** A reducer folds a spine from its leaves and takes each stuck fold again ([`atoms_within`], [`refold`]), so the operation at each level stands over operations classified a moment before. Each classification is the walk's state once the operation's operands are walked ([`Classification`]), which a reducer files beside the operation and hands back to the operation above it. The walk meets an operand before anything after it, in its own order, so a first operand's classification is exactly where the walk of the operation above stands once that operand is walked; every later operand is walked against it, a node walked already met by its identity and not entered; and where the operands before a classification are small beside it, they are walked alone and placed before it, each key they share decided as the walk would decide it, and where one would move, the walk starts from the first operand instead. So what a fold above a spine walks is what is new at it, and what it decides is what one walk of the whole would decide.
 //!
@@ -545,9 +545,9 @@ impl Within {
     }
 }
 
-/// The opaque atoms under one stuck operation, each once, in the order a walk of its operands meets them, beside the classes `kept` holds — one classification or none for each of [`read_operands`]: empty where the table declares it no operation, and where it is a `Bool` connective, whose fold reads only whether its first operand is a literal.
+/// The opaque atoms under one stuck operation, each once, in the order a walk of its operands meets them, beside the classes `kept` holds — one classification or none for each of [`read_operands`]: empty where the table declares it no operation.
 ///
-/// **The operation and its operands are taken as they stand.** It is the reduct a reducer has just reached, so forcing it would ask that reducer for the term it is in the middle of reducing, and its operands are as the fold left them ([`AsReduced`]). A node the fold left as written — a connective's second operand behind a stuck first — is an atom here as it is spelled.
+/// **The operation and its operands are taken as they stand.** It is the reduct a reducer has just reached, so forcing it would ask that reducer for the term it is in the middle of reducing, and its operands are as the fold left them ([`AsReduced`]). A node the fold left as written is an atom here as it is spelled.
 ///
 /// **What a classification kept is not walked again** ([`Classification`]): the atoms it handed out are classed already, and only the atoms met past it are handed out, to be classed by the checker ([`Within::class`]).
 pub fn atoms_within(
@@ -561,7 +561,7 @@ pub fn atoms_within(
         pending: Vec::new(),
         seed: Seed::Nothing,
     };
-    if refolded_layer(operation).is_none() {
+    if layer(operation).is_none() {
         return Ok(empty());
     }
     let operands = read_operands(operation);
@@ -639,7 +639,7 @@ pub fn atoms_within(
     })
 }
 
-/// A stuck `operation` folded once more over its operands as `within` classes them, beside what its classification found for the operation above it to extend: the fold of the classed operation where it is no longer that operation — a literal, an operand, another operation — and `None` where no operand moved or the fold still stands at the operation; no classification where the table declares it no operation, or where it is a `Bool` connective, whose fold reads only whether its first operand is a literal.
+/// A stuck `operation` folded once more over its operands as `within` classes them, beside what its classification found for the operation above it to extend: the fold of the classed operation where it is no longer that operation — a literal, an operand, another operation — and `None` where no operand moved or the fold still stands at the operation; no classification where the table declares it no operation.
 ///
 /// **A fold pairs atoms by their identity, and which terms are one is conversion's to say.** `f(a + b) == f(b + a)` is stuck to the fold and `true` to conversion, as `Int/and(i, j) == Int/and(j, i)` is, so a `match` on either would not reduce where conversion holds its two sides one term. The checker classes the operation's opaque atoms ([`atoms_within`], [`Within::class`]), the readers its nodes, and the fold is taken again over one spelling to a class.
 ///
@@ -652,7 +652,7 @@ pub fn refold(
     within: Within,
     kept: &[Option<Rc<Classification>>],
 ) -> Result<(Option<Term>, Option<Classification>), ReduceError> {
-    let Some((_, read)) = refolded_layer(operation) else {
+    let Some((_, read)) = layer(operation) else {
         return Ok((None, None));
     };
     let term = Term::intrinsic(operation.clone());
@@ -1029,11 +1029,6 @@ fn layer(intrinsic: &Intrinsic) -> Option<(Kind, usize)> {
         } if !carrier.holds_types() => Some(((carrier, operation), operands.as_slice().len())),
         _ => None,
     }
-}
-
-/// The layer a stuck `operation` is folded again as ([`refold`]): [`layer`]'s, save a `Bool` connective's. Its fold reads whether its first operand is a literal, which no class makes an atom, so folding one again over its classes takes nothing.
-fn refolded_layer(operation: &Intrinsic) -> Option<(Kind, usize)> {
-    layer(operation).filter(|((carrier, _), _)| *carrier != Carrier::Boolean)
 }
 
 /// Whether the walk reads into `intrinsic` as a layer: an operation the table declares, at a carrier whose values hold no type. A term built of none of them is an atom to it.

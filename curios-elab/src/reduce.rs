@@ -1546,7 +1546,7 @@ fn settle_at(
     outcome
 }
 
-/// The spelling a reduct is compared in: its operands in weak-head normal form where it is a tagged comparison ([`canonical_operands`]) — a connective's right operand behind a stuck left is otherwise left as written, and the two sides would differ by exactly the fold this probe exists to see through — and its solved metavariables materialized. Its levels and sorts as written: a hit holds it at the instance of the form it is compared with.
+/// The spelling a reduct is compared in: its operands in weak-head normal form where it is a tagged comparison ([`canonical_operands`]), so that two sides differ by no fold this probe exists to see through, and its solved metavariables materialized. Its levels and sorts as written: a hit holds it at the instance of the form it is compared with.
 fn reduct_spelling(context: &mut Context, term: &Term) -> Result<Term, ReduceError> {
     let spelled = canonical_operands(context, term)?;
 

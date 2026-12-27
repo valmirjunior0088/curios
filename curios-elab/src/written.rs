@@ -1572,10 +1572,6 @@ fn operation_there(
 
 /// Whether resolution, asked where the walk stands for the witness `op` dispatches through at the carrier of `intrinsic`, the operation it writes, answers with a declaration's: a premise in scope, or a superclass of one, is asked first and answers with a local.
 fn answered_by_the_carrier(context: &mut Context, op: InfixOp, intrinsic: &Intrinsic) -> bool {
-    // `a != b` is the negation of an equality, which the walk wrote by `==` only where this held of it.
-    if op == InfixOp::Neq {
-        return true;
-    }
     let signature = intrinsic.signature();
     // `%` at `Int` is a widening of the natural its node holds, so its carrier is what it produces; every other operator's is its operands'.
     let carrier = match (intrinsic, signature.produced, signature.operands.first()) {

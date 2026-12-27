@@ -61,8 +61,8 @@ pub fn solved_linearly(
         None => (this, that),
     };
     let equation = match carrier {
-        Integral::Natural => Intrinsic::NatEql(this, that),
-        Integral::Integer => Intrinsic::IntEql(this, that),
+        Integral::Natural => Term::intrinsic(Intrinsic::NatEql(this, that)),
+        Integral::Integer => Term::intrinsic(Intrinsic::IntEql(this, that)),
     };
     let mut views = LinearViews::default();
     let Some(LinearView { form, .. }) = views.view(&equation) else {

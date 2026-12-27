@@ -73,46 +73,6 @@ pub fn reduce_intrinsic(
     match intrinsic {
         Intrinsic::BoolType => Ok(Subterm::Intrinsic(Intrinsic::BoolType)),
         Intrinsic::Bool(value) => Ok(Subterm::Intrinsic(Intrinsic::Bool(*value))),
-        Intrinsic::BoolAnd(left, right) => reduce_bool_binary(
-            reducer,
-            left,
-            right,
-            |first| match first {
-                true => Branch::Second,
-                false => Branch::Literal(false),
-            },
-            Intrinsic::BoolAnd,
-        ),
-        Intrinsic::BoolOr(left, right) => reduce_bool_binary(
-            reducer,
-            left,
-            right,
-            |first| match first {
-                true => Branch::Literal(true),
-                false => Branch::Second,
-            },
-            Intrinsic::BoolOr,
-        ),
-        Intrinsic::BoolXor(left, right) => reduce_bool_binary(
-            reducer,
-            left,
-            right,
-            |first| match first {
-                true => Branch::NegatedSecond,
-                false => Branch::Second,
-            },
-            Intrinsic::BoolXor,
-        ),
-        Intrinsic::BoolEql(left, right) => reduce_bool_binary(
-            reducer,
-            left,
-            right,
-            |first| match first {
-                true => Branch::Second,
-                false => Branch::NegatedSecond,
-            },
-            Intrinsic::BoolEql,
-        ),
         Intrinsic::NatType => Ok(Subterm::Intrinsic(Intrinsic::NatType)),
         Intrinsic::Nat(Nat::Zero) => Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero))),
         Intrinsic::Nat(Nat::Succ(spine, inner)) => {
@@ -650,10 +610,10 @@ pub fn reduce_intrinsic(
                     );
                     let tails = Intrinsic::bytes_eql(tails.0, tails.1);
                     reducer
-                        .reduce(Term::intrinsic(Intrinsic::BoolAnd(
+                        .reduce(Term::conjoined(
                             Term::intrinsic(heads),
                             Term::intrinsic(tails),
-                        )))
+                        ))
                         .map(Term::unwrap_or_clone)
                 }
                 Fronts::Operands { .. } | Fronts::Undecided => {

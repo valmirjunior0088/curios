@@ -1,6 +1,6 @@
 //! Law families: what a kind of operation satisfies, and the table of which operation at which carrier implements which family.
 //!
-//! A [`Family`] is a kind of law and the constants and companion operations its instances need. [`TABLE`] names, for each operation at each carrier, exactly the families conversion decides for it — `And` at `Bool` has the unit `true` and the absorber `false` on the left alone, its definition matching on its first operand, and `And` at ℕ the absorber `0` on the left alone and no unit, for the same reason — so a family is stated wherever it holds and nowhere it does not. The equations each states are the suites' (`test_support`), which spell every one as a program and hold it against the procedure that decides it and against the carrier's semantics at closed values.
+//! A [`Family`] is a kind of law and the constants and companion operations its instances need. [`TABLE`] names, for each operation at each carrier, exactly the families conversion decides for it — `And` at ℕ has the absorber `0` on the left alone and no unit, its definition matching on its first operand, and `And` at ℤ the absorber `0` and the unit `-1` on both sides — so a family is stated wherever it holds and nowhere it does not. The equations each states are the suites' (`test_support`), which spell every one as a program and hold it against the procedure that decides it and against the carrier's semantics at closed values.
 //!
 //! **The table is a claim about the implementation, not about mathematics.** A law true of a carrier and not decided — the associativity of `and` at ℕ, the commutation of a floating-point sum — has no row here: declaring it would state a law conversion refuses. The families a checker decides by rules reading `Intrinsic::algebra`'s declarations and those it decides by rules of its own sit in one table, since what the table records is what holds, whichever rule makes it hold.
 
@@ -246,32 +246,6 @@ pub const TABLE: &[Declared] = &[
             from: Carrier::Integral(Integral::Natural),
         },
         families: &[Family::InversePair],
-    },
-    Declared {
-        carrier: Carrier::Boolean,
-        operation: Operation::And,
-        families: &[
-            Family::Unit(Position::Left, Constant::True),
-            Family::Absorber(Position::Left, Constant::False),
-        ],
-    },
-    Declared {
-        carrier: Carrier::Boolean,
-        operation: Operation::Or,
-        families: &[
-            Family::Unit(Position::Left, Constant::False),
-            Family::Absorber(Position::Left, Constant::True),
-        ],
-    },
-    Declared {
-        carrier: Carrier::Boolean,
-        operation: Operation::Xor,
-        families: &[Family::Unit(Position::Left, Constant::False)],
-    },
-    Declared {
-        carrier: Carrier::Boolean,
-        operation: Operation::Equal,
-        families: &[Family::Unit(Position::Left, Constant::True)],
     },
     Declared {
         carrier: Carrier::Byte,

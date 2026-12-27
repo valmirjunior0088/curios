@@ -312,10 +312,10 @@ fn a_common_prefix_leaves_the_equality_of_what_follows_it() {
     let byte = || Term::intrinsic(Intrinsic::ByteToNat(h.clone()));
     assert_eq!(
         folded,
-        Term::intrinsic(Intrinsic::BoolAnd(
+        Term::conjoined(
             Term::intrinsic(Intrinsic::nat_eql(byte(), byte())),
             Term::intrinsic(past),
-        )),
+        ),
         "`0x[h, ..a] == 0x[h, ..b]` is `h == h && a == b`"
     );
 }
@@ -329,10 +329,10 @@ fn two_runs_opening_with_a_byte_are_equal_when_the_bytes_and_the_rest_are() {
         cons(h.clone(), a.clone()),
         cons(k.clone(), b.clone()),
     )));
-    let expected = Term::intrinsic(Intrinsic::BoolAnd(
+    let expected = Term::conjoined(
         Term::intrinsic(Intrinsic::nat_eql(to_nat_of(h), to_nat_of(k.clone()))),
         Term::intrinsic(Intrinsic::bytes_eql(a.clone(), b.clone())),
-    ));
+    );
     assert_eq!(
         folded, expected,
         "`0x[h, ..a] == 0x[k, ..b]` is `h == k && a == b`"
@@ -345,15 +345,18 @@ fn two_runs_opening_with_a_byte_are_equal_when_the_bytes_and_the_rest_are() {
         opened,
         cons(k.clone(), b.clone()),
     )));
-    let expected = Term::intrinsic(Intrinsic::BoolAnd(
-        Term::intrinsic(Intrinsic::nat_eql(lit(2), to_nat_of(k))),
+    let expected = Term::conjoined(
+        Term::intrinsic(Intrinsic::nat_eql(
+            to_nat_of(Term::intrinsic(Intrinsic::Byte(2))),
+            to_nat_of(k),
+        )),
         Term::intrinsic(Intrinsic::bytes_eql(
             Term::intrinsic(Intrinsic::BytesConcat {
                 operands: vec![run_bytes(&[3]), a],
             }),
             b,
         )),
-    ));
+    );
     assert_eq!(folded, expected, "a literal run opens with its first byte");
 }
 

@@ -4,7 +4,7 @@
 
 use {
     super::Intrinsic,
-    crate::{Build, Nat, Subterm, Term},
+    crate::{Nat, Subterm, Term},
     curios_algebra::{Carrier, Family, Integral, Operation, declares},
 };
 
@@ -45,26 +45,6 @@ impl Intrinsic {
             operands,
         };
         match self {
-            Intrinsic::BoolAnd(left, right) => declared(
-                Carrier::Boolean,
-                Operation::And,
-                Operands::Two([left, right]),
-            ),
-            Intrinsic::BoolOr(left, right) => declared(
-                Carrier::Boolean,
-                Operation::Or,
-                Operands::Two([left, right]),
-            ),
-            Intrinsic::BoolXor(left, right) => declared(
-                Carrier::Boolean,
-                Operation::Xor,
-                Operands::Two([left, right]),
-            ),
-            Intrinsic::BoolEql(left, right) => declared(
-                Carrier::Boolean,
-                Operation::Equal,
-                Operands::Two([left, right]),
-            ),
             Intrinsic::NatAdd(left, right) => declared(
                 Carrier::Integral(Integral::Natural),
                 Operation::Sum,
@@ -369,13 +349,5 @@ impl Intrinsic {
             }
             _ => None,
         }
-    }
-
-    /// This comparison negated, as `Bool/not` unfolds: `xor(self, true)`, which is how `a != b` is spelled.
-    pub fn negated(self) -> Intrinsic {
-        Intrinsic::BoolXor(
-            Term::intrinsic(self),
-            Term::intrinsic(Intrinsic::Bool(true)),
-        )
     }
 }

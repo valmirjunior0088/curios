@@ -934,3 +934,14 @@ fn a_test_tail_is_a_function_of_the_row_its_runner_answers() {
         WireReturn::Answers(WireResults::none())
     );
 }
+
+/// An edit that finds nothing to change would have the bench measure the library as it stands, and say nothing of it.
+#[test]
+fn each_edit_the_bench_measures_changes_the_file_it_names() {
+    for Edit { label, file, edit } in edits() {
+        let written =
+            fs::read_to_string(std_directory().join(file)).expect("the library's file reads");
+
+        assert_ne!(edit(&written), written, "{label}");
+    }
+}

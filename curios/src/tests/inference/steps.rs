@@ -134,21 +134,21 @@ fn a_pair_two_calls_agree_on_is_decided_as_any_pair_is() {
     }
 }
 
-// Where no two calls the pair is spelled with agree whole, what a part of it solves is taken though the rest waits: `through(?f, e)` says what `f` is, and `?f(e)`, which says nothing until it is known, then holds.
+// Where no two calls the pair is spelled with agree whole, what a part of it solves is taken though the rest waits: `through(?f, e)` says what `f` is, and `?f(e)`, which says nothing until it is known, then holds. The two parts are the indices of one family.
 #[test]
 fn what_a_part_solves_is_taken_where_nothing_agrees_whole() {
     let source = program(
         r#"
         induct Is: (Bool) -> Type | is(e: Bool): (e) end
+        induct Both: (Bool, Bool) -> Type | both(e: Bool, f: Bool): (e, f) end
         let through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
-        let same(e: Bool, f: Bool) -> Bool => e == f;
-        let lemma(@e: Bool, @f: (Bool) -> Bool, p: Holds(same(f(e), through(f, e))), q: Is(e)) -> Bool => f(e);
+        let lemma(@e: Bool, @f: (Bool) -> Bool, p: Both(f(e), through(f, e)), q: Is(e)) -> Bool => f(e);
         let used(
             g: (Bool) -> Bool, c: Bool, d: Bool,
-            p: Holds(same(g(g(c && d)), through((e: Bool) => g(g(e)), c && d))),
+            p: Both(g(g(c && d)), through((e: Bool) => g(g(e)), c && d)),
             q: Is(c && d),
         ) -> Bool => lemma(p, q);
-        print(Bool/to_str(used((e) => e, true, true, True/qed(), Is/is(true))))
+        print(Bool/to_str(used((e) => e, true, true, Both/both(true, true), Is/is(true))))
         "#,
     );
 

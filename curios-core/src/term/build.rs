@@ -369,6 +369,29 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         )
     }
 
+    /// `Bool/not` of `decision`, as it unfolds: `match decision | true => false | false => true end`, which is what `a != b` comes to. A bound Core states is written so, since no declaration stands below it.
+    fn negated(decision: impl Into<Self>) -> Self {
+        let [fails, holds] =
+            [false, true].map(|value| Self::from(Subterm::Intrinsic(Intrinsic::Bool(value))));
+        Self::bool_match(
+            decision,
+            Self::from(Subterm::Intrinsic(Intrinsic::BoolType)),
+            holds,
+            fails,
+        )
+    }
+
+    /// `first && second` as it unfolds, `match first | true => second | false => false end`, for what [`Build::negated`] is for.
+    fn conjoined(first: impl Into<Self>, second: impl Into<Self>) -> Self {
+        let fails = Self::from(Subterm::Intrinsic(Intrinsic::Bool(false)));
+        Self::bool_match(
+            first,
+            Self::from(Subterm::Intrinsic(Intrinsic::BoolType)),
+            fails,
+            second,
+        )
+    }
+
     /// Build the `Bool` eliminator ([`Cases::Bool`]) at `goal`: a false arm and a true arm, neither binding anything.
     fn bool_match<H, G, F, T>(head: H, goal: G, false_case: F, true_case: T) -> Self
     where

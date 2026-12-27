@@ -16,21 +16,21 @@ use {
         ConceptField, CoreEntry, CoreForeign, CoreForm, CoreHead, CoreIntrinsic, CoreItem,
         CoreText, CoreValue, Decorated, DecoratorField, Dialect, Doc, Elements, Field, FltLit,
         Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard,
-        HeadlessArm, HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, Label,
-        LambdaSignature, Let, LetSignature, ListEntry, Literal, Match, MatchPattern,
-        MatchPatternField, Name, NatLiteral, Nested, NumLit, Operand, Pattern, PatternField,
-        Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit, StructField, StructLit,
-        StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept,
-        TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness,
-        Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup, VariantPattern,
-        WitnessField, intrinsic_form, intrinsic_path,
+        HeadlessArm, HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, IntrinsicOperand,
+        Label, LambdaSignature, Let, LetSignature, ListEntry, Literal, Match, MatchPattern,
+        MatchPatternField, MatrixArm, Name, NatLiteral, Nested, NumLit, Operand, Pattern,
+        PatternField, Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit,
+        StructField, StructLit, StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term,
+        TopCase, TopConcept, TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest,
+        TopUse, TopWitness, Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup,
+        VariantPattern, WitnessField, intrinsic_form, intrinsic_path,
     },
     crate::{
         ELIDED, Entrypoint, FlatMatch, LetBinding, Module, Writer, level_parts_text, op_precedence,
         written_intrinsic,
     },
     curios_abi::{NEVER, ResultShape, WireResults, WireReturn, WireSignature, WireType},
-    curios_common::{Keyword, Plicity, SyntaxRegistry, recurse},
+    curios_common::{InfixOp, Keyword, Plicity, SyntaxRegistry, recurse},
     curios_num::Natural,
     curios_parse::unseen,
     curios_print::{
@@ -659,6 +659,40 @@ impl<D: Dialect> Writer<Term<D>, D> for Quoted {
     }
 }
 
+/// The operator a bound of `/sys` is written by where its decision is the match `!=` or `&&` unfolds to: core states a decision so, no declaration standing below it, and a page writes what a program would. Read off a match on an operation, which no source tree holds as a node, so a match a program wrote is written as it stands.
+fn decided_by<D: Dialect>(elimination: &Match<D>) -> Option<(D::Leave, IntrinsicForm<Term<D>>)> {
+    let Match { head, arms } = elimination;
+    let Subterm::Intrinsic(scrutinee) = head.as_subterm() else {
+        return None;
+    };
+    let [holds, fails] = &arms[..] else {
+        return None;
+    };
+    if [holds, fails].map(|arm| &arm.first.pattern)
+        != [&MatchPattern::Bool(true), &MatchPattern::Bool(false)]
+    {
+        return None;
+    }
+    let literal = |arm: &MatrixArm<D>| match arm.body.as_intrinsic() {
+        Some(Intrinsic::Bool(value)) => Some(*value),
+        _ => None,
+    };
+    let form = match (literal(holds), literal(fails)) {
+        (Some(false), Some(true)) => {
+            match intrinsic_form(D::sugared(scrutinee).clone(), |_| false) {
+                IntrinsicForm::Infix(InfixOp::Eql, left, right) => {
+                    IntrinsicForm::Infix(InfixOp::Neq, left, right)
+                }
+                _ => return None,
+            }
+        }
+        (None, Some(false)) => IntrinsicForm::Infix(InfixOp::And, head.clone(), holds.body.clone()),
+        _ => return None,
+    };
+
+    Some((D::leave_of(scrutinee), form))
+}
+
 /// The documentation comment above what `doc` documents: every line printed as written, each on a line of its own.
 fn print_doc(doc: Option<Doc>) -> Printer {
     let Some(doc) = doc else {
@@ -1190,11 +1224,16 @@ impl<D: Layout> TreePrinter<D> {
         // A `/sys` declaration's body is the operation over its own parameters, the proof among them: it reads by the operator or the bare call a program writes.
         match intrinsic_form(intrinsic, |_| false) {
             IntrinsicForm::Handle(token) => pure(format!("Handle({token})")),
-            form => self.term(
-                written_intrinsic(leave, form, &Quoted { sys: self.sys })
-                    .expect("a quoted form is written whole"),
-            ),
+            form => self.written_form(leave, form),
         }
+    }
+
+    /// `form`, through the translation a report's term is written by.
+    fn written_form(self, leave: D::Leave, form: IntrinsicForm<Term<D>>) -> Printer {
+        self.term(
+            written_intrinsic(leave, form, &Quoted { sys: self.sys })
+                .expect("a quoted form is written whole"),
+        )
     }
 
     /// A term: in a program a block stands here only as a function of none applied to none, the one spelling a program has for a block where it reads a term.
@@ -1387,6 +1426,9 @@ impl<D: Layout> TreePrinter<D> {
             // An arm ladder is width-adaptive: `match carry | true => 0x[1] | false => 0x[] end` is how the corpus writes a two-arm decision and how it reads best, and forcing every one of them onto five lines would make a proof-heavy module half again as tall as it was written.
             //
             // Two ladders are broken regardless of width, by [`is_ladder`]. Laid out at a width, a ladder stays on one line only within its printer's [`FlatMatch`], its span and its arms, and one with guards after an arm's patterns never does: they stand between a pattern and its body, crowding a line however short the line is. Arms sit at the ladder's own column when broken, never indented, so `| pattern =>` and the `end` that closes it line up.
+            Subterm::Match(elimination) if let Some((leave, form)) = decided_by(&elimination) => {
+                self.written_form(leave, form)
+            }
             Subterm::Match(Match { head, arms }) => {
                 let forced = arms.len() > self.flat_match.arms()
                     || arms.iter().map(|arm| &arm.body).any(is_ladder);

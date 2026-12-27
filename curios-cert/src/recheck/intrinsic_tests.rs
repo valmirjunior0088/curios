@@ -40,15 +40,16 @@ let /absurd : (h: /std/Bool/Holds(#NatLe(301, 256))) -> #{node = InductType} /st
     (h: /std/Bool/Holds(#NatLe(301, 256))) =>
         #ByteBelow(#NatToByte(300, /known(#NatLe(301, 256), h)))(/std/Bool/Holds, /std/Bool/True/qed());
 #{proof = true}
-let /divided : (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) -> /std/Bool/Holds(#NatEql(#NatSub(#NatDiv(7, 0, /known(#BoolXor(#NatEql(0, 0), true), h)), #NatDiv(7, 0, /known(#BoolXor(#NatEql(0, 0), true), h))), 0)) =
-    (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) => /std/Bool/True/qed();
+let /divided : (h: /std/Bool/Holds(/std/Bool/not(#NatEql(0, 0)))) -> /std/Bool/Holds(#NatEql(#NatSub(#NatDiv(7, 0, /known(/std/Bool/not(#NatEql(0, 0)), h)), #NatDiv(7, 0, /known(/std/Bool/not(#NatEql(0, 0)), h))), 0)) =
+    (h: /std/Bool/Holds(/std/Bool/not(#NatEql(0, 0)))) => /std/Bool/True/qed();
 "#;
 
 #[test]
 fn a_narrowing_and_a_division_past_their_domains_are_stuck_under_hypotheses_stating_them() {
     let module = core_text_module(&fill!(
-        "${PROPOSITIONS}\n${KNOWN_OF_HOLDS}\n${PAST_THEIR_DOMAINS}",
+        "${PROPOSITIONS}\n${OPERATORS}\n${KNOWN_OF_HOLDS}\n${PAST_THEIR_DOMAINS}",
         PROPOSITIONS,
+        OPERATORS,
         KNOWN_OF_HOLDS,
         PAST_THEIR_DOMAINS
     ));
@@ -174,10 +175,10 @@ fn a_description_is_taken_apart_by_no_elimination() {
 /// Two byte runs of a literal byte and a symbolic one, each against literal bytes: the fold of `==` reads them apart where a byte faces the end, `/apart`, and not where they are one length, `/together`, which at `d = 2` are one value. The term the module closes with is `/together` at that byte, `Holds(xor(0x[1, 2] == 0x[1, 2], true))`, which is `False`.
 const TWO_BYTE_RUNS_OF_ONE_LENGTH_AND_OF_TWO: &str = r#"
 let /apart : (d: #ByteType) ->
-    /std/Bool/Holds(#BoolXor(#BytesEql(#BytesAppend(0x[0x01], d), 0x[0x01]), true)) =
+    /std/Bool/Holds(/std/Bool/not(#BytesEql(#BytesAppend(0x[0x01], d), 0x[0x01]))) =
     (d: #ByteType) => /std/Bool/True/qed();
 let /together : (d: #ByteType) ->
-    /std/Bool/Holds(#BoolXor(#BytesEql(#BytesAppend(0x[0x01], d), 0x[0x01, 0x02]), true)) =
+    /std/Bool/Holds(/std/Bool/not(#BytesEql(#BytesAppend(0x[0x01], d), 0x[0x01, 0x02]))) =
     (d: #ByteType) => /std/Bool/True/qed();
 /together(#Byte(2))
 "#;
@@ -186,8 +187,9 @@ let /together : (d: #ByteType) ->
 #[test]
 fn byte_runs_of_one_length_are_not_apart_by_their_lengths() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${TWO_BYTE_RUNS_OF_ONE_LENGTH_AND_OF_TWO}",
+        "${PROPOSITIONS}\n${OPERATORS}\n${TWO_BYTE_RUNS_OF_ONE_LENGTH_AND_OF_TWO}",
         PROPOSITIONS,
+        OPERATORS,
         TWO_BYTE_RUNS_OF_ONE_LENGTH_AND_OF_TWO
     ));
 

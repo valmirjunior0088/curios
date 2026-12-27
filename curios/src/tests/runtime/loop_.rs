@@ -314,7 +314,7 @@ fn a_span_builds_its_answer_where_its_walk_stops() {
                     match module.node(node).expect("a body's node is live") {
                         Node::LetValue { next, .. } => pending.push(*next),
                         Node::LetIntrinsic { op, args, next, .. } => {
-                            compares |= *op == Intrinsic::NatNeq && args.contains(&newline);
+                            compares |= *op == Intrinsic::NatEql && args.contains(&newline);
                             pending.push(*next);
                         }
                         Node::LetCont {

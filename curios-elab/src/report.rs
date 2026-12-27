@@ -27,7 +27,9 @@ use {
         Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit,
         instantiate_universes,
     },
-    curios_surface::{Lowered, Method, Node, Transient, syn_call},
+    curios_surface::{
+        Lowered, Method, Node, Spelling, Transient, embed, syn_call, written_operator,
+    },
     std::{
         collections::{BTreeMap, HashMap, HashSet, VecDeque},
         fmt, mem,
@@ -251,7 +253,7 @@ fn unfilled(context: &Context, pair: [&Term; 2]) -> Option<Global> {
     })
 }
 
-/// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing: a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Each side is read at its head ([`held_at_head`]). A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.
+/// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing, and no pair that shows one is stated ([`shows_a_body`]): a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Each side is read at its head ([`held_at_head`]). A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.
 fn parting(
     reporting: &mut Reporting,
     by: By,
@@ -261,9 +263,12 @@ fn parting(
     let Ok(Some(route)) = parted(reporting, by, relation, sides[0], sides[1]) else {
         return None;
     };
+    let spelling = Spelling::new(&reporting.syntax());
     let mut candidates = Vec::new();
     let mut unfolded = Vec::new();
     let mut above = sides.map(|side| held_at_head(reporting, side));
+    // Whether each side still holds a body its reader wrote, which a pair that is stated may show.
+    let mut wrote = above.each_ref().map(|side| shows_a_body(&spelling, side));
     // Which side of the pair above a step reduced to it.
     let mut reduced_above = [false; 2];
     // The declaration of the outermost value written whole whose representation the pair lies in.
@@ -282,14 +287,16 @@ fn parting(
             None => reads_a_whole(reporting, &posed, &above),
             outermost => outermost,
         };
-        let names_a_binder =
-            |pair: &[Term; 2]| pair.iter().any(|side| step.binders.names_one_in(side));
+        let states = |pair: &[Term; 2], wrote: [bool; 2]| {
+            !pair.iter().any(|side| step.binders.names_one_in(side))
+                && (0..2).all(|side| wrote[side] || !shows_a_body(&spelling, &pair[side]))
+        };
         let stated = match &beneath {
             Some(whole) => read_back(reporting, whole, &posed),
             None => Some(posed.clone()),
         };
         if let Some(stated) = stated
-            && !names_a_binder(&stated)
+            && states(&stated, wrote)
         {
             candidates.push((stated, unfolded.clone()));
         }
@@ -306,7 +313,7 @@ fn parting(
             break;
         }
         let defined = [0, 1].map(|side| match beneath.is_none() && came[side] {
-            true => defined_as(reporting, &posed[side]),
+            true => defined_as(reporting, &spelling, &posed[side]),
             false => None,
         });
         if defined.iter().any(Option::is_some) {
@@ -323,28 +330,32 @@ fn parting(
                 }
                 None => posed[side].clone(),
             });
-            if !opens_a_body(&pair, &above) && !names_a_binder(&pair) {
+            if states(&pair, wrote) {
                 candidates.push((pair, passed));
             }
         }
         for side in (0..2).filter(|&side| came[side]) {
-            if let Some(name) = unfolded_name(reporting, &posed[side], Some(&reduced[side]))
+            if let Some(name) =
+                unfolded_name(reporting, &spelling, &posed[side], Some(&reduced[side]))
                 && !unfolded.contains(&name)
             {
                 unfolded.push(name);
             }
         }
-        if beneath.is_none() && came != [false; 2] && !names_a_binder(&pair) {
+        if beneath.is_none() && came != [false; 2] && states(&pair, wrote) {
             candidates.push((pair.clone(), unfolded.clone()));
         }
         beneath = beneath.or_else(|| pair.iter().find_map(|side| whole_of(reporting, side)));
         // A definition the step opened posed the pair beneath it, which the pair it opened it in still calls.
         for side in (0..2).filter(|&side| step.opened[side]) {
-            if let Some(name) = unfolded_name(reporting, &pair[side], None)
+            if let Some(name) = unfolded_name(reporting, &spelling, &pair[side], None)
                 && !unfolded.contains(&name)
             {
                 unfolded.push(name);
             }
+        }
+        for side in 0..2 {
+            wrote[side] &= shows_a_body(&spelling, &pair[side]);
         }
         above = pair;
         reduced_above = came;
@@ -374,10 +385,14 @@ fn shown_apart(reporting: &mut Reporting, pair: [&Term; 2], unfolded: Vec<Term>)
 }
 
 /// What `side` is defined as, where it is a definition's name and no call of one, beside each name passed on the way there, a definition that is another's name standing for what that one is: its author's writing, where what it reduces to may be nobody's.
-fn defined_as(reporting: &mut Reporting, side: &Term) -> Option<(Term, Vec<Term>)> {
+fn defined_as(
+    reporting: &mut Reporting,
+    spelling: &Spelling,
+    side: &Term,
+) -> Option<(Term, Vec<Term>)> {
     let mut defined = side.clone();
     let mut passed = Vec::new();
-    while let Some(name) = unfolded_name(reporting, &defined, None)
+    while let Some(name) = unfolded_name(reporting, spelling, &defined, None)
         && !passed.contains(&name)
         && let Some(value) = value_of(reporting, &defined)
     {
@@ -520,13 +535,39 @@ fn goes_on_from_fields(context: &Context, pair: &[Term; 2], above: &[Term; 2]) -
     (0..2).all(|side| field_read(context, &above[side]).is_some_and(|(of, _, _)| *of == pair[side]))
 }
 
-/// Whether a side of `pair` holds a body the same side of `above` does not ([`holds_a_body`]): one an unfolding brought, which nobody wrote where the comparison was asked.
+/// Whether a side of `pair` holds a body the same side of `above` does not: one an unfolding brought, which nobody wrote where the comparison was asked. The match an operator of `Bool`'s unfolds to ([`joins`]) is none, whether or not it can be shown: what its operands part at was written.
 fn opens_a_body(pair: &[Term; 2], above: &[Term; 2]) -> bool {
-    (0..2).any(|side| holds_a_body(&pair[side]) && !holds_a_body(&above[side]))
+    (0..2).any(|side| holds_a_body(&pair[side], joins) && !holds_a_body(&above[side], joins))
 }
 
-/// Whether `term` holds a lambda, a `match` or a `let`, each node read once, since a term is a graph.
-fn holds_a_body(term: &Term) -> bool {
+/// Whether `term`, stated as it stands, shows its reader a body: a match a report writes by an operator ([`written_operator`]) shows none.
+fn shows_a_body(spelling: &Spelling, term: &Term) -> bool {
+    holds_a_body(term, |match_| {
+        written_operator(&embed(match_), spelling).is_some()
+    })
+}
+
+/// Whether `term` is a match on a truth value that `&&`, `||` or `!=` unfolds to, by the arms it answers outright.
+fn joins(term: &Term) -> bool {
+    let Subterm::Match(Match {
+        cases: Cases::Bool {
+            false_case,
+            true_case,
+        },
+        ..
+    }) = &**term
+    else {
+        return false;
+    };
+
+    matches!(
+        [false_case, true_case].map(|arm| arm.as_bool()),
+        [Some(false), _] | [_, Some(true)] | [Some(true), Some(false)]
+    )
+}
+
+/// Whether `term` holds a lambda, a `match` other than one `reads` answers for, or a `let`, each node read once, since a term is a graph.
+fn holds_a_body(term: &Term, reads: impl Fn(&Term) -> bool) -> bool {
     term.try_walk(
         &mut HashSet::new(),
         |seen, node| {
@@ -534,6 +575,7 @@ fn holds_a_body(term: &Term) -> bool {
                 return ControlFlow::Continue(Enter::Skip(()));
             }
             match &**node {
+                Subterm::Match(_) if reads(node) => ControlFlow::Continue(Enter::Descend),
                 Subterm::Func(_) | Subterm::Match(_) | Subterm::Let(_) => ControlFlow::Break(()),
                 Subterm::Sort(_)
                 | Subterm::FuncType(_)
@@ -567,8 +609,24 @@ fn same_former(posed: &Term, reduced: &Term) -> bool {
     }
 }
 
-/// The definition `call` is a call of, where reaching `reached` from it unfolded that definition — `reached` being `None` where a step opened it — named as a report writes it: a local definition by its variable, and a declaration by its instance where it is one a program defines: no family, structure or constructor, whose unfolding is what it names, no operation of `/sys`, and no witness, which no path its reader writes names. A call `reached` still is a call of was not unfolded.
-fn unfolded_name(context: &Context, call: &Term, reached: Option<&Term>) -> Option<Term> {
+/// Whether `call` is the call an `a != b` elaborates to, asked of it as a report writes it ([`written()`]), since the `==` it negates is a call of the carrier's witness until then.
+fn negates_by_operator(reporting: &mut Reporting, spelling: &Spelling, call: &Term) -> bool {
+    let not = Global::Authored(reporting.syntax().operator.not.qualifier());
+
+    matches!(&**applied_head(call), Subterm::Instance(instance) if instance.name == not)
+        && written_operator(&written(reporting, call), spelling).is_some()
+}
+
+/// The definition `call` is a call of, where reaching `reached` from it unfolded that definition — `reached` being `None` where a step opened it — named as a report writes it: a local definition by its variable, and a declaration by its instance where it is one a program defines: no family, structure or constructor, whose unfolding is what it names, no operation of `/sys`, and no witness, which no path its reader writes names, nor what a report writes by an operator, as it does the `Bool/not` of an `a != b`. A call `reached` still is a call of was not unfolded.
+fn unfolded_name(
+    context: &mut Reporting,
+    spelling: &Spelling,
+    call: &Term,
+    reached: Option<&Term>,
+) -> Option<Term> {
+    if negates_by_operator(context, spelling, call) {
+        return None;
+    }
     let instance = match &**applied_head(call) {
         Subterm::Var(var) => {
             let local = var.as_free()?;

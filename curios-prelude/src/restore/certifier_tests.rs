@@ -124,25 +124,20 @@ memo_parity_in_parts! {
 
 /// The closed values a parameter at `domain`, reduced, is put at: both cases of a `Bool` and the first two of a `Nat`, each as its literal and as a spelling that computes to it and is no value as it stands. None for a parameter at any other type.
 fn values_at(domain: &Term) -> Vec<Term> {
-    let spelled = |literal: Term, identity: fn(Term) -> Intrinsic| {
-        [literal.clone(), Term::intrinsic(identity(literal))]
-    };
+    let truth = |case: bool| Term::intrinsic(Intrinsic::Bool(case));
 
     match &**domain {
         Subterm::Intrinsic(Intrinsic::BoolType) => [false, true]
             .into_iter()
-            .flat_map(|case| {
-                spelled(Term::intrinsic(Intrinsic::Bool(case)), |literal| {
-                    Intrinsic::BoolXor(literal, Term::intrinsic(Intrinsic::Bool(false)))
-                })
-            })
+            .flat_map(|case| [truth(case), Term::negated(truth(!case))])
             .collect(),
         Subterm::Intrinsic(Intrinsic::NatType) => [0usize, 1]
             .into_iter()
             .flat_map(|case| {
-                spelled(Term::intrinsic(Intrinsic::Nat(Nat::new(case))), |literal| {
-                    Intrinsic::NatMul(literal, Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))))
-                })
+                let literal = Term::intrinsic(Intrinsic::Nat(Nat::new(case)));
+                let one = Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)));
+                let spelled = Term::intrinsic(Intrinsic::NatMul(literal.clone(), one));
+                [literal, spelled]
             })
             .collect(),
         _ => Vec::new(),

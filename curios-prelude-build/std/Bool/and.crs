@@ -1,9 +1,11 @@
-pub use /sys/Bool/{and}
-
 use /std/{Bool, Eq}
 use /std/Bool/{True, Holds}
 
--- `&&` matches on its first operand, so these two are its definition: both checkers take each as a step, and the build certifying them holds both to it. Nothing else of it is: `b && true` is `b` by cases on `b`.
+--- True when both are.
+pub let and(a: Bool, b: Bool) -> Bool =>
+    match a | true => b | false => false end;
+
+-- `&&` matches on its first operand, so these two hold by its definition and nothing else of it does: `b && true` is `b` by cases on `b`.
 --- `true` first: `true && b` is `b`.
 pub let true_l(b: Bool) -> Eq()(true && b, b) =>
     Eq/refl();

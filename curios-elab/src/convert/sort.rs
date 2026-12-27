@@ -240,10 +240,6 @@ fn classify_under(
             | Intrinsic::BytesReplicate { .. }
             | Intrinsic::BytesSlice { .. }
             | Intrinsic::Bool(..)
-            | Intrinsic::BoolAnd(..)
-            | Intrinsic::BoolEql(..)
-            | Intrinsic::BoolOr(..)
-            | Intrinsic::BoolXor(..)
             | Intrinsic::Byte(..)
             | Intrinsic::ByteToNat(..)
             | Intrinsic::ByteBelow(..)

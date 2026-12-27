@@ -9,35 +9,28 @@ use {
     curios_surface::Entrypoint,
 };
 
-/// A chain of `Eq/trans` and `Eq/cong` over what `Set/has` answers, as `/std/Set/tests` writes `_an_intersection_and_a_difference_share_no_element`: each lemma is instantiated at levels of its own, so conversion meets calls of `Set`'s recursive groups at instances apart in their levels alone, again and again.
-const LEMMA_CHAIN: &str = "use /std/{Bool, Eq, Hash, Io, Set}
+/// `Eq/cong` under a sum of what `Set/has` answers, with the sum's operands the other way round in the type it is stated at: conversion pairs the operands off by trying one against another, so it opens calls of `Set`'s recursive groups that differ, each at levels its own mention chose, again and again.
+const LEMMA_CHAIN: &str = "use /std/{Bool, Eq, Hash, Io, Nat, Set}
 
-let _disjoint(
+let one(held: Bool) -> Nat => match held | true => 1 | false => 0 end;
+
+let _counted(
     @K: Type,
     use Hash/Key(K),
     a: Set(K),
     b: Set(K),
     k: K,
-) -> Eq()(Set/has(Set/intersection(a, b), k) && Set/has(Set/difference(a, b), k), false) =>
-    let apart(x: Bool, y: Bool) -> Eq()(x && y && (x && Bool/not(y)), false) =>
-        match x
-        | true | false => match y | true | false => Eq/refl() end
-        end;
-    Eq/trans(
-        Eq/cong(
-            (x: Bool) => x && Set/has(Set/difference(a, b), k),
-            Set/has/of_intersection(a, b, k)),
-        Eq/trans(
-            Eq/cong(
-                (y: Bool) => Set/has(a, k) && Set/has(b, k) && y,
-                Set/has/of_difference(a, b, k)),
-            apart(Set/has(a, k), Set/has(b, k))));
+) -> Eq()(
+    one(Set/has(Set/intersection(a, b), k)) + one(Set/has(a, k)),
+    one(Set/has(a, k)) + one(Set/has(a, k) && Set/has(b, k))
+) =>
+    Eq/cong((x: Bool) => one(x) + one(Set/has(a, k)), Set/has/of_intersection(a, b, k));
 
 Io/pure(())
 ";
 
-/// The most climbs the chain may take: twice what it climbs with each group's climb kept, and far below what it climbs where each comparison climbs again.
-const BOUND: u64 = 32;
+/// The most climbs the chain may take: twice what it climbs with each group's climb kept, and fewer than it climbs where no climb is kept, over which the chain takes minutes.
+const BOUND: u64 = 20;
 
 /// How many times a check of `source` climbs a group's held levels: its `group_held` spans, a climb's own and those of the groups met inside it.
 fn climbs(source: &str) -> u64 {

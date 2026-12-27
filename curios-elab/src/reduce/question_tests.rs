@@ -503,7 +503,7 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     let mut context = context();
     let asked = Asked::over(&mut context);
     let probe = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&asked.c), nat(3)));
-    let inner = Term::intrinsic(Intrinsic::BoolAnd(asked.respelled(), probe.clone()));
+    let inner = Term::conjoined(asked.respelled(), probe.clone());
     let judged =
         |context: &mut Context| reduce(context, probe.clone()).map(|reduct| reduct.as_bool());
     let read = |context: &mut Context| {
@@ -606,13 +606,6 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
     let [a, b, c] = [&asked.a, &asked.b, &asked.c].map(Term::free_var);
     let less =
         |left: &Term, right: &Term| Term::intrinsic(Intrinsic::nat_lt(left.clone(), right.clone()));
-    let and = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolAnd(left, right));
-    let not = |term: Term| {
-        Term::intrinsic(Intrinsic::BoolXor(
-            term,
-            Term::intrinsic(Intrinsic::Bool(true)),
-        ))
-    };
     let add = |left: &Term, right: &Term| {
         Term::intrinsic(Intrinsic::nat_add(left.clone(), right.clone()))
     };
@@ -627,7 +620,10 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
     let pred = context.fresh(Some("pred"));
     let on_nat = |scrutinee: Term| Term::nat_match(scrutinee, nat_type(), nat(10), &pred, nat(20));
 
-    let contradiction = on_bool(and(and(less(&a, &b), less(&c, &b)), not(less(&a, &b))));
+    let contradiction = on_bool(Term::conjoined(
+        Term::conjoined(less(&a, &b), less(&c, &b)),
+        Term::negated(less(&a, &b)),
+    ));
     let successor = on_nat(product(1));
     let arm = reduce(&mut context, successor.clone()).expect("reduces");
     assert_eq!(arm, nat(20));

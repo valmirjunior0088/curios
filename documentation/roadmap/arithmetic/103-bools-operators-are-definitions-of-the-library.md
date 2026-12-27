@@ -1,29 +1,25 @@
 # `Bool`'s operators are definitions of the library
 
-`&&`, `||`, `xor` and `==` at `Bool` are four operations of Curios/Core, and all either checker holds of one is a match on its first operand: `true && b` is `b`, `false && b` is `false`, and what one is equal to past that is a `/std` lemma ([A law is decided where it neither respells nor invents](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md)). Written in `/std` as that match, as `min` and `max` are, the four leave Core and every stage below it. The user adopted it on 2026-12-14.
+`&&`, `||`, `xor` and `==` at `Bool` are definitions of `/std`, each a match on its first operand, and what one is equal to past that is a `/std` lemma ([A law is decided where it neither respells nor invents](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md)). The stages below erasure still hold an operation for each. The user adopted it on 2026-12-14.
 
-**Its next step is stage 4.** What the first three came to is in [Conversion recurrence](../../design/soundness/conversion-recurrence.md), in [A witness body may be written by the compiler](../../design/surface/a-witness-body-may-be-written-by-the-compiler.md) and in [`curios-anf`'s README](../../../curios-anf/README.md). The design below was tried over `3804ece62c`: `/std` is elaborated and certified whole with the four written as matches and no other source of it changed.
+**Its next step is stage 5.** What the first four came to is in [Conversion recurrence](../../design/soundness/conversion-recurrence.md), in [A witness body may be written by the compiler](../../design/surface/a-witness-body-may-be-written-by-the-compiler.md), in [The carriers' algebra stays in conversion](../../design/arithmetic/the-carriers-algebra-stays-in-conversion.md) and in [`curios-anf`'s README](../../../curios-anf/README.md).
 
 ## What is wrong today
 
-- **The trusted base states what a match says.** Outside test files, 166 lines of 29 files name the four, from `curios-core` to `curios-emit`: the node, its signature, its step, its declaration to the algebra, and its arm wherever an analysis reads an operation. `curios-algebra` declares the laws each step is, and `/std` states the same equations again as lemmas. Six of the bounds Core's own operations state are written with two of them, the divisions' and the remainders' `divisor != 0` with `xor` and two of `Flt`'s ranges with `&&`, and so is the step of `Bytes`'s `==` over two values that each start with a byte.
-- **An operator and its own definition are two functions.** Over `let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;`, `Eq()(both(x, y), x && y)` is refused by `Eq/refl()`, and so is the same equation of `||`, each needing a case on `x`.
+- **Four operations nothing makes.** `curios-anf` holds the four, `curios-cps` a conjunction and a disjunction, and `curios-emit` an instruction for each, where erasure writes none of them since each is a call. So do the fold of a comparison's negation, which reads a `NatXor` nothing writes, and the three comparisons it alone wrote, `NatNeq`, `IntNeq` and `FltNeq`.
+- **A recursion on one peel closed by `&&` runs every level.** Over `let same(n: Nat, a: Nat) -> Bool => match n | 0 => true | m + 1 => m == a && same(m, a) end;`, a call at 100 million levels whose first comparison fails runs them all, 5.3 G instructions where the same written with a `match` in the place of the `&&` takes 0.003 G. Cause: the inversion (`Demand`, `curios-anf/src/optimize/invert.rs`) asks whether every run of an arm reads the recursion's answer, and knows of the operation alone that its first operand may decide it, where `&&` reaches it as a call.
 
 ## The design
 
-- **A bound states its decision as Core writes it.** `Intrinsic::signature` spells `divisor != 0` and a range as the match each is, so there is one crossing between a bound and `Holds`.
-- **The prover reads one form.** A conjunction, a disjunction and a negation are the match each is, wherever they stand; a guard's halves are taken off the match, since a guard stated again is answered by its own arm.
+- **A call reads the arguments every run of its function reads**, as a dispatch reads what every one of its arms reads. So the inversion leaves a recursion a conjunction closes as written, `/std`'s or a program's own, and placement runs it only where the first operand does not decide.
 
 ## Settled
 
-- **`a != b` is elaborated to a call of `/std`'s `Bool/not`** (decided by the user on 2026-12-13), which is what the reference says it is, by one slot of `SyntaxRegistry` filled in `curios-module/src/registry.rs`. A report folds that call back to `a != b` where `a == b` is written by the operator, as it folds the operation.
-- **`Bool/not` is declared by its own match**, and `xor` and `==` by theirs over it.
 - **What stays.** `Bool`, its two literals and its match are Core's, and [the findings beside this file](000-findings.md) hold whether they need to be. A proposition apart by a law of `Bool`'s stays [its author's to carry](307-a-proposition-apart-by-bools-laws-is-proved-by-the-elaborator.md).
 
 ## Weighed against it
 
 - **The operations kept below erasure**, found again in the branch by the optimizer: a pass to write an instruction no measurement asked for.
-- **A match written in the place of `a != b`.** It needs no slot, and a report has then to fold a match back to an operator.
 
 ## Peers
 
@@ -31,9 +27,8 @@ Lean 4, Rocq, Agda, Idris 2 and GHC define the four by a match on the first oper
 
 ## Stages
 
-4. **The four are definitions of `/std`.** `and`, `or`, `xor`, `eql` and `not` are written as their matches, `a != b` is a call of `not`, the nodes leave Core with their laws in `curios-algebra`, the bounds and the step of `Bytes`'s `==` state the match, and the prover's arms for the nodes go. Check: no crate down to `curios-erase` names the four; each lemma of `/std/Bool` that holds by `Eq/refl()` still does; `Eq()(both(x, y), x && y)` holds by `Eq/refl()`; the prover's grid (`curios/src/tests/bounds.rs`) whole; `/std`, its tests and the corpus check; the library's cost read beside the one before.
-5. **The stages below lose them.** The operations leave `curios-anf`, `curios-cps` and `curios-emit` where nothing else makes them, and so does the fold of a negation with the three comparisons it alone writes. Check: the corpus's results and fuel read beside the ones before, a loop that grows named and argued.
+5. **The stages below lose them.** The operations leave `curios-anf`, `curios-cps` and `curios-emit` where nothing else makes them, and so does the fold of a negation with the three comparisons it alone writes. A call reads what every run of its function reads. Check: the corpus's results and its instructions read beside the ones before, a loop that grows named and argued; a recursion on one peel closed by `&&`, by `||` or by a program's own conjunction stops at the level that decides it, and one closed by a function that reads both runs every level.
 
 ## Verification and retirement
 
-It retires when no crate names the four, in Core or below, and each stage's check holds. It restates [A law is decided where it neither respells nor invents](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md), [The carriers' algebra stays in conversion](../../design/arithmetic/the-carriers-algebra-stays-in-conversion.md), and what the READMEs of `curios-algebra`, `curios-anf` and `curios-cps` say of the four.
+It retires when no crate names the four, in Core or below, and the stage's check holds. It restates what the READMEs of `curios-anf` and `curios-cps` say of the four.

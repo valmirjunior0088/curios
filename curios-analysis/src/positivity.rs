@@ -1886,10 +1886,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
             // Everything remaining is a value or an operation over values, not a type former. Its operands are terms; whatever they mention, they mention at `Mixed`.
             Intrinsic::Bool(_)
-            | Intrinsic::BoolAnd(..)
-            | Intrinsic::BoolOr(..)
-            | Intrinsic::BoolXor(..)
-            | Intrinsic::BoolEql(..)
             | Intrinsic::Nat(_)
             | Intrinsic::NatEql(..)
             | Intrinsic::NatAdd(..)

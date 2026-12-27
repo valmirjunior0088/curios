@@ -421,7 +421,10 @@ fn a_fact_that_states_a_bound_and_does_not_check_is_answered_rejected() {
         proof: embed(&Term::type_ground()),
         origin: Origin::Natural,
     };
-    let Ok(Some(Entailed::Refused(refusal))) = stating(&mut context, &statement, &bound) else {
+    let about = truth_value_of(&mut context, &bound).expect("the bound is read");
+    let Ok(Some(Entailed::Refused(refusal))) =
+        stating(&mut context, &statement, &bound, about.as_ref())
+    else {
         panic!("a type checks as no number");
     };
     let report =

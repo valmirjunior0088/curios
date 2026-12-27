@@ -256,7 +256,11 @@ fn a_metavariable_does_not_convert_with_anything_else() {
 fn a_bool_tree_converts_with_the_bare_term_only_where_its_definition_steps_to_it() {
     let mut certifier = certifier();
     let bool_type = term("#BoolType");
-    let [absorbed, b, stepped] = terms("(#BoolOr(b, #BoolAnd(b, c)), b, #BoolOr(false, b))");
+    let [absorbed, b, stepped] = terms(&fill!(
+        "(${absorbed}, b, ${stepped})",
+        absorbed = or("b", &and("b", "c")),
+        stepped = or("false", "b")
+    ));
 
     assert_eq!(
         convert(&mut certifier, &bool_type, &absorbed, &b),
@@ -274,8 +278,13 @@ fn a_bool_tree_converts_with_the_bare_term_only_where_its_definition_steps_to_it
 fn a_conjunction_does_not_convert_with_the_disjunction_of_its_operands() {
     let mut certifier = certifier();
     let bool_type = term("#BoolType");
-    let [and, swapped, or, stepped, b] =
-        terms("(#BoolAnd(a, b), #BoolAnd(b, a), #BoolOr(a, b), #BoolAnd(true, b), b)");
+    let [and, swapped, or, stepped, b] = terms(&fill!(
+        "(${conjunction}, ${swapped}, ${disjunction}, ${stepped}, b)",
+        conjunction = and("a", "b"),
+        swapped = and("b", "a"),
+        disjunction = or("a", "b"),
+        stepped = and("true", "b")
+    ));
 
     assert_eq!(convert(&mut certifier, &bool_type, &and, &or), Ok(false));
     assert_eq!(

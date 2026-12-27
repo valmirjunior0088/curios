@@ -7,7 +7,7 @@
 use {
     super::*,
     curios_algebra::{
-        Carrier, Constant, Family, Integral, Operation, declares,
+        Carrier, Constant, Family, Integral, Operation, Position, declares,
         test_support::{Expr, Law},
     },
 };
@@ -122,11 +122,46 @@ fn held_at(compound: fn(&Law) -> Option<(Expr, Expr)>) {
     }
 }
 
+/// What each operator of `Bool` is at a literal first operand, a step of its definition in `/std`, stated as the table states a law of Core's own operations.
+const OPERATORS_OF_BOOL: [(Carrier, Operation, Family); 6] = [
+    (
+        Carrier::Boolean,
+        Operation::And,
+        Family::Unit(Position::Left, Constant::True),
+    ),
+    (
+        Carrier::Boolean,
+        Operation::And,
+        Family::Absorber(Position::Left, Constant::False),
+    ),
+    (
+        Carrier::Boolean,
+        Operation::Or,
+        Family::Unit(Position::Left, Constant::False),
+    ),
+    (
+        Carrier::Boolean,
+        Operation::Or,
+        Family::Absorber(Position::Left, Constant::True),
+    ),
+    (
+        Carrier::Boolean,
+        Operation::Xor,
+        Family::Unit(Position::Left, Constant::False),
+    ),
+    (
+        Carrier::Boolean,
+        Operation::Equal,
+        Family::Unit(Position::Left, Constant::True),
+    ),
+];
+
 /// Every law between truth values with both sides under a `Bool` match: a side the theory reads as a literal reaches its arm, so a row holds only where the elimination reads its scrutinee as conversion does, Coq Modulo Theory's elimination modulo its theory. Between naturals, `every_law_holds_at_a_product_of_two_sums_against_its_distribution_under_a_match` holds it at the one shape the fold leaves standing, and the seeds of iota modulo the theory hold the rest.
 #[test]
 fn every_law_between_truth_values_holds_under_a_match() {
     let instances = rows(&declared())
         .iter()
+        .chain(&rows(&OPERATORS_OF_BOOL))
         .filter(|row| row.law.left.carrier() == Carrier::Boolean)
         .map(|row| {
             let (binders, left, right) = spell_parts(&row.law, |_, index, carrier| {
@@ -436,10 +471,7 @@ fn every_law_holds_at_comparisons_spelled_by_what_they_compute_to() {
         seam_spellings as fn(usize) -> Option<Stated>,
         preimage_spellings,
     ] {
-        for row in rows(&declared())
-            .iter()
-            .filter(|row| row.carrier == Carrier::Boolean)
-        {
+        for row in &rows(&OPERATORS_OF_BOOL) {
             let law = Law {
                 left: spelled_by(&row.law.left, spellings, true),
                 right: spelled_by(&row.law.right, spellings, false),

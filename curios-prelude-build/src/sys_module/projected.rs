@@ -42,6 +42,28 @@ fn read(params: &[&str], term: &curios_core::Term) -> Option<Term> {
             node.try_map(&mut |operand| read(params, operand).ok_or(()))
                 .ok()?,
         ),
+        curios_core::Subterm::Match(curios_core::Match {
+            head,
+            cases:
+                curios_core::Cases::Bool {
+                    false_case,
+                    true_case,
+                },
+            ..
+        }) => Subterm::Match(curios_surface::Match {
+            head: read(params, head)?,
+            arms: vec![
+                curios_surface::MatrixArm::of(
+                    curios_surface::MatchPattern::Bool(true),
+                    read(params, true_case)?,
+                ),
+                curios_surface::MatrixArm::of(
+                    curios_surface::MatchPattern::Bool(false),
+                    read(params, false_case)?,
+                ),
+            ],
+        })
+        .into(),
         curios_core::Subterm::Var(var) => {
             let index = var.as_free()?.index();
             name(params.get(usize::try_from(index).ok()?)?)

@@ -649,7 +649,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let list_base = Free::local(7, Some("xs"));
     let nat_elem = Free::local(8, Some("a"));
     let fun = Free::local(9, Some("f"));
-    let bool_p = Free::local(10, Some("p"));
     let int_i = Free::local(11, Some("i"));
     let nat_z = Free::local(12, Some("z"));
     let int_j = Free::local(14, Some("j"));
@@ -659,16 +658,9 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let int_mul = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntMul(left, right));
     let x = Term::free_var(&nat_x);
     let z = Term::free_var(&nat_z);
-    let p = Term::free_var(&bool_p);
     let i = Term::free_var(&int_i);
     let boolean = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
     let integer = |value: i32| Term::intrinsic(Intrinsic::Int(Integer::from(value)));
-    let bools = || {
-        vec![
-            vec![(&bool_p, boolean(false))],
-            vec![(&bool_p, boolean(true))],
-        ]
-    };
     let ints = || {
         vec![
             vec![(&int_i, integer(-3))],
@@ -993,55 +985,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                     (&nat_end, lit(1)),
                 ],
             ],
-        ),
-        // The steps of `Bool`'s connectives, each a match on its first operand: at a literal, the connective is its definition's arm, the second operand as written or negated.
-        (
-            "true && p = p",
-            Term::intrinsic(Intrinsic::BoolAnd(boolean(true), p.clone())),
-            p.clone(),
-            bools(),
-        ),
-        (
-            "false && p = false",
-            Term::intrinsic(Intrinsic::BoolAnd(boolean(false), p.clone())),
-            boolean(false),
-            bools(),
-        ),
-        (
-            "true || p = true",
-            Term::intrinsic(Intrinsic::BoolOr(boolean(true), p.clone())),
-            boolean(true),
-            bools(),
-        ),
-        (
-            "false || p = p",
-            Term::intrinsic(Intrinsic::BoolOr(boolean(false), p.clone())),
-            p.clone(),
-            bools(),
-        ),
-        (
-            "xor(true, p) = xor(p, true)",
-            Term::intrinsic(Intrinsic::BoolXor(boolean(true), p.clone())),
-            Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
-            bools(),
-        ),
-        (
-            "xor(false, p) = p",
-            Term::intrinsic(Intrinsic::BoolXor(boolean(false), p.clone())),
-            p.clone(),
-            bools(),
-        ),
-        (
-            "true == p = p",
-            Term::intrinsic(Intrinsic::BoolEql(boolean(true), p.clone())),
-            p.clone(),
-            bools(),
-        ),
-        (
-            "false == p = xor(p, true)",
-            Term::intrinsic(Intrinsic::BoolEql(boolean(false), p.clone())),
-            Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
-            bools(),
         ),
         // The steps a bitwise operation and a shift on ℕ take at a literal nought, each its defining equation's and no law's: `or` at a first operand that is nought, a left shift by no bits.
         (

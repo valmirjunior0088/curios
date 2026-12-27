@@ -1,4 +1,8 @@
 -- `/loops(true)` is the negation of itself: it calls itself inside a lambda handed to `/make`, whose field lambda `go` runs it. `/make` answers a function, and `/outer` applies that answer before it calls `go`, so nothing states which parts of `/make` the application reaches. The certifier then keeps what `/make`'s leading lambdas alone apply of the lambda, which is nothing, and checks its body with no call recorded, where the elaborator's walk reads the application as any term, every part counted. `/case`, `/step` and `/no` are the proof of `False` that follows from a `/loops` taken for total.
+let /not: (b: #BoolType) -> #BoolType =
+    (b: #BoolType) =>
+        #{goal = #BoolType} match b | false => true | true => false end;
+
 struct /Runner: pub Type {
     go: (#NatType) -> #BoolType,
 }
@@ -15,7 +19,7 @@ let /loops: (c: #BoolType) -> #BoolType =
         #{goal = #BoolType}
         match c
         | false => true
-        | true => #BoolXor(/outer(/make((x: #NatType) => /loops(c))), true)
+        | true => /not(/outer(/make((x: #NatType) => /loops(c))))
         end;
 
 let /case: (
@@ -51,21 +55,21 @@ let /step: (
     h: /sys/Bool/Holds(c),
 ) ->
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-    /sys/Eq(#BoolType)(/loops(c), #BoolXor(/loops(c), true)) =
+    /sys/Eq(#BoolType)(/loops(c), /not(/loops(c))) =
     (c: #BoolType, h: /sys/Bool/Holds(c)) =>
-        /case(c, h, (y: #BoolType) => #BoolXor(/outer(/make((x: #NatType) => /loops(y))), true));
+        /case(c, h, (y: #BoolType) => /not(/outer(/make((x: #NatType) => /loops(y)))));
 
 let /no: (
     b: #BoolType,
     e:
         #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-        /sys/Eq(#BoolType)(b, #BoolXor(b, true)),
+        /sys/Eq(#BoolType)(b, /not(b)),
 ) -> /sys/Bool/False =
     (
         b: #BoolType,
         e:
             #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-            /sys/Eq(#BoolType)(b, #BoolXor(b, true)),
+            /sys/Eq(#BoolType)(b, /not(b)),
     ) =>
         #{goal = /sys/Bool/False}
         match b

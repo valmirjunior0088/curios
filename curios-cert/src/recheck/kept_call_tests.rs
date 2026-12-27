@@ -221,20 +221,21 @@ fn an_equation_two_kept_calls_compute_apart_from_proves_nothing() {
 fn a_recursion_that_never_ends_is_unfolded_by_no_step_and_proves_nothing() {
     let module = |step: &str, reached: &str| {
         fill!(
-            r#"${PROPOSITIONS}${EQUATION}
+            r#"${PROPOSITIONS}${OPERATORS}${EQUATION}
 #{rec = /flip}
 let /flip: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         #{goal = #BoolType}
         match n
         | 0 => true
-        | pred + 1 => #BoolXor(/flip(${step}), true)
+        | pred + 1 => /std/Bool/not(/flip(${step}))
         end;
 #{proof = true}
-let /claim: (x: #NatType) -> #{node = InductType} /Eq(#BoolType)(/flip(#NatAdd(x, 1)), #BoolXor(/flip(${reached}), true)) =
+let /claim: (x: #NatType) -> #{node = InductType} /Eq(#BoolType)(/flip(#NatAdd(x, 1)), /std/Bool/not(/flip(${reached}))) =
     (x: #NatType) => #{node = Variant} /Eq/refl(@#BoolType, /flip(#NatAdd(x, 1)));
 "#,
             PROPOSITIONS,
+            OPERATORS,
             EQUATION,
             step,
             reached,

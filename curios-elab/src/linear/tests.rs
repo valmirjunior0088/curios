@@ -70,18 +70,33 @@ fn a_view_does_not_depend_on_how_its_sums_are_written() {
     let (x, y, z, w) = (sym(0, "x"), sym(1, "y"), sym(2, "z"), sym(3, "w"));
     let above = add(&w, &nat(1));
     let mut views = LinearViews::default();
-    let nested = views.view(&Intrinsic::nat_lt(add(&x, &add(&y, &z)), above.clone()));
-    let commuted = views.view(&Intrinsic::nat_lt(add(&add(&z, &y), &x), above));
+    let nested = views.view(&Term::intrinsic(Intrinsic::nat_lt(
+        add(&x, &add(&y, &z)),
+        above.clone(),
+    )));
+    let commuted = views.view(&Term::intrinsic(Intrinsic::nat_lt(
+        add(&add(&z, &y), &x),
+        above,
+    )));
     assert!(nested.is_some());
     assert_eq!(nested, commuted);
 
-    let shared = views.view(&Intrinsic::nat_lt(add(&add(&x, &y), &nat(1)), add(&z, &y)));
-    let alone = views.view(&Intrinsic::nat_lt(add(&x, &nat(1)), z.clone()));
+    let shared = views.view(&Term::intrinsic(Intrinsic::nat_lt(
+        add(&add(&x, &y), &nat(1)),
+        add(&z, &y),
+    )));
+    let alone = views.view(&Term::intrinsic(Intrinsic::nat_lt(
+        add(&x, &nat(1)),
+        z.clone(),
+    )));
     assert_eq!(shared, alone);
 
     let (i, j, k) = (sym(4, "i"), sym(5, "j"), sym(6, "k"));
-    let summed = views.view(&Intrinsic::int_lt(int_add(&i, &j), k.clone()));
-    let moved = views.view(&Intrinsic::int_lt(j, int_sub(&k, &i)));
+    let summed = views.view(&Term::intrinsic(Intrinsic::int_lt(
+        int_add(&i, &j),
+        k.clone(),
+    )));
+    let moved = views.view(&Term::intrinsic(Intrinsic::int_lt(j, int_sub(&k, &i))));
     assert!(summed.is_some());
     assert_eq!(summed, moved);
 }
@@ -92,10 +107,10 @@ fn a_widened_natural_is_read_as_the_natural_it_widens() {
     let (m, n) = (sym(0, "m"), sym(1, "n"));
     let mut views = LinearViews::default();
     let natural = views
-        .view(&Intrinsic::nat_lt(m.clone(), n.clone()))
+        .view(&Term::intrinsic(Intrinsic::nat_lt(m.clone(), n.clone())))
         .expect("a `Nat` ordering");
     let widened = views
-        .view(&Intrinsic::int_lt(image(&m), image(&n)))
+        .view(&Term::intrinsic(Intrinsic::int_lt(image(&m), image(&n))))
         .expect("an `Int` ordering");
 
     assert_eq!(natural, widened);
@@ -109,7 +124,10 @@ fn a_truncated_difference_is_an_atom() {
     let difference = Term::intrinsic(Intrinsic::nat_sub(x, y));
     let mut views = LinearViews::default();
     let view = views
-        .view(&Intrinsic::NatLe(difference.clone(), z.clone()))
+        .view(&Term::intrinsic(Intrinsic::NatLe(
+            difference.clone(),
+            z.clone(),
+        )))
         .expect("a `Nat` ordering");
     let atoms = view
         .form
@@ -126,11 +144,14 @@ fn a_truncated_difference_is_an_atom() {
 #[test]
 fn a_view_states_what_its_comparison_states() {
     let (x, y, i) = (sym(0, "x"), sym(1, "y"), sym(2, "i"));
-    let natural =
-        |spelled: fn(Term, Term) -> Intrinsic| spelled(add(&add(&x, &x), &y), add(&x, &nat(3)));
-    let integer = |spelled: fn(Term, Term) -> Intrinsic| spelled(int_sub(&i, &image(&x)), int(-2));
+    let natural = |spelled: fn(Term, Term) -> Intrinsic| {
+        Term::intrinsic(spelled(add(&add(&x, &x), &y), add(&x, &nat(3))))
+    };
+    let integer = |spelled: fn(Term, Term) -> Intrinsic| {
+        Term::intrinsic(spelled(int_sub(&i, &image(&x)), int(-2)))
+    };
     type Compared = fn(i64, i64) -> bool;
-    let rows: [(Intrinsic, Intrinsic, Compared); 4] = [
+    let rows: [(Term, Term, Compared); 4] = [
         (
             natural(Intrinsic::nat_lt),
             integer(Intrinsic::int_lt),
@@ -147,8 +168,8 @@ fn a_view_states_what_its_comparison_states() {
             |left, right| left == right,
         ),
         (
-            natural(|left, right| Intrinsic::nat_eql(left, right).negated()),
-            integer(|left, right| Intrinsic::IntEql(left, right).negated()),
+            Term::negated(natural(Intrinsic::nat_eql)),
+            Term::negated(integer(Intrinsic::IntEql)),
             |left, right| left != right,
         ),
     ];

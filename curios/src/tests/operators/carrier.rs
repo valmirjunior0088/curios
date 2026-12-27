@@ -1,6 +1,6 @@
 //! What each carrier's operators compute: `Bool`'s logic and equality, `Nat` and `Int` arithmetic and bitwise operations, `Flt`'s remainder, and equality on text and bytes.
 
-use {crate::test_support::*, curios_native::test_support::*};
+use {crate::test_support::*, curios_common::fill, curios_native::test_support::*};
 
 #[test]
 fn bool_logic_and_try_of_str() {
@@ -197,7 +197,7 @@ fn infix_comparison_yields_a_bool_scrutinee() {
 
 #[test]
 fn infix_equality_is_overloaded_for_bool() {
-    // `==` resolves at `Bool` too (`BoolEql`), so `(1 < 2) == (3 < 4)` is `true`.
+    // `==` resolves at `Bool` too, so `(1 < 2) == (3 < 4)` is `true`.
     assert_eq!(
         run(r#"
             use /std/{Str, Io}
@@ -229,6 +229,39 @@ fn infix_rem_on_flt_computes_fmod() {
         "#),
         b"yes"
     );
+}
+
+// `&&`, `||`, `Bool/not`, `Bool/xor` and `==` are each a match on the first operand, declared by `/std` as a program would declare it, so an operator and a program's own function of the same match are one by computation. The control reads its operands the other way round, which is `/std`'s to prove.
+#[test]
+fn an_operator_of_bool_is_the_match_a_program_writes() {
+    let stated = |sides: &str| {
+        typecheck(&fill!(
+            r#"
+            use /std/{Bool, Nat, Eq, Io}
+            let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
+            let either(a: Bool, b: Bool) -> Bool => match a | true => true | false => b end;
+            let flip(a: Bool) -> Bool => match a | true => false | false => true end;
+            let apart(a: Bool, b: Bool) -> Bool => match a | true => flip(b) | false => b end;
+            let alike(a: Bool, b: Bool) -> Bool => match a | true => b | false => flip(b) end;
+            let one(x: Bool, y: Bool, n: Nat, m: Nat) -> Eq()(${sides}) => Eq/refl();
+            Io/pure(())
+            "#,
+            sides
+        ))
+    };
+
+    for sides in [
+        "both(x, y), x && y",
+        "either(x, y), x || y",
+        "flip(x), Bool/not(x)",
+        "apart(x, y), Bool/xor(x, y)",
+        "alike(x, y), x == y",
+        "flip(n == m), n != m",
+    ] {
+        assert!(stated(sides).is_ok(), "{sides}: {:?}", stated(sides));
+    }
+    let refused = stated("both(x, y), y && x").expect_err("commuting is no step of either");
+    assert!(refused.contains("differ"), "{refused}");
 }
 
 #[test]

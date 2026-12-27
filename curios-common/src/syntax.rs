@@ -276,11 +276,15 @@ pub struct OperatorSyntax {
     pub le: ConceptField,
     pub and: ConceptField,
     pub or: ConceptField,
+    /// The function that negates an answer: `a != b` is `not(a == b)` ([`MethodForm::Negated`]).
+    pub not: SyntaxName,
 }
 
 impl OperatorSyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
-        self.concept_fields().map(|target| target.concept)
+        self.concept_fields()
+            .map(|target| target.concept)
+            .chain([self.not])
     }
 
     fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
@@ -294,6 +298,7 @@ impl OperatorSyntax {
             le,
             and,
             or,
+            not: _,
         } = self;
 
         [add, sub, mul, div, rem, lt, le, and, or].into_iter()
@@ -342,7 +347,7 @@ pub struct OperatorMethod {
 pub enum MethodForm {
     /// The method's answer over the operands as written: `a + b` is `add(a, b)`.
     Direct,
-    /// The method's `Bool` answer negated: `a != b` is `eql(a, b)` negated.
+    /// The method's `Bool` answer under [`OperatorSyntax::not`]: `a != b` is `not(a == b)`.
     Negated,
     /// The method's answer over the operands swapped, which are elaborated in the order written: `a > b` is `lt(b, a)`.
     Swapped,
