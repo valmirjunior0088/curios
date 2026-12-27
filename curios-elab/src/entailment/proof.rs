@@ -163,7 +163,7 @@ struct Case<'a> {
     /// The goal's decision as reduction leaves it, by which an enclosing arm that decides it is told, as [`Split::asked`] tells a split.
     asked: Option<Term>,
     /// What a reading the proof names outside the function of its leaves is written through: a split's guard and the goal's decision, which the search read reduced.
-    respelling: &'a Respelling<'a>,
+    respelling: &'a Respelling,
 }
 
 impl Case<'_> {

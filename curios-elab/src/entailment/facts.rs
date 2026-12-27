@@ -39,7 +39,10 @@ use {
     },
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
-    std::collections::{BTreeSet, HashMap, HashSet},
+    std::{
+        collections::{BTreeSet, HashMap, HashSet},
+        rc::Rc,
+    },
 };
 
 /// Where a fact came from, for the report.
@@ -264,7 +267,7 @@ impl Facts {
     }
 
     /// What writes every reduct an operand was read through as the operand was stated: what the facts invent over atoms — a natural's sign, a subtraction's cases — is built from the atoms' reducts, and is written over the spellings in scope.
-    pub fn respelling(&self) -> Respelling<'_> {
+    pub fn respelling(&self) -> Respelling {
         Respelling::of(&self.spelled)
     }
 
@@ -291,17 +294,20 @@ impl Facts {
 /// **A proof is written in one spelling.** The operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A reading is written through it where the proof names one: an atom's value and a fact's proof, which the theorem a certificate is checked by is applied over ([`write`](super::write)), and a split's guard and the goal's decision; the polynomials the theorem reads name none.
 ///
 /// **A constant is no reduct it holds.** A numeral or a truth value is named by its value, and conversion computes every operand that reduces to it, so none is written back: a constant written back as the one operand read through it would be written so wherever it stands, whatever it was read from.
-pub struct Respelling<'a>(Vec<&'a (Term, Term)>);
+pub struct Respelling {
+    /// Each reduct, beside the operand written for it: the one stated, with every reduct after that one in the order written in it.
+    operands: Rc<HashMap<Term, Term>>,
+}
 
-impl<'a> Respelling<'a> {
-    pub fn of(spelled: &'a [(Term, Term)]) -> Self {
-        let mut pending: HashMap<&Term, &(Term, Term)> = HashMap::new();
-        for spelling in spelled {
-            if !constant(&spelling.0) {
-                pending.entry(&spelling.0).or_insert(spelling);
+impl Respelling {
+    pub fn of(spelled: &[(Term, Term)]) -> Self {
+        let mut pending: HashMap<&Term, &Term> = HashMap::new();
+        for (reduct, stated) in spelled {
+            if !constant(reduct) {
+                pending.entry(reduct).or_insert(stated);
             }
         }
-        // One walk of all the reducts, which leaves a term once it has left every term inside it: the order it leaves the reducts in, turned round, is each before those inside it.
+        // One walk of all the reducts, which leaves a term once it has left every term inside it: the order it leaves the reducts in is each after those inside it, the order they are written back in turned round.
         let mut ordered = Vec::with_capacity(pending.len());
         let mut seen = HashSet::new();
         for (reduct, _) in spelled.iter().rev() {
@@ -311,53 +317,51 @@ impl<'a> Respelling<'a> {
                     true => Enter::Descend,
                     false => Enter::Skip(()),
                 },
-                |(pending, ordered), term, _| ordered.extend(pending.remove(term)),
+                |(pending, ordered), term, _| ordered.extend(pending.remove_entry(term)),
             );
         }
-        ordered.reverse();
-        Self(ordered)
+
+        let mut respelling = Self {
+            operands: Rc::default(),
+        };
+        for (reduct, stated) in ordered {
+            // The table holds the reducts after this one, and they alone are written in what is stated for it.
+            let operand = respelling.write(stated);
+            Rc::make_mut(&mut respelling.operands).insert(reduct.clone(), operand);
+        }
+        respelling
     }
 
-    /// `term` with each reduct written as the operand stated beside it, outside the proofs its operations hold ([`respelled`]).
+    /// `term` with each reduct written as the operand stated beside it, wherever it stands but inside a proof an operation holds of its bound ([`Intrinsic::bound`]), which is left as it is. One walk writes them all: a reduct holds none that is written before it, so where one stands it stands as it was read.
+    ///
+    /// **No reduction reads that proof, so nothing would bring it back.** Every other operand is reduced where its operation is, and comes to one term however it was written. The proof says of what decision it is one, so written another way it leaves a stuck operation another spelling of the atom it is. Conversion holds the two one, but a guard whose spelling an arm's equation moved, `f(x) + r.tag < 9` once `r.tag` is `w + 1`, is answered by that spelling and by no other.
     pub fn write(&self, term: &Term) -> Term {
-        self.0.iter().fold(term.clone(), |term, (reduct, stated)| {
-            respelled(&term, reduct, stated)
-        })
-    }
-}
+        if self.operands.is_empty() {
+            return term.clone();
+        }
+        let (mut proofs, mut seen) = (HashSet::new(), HashSet::new());
+        term.walk(
+            &mut proofs,
+            |proofs, term| {
+                if !seen.insert(term.identity()) {
+                    return Enter::Skip(());
+                }
+                if let Subterm::Intrinsic(operation) = &**term {
+                    proofs.extend(operation.bound().map(Term::identity));
+                }
+                Enter::Descend
+            },
+            |_, _, _| (),
+        );
+        let operands = self.operands.clone();
 
-/// `term` with `reduct` written as `stated` wherever it stands but inside a proof an operation holds of its bound ([`Intrinsic::bound`]), which is left as it is.
-///
-/// **No reduction reads that proof, so nothing would bring it back.** Every other operand is reduced where its operation is, and comes to one term however it was written. The proof says of what decision it is one, so written another way it leaves a stuck operation another spelling of the atom it is. Conversion holds the two one, but a guard whose spelling an arm's equation moved, `f(x) + r.tag < 9` once `r.tag` is `w + 1`, is answered by that spelling and by no other.
-fn respelled(term: &Term, reduct: &Term, stated: &Term) -> Term {
-    if term == reduct {
-        return stated.clone();
+        term.traverse(&mut Visit::rewriting_shared(Box::new(
+            move |_, term: &Term| match proofs.contains(&term.identity()) {
+                true => Some(term.clone()),
+                false => operands.get(term).cloned(),
+            },
+        )))
     }
-    if !term.mentions_term(reduct) {
-        return term.clone();
-    }
-    let (mut proofs, mut seen) = (HashSet::new(), HashSet::new());
-    term.walk(
-        &mut proofs,
-        |proofs, term| {
-            if !seen.insert(term.identity()) {
-                return Enter::Skip(());
-            }
-            if let Subterm::Intrinsic(operation) = &**term {
-                proofs.extend(operation.bound().map(Term::identity));
-            }
-            Enter::Descend
-        },
-        |_, _, _| (),
-    );
-    let (reduct, stated) = (reduct.clone(), stated.clone());
-
-    term.traverse(&mut Visit::rewriting_shared(Box::new(
-        move |_, term: &Term| match proofs.contains(&term.identity()) {
-            true => Some(term.clone()),
-            false => (*term == reduct).then(|| stated.clone()),
-        },
-    )))
 }
 
 /// Whether `reduct` is a numeral or a truth value ([`Respelling`]).
