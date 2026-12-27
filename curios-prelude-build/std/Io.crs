@@ -475,12 +475,17 @@ let latches(branches: List(Branch)) -> List(Latch) =>
     List/concat_map(branches, (b: Branch) =>
         match b | waiting(_, tripped, _, _) => tripped | fresh(_) => [] end);
 
--- Every waiting branch's cancel, in their order, each however the one before it ended: a cancel may wait, as a release may, and one dropped there is still followed by the rest. A branch that never started has nothing to cancel.
+-- Every waiting branch's cancel, begun in their order and run side by side, since one may wait for what another lets go of: each goes on however another ended. A branch that never started has nothing to cancel.
 let cancel_all(branches: List(Branch)) -> Io({}) =>
-    match branches
+    let cancels =
+        List/concat_map(branches, (b: Branch) =>
+            match b
+            | waiting(_, _, cancel, _) => [Branch/fresh(cancel)]
+            | fresh(_) => []
+            end);
+    match cancels
     | [] => pure(())
-    | [waiting(_, _, cancel, _), ..more] => using(cancel_all(more), cancel)
-    | [fresh(_), ..more] => cancel_all(more)
+    | _ => drive(cancels, nothing_more(), pure(false))
     end;
 
 let kept(stepped: Option(Branch), after: List(Branch)) -> List(Branch) =>

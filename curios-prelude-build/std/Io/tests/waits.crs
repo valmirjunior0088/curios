@@ -212,7 +212,21 @@ let stuck(begun: Future({})) -> Io({}) =>
     let () = Future/fill(begun, ())!;
     Io/never();
 
--- A scope that ends cancels its children in their order. The first one's release is dropped where it waits, and the second is cancelled all the same.
+-- Two branches of one `both`, cut together: the first one's release waits for what the second one's does, so neither waits for the other to be cancelled first.
+test the_releases_of_branches_cut_together_run_side_by_side =>
+    let closed = Future/new(@{})!;
+    let heard = Box/new(false)!;
+    let resting(release: Io({})) -> Io({}) =>
+        Io/scope((s) =>
+            let _ = Io/defer(s, release)!;
+            Io/never());
+    let hears = Io/bind(Future/wait(closed), (()) => Box/set(heard, true));
+    let pair = Io/both(resting(hears), resting(Future/fill(closed, ())));
+    let () = Io/select([Io/bind(pair, (_) => Io/pure(())), Io/yield()])!;
+    let done = Box/get(heard)!;
+    Test/assert("the first branch's release heard the second's", done);
+
+-- A scope that ends cancels its children side by side. The first one's release is dropped where it waits, and the second is cancelled all the same.
 test a_cancel_dropped_where_it_waits_is_followed_by_the_branches_after_it =>
     let first = Future/new(@{})!;
     let second = Future/new(@{})!;
