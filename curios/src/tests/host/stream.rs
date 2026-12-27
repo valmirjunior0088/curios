@@ -34,8 +34,8 @@ fn io_read() {
     run_text(
         r#"
         let entry() -> /std/Io({}) =>
-            match /std/Io/Try/run(std/Io/read(std/Proc/stdin, 1024))!
-            | success(bytes(b, @_)) => let w = /std/Io/Try/run(std/Io/write(std/Proc/stdout, b))!; /std/Io/pure(())
+            match /std/Io/Try/run(/std/Io/read(/std/Proc/stdin, 1024))!
+            | success(bytes(b, @_)) => let w = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, b))!; /std/Io/pure(())
             | success(ended()) => /std/Io/pure(())
             | failure(_) => /std/Io/pure(())
             end;

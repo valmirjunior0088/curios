@@ -5,21 +5,21 @@ use {super::test_support::*, crate::test_support::*, curios_native::test_support
 #[test]
 fn vec_cons_with_nat_succ() {
     let source = r#"
-        let Vec(T : Type, n : std/Nat) -> Type =>
+        let Vec(T : Type, n : /std/Nat) -> Type =>
             match n
             | 0 => {}
             | pred + 1 => { T, Vec(T, pred) }
             end;
 
-        let cons(T : Type, n : std/Nat, x : T, xs : Vec(T, n)) -> Vec(T, std/Nat/succ(n)) =>
+        let cons(T : Type, n : /std/Nat, x : T, xs : Vec(T, n)) -> Vec(T, /std/Nat/succ(n)) =>
             (x, xs);
 
-        let head(T : Type, n : std/Nat, xs : Vec(T, std/Nat/succ(n))) -> T =>
+        let head(T : Type, n : /std/Nat, xs : Vec(T, /std/Nat/succ(n))) -> T =>
             xs.0;
 
-        let v : Vec(std/Nat, 1) = cons(std/Nat, 0, 42, ());
+        let v : Vec(/std/Nat, 1) = cons(/std/Nat, 0, 42, ());
         let entry() -> /std/Io({}) =>
-            let _ = /std/print(std/Nat/to_str(head(std/Nat, 0, v)))!;
+            let _ = /std/print(/std/Nat/to_str(head(/std/Nat, 0, v)))!;
             /std/Io/pure(());
         entry()
     "#;

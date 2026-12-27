@@ -8,14 +8,14 @@ use crate::test_support::*;
 fn a_recursion_matches_at_its_declared_result() {
     // The same recursion as `triangular_sum`: the match is checked at the declared result, `std/Nat`, and each arm at it.
     let source = r#"
-        let triangle(n : std/Nat) -> std/Nat =>
+        let triangle(n : /std/Nat) -> /std/Nat =>
             match n
             | 0 => 0
-            | pred + 1 => std/Nat/add(triangle(pred), pred)
+            | pred + 1 => /std/Nat/add(triangle(pred), pred)
             end;
-        let result : std/Nat = triangle(5);
+        let result : /std/Nat = triangle(5);
         let entry() -> /std/Io({}) =>
-            let _ = /std/print(std/Nat/to_str(result))!;
+            let _ = /std/print(/std/Nat/to_str(result))!;
             /std/Io/pure(());
         entry()
         "#;

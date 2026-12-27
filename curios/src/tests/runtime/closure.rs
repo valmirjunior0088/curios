@@ -41,17 +41,17 @@ fn nullary_closure_survives_erasure_and_codegen() {
 fn end_to_end() {
     let source = r#"
         induct Pair : Type
-        | left(std/Int)
-        | right(std/Flt)
+        | left(/std/Int)
+        | right(/std/Flt)
         end
         let pair : Pair = Pair/left(+42);
-        let score : (_ : Pair) -> std/Int = (p) =>
+        let score : (_ : Pair) -> /std/Int = (p) =>
             match p
             | left(_) => +42
             | right(_) => +7
             end;
         let entry() -> /std/Io({}) =>
-            let _ = /std/print(std/Int/to_str(score(pair)))!;
+            let _ = /std/print(/std/Int/to_str(score(pair)))!;
             /std/Io/pure(());
         entry()
         "#;
@@ -86,14 +86,14 @@ fn local_binders_shadow_module_bindings_without_leaking() {
 #[test]
 fn triangular_sum() {
     let source = r#"
-        let triangle(n : std/Nat) -> std/Nat =>
+        let triangle(n : /std/Nat) -> /std/Nat =>
             match n
             | 0 => 0
-            | pred + 1 => std/Nat/add(triangle(pred), pred)
+            | pred + 1 => /std/Nat/add(triangle(pred), pred)
             end;
-        let result : std/Nat = triangle(5);
+        let result : /std/Nat = triangle(5);
         let entry() -> /std/Io({}) =>
-            let _ = /std/print(std/Nat/to_str(result))!;
+            let _ = /std/print(/std/Nat/to_str(result))!;
             /std/Io/pure(());
         entry()
         "#;
@@ -104,9 +104,9 @@ fn triangular_sum() {
 #[test]
 fn multi_arg_function() {
     let source = r#"
-        let add : (std/Int, std/Int) -> std/Int = (x, y) => std/Int/add(x, y);
+        let add : (/std/Int, /std/Int) -> /std/Int = (x, y) => /std/Int/add(x, y);
         let entry() -> /std/Io({}) =>
-            let _ = /std/print(std/Int/to_str(add(+3, +4)))!;
+            let _ = /std/print(/std/Int/to_str(add(+3, +4)))!;
             /std/Io/pure(());
         entry()
         "#;
@@ -117,9 +117,9 @@ fn multi_arg_function() {
 #[test]
 fn curried_function() {
     let source = r#"
-        let add : (std/Int) -> (std/Int) -> std/Int = (x) => (y) => std/Int/add(x, y);
+        let add : (/std/Int) -> (/std/Int) -> /std/Int = (x) => (y) => /std/Int/add(x, y);
         let entry() -> /std/Io({}) =>
-            let _ = /std/print(std/Int/to_str(add(+3)(+4)))!;
+            let _ = /std/print(/std/Int/to_str(add(+3)(+4)))!;
             /std/Io/pure(());
         entry()
         "#;

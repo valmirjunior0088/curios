@@ -205,14 +205,11 @@ fn a_name_an_unread_item_may_have_declared_conflicts_with_none() {
         );
     }
 
-    let read =
-        "mod held { pub mod Pair { } pub mod std { } pub struct : pub Type { a: /std/Nat } }";
-    for line in ["use held/{Pair}", "use held/{std}"] {
-        told_beside(
-            "name conflict",
-            &format!("{read}\n{PAIR}\n{line}\n{READING}\n\n/std/print(\"\")\n"),
-        );
-    }
+    let read = "mod held { pub mod Pair { } pub struct : pub Type { a: /std/Nat } }";
+    told_beside(
+        "name conflict",
+        &format!("{read}\n{PAIR}\nuse held/{{Pair}}\n{READING}\n\n/std/print(\"\")\n"),
+    );
 }
 
 /// A `let` that is its name alone commits to nothing, so the reading passes over it on its own line in the text of a broken item before it: what it declares is withheld as that item's is, and as it is where it is a broken item itself, which the one mistake the two hold is told of once.

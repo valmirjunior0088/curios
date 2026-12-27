@@ -47,7 +47,7 @@ fn interleaved_implicit_with_partial_override() {
     let source = r#"
         use /std/{Nat, Bytes}
         let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
-        let subject : /std/Nat = std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
+        let subject : /std/Nat = /std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
         /std/Io/pure(())
     "#;
 
@@ -60,13 +60,13 @@ fn a_hidden_argument_is_written_before_the_plain_one_it_precedes() {
     let at_first = r#"
         use /std/{Nat, Bytes}
         let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
-        let subject : /std/Nat = std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
+        let subject : /std/Nat = /std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
         /std/Io/pure(())
     "#;
     let at_last = r#"
         use /std/{Nat, Bytes}
         let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
-        let subject : /std/Nat = std/Bytes/length(second(1, /std/Str/to_bytes("abc"), @Nat));
+        let subject : /std/Nat = /std/Bytes/length(second(1, /std/Str/to_bytes("abc"), @Nat));
         /std/Io/pure(())
     "#;
 

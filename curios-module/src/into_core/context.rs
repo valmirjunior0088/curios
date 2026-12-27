@@ -995,13 +995,13 @@ impl<'a> Context<'a> {
         }
     }
 
-    /// A reference was *written* as `name`: the mount its written path lies in is reached — the one its head names for an absolute path, and for a relative one the one its head lies in where this body binds it, since every mount is one segment and owns what lies under it. The empty prefix owns every name nothing else claims, and is recorded like any other; the consumer knows which prefixes it asked about.
+    /// A reference was *written* as `name`: the mount its written path lies in is reached — the one its head names for an absolute path, and for a relative one this body's own, since another unit is reached by its slash alone. The empty prefix owns every name nothing else claims, and is recorded like any other; the consumer knows which prefixes it asked about.
     ///
     /// **The path the reader wrote, never the one it resolved to.** A re-export means the two differ: `/b/m` may be `pub use /c/{mod m}`, so resolving `use /b/m/{x}` lands in `/c`, and a record of the *target* would say the program never reached `/b`, the one dependency it names. What a declared dependency is answerable to is what the reader spelled, which is also the only thing they can change.
     fn note_written(&self, name: &Name) {
         let root = match name.is_abs() {
             true => Qualifier::from([name.head()]),
-            false => self.prefix.with(name.head()),
+            false => self.prefix,
         };
         if let Some(mount) = Mount::owning(self.reach.mounts(), &root) {
             self.consult(|| Consulted::Mount(mount.prefix));
@@ -1399,17 +1399,9 @@ impl<'a> Context<'a> {
             true => visible_binding(self.public, self.table, &self.prefix, module, label),
             false => visible_child(self.public, self.table, &self.prefix, module, label),
         };
-        // The compilation root's own scope holds each mounted unit by its name, which no line of the program brought in: what a unit holds is reached by its absolute path from there as from any module, and one the program may not name is offered nowhere.
-        let mounted = |module: &Qualifier| {
-            self.reach
-                .mounts()
-                .iter()
-                .any(|mount| mount.prefix == *module)
-        };
         let through = self
             .qualifiers
             .iter()
-            .filter(|(_, module)| !mounted(module))
             .filter_map(|(name, module)| Some((format!("{name}/{label}"), held(module)?)))
             .collect::<BTreeMap<_, _>>();
 
@@ -1459,7 +1451,7 @@ impl<'a> Context<'a> {
             unresolved(
                 self.public,
                 self.table,
-                self.reach.mounts(),
+                self.reach,
                 &self.prefix,
                 parent,
                 segment,
@@ -1545,7 +1537,7 @@ impl<'a> Context<'a> {
 
     // Resolve the module each of `name`'s first `upto` segments reaches, in order: from the module root (absolute) or the lexically-bound head qualifier (relative — the head is consumed as the start, so the walk runs over `segments[1..upto]`).
     //
-    // **What is guarded is the reach the author spelled, not where the name they wrote happens to live.** An absolute path names its root outright, and a relative one whose head is a module of this scope reaches the same place by another spelling — both are guarded at the head, so `sys/Nat/add` is refused exactly as `/sys/Nat/add` is. A head an *import* put in scope is not: that `use` was vetted where it was written, against the facade the standard library offers, and a type re-exported out of an internal root carries its constructors with it. Walking into them is reaching through the facade rather than past it, so `True/qed` under `use /std/{True}` is the consumer's to write even though the declaration sits in `/sys`.
+    // **What is guarded is the reach the author spelled, not where the name they wrote happens to live.** An absolute path names its root outright and is guarded there. A relative one starts at a module this unit declares, which it may name, or at one a `use` put in scope: that `use` was vetted where it was written, against the facade the standard library offers, and a type re-exported out of an internal root carries its constructors with it. Walking into them is reaching through the facade rather than past it, so `True/qed` under `use /std/{True}` is the consumer's to write even though the declaration sits in `/sys`.
     fn resolve_module_steps(&self, name: &Name, upto: usize) -> Result<Vec<Qualifier>, Error> {
         let segments = name.qualifier().segments();
 
@@ -1563,11 +1555,6 @@ impl<'a> Context<'a> {
                 .bound(head, false)
                 .ok_or_else(|| Error::unresolved(self.unresolved_head(head), false))?;
             self.note_qualifier_use(head);
-
-            // An imported label carries the site its `use` came through; a declaration and an ambient sibling module carry none, and those are the heads a guard still answers for.
-            if !self.qualifier_sites.contains_key(head) {
-                self.guarded(&start, name, 1)?;
-            }
 
             let mut reached = vec![start];
             reached.extend(self.walk_children(start, &segments[1..upto])?);

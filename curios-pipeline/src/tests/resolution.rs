@@ -94,6 +94,12 @@ fn a_misspelled_module_is_offered_the_one_it_is_near_wherever_it_is_looked_up() 
             "Nta/add(a, a)",
             "`Nta` is not in scope\n│  did you mean `Nat`?",
         ),
+        // A unit is reached by its slash alone, and one the program may not name is offered to nobody.
+        (
+            "/stdd/Nat/add(a, a)",
+            "`/stdd` names no module\n│  did you mean `/std`?",
+        ),
+        ("/syss/Nat/add(a, a)", "`/syss` names no module\n│\n"),
     ] {
         let error = refused(&fill!(
             r#"
@@ -190,7 +196,7 @@ fn a_name_held_in_scope_and_elsewhere_is_offered_every_way() {
     assert!(!error.contains("`use /std/Option/{map}`"), "{error}");
 }
 
-/// A name that a module of the program and a mounted unit both hold is offered both ways: through the program's own module, as it is written there, and by the unit's absolute path and its import. The unit stands in the root's scope by its name, which no line of the program brought in, so nothing is offered through it.
+/// A name that a module of the program and a mounted unit both hold is offered both ways: through the program's own module, as it is written there, and by the unit's absolute path and its import. The unit is no name of the root's scope, so nothing is offered through it.
 #[test]
 fn a_name_the_program_and_a_unit_both_hold_is_offered_both_ways() {
     let error = refused(

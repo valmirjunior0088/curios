@@ -119,6 +119,11 @@ impl<'a> Reach<'a> {
         self.mounts
     }
 
+    /// Whether a unit is mounted at `module`: the root lists each beside what the module that stands there declares, and a unit is no declaration of it.
+    fn mounted(&self, module: &Qualifier) -> bool {
+        self.mounts.iter().any(|mount| mount.prefix == *module)
+    }
+
     /// Why this unit may not write a reference that *resolves into* `resolved`, where it may not: its root is a prefix this unit cannot name.
     ///
     /// `resolved` is the segments of the qualifier the reference resolved to — not the raw spelled path — so absolute and relative spellings are guarded identically. A target inside a visible prefix, or inside the reader's own, passes through.
@@ -1000,6 +1005,13 @@ impl PreparedText {
         let segments = path.iter().collect::<Vec<_>>();
         let (last, parents) = segments.split_last()?;
         let root = Qualifier::empty();
+        let mounts = predecessors
+            .iter()
+            .flat_map(|earlier| &earlier.mounts)
+            .chain(&self.mounts)
+            .cloned()
+            .collect::<Vec<_>>();
+        let reach = Reach::over(&mounts, &self.visible);
 
         let mut current = root;
         for segment in parents {
@@ -1009,7 +1021,7 @@ impl PreparedText {
                     return Some(unresolved(
                         &public,
                         &table,
-                        &self.mounts,
+                        reach,
                         &root,
                         &current,
                         segment,
@@ -1026,7 +1038,7 @@ impl PreparedText {
             None => Some(unresolved(
                 &public,
                 &table,
-                &self.mounts,
+                reach,
                 &root,
                 &current,
                 last,
@@ -2351,12 +2363,6 @@ fn into_core_unit_within(
     // Over a baseline, what the lowering mints, imports and anchors starts as the baseline's.
     let shared = baseline.map_or_else(Shared::new, Shared::over);
     let mut context = Context::new(&table, &public, reach, &shared, syntax);
-    // Every named prefix in the compilation binds its own one-segment name. No two can repeat it: the disjointness check above refuses a unit claiming what a predecessor already holds, and the predecessors' own mounts were pairwise disjoint when each was compiled. The empty prefix has no name to bind.
-    for mount in &mounts {
-        if !mount.prefix.is_root() {
-            context.insert_scope(mount.prefix.head().to_string(), None, mount.prefix)?;
-        }
-    }
 
     // Who can see each name: the baseline's audiences, with those of the names the modules whose tables changed declare or export read again.
     let (audiences, reread) = match (settled, &revised) {

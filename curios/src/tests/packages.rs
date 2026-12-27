@@ -260,6 +260,76 @@ fn a_file_no_unit_declares_compiles_loose_inside_a_package() {
     );
 }
 
+/// Another unit is no declaration of the module that stands at the root, so a program's top level reaches one by its slash alone, as every module does: the standard library, a dependency and the package's own library, in a term and in a `use`. What a `use` brought in is a name of the module's own.
+#[test]
+fn another_unit_is_reached_by_its_slash_alone_at_the_top_level_too() {
+    let compiler = format!("compiler = \"{}\"\n", env!("CARGO_PKG_VERSION"));
+    let app = format!("{compiler}name = \"app\"\n\n[dependencies]\ndep = {{ path = \"dep\" }}\n");
+    let dep = format!("{compiler}name = \"dep\"\n");
+    for (written, answer) in [
+        ("/std/print(/dep/said())", Ok("dep")),
+        ("/std/print(/app/said())", Ok("app")),
+        ("use /{std, dep}\nstd/print(dep/said())", Ok("dep")),
+        // What a module exports is a name of its own, a unit too.
+        (
+            "mod own {\n    pub use /{dep}\n    pub use dep/{said}\n}\n/std/print(own/said())",
+            Ok("dep"),
+        ),
+        ("std/print(\"x\")", Err("std")),
+        ("/std/print(dep/said())", Err("dep")),
+        ("/std/print(app/said())", Err("app")),
+        ("use dep/{said}\n/std/print(said())", Err("dep")),
+        ("use std/*\nprint(\"x\")", Err("std")),
+    ] {
+        let root = tree(
+            "slash_alone",
+            &[
+                ("curios.toml", &app),
+                ("lib.crs", "pub let said() -> /std/Str => \"app\";\n"),
+                ("exe.crs", written),
+                ("dep/curios.toml", &dep),
+                ("dep/lib.crs", "pub let said() -> /std/Str => \"dep\";\n"),
+            ],
+        );
+
+        match answer {
+            Ok(answer) => assert_eq!(run(&root, None), answer.as_bytes(), "{written}"),
+            Err(unit) => {
+                let (entry, units) = resolved(&root, None);
+                let (entrypoint, loader, _source) =
+                    open_entrypoint(&entry, None).expect("the entry parses");
+                let error = Fold::new(&Judging::default(), &units, None)
+                    .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
+                    .map(|_| ())
+                    .expect_err(written)
+                    .to_string();
+                assert!(
+                    error.contains(&format!("`{unit}` is not in scope"))
+                        && error.contains(&format!("write it absolute, or `use /{{{unit}}}`")),
+                    "{written}: {error}"
+                );
+            }
+        }
+    }
+}
+
+/// The head of an exported `use` is something the module declares or exports, so a unit or an import there is told by the path to write, and by no `use`, which would not mend it.
+#[test]
+fn an_exported_use_over_another_unit_is_told_the_path_to_write() {
+    for source in [
+        "pub use std/{Nat}\n/std/print(\"\")",
+        "mod own {\n    pub use std/{Nat}\n}\n/std/print(\"\")",
+        "mod own {\n    use /{std}\n    pub use std/{Nat}\n}\n/std/print(\"\")",
+    ] {
+        let report = error(source);
+        assert!(
+            report.contains("`std` is not in scope\n│  did you mean `/std`?\n│\n"),
+            "{source}: {report}"
+        );
+    }
+    typecheck("pub use /std/{Nat}\n/std/print(\"\")").expect("the path it is told");
+}
+
 /// A loose program is compiled against the prelude and nothing else: it names `/std`, and `/sys`, the root beneath it, stays the standard library's own.
 #[test]
 fn a_loose_program_names_std_and_is_refused_sys() {

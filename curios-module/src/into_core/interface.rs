@@ -710,7 +710,7 @@ pub fn visible_path(
 pub fn unresolved(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
-    mounts: &[Mount],
+    reach: Reach<'_>,
     consumer: &Qualifier,
     parent: &Qualifier,
     label: &str,
@@ -737,7 +737,8 @@ pub fn unresolved(
             own.into_iter()
                 .flat_map(|info| info.children().map(|(name, _)| name)),
         )
-        .filter(|_| modules);
+        .filter(|_| modules)
+        .filter(|name| !parent.is_root() || reach.refused(&[name.to_string()]).is_none());
     let members = exported
         .into_iter()
         .flat_map(|interface| interface.bindings.keys().map(String::as_str))
@@ -748,7 +749,7 @@ pub fn unresolved(
         .filter(|_| bindings);
 
     // A mounted unit's declarations stand below its mount, and those of a program or of a module checked on its own at the root: a step from the root that finds nothing, where the same step from the consumer's own mount finds what was sought, is told where that is, as a name that is not in scope is.
-    let mounted = Mount::owning(mounts, consumer)
+    let mounted = Mount::owning(reach.mounts(), consumer)
         .map(|mount| mount.prefix)
         .filter(|_| parent.is_root() && !private)
         .filter(|prefix| {
@@ -765,11 +766,51 @@ pub fn unresolved(
             true => curios_core::Missing::Private,
             false => curios_core::Missing::Absent,
         },
+        // What stands at the root is reached by its slash, a unit by that alone.
         meant: nearest(label, children.chain(members))
-            .map(str::to_string)
+            .map(|name| match parent.is_root() {
+                true => parent.with(name).join(),
+                false => name.to_string(),
+            })
             .into_iter()
             .collect(),
         elsewhere: mounted.into_iter().collect(),
+    }
+}
+
+/// Why the head `label` of a path `module` re-exports by is nothing of its own. Such a path is read among what the module declares and exports, and no import of its own adds to that, so what carries the name elsewhere, another unit among it, is offered by its path and by no `use`.
+fn unresolved_export_head(
+    public: &Scoped<'_, PublicInterface>,
+    table: &Scoped<'_, ModuleInfo>,
+    reach: Reach<'_>,
+    module: &Qualifier,
+    label: &str,
+) -> curios_core::Unresolved {
+    let exported = public.get(module);
+    let own = exported
+        .into_iter()
+        .flat_map(|interface| interface.children.keys().map(String::as_str))
+        .chain(
+            table
+                .get(module)
+                .into_iter()
+                .flat_map(|info| info.children().map(|(name, _)| name)),
+        )
+        .filter(|name| !(module.is_root() && reach.mounted(&module.with(name))));
+    let sought = curios_core::Sought::Module;
+    let elsewhere = carriers(public, table, reach, module, label, sought);
+
+    curios_core::Unresolved {
+        segment: label.to_string(),
+        sought,
+        within: None,
+        missing: curios_core::Missing::Absent,
+        meant: nearest(label, own)
+            .map(str::to_string)
+            .into_iter()
+            .chain(elsewhere.iter().map(Qualifier::join))
+            .collect(),
+        elsewhere: Vec::new(),
     }
 }
 
@@ -1513,7 +1554,7 @@ fn classify_dead(
                                 unresolved(
                                     public,
                                     table,
-                                    reach.mounts(),
+                                    reach,
                                     &use_.module,
                                     &provider,
                                     label,
@@ -1609,15 +1650,7 @@ fn resolve_provider(
         let sought = curios_core::Sought::Module;
 
         Error::unresolved(
-            unresolved(
-                public,
-                table,
-                reach.mounts(),
-                module,
-                parent,
-                segment,
-                sought,
-            ),
+            unresolved(public, table, reach, module, parent, segment, sought),
             false,
         )
     };
@@ -1665,7 +1698,13 @@ fn resolve_provider(
             });
         }
 
-        let start = child(module, first).ok_or_else(|| step(module, first))?;
+        let start = child(module, first)
+            .filter(|start| !(module.is_root() && reach.mounted(start)))
+            .ok_or_else(|| {
+                let failure = unresolved_export_head(public, table, reach, module, first);
+
+                Error::unresolved(failure, false)
+            })?;
 
         (start, &segments[1..])
     };

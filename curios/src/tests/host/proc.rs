@@ -20,7 +20,7 @@ fn the_first_argument_is_the_word_after_the_programs_name() {
     let (system, io) = MockHost::builder().args(["prog", "hello", "world"]).build();
     run_text(r#"
 let entry() -> /std/Io({}) =>
-    let _ = /std/Io/Try/run(std/Io/write(std/Proc/stdout, /std/Option/unwrap_or(/std/List/first(/std/Proc/args()!), 0x[])))!;
+    let _ = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, /std/Option/unwrap_or(/std/List/first(/std/Proc/args()!), 0x[])))!;
     /std/Io/pure(());
 entry()
 "#,
@@ -92,7 +92,7 @@ fn env_found_unwraps_to_some() {
         use /std/{Io}
         let entry() -> /std/Io({}) =>
             match /std/Proc/env("HOME")!
-            | some(v) => let _ = Io/Try/run(std/Io/write(std/Proc/stdout, v))!; /std/Io/pure(())
+            | some(v) => let _ = Io/Try/run(/std/Io/write(/std/Proc/stdout, v))!; /std/Io/pure(())
             | none() => let _ = /std/print("missing")!; /std/Io/pure(())
             end;
         entry()
@@ -111,7 +111,7 @@ fn env_absent_is_none() {
         use /std/{Io}
         let entry() -> /std/Io({}) =>
             match /std/Proc/env("NOPE")!
-            | some(v) => let _ = Io/Try/run(std/Io/write(std/Proc/stdout, v))!; /std/Io/pure(())
+            | some(v) => let _ = Io/Try/run(/std/Io/write(/std/Proc/stdout, v))!; /std/Io/pure(())
             | none() => let _ = /std/print("missing")!; /std/Io/pure(())
             end;
         entry()
@@ -182,12 +182,12 @@ fn exit_in_local_binding_halts() {
     // A forced description bound to a name nothing reads still performs: `dead` is never mentioned again, and the program still exits 3 without reaching the write, so erasure must not collapse such a binding to the unit constant. `go` returns an `Io` for the force to have a region at all — an unforced `/std/Proc/exit(3)` would be an inert description, which is the whole point of the carrier.
     let entrypoint = r#"
         use /std/{Nat, Str, Io}
-        let go(n : std/Nat) -> Io(std/Nat) =>
+        let go(n : /std/Nat) -> Io(/std/Nat) =>
             let dead : {} = /std/Proc/exit(3)!;
             Io/pure(n);
         let entry() -> /std/Io({}) =>
             let v = go(1)!;
-            let _ = /std/print(std/Nat/to_str(v))!;
+            let _ = /std/print(/std/Nat/to_str(v))!;
             /std/Io/pure(());
         entry()
         "#

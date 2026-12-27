@@ -240,7 +240,7 @@ impl Census<'_> {
             .collect()
     }
 
-    /// The scope of the module body `body` where the declaration whose first name is `first` is written: what the body declares, the imports its `use` declarations brought in before the declaration, and at the root, every mount's name; each label, a binding or a module, with its target and whether a `use` brought it in.
+    /// The scope of the module body `body` where the declaration whose first name is `first` is written: what the body declares, a unit mounted at the root being no declaration of it, and the imports its `use` declarations brought in before the declaration; each label, a binding or a module, with its target and whether a `use` brought it in.
     fn body_scope(
         &self,
         body: &Qualifier,
@@ -249,17 +249,13 @@ impl Census<'_> {
         let mut scope = HashMap::new();
         if let Some(info) = self.unit.table.get(body) {
             for (label, _) in info.children() {
-                scope.insert((label.to_string(), false), (body.with(label), false));
+                let child = body.with(label);
+                if !self.mounts.iter().any(|mount| mount.prefix == child) {
+                    scope.insert((label.to_string(), false), (child, false));
+                }
             }
             for (label, _) in info.bindings() {
                 scope.insert((label.to_string(), true), (body.with(label), false));
-            }
-        }
-        if body.is_root() {
-            for mount in self.mounts {
-                if let Some(label) = mount.prefix.segments().first() {
-                    scope.insert((label.clone(), false), (mount.prefix, false));
-                }
             }
         }
         let imports = self.unit.imports();

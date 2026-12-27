@@ -31,32 +31,20 @@ fn an_absolute_path_reaches_a_name_the_facade_shows() {
     lower_with_prelude("/std/Bool/True/qed()").unwrap();
 }
 
-// A relative spelling reaches the same root by another route, so it is refused with the absolute one: the head `sys` is an ambient module of this scope rather than a name an import brought in, and the leading `/` is not the boundary.
+// Another unit is no name of a program's top level, so a path to `/sys` with no slash is refused as any name that is not in scope, and offered no way into the root it may not name.
 #[test]
-fn rejects_relative_sys_reference_in_term() {
-    let error = lower_with_prelude("sys/Nat/add(1, 2)").unwrap_err();
-    assert!(
-        error.contains("internal to the standard library"),
-        "unexpected error: {error}"
-    );
-}
-
-#[test]
-fn rejects_relative_sys_use() {
-    let error = lower_with_prelude("use sys/{Nat} Nat/add(1, 2)").unwrap_err();
-    assert!(
-        error.contains("internal to the standard library"),
-        "unexpected error: {error}"
-    );
-}
-
-#[test]
-fn rejects_relative_sys_glob() {
-    let error = lower_with_prelude("use sys/* Nat/add(1, 2)").unwrap_err();
-    assert!(
-        error.contains("internal to the standard library"),
-        "unexpected error: {error}"
-    );
+fn a_relative_path_to_the_closed_root_names_nothing_in_scope() {
+    for written in [
+        "sys/Nat/add(1, 2)",
+        "use sys/{Nat} Nat/add(1, 2)",
+        "use sys/* Nat/add(1, 2)",
+    ] {
+        let error = lower_with_prelude(written).unwrap_err();
+        assert!(
+            error.contains("`sys` is not in scope") && !error.contains("/sys"),
+            "{written}: {error}"
+        );
+    }
 }
 
 // The interface (`pub use`) phase guards too: a user module cannot launder `sys` into its own public surface.

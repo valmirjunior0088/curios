@@ -72,7 +72,7 @@ These words are reserved, and no name may be one, whether a declaration's, a con
 
 A path is one or more identifiers separated by `/`. A leading `/` anchors it at the compilation root, where the declarations of a program, or of a file checked as a module of its own, stand, and every other unit is mounted, a package's library under its name ([Subjects](usage.md#subjects)).
 
-A path without the leading `/` is relative to the module it is written in: its head is a declaration of that module or a name the module imports. Enclosing modules are not searched, so an ancestor's declaration is written absolute or imported, as the report of a missing name says.
+A path without the leading `/` is relative to the module it is written in: its head is a declaration of that module or a name the module imports. Another unit is neither, so `/std`, a dependency and, from an executable, the package's own library are reached by the slash alone, at a program's top level as in any module: `/std/print`, or `print` past a `use /std/{print}`. Enclosing modules are not searched, so an ancestor's declaration is written absolute or imported, as the report of a missing name says.
 
 ```text
 Nat                 -- a declaration or import of this module
@@ -1000,7 +1000,7 @@ A unit's root — the file handed to `curios run`, a package's `lib.crs` or `exe
 
 ### Imports and re-exports
 
-`use` imports a group: a braced list, `path/{…}`, or a glob, `path/*`. There is no `use path;`: a single import is `use /std/{Nat}`. A group with no path, `use /{Name}`, imports from the compilation root, which is how a nested module of a program or of a loose module reaches a root declaration; a library's reaches its own through its mount, `use /<package>/{Name}`. `pub use` re-exports what it imports.
+`use` imports a group: a braced list, `path/{…}`, or a glob, `path/*`. There is no `use path;`: a single import is `use /std/{Nat}`. A group with no path, `use /{Name}`, imports from the compilation root, which is how a nested module of a program or of a loose module reaches a root declaration; a library's reaches its own through its mount, `use /<package>/{Name}`. `pub use` re-exports what it imports, and its path starts at the root, `pub use /std/{Nat}`, or at what the module declares or exports, never at what a plain `use` brings in.
 
 ```text
 use /std/{Nat, Bool}
