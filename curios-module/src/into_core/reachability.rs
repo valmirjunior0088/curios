@@ -29,8 +29,8 @@ pub struct Reachability {
     entry: Rc<BTreeSet<curios_core::Global>>,
     /// The names the procedure that proves a bound may write into a proof, each a root ([`prover_roots`](super::prover_roots)).
     prover: Rc<BTreeSet<curios_core::Global>>,
-    /// How many reportable definitions each module declares, by the module.
-    reportable: Sorted<Qualifier, usize>,
+    /// How many definitions each module declares that it stands for, by the module: those the lint may report, and the witnesses and tests, which it never does ([`Items::standing`]).
+    standing: Sorted<Qualifier, usize>,
 }
 
 /// A unit's items as the lint reads them, by place: what each declares and what was taken of it where it was lowered.
@@ -106,6 +106,47 @@ impl<'u> Items<'u> {
             .map(|(index, (name, _))| (index, name))
             .collect()
     }
+
+    /// The module of each definition of the item at `place` that its module stands for: one the lint may report, a witness or a test. A module every one of these of which is dead holds nothing anyone reads, where one holding a live witness is read by whatever resolves to it.
+    fn standing(&self, place: usize) -> Vec<Qualifier> {
+        self.items
+            .declared(place)
+            .into_iter()
+            .filter(|(_, declared)| {
+                is_reportable(*declared)
+                    || matches!(
+                        declared,
+                        curios_core::Declared::Witness | curios_core::Declared::Test
+                    )
+            })
+            .map(|(name, _)| module_of(&name))
+            .collect()
+    }
+}
+
+/// Whether `module`, or a module it exports, hands on what stands outside it: a `pub use` of another module's, which an import through it may read, where no reference says that it did. What a module it keeps private hands on is read from within `module` alone, and goes with it.
+fn hands_on(public: &Table<PublicInterface>, module: &Qualifier) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![*module];
+    while let Some(at) = pending.pop() {
+        if !seen.insert(at) {
+            continue;
+        }
+        let Some(held) = public.get(&at) else {
+            continue;
+        };
+        if held
+            .children
+            .values()
+            .chain(held.bindings.values())
+            .any(|entry| !entry.target.is_within(module))
+        {
+            return true;
+        }
+        pending.extend(held.children.values().map(|entry| entry.target));
+    }
+
+    false
 }
 
 /// The modules a consumer outside the unit reaches through public children from `own`'s prefixes.
@@ -134,8 +175,11 @@ pub fn entry_names(
 }
 
 /// The module a definition's name is declared in: what the lint folds a module by, since a declaration may bear the name of a module beside it and stands in neither it nor what it holds.
-pub fn module_of(name: &curios_core::Global) -> Option<Qualifier> {
-    name.qualifier().map(Qualifier::without_last)
+pub fn module_of(name: &curios_core::Global) -> Qualifier {
+    match name {
+        curios_core::Global::Authored(name) => name.without_last(),
+        curios_core::Global::Witness(id) => *id.module(),
+    }
 }
 
 impl Reachability {
@@ -150,17 +194,15 @@ impl Reachability {
         profile!("reachability::of");
         let open = open_modules(public, own);
         let mut gathered = HashMap::<curios_core::Global, Vec<curios_core::Global>>::new();
-        let mut reportable = HashMap::<Qualifier, usize>::new();
+        let mut standing = HashMap::<Qualifier, usize>::new();
         let mut pending = Vec::new();
         for place in items.items.places() {
             let first = items.first(place);
             for name in &items.facts(place).reaches {
                 gathered.entry(*name).or_default().push(first);
             }
-            for (_, name) in items.reportable(place) {
-                if let Some(module) = module_of(&name) {
-                    *reportable.entry(module).or_default() += 1;
-                }
+            for module in items.standing(place) {
+                *standing.entry(module).or_default() += 1;
             }
             if items.rooted(place) {
                 pending.push(place);
@@ -215,8 +257,8 @@ impl Reachability {
             clippy::iter_over_hash_type,
             reason = "a sorted map holds the same entries whatever order they arrive in"
         )]
-        for (module, count) in reportable {
-            state.reportable.insert(module, count);
+        for (module, count) in standing {
+            state.standing.insert(module, count);
         }
 
         state
@@ -250,10 +292,8 @@ impl Reachability {
                     state.unread(name, &first);
                     candidates.push(*name);
                 }
-                for (_, name) in then.reportable(place) {
-                    if let Some(module) = module_of(&name) {
-                        state.count(module, false);
-                    }
+                for module in then.standing(place) {
+                    state.count(module, false);
                 }
                 state.dead.remove(&first);
             }
@@ -264,10 +304,8 @@ impl Reachability {
                 state.read(name, first);
                 candidates.push(*name);
             }
-            for (_, name) in now.reportable(place) {
-                if let Some(module) = module_of(&name) {
-                    state.count(module, true);
-                }
+            for module in now.standing(place) {
+                state.count(module, true);
             }
             candidates.push(first);
         }
@@ -410,23 +448,24 @@ impl Reachability {
     }
 
     fn count(&mut self, module: Qualifier, more: bool) {
-        let held = self.reportable.get(&module).copied().unwrap_or_default();
+        let held = self.standing.get(&module).copied().unwrap_or_default();
         let count = match more {
             true => held + 1,
             false => held.saturating_sub(1),
         };
         match count {
             0 => {
-                self.reportable.remove(&module);
+                self.standing.remove(&module);
             }
-            count => self.reportable.insert(module, count),
+            count => self.standing.insert(module, count),
         }
     }
 
-    /// The `unused-declaration` lints of `items`, read off the items these say no root reaches: each dead declaration a reader wrote, and each private module every reportable declaration of which is dead, once, its subtree folded into it. `child` gives whether a module declares a child of a label public, `mod_spans` where each module was written, and `place_module` where in its parent's namespace a module's lint stands.
+    /// The `unused-declaration` lints of `items`, read off the items these say no root reaches: each dead declaration a reader wrote, and each private module that stands for nothing live and hands nothing on ([`hands_on`]), once, its subtree folded into it. `public` is the unit's export view, `child` gives whether a module declares a child of a label public, `mod_spans` where each module was written, and `place_module` where in its parent's namespace a module's lint stands.
     pub(super) fn lints(
         &self,
         items: Items<'_>,
+        public: &Table<PublicInterface>,
         child: &dyn Fn(&Qualifier, &str) -> Option<bool>,
         mod_spans: &HashMap<Qualifier, Span>,
         place_module: &dyn Fn(&Qualifier) -> Option<curios_core::Extent>,
@@ -473,16 +512,14 @@ impl Reachability {
         let mut dead_modules = BTreeSet::new();
         for module in modules {
             let private = child(&module.without_last(), module.last()) == Some(false);
-            let within = |name: &curios_core::Global| {
-                module_of(name).is_some_and(|declaring| declaring.is_within(&module))
-            };
-            let total = self.reportable_within(&module);
+            let within = |name: &curios_core::Global| module_of(name).is_within(&module);
+            let total = self.standing_within(&module);
             let dead = dead_names.iter().filter(|name| within(name)).count();
             let has_dead = written.iter().any(|(name, _)| within(name));
             let folded = dead_modules
                 .iter()
                 .any(|dead: &Qualifier| module.is_within(dead));
-            if private && has_dead && total == dead && !folded {
+            if private && has_dead && total == dead && !folded && !hands_on(public, &module) {
                 dead_modules.insert(module);
             }
         }
@@ -490,7 +527,11 @@ impl Reachability {
         let mut lints = dead_modules
             .iter()
             .map(|module| {
-                let opens = self.open.contains(&module.without_last());
+                // `pub` would hand out nothing of a module that exports nothing.
+                let exports = public
+                    .get(module)
+                    .is_some_and(|held| !held.bindings.is_empty() || !held.children.is_empty());
+                let opens = exports && self.open.contains(&module.without_last());
                 unused_module(module, place_module(module), opens)
             })
             .collect::<Vec<_>>();
@@ -498,9 +539,8 @@ impl Reachability {
             written
                 .iter()
                 .filter(|(name, _)| {
-                    !module_of(name).is_some_and(|declaring| {
-                        dead_modules.iter().any(|dead| declaring.is_within(dead))
-                    })
+                    let declaring = module_of(name);
+                    !dead_modules.iter().any(|dead| declaring.is_within(dead))
                 })
                 .map(|(name, label)| {
                     unused_declaration(name, *label, self.open.contains(&module_of(name)))
@@ -509,11 +549,11 @@ impl Reachability {
         lints
     }
 
-    /// How many reportable definitions `module` and every module under it declare.
-    fn reportable_within(&self, module: &Qualifier) -> usize {
-        let mut total = self.reportable.get(module).copied().unwrap_or_default();
+    /// How many definitions `module` and every module under it stand for ([`Items::standing`]).
+    fn standing_within(&self, module: &Qualifier) -> usize {
+        let mut total = self.standing.get(module).copied().unwrap_or_default();
         let mut at = *module;
-        while let Some((next, count)) = self.reportable.after(&at) {
+        while let Some((next, count)) = self.standing.after(&at) {
             if !next.is_within(module) {
                 break;
             }

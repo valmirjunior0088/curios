@@ -1031,6 +1031,69 @@ pub let f(n: Nat) -> Nat =>
     }
 }
 
+/// A private module is told whole only where nothing it holds is read: a witness is, by what resolves to it, and so is a name it hands on, by what imports it.
+#[test]
+fn a_private_module_holding_a_witness_or_handing_a_name_on_is_not_told_whole() {
+    let spare = "unused-declaration: unused declaration\n  `spare` is never used\n  delete it, or name it `_spare` to keep it unused";
+
+    for source in [
+        "use /std/{Spell}
+
+pub induct Colour: pub Type | red() end
+
+mod shown {
+    use /std/{Nat, Spell}
+    use /lib/{Colour}
+
+    satisfy Spell(Colour) { spell(_) => \"red\", }
+
+    let spare(n: Nat) -> Nat => n;
+}
+",
+        "mod names {
+    pub use /std/{Nat}
+
+    let spare: Nat = 1;
+}
+
+use names/{Nat}
+
+pub let one(n: Nat) -> Nat => n;
+",
+    ] {
+        assert!(
+            lints_of(&unit_of(source)).contains(&spare.to_string()),
+            "{source}"
+        );
+        assert!(
+            !lints_of(&unit_of(source))
+                .iter()
+                .any(|lint| lint.contains("unused module")),
+            "{source}"
+        );
+    }
+}
+
+/// A private module nothing reads is told whole, its way out by what stands there: `pub` is one only where the module would hand something out, and what a private module of its own hands on is read from within it.
+#[test]
+fn a_private_module_told_whole_is_offered_pub_only_where_it_hands_something_out() {
+    let whole =
+        |way: &str| format!("unused-declaration: unused module\n  `old` is never used\n  {way}");
+
+    for (body, way) in [
+        ("    pub let one: Nat = 1;", "delete it or make it `pub`"),
+        ("    let one: Nat = 1;", "delete it"),
+        (
+            "    mod parts {\n        pub use /std/{Nat}\n        pub let one: Nat = 1;\n    }\n    let two: Nat = parts/one;",
+            "delete it",
+        ),
+    ] {
+        let source = format!("mod old {{\n    use /std/{{Nat}}\n\n{body}\n}}\n");
+
+        assert_eq!(lints_of(&unit_of(&source)), [whole(way)], "{source}");
+    }
+}
+
 /// A default named as a constructor is refused at the binder it is about.
 #[test]
 fn a_default_named_as_a_constructor_is_refused_at_its_binder() {

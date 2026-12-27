@@ -3131,6 +3131,7 @@ fn into_core_unit_within(
         let dead = match broken.is_empty() {
             true => state.lints(
                 now,
+                public.own(),
                 &|module, label| table.get(module)?.get_child(label),
                 &mod_spans,
                 &|module| {
