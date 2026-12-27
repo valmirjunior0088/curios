@@ -9,15 +9,21 @@ use /std/http/{Error, Method, Url, Request, Response, Limits, read, stream, Fiel
 pub struct Client: pub Type {
     --- How long the whole of one exchange may take.
     timeout: Duration,
+    --- How long an address of a host that has several is given before the next is tried beside it, as `Socket/connect` takes it.
+    stagger: Duration,
     --- How many redirects it follows before refusing.
     redirects: Nat,
     --- What a reply may hold: one past them is refused as it arrives, before the rest of it is read.
     limits: Limits,
 }
 
---- Thirty seconds, three redirects, and `Limits/client`'s bounds.
+--- Thirty seconds, a quarter of a second for each address, as RFC 8305 recommends (§8), three redirects, and `Limits/client`'s bounds.
 pub let default: Client =
-    Client { timeout = Duration/of_secs(30), redirects = 3, limits = Limits/client };
+    Client {
+        timeout = Duration/of_secs(30),
+        stagger = Duration/of_millis(250),
+        redirects = 3,
+        limits = Limits/client };
 
 -- The reply to a request of `method`, read through `r` as its framing delimits it: every 1xx reply ahead of the final one is passed over (RFC 9110 §15.2), and the reading stops where the final reply's framing ends.
 let reply(limits: Limits, method: Method, r: Io/Reader(Socket)) -> Io(Result(Error, Response)) =>
@@ -91,8 +97,8 @@ let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
             Io/Try/scope((scope) =>
                 let s =
                     match Url/scheme(u)
-                    | http() => Socket/connect(scope, named, Url/port(u))
-                    | https() => Socket/connect_tls(scope, named, Url/port(u))
+                    | http() => Socket/connect(scope, named, Url/port(u), c.stagger)
+                    | https() => Socket/connect_tls(scope, named, Url/port(u), c.stagger)
                     end!;
                 let sending = Io/spawn(scope, Io/Try/run(Io/write(s, Request/render(request))))!;
                 -- The request is handed to the stream before its reply is looked for: a child starts only once the body waits, and a peer may have spoken already.

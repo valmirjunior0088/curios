@@ -26,7 +26,7 @@ const EXCHANGE: &str = r#"
         let () = Io/finish(c)!;
         Io/Try/pure(reply);
     let program() -> Io({}) =>
-        let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; exchange(opened)))!;
+        let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)!; exchange(opened)))!;
         match r
         | success(response) => Io/bind(Io/Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
         | failure(e) => /std/print(Show/show(e))
@@ -102,6 +102,128 @@ fn a_name_none_of_whose_addresses_connects_fails_as_the_first_does() {
         )
         .expect("expected result");
     assert_eq!(io.output(), b"example.com:80: the connection was refused");
+}
+
+/// A program that connects to `example.com:80`, each address given `stagger` to itself, reads what the peer sends to its end, and writes how many milliseconds of the mock's time that took, then what was read or the failure by name. Nothing but the connect waits on the clock.
+fn timed(stagger: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Int, Show, Io, Proc, print}
+        use /std/tcp/{Socket, Port}
+        use /std/time/{Duration, Instant}
+        let program() -> Io({}) =>
+            let began = Instant/now()!;
+            let read =
+                Io/Try/run(
+                    Io/Try/scope((s) =>
+                        let c = Socket/connect(s, "example.com", Port/of_nat(80), ${stagger})!;
+                        let r = Io/Reader/new(c)!;
+                        Io/Reader/rest(r)))!;
+            let ended = Instant/now()!;
+            let () = print(Nat/to_str(Int/abs(Duration/to_millis(Instant/diff(ended, began)))))!;
+            let () = print(" ")!;
+            match read
+            | success(reply) => Io/bind(Io/Try/run(Io/write(Proc/stdout, reply)), (_) => Io/pure(()))
+            | failure(e) => print(Show/show(e))
+            end;
+        program()
+        "#,
+        stagger
+    )
+}
+
+// An address that does not answer holds back no other: the next is begun once the one before it has had its time to itself, or at once where that one fails, and those begun before it go on. The first connection made is the answer, and the others are closed then, before anything is read of it. Of two made at one instant the earlier address's stands. Where none is made, the failure is told once the first address has failed.
+#[test]
+fn an_address_that_does_not_answer_holds_back_no_other() {
+    const FIRST: &str = "first.example:80";
+    const SECOND: &str = "second.example:80";
+    const THIRD: &str = "third.example:80";
+
+    let patient = compile(&timed("Duration/of_millis(250)")).expect("the program compiles");
+    let at_once = compile(&timed("Duration/zero")).expect("the program compiles");
+
+    for (client, answered, listening, said, cut) in [
+        // Silent, then one that listens.
+        (&patient, vec![(FIRST, None)], vec![SECOND], "250 second", 1),
+        // Refused, then one that listens: no wait.
+        (&patient, vec![], vec![SECOND], "0 second", 0),
+        // Refused, silent, and one that listens: one wait, the second's.
+        (&patient, vec![(SECOND, None)], vec![THIRD], "250 third", 1),
+        // Silent, refused, and one that listens: one wait.
+        (&patient, vec![(FIRST, None)], vec![THIRD], "250 third", 1),
+        // Two silent: two waits.
+        (
+            &patient,
+            vec![(FIRST, None), (SECOND, None)],
+            vec![THIRD],
+            "500 third",
+            2,
+        ),
+        // The first answers after the second is begun, and before it.
+        (
+            &patient,
+            vec![(FIRST, Some(300)), (SECOND, Some(100))],
+            vec![FIRST, SECOND],
+            "300 first",
+            1,
+        ),
+        // Both at one instant.
+        (
+            &patient,
+            vec![(FIRST, Some(300)), (SECOND, Some(50))],
+            vec![FIRST, SECOND],
+            "300 first",
+            1,
+        ),
+        // The second answers before the first.
+        (
+            &patient,
+            vec![(FIRST, Some(600)), (SECOND, Some(50))],
+            vec![FIRST, SECOND],
+            "300 second",
+            1,
+        ),
+        // None: the others have failed by 250, and the first at 300.
+        (
+            &patient,
+            vec![(FIRST, Some(300))],
+            vec![],
+            "300 example.com:80: the connection was refused",
+            0,
+        ),
+        // No time to itself: the fastest of three.
+        (
+            &at_once,
+            vec![(FIRST, Some(300)), (SECOND, Some(200)), (THIRD, Some(100))],
+            vec![FIRST, SECOND, THIRD],
+            "100 third",
+            2,
+        ),
+    ] {
+        let (system, io) = MockHost::builder()
+            .resolving(
+                "example.com",
+                ["first.example", "second.example", "third.example"],
+            )
+            .net(
+                listening
+                    .iter()
+                    .map(|endpoint| (*endpoint, endpoint.split('.').next().expect("a name"))),
+            )
+            .connect_after(answered.clone())
+            .build();
+        client
+            .run(system, ForeignBindings::empty())
+            .expect("expected result");
+
+        let mut events = vec![SocketEvent::Closed; cut];
+        if !listening.is_empty() {
+            events.extend([SocketEvent::Ended, SocketEvent::Closed]);
+        }
+        assert_eq!(String::from_utf8_lossy(&io.output()), said, "{answered:?}");
+        assert_eq!(io.socket_events(), events, "{answered:?}");
+        assert_eq!(io.held(), Vec::<&str>::new(), "{answered:?}");
+    }
 }
 
 // Connecting to an endpoint that was never scripted is refused, and the status decodes to `connection_refused()`.
@@ -236,8 +358,9 @@ fn read_one_chunk(open: &str) -> String {
 // `connect` opens the socket into the scope, which closes it as it ends; `Io/read` pulls the scripted bytes off it inside the scope.
 #[test]
 fn connect_opens_a_connected_socket_into_its_scope() {
-    let source =
-        read_one_chunk(r#"Socket/connect(scope, "db.internal", /std/tcp/Port/of_nat(5432))"#);
+    let source = read_one_chunk(
+        r#"Socket/connect(scope, "db.internal", /std/tcp/Port/of_nat(5432), /std/time/Duration/zero)"#,
+    );
 
     let (system, io) = MockHost::builder()
         .net([("db.internal:5432", "PONG")])
@@ -249,8 +372,9 @@ fn connect_opens_a_connected_socket_into_its_scope() {
 // TLS client: `connect_tls` files the session on the connected socket before the body runs. The mock host serves the scripted endpoint cleartext (no real handshake under test), so the upgrade is a no-op identity and the round-trip still succeeds — exercising the wiring, types, and intrinsic threading end to end through codegen.
 #[test]
 fn connect_tls_upgrades_and_reads() {
-    let source =
-        read_one_chunk(r#"Socket/connect_tls(scope, "secure.example", /std/tcp/Port/of_nat(443))"#);
+    let source = read_one_chunk(
+        r#"Socket/connect_tls(scope, "secure.example", /std/tcp/Port/of_nat(443), /std/time/Duration/zero)"#,
+    );
 
     let (system, io) = MockHost::builder()
         .net([("secure.example:443", "SECURE-PONG")])

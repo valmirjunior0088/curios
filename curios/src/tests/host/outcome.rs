@@ -231,8 +231,7 @@ fn a_serial_ports_flush_answers_the_failure_of_its_drain() {
 
 #[test]
 fn a_network_row_s_failure_is_the_error_it_names() {
-    let connect =
-        r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Io/Try/pure(())"#;
+    let connect = r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)!; Io/Try/pure(())"#;
 
     each_fails(vec![
         (connect, denying(bare(), HostOp::DnsLookup)),
@@ -243,7 +242,7 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(with_peer(true), HostOp::SocketFinishConnect),
         ),
         (
-            r#"let _ = tcp/Socket/connect_tls(s, "h", /std/tcp/Port/of_nat(80))!; Io/Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect_tls(s, "h", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)!; Io/Try/pure(())"#,
             denying(with_peer(false), HostOp::TlsStart),
         ),
         (
@@ -261,7 +260,7 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::TlsServerConfig),
         ),
         (
-            r#"let c = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Io/finish(c)"#,
+            r#"let c = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)!; Io/finish(c)"#,
             denying(with_peer(false), HostOp::HandleFinish),
         ),
     ]);
@@ -315,7 +314,7 @@ impl HostFront for Unresolved {
 fn a_name_resolving_to_no_address_is_not_found() {
     assert_eq!(
         exit_code(
-            r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Io/Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)!; Io/Try/pure(())"#,
             Unresolved { behind: bare() },
         ),
         2
@@ -682,7 +681,7 @@ fn a_resource_used_past_its_scope_is_closed() {
     let written = r#"File/open(s, Path/of_str("b"), File/Mode/write())"#;
     let serial = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))"#;
     let child = r#"Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/piped() })"#;
-    let peer = r#"tcp/Socket/connect(s, "h", tcp/Port/of_nat(80))"#;
+    let peer = r#"tcp/Socket/connect(s, "h", tcp/Port/of_nat(80), /std/time/Duration/zero)"#;
     let uses = [
         (read, "Io/read(r, 8)"),
         (written, "Io/write(r, 0x[1])"),

@@ -323,7 +323,7 @@ fn a_peer_that_never_pauses_does_not_outlast_a_timeout() {
         while met.write_all(&[b'a'; 1 << 16]).is_ok() {}
     });
     let connected = fill!(
-        r#"/std/tcp/Socket/connect(s, "127.0.0.1", /std/tcp/Port/of_nat(${port}))!"#,
+        r#"/std/tcp/Socket/connect(s, "127.0.0.1", /std/tcp/Port/of_nat(${port}), /std/time/Duration/zero)!"#,
         port
     );
 

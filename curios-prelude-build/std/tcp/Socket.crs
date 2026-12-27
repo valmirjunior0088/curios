@@ -1,6 +1,7 @@
-use /std/{Bytes, Str, Bool, List, Box, Io}
+use /std/{Bytes, Str, Bool, List, Result, Box, Io}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve_each}
+use /std/time/{Duration}
 use /std/internal/{Handle, Status, naming}
 
 satisfy Io/Read(Socket) {
@@ -84,36 +85,66 @@ let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Io/Try(Io/Er
             Io/Try/pure(()))!;
     Io/Try/pure(Socket { handle = h, closing = closing });
 
--- A connection to the first of the addresses a name resolved to that takes one, each tried in its turn: `addr`, and then those of `rest`. Where none takes one, the failure of the first is the answer: the system lists an address this machine cannot reach after those it can, so the last to fail says the least of the peer.
+-- A connection to the first to take one of the addresses a name resolved to: `addr`, and then those of `rest`. The next is begun once `addr` has had `stagger` to itself or has failed, whichever comes first, and is tried beside it, so an address that never answers holds back no other. The first connection made cuts the others where they wait, and each lets go of its socket. Where none takes one, the failure of the first is the answer: the system lists an address this machine cannot reach after those it can, so the last to fail says the least of the peer. The last address is tried alone, so a name of one address starts no branch and no timer.
 let connect_each(
     s: Io/Scope,
     host: Str,
     addr: Bytes,
     rest: List(Bytes),
     tls: Bool,
+    stagger: Duration,
 ) -> Io/Try(Io/Error, Socket) =>
     match rest
     | [] => connect_addr(s, host, addr, tls)
     | [next, ..more] =>
-        let tried = Io/Try/run(connect_addr(s, host, addr, tls))!;
-        match tried
-        | success(socket) => Io/Try/pure(socket)
-        | failure(why) => Io/Try/map_failure(connect_each(s, host, next, more, tls), (_) => why)
-        end
+        let failed: Io/Future(Io/Error) = Io/Future/new()!;
+        let here() -> Io(Result(Io/Error, Socket)) =>
+            let tried = Io/Try/run(connect_addr(s, host, addr, tls))!;
+            match tried
+            | success(_) => Io/pure(tried)
+            | failure(why) => Io/bind(Io/Future/fill(failed, why), (()) => Io/never())
+            end;
+        let others() -> Io(Result(Io/Error, Socket)) =>
+            let () =
+                Io/select([
+                    Io/bind(Io/Future/wait(failed), (_) => Io/pure(())),
+                    Io/sleep(stagger)])!;
+            let tried = Io/Try/run(connect_each(s, host, next, more, tls, stagger))!;
+            match tried
+            | success(_) => Io/pure(tried)
+            | failure(_) => Io/bind(Io/Future/wait(failed), (why) => Io/pure(Result/failure(why)))
+            end;
+        Io/Try/attempt(Io/select([here(), others()]))
     end;
 
 -- A connection to `host` at `port`, under TLS or in the clear, whose failure names them.
-let connecting(s: Io/Scope, host: Str, port: Port, tls: Bool) -> Io/Try(Io/Error, Socket) =>
+let connecting(
+    s: Io/Scope,
+    host: Str,
+    port: Port,
+    tls: Bool,
+    stagger: Duration,
+) -> Io/Try(Io/Error, Socket) =>
     naming(
         Io/Error/address(host, port),
         Io/Try/bind(
             resolve_each(host, port),
-            (found) => connect_each(s, host, found.first, found.rest, tls)));
+            (found) => connect_each(s, host, found.first, found.rest, tls, stagger)));
 
---- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the first is the answer where none takes the connection. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, by `Io/finish`, and `Socket`'s own `Io/Finish` says what else a peer that may still send needs: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
-pub let connect(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Socket) =>
-    connecting(s, host, port, false);
+--- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, each begun `stagger` after the one before it, or at once where that one fails, and tried beside those still under way: the first connection made is the answer, the others are closed, and where none is made the failure is the first address's. RFC 8305 recommends 250 ms, and 10 at the least; `Duration/zero` tries every address at once. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, by `Io/finish`, and `Socket`'s own `Io/Finish` says what else a peer that may still send needs: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
+pub let connect(
+    s: Io/Scope,
+    host: Str,
+    port: Port,
+    stagger: Duration,
+) -> Io/Try(Io/Error, Socket) =>
+    connecting(s, host, port, false, stagger);
 
 --- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one. The handshake is made by the first read, write or finish, so a certificate that is refused is that call's failure and not this one's.
-pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Socket) =>
-    connecting(s, host, port, true);
+pub let connect_tls(
+    s: Io/Scope,
+    host: Str,
+    port: Port,
+    stagger: Duration,
+) -> Io/Try(Io/Error, Socket) =>
+    connecting(s, host, port, true, stagger);

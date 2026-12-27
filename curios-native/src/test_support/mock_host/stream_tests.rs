@@ -455,3 +455,40 @@ fn a_closed_standard_stream_names_nothing() {
     assert_eq!(host.handle_finish(Handle::Stderr), Err(Failure::Closed));
     assert_eq!(io.output(), b"kept");
 }
+
+/// A connect scripted to take a while is answered at its instant, which a wait sleeps until; one that nothing answers readies no watch, so a wait on it alone is refused.
+#[test]
+fn a_connect_is_answered_at_its_instant_or_never() {
+    let (host, _io) = MockHost::builder()
+        .net([("slow.example:80", "pong")])
+        .connect_after([("slow.example:80", Some(300)), ("silent.example:80", None)])
+        .build();
+    let connecting = |address: &[u8]| {
+        let handle = host.socket_open(Box::from(address)).unwrap();
+        assert_eq!(
+            host.socket_connect(handle.clone(), Box::from(address)),
+            Err(Failure::WouldBlock)
+        );
+
+        handle
+    };
+
+    let slow = connecting(b"slow.example:80");
+    assert!(!watched(&host, &slow, false, true));
+    let watch = host.handle_watch(slow.clone(), false, true);
+    assert_eq!(host.wait(vec![watch]), Ok(Waited::Ready));
+    assert_eq!(
+        host.clock_mono(),
+        Ok(ClockReading {
+            secs: 0,
+            nanos: 300_000_000
+        })
+    );
+    assert!(watched(&host, &slow, false, true));
+    assert_eq!(host.socket_finish_connect(slow), Ok(()));
+
+    let silent = connecting(b"silent.example:80");
+    let watch = host.handle_watch(silent.clone(), false, true);
+    assert!(host.wait(vec![watch]).is_err());
+    assert_eq!(host.socket_finish_connect(silent), Err(Failure::WouldBlock));
+}

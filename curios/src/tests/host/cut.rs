@@ -115,7 +115,9 @@ fn a_terminal_is_closed() {
 fn a_connection_is_closed() {
     swept(
         "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))"#),
+        &opening(
+            r#"Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)"#,
+        ),
         || MockHost::builder().net([("example.com:80", "pong")]),
         true,
     );
@@ -126,7 +128,9 @@ fn a_connection_is_closed() {
 fn a_connection_that_waits_to_be_made_is_closed() {
     swept(
         "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))"#),
+        &opening(
+            r#"Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)"#,
+        ),
         || {
             MockHost::builder()
                 .net([("example.com:80", "pong")])
@@ -136,12 +140,106 @@ fn a_connection_that_waits_to_be_made_is_closed() {
     );
 }
 
+// Cut in that wait, it lets its socket go there and then, and not with the scope it was to open into, which goes on: the connection made after it is written to by a program that holds nothing of the first. The peer takes ten milliseconds to answer and the first connect is given five, so the cut finds a socket already made.
+#[test]
+fn a_connect_that_is_cut_keeps_nothing_in_a_scope_that_goes_on() {
+    let compiled = compile(
+        r#"
+        use /std/{Io}
+        use /std/tcp/{Socket}
+        use /std/time/{Duration}
+        let connecting(s: Io/Scope) -> Io/Try(Io/Error, Socket) =>
+            Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80), Duration/zero);
+        let twice(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
+            let _ = Io/timeout(Duration/of_millis(5), Io/Try/run(connecting(s)))!;
+            let c = connecting(s)!;
+            Io/write(c, 0x[0x61]);
+        let program() -> Io({}) =>
+            Io/bind(Io/Try/run(Io/Try/scope((s) => twice(s))), (_) => Io/pure(()));
+        program()
+        "#,
+    )
+    .expect("the program compiles");
+    let (system, io) = MockHost::builder()
+        .net([("example.com:80", "pong")])
+        .connect_after([("example.com:80", Some(10))])
+        .build();
+    let ended = compiled.run(system, ForeignBindings::empty());
+
+    assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+    assert_eq!(
+        io.socket_events(),
+        [
+            SocketEvent::Closed,
+            SocketEvent::Wrote(1),
+            SocketEvent::Closed
+        ]
+    );
+}
+
+// Two connects under way at once, the first of them never answered: cut wherever it waits, neither is left open.
+#[test]
+fn connections_tried_beside_each_other_are_closed() {
+    swept(
+        "use /std/tcp/{Socket}",
+        &opening(
+            r#"Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)"#,
+        ),
+        || {
+            MockHost::builder()
+                .resolving("example.com", ["first.example", "second.example"])
+                .net([("second.example:80", "pong")])
+                .connect_after([("first.example:80", None), ("second.example:80", Some(0))])
+        },
+        true,
+    );
+}
+
+// A timeout cuts every address under way, and each lets its socket go there and then: two are closed before the scope they were to open into opens another, which is the one it closes as it ends.
+#[test]
+fn a_timeout_closes_every_address_under_way() {
+    let compiled = compile(
+        r#"
+        use /std/{Str, Io}
+        use /std/tcp/{Socket, Port}
+        use /std/time/{Duration}
+        let connecting(s: Io/Scope, host: Str) -> Io/Try(Io/Error, Socket) =>
+            Socket/connect(s, host, Port/of_nat(80), Duration/of_millis(250));
+        let twice(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
+            let _ = Io/timeout(Duration/of_millis(300), Io/Try/run(connecting(s, "silent.example")))!;
+            let c = connecting(s, "example.com")!;
+            Io/write(c, 0x[0x61]);
+        let program() -> Io({}) =>
+            Io/bind(Io/Try/run(Io/Try/scope((s) => twice(s))), (_) => Io/pure(()));
+        program()
+        "#,
+    )
+    .expect("the program compiles");
+    let (system, io) = MockHost::builder()
+        .resolving("silent.example", ["first.example", "second.example"])
+        .connect_after([("first.example:80", None), ("second.example:80", None)])
+        .net([("example.com:80", "pong")])
+        .build();
+    let ended = compiled.run(system, ForeignBindings::empty());
+
+    assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+    assert_eq!(
+        io.socket_events(),
+        [
+            SocketEvent::Closed,
+            SocketEvent::Closed,
+            SocketEvent::Wrote(1),
+            SocketEvent::Closed
+        ]
+    );
+}
+
 /// A connection made in a scope whose body writes a message and ends it, beside a branch that yields a pass for each of its arguments and then answers, which drops the scope wherever it waits by then.
 const CONNECTION_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc}
     use /std/tcp/{Socket}
     let ending(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
-        let c = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!;
+        let c = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)!;
         let () = Io/write(c, 0x[0x61])!;
         Io/finish(c);
     let connected() -> Io({}) =>
@@ -188,7 +286,9 @@ fn a_connection_whose_finish_is_cut_is_still_closed() {
 fn a_tls_connection_is_closed() {
     swept(
         "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect_tls(s, "secure.example", /std/tcp/Port/of_nat(443))"#),
+        &opening(
+            r#"Socket/connect_tls(s, "secure.example", /std/tcp/Port/of_nat(443), /std/time/Duration/zero)"#,
+        ),
         || MockHost::builder().net([("secure.example:443", "pong")]),
         true,
     );

@@ -546,9 +546,10 @@ enum MockResource {
     },
     /// What a reply filed by `later` came to, until `settled` takes it.
     Settled(Settled),
-    /// A scripted connect under way: what `socket_finish_connect` will answer — the response to serve, or the refusal — once a watch of it has marked it due.
+    /// A scripted connect under way: what `socket_finish_connect` will answer — the response to serve, or the refusal — once a watch of it has marked it due, which one does from the instant `at` on the mock's one timeline, and never where nothing answers.
     Connecting {
         outcome: Result<Chunked, Failure>,
+        at: Option<i128>,
         due: bool,
     },
     /// A live *outbound* connection: the scripted response. Writes to it are accepted and discarded.
@@ -661,16 +662,16 @@ fn terminal(handle: &Handle) -> Result<(), Failure> {
     .map_err(|_| Failure::NoTerminal)
 }
 
-/// Whether a watch of `handle` asking to write is ready.
-fn write_ready(handle: &Handle) -> bool {
+/// Whether a watch of `handle` asking to write is ready at `now`.
+fn write_ready(handle: &Handle, now: i128) -> bool {
     match handle {
         Handle::Stdin | Handle::Stdout | Handle::Stderr => true,
         Handle::Held(_) => locked(handle, |resource| match resource {
-            // The connect is due once it has been waited on, and the wait is answered at once: the next `socket_finish_connect` settles it.
-            Some(MockResource::Connecting { due, .. }) => {
-                *due = true;
+            // The connect is due once it has been waited on past the instant it is answered at: the next `socket_finish_connect` settles it.
+            Some(MockResource::Connecting { at, due, .. }) => {
+                *due = at.is_some_and(|at| at <= now);
 
-                true
+                *due
             }
             // A child's handle is waited on for its end alone, and is never written.
             Some(MockResource::Child(_)) => false,
@@ -679,6 +680,23 @@ fn write_ready(handle: &Handle) -> bool {
         })
         .unwrap_or(true),
     }
+}
+
+/// The instant `handle` is ready at, where a script says one: a deadline's own, or, for a watch asking to write, that at which the connect it watches is answered.
+fn due_at(handle: &Handle) -> Option<i128> {
+    let (at, target) = locked(handle, |resource| match resource {
+        Some(MockResource::Deadline { at }) => (Some(*at), None),
+        Some(MockResource::Connecting { at, .. }) => (*at, None),
+        Some(MockResource::Watch {
+            target,
+            writable: true,
+            ..
+        }) => (None, Some(target.clone())),
+        _ => (None, None),
+    })?;
+
+    // A watch's target is looked at under its own lock, once the watch's is let go of.
+    at.or_else(|| target.as_ref().and_then(due_at))
 }
 
 /// Whether the reply `resource` is has come, polled again where it woke since it was last looked at, and filed as what it came to once it has; what is no reply still to come is ready.
@@ -735,6 +753,8 @@ pub struct MockHost {
     inbound: Mutex<VecDeque<Script>>,
     /// Whether `socket_connect` answers `WouldBlock` and settles through a watch and `socket_finish_connect`, as a connect to a remote peer does, rather than at once as loopback does.
     connect_pending: bool,
+    /// How long an endpoint takes to answer a connect, in nanoseconds of the mock's one timeline, or none where it never does. One not held here answers as `connect_pending` says.
+    connects: HashMap<Vec<u8>, Option<i128>>,
     /// Captured server responses: one entry per accepted connection, the concatenation of its writes. Shared with [`MockIo::captures`].
     captures: Arc<Mutex<Vec<Vec<u8>>>>,
     /// How many flushes are still to answer `WouldBlock` before one drains, as a TLS stream's do while its records wait for the socket.
@@ -1024,7 +1044,9 @@ impl MockHost {
 
         // A watch's target is looked at under its own lock, once the watch's is let go of.
         if let Some((target, readable, writable)) = watch.flatten() {
-            return readable && self.read_ready(&target) || writable && write_ready(&target);
+            let now = *self.clock.lock().expect(UNPOISONED);
+
+            return readable && self.read_ready(&target) || writable && write_ready(&target, now);
         }
 
         locked(handle, |resource| match resource {
@@ -1124,18 +1146,23 @@ impl HostOps for MockHost {
             };
 
             // A pending connect defers its outcome, refusal included, to `socket_finish_connect` after a watch, as the OS reports a refusal through `SO_ERROR`; a synchronous one answers here, as loopback does.
-            if self.connect_pending {
-                *resource = Some(MockResource::Connecting {
-                    outcome,
-                    due: false,
-                });
+            let now = *self.clock.lock().expect(UNPOISONED);
+            let at = match self.connects.get(&addr[..]) {
+                Some(after) => after.map(|after| now + after),
+                None if self.connect_pending => Some(now),
+                None => {
+                    *resource = Some(MockResource::Outbound(outcome?));
 
-                return Err(Failure::WouldBlock);
-            }
+                    return Ok(());
+                }
+            };
+            *resource = Some(MockResource::Connecting {
+                outcome,
+                at,
+                due: false,
+            });
 
-            *resource = Some(MockResource::Outbound(outcome?));
-
-            Ok(())
+            Err(Failure::WouldBlock)
         })
     }
 
@@ -1314,17 +1341,8 @@ impl HostOps for MockHost {
                 return Ok(Waited::Ready);
             }
 
-            // The wait sleeps until the soonest deadline it holds out for, and every deadline at or before it is due.
-            let soonest = on
-                .iter()
-                .filter_map(|handle| {
-                    locked(handle, |resource| match resource {
-                        Some(MockResource::Deadline { at }) => Some(*at),
-                        _ => None,
-                    })
-                    .flatten()
-                })
-                .min();
+            // The wait sleeps until the soonest instant it holds out for, and everything due at or before it is ready.
+            let soonest = on.iter().filter_map(due_at).min();
 
             if let Some(at) = soonest {
                 let mut clock = self.clock.lock().expect(UNPOISONED);
@@ -2023,6 +2041,8 @@ pub struct MockHostBuilder {
     resolving: HashMap<Vec<u8>, Vec<Vec<u8>>>,
     inbound: VecDeque<Script>,
     connect_pending: bool,
+    /// How long an endpoint takes to answer a connect, in nanoseconds of the mock's one timeline, or none where it never does. One not held here answers as `connect_pending` says.
+    connects: HashMap<Vec<u8>, Option<i128>>,
     pending_flushes: u64,
     pending_finishes: u64,
     asked: Option<(u64, u8)>,
@@ -2275,6 +2295,22 @@ impl MockHostBuilder {
         self
     }
 
+    /// Script how many milliseconds of the mock's one timeline each endpoint takes to answer a connect, or none where it never does: the connect answers `WouldBlock`, a wait sleeps until the instant it is answered, and `socket_finish_connect` then answers what a synchronous connect would have.
+    pub fn connect_after<E: AsRef<[u8]>>(
+        mut self,
+        endpoints: impl IntoIterator<Item = (E, Option<u64>)>,
+    ) -> Self {
+        self.connects
+            .extend(endpoints.into_iter().map(|(endpoint, after)| {
+                (
+                    endpoint.as_ref().to_vec(),
+                    after.map(|after| i128::from(after) * (NANOS_PER_SECOND / 1_000)),
+                )
+            }));
+
+        self
+    }
+
     /// Make the first `count` flushes of a handle the host knows answer `WouldBlock`, as a TLS stream's do while its records wait for the socket, so a caller that retries a flush is exercised.
     pub fn pending_flushes(mut self, count: u64) -> Self {
         self.pending_flushes = count;
@@ -2429,6 +2465,7 @@ impl MockHostBuilder {
             resolving: self.resolving,
             inbound: Mutex::new(self.inbound),
             connect_pending: self.connect_pending,
+            connects: self.connects,
             pending_flushes: Mutex::new(self.pending_flushes),
             pending_finishes: Mutex::new(self.pending_finishes),
             asked: Mutex::new(self.asked),
