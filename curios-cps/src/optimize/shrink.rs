@@ -830,11 +830,35 @@ impl<'m> Shrink<'m> {
         }
     }
 
-    /// The field a projection of a visible construction reads, or the answer a row test of one gives.
+    /// How many bytes `atom` is, where what makes it is in view and always makes as many: a float's eight, and a chunk's one an operand.
+    fn stated_length(&self, atom: &Atom) -> Option<Natural> {
+        let Atom::Value(bytes) = atom else {
+            return None;
+        };
+        let definer = self.census.defined.get(bytes)?;
+        match self.module.node(*definer)? {
+            Node::LetIntrinsic {
+                op: Intrinsic::FltToLeBytes,
+                ..
+            } => Some(Natural::from(8u32)),
+            Node::LetIntrinsic {
+                op: Intrinsic::BytesChunk(width),
+                ..
+            } => Some(Natural::from(*width)),
+            _ => None,
+        }
+    }
+
+    /// The field a projection of a visible construction reads, the answer a row test of one gives, or a length its maker states.
     fn forwarded(&self, op: Intrinsic, args: &[Atom]) -> Option<Fold> {
         let [read] = args else {
             return None;
         };
+        if op == Intrinsic::BytesLen {
+            return self
+                .stated_length(read)
+                .map(|length| Fold::Literal(Literal::Nat(length)));
+        }
         match (op, self.built(read)?) {
             (Intrinsic::TupleGet(field), Built::Tuple(fields)) => {
                 fields.get(field).cloned().map(Fold::Operand)

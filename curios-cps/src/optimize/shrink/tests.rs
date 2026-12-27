@@ -848,6 +848,55 @@ fn an_arm_that_reads_a_construction_in_another_row_ends_at_the_read() {
     );
 }
 
+/// A float is eight bytes whatever it is, so how many it has is a number, and the bytes nothing else reads are not made. A parameter's are as many as it is handed.
+#[test]
+fn the_length_of_a_floats_bytes_is_eight() {
+    for in_view in [true, false] {
+        let mut module = Module::new();
+        let main = module.reserve_function();
+        let main_return = module.reserve_continuation();
+        let [x, handed, bytes, length] =
+            ["x", "handed", "bytes", "length"].map(|name| module.add_value(Some(name.into())));
+        let deliver = jump(&mut module, main_return, vec![Atom::Value(length)]);
+        let asked = module.add_node(Node::LetIntrinsic {
+            result: length,
+            op: Intrinsic::BytesLen,
+            args: vec![Atom::Value(match in_view {
+                true => bytes,
+                false => handed,
+            })],
+            next: deliver,
+        });
+        let made = module.add_node(Node::LetIntrinsic {
+            result: bytes,
+            op: Intrinsic::FltToLeBytes,
+            args: vec![Atom::Value(x)],
+            next: asked,
+        });
+        entry(&mut module, main, vec![x, handed], main_return, made);
+
+        assert!(shrink(&mut module));
+        module.verify().unwrap();
+        let body = module.node(module.function(main).expect("main is live").body);
+        match in_view {
+            true => assert!(
+                matches!(body, Some(Node::ApplyCont(Edge { args, .. })) if args == &[nat(8)]),
+                "{module}"
+            ),
+            false => assert!(
+                matches!(
+                    body,
+                    Some(Node::LetIntrinsic {
+                        op: Intrinsic::BytesLen,
+                        ..
+                    })
+                ),
+                "{module}"
+            ),
+        }
+    }
+}
+
 /// What an arm reads, built over the module, the list in view, where the arm delivers and a float.
 type Read = fn(&mut Module, ValueId, ContinuationId, Atom) -> Node;
 
