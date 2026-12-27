@@ -2,7 +2,7 @@
 
 `&&`, `||`, `xor` and `==` at `Bool` are four operations of Curios/Core, and all either checker holds of one is a match on its first operand: `true && b` is `b`, `false && b` is `false`, and what one is equal to past that is a `/std` lemma ([A law is decided where it neither respells nor invents](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md)). Written in `/std` as that match, as `min` and `max` are, the four leave Core and every stage below it. The user adopted it on 2026-12-14.
 
-**Its next step is stage 3.** What the first two came to is in [Conversion recurrence](../../design/soundness/conversion-recurrence.md) and [A witness body may be written by the compiler](../../design/surface/a-witness-body-may-be-written-by-the-compiler.md). The design below was tried over `3804ece62c`: `/std` is elaborated and certified whole with the four written as matches and no other source of it changed.
+**Its next step is stage 4.** What the first three came to is in [Conversion recurrence](../../design/soundness/conversion-recurrence.md), in [A witness body may be written by the compiler](../../design/surface/a-witness-body-may-be-written-by-the-compiler.md) and in [`curios-anf`'s README](../../../curios-anf/README.md). The design below was tried over `3804ece62c`: `/std` is elaborated and certified whole with the four written as matches and no other source of it changed.
 
 ## What is wrong today
 
@@ -11,7 +11,6 @@
 
 ## The design
 
-- **A recursion is closed by a monoid where a function's answers are one's.** The rebase (`curios-anf/src/optimize/rebase.rs`) asks what a function of two truth values answers at the four pairs, by the evaluator ANF already holds, and takes it for a monoid where the four are associative, commute and have an identity. So `q(i) && go(i + 1)` stays the loop it is, and a program's own `both` becomes one. A recursion known to end needs none of it: its second operand is placed in the arm that reads it.
 - **A bound states its decision as Core writes it.** `Intrinsic::signature` spells `divisor != 0` and a range as the match each is, so there is one crossing between a bound and `Holds`.
 - **The prover reads one form.** A conjunction, a disjunction and a negation are the match each is, wherever they stand; a guard's halves are taken off the match, since a guard stated again is answered by its own arm.
 
@@ -32,7 +31,6 @@ Lean 4, Rocq, Agda, Idris 2 and GHC define the four by a match on the first oper
 
 ## Stages
 
-3. **A recursion closed by a function's answers is a loop.** Check: a recursion not known to end, closed by a program's own conjunction and by its own exclusive disjunction, runs in the count the operator's runs in; a function of two truth values that is no monoid leaves its recursion as written.
 4. **The four are definitions of `/std`.** `and`, `or`, `xor`, `eql` and `not` are written as their matches, `a != b` is a call of `not`, the nodes leave Core with their laws in `curios-algebra`, the bounds and the step of `Bytes`'s `==` state the match, and the prover's arms for the nodes go. Check: no crate down to `curios-erase` names the four; each lemma of `/std/Bool` that holds by `Eq/refl()` still does; `Eq()(both(x, y), x && y)` holds by `Eq/refl()`; the prover's grid (`curios/src/tests/bounds.rs`) whole; `/std`, its tests and the corpus check; the library's cost read beside the one before.
 5. **The stages below lose them.** The operations leave `curios-anf`, `curios-cps` and `curios-emit` where nothing else makes them, and so does the fold of a negation with the three comparisons it alone writes. Check: the corpus's results and fuel read beside the ones before, a loop that grows named and argued.
 

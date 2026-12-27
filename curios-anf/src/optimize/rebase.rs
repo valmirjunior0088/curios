@@ -16,12 +16,15 @@
 //!
 //! **The placement rule.** A monoid that commutes folds both sides of every leaf into one accumulator, `a ⊕ l ⊕ r`. One that does not — a sequence's concatenation — threads the left side's accumulator where a leaf has a left side, the right side's where one has a right side, and both where both occur, as Koka's product context does: a builder written `[h, ..f(t)]` takes `a ++ [h]`, and one written `[..f(t), x]` takes `[x] ++ b`.
 //!
+//! **A function of two truth values is asked what it answers.** A program's own conjunction is a `match`, and no operation names its monoid: the evaluator of closed calls answers its four pairs, and the function is a monoid where the four are associative, commute and have an identity ([`Answers`]). Its accumulator is combined by calls of it. A carrier of two values is what makes the question finite, so no other carrier's function is asked.
+//!
 //! **Which operation is a monoid is the oracle's** ([`Semantics::monoid_identity`], [`Semantics::free_monoid_part`]): every scalar monoid commutes, and a sequence's concatenation, with an append as its product by one generator, does not. The licence is associativity and an erasure-stable identity, because nothing here is partial. The rewrite reverses the order the operands are combined in — the written recursion folds them innermost-out, `((v ⊕ kₙ) ⊕ …) ⊕ k₁`, and the worker threads them `k₁` first — so the *partial* results differ even though the total does not. A bounded carrier would need a third condition, monotone definedness, since a reversed order could refuse where the written one computes — a multiplication would turn `((1 * 0) * 2¹⁶) * 2¹⁶` into a trap. `Nat` and `Int` are unbounded at run time ([Nat and Int are an i31 until they outgrow it](../../../documentation/design/arithmetic/nat-and-int-are-an-i31-until-they-outgrow-it.md)), and the `Bool` operations and the concatenations total, so every partial of every order is defined, and a reversed order costs at most the size of what its partials build.
 
 #[cfg(test)]
 mod tests;
 
 use {
+    super::Evaluator,
     crate::{
         Atom, BinderShape, Block, BlockId, Constant, FreeMonoidPart, Function, FunctionId, Module,
         Operation, Rhs, Semantics, SequenceGrain, SequenceOp, Statement, StatementId, Terminator,
@@ -40,6 +43,8 @@ enum Row {
         operation: Operation,
         identity: Constant,
     },
+    /// A function of two truth values whose answers are a commutative monoid's ([`Answers`]), with its identity.
+    Answered { by: FunctionId, identity: Constant },
     /// A sequence grain's free monoid: concatenation over the empty sequence. It does not commute.
     Sequence(SequenceGrain),
 }
@@ -63,7 +68,48 @@ struct Context {
 /// What a right-hand side computes, read through forwarders.
 enum Combination {
     Scalar(Operation),
+    /// A call of a function that forwards to no operation, by what it answers at two truth values.
+    Answered(FunctionId, Answers),
     Sequence(SequenceOp),
+}
+
+/// What a function of two truth values answers, at `false` and `true` of its first and then of its second.
+#[derive(Clone, Copy)]
+struct Answers([[bool; 2]; 2]);
+
+impl Answers {
+    fn of(module: &Module, function: FunctionId) -> Option<Self> {
+        let mut evaluator = Evaluator::new(module);
+        let mut at = |first, second| evaluator.answers(function, [first, second]);
+        Some(Self([
+            [at(false, false)?, at(false, true)?],
+            [at(true, false)?, at(true, true)?],
+        ]))
+    }
+
+    fn at(&self, first: bool, second: bool) -> bool {
+        self.0[usize::from(first)][usize::from(second)]
+    }
+
+    /// The identity, where the answers are a commutative monoid's.
+    fn identity(&self) -> Option<bool> {
+        const BOTH: [bool; 2] = [false, true];
+        let commutes = self.at(false, true) == self.at(true, false);
+        let associates = BOTH.iter().all(|&a| {
+            BOTH.iter().all(|&b| {
+                BOTH.iter()
+                    .all(|&c| self.at(self.at(a, b), c) == self.at(a, self.at(b, c)))
+            })
+        });
+        BOTH.into_iter()
+            .find(|&unit| BOTH.iter().all(|&a| self.at(unit, a) == a))
+            .filter(|_| commutes && associates)
+    }
+
+    /// Whether one value of the first decides the answer.
+    fn decided_by_first(&self) -> bool {
+        self.0.iter().any(|[at_false, at_true]| at_false == at_true)
+    }
 }
 
 impl Row {
@@ -84,7 +130,11 @@ impl Row {
                 callee: Atom::Function(callee),
                 arguments,
             } if arguments.len() == 2 => {
-                (resolve_forwarder(module, *callee, 8)?, arguments.as_slice())
+                let combination = match resolve_forwarder(module, *callee, 8) {
+                    Some(combination) => combination,
+                    None => Combination::Answered(*callee, Answers::of(module, *callee)?),
+                };
+                (combination, arguments.as_slice())
             }
             _ => return None,
         };
@@ -125,6 +175,19 @@ impl Row {
                     context,
                 ))
             }
+            Combination::Answered(by, answers) => {
+                let identity = Constant::Bool(answers.identity()?);
+                let context = Context {
+                    left: before
+                        .iter()
+                        .chain(after)
+                        .map(|&k| Piece::Whole(k))
+                        .collect(),
+                    right: Vec::new(),
+                    decided: at == 1 && answers.decided_by_first(),
+                };
+                Some((Row::Answered { by, identity }, context))
+            }
             Combination::Sequence(operation) => {
                 let (grain, part) = Semantics::free_monoid_part(operation)?;
                 let context = match (part, before, after) {
@@ -149,7 +212,7 @@ impl Row {
     /// What a binder states where its type is the monoid's carrier. A scalar's is its identity's, and no constant but a truth value and a number is the identity of one ([`Semantics::monoid_identity`]). The shape is not the carrier's alone, a byte and a family that carries nothing being words as a truth value is: a shape is stated of a settled type, one for every arm, which a combine in one arm makes the carrier, and a type a match computes states none.
     fn carrier(&self) -> Option<BinderShape> {
         match self {
-            Row::Scalar { identity, .. } => match identity {
+            Row::Scalar { identity, .. } | Row::Answered { identity, .. } => match identity {
                 Constant::Bool(_) => Some(BinderShape::Immediate),
                 Constant::Nat(_) | Constant::Int(_) => Some(BinderShape::Number),
                 Constant::Unit
@@ -165,13 +228,13 @@ impl Row {
 
     /// Whether the monoid's operands may be exchanged, so that one accumulator takes both sides.
     fn commutes(&self) -> bool {
-        matches!(self, Row::Scalar { .. })
+        matches!(self, Row::Scalar { .. } | Row::Answered { .. })
     }
 
     /// The identity, bound by a statement appended to `statements` where it has no constant, as a list has none.
     fn identity(&self, module: &mut Module, statements: &mut Vec<StatementId>) -> Atom {
         match self {
-            Row::Scalar { identity, .. } => {
+            Row::Scalar { identity, .. } | Row::Answered { identity, .. } => {
                 Atom::Constant(module.intern_constant(identity.clone()))
             }
             Row::Sequence(SequenceGrain::Bytes) => {
@@ -186,9 +249,10 @@ impl Row {
     /// Whether `atom`, what a base arm answers, is the identity, which the arm's combine drops: a constant equal to it, or an empty list `block` builds.
     fn is_identity(&self, module: &Module, block: &Block, atom: Atom) -> bool {
         match (self, atom) {
-            (Row::Scalar { identity, .. }, Atom::Constant(constant)) => {
-                module.constant(constant) == Some(identity)
-            }
+            (
+                Row::Scalar { identity, .. } | Row::Answered { identity, .. },
+                Atom::Constant(constant),
+            ) => module.constant(constant) == Some(identity),
             (Row::Sequence(SequenceGrain::Bytes), Atom::Constant(constant)) => matches!(
                 module.constant(constant),
                 Some(Constant::Bytes( run)) if *run == Binary::empty()
@@ -246,7 +310,9 @@ impl Row {
                                 )
                             },
                         ),
-                        Row::Scalar { .. } => unreachable!("a scalar context holds no element"),
+                        Row::Scalar { .. } | Row::Answered { .. } => {
+                            unreachable!("a scalar context holds no element")
+                        }
                     }
                 }
             })
@@ -275,6 +341,23 @@ impl Row {
                         Rhs::Operation {
                             operation: *operation,
                             operands: vec![left, right],
+                        },
+                    );
+                    statements.push(statement);
+                    Atom::Value(folded)
+                })
+            }
+            Row::Answered { by, .. } => {
+                let mut operands = operands.into_iter();
+                let first = operands
+                    .next()
+                    .expect("a combine has an accumulator to fold into");
+                operands.fold(first, |left, right| {
+                    let (folded, statement) = module.let_value(
+                        None,
+                        Rhs::Apply {
+                            callee: Atom::Function(*by),
+                            arguments: vec![left, right],
                         },
                     );
                     statements.push(statement);

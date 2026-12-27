@@ -378,3 +378,108 @@ fn a_conjunction_reading_its_recursion_first_gains_a_worker_where_it_may_be_drop
     );
     assert!(printed.contains("f@w"), "{printed}");
 }
+
+/// A function of two truth values that dispatches on its first and then on its second, answering `answers` at `false` and `true` of each.
+fn answering(builder: &mut Builder, answers: [[bool; 2]; 2]) -> FunctionId {
+    let by = builder.reserve_function();
+    let [first, second] = ["a", "b"].map(|name| builder.value(Some(name.into())));
+    builder.open_block();
+    let [if_false, if_true] = answers.map(|answers| {
+        builder.open_block();
+        let [if_false, if_true] = answers.map(|answer| {
+            let answer = builder.constant(Constant::Bool(answer));
+            builder.open_block();
+            builder.seal_block(Terminator::Return(Atom::Constant(answer)))
+        });
+        let answer = builder.let_value(
+            None,
+            Rhs::SwitchBool {
+                scrutinee: Atom::Value(second),
+                if_false,
+                if_true,
+            },
+        );
+        builder.seal_block(Terminator::Return(Atom::Value(answer)))
+    });
+    let answer = builder.let_value(
+        None,
+        Rhs::SwitchBool {
+            scrutinee: Atom::Value(first),
+            if_false,
+            if_true,
+        },
+    );
+    let body = builder.seal_block(Terminator::Return(Atom::Value(answer)));
+    builder.define_function(by, Some("by".into()), vec![first, second], body);
+
+    by
+}
+
+/// `f(n) = by(n - 1 < n, f(n - 1))`, `by` answering `answers`, an item where `item` says so and bound in the leaf where it does not, and `f` known to terminate where `total` says so.
+fn closed_by(answers: [[bool; 2]; 2], item: bool, total: bool) -> String {
+    optimized_where(
+        total,
+        constant(Constant::Bool(true)),
+        |builder, f, n, pred| {
+            let by = answering(builder, answers);
+            match item {
+                true => builder.hoist_functions(vec![by]),
+                false => builder.let_functions(vec![by]),
+            }
+            let below = operation(builder, Operation::NatLt, Atom::Value(pred), Atom::Value(n));
+            let recursion = recur(builder, f, pred);
+            Atom::Value(builder.let_value(
+                None,
+                Rhs::Apply {
+                    callee: Atom::Function(by),
+                    arguments: vec![below, recursion],
+                },
+            ))
+        },
+    )
+}
+
+const CONJUNCTION: [[bool; 2]; 2] = [[false, false], [false, true]];
+
+/// A recursion closed by a function of two truth values is a loop where the function's answers are a commutative monoid's: a conjunction's, a disjunction's, an exclusive disjunction's, an equality's.
+#[test]
+fn a_recursion_closed_by_a_functions_answers_gains_a_worker_where_they_are_a_monoids() {
+    for answers in [
+        CONJUNCTION,
+        [[false, true], [true, true]],
+        [[false, true], [true, false]],
+        [[true, false], [false, true]],
+    ] {
+        let printed = closed_by(answers, true, false);
+        assert!(printed.contains("f@w"), "{answers:?}: {printed}");
+    }
+}
+
+/// An implication does not commute, a joint denial's answer has no identity and a constant's neither, so the recursion each closes is left as written.
+#[test]
+fn a_recursion_closed_by_a_function_that_is_no_monoid_is_left_as_written() {
+    for answers in [
+        [[true, true], [false, true]],
+        [[true, false], [false, false]],
+        [[true, true], [true, true]],
+    ] {
+        let printed = closed_by(answers, true, false);
+        assert!(!printed.contains("f@w"), "{answers:?}: {printed}");
+    }
+}
+
+/// A conjunction whose first operand decides it runs its recursion as a tail call where the recursion may be dropped, a function's as an operation's; an exclusive disjunction is decided by neither, and is rebased.
+#[test]
+fn a_function_its_first_operand_decides_leaves_a_droppable_recursion_to_placement() {
+    let printed = closed_by(CONJUNCTION, true, true);
+    assert!(!printed.contains("f@w"), "{printed}");
+    let printed = closed_by([[false, true], [true, false]], true, true);
+    assert!(printed.contains("f@w"), "{printed}");
+}
+
+/// A function bound in the leaf that calls it is out of scope in the base arm, where the worker would combine by it.
+#[test]
+fn a_recursion_closed_by_a_function_of_its_own_leaf_is_left_as_written() {
+    let printed = closed_by(CONJUNCTION, false, false);
+    assert!(!printed.contains("f@w"), "{printed}");
+}

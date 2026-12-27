@@ -14,6 +14,7 @@ mod copy;
 use copy::*;
 
 mod interpret;
+pub use interpret::Evaluator;
 use interpret::*;
 
 mod reify;

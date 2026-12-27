@@ -162,6 +162,21 @@ impl<'m> Evaluator<'m> {
         }
     }
 
+    /// What the item `function` answers at two truth values, where it answers one. A function bound anywhere else is out of scope where a rewrite would call it, so it is asked nothing.
+    pub fn answers(&mut self, function: FunctionId, arguments: [bool; 2]) -> Option<bool> {
+        if !self.item_functions.contains(&function) {
+            return None;
+        }
+        self.budget.restart();
+        let Ok(Value::Closure(closure)) = self.close(function, &Frame::new()) else {
+            return None;
+        };
+        match self.enter(&closure, arguments.map(Value::Bool).to_vec(), false) {
+            Outcome::Done(Value::Bool(answer)) => Some(answer),
+            _ => None,
+        }
+    }
+
     /// Evaluate one closed candidate call from a fresh budget frame.
     pub fn evaluate(&mut self, callee: Atom, arguments: &[Atom]) -> Outcome {
         self.budget.restart();
