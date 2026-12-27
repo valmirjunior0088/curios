@@ -124,7 +124,6 @@ The programs above in both checkers, each with its control; the suites under `ma
 ## What it stands on
 
 - **[What an arm's facts make equal together is worked out by the elaborator](100-what-an-arms-facts-make-equal-together-is-worked-out-by-the-elaborator.md)**, for stage 1: its work adds `entailment/rewriting.rs` and `hypotheses.rs`, and changes `convoy.rs`. It does not touch `match_.rs`.
-- **[A loop is accepted where its own text shows a value](../soundness/103-a-loop-is-accepted-where-its-own-text-shows-a-value.md)**, for the refusals' words alone: its work changes what is said of a recursion not shown to end. It does not touch `match_.rs` either.
 
 ## Retirement
 
