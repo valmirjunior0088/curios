@@ -10,26 +10,39 @@ use {
     std::collections::BTreeSet,
 };
 
-/// A declaration nothing reaches, underlined at the name it was written under. Deleted, made part of what the unit hands out by `pub`, or kept unused on purpose by a `_` prefix.
-pub fn unused_declaration(name: &curios_core::Global, at: curios_core::Extent) -> Lint {
+/// A declaration nothing reaches, underlined at the name it was written under. Deleted, kept unused on purpose by a `_` prefix, or, where its module `opens` to the unit's consumers, made part of what the unit hands out by `pub`; elsewhere `pub` hands it out only where a facade globs its module, which is not offered.
+pub fn unused_declaration(
+    name: &curios_core::Global,
+    at: curios_core::Extent,
+    opens: bool,
+) -> Lint {
     let name = name.qualifier().map_or("", Qualifier::last);
+    let way_out = match opens {
+        true => format!("delete it, make it `pub`, or name it `_{name}` to keep it unused"),
+        false => format!("delete it, or name it `_{name}` to keep it unused"),
+    };
     Lint::unused(
         LintKind::UnusedDeclaration,
         Some(at),
         "declaration",
         name,
-        format_args!("delete it, make it `pub`, or name it `_{name}` to keep it unused"),
+        way_out,
     )
 }
 
-/// A private module none of whose declarations anything reaches, underlined at its `mod`: one deletion removes them all, so its declarations are not reported.
-pub fn unused_module(module: &Qualifier, at: Option<curios_core::Extent>) -> Lint {
+/// A private module none of whose declarations anything reaches, underlined at its `mod`: one deletion removes them all, so its declarations are not reported. `pub` is offered where the module around it `opens` to the unit's consumers.
+pub fn unused_module(module: &Qualifier, at: Option<curios_core::Extent>, opens: bool) -> Lint {
+    let way_out = match opens {
+        true => "delete it or make it `pub`",
+        false => "delete it",
+    };
+
     Lint::unused(
         LintKind::UnusedDeclaration,
         at,
         "module",
         module.last(),
-        "delete it or make it `pub`",
+        way_out,
     )
 }
 

@@ -7,10 +7,10 @@ use {
     curios_common::{Said, Span, recurse},
     curios_core::Build,
     curios_surface::{
-        Alternative, Arm, Elements, FieldLabel, Guard, HeadlessArm, HeadlessMatch, Lint, LintKind,
-        Lowered, LoweredElements, LoweredGuard, LoweredNumLit, LoweredPattern, LoweredSlot, Match,
-        MatchPattern, MatchPatternField, Matrix, MatrixArm, Row, Slot, StructMatchPattern,
-        Subpattern, Subterm, Term, WrittenAt, WrittenPlace,
+        Alternative, Arm, Elements, FieldLabel, Guard, HeadlessArm, HeadlessMatch, Label, Lint,
+        LintKind, Lowered, LoweredElements, LoweredGuard, LoweredNumLit, LoweredPattern,
+        LoweredSlot, Match, MatchPattern, MatchPatternField, Matrix, MatrixArm, Row, Slot,
+        StructMatchPattern, Subpattern, Subterm, Term, WrittenAt, WrittenPlace,
     },
     std::collections::BTreeSet,
 };
@@ -100,8 +100,10 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         arms: &[MatrixArm],
         leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
     ) -> Result<Lowered, Error> {
-        if let Some(lint) = self.renaming(written, arms) {
-            self.lowerer.context.lint(lint);
+        let renaming = self.renaming(written, arms);
+        let binder = renaming.as_ref().and_then(|(_, binder)| binder.as_ref());
+        if let (Subterm::Name(head), Some(binder)) = (written.as_subterm(), binder) {
+            self.lowerer.watch_renaming(binder, &head.join());
         }
 
         let arms = arms
@@ -109,11 +111,18 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             .map(|arm| self.arm(arm, leaf))
             .collect::<Result<Vec<_>, Error>>()?;
 
+        let hidden = binder.is_some_and(|binder| self.lowerer.renaming_hidden(binder));
+        if let Some((lint, _)) = renaming
+            && !hidden
+        {
+            self.lowerer.context.lint(lint);
+        }
+
         Ok(Lowered::matrix(Matrix { head, arms }))
     }
 
-    /// The `renaming-binder` lint of a match whose head is written as a name and whose final arm binds the default its arms leave ([`default_binder`]), or whose one arm binds the whole value ([`lone_binder`]): the arm's name is the head's again, so it reads under a second name what the first already names. Decided here, where the text as written is the last fact it needs.
-    fn renaming(&self, written: &Term, arms: &[MatrixArm]) -> Option<Lint> {
+    /// The `renaming-binder` lint of a match whose head is written as a name and whose final arm binds the default its arms leave ([`default_binder`]), or whose one arm binds the whole value ([`lone_binder`]): the arm's name is the head's again, so it reads under a second name what the first already names. Beside it, where the arm's name is bound: told once the arm is lowered, and only where the head's name would do at every read of the arm's ([`Lowerer::renaming_hidden`]).
+    fn renaming(&self, written: &Term, arms: &[MatrixArm]) -> Option<(Lint, Option<Span>)> {
         let Subterm::Name(head) = written.as_subterm() else {
             return None;
         };
@@ -137,11 +146,13 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             }
         };
 
-        Some(Lint {
+        let lint = Lint {
             kind: LintKind::RenamingBinder,
             said,
             at: span.and_then(|span| self.lowerer.context.extent(span)),
-        })
+        };
+
+        Some((lint, span.cloned()))
     }
 
     /// One arm: a row for each alternative, each its pattern and the guards and body lowered again under that pattern's names, so that each is typed apart with metavariables of its own. Every alternative binds the names the first does, since the guards and the body read each name of the arm in each of them, and a name an alternative lacks would read whatever else it names there ([`Error::MatchAlternativeNames`]).
@@ -291,14 +302,14 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                         fields: fields
                             .iter()
                             .map(|(plicity, field)| {
-                                let bare = match &*field.value {
-                                    MatchPattern::Binder(name) => Some(self.field_label(name)),
+                                let bare: Option<&Label> = match &*field.value {
+                                    MatchPattern::Binder(name) => Some(name),
                                     _ => None,
                                 };
 
                                 Ok((
                                     *plicity,
-                                    self.entry_label(field.label.as_ref(), bare),
+                                    self.pattern_label(field.label.as_ref(), bare),
                                     Subpattern::from(self.pattern(&field.value, binders)?),
                                 ))
                             })

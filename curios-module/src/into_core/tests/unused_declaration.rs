@@ -187,7 +187,7 @@ fn a_private_module_one_declaration_of_which_is_reached_reports_the_others() {
     "#
         ),
         [
-            "unused-declaration: unused declaration\n  `b` is never used\n  delete it, make it `pub`, or name it `_b` to keep it unused"
+            "unused-declaration: unused declaration\n  `b` is never used\n  delete it, or name it `_b` to keep it unused"
         ]
     );
 }
@@ -312,7 +312,7 @@ fn a_declaration_the_prover_writes_into_a_proof_is_used() {
     "#
         ),
         [
-            "unused-declaration: unused declaration\n  `beside` is never used\n  delete it, make it `pub`, or name it `_beside` to keep it unused"
+            "unused-declaration: unused declaration\n  `beside` is never used\n  delete it, or name it `_beside` to keep it unused"
         ]
     );
 }

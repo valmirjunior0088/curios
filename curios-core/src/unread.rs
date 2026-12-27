@@ -19,6 +19,8 @@ pub enum Unread {
         name: String,
         at: Option<Extent>,
         binder: WrittenBinder,
+        /// Whether it is a structure pattern's whole entry, the name standing for the field's label too: `_` is no label, so the entry is left out.
+        field: bool,
     },
     /// A written `_`, standing at it: a slot no written name reads, which a proof the elaborator writes may still read, by `binder`, and which binds what its class says.
     Wildcard {

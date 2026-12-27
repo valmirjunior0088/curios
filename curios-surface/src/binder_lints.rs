@@ -85,8 +85,15 @@ fn used_wildcard(at: Option<Extent>, alternative: bool) -> Lint {
 fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) -> Lint {
     match site {
         // A binder nothing referenced, underlined at the word. The binder stays where the shape it fills needs a slot, and the name goes: `()` takes the place of one of `{}`, which refuses a value that stops being one, and `_` the place of any other.
-        Unread::Binder { name, at, binder } => {
+        Unread::Binder {
+            name,
+            at,
+            binder,
+            field,
+        } => {
             let way_out = match class(binder) {
+                // The name is the field's label too, which neither `_` nor `()` is.
+                _ if *field => "leave the field out of the pattern",
                 Some(SiteClass::Unit) => "write `()` in its name's place",
                 Some(SiteClass::Action | SiteClass::Stranded) | None => {
                     "write `_` in its name's place"

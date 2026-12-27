@@ -742,9 +742,12 @@ fn zeros_of(unit: &PreparedText) -> Vec<String> {
         .chain(&minted.entry.unread)
         .map(|site| {
             let (what, at) = match site {
-                curios_core::Unread::Binder { name, at, binder } => {
-                    (format!("binder {name} {binder:?}"), at)
-                }
+                curios_core::Unread::Binder {
+                    name,
+                    at,
+                    binder,
+                    field,
+                } => (format!("binder {name} {binder:?} {field}"), at),
                 curios_core::Unread::Wildcard {
                     at,
                     binder,

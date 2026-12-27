@@ -34,7 +34,7 @@ pub type PlacedBinder = (curios_core::Free, WrittenPlace);
 pub type Binder = (Option<String>, curios_core::Free);
 
 /// What a name in lexical scope stands for.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scoped {
     Binder(curios_core::Free),
     /// Nothing yet: the name a `let` of a block binds, while the type and the value it is bound to are read. It hides what it would name outside, so a value that writes it is refused rather than read as another binding's.
@@ -199,6 +199,20 @@ pub struct Lowerer<'a, 'b> {
     guarding: Cell<bool>,
     /// Whether the pattern in hand is one of several alternatives of an arm ([`Self::alternative`]).
     alternating: Cell<bool>,
+    /// Where each name stands that is the whole entry of a structure pattern's field ([`Self::pattern_label`]).
+    fields: RefCell<HashSet<Span>>,
+    /// The arms being lowered whose name renames their match's head, by where the name is bound ([`Self::watch_renaming`]).
+    renamings: RefCell<HashMap<Span, Renaming>>,
+}
+
+/// An arm's name that renames its match's head, while the arm is lowered.
+struct Renaming {
+    /// The head, as it is written.
+    head: String,
+    /// What the head's name stands for where the match does: a binder, or nothing local.
+    stands: Option<Scoped>,
+    /// Whether the arm's name is read where the head's names something else, so that one does not do for the other.
+    hidden: bool,
 }
 
 /// One written binder: its spelling, its identities, its span, and whether an unread site may be recorded of it.
@@ -297,6 +311,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             saw_goal: Cell::new(false),
             guarding: Cell::new(false),
             alternating: Cell::new(false),
+            fields: RefCell::new(HashSet::new()),
+            renamings: RefCell::new(HashMap::new()),
         }
     }
 
@@ -405,6 +421,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     name: name.clone(),
                     at: self.context.extent(&candidates[place].span),
                     binder: binder(&place),
+                    field: self.fields.borrow().contains(&candidates[place].span),
                 },
                 None => curios_core::Unread::Wildcard {
                     alternative: candidates[place].alternative,
@@ -756,6 +773,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Some(Scoped::Binder(id)) => {
                 self.used.borrow_mut().insert(id);
                 self.note_hiding(name, id);
+                self.note_renaming(id);
                 return Ok(Err(id));
             }
             Some(Scoped::Unbound { function }) => {
@@ -812,6 +830,41 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 hides: curios_core::Global::Authored(hidden),
             });
         }
+    }
+
+    /// Watch the name bound at `binder`, which renames the match's head `head`, while its arm is lowered.
+    pub fn watch_renaming(&self, binder: &Span, head: &str) {
+        let renaming = Renaming {
+            head: head.to_string(),
+            stands: self.scope.borrow().innermost(head),
+            hidden: false,
+        };
+        self.renamings.borrow_mut().insert(binder.clone(), renaming);
+    }
+
+    /// Whether the name bound at `binder` was read where the head it renames is hidden, its arm lowered.
+    pub fn renaming_hidden(&self, binder: &Span) -> bool {
+        self.renamings
+            .borrow_mut()
+            .remove(binder)
+            .is_some_and(|renaming| renaming.hidden)
+    }
+
+    /// Where `id` is an arm's name that renames its match's head, ask whether the head's name still names the head where it is read, or the arm's name where the two are written alike.
+    fn note_renaming(&self, id: curios_core::Free) {
+        let mut renamings = self.renamings.borrow_mut();
+        if renamings.is_empty() {
+            return;
+        }
+        let candidates = self.candidates.borrow();
+        let Some(renaming) = candidates
+            .place(&id)
+            .and_then(|place| renamings.get_mut(&candidates.entries[place].span))
+        else {
+            return;
+        };
+        let now = self.scope.borrow().innermost(&renaming.head);
+        renaming.hidden |= now != renaming.stands && now != Some(Scoped::Binder(id));
     }
 
     /// The term a written name lowers to: the method a door answers it names, and the declaration or binder it resolves to otherwise ([`reference()`]).
@@ -1445,12 +1498,21 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// What an entry of a structure says of the field it is written for: the label it states, or the name its value or its pattern is where it is one alone.
-    pub fn entry_label(&self, stated: Option<&Label>, bare: Option<FieldLabel>) -> EntryLabel {
+    fn entry_label(&self, stated: Option<&Label>, bare: Option<FieldLabel>) -> EntryLabel {
         match (stated, bare) {
             (Some(label), _) => EntryLabel::Stated(self.field_label(label)),
             (None, Some(name)) => EntryLabel::Bare(name),
             (None, None) => EntryLabel::Absent,
         }
+    }
+
+    /// What a structure pattern's entry says of the field it is written for ([`Self::entry_label`]), `name` being the name its pattern is, where it is one alone. Under no label of its own that name is the field's too, which is noted: where nothing reads it, the entry is what goes.
+    pub fn pattern_label(&self, stated: Option<&Label>, name: Option<&Label>) -> EntryLabel {
+        if let (None, Some(span)) = (stated, name.and_then(Label::span)) {
+            self.fields.borrow_mut().insert(span.clone());
+        }
+
+        self.entry_label(stated, name.map(|name| self.field_label(name)))
     }
 
     /// What a literal's entry `field` says of the field it fills ([`Self::entry_label`]).
@@ -1588,14 +1650,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     fields: fields
                         .iter()
                         .map(|(plicity, field)| {
-                            let bare = match &*field.value {
-                                Pattern::Binder(name) => Some(self.field_label(name)),
+                            let bare: Option<&Label> = match &*field.value {
+                                Pattern::Binder(name) => Some(name),
                                 _ => None,
                             };
 
                             Ok((
                                 *plicity,
-                                self.entry_label(field.label.as_ref(), bare),
+                                self.pattern_label(field.label.as_ref(), bare),
                                 Subpattern::from(self.held_pattern(&field.value, leaves, bound)?),
                             ))
                         })

@@ -970,6 +970,67 @@ pub let f(n: Nat) -> Nat =>
     );
 }
 
+/// A structure pattern's field written by its label alone has no name to give up, `_` being no label: it is left out. Under a label of its own its name is `_`.
+#[test]
+fn an_unread_field_written_by_its_label_is_left_out() {
+    for (pattern, way_out) in [
+        ("Point { x, y }", "leave the field out of the pattern"),
+        ("Point { x, y = y }", "write `_` in its name's place"),
+    ] {
+        for body in [
+            format!("let {pattern} = p; x"),
+            format!("match p | {pattern} => x end"),
+        ] {
+            let unit = unit_of(&fill!(
+                "use /std/{Nat}
+
+pub struct Point: pub Type { x: Nat, y: Nat }
+
+pub let first(p: Point) -> Nat => ${body};
+",
+                body
+            ));
+
+            assert_eq!(
+                lints_of(&unit),
+                [format!(
+                    "unused-binder: unused binder\n  `y` is never used\n  {way_out}"
+                )],
+                "{body}"
+            );
+        }
+    }
+}
+
+/// An arm's name that renames its match's head is told only where the head's name would do at every read of it: not where one stands under another binder of that name, nor in the value of one.
+#[test]
+fn a_renaming_read_where_its_head_is_hidden_is_not_told() {
+    for (arm, told) in [
+        ("m => let n = 10; m + n", 0),
+        ("m => let n = m + 1; n", 0),
+        ("m => let k = 10; m + k", 1),
+        ("n => n + 1", 1),
+    ] {
+        let unit = unit_of(&fill!(
+            "use /std/{Nat}
+
+pub let f(n: Nat) -> Nat =>
+    match n
+    | 0 => 0
+    | ${arm}
+    end;
+",
+            arm
+        ));
+
+        assert_eq!(
+            placed_lints(&unit, LintKind::RenamingBinder).len(),
+            told,
+            "{arm}"
+        );
+    }
+}
+
 /// A default named as a constructor is refused at the binder it is about.
 #[test]
 fn a_default_named_as_a_constructor_is_refused_at_its_binder() {

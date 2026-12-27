@@ -489,7 +489,10 @@ impl Reachability {
 
         let mut lints = dead_modules
             .iter()
-            .map(|module| unused_module(module, place_module(module)))
+            .map(|module| {
+                let opens = self.open.contains(&module.without_last());
+                unused_module(module, place_module(module), opens)
+            })
             .collect::<Vec<_>>();
         lints.extend(
             written
@@ -499,7 +502,9 @@ impl Reachability {
                         dead_modules.iter().any(|dead| declaring.is_within(dead))
                     })
                 })
-                .map(|(name, label)| unused_declaration(name, *label)),
+                .map(|(name, label)| {
+                    unused_declaration(name, *label, self.open.contains(&module_of(name)))
+                }),
         );
         lints
     }
