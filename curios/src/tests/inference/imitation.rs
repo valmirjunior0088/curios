@@ -610,7 +610,7 @@ fn a_function_waits_neither_for_itself_nor_for_one_that_waits_for_it() {
     assert_eq!(run(&both), b"5");
 }
 
-// Two goals that hold each other's function beneath a binder are each asked at the former the other's argument gives, by the witness declared there and by a premise alike, so which argument is written first decides nothing, where the function guessed at first would take the last argument of a `Back`.
+// Two goals that hold each other's function beneath a binder are each asked at what the other's argument gives, by the witness declared there and by a premise alike, so which argument is written first decides nothing, where the function guessed at first would take the last argument of a `Back`. The nearest premise fits `Fwd(Bool, Nat)` and no family the other function is given, and is passed over. The call settles both, so what it answers is read where it stands.
 #[test]
 fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
     let source = |body: &str| {
@@ -626,7 +626,7 @@ fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
                 use Hom(G, (X: Type) => F(List(X))),
                 f: F(A),
                 g: G(B),
-            ) -> Nat => 5;
+            ) -> F(A) => f;
             let behind(
                 @F: (Type) -> Type,
                 @G: (Type) -> Type,
@@ -636,7 +636,7 @@ fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
                 use Hom(G, (X: Type) => F(List(X))),
                 g: G(B),
                 f: F(A),
-            ) -> Nat => 5;
+            ) -> F(A) => f;
             ${body}
             "#,
             body
@@ -652,7 +652,7 @@ fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
             satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Back(A, S), (A: Type) => Fwd(T, List(A))) {
                 name = 2
             }
-            print(Nat/to_str(${call}))
+            print(Nat/to_str(${call}.0 + 4))
             "#,
             call
         ));
@@ -663,12 +663,205 @@ fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
             let under(
                 use Hom((A: Type) => Fwd(Bool, A), (A: Type) => Back(List(A), Bool)),
                 use Hom((A: Type) => Back(A, Bool), (A: Type) => Fwd(Bool, List(A))),
-            ) -> Nat => ${call};
+                use Hom((A: Type) => Fwd(A, Nat), (A: Type) => List(List(A))),
+            ) -> Nat => ${call}.0;
             print("ok")
             "#,
             call
         ));
         assert_eq!(run(&premised), b"ok", "{call}");
+    }
+}
+
+// A premise answers a goal where all the goal's functions are given holds together, wherever the goal names them, beneath another type or not, and beside a lambda the call has yet to read. So the one that fits the function's own type and not what the other is given is passed over, however near it is written and whichever argument comes first, and alone it answers nothing.
+#[test]
+fn a_premise_is_held_to_what_each_function_of_its_goal_is_given() {
+    for (goal, fits, other) in [
+        ("G(List(X))", "Fwd(Bool, List(X))", "List(List(X))"),
+        (
+            "/std/Option(G(X))",
+            "/std/Option(Fwd(Bool, X))",
+            "/std/Option(List(X))",
+        ),
+    ] {
+        let source = |premises: &str| {
+            families(&fill!(
+                r#"
+                concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+                let ahead(
+                    @F: (Type) -> Type,
+                    @G: (Type) -> Type,
+                    @A: Type,
+                    @B: Type,
+                    use Hom(F, (X: Type) => ${goal}),
+                    f: F(A),
+                    g: G(B),
+                ) -> F(A) => f;
+                let behind(
+                    @F: (Type) -> Type,
+                    @G: (Type) -> Type,
+                    @A: Type,
+                    @B: Type,
+                    use Hom(F, (X: Type) => ${goal}),
+                    g: G(B),
+                    f: F(A),
+                ) -> F(A) => f;
+                let read_ahead(
+                    @F: (Type) -> Type,
+                    @G: (Type) -> Type,
+                    @A: Type,
+                    @B: Type,
+                    use Hom(F, (X: Type) => ${goal}),
+                    f: F(A),
+                    g: G(B),
+                    k: (F(A)) -> Nat,
+                ) -> Nat => k(f);
+                let read_behind(
+                    @F: (Type) -> Type,
+                    @G: (Type) -> Type,
+                    @A: Type,
+                    @B: Type,
+                    use Hom(F, (X: Type) => ${goal}),
+                    g: G(B),
+                    f: F(A),
+                    k: (F(A)) -> Nat,
+                ) -> Nat => k(f);
+                let under(${premises}) -> Nat =>
+                    let first = ahead(back(), fwd()).0;
+                    let second = behind(fwd(), back()).0;
+                    let third = read_ahead(back(), fwd(), (p) => p.0);
+                    let fourth = read_behind(fwd(), back(), (p) => p.0);
+                    first + second + third + fourth;
+                print("ok")
+                "#,
+                goal,
+                premises
+            ))
+        };
+        let fitting = fill!(
+            "use Hom((A: Type) => Back(A, Bool), (X: Type) => ${fits})",
+            fits
+        );
+        let near = fill!(
+            "use Hom((A: Type) => Back(Nat, A), (X: Type) => ${other})",
+            other
+        );
+
+        for premises in [format!("{fitting}, {near}"), format!("{near}, {fitting}")] {
+            assert_eq!(run(&source(&premises)), b"ok", "{premises}");
+        }
+        let report = error(&source(&near));
+        assert!(report.contains("no witness"), "{report}");
+    }
+}
+
+// A function given a variable's application is one nothing guesses at, so the premise that answers is what gives it: the function beside it is asked for without waiting, and what the call answers is read where it stands. The premise is held to that application all the same.
+#[test]
+fn a_premise_gives_the_function_a_variables_application_waits_for() {
+    let source = |premises: &str| {
+        families(&fill!(
+            r#"
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            let kept(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, (X: Type) => /std/Option(G(X))),
+                f: F(A),
+                g: G(B),
+            ) -> F(A) => f;
+            let under(@H: (Type, Type) -> Type, ${premises}, h: H(Bool, Nat)) -> Nat =>
+                kept(back(), h).0;
+            print("ok")
+            "#,
+            premises
+        ))
+    };
+    let fitting = "use Hom((A: Type) => Back(A, Bool), (X: Type) => /std/Option(H(Bool, X)))";
+    let near = "use Hom((A: Type) => Back(Nat, A), (X: Type) => /std/Option(List(X)))";
+
+    assert_eq!(run(&source(fitting)), b"ok");
+    assert_eq!(run(&source(&format!("{fitting}, {near}"))), b"ok");
+}
+
+// A family whose value stands before an index is one nothing guesses at, so the premise that answers is what gives it, and what the family is given is held to it then: a row of four finds no premise that speaks of a row of three.
+#[test]
+fn a_premise_gives_the_function_a_type_with_an_index_last_waits_for() {
+    let source = |given: &str| {
+        families(&fill!(
+            r#"
+            struct Row(A: Type, n: Nat): pub Type { A }
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            let kept(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, (X: Type) => /std/Option(G(X))),
+                f: F(A),
+                g: G(B),
+            ) -> F(A) => f;
+            let under(
+                use Hom((A: Type) => Back(A, Bool), (X: Type) => /std/Option(Row(X, 3))),
+                f: Back(Nat, Bool),
+                g: ${given},
+            ) -> Nat => kept(f, g).0;
+            print("ok")
+            "#,
+            given
+        ))
+    };
+
+    assert_eq!(run(&source("Row(Bool, 3)")), b"ok");
+    let report = error(&source("Row(Bool, 4)"));
+    assert!(report.contains("no witness"), "{report}");
+}
+
+// A function is guessed at for a lambda's sake only once nothing else of the call is given: `G` is given its former once `H` is, and the function whose goal holds it waits for that, whichever argument is written first.
+#[test]
+fn a_function_is_guessed_at_only_once_nothing_else_is_given() {
+    let source = |call: &str| {
+        families(&fill!(
+            r#"
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Back(A, S), (A: Type) => Fwd(T, List(A))) {
+                name = 1
+            }
+            let held() -> /std/Option(Fwd(Bool, Nat)) => /std/Option/some(fwd());
+            let ahead(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @H: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, (X: Type) => G(List(X))),
+                f: F(A),
+                g: H(G(B)),
+                k: (F(A)) -> Nat,
+            ) -> Nat => k(f);
+            let behind(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @H: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, (X: Type) => G(List(X))),
+                g: H(G(B)),
+                f: F(A),
+                k: (F(A)) -> Nat,
+            ) -> Nat => k(f);
+            print(Nat/to_str(${call}))
+            "#,
+            call
+        ))
+    };
+
+    for call in [
+        "ahead(back(), held(), (p) => p.0)",
+        "behind(held(), back(), (p) => p.0)",
+    ] {
+        assert_eq!(run(&source(call)), b"1", "{call}");
     }
 }
 

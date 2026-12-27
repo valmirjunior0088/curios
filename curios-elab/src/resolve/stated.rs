@@ -195,14 +195,16 @@ struct Asking {
     params: Vec<Term>,
     /// The types given to each parameter beside the function that is a hole as well, by the parameter's place.
     beside: Vec<(usize, Given)>,
-    /// Whether a parameter beside the function is open beneath its binder at a family a waiting conversion gives, `(X) => ?G(Bool, X)` where `?G(Bool, Nat)` waits against a `Fwd(Bool, Nat)`: a premise is held to the goal whole, and so waits for that family, which the term that awaits the two takes first. A witness declared is found by the former the family is given, and waits for nothing. The function's own family is none to wait for: the function would wait for itself.
-    waits: bool,
+    /// The types given to the families the other parameters name in a part, `?G` in `(X) => Option(?G(X))` where `?G(Nat)` waits against a `Fwd(Bool, Nat)`: the goal leaves such a family to what answers it, which has to agree with what the family is given. The function's own is none of them, being what is asked.
+    within: Vec<Given>,
     /// The slot whose goal it is.
     why: WitnessOrigin,
 }
 
 /// A type a hole for a function over types is given by a conversion that waits: `List(Nat)`, for the `G` of `G(Nat)`.
 struct Given {
+    /// The hole as it stands applied there, `?G(Nat)`.
+    hole: Term,
     applied: Applied,
     /// What the hole stands applied to there.
     arguments: Vec<(Plicity, Term)>,
@@ -229,25 +231,17 @@ impl Given {
                         .map(|argument| (argument.plicity, argument.term.clone()))
                         .collect();
 
-                    Self { applied, arguments }
+                    Self {
+                        hole: hole.clone(),
+                        applied,
+                        arguments,
+                    }
                 }));
             }
         }
 
         Ok(given)
     }
-}
-
-/// The family the (reduced) function `param` is open at beneath its binders, `?G` of `(X) => ?G(Bool, X)`. `None` for a term that is no function, for one that spells a key there, and for one held there by anything but a family.
-fn open_family(context: &mut Context, param: &Term) -> Result<Option<MetavarId>, Error> {
-    if !matches!(&**param, Subterm::Func(_)) || !context.any_unsolved([param]) {
-        return Ok(None);
-    }
-
-    Ok(match key_beneath(context, param)? {
-        KeyedBy::Open(family) => family,
-        KeyedBy::Head(_) | KeyedBy::Nothing => None,
-    })
 }
 
 /// The type formers the conversions that wait give `family`, `Fwd` for `?F(Bool, Nat)` against `Fwd(Bool, Nat)`: the term that awaits the two takes the family from it, and whichever argument the value is, the family applies that former. A variable's application is no such type, since nothing guesses at one.
@@ -286,7 +280,7 @@ impl FunctionAsked {
 
     /// What `metavar` is asked to be: by each goal that waits on it, by each superclass what answers that goal holds, `Monad(?M)` for a `Monad/Lift(?M, N)` among them, and by the `!` reading its region's monad as it.
     ///
-    /// **Two functions of one goal are read off one answer.** A goal with another parameter still open is asked where that one is a hole a waiting conversion gives a type ([`Given`]): `Hom(?F, ?G)`, for `F(?A)` given a `Back(Nat, Bool)` and `G(Nat)` given a `List(Nat)`, is answered at `Back` and `List`, which states both. Where nothing gives it one the goal is left out: resolution waits with it, since what would answer it moves with that parameter. A parameter open beneath its binder, `(X) => ?G(Bool, X)`, has no type of its own to be asked at, and leaves nothing out: the goal is asked, and answers once `?G` is known.
+    /// **Two functions of one goal are read off one answer.** A goal with another parameter still open is asked where that one is a hole a waiting conversion gives a type ([`Given`]): `Hom(?F, ?G)`, for `F(?A)` given a `Back(Nat, Bool)` and `G(Nat)` given a `List(Nat)`, is answered at `Back` and `List`, which states both. Where nothing gives it one the goal is left out: resolution waits with it, since what would answer it moves with that parameter. A parameter open beneath its binder, `(X) => ?G(Bool, X)`, has no type of its own to be asked at, and leaves nothing out: the goal is asked, and what answers it is held to what `?G` is given as well.
     pub fn all(context: &mut Context, metavar: MetavarId) -> Result<Vec<Self>, Error> {
         let mut asked = Vec::new();
         if context.reads_monad(metavar) {
@@ -317,8 +311,8 @@ impl FunctionAsked {
                     continue;
                 }
                 let mut beside = Vec::new();
+                let mut families = BTreeSet::new();
                 let mut open = false;
-                let mut waits = false;
                 for (position, param) in others {
                     match &*param {
                         Subterm::Metavar(found) => {
@@ -329,15 +323,16 @@ impl FunctionAsked {
                         _ => {
                             open |= flex_head(context, &param).is_some()
                                 || stuck_on_metavar(context, &param);
-                            if let Some(family) = open_family(context, &param)?
-                                && family != metavar
-                            {
-                                waits |= !formers_given(context, family)?.is_empty();
-                            }
+                            families.extend(context.unsolved_among(param.metavars()));
                         }
                     }
                 }
                 if !open {
+                    families.remove(&metavar);
+                    let mut within = Vec::new();
+                    for family in families {
+                        within.extend(Given::all(context, family)?);
+                    }
                     asked.push(Self {
                         concept,
                         functions,
@@ -346,7 +341,7 @@ impl FunctionAsked {
                             universes,
                             params,
                             beside,
-                            waits,
+                            within,
                             why: why.clone(),
                         }),
                     });
@@ -366,8 +361,6 @@ impl FunctionAsked {
         arguments: &[(Plicity, Term)],
         parameters: Parameters,
     ) -> Result<Option<Vec<Term>>, Error> {
-        // Two functions whose goals hold each other's family wait for each other under a premise, so nothing waits where the pair is guessed at.
-        let waits = self.goal.as_ref().is_some_and(|goal| goal.waits) && !context.guesses();
         let premises = context.witness_scope().cloned().collect::<Vec<_>>();
         let mut reached = premises
             .into_iter()
@@ -389,9 +382,6 @@ impl FunctionAsked {
                 };
                 if concept != self.concept {
                     continue;
-                }
-                if waits {
-                    return Ok(None);
                 }
                 match self.fits(context, &type_, &params, applied, arguments)? {
                     Probe::Yes => answers.push(self.at_values(context, &params, values)?),
@@ -438,7 +428,7 @@ impl FunctionAsked {
         )
     }
 
-    /// Whether a dictionary of `type_`, the concept at `params`, answers the goal over `applied`: its function at `arguments` is that type, each function it has for a hole beside is the type that one is given, and the goal at its functions is `type_`, so what else stands beside them is the goal's too. What the question solves is undone.
+    /// Whether a dictionary of `type_`, the concept at `params`, answers the goal over `applied`: its function at `arguments` is that type, each function it has for a hole beside is the type that one is given, and the goal at its functions is `type_`, so what else stands beside them is the goal's too ([`Self::holds_whole`]). What the question solves is undone.
     ///
     /// **The holes are solved to its functions before the goal is held to it**, so a goal that names one again beneath a binder, `Hom(?F, (X) => ?F(List(X)))`, reads the dictionary's function there. Left open, `?F(List(X))` against that function's type would ask of `?F` what is being asked here, without end; and of two goals that hold each other's family, each question solves one hole more.
     fn fits(
@@ -458,9 +448,11 @@ impl FunctionAsked {
                 (read, applied.type_.clone())
             })
             .collect::<Vec<_>>();
-        if let Some(goal) = &self.goal
-            && goal.params.len() > self.functions.len()
-        {
+        let goal = self
+            .goal
+            .as_ref()
+            .filter(|goal| goal.params.len() > self.functions.len());
+        if let Some(goal) = goal {
             let beside = goal.beside.iter().map(|(at, _)| at);
             for at in self.functions.iter().chain(beside) {
                 pairs.push((params[*at].clone(), goal.params[*at].clone()));
@@ -469,17 +461,53 @@ impl FunctionAsked {
                 let read = Term::apply_marked(params[*at].clone(), given.arguments.clone());
                 pairs.push((read, given.applied.type_.clone()));
             }
-            let params = goal.params.clone();
-            let asked = Term::struct_type_at(self.concept, goal.universes.clone(), params);
-            pairs.push((type_.clone(), asked));
         }
 
         let mark = context.solution_mark();
-        let fits = all_convert(context, &pairs);
+        let fits = all_convert(context, &pairs).and_then(|own| match (own, goal) {
+            (Probe::No, _) => Ok(Probe::No),
+            (own, None) => Ok(own),
+            (own, Some(goal)) => self.holds_whole(context, goal, type_, own),
+        });
         context.rollback_solutions(mark);
         context.end_solutions(mark);
 
         fits
+    }
+
+    /// Whether `goal`, whose holes came to `own` at the functions of the dictionary `type_`, is that type whole, and whether what its other families are given agrees ([`Asking::within`]).
+    ///
+    /// **A dictionary answers where all the goal's holes are given holds together**, so one that would give the function at another family's expense is passed over, and which argument is written first decides nothing. A type former is held ahead of the goal, since the term takes the family from it whatever answers here, and refuses there alone: it is held again behind the goal, which may be what gives the family, where nothing guesses at it. A variable's application is held behind it alone, since nothing but an answer gives a family that. Each asks of the family what is asked here of the function, so it is held only once the function is solved: a question inside another has one hole fewer to ask of.
+    fn holds_whole(
+        &self,
+        context: &mut Context,
+        goal: &Asking,
+        type_: &Term,
+        own: Probe,
+    ) -> Result<Probe, Error> {
+        let solved = matches!(own, Probe::Yes);
+        let given = |a_variables: bool| {
+            goal.within
+                .iter()
+                .filter(move |given| solved && given.applied.is_a_variables() == a_variables)
+                .map(|given| (given.hole.clone(), given.applied.type_.clone()))
+        };
+        let formers = given(false).collect::<Vec<_>>();
+        if matches!(all_convert(context, &formers)?, Probe::No) {
+            return Ok(Probe::No);
+        }
+
+        let params = goal.params.clone();
+        let asked = Term::struct_type_at(self.concept, goal.universes.clone(), params);
+        let mut pairs = vec![(type_.clone(), asked)];
+        pairs.extend(formers);
+        pairs.extend(given(true));
+
+        Ok(match (own, all_convert(context, &pairs)?) {
+            (Probe::No, _) | (_, Probe::No) => Probe::No,
+            (Probe::Yes, Probe::Yes) => Probe::Yes,
+            _ => Probe::Undecided,
+        })
     }
 
     /// What the witness declared at the goal's key says of it, the key read over `applied` and over the type each hole beside it is given.

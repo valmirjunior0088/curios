@@ -853,12 +853,13 @@ impl Context<'_> {
                 && !taken.contains(&parked.placeholder)
         });
 
-        // What the parked conversions would solve with spines held comes ahead of a lambda with a domain left open: it may be what gives the domain, and a body read without it is read blind. An action's type lifted into its region's monad is held to the continuation's parameter so. With such a lambda next, a function whose goal has yet to state it is guessed at rather than waited for ([`Sought::Guess`]).
-        let sought = match lambda.is_some() || !bare.is_empty() {
-            true => Sought::Guess,
-            false => Sought::Solution,
-        };
-        if self.hold_awaited_spines(term, sought)? {
+        // What the parked conversions would solve with spines held comes ahead of a lambda with a domain left open: it may be what gives the domain, and a body read without it is read blind. An action's type lifted into its region's monad is held to the continuation's parameter so. With such a lambda next, a function whose goal has yet to state it is guessed at rather than waited for ([`Sought::Guess`]), once nothing else the term awaits is solved.
+        if self.hold_awaited_spines(term, Sought::Solution)? {
+            return Ok(true);
+        }
+        if (lambda.is_some() || !bare.is_empty())
+            && self.hold_awaited_spines(term, Sought::Guess)?
+        {
             return Ok(true);
         }
 
