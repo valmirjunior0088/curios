@@ -1,6 +1,6 @@
 //! Solving an implicit inside an arm: under the hypothesis the arm specializes or learns, under its guard or without it, and re-expressed over the match to type it.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // An implicit solved from a projection of a local binding whose value discharges a bound inside a match arm. The candidate `t.0` reduces to the whole of `codes`'s fold, whose `0x[h, ..t]` arm carries `Bytes/get(b, 0, @True/qed())` — a proof the arm's own refinement discharged where it was written. `Convert::solve` re-validates a candidate as an oracle, with suppression scoped to the depth it began at, so the ambient arm stays withheld and the validated term's own arms do not. Withholding *every* refinement would check the proof against the unreduced `Holds(0 < Bytes/length(b))`, reject a correct solution, and surface the implicit as a mismatch with the entire unfolded fold on its inferred side.
 #[test]
@@ -303,4 +303,63 @@ fn an_elided_element_type_is_restricted_like_an_implicit_to_type_the_match() {
         "#);
 
     assert_eq!(output, b"none");
+}
+
+/// A match whose type nothing states is typed by what its arm answers, in the names its author wrote: a variable the arm solved to a name of its own is still that variable outside. So it is where the arm makes two variables one, whichever the author names, and where it solves one to its case's binder. A binder no index gives stays the arm's own.
+#[test]
+fn an_arm_answers_a_type_over_a_variable_it_solved() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, print}
+            induct U: Type | node(sub: U) | leaf() end
+            induct Box: (U) -> Type | box(v: U): (v) end
+            induct Held: Type | held(v: U) end
+            struct At(u: U): pub Type { x: Nat }
+            let at(u: U) -> At(u) => At { x = 7 };
+            ${body}
+            "#,
+            body
+        )
+    };
+
+    for named in ["w", "u"] {
+        let source = program(&fill!(
+            r#"
+            let f(w: U, u: U, e: Eq()(w, u)) -> Nat =>
+                let r = match e | refl() => at(${named}) end;
+                let back: At(${named}) = r;
+                back.x;
+            print(Nat/to_str(f(U/leaf(), U/leaf(), Eq/refl())))
+            "#,
+            named
+        ));
+        assert_eq!(run(&source), b"7", "{named}");
+    }
+    let solved = program(
+        r#"
+        let g(u: U, b: Box(u)) -> Nat => let r = match b | box(_) => at(u) end; r.x;
+        print(Nat/to_str(g(U/leaf(), Box/box(U/leaf()))))
+        "#,
+    );
+    assert_eq!(run(&solved), b"7");
+    // Two arms, the inner solving what the outer solved the variable to.
+    let nested = program(
+        r#"
+        let f(w: U, u: U, v: U, e: Eq()(w, u), d: Eq()(u, v)) -> Nat =>
+            let r = match e | refl() => match d | refl() => at(w) end end;
+            let back: At(w) = r;
+            back.x;
+        print(Nat/to_str(f(U/leaf(), U/leaf(), U/leaf(), Eq/refl(), Eq/refl())))
+        "#,
+    );
+    assert_eq!(run(&nested), b"7");
+
+    let refused = error(&program(
+        r#"
+        let h(s: Held) -> Nat => let r = match s | held(v) => at(v) end; r.x;
+        print(Nat/to_str(h(Held/held(U/leaf()))))
+        "#,
+    ));
+    assert!(refused.contains("undetermined type"), "{refused}");
 }

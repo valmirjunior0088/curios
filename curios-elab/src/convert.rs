@@ -3002,6 +3002,18 @@ impl Convert {
                 if context.stands_for(name, |local| allowed.contains(local)) {
                     continue;
                 }
+                // A binder the arms around refined to what stands in its place here still names it: the occurrence is written at the arms' cases and the candidate in its author's names, `At(w)` for a hole handed `a` where an arm solved `w` to `a`, or to what an arm inside solved to `a`. The round trip below holds the two one, and which of two variables one entry stands for is the author's word. Asked of a name the candidate holds alone, since asking reads the arm that refined it, which an idle match is told by.
+                if let Mention::Local(binder) = name
+                    && let Some(place) = telescope.iter().position(|(birth, _)| birth == binder)
+                    && context.refinement_of(binder).is_some()
+                {
+                    let [named, handed] = [&Term::free_var(binder), &entries[place]].map(|term| {
+                        zonk_solved_term_metas(context, &context.spelled_as_refined(term))
+                    });
+                    if named == handed {
+                        continue;
+                    }
+                }
                 if let Some(read) = past_name(context, &born, t, name)? {
                     return self.solved(context, metavar, &read);
                 }
