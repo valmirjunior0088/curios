@@ -9,7 +9,7 @@ mod tests;
 
 use {
     crate::{Elaboration, ManifestFlag, Mode, Pinned, Query, View},
-    curios_common::{OsError, Report, STDIN_NAME},
+    curios_common::{OsError, Report, STDIN_NAME, nearest},
     curios_module::{LoadError, Overlay},
     curios_package::{
         Cabinet, Entire, Entry, FormatSettings, Governing, Library, Products, Program, Refused,
@@ -587,6 +587,35 @@ impl Contract {
         }
     }
 
+    /// `refused`, the refusal of `subject`, with the way to hand the word to the program instead, where it names no executable, the command runs one and it needs no name: a first argument stands where the subject is read. A word near a name the package declares is that name misspelled.
+    fn with_the_programs_own(
+        &self,
+        refused: Box<Report>,
+        subject: Option<&str>,
+        manifest: Option<&Path>,
+        directory: &Path,
+        cabinet: Option<&Path>,
+    ) -> Box<Report> {
+        let Spelling::Sought(Sought::Name(name)) = Spelling::of(subject) else {
+            return refused;
+        };
+        if self.command != RUN.command {
+            return refused;
+        }
+        let Ok(governing) = Governing::found(manifest, directory, cabinet) else {
+            return refused;
+        };
+        let declared = &governing.package.executables;
+        if declared.contains_key(&name)
+            || nearest(&name, declared.keys().map(String::as_str)).is_some()
+            || (Entire { governing }).default_program().is_err()
+        {
+            return refused;
+        }
+
+        Box::new(refused.trying(format!("curios run -- {name}")))
+    }
+
     /// The program `subject` selects: a program, or the package entire's sole or `default` one, named by its own file where the contract says so.
     pub fn admit_program(
         &self,
@@ -598,7 +627,12 @@ impl Contract {
     ) -> Result<Program, Box<Report>> {
         assert_eq!(self.accepts, Accepts::Program, "{}", self.command);
 
-        let program = match self.selection(subject, manifest, directory, cabinet, stdin)? {
+        let selected = self
+            .selection(subject, manifest, directory, cabinet, stdin)
+            .map_err(|refused| {
+                self.with_the_programs_own(refused, subject, manifest, directory, cabinet)
+            })?;
+        let program = match selected {
             Selection::Program(program) => program,
             Selection::Entire(entire) => entire.default_program()?,
             Selection::Library(library) => {

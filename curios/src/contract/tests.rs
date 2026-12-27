@@ -462,7 +462,7 @@ fn table(root: &Path) -> String {
 const EXPECTED: &str = r#"run SUBJECT — Program (its own file), cabinet Write, leaves Nothing, options --target --port --budget --manifest
   work/app: (none) → program serve
   work/app: serve → program serve
-  work/app: absent → refused: unknown executable: `app` declares no executable named `absent` · it declares: `bench`, `serve` → <root>/work/app/curios.toml
+  work/app: absent → refused: unknown executable: `app` declares no executable named `absent` · it declares: `bench`, `serve` · try; curios run -- absent → <root>/work/app/curios.toml
   work/app: - → loose -
   work/app: serve.crs → program serve
   work/app: helper.crs → refused: not a program: `run` takes a program's own file · this file is a module of `serve` · try; curios run serve → <root>/work/app/helper.crs
