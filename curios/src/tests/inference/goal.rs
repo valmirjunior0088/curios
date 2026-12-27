@@ -286,3 +286,38 @@ fn a_goal_is_offered_no_unimported_call_with_an_argument_left_open() {
     let unimported = error(&made("Bool", "/std/Str", "/std/Nat", "?"));
     assert!(!unimported.contains('≈'), "{unimported}");
 }
+
+/// The program whose `made` takes `scope` and leaves a value of `due` as a goal, under a `use` of `imports`, and what the goal is offered.
+fn fits(imports: &str, scope: &str, due: &str) -> Vec<String> {
+    let report = error(&fill!(
+        r#"
+        use /std/{${imports}}
+        let made(${scope}) -> ${due} => ?;
+        /std/print("ok")
+        "#,
+        imports,
+        scope,
+        due,
+    ));
+
+    report
+        .lines()
+        .filter_map(|line| Some(line.split_once("? ≈ ")?.1.to_owned()))
+        .collect()
+}
+
+/// What a goal is offered is found however many names its program imports, and is the same in whatever order its `use` line names their modules: of a number, the text it is written as, `Nat` first or last of five modules; and of four values, each with a text of its own, the same three lines.
+#[test]
+fn a_goal_is_offered_the_same_in_whatever_order_its_program_imports() {
+    let last = fits("Str, List, Map, Char, Nat", "n: Nat", "Str");
+    assert_eq!(last, fits("Nat, Str, List, Map, Char", "n: Nat", "Str"));
+    assert_eq!(last[0], "Nat/to_str(n)");
+
+    let scope = "a: Bool, b: Flt, c: Int, d: Nat";
+    let written = fits("Bool, Flt, Int, Nat, Str", scope, "Str");
+    assert_eq!(written, fits("Str, Nat, Int, Flt, Bool", scope, "Str"));
+    assert_eq!(
+        written,
+        ["Bool/to_str(a)", "Flt/to_hex_str(b)", "Flt/to_str(b)"]
+    );
+}

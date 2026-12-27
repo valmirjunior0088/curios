@@ -4,7 +4,7 @@
 //!
 //! A fit is kept only when it says something: a candidate whose head has explicit parameters, none of which the goal pinned or the scope filled, is `Eq/sym(?)` — true of every equation, and an arity rather than a suggestion — so it is dropped. A head whose result is one of its own parameters meets every goal once that parameter is solved to it, so `List/get(?, i)` is dropped too, and such a head is kept only with every explicit argument written. So is one of the module of the goal's type that nothing else brings: with a hole left it says only that the module has it, and with none it is what makes a value of that type out of what is held, `/std/Path/of_str(s)`. And a call left undecided is kept when what it waits for is exactly the explicit slots still open: `Eq/cong(?, ih)` has its hypothesis placed and its function genuinely unknown, which is the refinement a reader wants, where the same hole-free candidate would have had to convert outright. Pool 1 admits a holed constructor on the same reasoning.
 //!
-//! Every attempt is asked as a report asks ([`Context::asking`]), its solutions rolled back, and a hit is materialized (committed solutions spliced) *before* rollback — the pinned values the display shows would otherwise die with the transaction. Any error skips its candidate: the pass is infallible. Attempts are capped at [`ATTEMPTS`] per goal and the rendered list at [`CANDIDATES`], ranked complete-first, then fewest holes, then pool order.
+//! Every attempt is asked as a report asks ([`Context::asking`]), its solutions rolled back, and a hit is materialized (committed solutions spliced) *before* rollback — the pinned values the display shows would otherwise die with the transaction. Any error skips its candidate: the pass is infallible. The calls read are capped at [`ATTEMPTS`] per goal, a name whose result is another type's being passed over before one is ([`asked_by`]), and the rendered list at [`CANDIDATES`], ranked complete-first, then fewest holes, then pool order.
 //!
 //! A candidate spells only explicit arguments — hidden slots re-infer when the author pastes it, exactly as they would when writing it by hand — save a hidden bound the fit leaves open that what fills an omitted one does not prove where the goal stands, written `@?` as a hole of its own, so a complete fit carries no obligation its paste would be refused for; with one shared hole, a metavariable nothing solves and a report prints `?`, standing in for each explicit slot the attempt left unsolved. A hole-free constructor fit must additionally survive [`verifies`], a sandboxed oracle check in the goal's own scope, because index inversion refuses positions it cannot decide and `Solved` alone is not a fit; an application fit is that check, of the call itself. Either way the paste-and-recheck promise is a machine guarantee. Representation privacy is deliberately not consulted: a candidate for a sealed type outside its module simply fails the author's re-check.
 //!
@@ -21,8 +21,8 @@ use {
     curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
     curios_core::{
-        Apply, Build, Entrypoint, Free, Global, InductType, Item, MetavarId, StructType, Subterm,
-        Term,
+        Apply, Build, Entrypoint, Free, Global, HeadKey, InductType, Item, MetavarId, StructType,
+        Subterm, Term,
     },
     curios_surface::{Lowered, StructEntry, embed},
     std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -31,7 +31,7 @@ use {
 /// The rendered candidate cap per goal.
 const CANDIDATES: usize = 3;
 
-/// The attempt cap per goal across the application-fit pools — a hard bound on error-path work, not a completeness promise.
+/// The calls read per goal across the application-fit pools, at most: a bound on error-path work, not a completeness promise. A name passed over for its result ([`asked_by`]) has had no call read, so what a program imports beside what could answer the goal takes nothing from what could.
 const ATTEMPTS: usize = 128;
 
 /// The rank of what the module of the goal's type declares and no other pool holds: the last among fits as complete, after every one of a name its reader has at hand.
@@ -160,28 +160,10 @@ fn suggest_in_scope(
     };
 
     // Pools 2–6 — application fits: scope binders with function types, then the module's own definitions, then the globals its items reference, then the bindings its `use` declarations imported, then what else the module of the goal's type declares. The imports are tried last so the attempt cap truncates them first: a program imports far more than it mentions.
-    let mut attempts = 0usize;
-    for (name, _) in telescope {
-        if attempts >= ATTEMPTS {
-            break;
-        }
-        attempts += 1;
-        if let Some((term, holes)) = apply_fit(
-            context,
-            telescope,
-            &Lowered::free_var(name),
-            goal_type,
-            &hole,
-            &bound,
-            false,
-        ) {
-            candidates.push(Candidate {
-                term,
-                holes,
-                pool: 2,
-            });
-        }
-    }
+    let mut heads = telescope
+        .iter()
+        .map(|(name, _)| (2, Lowered::free_var(name)))
+        .collect::<Vec<_>>();
     // A member of the recursion the goal stands in is in the scope already, and is written as the declaration it is.
     let members = telescope
         .iter()
@@ -189,23 +171,21 @@ fn suggest_in_scope(
         .collect::<BTreeSet<_>>();
     for (pool, name) in module_pool(context, written, entry, owner, family.as_ref()) {
         // A fit is pasted as it is written, so a declaration its reader writes by no name is offered in none.
-        if members.contains(&name) || !context.reader_writes(&name) {
-            continue;
+        if !members.contains(&name) && context.reader_writes(&name) {
+            heads.push((pool, Lowered::written(name)));
         }
-        if attempts >= ATTEMPTS {
+    }
+    let mut attempts = 0usize;
+    for (pool, head) in heads {
+        if attempts == ATTEMPTS {
             break;
         }
+        let Some(mut asked) = asked_by(context, &head, reduced.as_ref()) else {
+            continue;
+        };
+        asked.wholly |= pool == BESIDE;
         attempts += 1;
-        let head = Lowered::written(name);
-        let fit = apply_fit(
-            context,
-            telescope,
-            &head,
-            goal_type,
-            &hole,
-            &bound,
-            pool == BESIDE,
-        );
+        let fit = apply_fit(context, telescope, &head, &asked, goal_type, &hole, &bound);
         if let Some((term, holes)) = fit {
             candidates.push(Candidate { term, holes, pool });
         }
@@ -311,17 +291,16 @@ fn module_pool(
         }
     }
 
-    // The imports in scope where the goal's definition was written — not the unit's, since `use` binds from its own position to the end of its body and a candidate offered above its import would not paste there. A global imported twice in one scope is tried once.
-    let mut imported = BTreeSet::new();
-    for import in context.imports().in_scope_at(owner) {
-        let global = &import.global;
-        if own.contains(global)
-            || referenced.contains(global)
-            || Some(global) == owner
-            || !imported.insert(*global)
-        {
-            continue;
-        }
+    // The imports in scope where the goal's definition was written — not the unit's, since `use` binds from its own position to the end of its body, and a pool holds what its reader has at hand there. A fit above its import would compile, spelled by its absolute path, as one out of any module of the library would, and none of those is offered. A global imported twice in one scope is tried once, and each in the order of their paths, so the order the `use` lines are written in decides nothing.
+    let imported = context
+        .imports()
+        .in_scope_at(owner)
+        .map(|import| import.global)
+        .filter(|global| {
+            !own.contains(global) && !referenced.contains(global) && Some(global) != owner
+        })
+        .collect::<BTreeSet<_>>();
+    for global in &imported {
         if context.declared_type(global).is_some() {
             pool.push((5, *global));
         }
@@ -354,35 +333,61 @@ fn fits(context: &mut Context, type_: &Term, goal_type: &Term) -> bool {
 struct Asked {
     /// The marks of its slots, in order.
     marks: Vec<Plicity>,
-    /// Whether its result is one of its own parameters, applied or not, as `subst`'s `P(y)` is and `List/get`'s `T`. Such a call meets any goal once that parameter is solved to it, so it says something only where its explicit arguments are all written, the parameter then set by them. A family's node, `Eq(@B)(f(x), f(y))`, is no parameter's, and the arguments it holds are arguments like any other.
-    answers_a_parameter: bool,
+    /// Whether it says something only with its explicit arguments all written. So it is where its result is one of its own parameters, applied or not, as `subst`'s `P(y)` is and `List/get`'s `T`: such a call meets any goal once that parameter is solved to it, and the parameter is then set by them. A family's node, `Eq(@B)(f(x), f(y))`, is no parameter's, and the arguments it holds are arguments like any other.
+    wholly: bool,
 }
 
-/// What a call of `head` is asked for, where `head` is a function.
-fn asked_by(context: &mut Context, head: &Lowered) -> Option<Asked> {
+/// What a call of `head` is asked for, where `head` is a function whose result could stand at `goal`, the goal's type weak-head normal, by what the two are headed by ([`former_of`]). A result still open at its head, as a parameter's or a bound's is, could stand at any.
+fn asked_by(context: &mut Context, head: &Lowered, goal: Option<&Term>) -> Option<Asked> {
     let asked = context.asking(|context| {
-        let (called, type_) = elaborate(context, head, Mode::Infer)?;
-        let function = called_at(context, &called, &type_)?;
-        let marks = function.plicities();
-        let parameters = marks
-            .iter()
-            .map(|_| Term::free_var(&context.fresh(None)))
-            .collect::<Vec<_>>();
-        let result = function
-            .telescope
-            .open(&parameters.iter().collect::<Vec<_>>());
-        let mut spine = &result;
-        while let Subterm::Apply(Apply { head, .. }) = &**spine {
-            spine = head;
-        }
+        context.with_frame(|context| {
+            let (called, type_) = elaborate(context, head, Mode::Infer)?;
+            let function = called_at(context, &called, &type_)?;
+            let (parameters, result) =
+                function
+                    .telescope
+                    .walk_producing::<_, Error>(|_, hint, domain| {
+                        let parameter = context.fresh(hint);
+                        context.assume(&parameter, &domain);
 
-        Ok(Asked {
-            answers_a_parameter: parameters.contains(spine),
-            marks,
+                        Ok(Term::free_var(&parameter))
+                    })?;
+            let mut spine = &result;
+            while let Subterm::Apply(Apply { head, .. }) = &**spine {
+                spine = head;
+            }
+            let wholly = parameters.contains(spine);
+            let answered = former_of(&reduce_with(context, &result)?);
+            let apart = goal
+                .and_then(former_of)
+                .zip(answered)
+                .is_some_and(|(goal, answered)| goal != answered);
+
+            Ok((!apart).then(|| Asked {
+                marks: function.plicities(),
+                wholly,
+            }))
         })
     });
 
-    asked.ok()
+    asked.ok().flatten()
+}
+
+/// What a type is headed by.
+#[derive(PartialEq)]
+enum Former {
+    Sort,
+    Function,
+    Keyed(HeadKey),
+}
+
+/// What `type_`, weak-head normal, is headed by: `None` where its head is open, a parameter or a call that waits on one. No two types of two formers are one.
+fn former_of(type_: &Term) -> Option<Former> {
+    match &**type_ {
+        Subterm::Sort(_) => Some(Former::Sort),
+        Subterm::FuncType(_) => Some(Former::Function),
+        _ => HeadKey::of_whnf(type_).map(Former::Keyed),
+    }
 }
 
 /// A call as elaboration read it, every solution it came to spelled in what it holds.
@@ -522,24 +527,23 @@ fn hidden(context: &Context, call: &Term, slot: usize) -> Argued {
 
 /// One application attempt: the call of `head`, read as the author's paste of it is ([`read_call`]). Every explicit argument is a hole at first, so what the goal pins it pins: `mk(3)` against `Eq()(3, 3)` with a `k : Nat` in scope stays `mk(3)`, not `mk(k)`. Each explicit slot the goal left open, in slot order, is then offered the scope's binders, in binding order, and takes the first that fits: one the call holds with nothing left waiting, read at the goal or, where the goal waits for a slot still open, with nothing expected of it, and with which a call decided without it is still decided. A later hypothesis that would also have fit is not a second candidate, since the cap is three lines and the reader can see the scope.
 ///
-/// Answers the candidate with its hole count where the call is decided but for its holes. Its hidden slots are left out, to be filled again on paste, but a bound nothing proves where the goal stands, which spells `bound`; an open explicit slot spells the shared `hole`, which holds a hidden one's place as `@_`. `wholly` asks for every explicit argument written, as a head whose result is its own parameter is asked for.
+/// Answers the candidate with its hole count where the call is decided but for its holes. Its hidden slots are left out, to be filled again on paste, but a bound nothing proves where the goal stands, which spells `bound`; an open explicit slot spells the shared `hole`, which holds a hidden one's place as `@_`. `asked` is what the head asks of a call ([`asked_by`]).
 fn apply_fit(
     context: &mut Context,
     telescope: &[(Free, Term)],
     head: &Lowered,
+    asked: &Asked,
     goal_type: &Term,
     hole: &Lowered,
     bound: &Lowered,
-    wholly: bool,
 ) -> Option<(Lowered, usize)> {
-    let asked = asked_by(context, head)?;
     let explicit = asked
         .marks
         .iter()
         .filter(|mark| **mark == Plicity::Explicit)
         .count();
     let mut given = vec![None; explicit];
-    let mut read = read_call(context, head, &asked, &given, Some(goal_type))?;
+    let mut read = read_call(context, head, asked, &given, Some(goal_type))?;
     for slot in 0..explicit {
         let mut arguments = read
             .arguments
@@ -550,10 +554,10 @@ fn apply_fit(
         }
         for (name, _) in telescope {
             given[slot] = Some(*name);
-            if let Some(placed) = read_call(context, head, &asked, &given, Some(goal_type))
+            if let Some(placed) = read_call(context, head, asked, &given, Some(goal_type))
                 && (placed.is_decided() || !read.is_decided())
                 && (placed.waiting.is_empty()
-                    || read_call(context, head, &asked, &given, None)
+                    || read_call(context, head, asked, &given, None)
                         .is_some_and(|alone| alone.waiting.is_empty()))
             {
                 read = placed;
@@ -606,7 +610,7 @@ fn apply_fit(
     if holes == 0 && unfilled {
         return None;
     }
-    if (wholly || asked.answers_a_parameter) && (written < explicit || !read.waiting.is_empty()) {
+    if asked.wholly && (written < explicit || !read.waiting.is_empty()) {
         return None;
     }
 

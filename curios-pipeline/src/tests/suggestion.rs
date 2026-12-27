@@ -288,7 +288,7 @@ fn a_suggested_imported_candidate_compiles_when_pasted() {
 
 #[test]
 fn an_import_is_offered_only_below_its_use() {
-    // `use` binds from its own position to the end of its body. The goal above `use /std/{Eq}` cannot paste `Eq/sym(h)` — `Eq` is not a name there — so it is not offered; the same goal below it is.
+    // `use` binds from its own position to the end of its body. Above `use /std/{Eq}` its reader has no `Eq` at hand, so the goal there is offered nothing of the module: `/std/Eq/sym(h)` would compile, as a call out of any module of the library would, and none of those is offered. The same goal below it is offered `Eq/sym(h)`.
     let source = r#"
         use /std/{Nat}
         let above(k : Nat, h : /std/Eq/Eq()(k, 7)) -> /std/Eq/Eq()(7, k) => ?;
@@ -354,7 +354,7 @@ fn a_nested_modules_import_stays_in_its_body() {
 
 #[test]
 fn a_goal_in_a_type_stands_where_the_type_is_written() {
-    // A type's goal is spelled by, and offered what, the imports above its declaration reach, as a definition's is, and never what the program's last line does: above `use /std/{Eq}` it is offered no `Eq/sym(h)`, which would not compile there, below it is, and one inside `M` is by the import `M` holds.
+    // A type's goal is spelled by, and offered what, the imports above its declaration reach, as a definition's is, and never what the program's last line does: above `use /std/{Eq}` it is offered nothing of a module its reader has not at hand, below it is offered `Eq/sym(h)`, and one inside `M` is by the import `M` holds.
     let source = r#"
         use /std/{Nat}
         let Is(k: Nat, p: /std/Eq/Eq()(7, k)) -> Type => Nat;
