@@ -10,7 +10,7 @@
 //!
 //! **Work that may trap crosses no effect.** It moves only along transfers no call stands on — switch edges and jumps from the chain holding each continuation it enters — so it runs after no effect it ran before; a construction, a total intrinsic or a group of functions cannot fail, and moves past anything.
 //!
-//! **A read moves past nothing that may be written into what it reads.** A construction of a row may be made into a value of that row which nothing reads afterwards, and an update of a list into the list ([the decision](../../README.md#a-construction-beside-a-dying-value-of-its-row-is-rebuilt-in-place)). Moved below one, a read of a field or of an element would keep the old value for the arm that reads it, and every path would pay a copy to spare some of them a load. The branches an inlined call becomes are held to it for the reads they make, unless they hold a call or a loop. Those are let past, as a call is, though one handed the old value whole costs the same copy: what a path skips with it may be more.
+//! **A read moves past nothing that may be written into what it reads.** A construction of a row may be made into a value of that row which nothing reads afterwards, and an update of a list into the list ([the decision](../../README.md#a-construction-beside-a-dying-value-of-its-row-is-rebuilt-in-place)). Moved below one, a read of a field, of an element or of a length would keep the old value for the arm that reads it, and every path would pay a copy to spare some of them a load. A length cannot fail and crosses no call all the same, which may be handed the list to write into. The branches an inlined call becomes are held to it for the reads they make, unless they hold a call or a loop. Those are let past, as a call is, though one handed the old value whole costs the same copy: what a path skips with it may be more.
 //!
 //! **A moved call returns where its result went on.** Moved to a continuation whose body only hands the call's results on, the call returns to where they are handed, so a call into a branch that returns its answer is a tail call, and a recursion closed by a conjunction a loop that ends at the first operand that decides it.
 //!
@@ -68,7 +68,7 @@ enum Work {
 enum Read {
     /// A field of a value of the row.
     Field(RowId),
-    /// An element of the list.
+    /// An element of the list, or its length.
     Element(ValueId),
 }
 
@@ -81,7 +81,7 @@ impl Read {
                 ..
             } => Some(Self::Field(*row)),
             Node::LetIntrinsic {
-                op: Intrinsic::ListGet,
+                op: Intrinsic::ListGet | Intrinsic::ListLen,
                 args,
                 ..
             } => match args.first() {
@@ -119,7 +119,7 @@ impl Read {
 /// What work may not move past.
 #[derive(Debug, Default)]
 struct Bars {
-    /// A call, where the work may trap.
+    /// A call, where the work may trap, or reads what the call may be handed to write into.
     trapping: bool,
     /// What may be written into what one of these reads.
     reads: Vec<Read>,
@@ -938,15 +938,14 @@ impl<'m> Sink<'m> {
             return;
         }
         let bars = match &work {
-            Work::Binding { node, trapping } => Bars {
-                trapping: *trapping,
-                reads: self
-                    .module
-                    .node(*node)
-                    .and_then(Read::made_by)
-                    .into_iter()
-                    .collect(),
-            },
+            Work::Binding { node, trapping } => {
+                let read = self.module.node(*node).and_then(Read::made_by);
+
+                Bars {
+                    trapping: *trapping || read.is_some(),
+                    reads: read.into_iter().collect(),
+                }
+            }
             Work::Call(_) => Bars {
                 trapping: true,
                 reads: Vec::new(),
@@ -1038,8 +1037,9 @@ impl<'m> Sink<'m> {
                     ..
                 } => return None,
                 Node::LetIntrinsic { op, .. } => {
-                    bars.trapping |= op.may_trap();
-                    bars.reads.extend(Read::made_by(node));
+                    let read = Read::made_by(node);
+                    bars.trapping |= op.may_trap() || read.is_some();
+                    bars.reads.extend(read);
                 }
                 Node::ApplyFun { .. } => {
                     bars.trapping = true;

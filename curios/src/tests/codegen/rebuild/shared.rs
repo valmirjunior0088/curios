@@ -421,6 +421,29 @@ fn an_arm_reading_what_an_update_replaced_leaves_the_update_in_place() {
     }
 }
 
+/// A list handed to a loop that updates it is written into where one arm reads the length it had before: the length is read above the loop, and nothing holds the list while it turns.
+#[test]
+fn an_arm_reading_the_length_of_what_a_loop_updated_leaves_the_updates_in_place() {
+    let turns = r#"
+        let turns(n: Nat, xs: List(Nat), acc: Nat) -> Nat =>
+            match n
+            | 0 => List/fold(xs, acc, (x, s) => (s + x) % 1000003)
+            | k + 1 =>
+                let held = List/length(xs);
+                let ys = bump(k % 5, xs);
+                match k % 3 | 0 => turns(k, ys, (acc + held) % 1000003) | _ => turns(k, ys, acc) end
+            end;
+    "#;
+    let (lowered, module) = modules(&program(
+        &[BUMPS, turns].concat(),
+        "turns(n, [n, n + 1, n + 2, n + 3], 0)",
+    ));
+    assert_eq!(overwrites(&module), 1, "{module}");
+    let mut kept = lowered;
+    curios_cps::optimize(&mut kept);
+    assert_eq!(run(&module, "300"), run(&kept, "300"));
+}
+
 /// An insert into a trie holding its twigs in a list rebuilds every level it takes apart and writes the list at each into itself: the twig read at the key is held by nothing else once the list is updated there, and what a constant list stores elsewhere in the program says nothing of what this list holds.
 #[test]
 fn an_insert_into_a_trie_of_listed_twigs_writes_every_level_in_place() {
