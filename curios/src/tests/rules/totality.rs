@@ -697,6 +697,38 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
     );
 }
 
+// A datum indexed by a proof may be handed back at the proof its index is built on: any two proofs of `P` are one, so `step(p, u)`, a `T(s(p))`, is a `T(p)` too, and the loop that hands it on never ends. In that arm `i` is `s(p)` by the index alone, and the size order takes nothing an index solved: graded below `i`, `p` would be a descent at every turn. The control hands on what the case holds.
+#[test]
+fn a_datum_handed_back_at_the_proof_its_index_is_built_on_does_not_descend() {
+    control(
+        r#"
+        use /std/Bool/{True}
+
+        induct P: pub Prop
+        | z()
+        | s(p: P)
+        end
+
+        induct T: (P) -> Type
+        | base(p: P): (P/s(p))
+        | step(p: P, t: T(p)): (P/s(p))
+        end
+
+        let walk(i: P, t: T(i)) -> True =>
+            match t
+            | base(_) => True/qed()
+            | step(p, u) => walk(p, u)
+            end;
+
+        let _held = walk;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .loops("/walk", &[("walk(p, u)", "walk(p, T/step(p, u))")]);
+}
+
 // An applied lambda's binder stands for the argument, so splitting it splits the argument and its predecessor is below the parameter; handing the successor back, `k + 1`, is the parameter itself and no descent. The control passes the predecessor.
 #[test]
 fn splitting_an_applied_lambdas_binder_grades_the_successor_as_no_descent() {
