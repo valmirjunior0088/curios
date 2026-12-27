@@ -783,6 +783,42 @@ fn a_program_that_ignores_its_terminals_closing_goes_on() {
     );
 }
 
+// A program started ignoring the signal Ctrl-C sends, as a script starts what it runs behind `&`, goes on ignoring it with something to release, until it is asked by another, and a child it starts ignores it too; one started without has its child ended by it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_started_ignoring_an_interrupt_goes_on_and_its_child_does() {
+    let ignoring = || {
+        let mut shell = Command::new("sh");
+        shell.args([
+            "-c",
+            r#"trap '' INT; exec "$0" "$@""#,
+            env!("CARGO_BIN_EXE_curios"),
+        ]);
+
+        shell
+    };
+    let interrupted = RUNS_A_CHILD
+        .replace("CHILD", "kill -INT $$; printf 'alive|'")
+        .replace("RUNS", "served");
+
+    assert_eq!(
+        signalled(
+            &mut ignoring(),
+            &HELD.replace("HELD", "5"),
+            &[("ready|", "INT"), ("", "TERM")]
+        ),
+        (Some(15), "ready|releasing|released|".to_string())
+    );
+    assert_eq!(
+        signalled(&mut ignoring(), &interrupted, &[]),
+        (None, "alive|goes on|released|over|".to_string())
+    );
+    assert_eq!(
+        signalled(&mut curios(), &interrupted, &[]),
+        (None, "goes on|released|over|".to_string())
+    );
+}
+
 // The second ends it at once, whichever it is, as a release that never ends needs.
 #[test]
 fn a_second_terminating_signal_ends_the_program_at_once() {

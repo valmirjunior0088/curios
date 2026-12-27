@@ -780,7 +780,7 @@ impl Waits {
     }
 }
 
-/// The native-OS `Host`: the standard streams pass straight through, the process's own unless its caller hands it others, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — is a reference to what it names (`Held`), so the BSD-style lifecycle transitions a handle in place and the host keeps no list of what is open. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own monotonic clock origin, `args`, and lazily-opened wake pipe. The signals are the process's: one that runs programs through a host has `SIGINT` and `SIGTERM` caught from the first release a run leaves pending, and calls [`end_as_signalled`] after each run, since a run that follows a signal nobody answered ends at its first wait.
+/// The native-OS `Host`: the standard streams pass straight through, the process's own unless its caller hands it others, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — is a reference to what it names (`Held`), so the BSD-style lifecycle transitions a handle in place and the host keeps no list of what is open. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own monotonic clock origin, `args`, and lazily-opened wake pipe. The signals are the process's: one that runs programs through a host has `SIGINT` and `SIGTERM` caught from the first release a run leaves pending, but one it was started ignoring where the system says so, and calls [`end_as_signalled`] after each run, since a run that follows a signal nobody answered ends at its first wait.
 pub struct OsHost {
     /// Monotonic origin: `clock_mono` reports elapsed time since this.
     start: std::time::Instant,
@@ -1438,7 +1438,7 @@ fn signalled(signal: i32) -> u8 {
 
 /// Write `shown` on standard error and leave `farewell` as what a terminating signal arriving after it writes there, under the lock that signal's thread takes, so its bytes never land inside a write.
 pub fn standard_error_leaving(shown: &[u8], farewell: Vec<u8>) {
-    // A write that leaves nothing needs no signal met, and a process started ignoring its terminal's closing goes on ignoring it.
+    // A write that leaves nothing needs no signal met.
     if !farewell.is_empty() {
         watch_endings();
     }
@@ -1517,15 +1517,24 @@ struct Watching {
     unwatched: Arc<AtomicBool>,
     /// The writing end of each signal's pipe, by the signal's place in [`ENDING`], until its handler is registered and takes it: held, since a pipe with no writer reads as one written.
     writes: Mutex<Vec<Option<std::io::PipeWriter>>>,
+    /// The signals the process was started ignoring, where the system says ([`ignored`]).
+    ignored: Option<u64>,
 }
 
 impl Watching {
     /// Have each of `signals` met by the thread from here on, where it is not already.
+    ///
+    /// **One the process was started ignoring is left ignored**, whoever would have it met. It ends nothing, so nothing has to be given back or released for it, and a child inherits that it is ignored, where it would have a handled one at its default.
     fn catch(&self, signals: &[i32]) {
         let mut writes = self.writes.lock().unwrap_or_else(PoisonError::into_inner);
 
         for (signal, write) in ENDING.into_iter().zip(writes.iter_mut()) {
+            let ignored = self
+                .ignored
+                .is_some_and(|ignored| ignored & (1 << (signal - 1)) != 0);
+
             if signals.contains(&signal)
+                && !ignored
                 && let Some(write) = write.take()
             {
                 handle(signal, write, &self.unwatched);
@@ -1534,12 +1543,22 @@ impl Watching {
     }
 }
 
+/// The signals this process ignores, a bit for each from the first: asked before any handler of the host's stands, so as whoever started it left them. Linux says so among what it tells of a process in `/proc`. `None` where nothing says it, a system with no `/proc` or a sandbox that leaves it out, and each signal is then met as if it stood at its default: macOS answers `sigaction(2)` alone, which no crate the host takes asks by a safe call.
+fn ignored() -> Option<u64> {
+    let told = std::fs::read("/proc/self/status").ok()?;
+    let ignored = told
+        .split(|&byte| byte == b'\n')
+        .find_map(|line| line.strip_prefix(b"SigIgn:"))?;
+
+    u64::from_str_radix(str::from_utf8(ignored).ok()?.trim(), 16).ok()
+}
+
 /// The thread that meets a terminating signal, once somebody has asked for it, or none where the system refused it.
 static WATCHING: OnceLock<Option<Watching>> = OnceLock::new();
 
 /// Start, once in the process, the thread that meets a terminating signal, or answer none where the system refuses the thread or a pipe. A key left to a child ends nothing here ([`Endings::leave_to_children`]). Of the rest, the first `SIGINT` or `SIGTERM` that finds a run with a release pending asks it to end, as an exit does ([`HostOps::wait`]), and whoever ran it ends the process by that signal once it has ([`end_as_signalled`]). Any other the thread meets, the second among them, ends the process at once ([`end_by`]): one that comes while no run has any, or while the run asked to end computes without waiting or waits in a release. A run asked to end whose last release runs before it has waited is ended there ([`Releases::emptied`]).
 ///
-/// **A signal is caught only by who needs it met** ([`Watching::catch`]). The system keeps one action a signal, and a handler replaces the one the process was started with, an ignored signal's among them. So a run has the two that ask a program to end caught from its first release on, [`REQUESTS`], and leaves `SIGHUP`, which `nohup` has a program ignore, and `SIGQUIT` as they stand; one that waits for a child that talks to its user has the two a key sends caught, [`KEYS`]; who takes a terminal, or draws a status on one, has them all caught, since it must be given back.
+/// **A signal is caught only by who needs it met, and none the process was started ignoring is** ([`Watching::catch`]). The system keeps one action a signal, and a handler replaces the one the process was started with. So a run has the two that ask a program to end caught from its first release on, [`REQUESTS`], and leaves `SIGHUP`, a terminal's closing and no request, and `SIGQUIT` as they stand; one that waits for a child that talks to its user has the two a key sends caught, [`KEYS`]; who takes a terminal, or draws a status on one, has them all caught, since it must be given back.
 ///
 /// Each signal wakes the thread through a pipe of its own, which its handler writes with `write(2)`. A socket pair would be woken with `send(2)`, which a sandbox that forbids sending on sockets refuses, and the signal would be caught and never acted on. The thread is started before any handler is registered, a signal whose registration the system refuses, as none is known to refuse one of these, ends the process, its pipe left with no writer reading as written, and once the thread has ended and the process has not, as where the system refuses its wait, each handler takes that action itself ([`Watch`]), giving back no terminal and writing no farewell, so no signal is caught that nothing acts on, but one that arrives between the end of the wait and the handlers' being told.
 fn watching() -> Option<&'static Watching> {
@@ -1560,6 +1579,7 @@ fn watching() -> Option<&'static Watching> {
                 asking: Arc::new(Asking { read, write }),
             });
             let met = Arc::clone(&arrivals);
+            let ignored = ignored();
             let unwatched = Arc::new(AtomicBool::new(false));
             let watch = Watch(Arc::clone(&unwatched));
 
@@ -1589,6 +1609,7 @@ fn watching() -> Option<&'static Watching> {
                 arrivals,
                 unwatched,
                 writes: Mutex::new(writes.into_iter().map(Some).collect()),
+                ignored,
             })
         })
         .as_ref()
