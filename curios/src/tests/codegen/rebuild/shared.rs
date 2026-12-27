@@ -345,6 +345,82 @@ fn a_loop_updating_a_list_nothing_else_holds_writes_into_it() {
     assert_eq!(run(&module, "300"), run(&kept, "300"));
 }
 
+/// A loop over a list of four `element`s, each weighed as `weight` says of `x`, that puts `made` in the place of one a round and in one round of three adds what it replaced to its sum. What it replaced is read as `old` before the update, and used at once or past a call.
+fn replacing([element, weight, old, made]: [&str; 4], past_a_call: bool) -> String {
+    let added = match past_a_call {
+        true => "let h = heavy(9, k); turn(k, ys, (acc + h * old) % 1000003)",
+        false => "turn(k, ys, (acc + old) % 1000003)",
+    };
+    fill!(
+        r#"
+        struct Cell: Type { a: Nat, b: Nat }
+        let heavy(i: Nat, n: Nat) -> Nat =>
+            match i | 0 => n % 7 | 1 => 3 | j + 2 => (heavy(j + 1, n) + heavy(j, n)) % 1000 end;
+        let at_or(xs: List(Nat), at: Nat) -> Nat =>
+            match at < List/length(xs) | true => List/get(xs, at) | false => 0 end;
+        let turn(n: Nat, xs: List(${element}), acc: Nat) -> Nat =>
+            match n
+            | 0 => List/fold(xs, acc, (x, s) => (s + ${weight}) % 1000003)
+            | k + 1 =>
+                let at = k % 4;
+                match at < List/length(xs)
+                | false => acc
+                | true =>
+                    let old = ${old};
+                    let ys = List/set(xs, at, ${made});
+                    match k % 3
+                    | 0 => ${added}
+                    | _ => turn(k, ys, acc)
+                    end
+                end
+            end;
+        "#,
+        element,
+        weight,
+        old,
+        made,
+        added
+    )
+}
+
+/// A list nothing else holds is written into where one arm reads the element the update replaced, whether at once or past a call, by a read written in place or by a function, and a structure is written into the one it replaces where an arm reads a field of that one. The read stands before the write on every path, since below it the arm would hold the old value and every round would copy.
+#[test]
+fn an_arm_reading_what_an_update_replaced_leaves_the_update_in_place() {
+    let numbers = "[n, n + 1, n + 2, n + 3]";
+    let cells = "[Cell { a = n, b = 1 }, Cell { a = n, b = 2 }, Cell { a = n, b = 3 }, Cell { a = n, b = 4 }]";
+    for (loop_of, start, structures) in [
+        (["Nat", "x", "List/get(xs, at)", "k"], numbers, 0),
+        (["Nat", "x", "at_or(xs, at)", "k"], numbers, 0),
+        (
+            [
+                "Cell",
+                "x.a + x.b",
+                "List/get(xs, at).a",
+                "Cell { a = k, b = n }",
+            ],
+            cells,
+            1,
+        ),
+    ] {
+        for past_a_call in [false, true] {
+            let case = format!("{loop_of:?}, past a call: {past_a_call}");
+            let (lowered, module) = modules(&program(
+                &replacing(loop_of, past_a_call),
+                &format!("turn(n, {start}, 0)"),
+            ));
+            assert_eq!(overwrites(&module), 1, "{case}:\n{module}");
+            assert_eq!(
+                rebuilds_of(&module, "Cell"),
+                structures,
+                "{case}:\n{module}"
+            );
+            let mut kept = lowered;
+            curios_cps::optimize(&mut kept);
+            assert_eq!(run(&module, "300"), run(&kept, "300"), "{case}");
+        }
+    }
+}
+
 /// An insert into a trie holding its twigs in a list rebuilds every level it takes apart and writes the list at each into itself: the twig read at the key is held by nothing else once the list is updated there, and what a constant list stores elsewhere in the program says nothing of what this list holds.
 #[test]
 fn an_insert_into_a_trie_of_listed_twigs_writes_every_level_in_place() {

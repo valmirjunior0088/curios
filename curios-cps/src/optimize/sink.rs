@@ -10,6 +10,8 @@
 //!
 //! **Work that may trap crosses no effect.** It moves only along transfers no call stands on — switch edges and jumps from the chain holding each continuation it enters — so it runs after no effect it ran before; a construction, a total intrinsic or a group of functions cannot fail, and moves past anything.
 //!
+//! **A read moves past nothing that may be written into what it reads.** A construction of a row may be made into a value of that row which nothing reads afterwards, and an update of a list into the list ([the decision](../../README.md#a-construction-beside-a-dying-value-of-its-row-is-rebuilt-in-place)). Moved below one, a read of a field or of an element would keep the old value for the arm that reads it, and every path would pay a copy to spare some of them a load. The branches an inlined call becomes are held to it for the reads they make, unless they hold a call or a loop. Those are let past, as a call is, though one handed the old value whole costs the same copy: what a path skips with it may be more.
+//!
 //! **A moved call returns where its result went on.** Moved to a continuation whose body only hands the call's results on, the call returns to where they are handed, so a call into a branch that returns its answer is a tail call, and a recursion closed by a conjunction a loop that ends at the first operand that decides it.
 //!
 //! **A reader's place is read off the census, never climbed.** The census files each node's owning function and its chain, and each chain's continuation or function, kept exact through every move — a node moved or added takes the chain it joins, and a landing that takes a whole body hands that chain to the landing. A reader's site then climbs only the functions it is defined in, a node's container is a lookup, and the innermost continuation holding a computation's readers is read off the continuations between them, each once: the first reader's climbed to the computation's chain, every other's until it meets one already climbed, as [Every stage but reduction costs the graph it is handed](../../../documentation/design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) has a read visit a node once. The pass's tests hold the index to the chains where a placement ends.
@@ -21,10 +23,14 @@ use {
     super::simplify::Unobserved,
     crate::{
         Atom, Callee, Continuation, ContinuationId, Edge, FunctionId, Intrinsic, KnownCall, Module,
-        Node, NodeId, Switch, ValueExpr, ValueId, atoms, collect_control_targets, function_nodes,
+        Node, NodeId, RowId, Switch, ValueExpr, ValueId, atoms, collect_control_targets,
+        function_nodes,
     },
     curios_common::strongly_connected,
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        iter,
+    },
 };
 
 /// Move every droppable computation to where it is read, answering whether anything moved.
@@ -55,6 +61,68 @@ enum Work {
         node: NodeId,
         result: ContinuationId,
     },
+}
+
+/// A read out of what something may be written into.
+#[derive(Debug, Clone, Copy)]
+enum Read {
+    /// A field of a value of the row.
+    Field(RowId),
+    /// An element of the list.
+    Element(ValueId),
+}
+
+impl Read {
+    /// The one `node` makes, where it makes one.
+    fn made_by(node: &Node) -> Option<Self> {
+        match node {
+            Node::LetIntrinsic {
+                op: Intrinsic::RowGet(row, _),
+                ..
+            } => Some(Self::Field(*row)),
+            Node::LetIntrinsic {
+                op: Intrinsic::ListGet,
+                args,
+                ..
+            } => match args.first() {
+                Some(Atom::Value(list)) => Some(Self::Element(*list)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Whether `node` may be written into what this reads: a construction of its row, or what makes a list of its list, an update, an append, a join or a list laid flat. A slice and a rest are let past, though they share the list's storage too: a walk reads its head beside its rest, so holding the read above one would load it on every path of a walk, for a list hardly ever updated afterwards.
+    fn written_over_by(self, node: &Node) -> bool {
+        match (self, node) {
+            (
+                Self::Field(read),
+                Node::LetValue {
+                    value: ValueExpr::Row(built, _),
+                    ..
+                },
+            ) => *built == read,
+            (Self::Element(list), Node::LetIntrinsic { op, args, .. }) => match op {
+                Intrinsic::ListSet | Intrinsic::ListAppend | Intrinsic::ListSettle => {
+                    args.first() == Some(&Atom::Value(list))
+                }
+                Intrinsic::ListConcat(_) | Intrinsic::ListFlat(_) => {
+                    args.contains(&Atom::Value(list))
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+}
+
+/// What work may not move past.
+#[derive(Debug, Default)]
+struct Bars {
+    /// A call, where the work may trap.
+    trapping: bool,
+    /// What may be written into what one of these reads.
+    reads: Vec<Read>,
 }
 
 /// Where a computation's readers place it.
@@ -629,8 +697,8 @@ impl<'m> Sink<'m> {
         false
     }
 
-    /// Whether every continuation from `innermost` up to the chain `region` stands in is entered only by switch edges and jumps from the chain holding it, so that work moved along them crosses no call.
-    fn pure_path(&self, region: Holder, innermost: ContinuationId) -> bool {
+    /// Whether every continuation from `innermost` up to the chain `region` stands in is entered only by switch edges and jumps from the chain holding it, so that work moved along them crosses no call, and past nothing that may be written into what one of `reads` reads.
+    fn pure_path(&self, region: Holder, innermost: ContinuationId, reads: &[Read]) -> bool {
         let Some(stop) = self.stop(region) else {
             return false;
         };
@@ -651,15 +719,36 @@ impl<'m> Sink<'m> {
                     ) && self.container(*source) == holding
                 })
             });
-            if !pure {
-                return false;
-            }
             let Some(above) = holding else {
                 return false;
             };
+            if !pure || self.writes_over(reads, self.past(region, above)) {
+                return false;
+            }
             at = above;
         }
         true
+    }
+
+    /// The first node that work of `region` passes in the chain of `holding`: what follows it where it stands in that chain, and the head of the body where it comes from further out.
+    fn past(&self, region: Holder, holding: Holder) -> Option<NodeId> {
+        match (region, holding) {
+            (Holder::Node(node), _) if self.container(node) == Some(holding) => {
+                self.successor(node)
+            }
+            (_, Holder::Continuation(continuation)) => {
+                Some(self.module.continuation(continuation)?.body)
+            }
+            (_, Holder::Node(_) | Holder::Function(_)) => None,
+        }
+    }
+
+    /// Whether the chain from `first` on holds what may be written into what one of `reads` reads ([`Read::written_over_by`]).
+    fn writes_over(&self, reads: &[Read], first: Option<NodeId>) -> bool {
+        !reads.is_empty()
+            && iter::successors(first, |node| self.successor(*node))
+                .filter_map(|node| self.module.node(node))
+                .any(|node| reads.iter().any(|read| read.written_over_by(node)))
     }
 
     /// The work the node at `id` computes, where it may move.
@@ -848,21 +937,47 @@ impl<'m> Sink<'m> {
         if innermost.is_some_and(|target| self.repeats(target, origin)) {
             return;
         }
-        let trapping = match &work {
-            Work::Binding { trapping, .. } => *trapping,
-            Work::Call(_) => true,
+        let bars = match &work {
+            Work::Binding { node, trapping } => Bars {
+                trapping: *trapping,
+                reads: self
+                    .module
+                    .node(*node)
+                    .and_then(Read::made_by)
+                    .into_iter()
+                    .collect(),
+            },
+            Work::Call(_) => Bars {
+                trapping: true,
+                reads: Vec::new(),
+            },
             // Read only once a place is found, so that what stays is not walked.
             Work::Region { node, result } => match self.computed(*node, *result) {
-                Some(trapping) => trapping,
+                Some(bars) => bars,
                 None => return,
             },
         };
-        if trapping
+        if bars.trapping
             && let Some(innermost) = innermost
-            && !self.pure_path(region, innermost)
+            && !self.pure_path(region, innermost, &bars.reads)
         {
             return;
         }
+        // A landing stands past the whole of the chain its switch ends.
+        let destination = match destination {
+            Destination::Edge(switch, case, innermost) => {
+                let holding = innermost
+                    .map(Holder::Continuation)
+                    .or_else(|| self.stop(region));
+                let first = holding.and_then(|holding| self.past(region, holding));
+                match (self.writes_over(&bars.reads, first), innermost) {
+                    (false, _) => Destination::Edge(switch, case, innermost),
+                    (true, Some(target)) => Destination::Into(target),
+                    (true, None) => return,
+                }
+            }
+            destination => destination,
+        };
         // A branch and a landing are entered on one outcome alone; a continuation is worth moving into only where some run that does the work does not reach it.
         if let Destination::Into(target) = &destination {
             let from = match &work {
@@ -899,8 +1014,8 @@ impl<'m> Sink<'m> {
         self.changed = true;
     }
 
-    /// Whether what follows the binding `node` of `result` computes what `result` takes and nothing else, and where it does, whether it may trap: code that observes nothing, every way out of which enters `result`, and nothing else does. The window guard and a construction in another's memory keep the point they are evaluated at.
-    fn computed(&self, node: NodeId, result: ContinuationId) -> Option<bool> {
+    /// Whether what follows the binding `node` of `result` computes what `result` takes and nothing else: code that observes nothing, every way out of which enters `result`, and nothing else does; and what it may not move past, its reads among it unless it holds a call or a loop. The window guard and a construction in another's memory keep the point they are evaluated at.
+    fn computed(&self, node: NodeId, result: ContinuationId) -> Option<Bars> {
         let code = Unobserved::from(self.module, self.successor(node)?)?;
         let entered_by_it = self
             .transfers
@@ -909,9 +1024,11 @@ impl<'m> Sink<'m> {
         if code.exit() != result || !entered_by_it {
             return None;
         }
-        let mut trapping = false;
+        let mut bars = Bars::default();
+        let mut spares_more = false;
         for &id in code.region() {
-            match self.module.node(id)? {
+            let node = self.module.node(id)?;
+            match node {
                 Node::LetIntrinsic {
                     op: Intrinsic::WindowExtent,
                     ..
@@ -920,12 +1037,28 @@ impl<'m> Sink<'m> {
                     value: ValueExpr::Rebuilt { .. },
                     ..
                 } => return None,
-                Node::LetIntrinsic { op, .. } => trapping |= op.may_trap(),
-                Node::ApplyFun { .. } | Node::Panic(_) => trapping = true,
+                Node::LetIntrinsic { op, .. } => {
+                    bars.trapping |= op.may_trap();
+                    bars.reads.extend(Read::made_by(node));
+                }
+                Node::ApplyFun { .. } => {
+                    bars.trapping = true;
+                    spares_more = true;
+                }
+                Node::Panic(_) => bars.trapping = true,
+                // Code that observes nothing turns in no loop but one marked so.
+                Node::LetCont { continuations, .. } => {
+                    spares_more |= continuations
+                        .iter()
+                        .any(|continuation| self.module[*continuation].terminates);
+                }
                 _ => {}
             }
         }
-        Some(trapping)
+        if spares_more {
+            bars.reads.clear();
+        }
+        Some(bars)
     }
 
     /// Whether what `work` names is in scope at `place`: always for a binding and for a region, which move only below what they name, and for a call each operand's binder and a function defined in another holding `place`.

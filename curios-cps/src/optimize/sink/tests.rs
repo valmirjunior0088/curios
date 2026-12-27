@@ -536,3 +536,102 @@ fn an_argument_of_one_switch_edge_moves_onto_a_landing_on_that_edge() {
     assert_eq!(module.continuation(landing).unwrap().body, build);
     module.verify().unwrap();
 }
+
+/// `main(a, m, n)`: `x` is read out of `m`, then a list is made of a list or a row is built, then `a` chooses between returning that and returning it beside `x`. An element moves past an update, an append, a settling or a join of another list, and a field past a construction of another row, into the arm that reads it. Past one of its own list, or a construction of its own row, either of which may be written into `m`, neither moves, whether the arm reads `x` or an edge hands it on.
+#[test]
+fn a_read_moves_past_nothing_that_may_be_written_into_what_it_reads() {
+    // What makes the list, where the read is an element's.
+    let made_by = [
+        None,
+        Some(Intrinsic::ListSet),
+        Some(Intrinsic::ListAppend),
+        Some(Intrinsic::ListSettle),
+        Some(Intrinsic::ListConcat(2)),
+        Some(Intrinsic::ListFlat(2)),
+    ];
+    let cases = made_by.into_iter().flat_map(|makes| {
+        [true, false].into_iter().flat_map(move |own| {
+            [true, false]
+                .into_iter()
+                .map(move |handed| (makes, own, handed))
+        })
+    });
+    for (op, own, handed) in cases {
+        let case = format!("{op:?}, own: {own}, handed: {handed}");
+        let element = op.is_some();
+        let mut module = Module::new();
+        let [row, other] = ["Row", "Other"].map(|name| {
+            module.add_row(Row {
+                debug_name: Some(name.into()),
+                slots: vec![Slot::Opaque],
+            })
+        });
+        let return_cont = module.reserve_continuation();
+        let [a, m, n, x, made, both] =
+            ["a", "m", "n", "x", "made", "both"].map(|name| value(&mut module, name));
+        // What an edge hands `x` on as.
+        let v = handed.then(|| value(&mut module, "v"));
+        let beside = match v {
+            Some(v) => v,
+            None => x,
+        };
+        let result = jump(&mut module, return_cont, vec![Atom::Value(both)]);
+        let pair = module.add_node(Node::LetValue {
+            result: both,
+            value: ValueExpr::Tuple(vec![Atom::Value(beside), Atom::Value(made)]),
+            next: result,
+        });
+        let reads = continuation(&mut module, "arm", v.into_iter().collect(), pair);
+        let returned = jump(&mut module, return_cont, vec![Atom::Value(made)]);
+        let returns = continuation(&mut module, "arm", vec![], returned);
+        let hands = v.map(|_| Atom::Value(x)).into_iter().collect();
+        let choice = switch(
+            &mut module,
+            Atom::Value(a),
+            vec![(0, edge(returns, vec![])), (1, edge(reads, hands))],
+        );
+        let arms = holding(&mut module, vec![returns, reads], choice);
+        let (updated, built) = match own {
+            true => (m, row),
+            false => (n, other),
+        };
+        let makes = match op {
+            Some(op) => {
+                let args = match op {
+                    Intrinsic::ListSet => vec![Atom::Value(updated), nat(0), nat(1)],
+                    Intrinsic::ListAppend => vec![Atom::Value(updated), nat(1)],
+                    Intrinsic::ListSettle => vec![Atom::Value(updated)],
+                    _ => vec![Atom::Value(n), Atom::Value(updated)],
+                };
+
+                Node::LetIntrinsic {
+                    result: made,
+                    op,
+                    args,
+                    next: arms,
+                }
+            }
+            None => Node::LetValue {
+                result: made,
+                value: ValueExpr::Row(built, vec![nat(1)]),
+                next: arms,
+            },
+        };
+        let makes = module.add_node(makes);
+        let (op, args) = match element {
+            true => (Intrinsic::ListGet, vec![Atom::Value(m), nat(0)]),
+            false => (Intrinsic::RowGet(row, 0), vec![Atom::Value(m)]),
+        };
+        let read = module.add_node(Node::LetIntrinsic {
+            result: x,
+            op,
+            args,
+            next: makes,
+        });
+        main(&mut module, vec![a, m, n], return_cont, vec![], read);
+
+        assert_eq!(sunk(&mut module), !own, "{case}");
+        assert_eq!(holder_of(&module, read).is_some(), !own, "{case}");
+        module.verify().unwrap();
+    }
+}
