@@ -1,4 +1,4 @@
-//! What the standard library's build does as it is built again: a recompile's census of what each edit reads, the images a build divides the library into, a replay's census, the library elaborated with every table cleared, and the slots a family's declarations take.
+//! What the standard library's build does as it is built again: a recompile's census of what each edit reads, the images a build divides the library into, a replay's census, what the library's heaviest judgment spends, and the slots a family's declarations take.
 
 use {
     super::Heaviest,
@@ -573,15 +573,15 @@ fn replays(next: &AtomicUsize) -> Share {
     })
 }
 
-/// Whether the standard library elaborates to one module however long its tables keep an answer, and what keeping one saves its heaviest judgment: its tree lowered once and elaborated with every table cleared at every boundary ([`Context::wholesale`]), under no budget, since what clearing costs is no part of the claim, and with each answer kept for as long as what it read stands, under the default budget. The two modules are compared by value, and a sitting stops where they differ, naming the items that do: a module that moves is an answer kept past something it read (`documentation/design/soundness/a-reduction-step-costs-what-it-builds.md`). So a record filed is a library that elaborated alike both ways.
+/// What the heaviest judgment of the standard library spends on the elaborator, which the default budget is set against ([`DEFAULT_BUDGET`]): its tree lowered once and elaborated whole, under that budget. That an answer kept moves no declaration is held a part at a time by `curios-pipeline`'s `standard::tests`, save for those that spend past that budget with every table cleared, which are set aside there (`documentation/design/soundness/a-reduction-step-costs-what-it-builds.md`).
 ///
 /// # How to take it
 ///
-/// `cargo xbench measure std_memo_census` takes it: `items`, how many the two modules hold, and `kept/heaviest judgment` and `cleared/heaviest judgment`, the units the heaviest single judgment of each elaboration spent, the first what the default budget is set against.
+/// `cargo xbench measure std_memo_census` takes it: `items`, how many the module holds, and `kept/heaviest judgment`, the units its heaviest single judgment spent.
 ///
 /// # Its records
 ///
-/// `cargo xbench report std_memo_census` reads them: each figure's readings by group, and what each sitting was taken under.
+/// `cargo xbench report std_memo_census` reads them: each figure's readings by group, and what each sitting was taken under. The records through `01` elaborated the library a second time with every table cleared, under no budget, and hold what that spent as `cleared/heaviest judgment`.
 pub fn std_memo_census() {
     with_prelude(|prelude| {
         let [sys, _] = prelude else {
@@ -596,37 +596,11 @@ pub fn std_memo_census() {
         let placed = predecessors.placed();
         let fixed = predecessors.fixed();
         let established = Established::placed(&placed).fixed(&fixed);
-        let (cleared, cleared_heaviest) =
-            elaborated_whole(Context::wholesale(u64::MAX, SYNTAX), &established, &lowered);
-        let (kept, kept_heaviest) =
+        let (module, heaviest) =
             elaborated_whole(Context::new(DEFAULT_BUDGET, SYNTAX), &established, &lowered);
 
-        let differing = cleared
-            .items
-            .iter()
-            .zip(kept.items.iter())
-            .filter(|(one, other)| one != other)
-            .map(|(one, _)| one.describe())
-            .collect::<Vec<_>>();
-        assert!(
-            cleared == kept,
-            "keeping an answer moves the module of {} items, in {differing:?}",
-            cleared.items.len()
-        );
-
-        read("items", Measure::Count, None, kept.items.len() as u64);
-        read(
-            "kept/heaviest judgment",
-            Measure::Count,
-            None,
-            kept_heaviest,
-        );
-        read(
-            "cleared/heaviest judgment",
-            Measure::Count,
-            None,
-            cleared_heaviest,
-        );
+        read("items", Measure::Count, None, module.items.len() as u64);
+        read("kept/heaviest judgment", Measure::Count, None, heaviest);
     });
 }
 
