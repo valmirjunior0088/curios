@@ -1610,11 +1610,11 @@ fn records(taken: &Mutex<Vec<Taken>>) -> MutexGuard<'_, Vec<Taken>> {
     taken.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Give back every terminal `taken` holds, emptying it.
+/// Give back every terminal `taken` holds, the last taken first, emptying it: one taken again through another handle was found by that take as the first had set it, so what the first found is restored last.
 fn give_back_all(taken: &Mutex<Vec<Taken>>) {
     let records = mem::take(&mut *records(taken));
 
-    for record in records {
+    for record in records.into_iter().rev() {
         let _ = give_back(&record, &[]);
     }
 }

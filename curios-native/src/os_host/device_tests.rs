@@ -337,6 +337,25 @@ fn a_terminating_signal_nothing_waits_for_ends_the_process() {
     }
 }
 
+/// A terminal taken twice, through two handles, as a question asked over a drawn screen takes it, is given back by the last take first: each take's leave bytes undo its own, and its settings end as they stood before either.
+#[test]
+fn a_dropped_host_gives_back_the_last_take_first() {
+    let (near, name) = pseudo_terminal();
+    let held = far_end(&name);
+    let host = OsHost::with_args(vec![]);
+    for leave in ["screen", "question"] {
+        let far = host
+            .file_open(name.clone().into(), Mode::ReadWrite)
+            .unwrap();
+        assert_eq!(host.tty_take(far, leave.as_bytes().into()), Ok(()));
+    }
+
+    drop(host);
+
+    assert_eq!(read_until(&near, b"screen"), b"questionscreen");
+    assert!(cooked(held.as_fd()));
+}
+
 /// A host dropped with a terminal still taken gives it back, as a trap or an `exit` drops it: the leave bytes reach the terminal and its settings are the ones it had.
 #[test]
 fn a_dropped_host_gives_back_every_terminal_still_taken() {
