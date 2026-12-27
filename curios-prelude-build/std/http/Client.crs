@@ -1,6 +1,6 @@
 mod tests
 
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Io, Fmt}
+use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Io}
 use /std/time/{Duration}
 use /std/tcp/{Socket}
 use /std/http/{Error, Method, Url, Request, Response, Limits, read, stream, Field}
@@ -136,30 +136,17 @@ let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
 let is_redirect(code: Nat) -> Bool =>
     code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
 
--- The Fetch standard answers a `Location` that is no URL with a network error, and gives the redirect itself back only where there is none.
--- Where a redirect points: its `Location`, resolved against the URL the request went to; none where the reply is no redirect or names no `Location`, the reply being the answer; or why a `Location` the client cannot follow is not followed.
-let redirect_of(request: Request, response: Response) -> Result(Error, Option(Url)) =>
+-- Where a redirect points: its `Location`, resolved against the URL the request went to; none where the reply is no redirect, names no `Location`, or names one that is no URL the client reads, the reply then being the answer.
+let redirect_of(request: Request, response: Response) -> Option(Url) =>
     match is_redirect(response.status.code)
-    | false => Result/success(Option/none())
+    | false => Option/none()
     | true =>
-        match Response/header(response, "Location")
-        | none() => Result/success(Option/none())
-        | some(value) =>
-            match Field/Value/try_to_str(value)
-            | none() => Result/failure(Error/unfollowed("the redirect's Location is not text"))
-            | some(location) =>
-                match Url/resolve(request.url, location)
-                | success(target) => Result/success(Option/some(target))
-                | failure(why) =>
-                    Result/failure(
-                        Error/unfollowed(
-                            Fmt/render(
-                                "the redirect's Location '%' is no URL the client follows: %")(
-                                location)(
-                                why.message)))
-                end
-            end
-        end
+        Option/bind(
+            Response/header(response, "Location"),
+            (value) =>
+                Option/bind(
+                    Field/Value/try_to_str(value),
+                    (location) => Result/to_option(Url/resolve(request.url, location))))
     end;
 
 -- Whether `a` and `b` are one origin: RFC 6454's scheme, host and port.
@@ -194,11 +181,10 @@ let redirected(request: Request, code: Nat, target: Url) -> Request =>
     | false => Request { ..request, url = target, headers = kept }
     end;
 
--- The reply to `request`, each redirect `c.follow` admits taken on to the request it asks for while `left` allows. One it does not admit is the reply, whatever is left; one past the limit is an error. Each request is made of the one before it, so what one hop held back no later hop sends.
+-- The reply to `request`, each redirect `c.follow` admits taken on to the request it asks for while `left` allows. One it does not admit is the reply, whatever is left, and so is one to an address the client cannot read; one past the limit is an error. Each request is made of the one before it, so what one hop held back no later hop sends.
 let pursue(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
     let response = exchange(c, request)!;
-    let pointed = Io/Try/attempt(Io/pure(redirect_of(request, response)))!;
-    match pointed
+    match redirect_of(request, response)
     | none() => Io/Try/pure(response)
     | some(target) =>
         let next = redirected(request, response.status.code, target);

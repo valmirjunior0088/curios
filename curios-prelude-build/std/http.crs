@@ -64,7 +64,7 @@ pub use Server/{let Server}
 
 use /std/{Bytes, Nat, Option, Str, Show, Fmt, Io}
 
---- Why an exchange failed: the wire, a reply that is not read, a reply cut short, the timeout, a redirect chain past the client's limit, a redirect the client cannot follow, or a host no connection is made to.
+--- Why an exchange failed: the wire, a reply that is not read, a reply cut short, the timeout, a redirect chain past the client's limit, or a host no connection is made to. A redirect that is not followed is no failure: it is the reply.
 pub induct Error: pub Type
 --- The wire failed.
 | net(Io/Error)
@@ -76,8 +76,6 @@ pub induct Error: pub Type
 | timeout()
 --- The redirect chain ran past the client's limit, after this many.
 | redirected(Nat)
---- A redirect whose `Location` the client cannot follow, no text or no URL it reads, the payload saying why. A redirect with no `Location`, or one the client's `follow` does not admit, is no error: it is the reply.
-| unfollowed(Str)
 --- The host, this one, is a name no connection is made to: it holds a `%XX` that spells no letter, no digit and none of `-._~`, so an octet past ASCII, a reserved character or one no name writes. A name past ASCII is reached by the ASCII spelling its registry gives it, `xn--caf-dma` for `café`.
 | unresolvable(Str)
 end
@@ -91,7 +89,6 @@ satisfy Show(Error) {
         | incomplete(_) => "the reply was cut short"
         | timeout() => "no reply came in time"
         | redirected(limit) => Fmt/render("there were more redirects than the limit of %")(limit)
-        | unfollowed(why) => why
         | unresolvable(host) => Fmt/render("no connection can be made to the name '%'")(host)
         end,
 }

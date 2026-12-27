@@ -104,25 +104,15 @@ test a_connection_names_an_address_without_its_brackets =>
         Test/equal(peer(Url/of_str("http://[0:0:0:0:0:0:0:1]/")), Option/some("::1")),
         Test/equal(peer(Url/of_str("http://a%2Fb/")), Option/none())]);
 
--- What came of a redirect: the URL it is followed to, the reply itself, or the error that says why it is not followed.
+-- Where a redirect points: the URL its client is asked to follow it to, or the reply itself.
 let pointed(r: Response) -> Str =>
     match redirect_of(sent, r)
-    | success(none()) => "the reply"
-    | success(some(target)) => Url/to_str(target)
-    | failure(e) =>
-        match e
-        | unfollowed(why) => why
-        | net(_) => "net"
-        | refused(_) => "refused"
-        | incomplete(_) => "incomplete"
-        | timeout() => "timeout"
-        | redirected(_) => "redirected"
-        | unresolvable(_) => "unresolvable"
-        end
+    | none() => "the reply"
+    | some(target) => Url/to_str(target)
     end;
 
--- A `Location` is followed, read against the URL asked; a redirect with none is the reply itself, as the Fetch standard keeps it; and one that is no URL the client reads is no reply, the error saying why.
-test a_redirect_is_followed_answered_or_refused_by_its_location =>
+-- A `Location` is read against the URL asked. A redirect with none is the reply itself, and so is one to an address the client reads no URL in, the page of a scheme it does not speak or one spelled wrong.
+test a_redirect_is_followed_or_answered_by_its_location =>
     let moved = Response/of_text(302, "moved");
     Test/all([
         Test/equal(
@@ -131,7 +121,5 @@ test a_redirect_is_followed_answered_or_refused_by_its_location =>
         Test/equal(pointed(moved), "the reply"),
         Test/equal(
             pointed(Response/with_header(moved, "location", "ftp://example.com/")),
-            "the redirect's Location 'ftp://example.com/' is no URL the client follows: unknown scheme 'ftp'"),
-        Test/equal(
-            pointed(Response/with_header(moved, "location", "/a{b}")),
-            "the redirect's Location '/a{b}' is no URL the client follows: a URL's path holds letters, digits, -._~!$&'()*+,;=:@/ and %XX")]);
+            "the reply"),
+        Test/equal(pointed(Response/with_header(moved, "location", "/a{b}")), "the reply")]);

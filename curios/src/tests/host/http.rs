@@ -603,7 +603,6 @@ const CLIENT: &str = r#"
                     end
                 | timeout() => "timeout"
                 | redirected(_) => "redirected"
-                | unfollowed(why) => Str/concat("unfollowed ", why)
                 | unresolvable(host) => Str/concat("unresolvable ", host)
                 end
             end);
@@ -851,11 +850,12 @@ const POLICIES: &str = r#"
         let () = told(Client/default, secure)!;
         let () = told(any, secure)!;
         let () = told(uncredentialed, speaking(Url/of_str("http://a.example/")))!;
-        told(uncredentialed, speaking(Url/of_str("http://b.example/")));
+        let () = told(uncredentialed, speaking(Url/of_str("http://b.example/")))!;
+        told(any, Request/get(Url/of_str("http://login.example/")));
     program()
     "#;
 
-// A program decides which redirects its client follows, and one it does not admit is the reply, with its address and its cookie. The policy is asked at every hop, and before the limit, which is an error only for a redirect that would have been followed. Left to itself the client refuses to leave TLS and nothing else. And what speaks for the user stays behind once dropped: sent to another origin and redirected within it, a request meets the limit, never having carried it again, where one redirected within its first origin does carry it and is refused.
+// A program decides which redirects its client follows, and one it does not admit is the reply, with its address and its cookie. The policy is asked at every hop, and before the limit, which is an error only for a redirect that would have been followed. Left to itself the client refuses to leave TLS and nothing else. And what speaks for the user stays behind once dropped: sent to another origin and redirected within it, a request meets the limit, never having carried it again, where one redirected within its first origin does carry it and is refused. An address the client reads no URL in is the reply too, whatever the policy: a login hands an application its code in one.
 #[test]
 fn a_client_follows_the_redirects_its_program_admits() {
     let to = |location: &str, cookie: &str| {
@@ -873,6 +873,7 @@ fn a_client_follows_the_redirects_its_program_admits() {
             ("secure.example:80", page()),
             ("a.example:80", to("http://b.example/", "a=1")),
             ("b.example:80", to("/again", "b=1")),
+            ("login.example:80", to("com.example.app:/cb?code=1", "l=1")),
         ])
         .build();
     run_text(POLICIES, system).expect("expected result");
@@ -891,6 +892,7 @@ fn a_client_follows_the_redirects_its_program_admits() {
             "200 - -",
             "there were more redirects than the limit of 3",
             "302 /again b=1",
+            "302 com.example.app:/cb?code=1 l=1",
         ]
     );
 }

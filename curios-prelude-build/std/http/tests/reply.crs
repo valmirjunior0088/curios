@@ -35,13 +35,12 @@ test an_exchange_that_failed_says_why =>
                 Error/incomplete(Option/none()),
                 Error/timeout(),
                 Error/redirected(5),
-                Error/unfollowed("the redirect's Location is not text"),
                 Error/unresolvable("caf%C3%A9")],
             (e: Error) => Show/show(e)),
         ["the connection was refused",
             "the reply could not be read: the header section is too large",
             "the reply was cut short", "no reply came in time",
-            "there were more redirects than the limit of 5", "the redirect's Location is not text",
+            "there were more redirects than the limit of 5",
             "no connection can be made to the name 'caf%C3%A9'"]);
 
 -- A reply reads by its chunks, by its length, or to the close where it states neither, and what follows a length is left alone.

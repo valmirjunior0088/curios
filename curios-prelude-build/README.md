@@ -356,18 +356,19 @@ A concept states the operations a form or generic code dispatches through. What 
 
 ### A program decides which redirects its client follows
 
-**Decision.** `http/Client` asks its `follow` of each redirect, given the request that was sent and the one the redirect asks for, and goes on where it says yes; where it says no, the redirect is the reply. `Client/default` says no to one thing, a redirect from `https` to `http` (`Client/keeps_tls`). `redirects` bounds how many are followed, and only one that would be followed meets it.
+**Decision.** `http/Client` asks its `follow` of each redirect, given the request that was sent and the one the redirect asks for, and goes on where it says yes; where it says no, the redirect is the reply, and so is one to an address the client reads no URL in. `Client/default` says no to one thing, a redirect from `https` to `http` (`Client/keeps_tls`). `redirects` bounds how many are followed, and only one that would be followed meets it.
 
 **Rationale.**
 
 - **The server chooses where the program's request goes next**, and with it who reads its content and the headers under names of the program's own. Which hosts are meant only the program knows, so it is asked, as Go asks [`CheckRedirect`](https://pkg.go.dev/net/http#Client) and reqwest a [`redirect::Policy`](https://docs.rs/reqwest/latest/reqwest/redirect/struct.Policy.html). curl followed a redirect to any scheme it spoke, `file://` among them, until it was given a list of the ones to follow ([CVE-2009-0037](https://curl.se/docs/CVE-2009-0037.html)).
 - **The default refuses what the client can judge by itself.** A program that asked under TLS asked for a peer that is authenticated, and a reply in the clear is from nobody who is; .NET refuses the same.
-- **A redirect that is not followed is the reply**, as Go's `ErrUseLastResponse` and .NET have it: its `Location` and its cookies are what a program needs to go on by hand, and an error would lose them.
+- **A redirect that is not followed is the reply**, as Go's `ErrUseLastResponse` and .NET have it: its `Location` and its cookies are what a program needs to go on by hand, and an error would lose them. One to a scheme the client does not speak is the plainest case: a login hands an application its code in the address, `com.example.app:/cb?code=…` ([RFC 8252 §7.1](https://www.rfc-editor.org/rfc/rfc8252.html#section-7.1)).
 
 **Rejected.**
 
 - **A switch for `https` to `http`**, which is one refusal of a set only the program can list.
 - **A list of schemes or of hosts to follow**, as curl's: a function states either, and what it may ask of the request's method and content too.
+- **An error for an address the client cannot read**, as [Fetch](https://fetch.spec.whatwg.org/#http-redirect-fetch) has it, whose reader is a page that sees no redirect at all: here it would hold the address in a sentence and lose the rest of the reply.
 - **The limit left to the policy**, handed every request so far as Go's is: a program that writes one and forgets to count follows without end, where `redirects` still stands.
 
 ### An HTTP message is read through one framing core, and made as one a wire can carry
