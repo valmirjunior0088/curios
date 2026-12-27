@@ -921,3 +921,57 @@ fn a_binder_no_sort_is_read_of_is_asked_again() {
     assert_eq!(proofs_named(&mut context, &named), Ok(vec![h]));
     assert_eq!(context.cached_proof(&h), Some(true));
 }
+
+/// A reduct an equation answered goes with the scope whose levels it was answered at, whoever made them one there: joined by a comparison before the call is reduced, they are one no longer once the scope is rolled back, and the call reduced again joins them itself.
+#[test]
+fn a_reduct_answered_at_levels_a_scope_made_one_goes_with_the_scope() {
+    let mut context = context();
+    let asked = Asked::over(&mut context);
+    declare_family(&mut context, "Box", Variance::Invariant);
+    let w = binary(&mut context, Term::type_at(Level::constant(1)));
+    let [this, that] =
+        [(); 2].map(|()| Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None)));
+    let over = |level: &Level| {
+        Term::apply(
+            Term::free_var(&w),
+            [
+                Term::induct_type_at(
+                    nominal("Box"),
+                    [level.clone()],
+                    [Term::intrinsic(Intrinsic::NatType)],
+                    Vec::<Term>::new(),
+                ),
+                sum(&asked.a, &asked.b),
+            ],
+        )
+    };
+    let (scrutinee, call) = (over(&this), over(&that));
+
+    context.with_frame(|context| {
+        let key = key_spelling(context, &scrutinee);
+        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone())], &nat(0));
+
+        let before = context.universes().state_token();
+        let mark = context.solution_mark();
+        context
+            .universes_mut()
+            .add_eq(
+                this.clone(),
+                that.clone(),
+                UniverseConstraintOrigin::Converted,
+            )
+            .expect("two open levels may be one");
+        assert_eq!(reduce(context, call.clone()), Ok(nat(0)));
+        context.rollback_solutions(mark);
+        context.end_solutions(mark);
+
+        assert_eq!(reduce(context, call.clone()), Ok(nat(0)));
+        assert!(
+            !context
+                .universes()
+                .state_token()
+                .requires_the_same_as(&before),
+            "the call joins the two itself, not read off a reduct of the scope"
+        );
+    });
+}

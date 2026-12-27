@@ -115,6 +115,10 @@ pub fn hold_at_one_instance(
         Alignment::Distinct => return Ok(false),
     };
     if compared.is_empty() && sorts.is_empty() {
+        // Two apart as written are one here by what the solver holds, which a rollback may withdraw.
+        if this != that {
+            context.note_question();
+        }
         return Ok(true);
     }
     context.note_question();

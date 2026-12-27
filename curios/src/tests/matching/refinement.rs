@@ -397,6 +397,46 @@ fn an_equation_answers_no_call_a_line_above_keeps_at_other_levels() {
     }
 }
 
+/// Two calls a comparison made one before it failed are two again below it, so what is asked there is answered as if the comparison had not been written: `size(y)` is told apart from `1` where a line puts `y` over the levels of the match, with a line above that joined the two and then compared `1` with `2`, and without it.
+#[test]
+fn a_call_joined_by_a_comparison_that_failed_is_told_apart_below_it() {
+    let source = |lines: [&str; 3]| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct Code: pub Type
+            | code(t: Type)
+            end
+            struct At(A: Type, a: A): pub Type { b: A }
+            let g(n: Nat) -> Code => match n | 0 => Code/code(Nat) | _ + 1 => Code/code(Nat) end;
+            let size(c: Code) -> Nat => match c | code(_) => 1 end;
+            let h(@A: Type, a: Nat, b: Nat, v: A) -> Nat => 0;
+            let f(n: Nat) -> Nat =>
+                let x = g(n);
+                match x
+                | code(t) =>
+                    let y = g(n);
+                    ${lines}
+                    0
+                end;
+            /std/print("ok")
+            "#,
+            lines = lines.join(" ")
+        )
+    };
+    let failed = "let _: Eq()(h(size(y), 1, y), h(1, 2, x)) = Eq/refl();";
+    let over = "let _: (Eq()(y, Code/code(At(Type, t)))) -> Nat = (_) => 0;";
+    let claim = "let _: Eq()(size(y), 1) = Eq/refl();";
+
+    for lines in [["", "", claim], [failed, "", claim], [failed, over, ""]] {
+        typecheck(&source(lines)).unwrap_or_else(|error| panic!("{lines:?}: {error}"));
+    }
+    for first in ["", failed] {
+        let refusal = error(&source([first, over, claim]));
+        assert!(refusal.contains("type mismatch"), "{first}: {refusal}");
+    }
+}
+
 /// Whether a binder is a proof is what the arm in force says of its type: `F(g(u) == 0)` is a proposition where `g(u) == 0` is `true`, so there a match on `w(h1)` answers `w(h)`, whatever was asked of `h` in the arm where it is `false`, which no value reaches. What the match does not say is refused.
 #[test]
 fn a_binder_is_a_proof_by_what_the_arm_in_force_says_of_its_type() {
