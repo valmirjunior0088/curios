@@ -10,12 +10,13 @@ use {
         argument_converts,
     },
     crate::{Context, applied_head, reduce_forced, stepped},
-    curios_analysis::{Obligation, WeakHeadHost, step_let, written_congruence},
+    curios_analysis::{Obligation, WeakHeadHost, member_named, step_let, written_congruence},
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Cost, Instance, Inward, Match, MetavarOrigin, Proj, ReduceError, Reducer, Subterm,
         Term, instantiate_universes,
     },
+    std::mem,
 };
 
 /// What the arguments of two calls come to, each compared with the one in its place ([`arguments_agree`]).
@@ -271,7 +272,29 @@ fn unfolded_forms(context: &mut Context, term: &Term) -> Result<Vec<Term>, Reduc
     }
 }
 
-/// `call` with the definition at the root of its path in place of its name, and `None` where the name stands for nothing here.
+/// The first form past its own that `sought` answers yes to, of those `term` passes through as the call at its head is unfolded: [`unfolded_forms`] read for one of them, but that a recursive member's call is unfolded too, once, since what a run of it passes through past that is a state nobody wrote. `None` where it comes to no such form.
+pub fn unfolded_to(
+    context: &mut Context,
+    term: &Term,
+    sought: impl Fn(&Term) -> bool,
+) -> Result<Option<Term>, ReduceError> {
+    let mut form = opened(context, term.clone())?;
+    let mut recursed = false;
+    loop {
+        if context.called_member(&form).is_some() && mem::replace(&mut recursed, true) {
+            return Ok(None);
+        }
+        let Some(unfolded) = root_unfolded(context, &form)? else {
+            return Ok(None);
+        };
+        form = opened(context, unfolded)?;
+        if sought(&form) {
+            return Ok(Some(form));
+        }
+    }
+}
+
+/// `call` with the definition at the root of its path in place of its name, a recursive member's body for a member, and `None` where the name stands for nothing here.
 fn root_unfolded(context: &Context, call: &Term) -> Result<Option<Term>, ReduceError> {
     Ok(match &**call {
         Subterm::Apply(Apply { head, arguments }) => {
@@ -292,11 +315,14 @@ fn root_unfolded(context: &Context, call: &Term) -> Result<Option<Term>, ReduceE
                 .into()
             })
         }
-        Subterm::Instance(Instance { name, universes }) => context
-            .declared_value(name, universes)
-            .map(|value| instantiate_universes(&value, universes))
-            .transpose()
-            .map_err(ReduceError::Universe)?,
+        Subterm::Instance(Instance { name, universes }) => match member_named(context, call) {
+            Some(member) => Some(member.unfolding()),
+            None => context
+                .declared_value(name, universes)
+                .map(|value| instantiate_universes(&value, universes))
+                .transpose()
+                .map_err(ReduceError::Universe)?,
+        },
         _ => None,
     })
 }

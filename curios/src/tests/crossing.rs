@@ -371,3 +371,60 @@ fn a_law_being_proved_answers_a_term_equal_to_itself_last() {
     let report = error(&source(by_itself));
     assert!(report.contains("may not terminate"), "{report}");
 }
+
+/// A term equal to itself is proved by the one `==` its own comes to: a law of a type that holds one field is proved by the field's, as one of two fields is by each, and by no law still being proved of the very same value. Where the part is not equal to itself, nothing proves it.
+#[test]
+fn a_law_of_a_type_of_one_field_is_proved_by_the_fields() {
+    let source = |field: &str, laws: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Str, Eq, print, prove}
+            use /std/Bool/{Holds}
+            use /std/ops/{Eql}
+
+            struct Odd: pub Type { n: Nat }
+            satisfy Eql(Odd) { eql(_, _) => false }
+            induct Held: pub Type | held(${field}) end
+            satisfy Eql(Held) { eql(a, b) => match a | held(x) => match b | held(y) => x == y end end }
+            let itself(x: ${field}) -> Holds(Held/held(x) == Held/held(x)) => prove();
+            ${laws}
+            print("ok")
+            "#,
+            field,
+            laws
+        )
+    };
+    let laws = r#"
+        struct Wrap: pub Type { one: Str }
+        satisfy Eql(Wrap) { eql(a, b) => a.one == b.one }
+        satisfy Eql/Lawful(Wrap) {
+            eq(a, b, h) => let refl() = Eql/Lawful/eq(a.one, b.one, h); Eq/refl(),
+            refl(a) => prove(),
+        }
+        induct Chain: pub Type | stop() | link(Chain) end
+        satisfy Eql(Chain) {
+            eql(a, b) =>
+                match a
+                | stop() => match b | stop() => true | link(_) => false end
+                | link(m) => match b | stop() => false | link(n) => m == n end
+                end,
+        }
+        let one(a: Chain, b: Chain, h: Holds(a == b)) -> Eq()(a, b) =>
+            match a
+            | stop() => match b | stop() => Eq/refl() | link(_) => match h end end
+            | link(m) =>
+                match b
+                | stop() => match h end
+                | link(n) => let refl() = one(m, n, h); Eq/refl()
+                end
+            end;
+        satisfy Eql/Lawful(Chain) {
+            eq = one,
+            refl(a) => match a | stop() => prove() | link(_) => prove() end,
+        }"#;
+
+    assert_eq!(run(&source("Str", laws)), b"ok");
+    assert_eq!(run(&source("List(Str)", "")), b"ok");
+    let report = error(&source("Odd", ""));
+    assert!(report.contains("undischarged bound"), "{report}");
+}

@@ -16,7 +16,7 @@
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]). `&&`, `||` and `Bool/not` are read at the match each unfolds to, so a match a program writes itself is read as they are.
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
-//! - A term equal to itself, `Holds(a == a)`, by a law of the recursion being elaborated, where nothing above proves it ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give is taken ahead of it.
+//! - A term equal to itself, `Holds(a == a)`, by the one `==` its own comes to, as `a.one == a.one` is where the type holds one field, where nothing above proves it ([`by_its_part`]), and then by a law of the recursion being elaborated ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give, or a part's law, is taken ahead of it.
 //! - An equation whose two sides convert with nothing solved, at any type, by `Eq/refl()`, where nothing above proves it ([`asked_last`]). One whose sides are one as written never comes here: it is the fill's.
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]). A side that is a match saying `||` or `Bool/not` is read as the operator.
 //!
@@ -48,7 +48,7 @@ use {
     crate::{
         Context, Error, Expectation, LinearForm, LinearViews, Mode, Reported, Trivial, convert,
         elaborate, is_prop, one_once_joined, reduce_with, resolves, trivially_inhabited,
-        unfolded_with, zonk_solved_term_metas,
+        unfolded_to, unfolded_with, zonk_solved_term_metas,
     },
     curios_algebra::Monomial,
     curios_analysis::{Classes, WeakHeadHost},
@@ -212,8 +212,11 @@ fn entailed(
     entailed
 }
 
-/// What proves a `bound` the search refused, asked last so that what the facts prove they prove without it: a law of the recursion being elaborated, of a term equal to itself, which may be the proof under way and is none where it goes round, and then `Eq/refl()`, of an equation whose two sides convert with nothing solved.
+/// What proves a `bound` the search refused, asked last so that what the facts prove they prove without it: of a term equal to itself, what proves its part so, then a law of the recursion being elaborated, which may be the proof under way and is none where it goes round, and then `Eq/refl()`, of an equation whose two sides convert with nothing solved.
 fn asked_last(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+    if let Some(proof) = by_its_part(context, bound)? {
+        return Ok(Some(proof));
+    }
     if !context.group_members().is_empty()
         && let Some(proof) = equal_to_itself(context, bound, LawOf::ThisRecursion)?
     {
@@ -225,6 +228,39 @@ fn asked_last(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error
         return reflexive(context, bound);
     }
     Ok(None)
+}
+
+/// The proof of `bound`, that a term equals itself, by the one `==` its own comes to, `a.one == a.one` of `a == a` ([`unfolded_to`]): a bound of its own, asked of the fill and then of this procedure, as each conjunct is where it comes to more than one ([`conjoined`]). `None` where `bound` states anything else, where what it comes to is no `==` of a term with itself, and where nothing proves that.
+fn by_its_part(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+    let Some(Headed::Decision(decision)) = headed(context, bound)? else {
+        return Ok(None);
+    };
+    let decision = zonk_solved_term_metas(context, &decision);
+    let equality = Global::Authored(context.syntax().eql.eql.concept.qualifier());
+    let compared = |decision: &Term| compared_with_itself(equality, decision).is_some();
+    if !compared(&decision) {
+        return Ok(None);
+    }
+    let part = unfolded_to(context, &decision, compared).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::reduce_exhausted(decision.clone(), refusal)
+        })
+    })?;
+    let Some(part) = part else {
+        return Ok(None);
+    };
+    let Some(stated) = holding(context, bound, &part)? else {
+        return Ok(None);
+    };
+    let proof = match trivially_inhabited(context, &stated)? {
+        Trivial::Proof(proof) => proof,
+        Trivial::Reduct(reduct) => match entail(context, &stated, &reduct)? {
+            Entailed::Proved(proof) => proof,
+            Entailed::Refused(_) => return Ok(None),
+        },
+    };
+
+    Ok(check(context, &embed(&proof), bound)?.ok())
 }
 
 /// The search [`entail`] makes, with what it elaborated on the way left in place.
@@ -607,23 +643,11 @@ fn reflexivity(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
         None => return Ok(None),
     };
     let EqlSyntax { eql, lawful } = context.syntax().eql;
-    let Subterm::Apply(Apply { head, arguments }) = &*decision else {
+    let equality = Global::Authored(eql.concept.qualifier());
+    let Some((dictionary, itself)) = compared_with_itself(equality, &decision) else {
         return Ok(None);
     };
-    let Subterm::Proj(Proj {
-        head: dictionary,
-        field: Field::Struct(concept, _),
-    }) = &**head
-    else {
-        return Ok(None);
-    };
-    let [left, right] = arguments.as_slice() else {
-        return Ok(None);
-    };
-    if *concept != Global::Authored(eql.concept.qualifier())
-        || !one_as_written(&left.term, &right.term)
-        || !crossing_in_scope(context)
-    {
+    if !crossing_in_scope(context) {
         return Ok(None);
     }
     let Some(carrier) = carrier_of(context, dictionary)? else {
@@ -639,10 +663,30 @@ fn reflexivity(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
         Lowered::registered_method(lawful.refl),
         [
             (Plicity::Implicit, embed(&carrier)),
-            (Plicity::Explicit, embed(&left.term)),
+            (Plicity::Explicit, embed(itself)),
         ],
     );
     as_spelled(context, &proof, bound)
+}
+
+/// The dictionary `decision` compares by and the term it compares, where it is a call of the method of `equality` on one term as written twice, `a == a`. `None` for any other.
+fn compared_with_itself(equality: Global, decision: &Term) -> Option<(&Term, &Term)> {
+    let Subterm::Apply(Apply { head, arguments }) = &**decision else {
+        return None;
+    };
+    let Subterm::Proj(Proj {
+        head: dictionary,
+        field: Field::Struct(concept, _),
+    }) = &**head
+    else {
+        return None;
+    };
+    match arguments.as_slice() {
+        [left, right] if *concept == equality && one_as_written(&left.term, &right.term) => {
+            Some((dictionary, &left.term))
+        }
+        _ => None,
+    }
 }
 
 /// Whether `left` and `right` are one term as they are written, but for the levels their occurrences take.

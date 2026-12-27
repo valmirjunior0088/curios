@@ -25,6 +25,7 @@ mod sort;
 pub use sort::*;
 
 mod steps;
+pub use steps::unfolded_to;
 use steps::*;
 
 #[cfg(test)]
