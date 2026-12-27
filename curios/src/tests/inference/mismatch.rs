@@ -1,4 +1,4 @@
-//! What a mismatch says beyond its two types: the one function that makes a value of the type due out of the value given.
+//! What a mismatch says beyond its two types: the one function that makes a value of the type due out of the value given, and the value one of the types rests on, which a refusal of the type for a witness or a shape says as well.
 
 use {crate::test_support::*, curios_common::fill};
 
@@ -228,4 +228,160 @@ let label: Str = double(21);
         ),
         "{report}"
     );
+}
+
+/// The program whose `tried` takes `scope` and answers `answer` by `body`, among types a `match` gives.
+fn tried(scope: &str, answer: &str, body: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Bool, Nat, Str, Char, Show}
+        use /std/Bool/{True, False}
+        induct Way: pub Type | number() | text() end
+        struct State: Type { way: Way }
+        let Held(way: Way) -> Type => match way | number() => Nat | text() => Str end;
+        let Picked(flag: Bool) -> Type =>
+            Held(match flag | true => Way/number() | false => Way/text() end);
+        let way_of(n: Nat) -> Way => match n | 0 => Way/number() | _ => Way/text() end;
+        let Fine(way: Way) -> Prop => match way | number() => True | text() => False end;
+        let Many(n: Nat) -> Type => match n | 0 => Nat | k + 1 => Many(k) end;
+        let Never(no: False) -> Type => match no end;
+        let Named(s: Str) -> Type => match s | "a" => Nat | _ => Str end;
+        let Lettered(c: Char) -> Type => match c | 'a' => Nat | _ => Str end;
+        mod Door {
+            use /std/{Bool, Nat, Str}
+            pub induct Door: Type | open() | shut() end
+            pub let Held(door: Door) -> Type => match door | open() => Nat | shut() => Str end;
+            let Told(passes: Bool) -> Type => match passes | true => Nat | false => Str end;
+            pub let Passed(door: Door) -> Type =>
+                Told(match door | open() => true | shut() => false end);
+        }
+        let tried(${scope}) -> ${answer} => ${body};
+        /std/print("ok")
+        "#,
+        scope,
+        answer,
+        body,
+    )
+}
+
+/// A type that is one type or another by what a value is says which value, whatever it was refused for: a witness, a shape, or another type on either side. The value is a variable, a field read or a call, and where a `match` makes it, what that takes apart.
+#[test]
+fn a_type_that_rests_on_a_value_names_it() {
+    for (scope, answer, body, type_, value) in [
+        (
+            "way: Way, held: Held(way)",
+            "Str",
+            "Show/show(held)",
+            "Held(way)",
+            "way",
+        ),
+        (
+            "way: Way, held: Held(way)",
+            "Nat",
+            "held",
+            "Held(way)",
+            "way",
+        ),
+        ("way: Way, n: Nat", "Held(way)", "n", "Held(way)", "way"),
+        (
+            "way: Way, held: Held(way)",
+            "Nat",
+            "held.0",
+            "Held(way)",
+            "way",
+        ),
+        (
+            "way: Way, held: Held(way)",
+            "Nat",
+            "held(1)",
+            "Held(way)",
+            "way",
+        ),
+        ("way: Way", "Held(way)", "(x) => x", "Held(way)", "way"),
+        ("way: Way", "Held(way)", "(1, 2)", "Held(way)", "way"),
+        (
+            "state: State, held: Held(state.way)",
+            "Nat",
+            "held",
+            "Held(state.way)",
+            "state.way",
+        ),
+        (
+            "n: Nat, held: Held(way_of(n))",
+            "Nat",
+            "held",
+            "Held(way_of(n))",
+            "way_of(n)",
+        ),
+        (
+            "flag: Bool, held: Picked(flag)",
+            "Nat",
+            "held",
+            "Picked(flag)",
+            "flag",
+        ),
+        ("s: Str, held: Named(s)", "Nat", "held", "Named(s)", "s"),
+        (
+            "c: Char, held: Lettered(c)",
+            "Nat",
+            "held",
+            "Lettered(c)",
+            "c",
+        ),
+    ] {
+        let report = error(&tried(scope, answer, body));
+        assert!(
+            report.contains(&format!(
+                "│  `{type_}` depends on `{value}`, so `match` on `{value}` and name its case\n"
+            )),
+            "{report}"
+        );
+    }
+}
+
+/// What the report says is so: an arm on the value it names, be it a variable, a field read or a call, has the type of its case.
+#[test]
+fn an_arm_on_the_value_a_type_rests_on_has_the_type_of_its_case() {
+    for (scope, value) in [
+        ("way: Way, held: Held(way)", "way"),
+        ("state: State, held: Held(state.way)", "state.way"),
+        ("n: Nat, held: Held(way_of(n))", "way_of(n)"),
+    ] {
+        let taken = format!("match {value} | number() => held | text() => 0 end");
+        assert_eq!(run(&tried(scope, "Nat", &taken)), b"ok");
+    }
+    for (scope, taken) in [
+        (
+            "flag: Bool, held: Picked(flag)",
+            "match flag | true => held | false => 0 end",
+        ),
+        (
+            "s: Str, held: Named(s)",
+            r#"match s | "a" => held | _ => 0 end"#,
+        ),
+        (
+            "c: Char, held: Lettered(c)",
+            "match c | 'a' => held | _ => 0 end",
+        ),
+    ] {
+        assert_eq!(run(&tried(scope, "Nat", taken)), b"ok");
+    }
+}
+
+/// Nothing is said to rest on a value where naming its case would not say what the type is, or would be no way on: two types that each rest on one, a type a variable heads, a call of a recursion, a proposition, a value with no case, and one whose cases are private to another module, taken apart by the type itself or by a `match` within it.
+#[test]
+fn a_type_no_one_case_settles_names_no_value() {
+    for (scope, answer, body) in [
+        ("a: Way, b: Way, held: Held(a)", "Held(b)", "held"),
+        ("A: Type, held: A", "Nat", "held"),
+        ("n: Nat, held: Many(n)", "Str", "held"),
+        ("way: Way", "Fine(way)", "True/qed()"),
+        ("no: False, held: Never(no)", "Nat", "held"),
+        ("door: Door/Door, held: Door/Held(door)", "Nat", "held"),
+        ("door: Door/Door, held: Door/Passed(door)", "Nat", "held"),
+    ] {
+        let report = error(&tried(scope, answer, body));
+        assert!(report.contains("type mismatch"), "{report}");
+        assert!(!report.contains("so `match` on"), "{report}");
+    }
 }

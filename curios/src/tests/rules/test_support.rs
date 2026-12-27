@@ -255,6 +255,7 @@ fn layers(error: &curios_elab::Error) -> impl Iterator<Item = &curios_elab::Erro
         | curios_elab::Error::CheckedAs { error, .. }
         | curios_elab::Error::KeptFolded { error, .. }
         | curios_elab::Error::Instead { error, .. }
+        | curios_elab::Error::Resting { error, .. }
         | curios_elab::Error::BeingDeclared { error, .. }
         | curios_elab::Error::InScope { error, .. } => Some(&**error),
         _ => None,

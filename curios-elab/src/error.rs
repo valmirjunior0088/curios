@@ -1089,6 +1089,15 @@ macro_rules! parts {
                 }
                 $visit(Part::Context(error));
             }
+            Self::Resting {
+                type_,
+                value,
+                error,
+            } => {
+                $visit(Part::Term(type_));
+                $visit(Part::Term(value));
+                $visit(Part::Context(error));
+            }
             Self::InArms { arms, error } => {
                 for arm in arms {
                     for term in arm.$terms() {
@@ -2436,6 +2445,14 @@ pub enum Error {
         given: Given,
         error: Box<Error>,
     },
+    /// A refusal stating a type that is one type or another by what a value is, which nothing says where the refusal stands: the report names the value, as why the type has no shape there.
+    Resting {
+        /// The type, as the refusal states it.
+        type_: Box<Reported>,
+        /// The value a `match` of the type's takes apart.
+        value: Box<Reported>,
+        error: Box<Error>,
+    },
     /// A refusal that found no cases or fields of `member`, raised inside the item that declares it: the report says the member is being declared there, where it is its item's binder, named as the report names that binder, and nothing reads what it holds.
     BeingDeclared {
         member: Free,
@@ -2577,6 +2594,7 @@ variants!(Error {
     CheckedAs,
     KeptFolded,
     Instead,
+    Resting,
     BeingDeclared,
     InScope,
     Batch,
@@ -2850,6 +2868,9 @@ impl Error {
                 site,
                 error: Box::new(error.pointing_at_function(hint)),
             },
+            Self::Pending(pending) => Self::Pending(Box::new(
+                pending.then(move |error| error.pointing_at_function(hint)),
+            )),
             error => error,
         }
     }

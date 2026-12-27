@@ -152,10 +152,16 @@ pub fn elaborate_tuple(
         _ => {
             // `()` where a universe is expected is the unit value written for the unit type.
             let unit_for_a_type = fields.is_empty() && matches!(&*reduced, Subterm::Sort(_));
-            return Err(Error::not_a_tuple_type(
-                expected.type_.clone(),
-                reduced.clone(),
-                unit_for_a_type,
+            return Err(pending(
+                context,
+                [&expected.type_, &reduced],
+                move |reporting, [expected, reduced]| {
+                    Error::not_a_tuple_type(
+                        resolved_for_display(reporting, &expected),
+                        resolved_for_display(reporting, &reduced),
+                        unit_for_a_type,
+                    )
+                },
             )
             .checked_as(expected.site.as_ref()));
         }

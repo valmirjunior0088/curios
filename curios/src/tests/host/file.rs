@@ -405,7 +405,7 @@ fn a_file_of_a_mode_not_known_is_written_in_an_arm_that_says_it_may_be() {
         ),
         (
             "Io/write(f, 0x[0x61])",
-            "wanted: `Io/Write(File/Opened(mode))`\n",
+            "`File/Opened(mode)` depends on `mode`, so `match` on `mode` and name its case\n",
         ),
     ] {
         let report = refused(&fill!(
@@ -417,4 +417,16 @@ fn a_file_of_a_mode_not_known_is_written_in_an_arm_that_says_it_may_be() {
             "{report}"
         );
     }
+
+    // One chosen by a `match` names what that takes apart, which is what says which mode it is.
+    let report = refused(
+        r#"let picked = match mode | read() => File/Mode/append() | _ => File/Mode/write() end;
+            let f = File/open(s, Path/of_str("a"), picked)!;
+            Io/write(f, 0x[0x61])"#,
+    );
+    assert!(
+        report.contains("no witness")
+            && report.contains("so `match` on `mode` and name its case\n"),
+        "{report}"
+    );
 }

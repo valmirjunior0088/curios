@@ -3345,6 +3345,18 @@ impl Displayed<'_> {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
                 given_said(f, given, spelling);
             }
+            Error::Resting {
+                type_,
+                value,
+                error,
+            } => {
+                Displayed(error, Rc::clone(spelling), anchors).say(f);
+                f.stating(format_args!(
+                    "{0} depends on {1}, so `match` on {1} and name its case",
+                    Code(type_.spelled(spelling)),
+                    Code(value.spelled(spelling))
+                ));
+            }
             Error::KeptFolded { folded, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
                 match &folded.through {

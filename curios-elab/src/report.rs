@@ -17,10 +17,10 @@ use {
         decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
         locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
         numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
-        settle_qualities, stuck_on_metavar, takes_alone, watched, writes_operation, written,
-        zonk_solved_term_metas,
+        settle_qualities, stuck_on_metavar, takes_alone, unfolded_with, watched, writes_operation,
+        written, zonk_solved_term_metas,
     },
-    curios_analysis::{By, blocker, stopped_at},
+    curios_analysis::{By, blocker, records_case_equation, stopped_at},
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Entry, Field, Free, Global,
@@ -68,6 +68,18 @@ pub struct Pending {
 impl fmt::Debug for Pending {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_struct("Pending").finish_non_exhaustive()
+    }
+}
+
+impl Pending {
+    /// This report with `more` made of what it builds.
+    pub(crate) fn then(self, more: impl FnOnce(Error) -> Error + 'static) -> Self {
+        let Self { frames, build } = self;
+
+        Self {
+            frames,
+            build: Box::new(move |reporting| more(build(reporting))),
+        }
     }
 }
 
@@ -1178,7 +1190,12 @@ impl Error {
             Self::Pending(pending) => {
                 let Pending { frames, build } = *pending;
                 return context
-                    .standing_on(&frames, |context| build(&mut Reporting(context)))
+                    .standing_on(&frames, |context| {
+                        let mut reporting = Reporting(context);
+                        let report = build(&mut reporting);
+
+                        resting(&mut reporting, report)
+                    })
                     .shown(context);
             }
             // Made below, of a refusal built already: read again, it would say twice what it stands on.
@@ -1473,6 +1490,100 @@ fn display_mismatch(
     }
 
     Error::type_mismatch(this, that)
+}
+
+/// `report` naming the value a type it states rests on ([`Error::Resting`]), where one does ([`rests_on`]): the type a witness is wanted at, the type read for a shape it did not have, and a side of a mismatch whose other side has a former. Two sides that both rest are apart by more than what either rests on, and a mismatch told of what was given says its way on already.
+///
+/// It is read where the report is built, standing on the frames the refusal was raised on, since what a value is known to be there is what decides whether anything rests on it.
+fn resting(reporting: &mut Reporting, report: Error) -> Error {
+    let rests = match &report {
+        Error::NoWitness { goal, .. } => reduce_forced(reporting, goal.held().clone())
+            .ok()
+            .and_then(|goal| match &*goal {
+                Subterm::StructType(concept) => concept
+                    .params
+                    .iter()
+                    .find_map(|type_| Some((type_.clone(), rests_on(reporting, type_)?))),
+                _ => None,
+            }),
+        Error::TypeMismatch { given: Some(_), .. } => None,
+        Error::TypeMismatch {
+            inferred, expected, ..
+        } => {
+            let [inferred, expected] = [inferred.held(), expected.held()];
+
+            [(inferred, expected), (expected, inferred)]
+                .into_iter()
+                .find_map(|(type_, other)| {
+                    let value = rests_on(reporting, type_)?;
+                    let other = reduce_forced(reporting, other.clone()).ok()?;
+                    let formed = matches!(&*other, Subterm::FuncType(_))
+                        || HeadKey::of_whnf(&other).is_some();
+
+                    formed.then(|| (type_.clone(), value))
+                })
+        }
+        report => report
+            .stated_types()
+            .into_iter()
+            .next()
+            .and_then(|type_| Some((type_.clone(), rests_on(reporting, type_)?))),
+    };
+
+    match rests {
+        Some((type_, value)) => Error::Resting {
+            type_: Box::new(type_.into()),
+            value: Box::new(value.into()),
+            error: Box::new(report),
+        },
+        None => report,
+    }
+}
+
+/// The value that says which type `type_` is, as its reader writes it: what the `match` its unfolding stops at takes apart ([`unfolded_with`]), a variable, a field read or a call alike, since an arm on any of the three is known to be of its case. Where that is a `match` of its own, as a mode chosen by a flag is, it is what the innermost takes apart, whose arm says what the others come to.
+///
+/// `None` for a type that has a former; for one headed by a variable, which no case says anything of, or by a call of a recursion, of which a case settles one step; for one written as the `match` itself, which shows what it takes apart; for a proposition, whose proof need not go by cases; where the value waits on what nothing inferred, or is not its reader's to write; and where no arm of theirs says which type it is: one of a type with no case, or whose cases are private where they stand, and one on a value that names no local, of which an arm records nothing ([`records_case_equation`]).
+fn rests_on(reporting: &mut Reporting, type_: &Term) -> Option<Term> {
+    if matches!(&**type_, Subterm::Match(_)) {
+        return None;
+    }
+    let reduced = reduce_forced(reporting, type_.clone()).ok()?;
+    let unfolded = unfolded_with(reporting, &reduced).ok()?;
+    let Subterm::Match(outermost) = &*unfolded else {
+        return None;
+    };
+    let mut stopped = outermost;
+    while let Subterm::Match(within) = &*stopped.head {
+        stopped = within;
+    }
+    let Match { head, cases, .. } = stopped;
+    if stuck_on_metavar(reporting, head) || !matches!(is_prop(reporting, type_), Ok(false)) {
+        return None;
+    }
+    if let Cases::Induct { family, cases, .. } = cases
+        && (cases.is_empty() || !opens(reporting, family))
+    {
+        return None;
+    }
+    if !records_case_equation(&reporting.certifier_spelling(head)) {
+        return None;
+    }
+
+    // A text or a character is matched by its literal, where its match takes apart the bytes or the code it holds.
+    let head = match &**head {
+        Subterm::Proj(Proj {
+            head: whole,
+            field: Field::Struct(name, _),
+        }) if literal_carriers(reporting).contains(name) => whole,
+        _ => head,
+    };
+    let value = resolved_for_display(reporting, head);
+    let named = locals_outside_spines(&value).iter().all(Free::nameable);
+    let written = !matches!(&*value, Subterm::Match(_) | Subterm::Let(_))
+        && named
+        && reader_writes(reporting, &value);
+
+    written.then_some(value)
 }
 
 /// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not known to terminate it names reaches, through the bodies of the definitions not known to terminate, each read once. Shown as a mismatch's side is, a name stands in it as written or where its unfolding stalled, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told.

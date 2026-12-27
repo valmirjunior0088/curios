@@ -1161,10 +1161,17 @@ pub fn elaborate_func_check(
         Subterm::FuncType(ft) => ft,
         Subterm::Metavar(_) => return park_checking(context, term, &expectation),
         reduced => {
-            return Err(
-                Error::not_a_function_type(expectation.type_.clone(), reduced)
-                    .checked_as(expectation.site.as_ref()),
-            );
+            return Err(pending(
+                context,
+                [&expectation.type_, &reduced.into()],
+                |reporting, [expected, reduced]| {
+                    Error::not_a_function_type(
+                        resolved_for_display(reporting, &expected),
+                        resolved_for_display(reporting, &reduced),
+                    )
+                },
+            )
+            .checked_as(expectation.site.as_ref()));
         }
     };
     let expected = expectation.type_;

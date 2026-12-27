@@ -51,7 +51,7 @@ fn an_io_description_of_a_type_is_no_type() {
     );
 }
 
-// A type computed through a monadic loop stays folded: `chosen` does not descend, so `dependent`'s parameter type stands as `Option/unwrap_or(chosen(n), Nat)` and its declaration forms, and the call that hands it a `Nat` is refused, naming `chosen`.
+// A type computed through a monadic loop stays folded: `chosen` does not descend, so `dependent`'s parameter type stands as `Option/unwrap_or(chosen(n), Nat)` and its declaration forms, and the call that hands it a `Nat` is refused, naming `chosen`. No arm is said to know what `chosen(0)` is: it names no local, so an arm on it records nothing.
 #[test]
 fn a_monadic_type_computation_that_does_not_descend_stays_folded() {
     let error = typecheck(
@@ -66,7 +66,9 @@ fn a_monadic_type_computation_that_does_not_descend_stays_folded() {
     )
     .expect_err("a type over a loop does not reduce");
     assert!(
-        error.contains("type mismatch") && error.contains("`chosen` is kept folded"),
+        error.contains("type mismatch")
+            && error.contains("`chosen` is kept folded")
+            && !error.contains("so `match` on"),
         "{error}"
     );
 }
