@@ -15,7 +15,7 @@ test a_sleep_holds_only_its_own_branch =>
     let n = Io/select([Io/bind(Io/sleep(Duration/of_secs(3600)), (()) => Io/pure(1)), Io/pure(2)])!;
     Test/assert("the branch that does not sleep wins", n == 2);
 
--- Three sleeps side by side, the longest first and the shortest between the others, and among them a branch that waits on no handle: each wakes as its own deadline comes, read by its handle's place among those the driver waits on, so they wake in their deadlines' order.
+-- Four sleeps, the longest first and two of them in one branch, which waits on both their handles, and among them a branch that waits on no handle: each wakes as its own deadline comes, read by its handle's place among those the driver waits on, so they wake in their deadlines' order.
 test a_branch_wakes_by_the_place_of_its_own_handle =>
     let woken = Box/new(@List(Nat), [])!;
     let last = Future/new(@{})!;
@@ -23,11 +23,14 @@ test a_branch_wakes_by_the_place_of_its_own_handle =>
         let () = Io/sleep(Duration/of_millis(millis))!;
         Box/update(woken, (tags) => [..tags, tag]);
     let longest() -> Io({}) =>
-        let () = slept(3, 30)!;
+        let () = slept(4, 40)!;
         Future/fill(last, ());
-    let _ = Io/all([longest(), Future/wait(last), slept(1, 10), slept(2, 20)])!;
+    let pair() -> Io({}) =>
+        let _ = Io/both(slept(3, 30), slept(1, 10))!;
+        Io/pure(());
+    let _ = Io/all([longest(), Future/wait(last), pair(), slept(2, 20)])!;
     let order = Box/get(woken)!;
-    Test/equal(order, [1, 2, 3]);
+    Test/equal(order, [1, 2, 3, 4]);
 
 test a_wait_on_a_future_goes_on_once_the_branch_beside_it_fills_it =>
     let f = Future/new(@{})!;
