@@ -193,10 +193,8 @@ pub fn check_dependent_fields(
             context,
             field,
             Expectation {
-                type_: ty,
                 site: site.clone(),
-                now: false,
-                among_arms: false,
+                ..Expectation::own(ty)
             },
             &BTreeSet::new(),
         ),

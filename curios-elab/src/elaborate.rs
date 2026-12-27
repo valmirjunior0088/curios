@@ -95,6 +95,8 @@ pub struct Expectation {
     pub now: bool,
     /// Whether nothing states the type but the arms of a `match` among themselves, the first read giving it: what a refusal says, since its reader wrote it nowhere.
     pub among_arms: bool,
+    /// Whether the term's author wrote the type beside it, as they do a definition's and a `let`'s annotation: a function checked at it answers what they wrote, which a refusal may ask them to write otherwise. One handed to a callee or held by a structure answers what that one takes.
+    pub stated: bool,
 }
 
 impl Expectation {
@@ -105,6 +107,15 @@ impl Expectation {
             site: None,
             now: false,
             among_arms: false,
+            stated: false,
+        }
+    }
+
+    /// [`Expectation::own`] of a type the term's author wrote beside it.
+    pub fn stated(type_: Term) -> Self {
+        Self {
+            stated: true,
+            ..Self::own(type_)
         }
     }
 
@@ -115,6 +126,7 @@ impl Expectation {
             site: Some(site),
             now: false,
             among_arms: false,
+            stated: false,
         }
     }
 
@@ -125,6 +137,7 @@ impl Expectation {
             site: self.site.clone(),
             now: false,
             among_arms: self.among_arms,
+            stated: self.stated,
         }
     }
 

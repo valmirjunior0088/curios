@@ -272,7 +272,11 @@ fn a_region_that_names_no_monad_is_still_refused() {
         /std/print("x")
         "#,
     );
-    assert!(rigid.contains("not a monad"), "unexpected error: {rigid}");
+    assert!(
+        rigid.contains("not a monad")
+            && rigid.contains("one whose result is `/std/Io(Bool)` sequences this one"),
+        "unexpected error: {rigid}"
+    );
 
     let undetermined = error(
         r#"
@@ -289,7 +293,108 @@ fn a_region_that_names_no_monad_is_still_refused() {
     );
 }
 
-/// The region a refusal shows is written as a program writes it, as every type of a report is: its equality by its operator, with no line saying a term is shown as the compiler holds it.
+/// The result that would sequence a `!` is the monad of the action it runs at the function's own result. A `!` on a value of no monad is told none, having none to be sequenced by.
+#[test]
+fn a_region_that_is_no_monad_is_told_the_result_to_write() {
+    for (parameter, told) in [
+        (
+            "Option(Nat)",
+            "one whose result is `Option(Str)` sequences this one",
+        ),
+        (
+            "Io/Try(Nat, Nat)",
+            "one whose result is `Io/Try(Nat, Str)` sequences this one",
+        ),
+        ("Nat", ""),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Io, Nat, Option, Str}
+            let f(a: ${parameter}) -> Str =>
+                let n = a!;
+                Nat/to_str(n);
+            /std/print("")
+            "#,
+            parameter
+        ));
+
+        assert!(
+            report.contains("not a monad")
+                && report.contains(told)
+                && report.contains("one whose result is") != told.is_empty(),
+            "{parameter}: {report}"
+        );
+    }
+}
+
+/// A result is told where its author wrote it beside the function: a definition's, one a `let` states, and one an arm of its body specializes, told as it is written. It is told of no function whose result is another's to fix, one handed to a call, held by a structure or a witness, or stated under a name that stands for its type, nor of one that answers a type, whose readers read a type there.
+#[test]
+fn a_result_is_told_to_the_author_who_wrote_it_alone() {
+    let told = "one whose result is `Io(Nat)` sequences this one";
+    for (item, result) in [
+        ("let f(n: Nat) -> Nat => let () = print(\"a\")!; n;", told),
+        (
+            "let f(n: Nat) -> Nat => let g(m: Nat) -> Nat => match print(\"a\")! | () => m end; g(n);",
+            told,
+        ),
+        (
+            "let Fam(n: Nat) -> Type => match n | 0 => Nat | _ => Str end;\nlet f(n: Nat) -> Fam(n) => match n | 0 => let () = print(\"a\")!; 0 | _ => \"\" end;",
+            "one whose result is `Io(Fam(n))` sequences this one",
+        ),
+        (
+            "let f(xs: List(Nat)) -> Nat => List/fold(xs, 0, (x, acc) => let () = print(\"a\")!; acc + x);",
+            "",
+        ),
+        (
+            "struct Step: pub Type { run: (Nat) -> Nat }\nlet s: Step = Step { run = (n) => let () = print(\"a\")!; n };",
+            "",
+        ),
+        (
+            "struct Own: pub Type { n: Nat }\nsatisfy Show(Own) { show(o) => let () = print(\"a\")!; Nat/to_str(o.n) }",
+            "",
+        ),
+        (
+            "let Step: Type = (Nat) -> Nat;\nlet f: Step = (n) => let () = print(\"a\")!; n;",
+            "",
+        ),
+        ("let f(n: Nat) -> Type => let () = print(\"a\")!; Nat;", ""),
+    ] {
+        let report = error(&fill!(
+            "use /std/{Io, List, Nat, Show, Str, print}\n${item}\nprint(\"\")\n",
+            item
+        ));
+
+        assert!(
+            report.contains("not a monad")
+                && report.contains(result)
+                && report.contains("one whose result is") != result.is_empty(),
+            "{item}: {report}"
+        );
+    }
+}
+
+/// A goal in the action a refused `!` runs is told by no report, as no goal of a refused declaration is, though the refusal reads the action.
+#[test]
+fn a_goal_in_a_refused_bangs_action_is_told_by_no_report() {
+    let report = error(
+        r#"
+        use /std/{Nat, print}
+        let f(n: Nat) -> Nat =>
+            let () = print(?)!;
+            n;
+        print("")
+        "#,
+    );
+
+    assert!(
+        report.contains("not a monad")
+            && report.matches("[error]").count() == 1
+            && !report.contains("expected"),
+        "{report}"
+    );
+}
+
+/// The region a refusal shows is written as a program writes it, as every type of a report is: its equality by its operator, with no line saying a term is shown as the compiler holds it. A proposition is what no action answers, so no result to write is told.
 #[test]
 fn a_region_that_is_no_monad_is_written_as_its_reader_writes_it() {
     let report = error(
@@ -304,6 +409,7 @@ fn a_region_that_is_no_monad_is_written_as_its_reader_writes_it() {
     );
     assert!(
         report.contains("not a monad\n│  region: `Holds(s == t)`")
+            && !report.contains("one whose result is")
             && !report.contains("as the compiler holds it"),
         "unexpected report:\n{report}"
     );

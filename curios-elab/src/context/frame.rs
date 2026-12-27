@@ -720,6 +720,8 @@ pub struct Frame {
     at_parts: bool,
     /// Whether this frame or one beneath is a function's body, whose result type is the region a `!` within it sequences in. Known where the body opens, and read where a `!` there is refused, which may be a retry standing on the frame.
     body: bool,
+    /// The result of the function whose body this frame or the innermost beneath it that is one is, where its author wrote it beside the function ([`Expectation::stated`](crate::Expectation::stated)). `None` where whoever takes the function fixes what it answers.
+    result: Option<Term>,
     /// The member this frame or the innermost beneath it that says so was entered for, where a group elaborates: whose written binders are counted, whose unbound names are asked about and whose module is stood in. The frame's, so that what waits in it is resumed as that member's, whichever member is under way by then.
     member: Option<MemberUnderway>,
 }
@@ -769,6 +771,7 @@ impl Frame {
                 arm: None,
                 at_parts: false,
                 body: false,
+                result: None,
                 member: None,
             };
         };
@@ -821,6 +824,7 @@ impl Frame {
             arm: None,
             at_parts: false,
             body: beneath.body,
+            result: beneath.result.clone(),
             member: beneath.member,
         }
     }

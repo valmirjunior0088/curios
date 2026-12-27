@@ -346,9 +346,16 @@ impl<'s> Frames<'s> {
         self.innermost().at_parts = true;
     }
 
-    /// Say that the frame being elaborated is a function's body. It leaves with the frame.
-    pub fn open_body(&mut self) {
-        self.innermost().body = true;
+    /// Say that the frame being elaborated is a function's body, and `result` what its author wrote that it answers, where they did. Both leave with the frame.
+    pub fn open_body(&mut self, result: Option<Term>) {
+        let frame = self.innermost();
+        frame.body = true;
+        frame.result = result;
+    }
+
+    /// What the function whose body is being elaborated answers, where its author wrote it beside the function.
+    pub fn stated_result(&self) -> Option<&Term> {
+        self.innermost_frame().result.as_ref()
     }
 
     /// Say that the frame being elaborated is `member`'s, and so is every frame inside it. It leaves with the frame.

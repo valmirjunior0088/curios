@@ -1221,10 +1221,6 @@ macro_rules! parts {
                 reduced,
                 unit_for_a_type: _,
             }
-            | Self::BangRegionNotAMonad {
-                region: read,
-                reduced,
-            }
             | Self::MatrixStructHead {
                 head: _,
                 scrutinee: read,
@@ -1244,6 +1240,17 @@ macro_rules! parts {
             } => {
                 $visit(Part::Stated(read));
                 $visit(Part::Stated(reduced));
+            }
+            Self::BangRegionNotAMonad {
+                region,
+                reduced,
+                sequencing,
+            } => {
+                $visit(Part::Stated(region));
+                $visit(Part::Stated(reduced));
+                if let Some(sequencing) = sequencing {
+                    $visit(Part::Term(sequencing));
+                }
             }
             Self::NotAStructType { found: read }
             | Self::UnknownSuperclass {
@@ -2132,10 +2139,11 @@ pub enum Error {
     BangRegionUndetermined,
     /// A postfix `!` in a region whose type is *known* and is no monad — the rigid twin of [`Error::BangRegionUndetermined`], and the case `documentation/language.md` states as "a `(Str, Bool) -> Bool` has nowhere to sequence one".
     ///
-    /// Raised by `elaborate_bang` alone, which reads the region's monad and resolves its `Monad` witness itself: a region whose head applies to nothing has no monad to read, and one whose monad has no witness has nothing to sequence through. Left to `/std/ops/Monad/bind`, either would be reported against a premise of a call the author never wrote. `region` is the type the reader must look at, the result of the function the `!` stands in, and `reduced` what it came to, whose head was read.
+    /// Raised by `elaborate_bang` alone, which reads the region's monad and resolves its `Monad` witness itself: a region whose head applies to nothing has no monad to read, and one whose monad has no witness has nothing to sequence through. Left to `/std/ops/Monad/bind`, either would be reported against a premise of a call the author never wrote. `region` is the type the reader must look at, the result of the function the `!` stands in, and `reduced` what it came to, whose head was read. `sequencing` is the result that would sequence the action the `!` runs, that action's monad at the one the function's author wrote, where they wrote one and it is an action of one.
     BangRegionNotAMonad {
         region: Box<Reported>,
         reduced: Box<Reported>,
+        sequencing: Option<Box<Reported>>,
     },
     /// A postfix `!` outside a function's body: in a top-level value or a witness's value. A function's body is the one region a `!` sequences in, a test's body and a program's final term each counting as one, so a value that sequences is written as a function of none.
     BangOutsideAFunction,
@@ -2729,10 +2737,15 @@ impl Error {
         Self::BangRegionUndetermined
     }
 
-    pub fn bang_region_not_a_monad<U: Into<Term>, V: Into<Term>>(region: U, reduced: V) -> Self {
+    pub fn bang_region_not_a_monad<U: Into<Term>, V: Into<Term>>(
+        region: U,
+        reduced: V,
+        sequencing: Option<Term>,
+    ) -> Self {
         Self::BangRegionNotAMonad {
             region: Box::new(Reported::from(region)),
             reduced: Box::new(Reported::from(reduced)),
+            sequencing: sequencing.map(|sequencing| Box::new(Reported::from(sequencing))),
         }
     }
 

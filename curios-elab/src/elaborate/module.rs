@@ -21,7 +21,7 @@ use {
     crate::{
         Context, Declared, Error, Established, GoalReport, GoalSite, Published, Readers,
         RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to, body_levels, check,
-        check_concept_registry, check_is_sort, classify_totality, compared_levels,
+        check_as, check_concept_registry, check_is_sort, classify_totality, compared_levels,
         decide_polarities, definition_variances, field_variances, file_settled_places,
         finalize_definition, finalize_signature, goals_written, group_levels, hold_prop,
         member_variances, parameter_field, premise_answering, record_definition_totalities,
@@ -550,7 +550,7 @@ fn elaborate_module_let(
         .then(|| context.fresh(def.name.qualifier().map(Qualifier::last)));
     let body = match own {
         None => {
-            let body = check(context, &def.body, type_.clone())?;
+            let body = check_as(context, &def.body, Expectation::stated(type_.clone()))?;
             context.sweep_parked()?;
             body
         }
@@ -1514,7 +1514,7 @@ fn elaborate_members(
     for (def, type_) in defs.iter().zip(&read) {
         context.enter_value(&def.kind);
         let body = context.within_member(&def.name, |context| {
-            check(context, &def.body, type_.clone())
+            check_as(context, &def.body, Expectation::stated(type_.clone()))
         })?;
         bodies.push(body);
     }

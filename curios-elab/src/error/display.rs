@@ -2409,7 +2409,11 @@ impl Displayed<'_> {
                 f.stating("`!` sequences in its region's monad, read from the region's type");
                 f.stating("annotate the enclosing result type to fix the monad");
             }
-            Error::BangRegionNotAMonad { region, reduced } => {
+            Error::BangRegionNotAMonad {
+                region,
+                reduced,
+                sequencing,
+            } => {
                 f.text("not a monad");
                 f.stating(format_args!(
                     "region: {}",
@@ -2417,6 +2421,12 @@ impl Displayed<'_> {
                 ));
                 f.stating("`!` sequences in its region's monad, read from the region's type");
                 f.stating("a function whose result is not a monad has nowhere to sequence one");
+                if let Some(sequencing) = sequencing {
+                    f.stating(format_args!(
+                        "one whose result is {} sequences this one",
+                        Code(sequencing.spelled(spelling))
+                    ));
+                }
             }
             Error::BangOutsideAFunction => {
                 f.text("`!` outside a function");

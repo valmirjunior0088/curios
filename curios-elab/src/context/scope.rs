@@ -220,8 +220,13 @@ impl<'s> Context<'s> {
     }
 
     /// [`Frames::open_body`](super::Frames::open_body): say that the frame being elaborated is a function's body, whose result type is the region a `!` there sequences in.
-    pub(crate) fn open_body(&mut self) {
-        self.typing.frames.open_body();
+    pub(crate) fn open_body(&mut self, result: Option<Term>) {
+        self.typing.frames.open_body(result);
+    }
+
+    /// [`Frames::stated_result`](super::Frames::stated_result).
+    pub(crate) fn stated_result(&self) -> Option<&Term> {
+        self.typing.frames.stated_result()
     }
 
     /// [`Frames::assume`](super::Frames::assume), stamping the write.

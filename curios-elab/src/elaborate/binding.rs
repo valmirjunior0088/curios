@@ -7,8 +7,8 @@ use {
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
         Occurrence, ParkedWork, Provenance, Resolution, Restriction, SlotPositions,
         blocked_on_metavar, callee, check, check_as, check_is_sort, convert, differ, elaborate,
-        equate, expect, expect_as, may_be_lost, metavar_origins, metavar_spines, mismatch_at,
-        monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
+        equate, expect, expect_as, is_prop, may_be_lost, metavar_origins, metavar_spines,
+        mismatch_at, monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
         resolve_witness, resolve_witness_goal, resolve_witness_goal_or, resolved_for_display,
         resolves, states_a_type, stuck_on_metavar, written_place, zonk_solved_term_metas,
     },
@@ -58,7 +58,8 @@ pub fn elaborate_let(
                 // The body is checked against — and the binder assumed at — the *rebuilt* annotation: insertion saturates applications during elaboration, and a lowered (under-applied) type reaching the reducer would open a telescope at the wrong arity.
                 _ => {
                     let type_elaborated = check_is_sort(context, &type_)?.0;
-                    let body_elaborated = check(context, &body, type_elaborated.clone())?;
+                    let stated = Expectation::stated(type_elaborated.clone());
+                    let body_elaborated = check_as(context, &body, stated)?;
                     (type_elaborated, body_elaborated)
                 }
             };
@@ -651,10 +652,12 @@ pub fn elaborate_bang(
     // The bind's monad is the region's, supplied before any action is checked. Left to the bind call's own inference, `M` is pinned by whichever side unifies first — the action's type, since arguments elaborate before the result meets the expected type — so an action of another monad no lift wraps would fix the region to *its* monad, and the mismatch would surface at the outermost `!` of the region, against an action that was never wrong.
     //
     // **Whether the region is a monad at all is decided here, not left to the wrapper.** The region is already reduced and not flex, so its head is a former, a variable or an atom; a variable-headed region — `M(Nat)` under a `use Monad(M)` premise — is exactly what the imitation solves. `None` therefore means the head applies to nothing and `?M(?B)` can never meet it; a monad read and no witness of it means nothing to sequence through. Left to the wrapper, either would be reported against a premise of a call the author never wrote. Deciding both here changes no acceptance, only what the reader is told.
+    let refused =
+        |context: &mut Context| no_monad(context, [&expected.type_, &region], &bang.action);
     let Some(monad) = region_monad(context, &region, term.extent())? else {
-        return Err(no_monad(context, [&expected.type_, &region]).at_opt(term.extent()));
+        return Err(refused(context).at_opt(term.extent()));
     };
-    let witness = sequencing_witness(context, &monad, [&expected.type_, &region], term)?;
+    let witness = sequencing_witness(context, &monad, term, refused)?;
     let bind = context.syntax().monad.bind;
     // The call is read as one written out: the monad and the witness found for it stand in it as the terms they are.
     let head = Lowered::registered_method(bind);
@@ -677,18 +680,40 @@ pub fn elaborate_bang(
     elaborate(context, &app, mode).map_err(|error| said_of_the_bang(error, &bound))
 }
 
-/// The refusal of a `!` in a region of type `written`, which came to `reduced` and is no monad's, each shown in its display form.
-fn no_monad(context: &mut Context, [written, reduced]: [&Term; 2]) -> Error {
+/// The refusal of a `!` that runs `action` in a region of type `written`, which came to `reduced` and is no monad's, with the result that would sequence it ([`region_sequencing`]), each shown in its display form.
+fn no_monad(context: &mut Context, [written, reduced]: [&Term; 2], action: &Lowered) -> Error {
+    let sequencing = region_sequencing(context, action);
+
     pending(
         context,
         [written, reduced],
-        |reporting, [written, reduced]| {
+        move |reporting, [written, reduced]| {
             Error::bang_region_not_a_monad(
                 resolved_for_display(reporting, &written),
                 resolved_for_display(reporting, &reduced),
+                sequencing.map(|sequencing| resolved_for_display(reporting, &sequencing)),
             )
         },
     )
+}
+
+/// The result the author of the function around `action` would write to sequence it there: the action's own monad at the one they wrote, `Io(Nat)` for a `Nat`. `None` where the result is not theirs to write ([`Context::stated_result`]), where it is a proposition, which no action answers, or a sort, whose readers read a type there, and where the action is refused itself or is of no monad.
+fn region_sequencing(context: &mut Context, action: &Lowered) -> Option<Term> {
+    let result = context.stated_result()?.clone();
+    if matches!(&*reduce_with(context, &result).ok()?, Subterm::Sort(_))
+        || is_prop(context, &result).ok()?
+    {
+        return None;
+    }
+    let (_, type_) = elaborate(context, action, Mode::Infer).ok()?;
+    let type_ = reduce_with(context, &type_).ok()?;
+    if !is_action(context, &type_).ok()? {
+        return None;
+    }
+    let monad = monad_of(context, &type_, &Term::type_ground()).ok()??;
+    let sequencing = reduce_with(context, &Term::apply(monad, [result])).ok()?;
+
+    Some(zonk_solved_term_metas(context, &sequencing))
 }
 
 /// `error`, raised by the call of `bind` a `!` is elaborated through, as the `!` the reader wrote says it: the action it runs is checked as that call's first argument, a call no reader wrote, so the site naming it is left out and the action stands where it was written.
@@ -711,12 +736,12 @@ fn said_of_the_bang(error: Error, bind: &CalleeId) -> Error {
     }
 }
 
-/// The `Monad` witness a `!` sequences through, resolved where the `!` stands, as an operator resolves the witness it dispatches through ([`infix_method`]): a region whose monad has none is refused as a region that is no monad. `None` where the registry names no `Monad` concept — an embedding elaborating without the prelude — and the wrapper then asks for the witness itself.
+/// The `Monad` witness a `!` sequences through, resolved where the `!` stands, as an operator resolves the witness it dispatches through ([`infix_method`]): a region whose monad has none is refused as a region that is no monad, with what `refused` answers. `None` where the registry names no `Monad` concept — an embedding elaborating without the prelude — and the wrapper then asks for the witness itself.
 fn sequencing_witness(
     context: &mut Context,
     monad: &Term,
-    region: [&Term; 2],
     term: &Lowered,
+    refused: impl FnOnce(&mut Context) -> Error,
 ) -> Result<Option<Term>, Error> {
     let bind = context.syntax().monad.bind;
     let concept_name = Global::Authored(bind.concept.qualifier());
@@ -744,7 +769,7 @@ fn sequencing_witness(
     let (slot, witness) =
         context.fresh_witness_metavar(goal.clone(), term.extent(), provenance.clone());
     resolve_witness_goal_or(context, slot, &goal, provenance, term, |context, _| {
-        no_monad(context, region)
+        refused(context)
     })?;
 
     Ok(Some(witness))
@@ -1048,6 +1073,8 @@ pub fn elaborate_func_check(
     term: &Lowered,
     expectation: Expectation,
 ) -> Result<(Term, Term), Error> {
+    // A result is its author's to write where the function's type is written out beside it, and not where a name stands for one.
+    let stated = expectation.stated && matches!(&*expectation.type_, Subterm::FuncType(_));
     let reduced_expected = reduce_with(context, &expectation.type_)?;
     let ft = match Term::unwrap_or_clone(reduced_expected) {
         Subterm::FuncType(ft) => ft,
@@ -1156,7 +1183,7 @@ pub fn elaborate_func_check(
 
         let body = written.body().expect("a cursor past every entry");
         let output = expecting.body().expect("a cursor past every entry");
-        context.open_body();
+        context.open_body(stated.then(|| output.clone()));
         check(context, &body, output)
     })?;
 
@@ -1246,7 +1273,7 @@ pub fn elaborate_func_infer(
         _ => None,
     };
     let (body, output) = context.with_frame(|context| {
-        context.open_body();
+        context.open_body(None);
         walk(context, telescope, plicities, settle, &mut domains)
     })?;
 
