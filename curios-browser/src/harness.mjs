@@ -99,7 +99,7 @@ class Made {
  * - `status`, `stdio`, `deadlock`, `defect`: the wire code table, the numbers the standard streams are, the report of a program suspended on nothing and what closes a stop only a defect of Curios's own brings about, from the configuration curios-browser renders;
  * - `rows`: from that configuration too — the name the standard library declares each of the host's rows under, beside the host method that answers it;
  * - `args`: optional, the program's name and then its arguments, each a `Uint8Array`, which a page passes and the playground does not;
- * - `hooks`: optional `{ onStdout?, onStderr?, foreign? }` — `onStdout`/`onStderr` are streaming callbacks, each handed every write to its stream as a `Uint8Array` it owns, which the run then keeps no copy of; `foreign` implements `foreign` declarations, keyed by fully qualified name (e.g. `{ "/frobnicate": fn }`), each held to its row as `checked` states, and answers a row before the host does — at once, or later by a promise, the call suspending while it is pending and the signal the hook was handed aborted where the call is cancelled or the run ends.
+ * - `hooks`: optional `{ onStdout?, onStderr?, foreign? }` — `onStdout`/`onStderr` are streaming callbacks, each handed every write to its stream as a `Uint8Array` it owns, which the run then keeps no copy of; `foreign` implements `foreign` declarations, keyed by fully qualified name (e.g. `{ "/frobnicate": fn }`), each held to its row as `checked` states, and answers a row before the host does — at once, or later by a promise, the call suspending while it is pending and the signal the hook was handed aborted where the call is cut, which is over once the promise has settled, or where the run ends.
  *
  * Resolves to `{ stdout, stderr, exitCode, trap, returned }`: the output of each stream no hook took, accumulated, the code the program exited with (0 when `main` returns), the trap message if execution failed instead, and whether `main` returned, which an exit, `0` included, a deadlock and a trap do not — what a test program's runner reads a test's records by. What the entry yields is the unit every program yields, which is not read.
  */
@@ -604,7 +604,7 @@ export async function run(config) {
       `${row.name}: what answers it ${ended}: ${spelled(thrown)}`,
     );
 
-  // A program's own `foreign` row, implemented by `hook`: the operands decoded into copies the hook owns, then an `AbortSignal` that fires where the call is cancelled or the run ends with it pending, and what it answers held to the row's results and copied in — nothing for a row with none, the one value for a row with one, and an object keyed by exactly the results' labels for a row with several, or a promise of one of those, which answers the row later. A row that does not return is answered by a hook that does not either, which ends the program by throwing. A violation stops the program, naming the row.
+  // A program's own `foreign` row, implemented by `hook`: the operands decoded into copies the hook owns, then an `AbortSignal` that fires where the call is cut or the run ends with it pending, and what it answers held to the row's results and copied in — nothing for a row with none, the one value for a row with one, and an object keyed by exactly the results' labels for a row with several, or a promise of one of those, which answers the row later. A row that does not return is answered by a hook that does not either, which ends the program by throwing. A violation stops the program, naming the row.
   const checked =
     (row, hook) =>
     (...operands) => {
@@ -716,7 +716,7 @@ export async function run(config) {
     }
   };
 
-  // The reply nothing reads that a call still pending, or dropped, answers.
+  // The reply nothing reads that a call still pending, or cut, answers.
   const fillers = (row) => {
     const values = row.results.map(({ type }) => filler(type));
 
@@ -732,15 +732,16 @@ export async function run(config) {
   // The controllers of the hooks' promises still pending. A trap ends the run with no cancel, so what is left here is aborted where the run ends, as a host drops with its store what it was still waiting on.
   const awaited = new Set();
 
-  // File a hook's promise under a handle of its own, ready once the promise settles, and answer the token the call suspends on: that handle, as an `Option(Handle)` holding it crosses. The promise is attached to here and nowhere else, so one pending through any number of waits holds nothing of them: settling, it says so in its entry, which the next wait reads, and wakes the wait in force. Closing the handle aborts the hook's signal.
-  const filed = (pending) => {
+  // File a hook's promise under a handle of its own, ready once the promise settles, and answer the token the call suspends on: that handle, as an `Option(Handle)` holding it crosses. The promise is attached to here and nowhere else, so one pending through any number of waits holds nothing of them: settling, it says so in its entry, which the next wait reads, and wakes the wait in force. A cut aborts the hook's signal and is over once the promise has settled, however it does: whatever can be aborted says so by rejecting its promise (https://dom.spec.whatwg.org/#abortcontroller-api-integration), and nobody reads what a call that was cut came to.
+  const file = (pending) => {
     awaited.add(pending.controller);
 
     const entry = {
       settled: false,
+      cut: false,
       ready: () => entry.settled,
-      close: () => {
-        awaited.delete(pending.controller);
+      abort: () => {
+        entry.cut = true;
         pending.controller.abort();
       },
     };
@@ -767,25 +768,26 @@ export async function run(config) {
     return new Made(entry);
   };
 
-  // Every row that returns carries the lane beside its own operands and results: the token of a call still pending and whether it is dropped coming in, and the token of a call still pending going out. A first call answers at once with no token, or, where a hook answered a promise, with fillers beside the token of the reply it files. A call that asks again with the token answers the reply once the promise has settled — and stops the program, naming the row, where it rejected or settled with what is outside the row — and fillers beside the same token until then; a token that names no reply here stops the program. A call that drops its token closes it, which aborts the hook's signal, and answers fillers, as one that drops nothing does.
+  // Every row that returns carries the lane beside its own operands and results: the token of a call still pending and whether it is cut coming in, and the token of a call still pending going out. A first call answers at once with no token, or, where a hook answered a promise, with fillers beside the token of the reply it files. A call that asks again with the token answers the reply once the promise has settled — and stops the program, naming the row, where it rejected or settled with what is outside the row — and fillers beside the same token until then; a token that names no reply here stops the program. A call that is cut aborts the hook's signal and answers fillers beside its token too, until the promise has settled, and beside none once it has, which is how it answers from then on, however it is asked; so does one cut with no token, or with one that names nothing here.
   const laned =
     (row, answer) =>
     (...operands) => {
-      const dropped = truth(operands.pop(), mishanded(row));
+      const cut = truth(operands.pop(), mishanded(row));
       const pending = operands.pop();
       const handle = pending === null ? null : handled(pending);
+      const entry = handle === null ? undefined : Made.entry(handle);
+      const filed = entry?.settled !== undefined;
 
-      if (dropped) {
-        Made.entry(handle)?.close?.();
-        Made.forget(handle);
+      if (cut) {
+        if (!filed) {
+          return withToken(row, fillers(row), null);
+        }
 
-        return withToken(row, fillers(row), null);
+        entry.abort();
       }
 
       if (handle !== null) {
-        const entry = Made.entry(handle);
-
-        if (entry?.settled === undefined) {
+        if (!filed) {
           defect(
             `${row.name}: the call asks again with a token that names no reply this host holds`,
           );
@@ -796,6 +798,10 @@ export async function run(config) {
         }
 
         Made.forget(handle);
+
+        if (entry.cut) {
+          return withToken(row, fillers(row), null);
+        }
 
         if ("rejected" in entry.outcome) {
           throw failed(row, "rejected", entry.outcome.rejected);
@@ -811,7 +817,7 @@ export async function run(config) {
       const reply = answer(...operands);
 
       return reply instanceof Pending
-        ? withToken(row, fillers(row), filed(reply))
+        ? withToken(row, fillers(row), file(reply))
         : withToken(row, reply, null);
     };
 

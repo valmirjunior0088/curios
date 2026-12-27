@@ -1331,32 +1331,54 @@ main()
   assert.deepEqual([exitCode, stdout], [0, "tick 6"]);
 });
 
-test("a call cancelled while its hook's promise is pending aborts the hook's signal", async () => {
-  let aborted = false;
-
-  const { exitCode, stdout } = await execute(
-    `
+const CUT = `
 foreign hang(Nat) -> Nat;
 use /std/{Io, print}
 use /std/time/{Duration}
 let main() -> /std/Io({}) =>
-    let came = Io/timeout(Duration/of_millis(10), hang(1))!;
+    let tick = Io/bind(Io/sleep(Duration/of_millis(30)), (_) => print("tick "));
+    let (came, _) = Io/both(Io/timeout(Duration/of_millis(10), hang(1)), tick)!;
     print(match came | some(_) => "came" | none() => "timed out" end);
 main()
-`,
-    {
-      foreign: {
-        "/hang": (_, signal) =>
-          new Promise(() => {
-            signal.addEventListener("abort", () => {
-              aborted = true;
-            });
-          }),
-      },
-    },
-  );
+`;
 
-  assert.deepEqual([exitCode, stdout, aborted], [0, "timed out", true]);
+test("a call cut while its hook's promise is pending aborts the hook's signal, and a rejection ends it", async () => {
+  let aborted = false;
+
+  const { exitCode, stdout } = await execute(CUT, {
+    foreign: {
+      "/hang": (_, signal) =>
+        new Promise((_, reject) => {
+          signal.addEventListener("abort", () => {
+            aborted = true;
+            reject(signal.reason);
+          });
+        }),
+    },
+  });
+
+  assert.deepEqual([exitCode, stdout, aborted], [0, "tick timed out", true]);
+});
+
+// What the hook settles with is outside its row, which nobody reads once the call is cut.
+test("a call that is cut ends once its hook's promise settles, however late, and the rest of the program runs meanwhile", async () => {
+  let settled = false;
+
+  const { exitCode, stdout } = await execute(CUT, {
+    foreign: {
+      "/hang": (_, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => {
+            setTimeout(() => {
+              settled = true;
+              resolve("no Nat");
+            }, 100);
+          });
+        }),
+    },
+  });
+
+  assert.deepEqual([exitCode, stdout, settled], [0, "tick timed out", true]);
 });
 
 test("a run that traps aborts the signal of a hook whose promise is pending, and of no other", async () => {
