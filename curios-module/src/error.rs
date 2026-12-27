@@ -20,16 +20,16 @@ pub enum Error {
     OpaqueConstructorsCannotBeReExported {
         induct_decl: String,
     },
-    /// Two claimed prefixes are not disjoint: the same prefix twice, one lying inside the other's subtree, or a module declared at the compilation root under a prefix another unit claims. All are the same collision seen from a different side, and all name both parties — a reader has to know which two things to change, and only the mount table knows both.
+    /// Two units claim one prefix: two mounted at it, or one mounted at it and the other with an item at the compilation root that opens a namespace of its name. Both are the same collision seen from a different side, and both name both parties — a reader has to know which two things to change, and only the mount table knows both.
     ///
     /// A prefix *is* a package's canonical name, so naming the prefixes is naming the packages.
     MountCollision {
         /// What the unit being compiled claims, and how it claims it.
         claim: String,
-        /// The prefix already claimed that the claim is not disjoint from.
+        /// The prefix already claimed.
         claimed: String,
-        /// Who claims it.
-        claimant: String,
+        /// Whether an item claims it, which its author may name otherwise, and not a mount.
+        item: bool,
     },
     /// A scope is given one module under one label twice: by two `use` selectors, or by a `use` beside a declaration of the module's own. `first` is where the label was claimed by the claim that stood when this one was refused, where that claim was written.
     QualifierConflict {
@@ -233,14 +233,16 @@ impl Error {
             Error::MountCollision {
                 claim,
                 claimed,
-                claimant,
+                item,
             } => {
                 f.text("prefix collision");
                 f.stating(format_args!(
-                    "{claim} collides with `{claimed}`, claimed by {claimant}"
+                    "{claim} collides with `{claimed}`, claimed by a unit already in scope"
                 ));
                 f.stating("a prefix belongs to exactly one unit");
-                f.stating("no claimed prefix lies within another's subtree");
+                if *item {
+                    f.stating("give it another name");
+                }
             }
             Error::PrivateItemInPublicInterface {
                 item,

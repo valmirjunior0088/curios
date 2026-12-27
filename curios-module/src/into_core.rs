@@ -470,24 +470,26 @@ fn mounted_children<'m>(mounts: impl Iterator<Item = &'m Mount>) -> BTreeSet<Str
         .collect()
 }
 
-/// Everything the unit being compiled claims a prefix for, each paired with how a refusal should name it.
+/// Everything the unit being compiled claims a prefix for, each with how a refusal should name it and the label that claims it, where one is written.
 ///
-/// Its mounts, and the top-level modules `root` declares, the items of the compilation root where the unit claims it, because `mod myorg` claims `/myorg` against every other unit exactly as a mount would. The mount at the root is the empty prefix, which claims nothing: every name lies within the compilation root.
-fn claims(root: &[Headed], own: &[Mount]) -> Vec<(String, Qualifier)> {
+/// Its mounts, and each of `root` that opens a namespace ([`Head::opens`]), the items of the compilation root where the unit claims it, because `mod myorg` claims `/myorg` against every other unit exactly as a mount would, and `induct myorg` does by its constructors. A `let` opens none, and takes a name there beside another unit's. The mount at the root is the empty prefix, which claims nothing: every name lies within the compilation root.
+fn claims<'h>(root: &'h [Headed], own: &[Mount]) -> Vec<(String, Qualifier, Option<&'h Label>)> {
     let mounts = own
         .iter()
         .filter(|mount| !mount.prefix.is_root())
-        .map(|mount| (format!("`{}`", mount.prefix.join()), mount.prefix));
+        .map(|mount| (format!("`{}`", mount.prefix.join()), mount.prefix, None));
 
-    let modules = root.iter().filter_map(|headed| match &headed.head {
-        Head::Mod { label, .. } => Some((
-            format!("`mod {label}` at the root"),
+    let items = root.iter().filter_map(|headed| {
+        let (keyword, label) = headed.head.opens()?;
+
+        Some((
+            format!("`{keyword}{label}` at the root"),
             Qualifier::from([label.clone()]),
-        )),
-        _ => None,
+            Some(label),
+        ))
     });
 
-    mounts.chain(modules).collect()
+    mounts.chain(items).collect()
 }
 
 /// One file-backed module as a lowering holds it: what its items declare, and their trees where anything has needed them.
@@ -1407,7 +1409,7 @@ impl<'a> Resolved<'a> {
     ///
     /// **One walk for the entry and a mounted unit.** They differ in where a root's items come from and in which prefixes the compilation root lists as children, both of which are answered below rather than duplicated: two copies of a tree walk agree only by being read, which is the shape every configuration-dependent defect in this stage has had.
     ///
-    /// No synthesized `mod sys`-style declarations here: the compilation root's own `ModuleInfo` is built from the items of the unit that claims the root, then every mounted prefix is registered as its child *explicitly* — a deliberate fact, not something recovered later by pattern-matching a qualifier's leading string segment. `insert_child` (which rejects any collision, not just pub/pub) is what catches a user's own `mod std` colliding with that registration, in either direction.
+    /// No synthesized `mod sys`-style declarations here: the compilation root's own `ModuleInfo` is built from the items of the unit that claims the root, then every mounted prefix is registered as its child *explicitly* — a deliberate fact, not something recovered later by pattern-matching a qualifier's leading string segment. `insert_child` (which rejects any collision, not just pub/pub) refuses nothing there: an item of the root's own that opens a namespace under a mounted name was refused where it is written, before discovery ([`claims`]).
     ///
     /// **Over a baseline's table, a module whose text stands keeps the baseline's entry** (`carried`): its direct interface is a function of its text alone.
     fn of(
@@ -2302,26 +2304,31 @@ fn into_core_unit_within(
         (None, None) => Rc::default(),
     };
 
+    // What the parser could not read of the root's own text, known before any file below it is loaded: a refusal from here on is told beside it.
+    broken_in(&root, &Qualifier::empty(), None, broken);
+
     // Claimed prefixes must be distinct, and this is decided before discovery — otherwise the collision surfaces from `insert_child` as an ordinary duplicate declaration, which names the label but not what else claimed it.
     //
     // Distinctness *is* disjointness here, because a prefix is one segment: no mount can lie beneath another, and a `mod json` at the root claims `/json` against a mounted package of that name exactly as a second mount would. The empty prefix takes no part — every name lies within the compilation root by construction, which is what makes it the root.
     //
     // Mount-set disjointness is what `Scoped`'s shadowing rule, the registries' duplicate-key rejection and the `ffi` import namespace all rest on, so it is checked once here rather than assumed three times.
-    for (claim, prefix) in claims(&root, &own) {
+    for (claim, prefix, item) in claims(&root, &own) {
         if let Some(earlier) = predecessor_mounts
             .iter()
             .find(|earlier| !earlier.prefix.is_root() && earlier.prefix == prefix)
         {
-            return Err(Error::MountCollision {
+            let collision = Error::MountCollision {
                 claim,
                 claimed: earlier.prefix.join(),
-                claimant: "a unit already in scope".to_string(),
+                item: item.is_some(),
+            };
+
+            return Err(match item {
+                Some(label) => located(collision, label),
+                None => collision,
             });
         }
     }
-
-    // What the parser could not read of the root's own text, known before any file below it is loaded: a refusal from here on is told beside it.
-    broken_in(&root, &Qualifier::empty(), None, broken);
 
     let Resolved {
         mut table,

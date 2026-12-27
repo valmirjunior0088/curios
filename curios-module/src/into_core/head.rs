@@ -240,6 +240,27 @@ impl Headed {
 }
 
 impl Head {
+    /// The name this item opens a namespace under, where it opens one, beside the keyword it is written with: a module's, a family's, whose constructors stand under it, and a concept's, whose methods do. A family or a concept the parser could not read opens its own, by which keyword is not known.
+    pub(super) fn opens(&self) -> Option<(&'static str, &Label)> {
+        match self {
+            Head::Mod { label, .. } => Some(("mod ", label)),
+            Head::Induct(family) => Some(("induct ", &family.label)),
+            Head::Concept(interface) => Some(("concept ", &interface.label)),
+            Head::Broken {
+                declares: Some(label),
+                lost,
+                ..
+            } if lost.members => Some(("", label)),
+            Head::Use(_)
+            | Head::Let(_)
+            | Head::Struct(_)
+            | Head::Witness
+            | Head::Foreign(_)
+            | Head::Test(_)
+            | Head::Broken { .. } => None,
+        }
+    }
+
     fn of(item: &TopItem) -> Self {
         match item {
             TopItem::Mod(declaration) => Head::Mod {

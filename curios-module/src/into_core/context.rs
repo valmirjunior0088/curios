@@ -2210,7 +2210,7 @@ pub fn duplicate_field(label: &Label) -> Error {
 }
 
 // A refusal placed at the word it is about. A label the compiler spelled rather than parsed carries no span and reports unlocated, which is right for the one caller that has none: a mount claims a prefix on no source line.
-fn located(error: Error, label: &Label) -> Error {
+pub(super) fn located(error: Error, label: &Label) -> Error {
     match label.span() {
         Some(span) => error.at(span.clone()),
         None => error,

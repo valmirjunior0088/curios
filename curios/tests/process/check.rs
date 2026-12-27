@@ -825,27 +825,44 @@ fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stand
     );
 }
 
-/// A module checked on its own stands at the compilation root, so a `mod` of its own claims its name there against every other unit, as a program's does.
+/// A module checked on its own stands at the compilation root, so an item of its own that opens a namespace claims its name there against every other unit, as a program's does, and is refused where it is written. A `let` opens none, and takes the name beside the unit's.
 #[test]
-fn a_loose_modules_mod_collides_with_a_mounted_prefix() {
+fn a_loose_modules_namespace_collides_with_a_mounted_prefix() {
     let root = temporary("loose-collision");
     fs::create_dir_all(&root).unwrap();
 
-    let refused = curios(
-        &root,
-        &["check", "-"],
-        "pub mod std {\n    pub let x: Type = Type;\n}\n",
-    );
-    let text = stdout(&refused);
-    assert_eq!(refused.status.code(), Some(1), "{text}");
-    assert!(text.starts_with("prefix collision\n"), "{text}");
+    for (item, column, text) in [
+        (
+            "mod std",
+            9,
+            "pub mod std {\n    pub let x: Type = Type;\n}\n",
+        ),
+        ("induct std", 12, "pub induct std: Type\n| a()\nend\n"),
+        (
+            "concept std",
+            13,
+            "pub concept std(A: Type): Type {\n    same(a: A) -> A,\n}\n",
+        ),
+    ] {
+        let refused = curios(&root, &["check", "-"], text);
+        let report = stdout(&refused);
+        assert_eq!(refused.status.code(), Some(1), "{report}");
+        assert!(
+            report.starts_with(&format!(
+                "prefix collision\n│  `{item}` at the root collides with `/std`"
+            )) && report.contains("give it another name")
+                && report.contains(&format!("└─ [error] <stdin>:1:{column}")),
+            "{report}"
+        );
+    }
 
-    let other = curios(
-        &root,
-        &["check", "-"],
+    for text in [
         "pub mod other {\n    pub let x: Type = Type;\n}\n",
-    );
-    assert!(other.status.success(), "{}", stdout(&other));
+        "pub let std: Type = Type;\n",
+    ] {
+        let accepted = curios(&root, &["check", "-"], text);
+        assert!(accepted.status.success(), "{}", stdout(&accepted));
+    }
 }
 
 /// The root of a module checked on its own is handed to nobody, as a program's is, so a public signature there may name a private declaration; one module below it, it may not.
