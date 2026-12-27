@@ -19,7 +19,7 @@ use {
         Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized, refused_entry,
     },
     crate::{
-        Answered, Context, Declared, Error, Established, GoalReport, GoalSite, Published, Readers,
+        Context, Declared, Error, Established, GoalReport, GoalSite, Published, Readers,
         RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to, body_levels, check,
         check_concept_registry, check_is_sort, classify_totality, compared_levels,
         decide_polarities, definition_variances, field_variances, file_settled_places,
@@ -526,7 +526,6 @@ fn elaborate_module_let(
     def: &Definition<Lowered>,
 ) -> Result<Reached, Error> {
     let name = def.name;
-    let outer_site = context.set_checked_site(def.name);
     let checked = check_is_sort(context, &def.type_);
     let type_ = witness_head_checked(context, def, checked)?.0;
 
@@ -611,7 +610,6 @@ fn elaborate_module_let(
     if context.holds_goals() {
         let types = (!context.is_witness_declaration(&def.name))
             .then(|| vec![(def.name, type_, universe_context)]);
-        context.restore_checked_site(outer_site);
         return Ok(Reached::Holding { item, types });
     }
 
@@ -634,7 +632,6 @@ fn elaborate_module_let(
         context.define_member(rec.member(0), &def.kind, !verdict.is_total());
         context.set_universe_context(&name, universe_context.clone());
         context.update_witness_scheme(&def.name, universe_context, type_);
-        context.restore_checked_site(outer_site);
 
         record_definition_totalities(context, &rec.definitions(), verdict)?;
         record_applications(context, rec, verdict.is_unfounded())?;
@@ -656,8 +653,6 @@ fn elaborate_module_let(
         parameter_field: parameter_field(&type_, &body),
     };
 
-    context.restore_checked_site(outer_site);
-
     // Classify now: a later item reads this verdict for its own. A `let` is its own group, hence total as far as the group verdict is concerned.
     record_definition_totalities(context, &item.definitions(), Totality::Total)?;
     // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
@@ -675,14 +670,12 @@ fn elaborate_module_foreign(
     foreign: &Foreign<Lowered>,
 ) -> Result<Reached, Error> {
     let name = foreign.name;
-    let outer_site = context.set_checked_site(name);
     let type_ = check_is_sort(context, &foreign.type_())?.0;
     context.drain_parked()?;
     let (universe_context, type_) = finalize_signature(context, &name, type_)?;
     context.declare(&name, &type_);
     context.set_universe_context(&name, universe_context.clone());
     context.record_definition_totality(&name, Totality::Total);
-    context.restore_checked_site(outer_site);
 
     let item = Item::Foreign(Box::new(Foreign::of_type(name, universe_context, &type_)));
 
@@ -901,25 +894,21 @@ fn elaborate_entries(
     // Each member's signature, in the order they are written: a domain reads the members written before it, and the item is refused where one does ([`indexed_by_its_group`]).
     let mut signatures = Vec::with_capacity(locals.len());
     for ((name, lowered), local) in nominals.entries().iter().zip(locals) {
-        let outer_site = context.set_checked_site(*name);
         // A member's type is that member's own: a proof written in it credits the member's binders, and it is judged where the member is declared.
         let (type_, levels) = context.within_member(name, |context| {
             check_former_type(context, &Made::former(*name, lowered).type_)
         })?;
         // In scope from its own signature on, at the type it elaborated to, as a group's member is.
         context.assume(local, &type_);
-        context.restore_checked_site(outer_site);
         signatures.push((type_, levels));
     }
 
     // Each entry's constructors or fields, once every member is in scope: a payload or a field may name any of them.
     let mut entries = Vec::with_capacity(locals.len());
     for ((name, lowered), (type_, levels)) in nominals.entries().iter().zip(&signatures) {
-        let outer_site = context.set_checked_site(*name);
         let entry = context.within_member(name, |context| {
             elaborate_entry_of(context, name, lowered, type_, levels)
         })?;
-        context.restore_checked_site(outer_site);
         entries.push(entry);
     }
     context.drain_parked()?;
@@ -1523,12 +1512,10 @@ fn elaborate_members(
 
     let mut bodies = Vec::with_capacity(defs.len());
     for (def, type_) in defs.iter().zip(&read) {
-        let outer_site = context.set_checked_site(def.name);
         context.enter_value(&def.kind);
         let body = context.within_member(&def.name, |context| {
             check(context, &def.body, type_.clone())
         })?;
-        context.restore_checked_site(outer_site);
         bodies.push(body);
     }
     settling.settle(context, &bodies)?;
@@ -1612,7 +1599,7 @@ pub const DECLARATION: &str = "declaration";
 ///
 /// **An item is published as it finishes.** What it elaborated to is zonked, strictly, and the context is made to hold that — the bindings of its names, its registry entries, the terms it recorded — so nothing of the state it elaborated in is left for another declaration to read, the next one elaborating in a state of its own ([`Context::attempt`]). A hole it left unsolved is its own refusal, raised where it stands.
 ///
-/// **What is decided of it over its final terms is decided here, once** ([`settle_published`]): the polarity vectors of the entries it declares, each definition's totality, and its two erasure obligations. No pass over the unit decides any of them again.
+/// **What is decided of it over its final terms is decided here, once** ([`settle_published`]): the polarity vectors of the entries it declares, and each definition's totality. No pass over the unit decides any of them again.
 ///
 /// **An item that wrote a goal is held.** Its goals are found here and reported once every declaration of the unit has finished, in the state it elaborated in, which is the only one that knows them ([`Holding`]). It is published by its types alone ([`Context::publish_held`]), so the declarations that read it elaborate and report their own.
 fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<Elaborated, Error> {
@@ -1660,7 +1647,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
             for (id, _) in &sites {
                 context.judge_unsolved(*id, &MetavarOrigin::Goal);
             }
-            // No obligation is read off a term that holds a goal: the unit is refused for the goal.
+            // Nothing is read off a term that holds a goal: the unit is refused for the goal.
             context.truncate_checked(recorded);
             // What holds a goal in its own type is taken out, as a type is, and what reads it is withheld.
             let published = match types {
@@ -1703,10 +1690,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
             .map_err(|error| error.in_declaration(declared.iter().copied()))?;
     }
 
-    Ok(Elaborated::Published {
-        item: published.item,
-        obligations: Vec::new(),
-    })
+    Ok(Elaborated::Published(published.item))
 }
 
 /// Decide what a published declaration's cells hold beyond its terms: the polarity vector of each entry it declares, written on the entry; each definition's totality, recorded for the unit to file; and what each place its text wrote settled at, read off the terms recorded since `recorded`, which are taken.
@@ -1749,8 +1733,8 @@ enum Reached {
 
 /// What one attempt at an item came to.
 enum Elaborated {
-    /// The item, zonked, as the context now holds it, with the erasure obligations it breaks.
-    Published { item: Item, obligations: Vec<Error> },
+    /// The item, zonked, as the context now holds it.
+    Published(Item),
     /// The item as it elaborated, each goal it wrote, and whether it was published by its types alone or has to be taken out.
     Held {
         item: Item,
@@ -1804,8 +1788,6 @@ struct ElaboratedSuffix {
     entry: Option<Entrypoint>,
     /// Every item's refusal in item order, the entry's after them. Non-empty means the module is not the program that was written, and the caller raises these rather than finalizing it as one.
     refusals: Vec<Error>,
-    /// The erasure obligations the kept items break, in item order, the entry's after them: reported, and never a refusal, since what breaks them stands.
-    obligations: Vec<Error>,
     /// The declarations that wrote goals, each with the state it elaborated in: reported with the entry's once every item has finished.
     held: Vec<Holding>,
     /// What each declaration asked of the declarations around it: in the attempt that stood, or where the baseline elaborated it for one kept.
@@ -1939,7 +1921,6 @@ fn elaborate_definitions_suffix<'s>(
         mut survivors,
         traces,
         readers,
-        recursions,
     } = demand.into_parts();
 
     context.set_island(Qualifier::empty());
@@ -1983,7 +1964,7 @@ fn elaborate_definitions_suffix<'s>(
     if let Some(entry) = entry.filter(|_| !withheld) {
         publisher.publish_needed(context, entry.reaches());
     }
-    let (entry, entry_obligations) = loop {
+    let entry = loop {
         let mark = ItemMark::begin(context);
         context.attempt(&[]);
         // The entry is not an item, so each attempt at it gets its own budget on the same footing as one.
@@ -2015,54 +1996,22 @@ fn elaborate_definitions_suffix<'s>(
         break match elaborated {
             Ok(settled) => {
                 context.hold_entry_lints(lints);
-                (settled.entry, settled.obligations)
+                settled.entry
             }
             Err(error) => {
                 mark.undo(context, &[]);
                 survivors.refuse(entry_stamp, error);
-                (None, Vec::new())
+                None
             }
         };
     };
-    // What reads a declaration that holds a goal read a name bound to nothing: its obligations are judged once the goal is filled, the entry's as a declaration's.
-    let entry_obligations =
-        match survivors.held() {
-            [] => entry_obligations,
-            held => {
-                let read;
-                let readers = match &readers {
-                    Some(readers) => readers,
-                    None => {
-                        read = Readers::of(&traces);
-                        &read
-                    }
-                };
-                let waiting = awaiting_goals(&recursions, readers, held);
-                let places = waiting
-                    .iter()
-                    .filter_map(|name| recursions.owner(name))
-                    .collect();
-                survivors.hold_back(&places);
-                let asked = context.take_trace();
-                let reads_one = asked.asked().iter().any(|(question, answered)| {
-                question.subject().is_some_and(|name| waiting.contains(name))
-                    || matches!(answered, Answered::Witness(Some(found)) if waiting.contains(found))
-            });
-                match reads_one {
-                    true => Vec::new(),
-                    false => entry_obligations,
-                }
-            }
-        };
 
     // The output carries the *rebuilt* registry entries (pulled back from the context, where the per-group rebuild re-registered them), so `erase` sees elaborated telescopes, zonked where their declarations were published. An entry the context no longer holds was a refused or withheld item's, taken out with it: the module carries the survivors' entries and no other, since an entry whose declaring item is absent would reach the certifier and erasure in its lowered form, which nothing zonked.
     let Survived {
         items,
         refusals,
-        mut obligations,
         held,
     } = survivors.into_parts();
-    obligations.extend(entry_obligations);
 
     // Each former leaves with the entry the context rebuilt for it: elaborated telescopes, zonked, with the vectors its settling wrote.
     let items = items
@@ -2100,38 +2049,11 @@ fn elaborate_definitions_suffix<'s>(
         whole,
         entry,
         refusals,
-        obligations,
         held,
         traces,
         made,
         readers,
     })
-}
-
-/// Every name of a declaration whose obligations wait for a goal to be filled: each declaration that holds one, and each that asked anything of one that waits, as `readers` holds who asked what, a recursion waiting whole.
-fn awaiting_goals(
-    recursions: &Recursions<'_>,
-    readers: &Readers,
-    held: &[Holding],
-) -> BTreeSet<Global> {
-    let mut waiting = BTreeSet::new();
-    let mut reached = held
-        .iter()
-        .flat_map(|holding| holding.item.declared_names())
-        .collect::<Vec<_>>();
-    while let Some(name) = reached.pop() {
-        // One that is no declaration of the unit's reads nothing of it.
-        let names = recursions
-            .owner(&name)
-            .map(|declaration| recursions.names(declaration));
-        for name in names.into_iter().flatten() {
-            if waiting.insert(name) {
-                reached.extend(readers.of_name(&name).iter().map(|(reader, _)| *reader));
-            }
-        }
-    }
-
-    waiting
 }
 
 /// Elaborate the entry at the type it states — first the type, then the body against it — or, where it states none, infer the body's; either way the rebuilt entry states the type its body was judged at.
@@ -2163,22 +2085,15 @@ fn elaborate_entry(
 /// An entry as [`settle_entry`] leaves it.
 struct SettledEntry {
     entry: Option<Entrypoint>,
-    /// The erasure obligations the entry breaks.
-    obligations: Vec<Error>,
     /// Whether there is an entry and it wrote no goal: one read whole, which alone is told of its binders.
     whole: bool,
 }
 
-/// Settle an elaborated entry: its universes defaulted, and, where it wrote no goal, the entry zonked and its two erasure obligations decided, reported and not raised. Asked inside the entry's attempt, so what any of it reads of a declaration kept and not yet published voids the attempt as what the entry's elaboration read does.
+/// Settle an elaborated entry: its universes defaulted, and, where it wrote no goal, the entry zonked and the places its text wrote filed. Asked inside the entry's attempt, so what any of it reads of a declaration kept and not yet published voids the attempt as what the entry's elaboration read does.
 ///
-/// The order is load-bearing, in two places:
-///
-/// - `default_universes` then [`zonk_entry`] come first, which is what makes the entry metavariable-free by construction: it errors on an unsolved hole, so no metavariable can later be solved to a partial term.
-/// - [`Context::restore_budget`] precedes the obligations because they reduce, and they have to spend on the same footing as an item's rather than on whatever the entry's check left.
+/// `default_universes` then [`zonk_entry`] come first, which is what makes the entry metavariable-free by construction: it errors on an unsolved hole. What its places settled at is read on a budget restored for it, on the same footing as an item's rather than on whatever the entry's check left, and off what is left recorded, which is the entry's alone: every item took the terms it recorded as it was published.
 ///
 /// **An entry that wrote a goal is settled no further**: it is reported with the unit's goals once the walk is done ([`finalize_and_check`]), and a strict zonk would report a goal as a hole nothing solved. A goal another declaration wrote stops nothing here, as it stops no item: the entry is zonked, and a refusal of it is told beside the goals.
-///
-/// The obligations are the entry's alone: every item's were decided as it was published, and took the terms it recorded, so what is left recorded is the entry's. Reported rather than raised, since `curios-cert` decides them independently, and a fixture this checker refuses must still be able to reach it: a short circuit here would return no module at all, leaving "would the certifier have caught it?" unobservable, which is exactly the quadrant the trusted base most needs to see. The public entry points raise the first verdict, so nothing on the compile path is weakened.
 fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<SettledEntry, Error> {
     let mut entry_terms = Vec::new();
     if let Some(entry) = &entry {
@@ -2196,43 +2111,22 @@ fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<Sett
     });
     let whole = entry.is_some() && !context.holds_goals();
     if !(whole || entry.is_none()) {
-        return Ok(SettledEntry {
-            entry,
-            obligations: Vec::new(),
-            whole,
-        });
+        return Ok(SettledEntry { entry, whole });
     }
 
     let entry = entry.map(|entry| zonk_entry(context, &entry)).transpose()?;
     context.restore_budget();
     file_settled_places(context, 0)?;
 
-    Ok(SettledEntry {
-        entry,
-        obligations: Vec::new(),
-        whole,
-    })
+    Ok(SettledEntry { entry, whole })
 }
 
-/// What finalizing an elaborated unit decided: the module, the entry a program closes with — stating the type it was judged at — and the erasure obligations this checker decides but does not always raise; see [`elaborate_and_zonk_program_reporting`] for why they are reported rather than thrown.
+/// What finalizing an elaborated unit made: the module, and the entry a program closes with, stating the type it was judged at.
 struct Finalized {
     definitions: Definitions,
     entry: Option<Entrypoint>,
-    /// Type totality and proof totality, reported rather than raised. Empty when the module and its entry carry none.
-    obligations: Vec<Error>,
     /// The order the module's items were put in ([`Definitions::in_order`]).
     order: Order,
-}
-
-/// A program elaborated, zonked and checked, with the erasure obligations elaboration decided over it reported rather than raised — see [`elaborate_and_zonk_program_reporting`].
-pub struct FinalizedProgram {
-    pub definitions: Definitions,
-    /// The entry the program closes with, stating the type it was judged at. `None` only where it was withheld for reaching an item the lowering could not read — see [`elaborate_and_zonk_program`].
-    pub entry: Option<Entrypoint>,
-    /// Type totality and proof totality, reported rather than raised. Empty when the program carries none.
-    pub obligations: Vec<Error>,
-    /// What each declaration asked and what was concluded of it, as a unit's records say ([`ElaboratedUnit::traces`]).
-    pub traces: Traces,
 }
 
 /// Finalize an elaborated module, and a program's entry beside it: report the goals the unit wrote, and put the module in the order it is stored in.
@@ -2240,15 +2134,12 @@ pub struct FinalizedProgram {
 /// Every check of a declaration the consistency claim rests on was applied as the declaration was published ([`settle_published`]), and the entry was settled inside its own attempt ([`settle_entry`]); every entry point that produces an elaborated module comes through there and through here. What is left for this function is what belongs to no attempt: the goals, reported once every declaration has finished, and the order, which reads the module whole. What the universes of a finished module owe is the certifier's to say, and is asked nowhere here: each context, each level and each instance was settled as its declaration closed.
 ///
 /// **No item is zonked here, or searched for a goal.** An item is published zonked, strictly, with the registry entries it declares ([`zonk_published`]), and a declaration that wrote a goal is held out of the module, so a second pass over the items would find what the first left: nothing.
-///
-/// `obligations` are the ones the items broke, in item order, the entry's after them.
 fn finalize_and_check(
     context: &mut Context,
     definitions: Definitions,
     whole: Option<Definitions>,
     entry: Option<Entrypoint>,
     held: Vec<Holding>,
-    obligations: Vec<Error>,
 ) -> Result<Finalized, Error> {
     profile!("finalize_and_check");
     // Written goals report as one complete batch: the items', each found as its item finished (`held`), then the entry's, whose state is the context's own, so a goal-bearing program fails with every goal located rather than with the first. A goal of the entry's is written in no declaration, and an entry refused has none told.
@@ -2260,17 +2151,13 @@ fn finalize_and_check(
     .map(|id| (id, None))
     .collect::<Vec<_>>();
     if !(held.is_empty() && sites.is_empty()) {
-        let goals = Error::goals(report_written_goals(
+        return Err(Error::goals(report_written_goals(
             context,
             &whole.expect("a walk that met a goal hands on every item in hand"),
             entry.as_ref(),
             held,
             &sites,
-        ));
-
-        return Err(Error::batch(
-            obligations.into_iter().chain([goals]).collect(),
-        ));
+        )));
     }
 
     // The order the unit is stored in, given once: every walk after this one takes the items as they come.
@@ -2279,7 +2166,6 @@ fn finalize_and_check(
     Ok(Finalized {
         definitions,
         entry,
-        obligations,
         order,
     })
 }
@@ -2330,29 +2216,9 @@ fn report_written_goals(
     reports
 }
 
-/// The erasure-obligation verdicts, as one error — how every caller but the path that reports them beside the certifier's verdicts consumes [`finalize_and_check`]'s report. Both obligations are reported when both fail: they are decided independently, and a reader fixing one is owed the other.
-fn raise(outcome: Finalized) -> Result<(Definitions, Option<Entrypoint>), Error> {
-    let Finalized {
-        definitions,
-        entry,
-        obligations,
-        ..
-    } = outcome;
-    match obligations.is_empty() {
-        true => Ok((definitions, entry)),
-        false => Err(Error::batch(obligations)),
-    }
-}
-
-/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — the erasure obligations they break, with their goal batch where they wrote goals. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
+/// What a run with refusals raises: every refusal in item order, then the goals the survivors wrote. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
 fn refused(refusals: Vec<Error>, finalized: Result<Finalized, Error>) -> Error {
-    let mut errors = refusals;
-    match finalized {
-        Ok(finalized) => errors.extend(finalized.obligations),
-        Err(error) => errors.push(error),
-    }
-
-    Error::batch(errors)
+    Error::batch(refusals.into_iter().chain(finalized.err()).collect())
 }
 
 /// Which final term a program's elaboration checks: the entry it closes with, or a test program's tail synthesized over the unit's registered tests once its items are defined. A policy rather than an entry handed in, because the tail cannot be built before the items it schedules have elaborated and must not be built anywhere else.
@@ -2377,7 +2243,7 @@ pub enum Tail<'a> {
 ///
 /// Beside it comes what each of its declarations asked of the declarations around it ([`Traces`]), which a later compile of the unit keeps a declaration by.
 ///
-/// **Over a baseline** (`recompile`), the walk visits what the edit could reach: a declaration is kept as the baseline holds it where nothing it asked moved, published from it where it is read or named (`Publisher`), and every other is elaborated, each deciding its own vectors, totality and erasure obligations as it is published and reading a kept declaration's as the baseline left them. What the walk made of the baseline comes back beside the unit ([`Recompiled`]). Over none, every declaration is elaborated.
+/// **Over a baseline** (`recompile`), the walk visits what the edit could reach: a declaration is kept as the baseline holds it where nothing it asked moved, published from it where it is read or named (`Publisher`), and every other is elaborated, each deciding its own vectors and totality as it is published and reading a kept declaration's as the baseline left them. What the walk made of the baseline comes back beside the unit ([`Recompiled`]). Over none, every declaration is elaborated.
 pub fn elaborate_and_zonk_unit<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
@@ -2398,8 +2264,9 @@ pub fn elaborate_and_zonk_unit<'s>(
         minted,
         None,
     )?;
-    raise(finalized).map(|(definitions, _)| ElaboratedUnit {
-        definitions,
+
+    Ok(ElaboratedUnit {
+        definitions: finalized.definitions,
         traces,
         recompiled,
     })
@@ -2454,54 +2321,15 @@ pub fn elaborate_and_zonk_entry<'s>(
         minted,
         Some(tail),
     )?;
-    raise(finalized).map(|(definitions, entry)| {
-        (
-            ElaboratedUnit {
-                definitions,
-                traces,
-                recompiled,
-            },
-            entry,
-        )
-    })
-}
 
-/// [`elaborate_and_zonk_program`] with the erasure obligations *reported* rather than raised.
-///
-/// Elaboration is no less checked: everything that decides whether the program is well-typed still short-circuits. What is handed back instead of thrown is the pair of obligations `curios-cert` also decides — type totality and proof totality — and the reason is that a fixture this checker refuses must still be able to reach the certifier. Raising leaves no program, so whether the certifier would have refused the same program is unobservable, and that is precisely the disagreement worth seeing: an obligation only this side enforces is the trusted base resting on an elaborator-only analysis. The two-checker fixture harness in `curios` is the caller; every other caller wants [`elaborate_and_zonk_program`].
-pub fn elaborate_and_zonk_program_reporting<'s>(
-    context: &mut Context<'s>,
-    established: &'s Established<'_>,
-    definitions: &Definitions<Lowered>,
-    mounts: &[Mount],
-    minted: &Rc<Minted>,
-    tail: Tail<'_>,
-) -> Result<FinalizedProgram, Error> {
-    let FinishedUnit {
-        finalized:
-            Finalized {
-                definitions,
-                entry,
-                obligations,
-                ..
-            },
-        traces,
-        ..
-    } = elaborate_and_zonk(
-        context,
-        established,
-        None,
-        (definitions, mounts),
-        minted,
-        Some(tail),
-    )?;
-
-    Ok(FinalizedProgram {
-        definitions,
-        entry,
-        obligations,
-        traces,
-    })
+    Ok((
+        ElaboratedUnit {
+            definitions: finalized.definitions,
+            traces,
+            recompiled,
+        },
+        finalized.entry,
+    ))
 }
 
 /// The span the walk every unit and program is elaborated by opens.
@@ -2562,7 +2390,6 @@ fn elaborate_and_zonk<'s>(
             elaborated.whole,
             elaborated.entry,
             elaborated.held,
-            elaborated.obligations,
         );
         // Every record the walk holds, a kept declaration's the baseline made among them, whatever the walk concluded: what a refusal is reported with, and what a unit is made with.
         context.hold_lints(&elaborated.traces);
@@ -2585,7 +2412,6 @@ fn elaborate_and_zonk<'s>(
         let Finalized {
             definitions: made,
             entry,
-            obligations,
             ..
         } = finalized;
         let Assembled {
@@ -2602,7 +2428,6 @@ fn elaborate_and_zonk<'s>(
             finalized: Finalized {
                 definitions,
                 entry,
-                obligations,
                 order,
             },
             traces,
@@ -2617,7 +2442,7 @@ fn elaborate_and_zonk<'s>(
     })
 }
 
-/// What the walk hands back: what it finalized, its obligations still to raise or report, what each declaration asked, and what a walk over a baseline made of it.
+/// What the walk hands back: what it finalized, what each declaration asked, and what a walk over a baseline made of it.
 struct FinishedUnit {
     finalized: Finalized,
     traces: Traces,

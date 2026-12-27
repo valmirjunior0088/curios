@@ -796,7 +796,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     //
     // # Why the proof is one constant
     //
-    // `/std/Str/Valid` is a decided proposition: reading the bytes from the first one lands back between characters. So the only inhabitant it has is `True/qed()`, which checks by *running* the scan over the literal rather than by traversing a derivation. An inductive family whose canonical inhabitant is one link per byte would make the *term* linear in the data, and elaboration, zonking, both erasure obligations, the printer and the certifier's typing judgment would all inherit it. With `Valid` decided, the compiler has nothing to know about how the library proves a literal valid.
+    // `/std/Str/Valid` is a decided proposition: reading the bytes from the first one lands back between characters. So the only inhabitant it has is `True/qed()`, which checks by *running* the scan over the literal rather than by traversing a derivation. An inductive family whose canonical inhabitant is one link per byte would make the *term* linear in the data, and elaboration, zonking, the printer and the certifier's typing judgment would all inherit it. With `Valid` decided, the compiler has nothing to know about how the library proves a literal valid.
     //
     // # What bounds a literal
     //
@@ -1204,7 +1204,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
     }
 
-    /// A nested block contributes the context its actions need to the enclosing region. Pure bindings after its last action stay inside the expression: in particular, a proof bound in an argument must remain in that proof position.
+    /// A nested block contributes the context its actions need to the enclosing region. Pure bindings after its last action stay inside the expression: in particular, a proof bound in an argument must remain in that argument.
     pub fn build_let(&self, let_: &Let, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
         let body = self.collect_let(&let_.bindings, &let_.tail, &mut frames, true)?;

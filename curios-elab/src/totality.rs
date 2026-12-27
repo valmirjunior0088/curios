@@ -8,9 +8,7 @@
 mod tests;
 
 use {
-    super::{
-        Cause, Context, Error, Opened, SettledPlace, ZonkPass, is_proof_in, zonk_solved_term_metas,
-    },
+    super::{Context, Error, Opened, SettledPlace, ZonkPass, is_proof_in, zonk_solved_term_metas},
     curios_analysis::{Undescended, codomain, group_totality, undescended},
     curios_common::strongly_connected,
     curios_core::{
@@ -18,19 +16,8 @@ use {
         Term, Totality,
     },
     curios_tracing::profile,
-    std::{
-        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-        ops::ControlFlow,
-    },
+    std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };
-
-/// The verdict of each definition of one item ([`verdicts`]).
-struct Verdicts {
-    /// Each one's totality, and `None` for one whose verdict waits on a goal.
-    totalities: BTreeMap<Global, Option<Totality>>,
-    /// What raised each verdict to `Partial` by reaching, as it was raised: a definition filed not known to terminate before it, so the reasons a report follows end.
-    reached: BTreeMap<Global, Global>,
-}
 
 /// The verdict of each of `definitions`, one item's, whose own recursion comes to `group`, by the declarations `named` gives of each.
 ///
@@ -40,14 +27,13 @@ fn verdicts(
     definitions: &[Definition],
     group: Totality,
     named: impl Fn(&Definition) -> BTreeSet<Global>,
-) -> Result<Verdicts, Error> {
+) -> Result<BTreeMap<Global, Option<Totality>>, Error> {
     let own = definitions
         .iter()
         .map(|definition| definition.name)
         .collect::<BTreeSet<_>>();
     let unfounded = !group.is_total();
     let mut totalities = BTreeMap::new();
-    let mut reached = BTreeMap::new();
     let mut mentions = Vec::with_capacity(definitions.len());
     for definition in definitions {
         let named = named(definition);
@@ -62,15 +48,6 @@ fn verdicts(
                 None => waits = true,
             }
         }
-        if !unfounded && partial {
-            let not_total = |name: &Global| {
-                !own.contains(name)
-                    && context
-                        .filed_totality(name)
-                        .is_some_and(|totality| !totality.is_total())
-            };
-            reached.extend(first_written(definition, not_total).map(|to| (definition.name, to)));
-        }
         let totality = match (unfounded, partial, waits) {
             (true, _, _) => Some(Totality::Unfounded),
             (false, true, _) => Some(Totality::Partial),
@@ -78,12 +55,12 @@ fn verdicts(
             (false, false, false) => Some(Totality::Total),
         };
         totalities.insert(definition.name, totality);
-        mentions.push((definition, named));
+        mentions.push((definition.name, named));
     }
     loop {
         let mut changed = false;
-        for (definition, named) in &mentions {
-            let held = totalities[&definition.name];
+        for (name, named) in &mentions {
+            let held = totalities[name];
             let not_total = |other: &Global| {
                 totalities
                     .get(other)
@@ -93,15 +70,13 @@ fn verdicts(
             // A sibling not known to terminate raises a verdict short of `Partial`, and one that waits a verdict that does not yet.
             let short = held.is_none_or(Totality::is_total);
             let raised = if short && named.iter().any(not_total) {
-                let to = first_written(definition, not_total);
-                reached.extend(to.map(|to| (definition.name, to)));
                 Some(Totality::Partial)
             } else if short && held.is_some() && named.iter().any(waits) {
                 None
             } else {
                 continue;
             };
-            totalities.insert(definition.name, raised);
+            totalities.insert(*name, raised);
             changed = true;
         }
         if !changed {
@@ -109,13 +84,10 @@ fn verdicts(
         }
     }
 
-    Ok(Verdicts {
-        totalities,
-        reached,
-    })
+    Ok(totalities)
 }
 
-/// Record a verdict of each of `definitions`, one item's, as it is defined, `group` being what its recursion comes to, by the rule [`classify_totality`] states, a proof by its mentions, since nothing has marked it yet: what the rest of the item's elaboration reads it by, so a bound that names one is refused by name before it is reduced. The verdict every other declaration reads is the one [`classify_totality`] records as the item is published.
+/// Record a verdict of each of `definitions`, one item's, as it is defined, `group` being what its recursion comes to, by the rule [`classify_totality`] states, a proof by its mentions, since nothing has marked it yet: what the rest of the item's elaboration reads it by. The verdict every other declaration reads is the one [`classify_totality`] records as the item is published.
 ///
 /// All at once, since each may name the others: taken one after another, one would be read before it had a verdict.
 pub fn record_definition_totalities(
@@ -123,38 +95,11 @@ pub fn record_definition_totalities(
     definitions: &[Definition],
     group: Totality,
 ) -> Result<(), Error> {
-    let Verdicts { totalities, .. } = verdicts(context, definitions, group, Definition::mentions)?;
-    for (name, totality) in totalities {
+    for (name, totality) in verdicts(context, definitions, group, Definition::mentions)? {
         context.file_totality(&name, totality);
     }
 
     Ok(())
-}
-
-/// Where `term` names `name`: the first occurrence that kept a position, outermost first, each node of its graph visited once, and the term's own position where no occurrence kept one. An occurrence at universe levels is its instance, which carries the position the name was written at.
-///
-/// Where a totality refusal is placed: at the name it blames, which the reader can change, rather than at the whole of the position that reaches it.
-fn occurrence(term: &Term, name: &Global) -> Option<Extent> {
-    let found = term.try_walk(
-        &mut HashSet::new(),
-        |seen: &mut HashSet<Term>, term| {
-            let named = match &**term {
-                Subterm::Instance(instance) => Some(instance.name),
-                _ => None,
-            };
-            match (named, term.extent()) {
-                (Some(named), Some(extent)) if named == *name => ControlFlow::Break(extent),
-                _ if seen.insert(term.clone()) => ControlFlow::Continue(Enter::Descend),
-                _ => ControlFlow::Continue(Enter::Skip(())),
-            }
-        },
-        |_, _, _| (),
-    );
-
-    match found {
-        ControlFlow::Break(extent) => Some(extent),
-        ControlFlow::Continue(()) => term.extent(),
-    }
 }
 
 /// Why `group`, which does not descend, does not, through the member `through` names where it names one ([`undescended`]): `None` where the budget is spent first.
@@ -169,7 +114,7 @@ pub fn circuit_through(
         .and_then(|mut circuits| circuits.pop())
 }
 
-/// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]), with why one is not total ([`crate::Classified::cause`]): the first definition not known to terminate it reaches, as its verdict was raised by it, or what it writes that may not return, the circuit of the group that does not descend.
+/// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]), with why the item's own recursion is not shown to end, where it is not ([`crate::Classified::cause`]).
 ///
 /// The item's own recursion is one verdict: where its group does not descend, every definition it holds is `Unfounded`, a sibling reaching the loop by the name of the member it calls. Short of that, a definition is `Partial` if it is closed over anything not known to terminate ([`Definition::closed_over`]): everything it mentions, and nothing for a proof, which nothing runs and no judgment unfolds. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a value mentioning it inherits the same.
 ///
@@ -181,12 +126,9 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
         Item::Rec(rec) => group_totality(context, rec.group())?,
     };
     let definitions = item.definitions();
-    let Verdicts {
-        totalities,
-        reached,
-    } = verdicts(context, &definitions, group, Definition::closed_over)?;
+    let totalities = verdicts(context, &definitions, group, Definition::closed_over)?;
 
-    // Why each is not total, for a report to follow: a judgment of its own, on a budget restored for it, which files no cause where the budget is spent first.
+    // Why the recursion is not shown to end, for a report to state: a judgment of its own, on a budget restored for it, which files no cause where the budget is spent first.
     context.restore_budget();
     let circuits = match item {
         Item::Rec(rec) if !group.is_total() => {
@@ -195,43 +137,15 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
         }
         _ => None,
     };
-    let mut causes = BTreeMap::new();
     for (index, definition) in definitions.iter().enumerate() {
-        let cause = match (&circuits, reached.get(&definition.name)) {
-            (Some(circuits), _) => Some(Cause::Diverges(circuits[index].clone())),
-            (None, Some(to)) => Some(Cause::Reaches {
-                name: *to,
-                at: written_at(definition, to),
-            }),
-            (None, None) => None,
-        };
-        causes.insert(definition.name, cause);
+        let cause = circuits.as_ref().map(|circuits| circuits[index].clone());
+        context.record_definition_cause(&definition.name, cause);
     }
     for (name, totality) in totalities {
         context.file_totality(&name, totality);
-        context.record_definition_cause(&name, causes.remove(&name).flatten());
     }
 
     Ok(())
-}
-
-/// The first declaration `definition` writes that `picked` chooses, in its body and then in its type ([`Term::first_declaration`]).
-fn first_written(
-    definition: &Definition,
-    mut picked: impl FnMut(&Global) -> bool,
-) -> Option<Global> {
-    definition
-        .body
-        .first_declaration(&mut picked)
-        .or_else(|| definition.type_.first_declaration(picked))
-}
-
-/// Where `definition` writes `name`: in its body where the body names it, and in its type otherwise ([`occurrence`]).
-fn written_at(definition: &Definition, name: &Global) -> Option<Extent> {
-    match definition.body.first_declaration(|named| named == name) {
-        Some(_) => occurrence(&definition.body, name),
-        None => occurrence(&definition.type_, name),
-    }
 }
 
 /// File what each written place of the declaration just published, or of the entry, settled at, for its record: the terms recorded since `mark`, which it takes.
@@ -247,7 +161,7 @@ pub fn file_settled_places(context: &mut Context, mark: usize) -> Result<(), Err
     // The last recorded at a place, which is the term as it stands in what holds it. Every place is one of its own text: what it reads of another declaration is read under no position, of its own unit (`Context::publish`) as of a unit in scope (`Established::published`).
     let mut settled = Vec::<SettledPlace>::new();
     let mut placed = HashMap::<Extent, usize>::new();
-    for (term, type_, _) in checked {
+    for (term, type_) in checked {
         let Some(at) = term.extent() else {
             continue;
         };

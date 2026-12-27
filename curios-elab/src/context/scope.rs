@@ -311,17 +311,13 @@ impl<'s> Context<'s> {
         self.typing.frames.local_binders()
     }
 
-    fn define_entry(&mut self, name: Free, entry: DefEntry, computed: bool) {
+    fn define_entry(&mut self, name: Free, entry: DefEntry) {
         self.fresh_or_redefined(self.typing.frames.is_defined(&name), Mention::Local(name));
         let zonked = zonk_solved_term_metas(self, entry.body());
         let by_value = self.by_value(&zonked);
-        let recorded = match computed {
-            true => Term::free_var(&name),
-            false => self.recorded(&zonked),
-        };
         self.typing
             .frames
-            .define(name, entry.read_by_value(by_value, recorded));
+            .define(name, entry.read_by_value(by_value));
     }
 
     /// [`Context::define_entry`] for the declaration `name`, which is never read by value.
@@ -353,14 +349,9 @@ impl<'s> Context<'s> {
         self.typing.frames.substituted_by_value(term)
     }
 
-    /// `term` as a proof position reads it: [`Context::by_value`] but for a local the program computes before it, which stays as its name, a value, wherever it is named — in `term`, and in the value of a local definition bound after it ([`DefEntry::recorded`](super::DefEntry::recorded)). As the certifier reads a recorded position (`curios-cert`'s `Scope::recorded`).
-    pub(crate) fn recorded(&self, term: &Term) -> Term {
-        self.typing.frames.substituted_recorded(term)
-    }
-
     /// Define `name`. `kind` is the declaring module item's [`DefinitionKind`], or `None` for a local binding no item declared.
     pub(crate) fn define(&mut self, name: &Free, term: &Term, kind: Option<&DefinitionKind>) {
-        self.define_entry(*name, DefEntry::new(term.clone(), kind.cloned()), false);
+        self.define_entry(*name, DefEntry::new(term.clone(), kind.cloned()));
     }
 
     /// Define `name` as a published item binds it: [`Context::define`], under the kind it is written as, which a name its item makes rather than holds has none of, and where `withheld`, to a term no reduction unfolds it to — a proof's ([`curios_core::Definition::proof`]), or an `Unfounded` item's name's ([`Context::withhold_unfounded`]). Until its item is published a proof unfolds as any definition does, which is what its own check reads it by.
@@ -394,12 +385,6 @@ impl<'s> Context<'s> {
     pub(crate) fn define_assuming(&mut self, name: &Free, type_: &Term, term: &Term) {
         self.assume(name, type_);
         self.define(name, term, None);
-    }
-
-    /// [`Context::define_assuming`] for a `let` of retained code that binds a value the program computes before its tail: a proof position reads it by its name, a value, and so does one reading a local definition bound after it ([`DefEntry::recorded`](super::DefEntry::recorded)).
-    pub(crate) fn define_computed(&mut self, name: &Free, type_: &Term, term: &Term) {
-        self.assume(name, type_);
-        self.define_entry(*name, DefEntry::new(term.clone(), None), true);
     }
 
     /// [`Context::define_assuming`] for a declaration: declared at `type_` and defined as `term`.

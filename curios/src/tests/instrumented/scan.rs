@@ -15,7 +15,7 @@ fn a_scan_passes_over_the_equations_once() {
         .parse::<Entrypoint>()
         .expect("a chain parses");
     let capture = Capture::default();
-    let examined = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+    let refuted = trace(capture.clone(), Recorded::Costs(TALLIES), || {
         examine_with_prelude(
             &Judging::default(),
             &entrypoint,
@@ -24,10 +24,7 @@ fn a_scan_passes_over_the_equations_once() {
         )
     })
     .expect("the chain elaborates");
-    assert!(
-        examined.obligations.is_empty() && examined.verdicts.is_empty(),
-        "both checkers accept the chain"
-    );
+    assert!(refuted.is_empty(), "both checkers accept the chain");
 
     let timeline = capture.timeline();
     let Scanned {
@@ -53,7 +50,7 @@ fn a_question_reads_the_guard_it_asks_about_as_it_was_settled() {
             .parse::<Entrypoint>()
             .expect("a row of fields parses");
         let capture = Capture::default();
-        let examined = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+        let refuted = trace(capture.clone(), Recorded::Costs(TALLIES), || {
             examine_with_prelude(
                 &Judging::default(),
                 &entrypoint,
@@ -62,10 +59,7 @@ fn a_question_reads_the_guard_it_asks_about_as_it_was_settled() {
             )
         })
         .expect("the row elaborates");
-        assert!(
-            examined.obligations.is_empty() && examined.verdicts.is_empty(),
-            "both checkers accept the row"
-        );
+        assert!(refuted.is_empty(), "both checkers accept the row");
         let timeline = capture.timeline();
         let Scanned {
             elaborator,

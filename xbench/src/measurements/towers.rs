@@ -31,7 +31,7 @@ fn read_costs(name: &str, lines: u64, source: &str) {
         &format!("{name}/elaborator/accepted"),
         Measure::Count,
         size,
-        u64::from(checked.obligations.is_empty()),
+        1,
     );
     read(
         &format!("{name}/elaborator/units"),

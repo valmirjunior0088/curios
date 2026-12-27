@@ -91,10 +91,10 @@ use lints::*;
 mod traces;
 use traces::*;
 pub use traces::{
-    ArchivedCause, ArchivedClassifications, ArchivedClassified, ArchivedSettledPlace,
-    ArchivedTraceTable, ArchivedTraces, ArchivedVectors, Cause, Classifications, Classified,
-    Concluded, HeldTrace, KeyAnswers, Keyed, Made, Parts, Readers, Resolved, SettledPlace,
-    TraceRecord, TraceTable, Traced, TracedEntry, Traces, Vectors,
+    ArchivedClassifications, ArchivedClassified, ArchivedSettledPlace, ArchivedTraceTable,
+    ArchivedTraces, ArchivedVectors, Classifications, Classified, Concluded, HeldTrace, KeyAnswers,
+    Keyed, Made, Parts, Readers, Resolved, SettledPlace, TraceRecord, TraceTable, Traced,
+    TracedEntry, Traces, Vectors,
 };
 
 mod same;
@@ -108,9 +108,8 @@ mod elaborate;
 use elaborate::*;
 pub use elaborate::{
     Ahead, DECLARATION, DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, ELABORATE_AND_ZONK,
-    ElaboratedUnit, FinalizedProgram, Helping, Recompile, Recompiled, Tail, elaborate_ahead,
-    elaborate_and_zonk_entry, elaborate_and_zonk_program, elaborate_and_zonk_program_reporting,
-    elaborate_and_zonk_unit,
+    ElaboratedUnit, Helping, Recompile, Recompiled, Tail, elaborate_ahead,
+    elaborate_and_zonk_entry, elaborate_and_zonk_program, elaborate_and_zonk_unit,
 };
 
 #[cfg(test)]

@@ -32,7 +32,7 @@ fn universe_dependencies_of_a_solved_meta_follow_only_its_materialized_solution(
     assert_eq!(context.universe_metas_in(&Term::hole(0)), [solution].into());
 }
 
-/// A rolled-back bracket withdraws what it recorded for the totality obligations, and what was recorded before it stands: a term settled inside belonged to a candidate that is discarded.
+/// A rolled-back bracket withdraws the terms it recorded with their types, and what was recorded before it stands: a term settled inside belonged to a candidate that is discarded.
 #[test]
 fn a_rollback_forgets_the_terms_settled_inside_it() {
     let mut context = context();

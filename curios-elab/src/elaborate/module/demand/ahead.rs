@@ -316,7 +316,7 @@ impl<'a> Demand<'a> {
         }
         let (item, record) = self
             .survivors
-            .unbroken(&first)
+            .item(&first)
             .zip(self.traces.held(&first))
             .ok_or(None)?;
 
@@ -431,8 +431,7 @@ impl<'a> Demand<'a> {
         context.publish_crossed(&item, &record.concluded().classified);
         self.publisher().publish_formers(context, item.reaches());
         self.compare(context, &item);
-        self.survivors
-            .keep(ItemStamp(declaration), item, Vec::new());
+        self.survivors.keep(ItemStamp(declaration), item);
         self.file(&names, record);
 
         Ok(true)
@@ -538,7 +537,7 @@ impl<'a> Demand<'a> {
             let needed = match stood {
                 Ok(stood) => {
                     let crossing = match &stood.outcome {
-                        Outcome::Kept(item, obligations) if obligations.is_empty() => self
+                        Outcome::Kept(item) => self
                             .made(
                                 context,
                                 ahead,
@@ -547,10 +546,7 @@ impl<'a> Demand<'a> {
                                 (&stood.trace, &stood.concluded),
                             )
                             .ok(),
-                        Outcome::Kept(..)
-                        | Outcome::Held { .. }
-                        | Outcome::Refused(_)
-                        | Outcome::Withheld => None,
+                        Outcome::Held { .. } | Outcome::Refused(_) | Outcome::Withheld => None,
                     };
                     match crossing {
                         Some(crossing) => {

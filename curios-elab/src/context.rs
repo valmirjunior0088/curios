@@ -164,7 +164,7 @@ pub struct SolutionMark {
     sites_len: usize,
     /// How many rows of matches of one arm stood watched ([`Context::lone_arms_mark`]).
     lone_arms_len: usize,
-    /// How many settled terms the totality obligations had been handed ([`Context::record_checked`]).
+    /// How many settled terms had been recorded with their types ([`Context::record_checked`]).
     checked_len: usize,
     /// How many questions reduction had put to conversion ([`Context::note_question`]).
     questions: u64,
@@ -286,21 +286,6 @@ impl<'s> Context<'s> {
     /// Sort-hood is *not* decided here. The type may still carry unsolved metavariables, and deciding would both reduce on the hot path and risk an answer a later solution invalidates.
     pub(crate) fn record_checked(&mut self, term: &Term, type_: &Term) {
         self.underway.checked.record(term, type_);
-    }
-
-    /// Name the definition whose body is elaborating, which every place recorded from here on is of. Returns the previous site so the caller can restore it.
-    pub(crate) fn set_checked_site(&mut self, site: Global) -> Option<Global> {
-        self.underway.checked.set_site(Some(site))
-    }
-
-    /// Restore a site saved by [`Context::set_checked_site`].
-    pub(crate) fn restore_checked_site(&mut self, site: Option<Global>) {
-        self.underway.checked.set_site(site);
-    }
-
-    /// The site being elaborated, as [`Context::set_checked_site`] last set it: `None` is the entry.
-    pub(crate) fn checked_site(&self) -> Option<Global> {
-        self.underway.checked.site()
     }
 
     /// How many terms are recorded — where an item begins, so [`Context::truncate_checked`] can forget what a refused item recorded.
@@ -777,7 +762,7 @@ impl<'s> Context<'s> {
         let mut pass = ZonkPass::default();
         let settled = self.underway.checked.terms()[mark..]
             .iter()
-            .map(|(term, type_, site)| Ok((pass.zonk(self, term)?, pass.zonk(self, type_)?, *site)))
+            .map(|(term, type_)| Ok((pass.zonk(self, term)?, pass.zonk(self, type_)?)))
             .collect::<Result<Vec<_>, Error>>()?;
         self.underway.checked.replace_since(mark, settled);
         let mut labels = mem::take(&mut self.underway.checked);
@@ -796,7 +781,7 @@ impl<'s> Context<'s> {
     }
 
     /// Take the terms recorded since `mark`: a published declaration's, or the entry's. The bindings recorded since go with them.
-    pub(crate) fn split_checked(&mut self, mark: usize) -> Vec<(Term, Term, Option<Global>)> {
+    pub(crate) fn split_checked(&mut self, mark: usize) -> Vec<(Term, Term)> {
         self.underway.checked.drop_labels(mark);
         self.underway.checked.split_off(mark)
     }

@@ -21,7 +21,7 @@
 
 ## The design
 
-- **One account, built in one place.** It is the circuit of the recursion that does not descend, recorded beside its verdict and stated by one function (`Cause::stated` and `Cause::notes`, `curios-elab/src/error/display.rs`), and every refusal that rests on a definition not known to terminate states it: a recursion with no value, a comparison stuck on a member, a type that stands on a definition kept folded, and a bound whose term stands for nothing.
+- **One account, built in one place.** It is the circuit of the recursion that does not descend, recorded beside its verdict and stated by one function (`Classified::undescended_stated`, with `undescended_notes` for its calls, `curios-elab/src/error/display.rs`), and every refusal that rests on a definition not known to terminate states it: a recursion with no value, a comparison stuck on a member, a type that stands on a definition kept folded, and a bound whose term stands for nothing.
 - **A term that stands for nothing is said to.** A member kept folded is looked for through a stuck operation's operands as at its head, `blocker` left as it is, since a type's being stuck is what the checkers ask of it; a bound or a comparison stuck on one names the member and its account in the place of a value it fails at or of two types.
 
 ## Stage 2: every refusal that rests on one states it

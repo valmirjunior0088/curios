@@ -40,11 +40,8 @@ pub fn scan_measurements() {
                 .map(|summary| summary.calls)
                 .sum()
         });
-        let examined = examined.answer.expect("a chain elaborates");
-        assert!(
-            examined.obligations.is_empty() && examined.verdicts.is_empty(),
-            "both checkers accept a chain"
-        );
+        let refuted = examined.answer.expect("a chain elaborates");
+        assert!(refuted.is_empty(), "both checkers accept a chain");
 
         let size = Some(guards as u64);
         for (checker, Scans { probes, passes }) in

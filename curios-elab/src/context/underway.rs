@@ -75,7 +75,7 @@ pub struct Underway<'s> {
     pub resolved: Vec<(Extent, Resolved)>,
     /// The declarations that elaborated, where the walk refused, with the record of each, taken where it ends (`Context::hold_elaborated`): what `Context::observed` hands out beside the lints.
     pub elaborated: Option<(Definitions, Traces)>,
-    // Every term elaboration settled, with the type it settled at — the seed of the erasure obligations; see [`CheckedTerms`].
+    // Every term elaboration settled, with the type it settled at; see [`CheckedTerms`].
     pub checked: CheckedTerms,
     // Where surface elaboration stands: the module whose item is being elaborated, and whether the prover is running; see [`Posture`].
     pub posture: Posture,

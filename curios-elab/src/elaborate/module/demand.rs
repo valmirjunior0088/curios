@@ -71,8 +71,8 @@ struct Cycle {
 
 /// What one attempt at a declaration came to, held until the attempt is known to stand.
 enum Outcome {
-    /// The item as it was published, with the erasure obligations it breaks.
-    Kept(Item, Vec<Error>),
+    /// The item as it was published.
+    Kept(Item),
     /// The item as it elaborated and where it holds the goals it wrote, which are reported in its place, and whether it is published by its types alone.
     Held {
         item: Item,
@@ -297,7 +297,7 @@ pub struct Demand<'a> {
 }
 
 /// What a finished walk leaves.
-pub struct Walk<'a> {
+pub struct Walk {
     /// What the refusals poisoned.
     pub poison: Poison,
     /// The declarations kept.
@@ -305,8 +305,6 @@ pub struct Walk<'a> {
     pub traces: Traces,
     /// Who asked what, of `traces`: `None` for a unit compiled whole.
     pub readers: Option<Readers>,
-    /// Which of the unit's declarations the walk found to be one recursion.
-    pub recursions: Recursions<'a>,
 }
 
 /// Whether each witness among `names`, which one declaration declares, would register where the walk or a helper in `context` stands: it is the first its unit declares at its key, and none stands there yet. The second to register at a key is refused, whichever is asked for first.
@@ -336,13 +334,12 @@ fn read_again(over: Over<'_>, question: &Question) -> bool {
 
 impl<'a> Demand<'a> {
     /// What the finished walk leaves.
-    pub fn into_parts(self) -> Walk<'a> {
+    pub fn into_parts(self) -> Walk {
         Walk {
             poison: self.poison,
             survivors: self.survivors,
             traces: self.traces,
             readers: self.readers,
-            recursions: self.recursions,
         }
     }
 
@@ -1628,8 +1625,7 @@ impl<'a> Demand<'a> {
             context.publish_adopted(&item, &record.concluded().classified);
             self.publisher().publish_formers(context, item.reaches());
             self.compare(context, &item);
-            self.survivors
-                .keep(ItemStamp(declaration), item, Vec::new());
+            self.survivors.keep(ItemStamp(declaration), item);
             self.file(&names, Rc::clone(&record));
             return true;
         }
@@ -1872,7 +1868,7 @@ impl<'a> Demand<'a> {
         sample!("demand::asked", trace.len());
         // What elaboration concluded of each definition an item that stands made, filed with the record that keeps it.
         let classified = match &outcome {
-            Outcome::Kept(elaborated, _) => elaborated
+            Outcome::Kept(elaborated) => elaborated
                 .declared_names()
                 .into_iter()
                 .map(|name| (name, context.classified(&name)))
@@ -1904,7 +1900,7 @@ impl<'a> Demand<'a> {
         context.close_hearing();
 
         match elaborated {
-            Ok(Elaborated::Published { item, obligations }) => Outcome::Kept(item, obligations),
+            Ok(Elaborated::Published(item)) => Outcome::Kept(item),
             Ok(Elaborated::Held {
                 item,
                 sites,
@@ -1945,10 +1941,9 @@ impl<'a> Demand<'a> {
             Rc::new(TraceRecord::new(Traced::new(trace, concluded))),
         );
         match outcome {
-            Outcome::Kept(elaborated, obligations) => {
+            Outcome::Kept(elaborated) => {
                 self.compare(context, &elaborated);
-                self.survivors
-                    .keep(ItemStamp(declaration), elaborated, obligations);
+                self.survivors.keep(ItemStamp(declaration), elaborated);
             }
             // The goals are known in this attempt's state alone, which is kept for their report.
             Outcome::Held {

@@ -1174,8 +1174,7 @@ fn answer(binders: &str, cell: &Cell) -> Answer {
             reported,
         }) => panic!("refused before the elaborator was asked:\n{reported}"),
         Err(_) => Answer::Refused,
-        Ok(examined) if !examined.obligations.is_empty() => Answer::Refused,
-        Ok(examined) if !examined.verdicts.is_empty() => Answer::Certifier,
+        Ok(refuted) if !refuted.is_empty() => Answer::Certifier,
         Ok(_) => Answer::Held,
     }
 }

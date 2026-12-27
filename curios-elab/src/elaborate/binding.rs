@@ -5,12 +5,12 @@ use {
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
-        Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, blocked_on_metavar,
-        callee, check, check_as, check_is_sort, convert, differ, elaborate, equate, expect,
-        expect_as, is_proof_in, may_be_lost, metavar_origins, metavar_spines, mismatch_at,
-        monad_of, pending, read_by_value, reduce_with, reference, resolve_witness_goal,
-        resolve_witness_goal_or, resolved_for_display, resolves, states_a_type, stuck_on_metavar,
-        written_place, zonk_solved_term_metas,
+        Occurrence, ParkedWork, Provenance, Restriction, SlotPositions, blocked_on_metavar, callee,
+        check, check_as, check_is_sort, convert, differ, elaborate, equate, expect, expect_as,
+        may_be_lost, metavar_origins, metavar_spines, mismatch_at, monad_of, pending,
+        read_by_value, reduce_with, reference, resolve_witness_goal, resolve_witness_goal_or,
+        resolved_for_display, resolves, states_a_type, stuck_on_metavar, written_place,
+        zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
@@ -70,12 +70,7 @@ pub fn elaborate_let(
 
             // Define the binding with the *rebuilt* body so the tail's type-level evaluation does not reduce through the lowered (under-applied) original, its committed solutions substituted: a solved metavariable left in it stands over a spine of every binding before it, which each reduction through the definition would read again, a chain of definitions paying its length at every link. The type stays as written, since what a tail's unification solves from it is spelled as it is.
             let body_elaborated = zonk_solved_term_metas(context, &body_elaborated);
-            // A value the program computes before the tail is one wherever a proof reads it, a later binding's value among them, so it is marked where it is bound, as the certifier marks it. A `let` inside a proof is read with the proof it stands in, whose position holds the binding itself.
-            let computed = binds_a_value(context, &type_elaborated)?;
-            match computed {
-                true => context.define_computed(&label, &type_elaborated, &body_elaborated),
-                false => context.define_assuming(&label, &type_elaborated, &body_elaborated),
-            }
+            context.define_assuming(&label, &type_elaborated, &body_elaborated);
 
             label_terms.push(Lowered::free_var(&label));
             triples.push((label, type_elaborated, body_elaborated));
@@ -112,20 +107,6 @@ pub fn elaborate_let(
         // In one pass rather than merged a binding at a time: re-closing every later binding at each earlier one would be quadratic in the block's length, and cubic with the spines a binding not yet materialized carries.
         Ok((Term::let_block(triples, tail_elaborated), tail_type))
     })
-}
-
-/// Whether a `let` at `type_` binds a value the program computes before its tail: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses, or one not yet solved, answers no, and the local is read by value; a budget that runs out refuses the declaration for it.
-fn binds_a_value(context: &mut Context, type_: &Term) -> Result<bool, Error> {
-    let Some(reduced) = reduce_with(context, type_).probed()? else {
-        return Ok(false);
-    };
-    if matches!(
-        &*reduced,
-        Subterm::FuncType(_) | Subterm::Sort(_) | Subterm::Metavar(_)
-    ) {
-        return Ok(false);
-    }
-    Ok(is_proof_in(context, &mut Opened::default(), type_).probed()? == Some(false))
 }
 
 /// The type a block answers where it ends, from `type_`, its tail's. The block's frame leaves with what each label stands for, so the type names none of them: `values` pairs each label with what it stands for, in binding order. It is how the certifier types a `let`, which reads a term by value (`curios-cert`'s `Scope::by_value`).

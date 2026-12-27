@@ -2,18 +2,12 @@
 //!
 //! What a declaration's record says each place its text wrote settled at ([`file_settled_places`](crate::file_settled_places)), read once the item has finished. Recorded where elaboration already knows the answer rather than reconstructed afterwards, because what type a term was checked against is a fact elaboration computes for every term and a later walk can only re-derive incompletely. Appended to as terms settle, and taken back where a refused item or a discarded candidate recorded them.
 
-use {
-    curios_core::{Free, Global, Term},
-    std::mem,
-};
+use curios_core::{Free, Term};
 
-/// The settled terms of the items elaborated so far, each with its type and the definition whose body it was settled in.
+/// The settled terms of the items elaborated so far, each with its type.
 #[derive(Debug, Default)]
 pub struct CheckedTerms {
-    /// The site travels as the definition's identity, a copy, so recording is two pointer bumps beside it.
-    terms: Vec<(Term, Term, Option<Global>)>,
-    /// The definition whose body is currently elaborating, for those sites: `None` is the entry.
-    site: Option<Global>,
+    terms: Vec<(Term, Term)>,
     /// What each local binding the items elaborated so far bound stands for, read where its block ended: a type a term settled at names a binding by its label, a local that says nothing of what it stands for where nobody named it, and is told as its value.
     labels: Vec<LabelReading>,
 }
@@ -31,21 +25,11 @@ struct LabelReading {
 impl CheckedTerms {
     /// Record one settled term and the type it settled at.
     pub fn record(&mut self, term: &Term, type_: &Term) {
-        self.terms.push((term.clone(), type_.clone(), self.site));
-    }
-
-    /// Name the definition whose body is elaborating, answering the site that stood: the two halves of the bracket around a body.
-    pub fn set_site(&mut self, site: Option<Global>) -> Option<Global> {
-        mem::replace(&mut self.site, site)
-    }
-
-    /// The site being elaborated, as [`CheckedTerms::set_site`] last set it.
-    pub fn site(&self) -> Option<Global> {
-        self.site
+        self.terms.push((term.clone(), type_.clone()));
     }
 
     /// The recorded terms, unconsumed.
-    pub fn terms(&self) -> &[(Term, Term, Option<Global>)] {
+    pub fn terms(&self) -> &[(Term, Term)] {
         &self.terms
     }
 
@@ -112,7 +96,7 @@ impl CheckedTerms {
     fn held_since(&mut self, mark: usize) -> impl Iterator<Item = &mut Term> {
         let terms = self.terms[mark..]
             .iter_mut()
-            .flat_map(|(term, type_, _)| [term, type_]);
+            .flat_map(|(term, type_)| [term, type_]);
         let labels = self
             .labels
             .iter_mut()
@@ -128,12 +112,12 @@ impl CheckedTerms {
     }
 
     /// Take the terms recorded since `mark`: a published declaration's, or the entry's.
-    pub fn split_off(&mut self, mark: usize) -> Vec<(Term, Term, Option<Global>)> {
+    pub fn split_off(&mut self, mark: usize) -> Vec<(Term, Term)> {
         self.terms.split_off(mark)
     }
 
     /// Replace the terms recorded since `mark` by `settled`, the same terms zonked: so they are read once the state they were recorded in is gone.
-    pub fn replace_since(&mut self, mark: usize, settled: Vec<(Term, Term, Option<Global>)>) {
+    pub fn replace_since(&mut self, mark: usize, settled: Vec<(Term, Term)>) {
         self.terms.truncate(mark);
         self.terms.extend(settled);
     }

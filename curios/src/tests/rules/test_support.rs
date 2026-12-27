@@ -7,17 +7,15 @@ use {
     curios_core::{DEFAULT_BUDGET, Global, Polarity, Totality, WitnessKey},
     curios_elab::{Folded, Reported},
     curios_module::{RootSource, SYNTAX},
-    curios_pipeline::{EntryTail, Examined, Judging, Refused, test_support::*},
+    curios_pipeline::{EntryTail, Judging, Refused, test_support::*},
     curios_surface::{Entrypoint, Spellable, Spelling},
     std::{collections::BTreeMap, fmt, rc::Rc},
 };
 
-/// What the checkers said of a program a rule refuses, put whole at the program contract as the soundness board puts a witness at `False` ([`examine_with_prelude`]): every error the elaborator raised or reported, each still wrapped in where it was raised, and every verdict of the certifier's where the elaborator built it a module.
+/// What the checkers said of a program a rule refuses, put whole at the program contract as the soundness board puts a witness at `False` ([`examine_with_prelude`]): the error the elaborator raised, still wrapped in where it was raised, or every verdict of the certifier's where the elaborator built it a module.
 pub struct Refusals {
-    elaborator: Vec<curios_elab::Error>,
+    elaborator: Option<curios_elab::Error>,
     certifier: Vec<Refusal>,
-    /// Whether the certifier judged the program, which it does wherever the elaborator built it a module, its erasure obligations reported and not raised.
-    judged: bool,
 }
 
 /// A rule's sound neighbour: a program the rule admits, run as the program it is and checked by what it prints where it is made. A refusal of the rule is derived from it by the one thing the refusal turns on ([`Control::refused`]), so a rule that came to refuse everything of a shape fails at its control, which a refusal alone would pass: the soundness board's decision places each refusal beside its control.
@@ -81,7 +79,7 @@ impl Control {
     pub fn refused_within(&self, budget: u64) -> Option<Refusals> {
         let refusals = examined(budget, &self.source);
 
-        (!refusals.elaborator.is_empty() || !refusals.certifier.is_empty()).then_some(refusals)
+        (refusals.elaborator.is_some() || !refusals.certifier.is_empty()).then_some(refusals)
     }
 
     /// The control elaborated under the default budget, and the module it builds put to the certifier alone with `budget` to spend, as a module elaborated elsewhere is certified: what the certifier refuses it with, which must be something. For a claim about the certifier short of a budget the elaborator was not, which one budget for both never shows, since the two charge a reduction alike.
@@ -105,9 +103,8 @@ impl Control {
         assert!(!certifier.is_empty(), "certified");
 
         Refusals {
-            elaborator: Vec::new(),
+            elaborator: None,
             certifier,
-            judged: true,
         }
     }
 }
@@ -116,7 +113,7 @@ impl Control {
 fn refused(source: &str) -> Refusals {
     let refusals = examined(DEFAULT_BUDGET, source);
     assert!(
-        !refusals.elaborator.is_empty() || !refusals.certifier.is_empty(),
+        refusals.elaborator.is_some() || !refusals.certifier.is_empty(),
         "admitted"
     );
     refusals
@@ -137,27 +134,16 @@ fn examined(budget: u64, source: &str) -> Refusals {
         Err(Refused {
             error: Some(error), ..
         }) => Refusals {
-            elaborator: vec![*error],
+            elaborator: Some(*error),
             certifier: Vec::new(),
-            judged: false,
         },
         Err(Refused {
             error: None,
             reported,
         }) => panic!("refused before the elaborator was asked:\n{reported}"),
-        Ok(Examined {
-            obligations,
-            verdicts,
-        }) => Refusals {
-            elaborator: obligations
-                .into_iter()
-                .map(|obligation| obligation.error)
-                .collect(),
-            certifier: verdicts
-                .into_iter()
-                .map(|refuted| refuted.verdict)
-                .collect(),
-            judged: true,
+        Ok(refuted) => Refusals {
+            elaborator: None,
+            certifier: refuted.into_iter().map(|refuted| refuted.verdict).collect(),
         },
     }
 }
@@ -333,9 +319,9 @@ impl Refusals {
         })
     }
 
-    /// Whether the certifier judged the program, which it does wherever the elaborator built it a module: a refusal is then the certifier's, or an obligation the elaborator reported.
+    /// Whether the certifier judged the program, which it does wherever the elaborator built it a module: a refusal is then the certifier's.
     pub fn judged(&self) -> bool {
-        self.judged
+        self.elaborator.is_none()
     }
 
     /// The elaborator's refusal of the program names a definition kept folded that `pattern` holds of: what a refusal carries where a type it states stands on a definition no checker unfolds (`curios_elab::Error::KeptFolded`), read as the data it is and not off the report that says it.
@@ -460,7 +446,7 @@ impl fmt::Display for Refusals {
             }
             writeln!(formatter)?;
         }
-        if !self.judged {
+        if !self.judged() {
             writeln!(formatter, "certifier not asked")?;
         }
         for verdict in &self.certifier {

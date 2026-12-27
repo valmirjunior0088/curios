@@ -821,7 +821,7 @@ impl<'s> Context<'s> {
         self.underway.sites.truncate(mark.sites_len);
         // Nor is a row watched inside it a body that stands.
         self.truncate_lone_arms(mark.lone_arms_len);
-        // Nor does a term settled inside it settle anything. It belonged to a candidate that is discarded, and the type it settled at may be a metavariable whose solution has just been unwound: left recorded, the totality obligations would zonk it at the item's end and report an implicit argument of a call the program never kept.
+        // Nor does a term settled inside it settle anything. It belonged to a candidate that is discarded, and the type it settled at may be a metavariable whose solution has just been unwound: left recorded, what settles the item's places would zonk it at the item's end and report an implicit argument of a call the program never kept.
         self.truncate_checked(mark.checked_len);
 
         let universes_moved =

@@ -31,19 +31,13 @@ fn elaborate_and_zonk_definitions(
             minted,
             None,
         )?;
-        let finalized = finalize_and_check(
-            context,
-            suffix.definitions,
-            suffix.whole,
-            None,
-            suffix.held,
-            suffix.obligations,
-        );
+        let finalized =
+            finalize_and_check(context, suffix.definitions, suffix.whole, None, suffix.held);
         if !suffix.refusals.is_empty() {
             return Err(refused(suffix.refusals, finalized));
         }
 
-        raise(finalized?).map(|(definitions, _)| definitions)
+        Ok(finalized?.definitions)
     })
 }
 

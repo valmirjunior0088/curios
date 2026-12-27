@@ -1,6 +1,6 @@
 //! A closing term put at `False`, and what the checkers said of it: the question `wonder --false` asks of a subject and the soundness board asks of every witness, answered by one function, so a ticket's answer is what the product answers of the same text.
 //!
-//! **A program meets both checkers, as a compilation does, and Curios/Core the certifier alone.** A program goes through [`examine_entrypoint`] with its closing term at `False`: the elaborator, its erasure obligations reported rather than raised so that a program only it refuses still reaches the certifier, then the certifier over the module it built. A text of Curios/Core goes through the door ([`read_core_text`]), its closing term put at `False` by the reader's rule, and its module and term to the certifier's walk. Each refusal is its checker's own error, named as its crate names it ([`Variants`]) with where it stood, and reported as a compilation reports it, placed where the text writes the declaration it is about, or the term it closes with ([`program_refusal`]).
+//! **A program meets both checkers, as a compilation does, and Curios/Core the certifier alone.** A program goes through [`examine_entrypoint`] with its closing term at `False`: the elaborator, then, where it refuses nothing, the certifier over the module it built. A text of Curios/Core goes through the door ([`read_core_text`]), its closing term put at `False` by the reader's rule, and its module and term to the certifier's walk. Each refusal is its checker's own error, named as its crate names it ([`Variants`]) with where it stood, and reported as a compilation reports it, placed where the text writes the declaration it is about, or the term it closes with ([`program_refusal`]).
 //!
 //! **A subject that does not lower, or a text that does not read, was put to no checker**: the question is not answered, and its report is handed back as a compilation's would be — a refusal by the grammar is no refusal by a checker, as the Lean Kernel Arena tells a checker declining an input from one rejecting it.
 
@@ -9,8 +9,8 @@ mod tests;
 
 use {
     crate::{
-        CompileError, EntryTail, Examined, Judging, Made, Refused, Refuted, examine_entrypoint,
-        globals, program_refusal, read_core_text,
+        CompileError, EntryTail, Judging, Made, Refused, Refuted, examine_entrypoint, globals,
+        program_refusal, read_core_text,
     },
     curios_cert::certify_program,
     curios_common::{About, Kind, Report, Said, Source, Style, SyntaxRegistry, Variants},
@@ -286,22 +286,13 @@ pub fn put_program(
             error: None,
             reported,
         }) => return Err(reported),
-        Ok(Examined {
-            obligations,
-            verdicts,
-        }) => Answer::Judged(
-            obligations
+        Ok(refuted) => Answer::Judged(
+            refuted
                 .into_iter()
-                .map(|obligation| Refusal::Elaborator {
-                    error: obligation.error,
-                    reported: CompileError::Failure(obligation.reported),
+                .map(|Refuted { verdict, reported }| Refusal::Certifier {
+                    refusal: verdict,
+                    reported: CompileError::Failure(reported),
                 })
-                .chain(verdicts.into_iter().map(|Refuted { verdict, reported }| {
-                    Refusal::Certifier {
-                        refusal: verdict,
-                        reported: CompileError::Failure(reported),
-                    }
-                }))
                 .collect(),
         ),
     };

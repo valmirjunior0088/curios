@@ -48,7 +48,7 @@ impl Same {
         // What is compared beside the items: each part an item does not hold, and of what the name is, where it stands.
         let classified = Self {
             kind: made.island == held.island,
-            // A verdict that waits on a goal is no reason to elaborate its readers again: one kept beside it holds the baseline's own verdict, and what either breaks is told once the goal is filled (`awaiting_goals`).
+            // A verdict that waits on a goal is no reason to elaborate its readers again: one kept beside it holds the baseline's own verdict, and the unit is refused for the goal.
             totality: made.classified.totality.is_none()
                 || made.classified.totality == held.classified.totality,
             // A field's vector, and the field of a binder the value is, are read as a question about the definition's vectors, so all three are this one part.

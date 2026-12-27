@@ -95,8 +95,7 @@ fn cost(budget: u64, source: &str) -> Cost {
         )
     });
     let verdict = match &compiled.answer {
-        Ok(examined) if !examined.obligations.is_empty() => "refused",
-        Ok(examined) if !examined.verdicts.is_empty() => "certifier",
+        Ok(refuted) if !refuted.is_empty() => "certifier",
         Ok(_) => "accepted",
         Err(Refused {
             error: Some(error), ..

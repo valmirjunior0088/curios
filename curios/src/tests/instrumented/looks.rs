@@ -28,15 +28,12 @@ fn a_check_s_samples_of_its_looks_are_part_of_a_reading_around_it() {
 
     let capture = Capture::default();
     let before = looks();
-    let checked =
+    let refuted =
         trace(capture.clone(), Recorded::Costs(TALLIES), examined).expect("the tower elaborates");
     let around = looks()
         .checked_sub(before)
         .expect("the look count never falls");
-    assert!(
-        checked.obligations.is_empty() && checked.verdicts.is_empty(),
-        "both checkers accept the tower"
-    );
+    assert!(refuted.is_empty(), "both checkers accept the tower");
 
     let timeline = capture.timeline();
     let sampled = [ELABORATOR, CERTIFIER].map(|checker| {

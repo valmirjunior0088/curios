@@ -32,7 +32,7 @@ fn compiles(source: &str) -> Result<(), String> {
     compile(source).map(|_| ())
 }
 
-/// Whether `source` is lowered and elaborated, its erasure obligations met, with what it is refused for where it is not: what a fixture holding elaboration's own cost asks, the stages after it being other fixtures'.
+/// Whether `source` is lowered and elaborated, with what it is refused for where it is not: what a fixture holding elaboration's own cost asks, the stages after it being other fixtures'.
 fn elaborates(source: &str) -> Result<(), String> {
     elaborates_within(source, DEFAULT_BUDGET)
 }
@@ -42,7 +42,7 @@ fn elaborates_within(source: &str, budget: u64) -> Result<(), String> {
     let entrypoint = source
         .parse::<Entrypoint>()
         .map_err(|error| error.format())?;
-    let checked = typecheck_with_prelude(
+    typecheck_with_prelude(
         &Judging {
             budget,
             ..Judging::default()
@@ -50,11 +50,8 @@ fn elaborates_within(source: &str, budget: u64) -> Result<(), String> {
         &entrypoint,
         &RootSource::none(),
     )
-    .map_err(|refused| format!("{refused:?}"))?;
-    match checked.obligations.is_empty() {
-        true => Ok(()),
-        false => Err(format!("{:?}", checked.obligations)),
-    }
+    .map(|_| ())
+    .map_err(|refused| format!("{refused:?}"))
 }
 
 /// `f(n)`, `size` calls of `step` in its body, each at the answer of the one before it, ending in the sum of every answer: each stays live to the end.
@@ -250,9 +247,8 @@ fn looks_checking(source: &str) -> [u64; 2] {
         let refusals = recheck_with_prelude(&checked.program, &Judging::default());
         let certified = looks();
         assert!(
-            checked.obligations.is_empty() && refusals.is_empty(),
-            "the growth breaks {} obligations and is refused by the certifier {} times",
-            checked.obligations.len(),
+            refusals.is_empty(),
+            "the growth is refused by the certifier {} times",
             refusals.len()
         );
 

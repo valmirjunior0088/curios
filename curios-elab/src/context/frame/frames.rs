@@ -109,16 +109,6 @@ impl<'s> Frames<'s> {
 
     /// `term` with each local definition it names outside a metavariable's occurrence replaced by what the definition is by value.
     pub fn substituted_by_value(&self, term: &Term) -> Term {
-        self.substituted(term, DefEntry::by_value)
-    }
-
-    /// `term` with each local definition it names outside a metavariable's occurrence replaced by what a proof position reads the definition as ([`DefEntry::recorded`]).
-    pub fn substituted_recorded(&self, term: &Term) -> Term {
-        self.substituted(term, DefEntry::recorded)
-    }
-
-    /// `term` with each local definition it names outside a metavariable's occurrence replaced by what `read` reads of its entry.
-    fn substituted(&self, term: &Term, read: fn(&DefEntry) -> Option<&Term>) -> Term {
         if !term.has_local_free() {
             return term.clone();
         }
@@ -127,7 +117,7 @@ impl<'s> Frames<'s> {
             .filter_map(|name| {
                 let entry = self.definition(&name)?;
                 entry.reduct()?;
-                Some((name, read(entry)?.clone()))
+                Some((name, entry.by_value()?.clone()))
             })
             .collect::<Vec<_>>();
         read_outside_spines(term, &values)

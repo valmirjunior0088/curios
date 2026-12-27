@@ -111,11 +111,11 @@ The Curios elaborator: bidirectional elaboration and typing, unification and met
 
 **Rationale.** A verdict read off final terms, once, is one no later step of elaboration can move, so every reader of it reads one answer; and a definition withheld as its item closes is withheld from every declaration after it, whichever asks.
 
-**Decision.** Beside the verdict, the record holds why a definition is not total (`Cause`), concluded over the same final terms: the first definition not known to terminate it reaches, as it is written and where, or what it writes that may not return, the circuit of a group that does not descend, which the refusal of a recursion for no value states (`no_value`, `curios-pipeline/src/compile.rs`).
+**Decision.** Beside the verdict, the record holds why a definition's own recursion is not shown to end, concluded over the same final terms (`Classified::cause`): the circuit its calls go round, or why none is shown. The refusal of a recursion for no value states it, with a note at each call (`no_value`, `curios-pipeline/src/compile.rs`).
 
 **Rationale.** A report is the only reader a position has, and the item as its declaration publishes it is the last term that holds them: what one declaration reads of another is consed under no position, so a reason found again where a report is built could place nothing outside the declaration under way. A cause follows from the declaration's own text and the verdicts it asks already, so the trace that keeps a record keeps its cause, and no judgment reads one.
 
-**Rejected.** Walking what a refusal reaches again where its report is built, which names a circuit and places none of its calls outside the declaration under way. A record holding the whole path to what diverges: a step through another unit is that unit's record's, which a recompile of it restates, and one step a record reads it as it stands.
+**Rejected.** Finding the circuit again where the report is built, which names it and places none of its calls. A cause for a definition that is `Partial`, naming the definition it reaches: no refusal follows one to another, since a proof or a type may name either.
 
 ### A former declares its constructors and its methods
 

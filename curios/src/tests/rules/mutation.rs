@@ -85,16 +85,9 @@ fn every_body_replaced_by_a_foreign_term_is_refused() {
         let entrypoint = source
             .parse::<Entrypoint>()
             .unwrap_or_else(|error| panic!("{description}: the subject parses: {error:?}"));
-        let Typechecked {
-            program,
-            obligations,
-            ..
-        } = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
-            .unwrap_or_else(|error| panic!("{description}: the subject type-checks:\n{error}"));
-        assert!(
-            obligations.is_empty(),
-            "{description}: the subject carries an erasure obligation, so it is the wrong control",
-        );
+        let Typechecked { program, .. } =
+            typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+                .unwrap_or_else(|error| panic!("{description}: the subject type-checks:\n{error}"));
         assert!(
             recheck(&program, curios_core::DEFAULT_BUDGET).is_empty(),
             "{description}: the unmutated subject must be accepted, or every mutant passes for the wrong reason",

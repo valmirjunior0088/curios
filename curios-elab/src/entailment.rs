@@ -1140,7 +1140,7 @@ pub fn equal_to_value(
     );
 
     context.with_frame(|context| {
-        context.define_computed(bound, type_, term);
+        context.define_assuming(bound, type_, term);
         let Some(stated) = stated(context, &written)? else {
             return Ok(None);
         };

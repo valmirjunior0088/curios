@@ -1,7 +1,8 @@
 //! The context's doors to the registries: the declarations, concepts and witnesses a unit registers, what is known of each definition, and what a walk needs of a declaration that has not finished.
 
 use {
-    crate::{Answered, Cause, Classified, Context, Declared, Error, Question, Vectors, Witness},
+    crate::{Answered, Classified, Context, Declared, Error, Question, Vectors, Witness},
+    curios_analysis::Undescended,
     curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, Atom, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
@@ -145,7 +146,7 @@ impl<'s> Context<'s> {
         self.typing.program.forget_definition(name);
     }
 
-    pub(crate) fn record_definition_cause(&mut self, name: &Global, cause: Option<Cause>) {
+    pub(crate) fn record_definition_cause(&mut self, name: &Global, cause: Option<Undescended>) {
         self.typing.program.record_definition_cause(name, cause);
     }
 

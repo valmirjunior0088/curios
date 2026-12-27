@@ -3,9 +3,10 @@ mod tests;
 
 use {
     super::{
-        BirthTelescope, Conclusion, Context, Error, GoalReport, ReaderScope, Suggestions,
-        Underivable, callee, goal_shown, reached_by_name, read_through_unnamed, reduces_to_false,
-        settle_qualities, states_a_told_fact, suggest_candidates, written,
+        BirthTelescope, Conclusion, Context, Error, GoalReport, Opened, ReaderScope, Suggestions,
+        Underivable, callee, goal_shown, is_proof_in, reached_by_name, read_through_unnamed,
+        reduce_with, reduces_to_false, settle_qualities, states_a_told_fact, suggest_candidates,
+        written,
     },
     crate::Reported,
     curios_common::recurse,
@@ -13,7 +14,7 @@ use {
         Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Entrypoint,
         Foreign, Free, Func, FuncType, Global, GroundSort, InductDecl, InductType, Instance,
         Intrinsic, Item, Let, LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine,
-        NodeMemo, Nominal, Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm,
+        NodeMemo, Nominal, Nominals, Probe, Proj, Sort, Struct, StructDecl, StructType, Subterm,
         Telescope, Term, Tuple, TupleType, Universes, Variant, Visit,
     },
     curios_surface::{Lowered, Node},
@@ -912,6 +913,20 @@ pub fn goals_written(item: &Item<Lowered>) -> BTreeMap<MetavarId, Global> {
     goals
 }
 
+/// Whether a program computes a local bound at `type_` before what follows it: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses, or one not yet solved, answers no.
+fn is_computed(context: &mut Context, type_: &Term) -> Result<bool, Error> {
+    let Some(reduced) = reduce_with(context, type_).probed()? else {
+        return Ok(false);
+    };
+    if matches!(
+        &*reduced,
+        Subterm::FuncType(_) | Subterm::Sort(_) | Subterm::Metavar(_)
+    ) {
+        return Ok(false);
+    }
+    Ok(is_proof_in(context, &mut Opened::default(), type_).probed()? == Some(false))
+}
+
 /// Report the goals of `sites` as display-ready reports, in the state they were written in — the only one that knows them — each with the candidates that fit it, drawn from `items`, the unit's items as they elaborated, and a program's entry.
 ///
 /// Each report's scope, type, and solution are shown as a refusal's sides are ([`goal_shown`]), read through the tolerant [`zonk_solved_term_metas`], so committed substitutions appear while goal-origin and unsolved metavariables stay visible as neutral terms; each is then written as a program writes it where the goal stands ([`written`](fn@crate::written)), standing on the frames the goal was born under, and it is printed with its universe instances left out (`Spelling::with_erased_universes`), so every reported term is spelled the way the source could write it. An unsolved goal additionally carries sandboxed candidate suggestions ([`suggest_candidates`]), displayed through the same pipeline.
@@ -973,13 +988,20 @@ pub fn report_goals(
             .filter(|obligation| obligation.goals.contains(id))
             .map(|obligation| (obligation.this.clone(), obligation.that.clone()))
             .collect::<Vec<_>>();
-        // A local nobody named that stands for a term is read as the term where the goal stands. One the program computes has no line in its scope, and a proof keeps its own, since a bound is proved from it.
+        // A local nobody named that stands for a term is read as the term where the goal stands. One the program computes has no line in its scope, and a proof keeps its own, since a bound is proved from it. So does one the question is refused of: a line is left out only where it is known to say nothing.
         let (telescope, unreached, result, solution, held_up) = context.reporting(|context| {
             context.standing_on(&frames, |context| {
                 // What nothing its reader writes reaches: a value nobody named, a blank or what a match opened to read a pattern, and one whose name a later binder took. A bound follows from a proof whatever it is called, one a tuple or a structure holds among them, and resolution finds a premise.
                 let by_name = reached_by_name(context, telescope.iter());
                 let mut unreached = Vec::new();
+                let mut computed = BTreeSet::new();
                 for (name, type_) in telescope.iter() {
+                    if !name.nameable()
+                        && context.definition_body(name).is_some()
+                        && matches!(is_computed(context, type_), Ok(true))
+                    {
+                        computed.insert(*name);
+                    }
                     let reached = match name.nameable() {
                         true => by_name.contains(name),
                         false => context.definition_body(name).is_some(),
@@ -997,11 +1019,7 @@ pub fn report_goals(
                 (
                     telescope
                         .iter()
-                        .filter(|(name, _)| {
-                            name.nameable()
-                                || context.definition_body(name).is_none()
-                                || context.recorded(&Term::free_var(name)) != Term::free_var(name)
-                        })
+                        .filter(|(name, _)| !computed.contains(name))
                         .map(|(name, type_)| (*name, read(type_)))
                         .collect::<Vec<_>>(),
                     unreached,

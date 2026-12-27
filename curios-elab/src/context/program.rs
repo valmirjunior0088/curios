@@ -3,7 +3,8 @@
 //! Everything here is registry state — inductive, struct, and concept declarations, the witness table, and per-definition totality verdicts and variance vectors. None of it is lexically scoped: `enter_frame`/`leave_frame` never touch these stores, and entries are only ever added or refined in place, never popped — except a refused declaration's, which the item loop takes out whole (`remove_induct` and its siblings, `remove_witness`, `forget_definition`) so nothing a later item reads was written by an item that failed. The writes that must reach the cache stamps (`insert_witness`, `update_witness_scheme`, the removals) are stamped by the `Context` façade, which alone holds the [`Caches`](super::Caches).
 
 use {
-    crate::{Cause, Classified, Error, Established, Vectors, Witness},
+    crate::{Classified, Error, Established, Vectors, Witness},
+    curios_analysis::Undescended,
     curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField, Sort,
@@ -31,8 +32,8 @@ pub struct Program<'s> {
     waiting: BTreeSet<Global>,
     /// The definitions of the unit published by their types alone, each holding a written goal: bound to nothing, so nothing unfolds one, which a refusal that rests on one says.
     unfilled: BTreeSet<Global>,
-    /// Why each definition of the unit is not total, where elaboration found why ([`Cause`]), filed beside its verdict as its item is published.
-    causes: BTreeMap<Global, Cause>,
+    /// Why the recursion each definition of the unit is of is not shown to end, where elaboration found why, filed beside its verdict as its item is published.
+    causes: BTreeMap<Global, Undescended>,
     /// How each definition of the unit applies its parameters, where it applies one every use of which is seen.
     applications: BTreeMap<Global, Applications>,
     /// Each finished definition's variance vector with how many arguments one spine applies it in full by, kept for a definition irrelevant in some level: any other is compared level by level, which is what a name with no entry answers.
@@ -345,7 +346,7 @@ impl<'s> Program<'s> {
     }
 
     /// Record why a definition is not total as its item is classified, or take out what an earlier elaboration of the name left where nothing is concluded.
-    pub fn record_definition_cause(&mut self, name: &Global, cause: Option<Cause>) {
+    pub fn record_definition_cause(&mut self, name: &Global, cause: Option<Undescended>) {
         match cause {
             Some(cause) => {
                 self.causes.insert(*name, cause);

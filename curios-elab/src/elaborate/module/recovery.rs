@@ -2,7 +2,7 @@
 //!
 //! **A refused item is undone and poisoned; an item that reaches a poisoned name is withheld, and its elaboration reports nothing.** Reaching is [`Item::reaches`]: by mention, by constructing a nominal type and through a registry entry; and two edges no lowered term shows, each met as it is read and answered [`Error::Poisoned`]: a witness a refused or withheld declaration declares, which resolution meets as a poisoned key, the one its signature is spelled at, whether or not it registered, and a name the elaboration writes that such a declaration declares, a derivation's helper or a lemma a proof applies, which is met unbound ([`Context::unbound_variable`]). The withheld item's report would restate the refusal it depends on, and that is the certifier's precedent: a dependent of a refused declaration says nothing in `curios-cert`'s recheck either.
 //!
-//! **What is undone** is everything another item could read: the item's declarations, its registry entries, its witness-table entries (each key poisoned in its place), what was recorded of each definition it declares ([`Program::forget_definition`](crate::Program::forget_definition)), the parked work it raised, the terms it recorded for the erasure obligations, the written binders its proofs read, its universe constraints, and every speculative scope its unwinding left open; and the written sites it opened, which the record of the attempt that stands reads its binders and their classes off, each opened at a type of its own attempt's state; and what its record would file of its text: the words resolved, the types its written places settled at, and the rows watched of its matches of one arm. **What is left** is what nothing reads: term metavariables it minted, which only its own terms mention and no module walk reaches; the universe metas beside them; and the caches, cleared wholesale as for a redefinition.
+//! **What is undone** is everything another item could read: the item's declarations, its registry entries, its witness-table entries (each key poisoned in its place), what was recorded of each definition it declares ([`Program::forget_definition`](crate::Program::forget_definition)), the parked work it raised, the terms it recorded with what each settled at, the written binders its proofs read, its universe constraints, and every speculative scope its unwinding left open; and the written sites it opened, which the record of the attempt that stands reads its binders and their classes off, each opened at a type of its own attempt's state; and what its record would file of its text: the words resolved, the types its written places settled at, and the rows watched of its matches of one arm. **What is left** is what nothing reads: term metavariables it minted, which only its own terms mention and no module walk reaches; the universe metas beside them; and the caches, cleared wholesale as for a redefinition.
 //!
 //! **A void attempt is undone as a refused item is, and poisons nothing.** An attempt that read a declaration not yet elaborated concluded nothing ([`Context::need`]), so it leaves no refusal, no poisoned key and no dependent to withhold: its declaration goes back to what the unit seeded — a concept's edges as lowered, no registry entry of a family or a record, no binding, no table entry, a witness still declared under the key it is spelled at — and is attempted again once what it needed has elaborated.
 
@@ -90,7 +90,6 @@ pub struct ItemMark {
     resolved: usize,
     settled: usize,
     credited: usize,
-    site: Option<Global>,
     lone_arms: usize,
     sites: usize,
 }
@@ -103,13 +102,12 @@ impl ItemMark {
             resolved: context.resolved_mark(),
             settled: context.settled_mark(),
             credited: context.credited_mark(),
-            site: context.checked_site(),
             lone_arms: context.lone_arms_mark(),
             sites: context.sites_mark(),
         }
     }
 
-    /// What a refusal and a void attempt alike take back before their declarations: the terms recorded for the erasure obligations, the words resolved, the places settled, the binders its proofs read, the rows of matches of one arm watched, the written sites opened, and the parked work.
+    /// What a refusal and a void attempt alike take back before their declarations: the terms recorded with what each settled at, the words resolved, the places settled, the binders its proofs read, the rows of matches of one arm watched, the written sites opened, and the parked work.
     fn unwind(self, context: &mut Context) {
         context.truncate_checked(self.checked);
         context.truncate_resolved(self.resolved);
@@ -117,7 +115,6 @@ impl ItemMark {
         context.truncate_credited(self.credited);
         context.truncate_lone_arms(self.lone_arms);
         context.truncate_sites(self.sites);
-        context.restore_checked_site(self.site);
         context.take_parked();
         // The wake signals the item's solutions raised, now that nothing is parked to wake.
         context.wake_parked();
@@ -178,30 +175,26 @@ pub struct Holding {
 pub struct Survived {
     pub items: Vec<Item>,
     pub refusals: Vec<Error>,
-    pub obligations: Vec<Error>,
     pub held: Vec<Holding>,
 }
 
-/// The items elaborated so far, with the refusals and the broken erasure obligations recorded against their positions.
+/// The items elaborated so far, with the refusals recorded against their positions.
 #[derive(Default)]
 pub struct Survivors {
     kept: Vec<(ItemStamp, Item)>,
     /// Where `kept` holds the item declaring each name.
     declaring: HashMap<Global, usize>,
     refusals: Vec<(ItemStamp, Error)>,
-    obligations: Vec<(ItemStamp, Error)>,
     held: Vec<Holding>,
 }
 
 impl Survivors {
-    /// Keep an item that elaborated, with the erasure obligations it breaks: reported, and no refusal, since the item stands for the certifier to judge.
-    pub fn keep(&mut self, stamp: ItemStamp, item: Item, obligations: Vec<Error>) {
+    /// Keep an item that elaborated.
+    pub fn keep(&mut self, stamp: ItemStamp, item: Item) {
         for name in item.declared_names() {
             self.declaring.insert(name, self.kept.len());
         }
         self.kept.push((stamp, item));
-        self.obligations
-            .extend(obligations.into_iter().map(|error| (stamp, error)));
     }
 
     /// Keep a declaration that wrote goals for their report. No item is produced for one that holds a goal: a unit that holds a goal is refused for the goal, whatever else it holds.
@@ -221,41 +214,14 @@ impl Survivors {
         self.declaring.get(name).map(|kept| &self.kept[*kept].1)
     }
 
-    /// [`Survivors::item`], where the item breaks no erasure obligation.
-    pub fn unbroken(&self, name: &Global) -> Option<&Item> {
-        let (stamp, item) = &self.kept[*self.declaring.get(name)?];
-
-        self.obligations
-            .iter()
-            .all(|(broken, _)| broken != stamp)
-            .then_some(item)
-    }
-
-    /// The declarations that wrote goals.
-    pub fn held(&self) -> &[Holding] {
-        &self.held
-    }
-
-    /// Leave untold the obligations of the items written at `places`: those of a declaration that reads one holding a goal, which are judged once the goal is filled.
-    pub fn hold_back(&mut self, places: &BTreeSet<usize>) {
-        self.obligations
-            .retain(|(stamp, _)| !places.contains(&stamp.0));
-    }
-
-    /// The kept items, the refusals and the broken obligations, each in item order — the entry's refusal after every item's — with the declarations that wrote goals, whose reports are ordered where they are made. Items elaborate when they are asked for, so the order they were kept in is not the module's.
+    /// The kept items and the refusals, each in item order — the entry's refusal after every item's — with the declarations that wrote goals, whose reports are ordered where they are made. Items elaborate when they are asked for, so the order they were kept in is not the module's.
     pub fn into_parts(mut self) -> Survived {
         self.kept.sort_by_key(|(stamp, _)| *stamp);
         self.refusals.sort_by_key(|(stamp, _)| *stamp);
-        self.obligations.sort_by_key(|(stamp, _)| *stamp);
 
         Survived {
             items: self.kept.into_iter().map(|(_, item)| item).collect(),
             refusals: self.refusals.into_iter().map(|(_, error)| error).collect(),
-            obligations: self
-                .obligations
-                .into_iter()
-                .map(|(_, error)| error)
-                .collect(),
             held: self.held,
         }
     }

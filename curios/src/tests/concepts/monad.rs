@@ -339,13 +339,8 @@ fn judged(source: &str) -> Result<Vec<String>, String> {
     let entrypoint = source.parse::<Entrypoint>().expect("the cell parses");
     let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .map_err(|refused| refused.to_string())?;
-    assert!(
-        checked.obligations.is_empty(),
-        "a cell raises an erasure obligation: {source}"
-    );
-    let program = &checked.program;
 
-    Ok(recheck_with_prelude(program, &Judging::default())
+    Ok(recheck_with_prelude(&checked.program, &Judging::default())
         .iter()
         .map(|verdict| format!("{verdict:?}"))
         .collect())

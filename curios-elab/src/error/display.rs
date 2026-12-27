@@ -12,7 +12,7 @@ use {
         ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
         asked_apart,
     },
-    crate::{Answer, Cause, Conclusion, Origin, Refusal, ordinal, premise_label},
+    crate::{Answer, Classified, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
@@ -779,21 +779,20 @@ fn call_said(call: &CircuitCall) -> String {
     }
 }
 
-impl Cause {
-    /// State in `said` why the recursion a definition is of is not shown to end: what going round it hands each parameter back. A definition that only reaches one not known to terminate is of no such recursion, and states nothing.
-    pub fn stated(&self, said: &mut Said) {
-        match self {
-            Cause::Diverges(undescended) => undescended_stated(said, undescended),
-            Cause::Reaches { .. } => {}
+impl Classified {
+    /// State in `said` why the recursion the definition is of is not shown to end, where elaboration found why: what going round it hands each parameter back.
+    pub fn undescended_stated(&self, said: &mut Said) {
+        if let Some(undescended) = &self.cause {
+            undescended_stated(said, undescended);
         }
     }
 
-    /// Each call [`Cause::stated`] speaks of, at its place, with what it hands on.
-    pub fn notes(&self) -> Vec<(Option<Extent>, String)> {
-        match self {
-            Cause::Diverges(undescended) => undescended_notes(undescended),
-            Cause::Reaches { .. } => Vec::new(),
-        }
+    /// Each call [`Classified::undescended_stated`] speaks of, at its place, with what it hands on.
+    pub fn undescended_notes(&self) -> Vec<(Option<Extent>, String)> {
+        self.cause
+            .iter()
+            .flat_map(|undescended| undescended_notes(undescended))
+            .collect()
     }
 }
 

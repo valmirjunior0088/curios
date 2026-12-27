@@ -1,4 +1,4 @@
-//! What a run reports when more than one declaration is refused: every independent refusal, nothing from a declaration that reaches a refused one, and both erasure obligations when both fail.
+//! What a run reports when more than one declaration is refused: every independent refusal, and nothing from a declaration that reaches a refused one.
 
 use {
     crate::test_support::*,

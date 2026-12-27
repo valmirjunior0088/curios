@@ -42,8 +42,6 @@ pub struct DefEntry {
     depth: usize,
     /// What a local definition's term is by value, read where the name was defined ([`Context::by_value`](crate::Context::by_value)): its solved metavariables materialized and each local definition it names replaced by what that one is by value, read in place of the term wherever the certifier's spelling of a term is asked, so a chain of definitions is read once, where each link is made, and not again at every spelling. `None` for a published item's name, which is never read by value here, and for a group's member while its bodies are checked, which is read by value as its name ([`Context::define_slot`](crate::Context::define_slot)). Derived from the term and the definitions it names, so no part of what the definition is either.
     by_value: Option<Term>,
-    /// What a proof position reads a local definition's term as, read where the name was defined ([`Context::recorded`](crate::Context::recorded)): as `by_value` reads it, but for each local the program computes before it, kept by its name, a value, and the name itself where the program computes this one ([`Context::define_computed`](crate::Context::define_computed)). `None` where `by_value` is. Derived as `by_value` is, so no part of what the definition is either.
-    recorded: Option<Term>,
     /// The recursion it is a member of and its position there, where it is one.
     member: Option<(Recursion, usize)>,
 }
@@ -58,7 +56,6 @@ impl DefEntry {
     pub fn new(term: Term, kind: Option<DefinitionKind>) -> Self {
         Self {
             by_value: None,
-            recorded: None,
             term,
             kind,
             withheld: false,
@@ -71,7 +68,6 @@ impl DefEntry {
     pub fn published(term: Term, kind: Option<DefinitionKind>, withheld: bool) -> Self {
         Self {
             by_value: None,
-            recorded: None,
             term,
             kind,
             withheld,
@@ -103,11 +99,10 @@ impl DefEntry {
         self.depth
     }
 
-    /// The entry of a local definition with its term read by value as `by_value`, and as a proof position reads it as `recorded`, where it is defined.
-    pub fn read_by_value(self, by_value: Term, recorded: Term) -> Self {
+    /// The entry of a local definition with its term read by value as `by_value`, where it is defined.
+    pub fn read_by_value(self, by_value: Term) -> Self {
         Self {
             by_value: Some(by_value),
-            recorded: Some(recorded),
             ..self
         }
     }
@@ -115,11 +110,6 @@ impl DefEntry {
     /// The term by value, as it was read where the name was defined, where the name is a local definition's.
     pub fn by_value(&self) -> Option<&Term> {
         self.by_value.as_ref()
-    }
-
-    /// The term as a proof position reads it, as it was read where the name was defined, where the name is a local definition's.
-    pub fn recorded(&self) -> Option<&Term> {
-        self.recorded.as_ref()
     }
 
     pub fn body(&self) -> &Term {

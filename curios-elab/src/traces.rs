@@ -197,26 +197,14 @@ pub struct Traces {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct Classified {
-    /// Whether the definition terminates on every input, together with everything it is closed over ([`curios_core::Definition::closed_over`]): `Partial` where something partial is in its closure, so a declaration that mentions it inherits the verdict rather than analysing what it reaches again. What the elaborator's gates read: a written type or a proof that reaches a partial definition is refused by name. `None` where its verdict waits on a goal, which is so in no stored unit's record: a unit that holds a goal is refused.
+    /// Whether the definition terminates on every input, together with everything it is closed over ([`curios_core::Definition::closed_over`]): `Partial` where something partial is in its closure, so a declaration that mentions it inherits the verdict rather than analysing what it reaches again. `None` where its verdict waits on a goal, which is so in no stored unit's record: a unit that holds a goal is refused.
     pub totality: Option<Totality>,
     /// How the definition applies its parameters, where it applies one every use of which is seen ([`Applications`]): what a recursion through a callback it is handed is graded by.
     pub applications: Applications,
     /// Where the definition's universe parameters reach its value ([`Vectors`]).
     pub vectors: Vectors,
-    /// Why it is not total, where it is not and elaboration found why ([`Cause`]): what a refusal reaching it follows, and nothing a judgment reads. Boxed, so the definition that files none, most of them, holds a pointer's width in the stored unit and not the widest cause's.
-    pub cause: Option<Box<Cause>>,
-}
-
-/// Why a definition is not known to terminate, as elaboration concluded it where the definition was published, placed by the extents of the declaration's own text, which its item holds there and no reader of it does.
-///
-/// **One step a record.** A definition that reaches another not known to terminate names that one, and the record of each says the next, so a refusal follows records to what diverges ([`Undescended`]). Each names a definition filed not known to terminate before it, so the chain ends, and a step through another unit is read off that unit's own record, as it stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[curios_archive::archived]
-pub enum Cause {
-    /// The first definition not known to terminate it reaches, as it is written, and where.
-    Reaches { name: Global, at: Option<Extent> },
-    /// What it writes that may not return, its item's recursion or one it writes: the circuit its calls go round, or why none is shown.
-    Diverges(Undescended),
+    /// Why its item's recursion is not shown to end, where it is not and elaboration found why: the circuit its calls go round, or why none is shown, placed by the extents of the declaration's own text. What a refusal of the recursion states, and nothing a judgment reads. Boxed, so the definition that files none, most of them, holds a pointer's width in the stored unit and not the widest cause's.
+    pub cause: Option<Box<Undescended>>,
 }
 
 /// Where a definition's universe parameters reach its value, as elaboration read it off the definition's final terms: what the elaborator's level alignment compares two instances of the definition by. A vector says something only where it holds an irrelevant level, so one that holds none is filed as none.

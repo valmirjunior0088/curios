@@ -15,9 +15,9 @@ pub use stored::{
 
 use {
     crate::{
-        CompileError, Earlier, ElaboratedProgram, EnteredText, EntryTail, Examined, Judging,
-        Obligation, Over, Read, Refused, Unmade, elaborate_entry, enter_core_text,
-        examine_entrypoint, globals, globals_after, lower_entry,
+        CompileError, Earlier, ElaboratedProgram, EnteredText, EntryTail, Judging, Over, Read,
+        Refused, Refuted, Unmade, elaborate_entry, enter_core_text, examine_entrypoint, globals,
+        globals_after, lower_entry,
     },
     curios_cert::{
         Alongside, Records, Refusal, certify_definitions, certify_program, test_support::concluded,
@@ -96,15 +96,13 @@ pub fn recheck(
 #[derive(Debug)]
 pub struct Typechecked {
     pub program: Program,
-    /// Type totality and proof totality as the elaborator decided them over the program, reported rather than raised. Empty when it carries none.
-    pub obligations: Vec<Obligation>,
     /// The verdict the elaborator recorded of each definition the program declares.
     pub totalities: BTreeMap<Global, Totality>,
 }
 
-/// Lower and type-check `entrypoint` as a compilation does, stopping short of the certifier, with the erasure obligations reported rather than raised.
+/// Lower and type-check `entrypoint` as a compilation does, stopping short of the certifier.
 ///
-/// The elaborated program comes back even when this stage's own type and proof totality refuse it, which is what lets one program be put to *both* checkers: `curios-cert` decides the same two obligations independently, and a program only this side refuses would otherwise yield no module for the certifier to judge — leaving the most consequential disagreement, the trusted base resting on an elaborator-only analysis, unobservable. What the program's tail is checked against is the compile path's, the entry's `Io({})` contract, which both read off `state`; what differs is that the program is elaborated whole here, its declarations and its final term as one module, where a compilation takes the declarations as the unit they are.
+/// What the program's tail is checked against is the compile path's, the entry's `Io({})` contract, which both read off `state`; what differs is that the program is elaborated whole here, its declarations and its final term as one module, where a compilation takes the declarations as the unit they are.
 ///
 /// Each refusal carries the elaborator's error as it raised it beside the diagnostic a compilation prints, since rendering is where a consumer that matches the error's variant would lose it. A caller that wants the certifier's opinion on the result puts it to [`recheck`], which supplies the same environment `compile_entrypoint` does rather than re-walking the standard library.
 ///
@@ -129,11 +127,7 @@ pub fn typecheck_entrypoint(
     let established = Established::placed(&predecessors.placed());
     let mut context = Context::new(judging.budget, *syntax);
     context.hear(judging.spelled_hearing(syntax));
-    let ElaboratedProgram {
-        program,
-        obligations,
-        traces: _,
-    } = elaborate_entry(
+    let ElaboratedProgram { program, traces: _ } = elaborate_entry(
         &mut context,
         &established,
         predecessors,
@@ -152,7 +146,6 @@ pub fn typecheck_entrypoint(
 
     Ok(Typechecked {
         program,
-        obligations,
         totalities,
     })
 }
@@ -221,7 +214,7 @@ pub fn examine_with_prelude(
     entrypoint: &curios_surface::Entrypoint,
     loader: &curios_module::RootSource,
     tail: EntryTail,
-) -> Result<Examined, Refused> {
+) -> Result<Vec<Refuted>, Refused> {
     with_prelude(|prelude| {
         examine_entrypoint(
             judging,
