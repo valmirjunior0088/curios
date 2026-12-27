@@ -112,7 +112,7 @@ fn a_root_the_unit_did_not_declare_is_told_to_declare_it() {
 
     assert_eq!(
         unresolved.to_string(),
-        "undeclared dependency\n  `geometry` is mounted by this compilation\n  it is no declared dependency of this unit\n  declare it to reach its names"
+        "undeclared dependency\n  `geometry` is mounted by this compilation\n  it is no declared dependency of this unit\n  a `[dependencies]` row for it in this package's `curios.toml` lets it be named"
     );
 }
 
