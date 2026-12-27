@@ -2054,7 +2054,7 @@ pub enum Error {
     UnknownDeclaration {
         name: Global,
     },
-    /// A literal, an update or a pattern names a field the structure does not have. `label` is under the mark it was written under, and `bare` the word where it was written alone, `label` for `label = label`; `unnamed` says the structure has one plain field and gives it no name.
+    /// A literal, an update, a pattern or a projection names a field the structure does not have. `label` is under the mark it was written under, and `bare` the word where it was written alone, `label` for `label = label`; `unnamed` says the structure has one plain field and gives it no name.
     UnknownStructField {
         name: Global,
         keyword: RecordKeyword,

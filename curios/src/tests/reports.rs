@@ -308,6 +308,12 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
             "no such field\n│  `.len` reads a field, and a `List(Nat)` has none\n",
             "│  2 │ let count(xs: List(Nat)) -> Nat => xs.len();\n│    │                                    ^^^^^^",
         ),
+        // Unknown field read off a value, told as one a literal writes is.
+        (
+            "use /std/{Str, Nat}\nstruct User: Type { name: Str, age: Nat }\nlet shown(user: User) -> Str => user.nmae;\n/std/print(\"\")\n",
+            "unknown field\n│  `User` has no field `nmae`\n│  fields in order: `name`, `age`\n",
+            "│  3 │ let shown(user: User) -> Str => user.nmae;\n│    │                                 ^^^^^^^^^",
+        ),
         // Not a concept.
         (
             "use /std/{Nat}\nsatisfy Nat(Nat) { }\n/std/print(\"\")\n",

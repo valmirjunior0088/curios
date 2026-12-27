@@ -1,8 +1,8 @@
 use {
-    super::{FieldSource, check_dependent_fields, park_checking},
+    super::{FieldSource, check_dependent_fields, park_checking, record_keyword},
     crate::{
-        Context, Error, Mode, Occurrence, TypedUse, check, check_is_sort, elaborate, expect_as,
-        pending, reduce_with, resolved_for_display, stuck_on_metavar, undetermined_type,
+        Context, Error, Mode, Occurrence, RecordKeyword, TypedUse, check, check_is_sort, elaborate,
+        expect_as, pending, reduce_with, resolved_for_display, stuck_on_metavar, undetermined_type,
     },
     curios_common::{Plicity, position_slot},
     curios_core::{
@@ -277,7 +277,8 @@ fn project(
                 return Err(Error::private_field(*name, sought.named()));
             }
 
-            let index = slot(struct_decl.fields(), sought, Some(*name), head_type)?;
+            let structure = Some((*name, record_keyword(context, name)));
+            let index = slot(struct_decl.fields(), sought, structure, head_type)?;
             if let Sought::Written(WrittenField::Label(label)) = sought {
                 context.resolved_label(label, *name);
             }
@@ -330,13 +331,13 @@ fn project(
     Ok((Term::from(Subterm::Proj(Proj { head, field })), field_type))
 }
 
-/// The slot `sought` names in `telescope`, a field telescope as written of the structure `structure` or of a tuple where it names none, or the refusal of a field it has no slot for.
+/// The slot `sought` names in `telescope`, a field telescope as written of the structure `structure`, by its name and the word that declares it, or of a tuple where it names none, or the refusal of a field it has no slot for.
 ///
 /// A slot names its own, where it is a slot of what the head is a value of, `head_type`: a tuple's of a tuple, a structure's of that structure, as the certifier holds it. A label and a written position each resolve to their slot here, and the projection is rebuilt as the slot — nothing below elaboration ever sees either. A label's lookup is unambiguous because duplicate labels are rejected when the tuple type itself elaborates. A position counts the plain fields: a hidden one takes none, and is reached by its label or not at all.
 fn slot(
     telescope: &Telescope<()>,
     sought: Sought,
-    structure: Option<Global>,
+    structure: Option<(Global, RecordKeyword)>,
     head_type: &Term,
 ) -> Result<usize, Error> {
     let index = match sought {
@@ -345,7 +346,7 @@ fn slot(
                 Field::Tuple(_) => None,
                 Field::Struct(named, _) => Some(*named),
             };
-            if named != structure {
+            if named != structure.map(|(name, _)| name) {
                 return Err(Error::not_a_slot_of(named, head_type.clone()));
             }
             field.slot()
@@ -371,15 +372,19 @@ fn slot(
                 Some(index) => index,
                 None => {
                     // The fields a program can name: a positional field and a concept's superclass edge have no label.
-                    return Err(Error::unknown_tuple_label(
-                        label.to_string(),
-                        telescope
-                            .labels()
-                            .iter()
-                            .filter(|label| !label.is_empty())
-                            .map(|label| label.to_string())
-                            .collect(),
-                    ));
+                    let available = telescope
+                        .labels()
+                        .iter()
+                        .filter(|label| !label.is_empty())
+                        .map(|label| label.to_string())
+                        .collect();
+                    let label = label.to_string();
+                    return Err(match structure {
+                        Some((name, keyword)) => Error::unknown_struct_field(
+                            name, keyword, label, None, available, false,
+                        ),
+                        None => Error::unknown_tuple_label(label, available),
+                    });
                 }
             }
         }
