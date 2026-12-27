@@ -394,15 +394,14 @@ impl Intrinsic {
     /// Reference operands are the case no later analysis improves, so the weight is what the copy adds where nothing is known of what it is handed. A variadic form weighs what its own arity emits; [`Intrinsic::TupleGet`], whose lowering tests each tuple arity the module builds, weighs its smallest form. `curios-emit`'s weight suite lowers every operation and holds each weight to what it emits, so a lowering that moves one fails naming it.
     pub fn weight(&self) -> usize {
         match self {
-            // A variadic form grows with each operand it joins: a concatenation by one more rope node, a flat leaf by copying one more operand in, a chunk by one more byte written.
-            Self::BytesConcat(arity) => Self::weight_of(104 * arity.saturating_sub(1)),
+            // A variadic form grows with each operand it joins: a packed concatenation by one more call past the immediates' arm, a list's by one more rope node, a flat leaf by copying one more operand in, a chunk by one more byte written.
+            Self::BytesConcat(arity) => Self::weight_of(61 * arity.saturating_sub(1)),
             Self::ListConcat(arity) => Self::weight_of(52 * arity.saturating_sub(1)),
             Self::ListFlat(arity) => Self::weight_of(12 + 54 * arity),
             // A chunk of three bytes or fewer packs them into the immediate, a wider one writes each into a leaf.
             Self::BytesChunk(arity) if *arity <= 3 => Self::weight_of(1 + 12 * arity),
             Self::BytesChunk(arity) => Self::weight_of(8 + 10 * arity),
-            Self::BytesAppend => 7,
-            Self::FltOfLeBytes => 5,
+            Self::BytesAppend | Self::FltOfLeBytes => 5,
             Self::NatShl | Self::IntShl | Self::BytesGet => 4,
             Self::IntAbs
             | Self::IntDiv

@@ -13,7 +13,7 @@ use {
 
 #[test]
 fn accumulation_loops_are_linear_by_construction() {
-    // The rope representation's whole promise: a naive packed-concatenation accumulation loop is O(n) with no optimizer recognition anywhere — each step is one node allocation, and the single read at the end forces once. A representation copying the accumulator per step would be Θ(n²), minutes at this count where the loop takes milliseconds, so a regression fails on the suite's patience. The final slice + print also pins the force → memo → host-write path end to end.
+    // The rope representation's whole promise: a naive packed-concatenation accumulation loop is O(n) with no optimizer recognition anywhere — each step past a short run is one node allocation, and the single read at the end forces once. A representation copying the accumulator per step would be Θ(n²), minutes at this count where the loop takes milliseconds, so a regression fails on the suite's patience. The final slice + print also pins the force → memo → host-write path end to end.
     //
     // **This is the direct spelling.** `Bytes/slice` states `10 <= Bytes/length(b)`, a *decided* proposition, so `built` stands in a type and the compiler runs the whole accumulation at elaboration — a closed evaluation the machine affords inside the default budget. The test therefore proves both halves at once: the type level evaluates a twenty-five-thousand-step closed fold without a frame row, and the emitted program runs the same loop over the rope in linear time. `tests::numeric`'s `a_bound_behind_a_parameter_evaluates_nothing` holds the opaque spelling, as the proof that opacity computes nothing.
     //

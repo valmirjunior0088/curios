@@ -2,8 +2,8 @@
 
 use curios_common::fill;
 
-/// The chunk of standard input the program reads its leaf from: forty bytes, past an immediate's envelope and long enough for a window of twenty.
-pub const ARRIVAL: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCD";
+/// The chunk of standard input the program reads its leaf from: forty-eight bytes, long enough for a window of twenty and, with that window, past the sixty a packed run is kept in one piece to, so two of its parts together are a node.
+pub const ARRIVAL: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKL";
 
 /// How one carrier spells the program's holes: its type, the bracket that opens a concatenation, its length and window, one element read as a number, the leaf made of the bytes that arrived, and the run settled into a fresh flat payload: a list's by a map, and a packed run's by building it again a byte at a time and comparing the two, which flattens the run where it stands.
 pub struct Carrier {

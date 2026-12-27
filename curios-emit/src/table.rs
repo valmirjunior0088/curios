@@ -590,6 +590,8 @@ pub struct Table<'a> {
     bytes_embed: OnceCell<curios_wasm::FuncName>,
     bytes_box: OnceCell<curios_wasm::FuncName>,
     bytes_norm: OnceCell<curios_wasm::FuncName>,
+    bytes_push: OnceCell<curios_wasm::FuncName>,
+    bytes_join: OnceCell<curios_wasm::FuncName>,
     list_embed: OnceCell<curios_wasm::FuncName>,
     /// The scalar leaves whose list crosses to a host, each through `$list/<leaf>/to_<payload>`.
     scalars_forces: RefCell<Vec<ScalarLeaf>>,
@@ -710,6 +712,8 @@ impl<'a> Table<'a> {
             bytes_embed: OnceCell::new(),
             bytes_box: OnceCell::new(),
             bytes_norm: OnceCell::new(),
+            bytes_push: OnceCell::new(),
+            bytes_join: OnceCell::new(),
             list_embed: OnceCell::new(),
             scalars_forces: RefCell::new(Vec::new()),
             scalars_embeds: RefCell::new(Vec::new()),
@@ -1362,6 +1366,28 @@ impl<'a> Table<'a> {
 
     pub fn bytes_norm_used(&self) -> bool {
         self.bytes_norm.get().is_some()
+    }
+
+    /// `$bytes/push (ref $rope/bytes, i32) -> (ref $rope/bytes)`: a byte rope with one byte after it, in one piece where it is short.
+    pub fn bytes_push_func(&self) -> curios_wasm::FuncName {
+        self.bytes_push
+            .get_or_init(|| curios_wasm::FuncName::from("bytes/push"))
+            .clone()
+    }
+
+    pub fn bytes_push_used(&self) -> bool {
+        self.bytes_push.get().is_some()
+    }
+
+    /// `$bytes/join (ref any, ref any) -> (ref any)`: two small-canonical `Bytes` that no immediate holds together, in one piece where the two are short. An empty side answers the other.
+    pub fn bytes_join_func(&self) -> curios_wasm::FuncName {
+        self.bytes_join
+            .get_or_init(|| curios_wasm::FuncName::from("bytes/join"))
+            .clone()
+    }
+
+    pub fn bytes_join_used(&self) -> bool {
+        self.bytes_join.get().is_some()
     }
 
     /// `$list/embed (ref $elems) -> (ref $rope/list)`: the `List` mirror of [`bytes_embed_func`](Self::bytes_embed_func), for a list whose elements are the references they crossed as.

@@ -1,7 +1,7 @@
 //! The shared rope helpers a `Bytes` or `List` operation calls, and the chain depth they lower on.
 
 use {
-    crate::test_support::*,
+    crate::{SHORT_RUN, test_support::*},
     curios_abi::{WireLeaf, WireResults, WireType},
 };
 
@@ -233,26 +233,58 @@ fn bytes_eql_calls_the_equality_helper() {
     assert_contains(&wat, "call $bytes/eql");
 }
 
+/// A byte node is made by the two helpers alone, each past its test of the length, so no node holds a run short enough to be one piece: what a copy of a short run reads lies flat.
 #[test]
-fn bytes_concat_builds_o1_nodes_inline_without_a_helper() {
-    let wat = wat(&intrinsic_main(
-        curios_cps::Intrinsic::BytesConcat(2),
-        vec![bytes_lit(vec![1]), bytes_lit(vec![2])],
-    ));
-    assert_contains(&wat, "struct.new $rope/bytes/node");
-    assert_absent(&wat, "call $bytes/slice");
+fn a_byte_node_is_made_of_no_short_run() {
+    for (op, args, helper) in [
+        (
+            curios_cps::Intrinsic::BytesConcat(3),
+            vec![
+                bytes_lit(vec![1]),
+                bytes_lit(vec![2; 4]),
+                bytes_lit(vec![3]),
+            ],
+            "$bytes/join",
+        ),
+        (
+            curios_cps::Intrinsic::BytesAppend,
+            vec![bytes_lit(vec![1; 4]), nat(2)],
+            "$bytes/push",
+        ),
+    ] {
+        let wat = wat(&intrinsic_main(op, args));
+        let body = func(&wat, helper);
+        let node = body
+            .find("struct.new $rope/bytes/node")
+            .expect("the helper makes a long run a node");
+        let short = body
+            .find(&format!("i32.const {SHORT_RUN}"))
+            .expect("the helper tests the length");
+        let leaf = body
+            .find("struct.new $rope/bytes/leaf")
+            .expect("the helper copies a short run into a leaf");
+        assert!(short < leaf && leaf < node, "{body}");
+
+        // An append reaches both helpers, so each node of the module is counted against theirs.
+        let made = ["$bytes/join", "$bytes/push"]
+            .into_iter()
+            .filter(|name| wat.contains(&format!("(func {name} ")))
+            .map(|name| count(func(&wat, name), "struct.new $rope/bytes/node"))
+            .sum::<usize>();
+        assert_eq!(count(&wat, "struct.new $rope/bytes/node"), made);
+    }
 }
 
-/// Two immediates that fit the envelope join without leaving it: the arm that tests both operands and their lengths stands ahead of the node, and ends in the immediate it builds. One arm a pair, so a join of three holds two.
+/// Two immediates that fit the envelope join without leaving it: the arm that tests both operands and their lengths stands ahead of the helper's call, and ends in the immediate it builds. One arm a pair, so a join of three holds two.
 #[test]
-fn bytes_concat_joins_two_immediates_by_arithmetic_ahead_of_the_node() {
+fn bytes_concat_joins_two_immediates_by_arithmetic_ahead_of_the_helper() {
     let pair = wat(&intrinsic_main(
         curios_cps::Intrinsic::BytesConcat(2),
         vec![bytes_lit(vec![1]), bytes_lit(vec![2])],
     ));
     assert_eq!(count(&pair, "block $bytes_concat_rope"), 1);
     assert_eq!(count(&pair, "br $bytes_concat"), 1);
-    assert_contains(&pair, "struct.new $rope/bytes/node");
+    assert_eq!(count(&pair, "call $bytes/join"), 1);
 
     let triple = wat(&intrinsic_main(
         curios_cps::Intrinsic::BytesConcat(3),
@@ -261,7 +293,7 @@ fn bytes_concat_joins_two_immediates_by_arithmetic_ahead_of_the_node() {
     assert_eq!(count(&triple, "block $bytes_concat_rope"), 2);
 }
 
-/// A packed operand a lowering reads more than once is boxed once, since a box of an immediate is a fresh leaf: a concatenation's rope arm boxes each operand once for its empty tests, its length sum and its node, and a suffix its carrier once for its window and its length.
+/// A packed operand is boxed no oftener than a rope is made of it, since a box of an immediate is a fresh leaf: a concatenation hands its operands on as they stand, and a suffix boxes its carrier once for its window and its length.
 #[test]
 fn a_packed_operand_is_boxed_once_however_often_it_is_read() {
     let boxes = |op: curios_cps::Intrinsic, args| {
@@ -276,7 +308,7 @@ fn a_packed_operand_is_boxed_once_however_often_it_is_read() {
             curios_cps::Intrinsic::BytesConcat(2),
             vec![bytes_lit(vec![1, 2]), bytes_lit(vec![3, 4])]
         ),
-        2
+        0
     );
     assert_eq!(
         boxes(

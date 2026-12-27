@@ -8,6 +8,7 @@
 //! - `$<carrier>/embed` places a host-built flat payload into a fresh leaf on re-entry.
 //! - `$<carrier>/slice` builds the window, O(1) over a flat-available base: bounds-check, the trivial windows answer an empty leaf or the rope itself, a view collapses (so windows never stack), and an uncached node base is forced first — O(n) once, which memoizes — so every `view` in existence has a *flat-available* base (a leaf or a cached node).
 //! - `$<carrier>/read` answers one element: off a leaf payload, off a list's version or through the newer ones, *through* a view's window without forcing (the invariant above makes that O(1)), off a flattened node's cache, and at a node never flattened from the child that holds the element where that child is flat-available — so a read of what was just appended copies nothing — with `force` only where the child is not.
+//! - `$bytes/push` and `$bytes/join` answer a byte rope with a byte after it and two packed values one after the other: one leaf of the bytes copied where the run is short ([`SHORT_RUN`]), and a node otherwise ([README](../README.md#a-short-run-of-bytes-is-one-piece)).
 //! - `$bytes/eql` compares two `Bytes` ropes bytewise: unequal lengths answer without forcing, equal lengths force both payloads once and walk them.
 //! - `$list/map` applies a unary closure to every element of the forced payload, filling a fresh leaf.
 //!
@@ -22,6 +23,11 @@ use super::{
     field_set, get, i32_const, i32_type, i64_const, i64_type, null, null_instrs, repeat, set, tee,
     when,
 };
+
+/// The longest run of bytes an append or a concatenation answers in one piece.
+///
+/// It is the longest whose copy allocates no more than adding one byte by a node does. Under the copying collector an object is its fields behind a header of sixteen octets, rounded up to sixteen: a leaf takes 32, a node 48 and the array of `n` bytes, whose length stands before them, `20 + n` rounded. A byte appended by a node makes the node, a leaf and an array of one, 112 octets, and a copy a leaf and an array of the whole run, 112 at sixty bytes.
+pub const SHORT_RUN: i32 = 60;
 
 #[derive(Debug)]
 pub struct RopeEmitter<'a, 'b> {
@@ -1436,103 +1442,63 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         );
     }
 
-    /// `$bytes/box (ref null any) -> (ref $rope/bytes)`: a small-canonical packed value as a rope. An immediate — the length in the top 2 payload bits over up to 3 bytes, LSB-first — is materialised into a fresh exact leaf; anything else casts to the rope it must be, trapping on null as a bare cast would. The payload is masked before byte extraction so the length field can never bleed into a stored byte.
+    /// `$bytes/box (ref null any) -> (ref $rope/bytes)`: a small-canonical packed value as a rope. An immediate — the length in the top 2 payload bits over up to 3 bytes, LSB-first — is materialised into a fresh exact leaf, its array made with the bytes in it by an arm for each length; anything else casts to the rope it must be, trapping on null as a bare cast would.
     pub fn emit_box_func(&mut self, func_name: curios_wasm::FuncName) {
         let layout = ImmediateLayout::new();
-        let (len_shift, payload_mask, slots) =
-            (layout.len_shift, layout.payload_mask(), layout.slots());
         let rope = self.table.bytes_rope();
         let r = curios_wasm::LocalName::from("r");
         let v = curios_wasm::LocalName::from("v");
         let len = curios_wasm::LocalName::from("len");
-        let arr = curios_wasm::LocalName::from("arr");
 
-        let i32_val = curios_wasm::ValType::Num(curios_wasm::NumType::I32);
-        let locals = vec![
-            (v.clone(), i32_val.clone()),
-            (len.clone(), i32_val),
-            (arr.clone(), concrete_val(rope.payload.clone(), true)),
-        ];
-
-        // arr[i] = ((v & payload_mask) >> 8i) & 0xFF, for each payload byte the length says is occupied.
-        let set_byte = |index: i32| {
-            let mut instrs = vec![
-                get(&len),
-                curios_wasm::Instr::I32Const { value: index },
-                curios_wasm::Instr::I32GtU,
-            ];
-            let mut body = vec![
-                get(&arr),
-                curios_wasm::Instr::I32Const { value: index },
-                get(&v),
-                curios_wasm::Instr::I32Const {
-                    value: payload_mask,
-                },
-                curios_wasm::Instr::I32And,
-            ];
-            if index != 0 {
-                body.push(curios_wasm::Instr::I32Const { value: index * 8 });
-                body.push(curios_wasm::Instr::I32ShrU);
-            }
-            body.push(curios_wasm::Instr::I32Const { value: 0xFF });
-            body.push(curios_wasm::Instr::I32And);
-            body.push(curios_wasm::Instr::ArraySet {
+        let of_length = |length: i32| {
+            let mut instrs = (0..length)
+                .flat_map(|index| layout.byte_instrs(&v, index))
+                .collect::<Vec<_>>();
+            instrs.push(curios_wasm::Instr::ArrayNewFixed {
                 type_name: rope.payload.clone(),
-            });
-            instrs.push(curios_wasm::Instr::If {
-                label_name: curios_wasm::LabelName::from("occupied"),
-                block_type: curios_wasm::BlockType::Empty,
-                then_instructions: body,
-                else_instructions: vec![],
+                length: length as u32,
             });
             instrs
         };
+        // One arm a length, the shortest asked first and the empty run last.
+        let payload = (1..=layout.envelope)
+            .rev()
+            .fold(of_length(0), |longer, length| {
+                wasm![
+                    get(&len),
+                    i32_const(length),
+                    curios_wasm::Instr::I32Eq,
+                    either(
+                        concrete_val(rope.payload.clone(), false),
+                        of_length(length),
+                        longer,
+                    ),
+                ]
+            });
 
-        let mut immediate = vec![
-            get(&r),
-            curios_wasm::Instr::RefCast {
-                ref_type: Table::int_type(),
-            },
-            curios_wasm::Instr::I31GetU,
-            set(&v),
-            get(&v),
-            curios_wasm::Instr::I32Const { value: len_shift },
-            curios_wasm::Instr::I32ShrU,
-            set(&len),
-        ];
-        // The payload array holds the length in bytes.
-        immediate.push(get(&len));
-        immediate.extend([
-            curios_wasm::Instr::ArrayNewDefault {
-                type_name: rope.payload.clone(),
-            },
-            set(&arr),
-        ]);
-        for index in 0..slots {
-            immediate.extend(set_byte(index));
-        }
-        immediate.extend([
-            Shape::Leaf.tag(),
-            get(&len),
-            get(&arr),
-            curios_wasm::Instr::RefAsNonNull,
-            curios_wasm::Instr::StructNew {
-                type_name: rope.leaf.clone(),
-            },
-            curios_wasm::Instr::Return,
-        ]);
-
-        let instrs = vec![
+        let instrs = wasm![
             get(&r),
             curios_wasm::Instr::RefTest {
                 ref_type: Table::int_type(),
             },
-            curios_wasm::Instr::If {
-                label_name: curios_wasm::LabelName::from("immediate"),
-                block_type: curios_wasm::BlockType::Empty,
-                then_instructions: immediate,
-                else_instructions: vec![],
-            },
+            when(wasm![
+                get(&r),
+                curios_wasm::Instr::RefCast {
+                    ref_type: Table::int_type(),
+                },
+                curios_wasm::Instr::I31GetU,
+                tee(&v),
+                i32_const(layout.len_shift),
+                curios_wasm::Instr::I32ShrU,
+                set(&len),
+                Shape::Leaf.tag(),
+                get(&len),
+                payload,
+                curios_wasm::Instr::StructNew {
+                    type_name: rope.leaf.clone(),
+                },
+                curios_wasm::Instr::Return,
+            ]),
             get(&r),
             self.table.enter(&rope.base, false),
         ];
@@ -1541,7 +1507,213 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             func_name,
             vec![(r, Table::top_type(true))],
             concrete_val(rope.base.clone(), false),
-            locals,
+            vec![(v.clone(), i32_type()), (len, i32_type())],
+            instrs,
+        );
+    }
+
+    /// `$bytes/push (ref $rope/bytes, i32) -> (ref $rope/bytes)`: a run with one byte after it.
+    ///
+    /// ```wat
+    /// n := r.len + 1                          ;; refused past the length bound
+    /// if n <= SHORT_RUN:
+    ///   out := array.new_default $bytes n
+    ///   out[0..] <- r; out[n - 1] := b
+    ///   return leaf{n, out}
+    /// node{n, r, leaf{1, [b]}}
+    /// ```
+    pub fn emit_push_func(
+        &mut self,
+        func_name: curios_wasm::FuncName,
+        resolve_func: curios_wasm::FuncName,
+    ) {
+        let rope = self.table.bytes_rope();
+        let mut scope = Scope::default();
+        let r = scope.param("r", concrete_val(rope.base.clone(), false));
+        let b = scope.param("b", i32_type());
+        let n = scope.local("n", i32_type());
+        let wide = scope.local("wide", i64_type());
+        let copy = ShortCopy::new(&rope, &mut scope, resolve_func);
+
+        let len = wasm![get(&r), field_get(&rope.base, &rope.len_field)];
+        let instrs = wasm![
+            self.table
+                .length_sum_instrs(len.clone(), vec![i32_const(1)], &wide),
+            tee(&n),
+            i32_const(SHORT_RUN),
+            curios_wasm::Instr::I32LeU,
+            when(wasm![
+                copy.open(&n),
+                copy.rope(vec![get(&r)], len.clone(), vec![i32_const(0)]),
+                copy.byte(len, vec![get(&b)]),
+                copy.close(&n),
+            ]),
+            Shape::Node.tag(),
+            get(&n),
+            get(&r),
+            Shape::Leaf.tag(),
+            i32_const(1),
+            get(&b),
+            curios_wasm::Instr::ArrayNewFixed {
+                type_name: rope.payload.clone(),
+                length: 1,
+            },
+            curios_wasm::Instr::StructNew {
+                type_name: rope.leaf.clone(),
+            },
+            null(&rope.payload),
+            null(&rope.room),
+            curios_wasm::Instr::StructNew {
+                type_name: rope.node.clone(),
+            },
+        ];
+
+        declare_helper(
+            self.module,
+            func_name,
+            scope,
+            [concrete_val(rope.base, false)],
+            instrs,
+        );
+    }
+
+    /// `$bytes/join (ref any, ref any) -> (ref any)`: two packed values, one after the other. A side that is empty answers the other as it stands; the call sites join by arithmetic what an immediate holds, so whatever else comes here is past the envelope, and needs no normalising.
+    ///
+    /// ```wat
+    /// ll, rl := the lengths of l and r
+    /// if ll == 0 → r
+    /// if rl == 0 → l
+    /// n := ll + rl                            ;; refused past the length bound
+    /// if n <= SHORT_RUN:
+    ///   out := array.new_default $bytes n
+    ///   out[0..] <- l; out[ll..] <- r         ;; an immediate's bytes are written out of its word
+    ///   return leaf{n, out}
+    /// node{n, box(l), box(r)}
+    /// ```
+    pub fn emit_join_func(
+        &mut self,
+        func_name: curios_wasm::FuncName,
+        box_func: curios_wasm::FuncName,
+        resolve_func: curios_wasm::FuncName,
+    ) {
+        let layout = ImmediateLayout::new();
+        let rope = self.table.bytes_rope();
+        let mut scope = Scope::default();
+        let l = scope.param("l", Table::top_type(false));
+        let r = scope.param("r", Table::top_type(false));
+        let ll = scope.local("ll", i32_type());
+        let rl = scope.local("rl", i32_type());
+        let n = scope.local("n", i32_type());
+        let v = scope.local("v", i32_type());
+        let wide = scope.local("wide", i64_type());
+        let copy = ShortCopy::new(&rope, &mut scope, resolve_func);
+
+        let is_immediate = |of: &curios_wasm::LocalName| {
+            wasm![
+                get(of),
+                curios_wasm::Instr::RefTest {
+                    ref_type: Table::int_type(),
+                },
+            ]
+        };
+        let word = |of: &curios_wasm::LocalName| {
+            wasm![
+                get(of),
+                curios_wasm::Instr::RefCast {
+                    ref_type: Table::int_type(),
+                },
+                curios_wasm::Instr::I31GetU,
+            ]
+        };
+        let as_rope =
+            |of: &curios_wasm::LocalName| wasm![get(of), self.table.enter(&rope.base, false)];
+        let len = |of: &curios_wasm::LocalName| {
+            wasm![
+                is_immediate(of),
+                either(
+                    i32_type(),
+                    wasm![
+                        word(of),
+                        i32_const(layout.len_shift),
+                        curios_wasm::Instr::I32ShrU,
+                    ],
+                    wasm![as_rope(of), field_get(&rope.base, &rope.len_field)],
+                ),
+            ]
+        };
+        let answers = |empty: &curios_wasm::LocalName, other: &curios_wasm::LocalName| {
+            wasm![
+                get(empty),
+                curios_wasm::Instr::I32Eqz,
+                when(vec![get(other), curios_wasm::Instr::Return]),
+            ]
+        };
+        // An immediate's bytes, each written where its length says it is occupied.
+        let unpacked = |of: &curios_wasm::LocalName,
+                        len: &curios_wasm::LocalName,
+                        at: &[curios_wasm::Instr]| {
+            let mut instrs = wasm![word(of), set(&v)];
+            for index in 0..layout.slots() {
+                instrs.extend(wasm![
+                    get(len),
+                    i32_const(index),
+                    curios_wasm::Instr::I32GtU,
+                    when(copy.byte(
+                        wasm![at.to_vec(), i32_const(index), curios_wasm::Instr::I32Add],
+                        layout.byte_instrs(&v, index),
+                    )),
+                ]);
+            }
+            instrs
+        };
+        let copied = |of: &curios_wasm::LocalName,
+                      len: &curios_wasm::LocalName,
+                      at: Vec<curios_wasm::Instr>| {
+            wasm![
+                is_immediate(of),
+                branch(
+                    unpacked(of, len, &at),
+                    copy.rope(as_rope(of), vec![get(len)], at),
+                ),
+            ]
+        };
+
+        let instrs = wasm![
+            len(&l),
+            set(&ll),
+            answers(&ll, &r),
+            len(&r),
+            set(&rl),
+            answers(&rl, &l),
+            self.table
+                .length_sum_instrs(vec![get(&ll)], vec![get(&rl)], &wide),
+            tee(&n),
+            i32_const(SHORT_RUN),
+            curios_wasm::Instr::I32LeU,
+            when(wasm![
+                copy.open(&n),
+                copied(&l, &ll, vec![i32_const(0)]),
+                copied(&r, &rl, vec![get(&ll)]),
+                copy.close(&n),
+            ]),
+            Shape::Node.tag(),
+            get(&n),
+            get(&l),
+            call(&box_func),
+            get(&r),
+            call(&box_func),
+            null(&rope.payload),
+            null(&rope.room),
+            curios_wasm::Instr::StructNew {
+                type_name: rope.node.clone(),
+            },
+        ];
+
+        declare_helper(
+            self.module,
+            func_name,
+            scope,
+            [Table::top_type(false)],
             instrs,
         );
     }
@@ -1888,6 +2060,93 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             locals,
             instrs,
         );
+    }
+}
+
+/// A short run of bytes being written into one leaf: the array it is written into, and where the rope being copied has its bytes.
+struct ShortCopy {
+    rope: RopeData,
+    resolve_func: curios_wasm::FuncName,
+    out: curios_wasm::LocalName,
+    payload: curios_wasm::LocalName,
+    start: curios_wasm::LocalName,
+}
+
+impl ShortCopy {
+    fn new(rope: &RopeData, scope: &mut Scope, resolve_func: curios_wasm::FuncName) -> Self {
+        Self {
+            rope: rope.clone(),
+            resolve_func,
+            out: scope.local("out", concrete_val(rope.payload.clone(), true)),
+            payload: scope.local("payload", concrete_val(rope.payload.clone(), true)),
+            start: scope.local("start", i32_type()),
+        }
+    }
+
+    /// The array for a run of the length in `n`.
+    fn open(&self, n: &curios_wasm::LocalName) -> Vec<curios_wasm::Instr> {
+        wasm![
+            get(n),
+            curios_wasm::Instr::ArrayNewDefault {
+                type_name: self.rope.payload.clone(),
+            },
+            set(&self.out),
+        ]
+    }
+
+    /// The `len` bytes of the rope `of` pushes, copied in from `at` on. It lies flat, a leaf or a view: a node is made of a run past [`SHORT_RUN`] alone, and no part of a short run is one.
+    fn rope(
+        &self,
+        of: Vec<curios_wasm::Instr>,
+        len: Vec<curios_wasm::Instr>,
+        at: Vec<curios_wasm::Instr>,
+    ) -> Vec<curios_wasm::Instr> {
+        wasm![
+            of,
+            call(&self.resolve_func),
+            set(&self.start),
+            curios_wasm::Instr::Drop,
+            set(&self.payload),
+            get(&self.out),
+            at,
+            get(&self.payload),
+            get(&self.start),
+            len,
+            curios_wasm::Instr::ArrayCopy {
+                target_name: self.rope.payload.clone(),
+                source_name: self.rope.payload.clone(),
+            },
+        ]
+    }
+
+    /// The byte `byte` pushes, written at `at`.
+    fn byte(
+        &self,
+        at: Vec<curios_wasm::Instr>,
+        byte: Vec<curios_wasm::Instr>,
+    ) -> Vec<curios_wasm::Instr> {
+        wasm![
+            get(&self.out),
+            at,
+            byte,
+            curios_wasm::Instr::ArraySet {
+                type_name: self.rope.payload.clone(),
+            },
+        ]
+    }
+
+    /// The helper answers the leaf over what was written, `n` bytes.
+    fn close(&self, n: &curios_wasm::LocalName) -> Vec<curios_wasm::Instr> {
+        wasm![
+            Shape::Leaf.tag(),
+            get(n),
+            get(&self.out),
+            curios_wasm::Instr::RefAsNonNull,
+            curios_wasm::Instr::StructNew {
+                type_name: self.rope.leaf.clone(),
+            },
+            curios_wasm::Instr::Return,
+        ]
     }
 }
 

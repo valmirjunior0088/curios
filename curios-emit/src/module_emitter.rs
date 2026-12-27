@@ -875,6 +875,21 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             ropes.emit_list_bytes_embed_func(self.table.list_bytes_embed_func());
         }
 
+        if self.table.bytes_push_used() {
+            ropes.emit_push_func(
+                self.table.bytes_push_func(),
+                self.table.bytes_resolve_func(),
+            );
+        }
+
+        if self.table.bytes_join_used() {
+            ropes.emit_join_func(
+                self.table.bytes_join_func(),
+                self.table.bytes_box_func(),
+                self.table.bytes_resolve_func(),
+            );
+        }
+
         if self.table.bytes_norm_used() {
             ropes.emit_norm_func(self.table.bytes_norm_func(), self.table.bytes_force_func());
         }

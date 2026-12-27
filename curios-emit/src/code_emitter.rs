@@ -999,9 +999,9 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Concatenate two loaded ropes into `dest`: answer the other side when one is empty (the runtime identity shortcuts keep chains of empty seeds from deepening), else one O(1) node.
+    /// Concatenate two loaded lists into `dest`: answer the other side when one is empty (the runtime identity shortcuts keep chains of empty seeds from deepening), else one O(1) node.
     ///
-    /// **Each operand is loaded once**, into a local every read takes it from. A packed operand's load boxes an immediate into a fresh leaf, and the empty tests, the length sum and the node would otherwise each box it again, a leaf apiece, the node keeping the last.
+    /// **Each operand is loaded once**, into a local every read takes it from, since a load enters the rope by a test of each shape.
     fn concat_pair_instrs(
         &mut self,
         lhs: Vec<curios_wasm::Instr>,
@@ -1050,15 +1050,13 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         instrs
     }
 
-    /// Lower an n-ary rope concat: the empty case is an empty leaf, a single operand is an alias, and longer runs fold pairs left-leaning through `result_local` — n−1 nodes, no copying. With `norm`, the stored result is re-read and normalised once at the end — every arm but the alias stores a genuine rope (a leaf, a node, or a boxed shortcut alias) — while the alias arm loads uncoerced, since a canonical operand passes through as itself.
-    fn emit_rope_concat(
+    /// Lower an n-ary list concat: the empty case is an empty leaf, a single operand is an alias, and longer runs fold pairs left-leaning through `result_local` — n−1 nodes, no copying.
+    fn emit_list_concat(
         &mut self,
         result_local: &curios_wasm::LocalName,
         operands: &'a [EmissionValueName],
-        load: LoadAs,
-        rope: &RopeData,
-        norm: Option<curios_wasm::FuncName>,
     ) {
+        let rope = self.context.table().list_rope();
         match operands {
             [] => {
                 self.emit_instr(Shape::Leaf.tag());
@@ -1070,67 +1068,44 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instr(curios_wasm::Instr::StructNew {
                     type_name: rope.leaf.clone(),
                 });
-                if let Some(norm) = &norm {
-                    self.emit_instr(curios_wasm::Instr::Call {
-                        func_name: norm.clone(),
-                    });
-                }
-                self.emit_instr(curios_wasm::Instr::LocalSet {
-                    local_name: result_local.clone(),
-                });
+                self.emit_instr(set(result_local));
             }
             [only] => {
-                let load = match norm {
-                    Some(_) => LoadAs::Null,
-                    None => load,
-                };
-                self.emit_instrs(self.context.load_value_instrs(only, load));
-                self.emit_instr(curios_wasm::Instr::LocalSet {
-                    local_name: result_local.clone(),
-                });
+                self.emit_instrs(self.context.load_value_instrs(only, LoadAs::List));
+                self.emit_instr(set(result_local));
             }
             [first, rest @ ..] => {
-                let mut lhs = self.context.load_value_instrs(first, load.clone());
+                let mut lhs = self.context.load_value_instrs(first, LoadAs::List);
 
                 for operand in rest {
-                    let rhs = self.context.load_value_instrs(operand, load.clone());
-                    let pair = self.concat_pair_instrs(lhs, rhs, result_local, rope);
+                    let rhs = self.context.load_value_instrs(operand, LoadAs::List);
+                    let pair = self.concat_pair_instrs(lhs, rhs, result_local, &rope);
                     self.emit_instrs(pair);
                     // Later pairs read the settled accumulator back out of the result local.
                     lhs = vec![
-                        curios_wasm::Instr::LocalGet {
-                            local_name: result_local.clone(),
-                        },
+                        get(result_local),
                         self.context.table().enter(&rope.base, false),
                     ];
-                }
-                if let Some(norm) = norm {
-                    self.emit_instrs(lhs);
-                    self.emit_instr(curios_wasm::Instr::Call { func_name: norm });
-                    self.emit_instr(curios_wasm::Instr::LocalSet {
-                        local_name: result_local.clone(),
-                    });
                 }
             }
         }
     }
 
-    /// Lower a rope append: a fresh one-element leaf on the right of one node. The per-element builders (`Json` escaping, UTF-8 emit) are O(1)/step.
-    fn emit_rope_append(
+    /// Lower a list append: a fresh one-element leaf on the right of one node, so a list built an element at a time is O(1) a step.
+    fn emit_list_append(
         &mut self,
         result_local: &curios_wasm::LocalName,
         carrier: &'a EmissionValueName,
         elem_instrs: Vec<curios_wasm::Instr>,
-        load: LoadAs,
-        rope: &RopeData,
     ) {
+        let rope = self.context.table().list_rope();
         self.emit_instr(Shape::Node.tag());
         let length = self
             .context
-            .load_value_instrs(carrier, load.clone())
+            .load_value_instrs(carrier, LoadAs::List)
             .into_iter()
             .chain([
-                Self::rope_get(rope, &rope.len_field),
+                Self::rope_get(&rope, &rope.len_field),
                 curios_wasm::Instr::I64ExtendI32U,
                 curios_wasm::Instr::I64Const { value: 1 },
                 curios_wasm::Instr::I64Add,
@@ -1138,7 +1113,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             .collect();
         let length = self.context.length_instrs(length);
         self.emit_instrs(length);
-        self.emit_instrs(self.context.load_value_instrs(carrier, load));
+        self.emit_instrs(self.context.load_value_instrs(carrier, LoadAs::List));
         self.emit_instr(Shape::Leaf.tag());
         self.emit_instr(curios_wasm::Instr::I32Const { value: 1 });
         self.emit_instrs(elem_instrs);
@@ -1149,7 +1124,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_instr(curios_wasm::Instr::StructNew {
             type_name: rope.leaf.clone(),
         });
-        self.emit_instrs(Self::node_instrs(rope));
+        self.emit_instrs(Self::node_instrs(&rope));
         self.emit_instr(curios_wasm::Instr::LocalSet {
             local_name: result_local.clone(),
         });
@@ -1585,25 +1560,29 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower a packed concatenation with the immediate split, pair by pair from the left. Two immediates whose lengths together fit the envelope join by arithmetic — the right payload shifted past the left's elements, the two lengths summed — with no box, no node and no normalisation; every other pair is the rope's: a node over its boxed operands, a side that is empty answering the other, normalised since that answer may be a boxed immediate. Fewer than two operands join nothing and take the rope's lowering whole.
+    /// Lower a packed concatenation with the immediate split, pair by pair from the left. Two immediates whose lengths together fit the envelope join by arithmetic — the right payload shifted past the left's elements, the two lengths summed — and allocate nothing; every other pair is the shared `$bytes/join`'s, one piece where the two are short and a node otherwise. No operand is the empty immediate, and one is itself, already canonical.
     ///
-    /// **The split is here for what a cons costs.** `0x[h, ..t]` is a chunk of one concatenated with `t`, so a short run built from the front is this lowering once an element; without the arithmetic arm each step boxes both operands, allocates their node and gathers it back into the immediate it was always going to be.
+    /// **The split is here for what a cons costs.** `0x[h, ..t]` is a chunk of one concatenated with `t`, so a short run built from the front is this lowering once an element, and one that fits the immediate makes no call.
     fn emit_bytes_concat(
         &mut self,
         result_local: &curios_wasm::LocalName,
         operands: &'a [EmissionValueName],
     ) {
-        let rope = self.context.table().bytes_rope();
-        let (norm, boxf) = (
-            self.context.table().bytes_norm_func(),
-            self.context.table().bytes_box_func(),
-        );
         let (first, rest) = match operands {
-            [first, rest @ ..] if !rest.is_empty() => (first, rest),
-            _ => {
-                self.emit_rope_concat(result_local, operands, LoadAs::Bytes, &rope, Some(norm));
+            [] => {
+                self.emit_instrs(vec![
+                    i32_const(ImmediateLayout::new().pack(0, &[])),
+                    curios_wasm::Instr::RefI31,
+                    set(result_local),
+                ]);
                 return;
             }
+            [only] => {
+                self.emit_instrs(self.context.load_value_instrs(only, LoadAs::Null));
+                self.emit_instr(set(result_local));
+                return;
+            }
+            [first, rest @ ..] => (first, rest),
         };
 
         let layout = ImmediateLayout::new();
@@ -1628,18 +1607,17 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         ];
 
         // The accumulator: the first operand as it is written, and the result local once a pair has settled into it.
+        let join = self.context.table().bytes_join_func();
         let mut lhs = self.context.load_value_instrs(first, LoadAs::NonNull);
-        let mut lhs_rope = self.context.load_value_instrs(first, LoadAs::Bytes);
         for operand in rest {
             let rhs = self.context.load_value_instrs(operand, LoadAs::NonNull);
-            let rhs_rope = self.context.load_value_instrs(operand, LoadAs::Bytes);
 
             // Immediate, fitting: left payload | right payload << left's elements | (left length + right length) << len_shift, the position one byte an element.
             let mut joined = lhs.clone();
             joined.extend(is_rope.clone());
             joined.extend(rhs.clone());
             joined.extend(is_rope.clone());
-            joined.extend(lhs);
+            joined.extend(lhs.clone());
             joined.extend([
                 Self::imm_cast(),
                 curios_wasm::Instr::I31GetU,
@@ -1647,7 +1625,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 curios_wasm::Instr::I32Const { value: len_shift },
                 curios_wasm::Instr::I32ShrU,
             ]);
-            joined.extend(rhs);
+            joined.extend(rhs.clone());
             joined.extend([
                 Self::imm_cast(),
                 curios_wasm::Instr::I31GetU,
@@ -1686,14 +1664,8 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 br("bytes_concat"),
             ]);
 
-            // Rope: the node over the boxed pair, read back and normalised.
-            let mut pair = vec![block("bytes_concat_rope", joined)];
-            pair.extend(self.concat_pair_instrs(lhs_rope, rhs_rope, result_local, &rope));
-            pair.extend([
-                get(result_local),
-                self.context.table().enter(&rope.base, false),
-                call(&norm),
-            ]);
+            // Anything else, past the envelope together or a rope already.
+            let pair = wasm![block("bytes_concat_rope", joined), lhs, rhs, call(&join)];
 
             self.emit_instr(curios_wasm::Instr::Block {
                 label_name: curios_wasm::LabelName::from("bytes_concat"),
@@ -1703,11 +1675,10 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             self.emit_instr(set(result_local));
 
             lhs = vec![get(result_local), curios_wasm::Instr::RefAsNonNull];
-            lhs_rope = vec![get(result_local), call(&boxf)];
         }
     }
 
-    /// Lower a packed append with the immediate split. A base inside the envelope appends by arithmetic — mask the element, OR it at the next slot, bump the length — with no allocation at all; a full immediate boxes into a leaf under a fresh node, entering the rope world one element past the envelope; a rope base (past the envelope, by canonicity) builds the ordinary node, whose result can never be small, so no arm normalises.
+    /// Lower a packed append with the immediate split. A base inside the envelope appends by arithmetic — mask the element, OR it at the next slot, bump the length — with no allocation at all; a full immediate and the byte, an immediate of one, are the shared `$bytes/join`'s, which writes the four into one piece; a rope base is `$bytes/push`'s. Neither result can fit the envelope, so no arm normalises.
     fn emit_bytes_append(
         &mut self,
         carrier: &'a EmissionValueName,
@@ -1721,43 +1692,30 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             ImmediateLayout::ELEM_MASK,
         );
         let rope = self.context.table().bytes_rope();
-        let boxf = self.context.table().bytes_box_func();
+        let join = self.context.table().bytes_join_func();
+        let push = self.context.table().bytes_push_func();
         let imm = self.context.push_local(
             "bytes_imm",
             curios_wasm::ValType::Num(curios_wasm::NumType::I32),
         );
         let any_result = curios_wasm::BlockType::Inline(Table::top_type(false));
 
-        // A one-element leaf holding the (wrapped) element, shared by both node-building arms.
-        let elem_leaf = |elem: Vec<curios_wasm::Instr>| {
-            let mut instrs = vec![Shape::Leaf.tag(), curios_wasm::Instr::I32Const { value: 1 }];
-            instrs.extend(elem);
-            instrs.push(curios_wasm::Instr::ArrayNewFixed {
-                type_name: rope.payload.clone(),
-                length: 1,
-            });
-            instrs.push(curios_wasm::Instr::StructNew {
-                type_name: rope.leaf.clone(),
-            });
-            instrs
-        };
-
         self.emit_instrs(self.context.load_value_instrs(carrier, LoadAs::NonNull));
         self.emit_instr(curios_wasm::Instr::RefTest {
             ref_type: Table::int_type(),
         });
 
-        // Immediate, full: node over the boxed base and the element leaf.
-        let mut overflow = vec![
-            curios_wasm::Instr::I32Const { value: 1 },
-            curios_wasm::Instr::I32Const {
-                value: envelope + 1,
-            },
+        // Immediate, full: the base and the element, itself an immediate of one.
+        let overflow = wasm![
+            self.context.load_value_instrs(carrier, LoadAs::NonNull),
+            elem_instrs.clone(),
+            i32_const(elem_mask),
+            curios_wasm::Instr::I32And,
+            i32_const(1 << len_shift),
+            curios_wasm::Instr::I32Or,
+            curios_wasm::Instr::RefI31,
+            call(&join),
         ];
-        overflow.extend(self.context.load_value_instrs(carrier, LoadAs::NonNull));
-        overflow.push(curios_wasm::Instr::Call { func_name: boxf });
-        overflow.extend(elem_leaf(elem_instrs.clone()));
-        overflow.extend(Self::node_instrs(&rope));
 
         // Immediate, roomy: (payload | elem << position·len) | (len + 1) << len_shift, the position one byte an element.
         let mut grow = vec![
@@ -1816,26 +1774,13 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             },
         ]);
 
-        // Rope base: the ordinary node, past the envelope by canonicity.
-        let enter_rope = self.context.table().enter(&rope.base, false);
-        let mut rope_arm = vec![Shape::Node.tag()];
-        let length = self
-            .context
-            .load_value_instrs(carrier, LoadAs::NonNull)
-            .into_iter()
-            .chain([
-                enter_rope.clone(),
-                Self::rope_get(&rope, &rope.len_field),
-                curios_wasm::Instr::I64ExtendI32U,
-                curios_wasm::Instr::I64Const { value: 1 },
-                curios_wasm::Instr::I64Add,
-            ])
-            .collect();
-        rope_arm.extend(self.context.length_instrs(length));
-        rope_arm.extend(self.context.load_value_instrs(carrier, LoadAs::NonNull));
-        rope_arm.push(enter_rope);
-        rope_arm.extend(elem_leaf(elem_instrs));
-        rope_arm.extend(Self::node_instrs(&rope));
+        // Rope base: past the envelope by canonicity.
+        let rope_arm = wasm![
+            self.context.load_value_instrs(carrier, LoadAs::NonNull),
+            self.context.table().enter(&rope.base, false),
+            elem_instrs,
+            call(&push),
+        ];
 
         self.emit_instr(curios_wasm::Instr::If {
             label_name: curios_wasm::LabelName::from("bytes_append"),
@@ -2604,13 +2549,11 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instr(set(&result_local));
             }
             curios_cps::Intrinsic::ListAppend => {
-                let rope = self.context.table().list_rope();
                 let elem_instrs = self.context.load_value_instrs(&args[1], LoadAs::Null);
-                self.emit_rope_append(&result_local, &args[0], elem_instrs, LoadAs::List, &rope);
+                self.emit_list_append(&result_local, &args[0], elem_instrs);
             }
             curios_cps::Intrinsic::ListConcat(_) => {
-                let rope = self.context.table().list_rope();
-                self.emit_rope_concat(&result_local, args, LoadAs::List, &rope, None);
+                self.emit_list_concat(&result_local, args);
             }
             curios_cps::Intrinsic::ListSettle => {
                 let rope = self.context.table().list_rope();

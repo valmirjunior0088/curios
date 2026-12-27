@@ -1,8 +1,10 @@
 //! The small-canonical immediate layout: how a packed value short enough to ride an `i31` lays its length and payload out in that i31's thirty-one bits.
 //!
-//! One representation contract, read in four modules — `rope_emitter`'s box and norm helpers, `code_emitter`'s length, element, append and chunk lowerings, and the two compile-time packers in `module_emitter` and `expr_emitter`. They must agree exactly: a site that packed a small value differently would mint the one non-canonical small value in the program, and the immediate equality — one instruction, on the promise that a given packed value has one representation — would answer false against it.
+//! One representation contract, read in four modules — `rope_emitter`'s box, join and norm helpers, `code_emitter`'s length, element, append and chunk lowerings, and the two compile-time packers in `module_emitter` and `expr_emitter`. They must agree exactly: a site that packed a small value differently would mint the one non-canonical small value in the program, and the immediate equality — one instruction, on the promise that a given packed value has one representation — would answer false against it.
 //!
 //! **Two constants are free; the rest are consequences.** `envelope` and `len_shift` are decided, and the payload mask, the payload byte count and the element mask follow from them and a byte's eight bits. Deriving them is what makes a disagreement unspellable rather than merely unlikely, and [`ImmediateLayout::new`] asserts the two invariants that relate the free pair: the payload fits below the length field, and the length field is wide enough to count the envelope.
+
+use super::{get, i32_const};
 
 /// The immediate layout. Every quantity is in the units a Wasm instruction takes them in, so a caller reads fields rather than converting.
 pub struct ImmediateLayout {
@@ -40,6 +42,22 @@ impl ImmediateLayout {
     /// The whole payload's mask, which is what keeps the length field from bleeding into an extracted byte.
     pub fn payload_mask(&self) -> i32 {
         (1 << self.payload_bits()) - 1
+    }
+
+    /// The payload byte at `index` of the immediate whose word is in `word`, an i32 on the stack.
+    pub fn byte_instrs(
+        &self,
+        word: &curios_wasm::LocalName,
+        index: i32,
+    ) -> Vec<curios_wasm::Instr> {
+        assert!(index < self.slots(), "the immediate holds the byte");
+        vec![
+            get(word),
+            i32_const(Self::STRIDE * index),
+            curios_wasm::Instr::I32ShrU,
+            i32_const(Self::ELEM_MASK),
+            curios_wasm::Instr::I32And,
+        ]
     }
 
     /// How many payload bytes the immediate can occupy.

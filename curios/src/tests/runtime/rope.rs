@@ -109,7 +109,10 @@ fn a_flattening_writes_every_element_where_it_stands() {
 #[test]
 fn a_read_in_a_loop_answers_whatever_shape_each_turn_hands_it() {
     let (system, io) = MockHost::builder()
-        .args(["shapes".to_string(), "abcdefghij".to_string()])
+        .args([
+            "shapes".to_string(),
+            "abcdefghijklmnopqrstuvwxyz0123".to_string(),
+        ])
         .build();
     run_text(
         r#"
@@ -147,7 +150,8 @@ fn a_read_in_a_loop_answers_whatever_shape_each_turn_hands_it() {
     )
     .expect("the shapes run");
 
-    let leaf = b"abcdefghij".to_vec();
+    // Thirty bytes, so the two with what stands between them are past the sixty a packed run is kept in one piece to.
+    let leaf = b"abcdefghijklmnopqrstuvwxyz0123".to_vec();
     let joined = [leaf.clone(), b"-mid-".to_vec(), leaf.clone()].concat();
     let parts = [
         leaf.clone(),
@@ -167,7 +171,7 @@ fn a_read_in_a_loop_answers_whatever_shape_each_turn_hands_it() {
         .iter()
         .flatten()
         .fold(0, |acc, byte| step(acc, u64::from(*byte)));
-    let sum = (0..10).chain(10..20).chain(0..3).fold(0, step);
+    let sum = (0..30).chain(30..60).chain(0..3).fold(0, step);
 
     assert_eq!(
         String::from_utf8(io.output().to_vec()).unwrap(),

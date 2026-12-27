@@ -4,7 +4,7 @@
 //!
 //! `Bytes` and `List` are *ropes*: a tagged union, of three shapes and a list's fourth, behind the non-final `$rope/bytes` struct base for `Bytes`, and `$rope/list` for lists (both have fields `tag` + `len`). A `leaf` holds a flat payload array (`$bytes` / `$elems`) exactly its run; a `node` holds two children plus a memoization `cache`, which may hold room past the run, and the `$rope/room` record of that room's written extent; a `view` is a window — a `base` rope plus an `offset`; and a list's `version` is what an update answers, a payload the next one writes in place, or what that one changed ([README](../README.md#a-list-that-is-written-has-a-version)). The cost model this buys:
 //!
-//! - `concat`/`append` are O(1): one `node` allocation, no copying.
+//! - `concat`/`append` are O(1): one `node` allocation, no copying, but that a run of bytes of sixty or fewer is copied into one `leaf` ([README](../README.md#a-short-run-of-bytes-is-one-piece)).
 //! - `len` is O(1): every shape carries it.
 //! - `slice` is O(1) over a flat-available base: one `view` allocation over the source (collapsing a view-of-view, so windows never stack), and none for the empty or the whole window. A `view`'s base is always *flat-available* — a leaf or an already-cached node — so `get` reads straight through a window without forcing or copying. Any other window of an uncached node forces the node first, which memoizes: that slice is the whole-value read below, and pays O(n) in the node however short the window.
 //! - `get` on an uncached node reads through one level: the child that holds the element answers where it is flat-available — a leaf, a view, a cached node — and nothing is forced, so an append then a read of the part just appended copies nothing.

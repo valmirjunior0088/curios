@@ -58,7 +58,7 @@ fn indexed_vec_append_executes() {
     assert_eq!(run(source), b"7");
 }
 
-/// **A packed value joined from two is the run its parts spell, at every length on either side of an immediate's envelope.** A concatenation of two immediates that fit one is arithmetic on their payloads and lengths, and any other the rope's node, so every cut of every prefix of a run is put to both and to the seam between them: three bytes are where one gives way to the other. The run arrives on standard input, so nothing here folds, and a cons a byte, a join of three and a literal that leads with a constant are the same lowering.
+/// **A packed value joined from two is the run its parts spell, at every length on either side of an immediate's envelope.** A concatenation of two immediates that fit one is arithmetic on their payloads and lengths, and any other the shared `$bytes/join`'s, so every cut of every prefix of a run is put to both and to the seam between them: three bytes are where one gives way to the other. The run arrives on standard input, so nothing here folds, and a cons a byte, a join of three and a literal that leads with a constant are the same lowering.
 #[test]
 fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
     let source = r#"
@@ -133,6 +133,55 @@ fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
     run_text(source, system).expect("the program runs");
 
     assert_eq!(io.output(), b"true true");
+}
+
+/// **A packed run is what its parts spell on either side of the longest kept in one piece.** Sixty bytes or fewer are copied into one piece and more are a node over their parts, so every cut of every prefix of a run of seventy is joined again, each half a window of the run and a copy built a byte at a time: an immediate, a piece of its own or, past sixty, a node, against either on the other side. The copy built so crosses the bound under an append at each step.
+#[test]
+fn a_packed_run_is_its_parts_on_either_side_of_the_longest_piece() {
+    let source = r#"
+        use /std/{Nat, Bytes, Bool, List, Io, print, Proc}
+
+        let built(b: Bytes) -> Bytes =>
+            Bytes/fold(b, 0x[], (byte, acc) => 0x[..acc, byte]);
+
+        let cuts(b: Bytes, k: Nat) -> Bool =>
+            match k <= Bytes/length(b)
+            | true =>
+                let (left, right) = (Bytes/slice(b, 0, k), Bytes/drop(b, k));
+                0x[..left, ..right] == b
+                    && 0x[..built(left), ..right] == b
+                    && 0x[..left, ..built(right)] == b
+                    && 0x[..built(left), ..built(right)] == b
+                    && Bytes/length(0x[..built(left), ..right]) == Bytes/length(b)
+                    && (match k | 0 => true | j + 1 => cuts(b, j) end)
+            | false => false
+            end;
+
+        let prefixes(whole: Bytes, n: Nat) -> Bool =>
+            match n <= Bytes/length(whole)
+            | true =>
+                let b = Bytes/slice(whole, 0, n);
+                built(b) == b
+                    && cuts(b, n)
+                    && (match n | 0 => true | m + 1 => prefixes(whole, m) end)
+            | false => false
+            end;
+
+        let main() -> Io({}) =>
+            match Io/Try/run(Io/read(Proc/stdin, 128))!
+            | success(bytes(l)) =>
+                -- A run that arrives whole, whose windows stand over a leaf, and the same grown to a node, whose windows stand over its flattening.
+                let held = Bytes/length(l) == 70 && prefixes(l, 70) && prefixes(built(l), 70);
+                print(match held | true => "1" | false => "0" end)
+            | _ => print("no input")
+            end;
+        main()
+        "#;
+    let arrival = (b'0'..).take(70).map(char::from).collect::<String>();
+    let (system, io) = MockHost::builder().stdin_chunks(vec![&arrival]).build();
+
+    run_text(source, system).expect("the program runs");
+    assert_eq!(io.output(), b"1");
 }
 
 /// **A packed run reads as its flat copy does, whatever its node's children are.** A read of a node that was never flattened answers from the child that holds its index where that child is flat — a leaf, a window, a flattened node — and flattens the node where it is not, so each shape takes a different arm of the read: every element of each, read upward and then downward, is the settled run's.
