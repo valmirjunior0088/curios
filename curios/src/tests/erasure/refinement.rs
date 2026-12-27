@@ -182,6 +182,35 @@ fn an_arm_the_certifier_withdrew_is_not_erased() {
     }
 }
 
+/// A payload whose type has no sort where no value comes is given no shape and stored nowhere: in the innermost arm `n` is `0`, so `g(0)` is both `true` and `false` and `D` a `Nat`, where the arm `pack(_)` binds a value of it. The arm that binds no payload is the control.
+#[test]
+fn a_payload_whose_type_has_no_sort_where_no_run_comes_is_erased() {
+    for arm in ["pack(_)", "_"] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Bool}
+            induct Pack(T: Type): Type | pack(T) end
+            let Sorted(b: Bool) -> Type => match b | true => Type | false => Nat end;
+            let take(@A: Type, a: A) -> Nat => 1;
+            let read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n))) -> Nat =>
+                match g(n)
+                | true =>
+                    let used(mk: (Nat) -> Pack(D)) -> Nat =>
+                        match g(0)
+                        | true => 1
+                        | false => match n | 0 => match mk(0) | ${arm} => 3 end | _ + 1 => 2 end
+                        end;
+                    take(used)
+                | false => 0
+                end;
+            /std/print(Nat/to_str(read((_) => true, 0, Nat)))
+            "#,
+            arm
+        );
+        assert_eq!(run(&source), b"1", "{arm}");
+    }
+}
+
 /// The same in a member of a recursive group, which is judged as one item, with a match values do reach in the withdrawn arm's sibling: it is asked as every arm of the group is, and each of its arms is erased.
 #[test]
 fn a_live_match_beside_a_withdrawn_arm_of_a_group_is_erased() {
