@@ -13,6 +13,8 @@ pub enum Sought {
     Agreement,
     /// Whatever the comparison solves, though it still waits: one operand of an operation holds two calls that agree while another waits, and an application of a metavariable imitated against a type former solves the function while its arguments do. The answers nothing in the program states are taken here alone, at whatever depth they stand ([`Solutions::seeks_solution`](super::Solutions::seeks_solution)).
     Solution,
+    /// What [`Sought::Solution`] seeks, where nothing more can give the family a function's goal waits for: the `F` of `Hom(F, (X: Type) => G(Bool, X))` with `G` open is then guessed at as one no goal asks of is. Anywhere else the pair waits, since a later line may give the family.
+    Guess,
 }
 
 /// A question asked with spines held.

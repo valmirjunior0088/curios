@@ -845,6 +845,42 @@ impl Solutions {
             .collect()
     }
 
+    /// The two sides of each conversion that waits on `id` and may give it a type, in the order they were parked: what a hole for a function over types is given where it is applied ([`FunctionAsked`](crate::FunctionAsked)).
+    ///
+    /// **A pair open at both heads gives neither side a type, and is left out unreduced.** Each value lifted beside the one that gives their monad leaves such a pair on that monad's hole, `?M(Nat)` against `?N(Nat)`, and each asks what the hole is given: handed over, every pair would be reduced for every lift.
+    pub fn conversions_on(&self, id: MetavarId) -> Vec<(Term, Term)> {
+        self.parked
+            .problems()
+            .filter_map(|parked| match &parked.work {
+                ParkedWork::Conversion { problem, .. }
+                    if !(self.open_at_its_head(&problem.this)
+                        && self.open_at_its_head(&problem.that))
+                        && self
+                            .unsolved_among(parked.watching.iter().copied())
+                            .contains(&id) =>
+                {
+                    Some((problem.this.clone(), problem.that.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether `term` is a metavariable nothing has solved, or an application of one, read through each solved to another: no reduction brings a type former or a variable to its head.
+    fn open_at_its_head(&self, term: &Term) -> bool {
+        let mut head = term;
+        loop {
+            head = match &**head {
+                Subterm::Apply(apply) => &apply.head,
+                Subterm::Metavar(metavar) => match self.solution(metavar.id) {
+                    Some(solution) => solution,
+                    None => return true,
+                },
+                _ => return false,
+            };
+        }
+    }
+
     /// Take the goal parked for the `use` slot `slot`, where it still waits: what a completing term answers itself.
     pub fn take_witness(&mut self, slot: MetavarId) -> Option<ParkedProblem> {
         let (serial, _) = self.parked.serials().find(|(_, parked)| {
@@ -1423,8 +1459,16 @@ impl Solutions {
 
     /// Whether a completing term seeks whatever a conversion it awaits would solve, and so takes the answers that nothing the program writes states: an operation's operands compared in their places, an application of a metavariable imitated, two metavariables made one. Two calls that agree hold none of these inside them, since a part not read yet may state another.
     pub fn seeks_solution(&self) -> bool {
+        self.held_spines().is_some_and(|held| match held.sought() {
+            Sought::Solution | Sought::Guess => true,
+            Sought::Agreement => false,
+        })
+    }
+
+    /// Whether a function over types is guessed at where the goal that would state it is over a family nothing has given ([`Sought::Guess`]).
+    pub fn guesses(&self) -> bool {
         self.held_spines()
-            .is_some_and(|held| held.sought() == Sought::Solution)
+            .is_some_and(|held| held.sought() == Sought::Guess)
     }
 
     /// Whether conversion may guess what an unsolved metavariable that is applied stands for, imitating a type former's node or matched to another application's head: a completing term seeks whatever the pair solves, or a `!` is reading its region's monad, which is all the region has to say.

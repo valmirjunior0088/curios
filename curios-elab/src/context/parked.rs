@@ -348,6 +348,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.witness_goals_on(id)
     }
 
+    /// [`Solutions::conversions_on`](super::Solutions::conversions_on).
+    pub(crate) fn conversions_on(&self, id: MetavarId) -> Vec<(Term, Term)> {
+        self.underway.attempt.solutions.conversions_on(id)
+    }
+
     /// [`Solutions::holds_spines`](super::Solutions::holds_spines).
     pub(crate) fn holds_spines(&self) -> bool {
         self.underway.attempt.solutions.holds_spines()
@@ -375,6 +380,11 @@ impl<'s> Context<'s> {
     /// [`Solutions::seeks_solution`](super::Solutions::seeks_solution).
     pub(crate) fn seeks_solution(&self) -> bool {
         self.underway.attempt.solutions.seeks_solution()
+    }
+
+    /// [`Solutions::guesses`](super::Solutions::guesses).
+    pub(crate) fn guesses(&self) -> bool {
+        self.underway.attempt.solutions.guesses()
     }
 
     /// [`HeldSpines::disagreement`](super::HeldSpines::disagreement), in the question asked with spines held where there is one.

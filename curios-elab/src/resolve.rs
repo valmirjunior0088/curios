@@ -248,7 +248,7 @@ fn diagnose_open(context: &mut Reporting, goal: &Term) -> Option<Box<OpenKey>> {
         let head = reduce_with(context, param).ok()?;
         known.push(match key_beneath(context, &head).ok()? {
             KeyedBy::Head(head) => Some(head),
-            KeyedBy::Open => None,
+            KeyedBy::Open(_) => None,
             KeyedBy::Nothing => return None,
         });
     }
@@ -674,12 +674,14 @@ fn lift_chain(
     hops
 }
 
-/// Whether the (reduced) term is headed by an unsolved metavariable — including a stuck application of one, the higher-kinded case (`?M(?A)`).
-fn flex_head(context: &Context, term: &Term) -> bool {
+/// The unsolved metavariable that heads the (reduced) term, where one does — including a stuck application of one, the higher-kinded case (`?M(?A)`).
+fn flex_head(context: &Context, term: &Term) -> Option<MetavarId> {
     match &**term {
-        Subterm::Metavar(Metavar { id, .. }) => context.metavar_solution(*id).is_none(),
+        Subterm::Metavar(Metavar { id, .. }) => {
+            context.metavar_solution(*id).is_none().then_some(*id)
+        }
         Subterm::Apply(apply) => flex_head(context, &apply.head),
-        _ => false,
+        _ => None,
     }
 }
 
@@ -767,7 +769,7 @@ pub fn resolve_witness(
     let goal_whnf = reduce_with(context, goal)?;
 
     // A goal whose whole type is still a hole offers nothing to match on.
-    if flex_head(context, &goal_whnf) {
+    if flex_head(context, &goal_whnf).is_some() {
         return Ok(Resolution::Flex);
     }
 
@@ -777,7 +779,7 @@ pub fn resolve_witness(
     if let Some((_, _, params)) = &concept_app {
         for param in params {
             let head = reduce_with(context, param)?;
-            if flex_head(context, &head) || stuck_on_metavar(context, &head) {
+            if flex_head(context, &head).is_some() || stuck_on_metavar(context, &head) {
                 return Ok(Resolution::Flex);
             }
         }
@@ -899,7 +901,7 @@ pub fn resolve_witness(
     for head in &reduced {
         match key_beneath(context, head)? {
             KeyedBy::Head(head) => heads.push(head),
-            KeyedBy::Open => open = true,
+            KeyedBy::Open(_) => open = true,
             KeyedBy::Nothing => return Ok(Resolution::NoMatch),
         }
     }
@@ -962,8 +964,8 @@ pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<
 /// What a goal's parameter gives the goal's key.
 enum KeyedBy {
     Head(HeadKey),
-    /// Nothing yet: it is stuck on a metavariable, and what solves that gives it a head.
-    Open,
+    /// Nothing yet: it is stuck on a metavariable, and what solves that gives it a head. The metavariable is a family's, where it is one that heads what stands there, `?F(Bool, A)`.
+    Open(Option<MetavarId>),
     /// Nothing at all, as a family that is a variable of the scope has no head.
     Nothing,
 }
@@ -983,7 +985,7 @@ fn key_beneath(context: &mut Context, head: &Term) -> Result<KeyedBy, Error> {
 
         return Ok(match key {
             Some(key) => KeyedBy::Head(key),
-            None if stuck_on_metavar(context, head) => KeyedBy::Open,
+            None if stuck_on_metavar(context, head) => KeyedBy::Open(flex_head(context, head)),
             None => KeyedBy::Nothing,
         });
     };

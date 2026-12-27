@@ -1,6 +1,6 @@
 //! What function over types a witness is declared at, read against a type: which arguments of the type the function's value stands at, and how.
 //!
-//! **The witness says it.** `satisfy (@S: Type) -> Monad((A: Type) => Back(A, S))` states that a `Back` is a monad in its first argument, and a hole a `Monad` goal waits on is solved to that function where it meets a `Back`. A family's last arguments are taken for the value only where no goal asks what the function is, or no witness answers one.
+//! **The witness says it.** `satisfy (@S: Type) -> Monad((A: Type) => Back(A, S))` states that a `Back` is a monad in its first argument, and a hole a `Monad` goal waits on is solved to that function where it meets a `Back`. A family's last arguments are taken for the value only where nothing answers: no goal asks what the function is, one that does is over another hole nothing gives a type, or no witness stands for it.
 
 use {
     super::{
@@ -189,10 +189,82 @@ pub struct FunctionAsked {
 
 /// The application of its concept a goal asks a witness of, or a superclass of one.
 struct Asking {
+    /// The metavariable the function is.
+    function: MetavarId,
     universes: Universes,
     params: Vec<Term>,
+    /// The types given to each parameter beside the function that is a hole as well, by the parameter's place.
+    beside: Vec<(usize, Given)>,
+    /// Whether a parameter beside the function is open beneath its binder at a family a waiting conversion gives, `(X) => ?G(Bool, X)` where `?G(Bool, Nat)` waits against a `Fwd(Bool, Nat)`: what answers the goal moves with that family, which the term that awaits the two takes first. The function's own family is none to wait for: the function would wait for itself.
+    waits: bool,
     /// The slot whose goal it is.
     why: WitnessOrigin,
+}
+
+/// A type a hole for a function over types is given by a conversion that waits: `List(Nat)`, for the `G` of `G(Nat)`.
+struct Given {
+    applied: Applied,
+    /// What the hole stands applied to there.
+    arguments: Vec<(Plicity, Term)>,
+}
+
+impl Given {
+    /// Each type `metavar` is given, in the order the conversions that wait on it were parked.
+    fn all(context: &mut Context, metavar: MetavarId) -> Result<Vec<Self>, Error> {
+        let mut given = Vec::new();
+        for (this, that) in context.conversions_on(metavar) {
+            let this = reduce_with(context, &this)?;
+            let that = reduce_with(context, &that)?;
+            for (hole, type_) in [(&this, &that), (&that, &this)] {
+                let Subterm::Apply(apply) = &**hole else {
+                    continue;
+                };
+                if !matches!(&*apply.head, Subterm::Metavar(found) if found.id == metavar) {
+                    continue;
+                }
+                given.extend(Applied::of(type_).map(|applied| {
+                    let arguments = apply
+                        .arguments
+                        .iter()
+                        .map(|argument| (argument.plicity, argument.term.clone()))
+                        .collect();
+
+                    Self { applied, arguments }
+                }));
+            }
+        }
+
+        Ok(given)
+    }
+}
+
+/// The family the (reduced) function `param` is open at beneath its binders, `?G` of `(X) => ?G(Bool, X)`. `None` for a term that is no function, for one that spells a key there, and for one held there by anything but a family.
+fn open_family(context: &mut Context, param: &Term) -> Result<Option<MetavarId>, Error> {
+    if !matches!(&**param, Subterm::Func(_)) || !context.any_unsolved([param]) {
+        return Ok(None);
+    }
+
+    Ok(match key_beneath(context, param)? {
+        KeyedBy::Open(family) => family,
+        KeyedBy::Head(_) | KeyedBy::Nothing => None,
+    })
+}
+
+/// Whether a conversion that waits gives `family` a type former, as `?F(Bool, Nat)` against `Fwd(Bool, Nat)` does: the term that awaits the two takes the family from it. A variable's application is no such type, since nothing guesses at one.
+fn given_a_former(context: &mut Context, family: MetavarId) -> Result<bool, Error> {
+    Ok(Given::all(context, family)?
+        .iter()
+        .any(|given| !given.applied.is_a_variables()))
+}
+
+/// What the witnesses declared say of a goal ([`FunctionAsked::declared`]).
+enum Declared {
+    /// The parameters of the concept the witness declared at the goal's key is at.
+    At(Vec<Term>),
+    /// None is declared there, or the goal has no key, as none has over a variable.
+    Nothing,
+    /// The goal has no key yet, a parameter of it being open beneath its binder, and what gives that parameter may still be read ([`Sought::Guess`](crate::Sought::Guess)).
+    Undecided,
 }
 
 impl FunctionAsked {
@@ -210,7 +282,7 @@ impl FunctionAsked {
 
     /// What `metavar` is asked to be: by each goal that waits on it, by each superclass what answers that goal holds, `Monad(?M)` for a `Monad/Lift(?M, N)` among them, and by the `!` reading its region's monad as it.
     ///
-    /// A goal with another parameter still open is left out: resolution waits with it, since what would answer it moves with that parameter.
+    /// **Two functions of one goal are read off one answer.** A goal with another parameter still open is asked where that one is a hole a waiting conversion gives a type ([`Given`]): `Hom(?F, ?G)`, for `F(?A)` given a `Back(Nat, Bool)` and `G(Nat)` given a `List(Nat)`, is answered at `Back` and `List`, which states both. Where nothing gives it one the goal is left out: resolution waits with it, since what would answer it moves with that parameter. A parameter open beneath its binder, `(X) => ?G(Bool, X)`, has no type of its own to be asked at, and leaves nothing out: the goal is asked, and answers once `?G` is known.
     pub fn all(context: &mut Context, metavar: MetavarId) -> Result<Vec<Self>, Error> {
         let mut asked = Vec::new();
         if context.reads_monad(metavar) {
@@ -228,23 +300,49 @@ impl FunctionAsked {
                     continue;
                 };
                 let mut functions = Vec::new();
-                let mut open = false;
+                let mut others = Vec::new();
                 for (position, param) in params.iter().enumerate() {
                     let param = reduce_with(context, param)?;
                     match &*param {
                         Subterm::Metavar(found) if found.id == metavar => functions.push(position),
+                        _ => others.push((position, param)),
+                    }
+                }
+                // A superclass over the goal's other function alone, `Monad(?N)` of a `Monad/Lift(?M, ?N)`, asks nothing of this one.
+                if functions.is_empty() {
+                    continue;
+                }
+                let mut beside = Vec::new();
+                let mut open = false;
+                let mut waits = false;
+                for (position, param) in others {
+                    match &*param {
+                        Subterm::Metavar(found) => {
+                            let given = Given::all(context, found.id)?;
+                            open |= given.is_empty();
+                            beside.extend(given.into_iter().map(|given| (position, given)));
+                        }
                         _ => {
-                            open |= flex_head(context, &param) || stuck_on_metavar(context, &param)
+                            open |= flex_head(context, &param).is_some()
+                                || stuck_on_metavar(context, &param);
+                            if let Some(family) = open_family(context, &param)?
+                                && family != metavar
+                            {
+                                waits |= given_a_former(context, family)?;
+                            }
                         }
                     }
                 }
-                if !functions.is_empty() && !open {
+                if !open {
                     asked.push(Self {
                         concept,
                         functions,
                         goal: Some(Asking {
+                            function: metavar,
                             universes,
                             params,
+                            beside,
+                            waits,
                             why: why.clone(),
                         }),
                     });
@@ -264,6 +362,11 @@ impl FunctionAsked {
         arguments: &[(Plicity, Term)],
         parameters: Parameters,
     ) -> Result<Option<Vec<Term>>, Error> {
+        // Two functions whose goals hold each other's family wait for each other, so nothing waits where the pair is guessed at.
+        if self.goal.as_ref().is_some_and(|goal| goal.waits) && !context.guesses() {
+            return Ok(None);
+        }
+
         let premises = context.witness_scope().cloned().collect::<Vec<_>>();
         let mut reached = premises
             .into_iter()
@@ -307,12 +410,11 @@ impl FunctionAsked {
             direct = false;
         }
 
-        let params = self.declared(context, applied, parameters)?;
-        let answer = params
-            .map(|params| self.at_values(context, &params, values))
-            .transpose()?;
-
-        Ok(Some(answer.into_iter().collect()))
+        Ok(match self.declared(context, applied, parameters)? {
+            Declared::At(params) => Some(vec![self.at_values(context, &params, values)?]),
+            Declared::Nothing => Some(Vec::new()),
+            Declared::Undecided => None,
+        })
     }
 
     /// The function a dictionary of the concept at `params` is of, at `values`.
@@ -332,7 +434,7 @@ impl FunctionAsked {
         )
     }
 
-    /// Whether a dictionary of `type_`, the concept at `params`, answers the goal over `applied`: its function at `arguments` is that type, and the goal at its function is `type_`, so what stands beside the function is the goal's too. What the question solves is undone.
+    /// Whether a dictionary of `type_`, the concept at `params`, answers the goal over `applied`: its function at `arguments` is that type, each function it has for a hole beside is the type that one is given, and the goal at its functions is `type_`, so what else stands beside them is the goal's too. What the question solves is undone.
     fn fits(
         &self,
         context: &mut Context,
@@ -357,6 +459,11 @@ impl FunctionAsked {
             for at in &self.functions {
                 asked[*at] = params[*at].clone();
             }
+            for (at, given) in &goal.beside {
+                let read = Term::apply_marked(params[*at].clone(), given.arguments.clone());
+                pairs.push((read, given.applied.type_.clone()));
+                asked[*at] = params[*at].clone();
+            }
             let asked = Term::struct_type_at(self.concept, goal.universes.clone(), asked);
             pairs.push((type_.clone(), asked));
         }
@@ -369,15 +476,15 @@ impl FunctionAsked {
         fits
     }
 
-    /// The parameters of the concept the witness declared at the goal's key over `applied` is at. `None` where none is declared there, and where the goal has no key, as none has over a variable.
+    /// What the witness declared at the goal's key says of it, the key read over `applied` and over the type each hole beside it is given.
     fn declared(
         &self,
         context: &mut Context,
         applied: &Applied,
         parameters: Parameters,
-    ) -> Result<Option<Vec<Term>>, Error> {
+    ) -> Result<Declared, Error> {
         let Former::Key(key) = &applied.former else {
-            return Ok(None);
+            return Ok(Declared::Nothing);
         };
         let mut heads = self
             .functions
@@ -385,13 +492,24 @@ impl FunctionAsked {
             .map(|at| (*at, key.clone()))
             .collect::<BTreeMap<_, _>>();
         if let Some(goal) = &self.goal {
+            for (at, given) in &goal.beside {
+                let Former::Key(key) = &given.applied.former else {
+                    return Ok(Declared::Nothing);
+                };
+                heads.insert(*at, key.clone());
+            }
             for (position, param) in keyed(context, &self.concept, &goal.params) {
                 if heads.contains_key(&position) {
                     continue;
                 }
                 let param = reduce_with(context, param)?;
-                let KeyedBy::Head(head) = key_beneath(context, &param)? else {
-                    return Ok(None);
+                let head = match key_beneath(context, &param)? {
+                    KeyedBy::Head(head) => head,
+                    // The function itself stands there, as in `(X) => F(F(X))` beside `F`: whatever argument the value is, the function applies the type's own former.
+                    KeyedBy::Open(Some(family)) if family == goal.function => key.clone(),
+                    KeyedBy::Open(_) if context.guesses() => return Ok(Declared::Nothing),
+                    KeyedBy::Open(_) => return Ok(Declared::Undecided),
+                    KeyedBy::Nothing => return Ok(Declared::Nothing),
                 };
                 heads.insert(position, head);
             }
@@ -401,11 +519,11 @@ impl FunctionAsked {
         let Some(witness) = context.witness(&self.concept, &key) else {
             return match context.witness_unfinished(&self.concept, &key, why) {
                 true => Err(Error::Unfinished),
-                false => Ok(None),
+                false => Ok(Declared::Nothing),
             };
         };
 
-        Ok(Some(match parameters {
+        Ok(Declared::At(match parameters {
             Parameters::Named => {
                 let WitnessSignature { params, .. } =
                     read_witness_signature(context, &witness.signature)?;

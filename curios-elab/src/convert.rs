@@ -1111,7 +1111,7 @@ pub fn escape_of(
     run.telling = true;
     let heard = context.set_hearing_aside();
     let mark = context.solution_mark();
-    let outcome = context.holding_spines(Sought::Solution, |context| run.outcome(context));
+    let outcome = context.holding_spines(Sought::Guess, |context| run.outcome(context));
     let told = outcome.map(|outcome| match outcome {
         Outcome::Mismatch(Some(Beside::Escaping(escaping))) => {
             Some(told_of_the_restricted(context, *escaping))

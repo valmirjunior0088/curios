@@ -208,6 +208,75 @@ fn a_function_no_goal_asks_about_is_guessed_at_the_last_argument() {
     );
 }
 
+// A concept over two functions states both at the types the two are given, wherever the value stands in either: neither is guessed where an argument gives the other, one the concept applies beneath a binder included, and which argument is written first decides nothing. A premise that fits the one and not what the other is given is passed over.
+#[test]
+fn a_concept_over_two_functions_states_both_at_the_types_they_are_given() {
+    let source = |body: &str| {
+        families(&fill!(
+            r#"
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            satisfy (@S: Type) -> Hom((A: Type) => Back(A, S), List) { name = 1 }
+            satisfy (@S: Type) -> Hom(List, (A: Type) => Back(A, S)) { name = 2 }
+            satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Back(A, S), (A: Type) => Fwd(T, A)) {
+                name = 3
+            }
+            let ones() -> List(Nat) => [1];
+            let over(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, G),
+                f: F(A),
+                g: G(B),
+            ) -> Nat => 5;
+            let first(
+                @F: (Type) -> Type,
+                @G: (Type, Type) -> Type,
+                @A: Type,
+                use Hom(F, (X: Type) => G(Bool, X)),
+                f: F(A),
+                g: G(Bool, Nat),
+            ) -> Nat => 5;
+            let second(
+                @F: (Type) -> Type,
+                @G: (Type, Type) -> Type,
+                @A: Type,
+                use Hom(F, (X: Type) => G(Bool, X)),
+                g: G(Bool, Nat),
+                f: F(A),
+            ) -> Nat => 5;
+            ${body}
+            "#,
+            body
+        ))
+    };
+
+    for call in [
+        "over(back(), ones())",
+        "over(ones(), back())",
+        "over(back(), fwd())",
+        "first(back(), fwd())",
+        "second(fwd(), back())",
+    ] {
+        let program = source(&format!("print(Nat/to_str({call}))"));
+        assert_eq!(run(&program), b"5", "{call}");
+    }
+
+    let under = source(
+        r#"
+        let under(use Hom((S: Type) => Back(Nat, S), (A: Type) => Fwd(Bool, A))) -> Nat =>
+            over(back(), ones());
+        let beneath(
+            @H: (Type, Type) -> Type,
+            use Hom((S: Type) => Back(Nat, S), (X: Type) => H(Bool, X)),
+        ) -> Nat => first(back(), fwd()) + second(fwd(), back());
+        print("ok")
+        "#,
+    );
+    assert_eq!(run(&under), b"ok");
+}
+
 // Two goals of one function whose witnesses state two take neither: `Back` is a monad in its first argument and `Tag`'s in its second, so either alone is taken and the two together name nothing.
 #[test]
 fn two_awaited_witnesses_that_state_two_functions_name_none() {
@@ -435,6 +504,110 @@ fn a_goal_over_a_function_written_through_its_binder_is_one_over_the_function() 
 
         assert_eq!(run(&source), b"1", "{function}");
     }
+}
+
+// A function whose goal is over a family beneath a binder too waits for what gives the family, and is guessed at where nothing more can: ahead of a lambda that would be read without it, and at the end of the item, where the report then names the argument nobody gave.
+#[test]
+fn a_function_beside_a_family_nothing_gives_is_guessed_at_last() {
+    let source = |body: &str| {
+        families(&fill!(
+            r#"
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Fwd(S, A), (A: Type) => Fwd(T, A)) {
+                name = 1
+            }
+            let one(n: Nat) -> Fwd(Bool, Nat) => Fwd { n };
+            let mapped(
+                @F: (Type) -> Type,
+                @G: (Type, Type) -> Type,
+                @A: Type,
+                use Hom(F, (X: Type) => G(Bool, X)),
+                f: F(A),
+                k: (F(A)) -> G(Bool, A),
+            ) -> Nat => 5;
+            let lone(
+                @F: (Type) -> Type,
+                @G: (Type, Type) -> Type,
+                @A: Type,
+                use Hom(F, (X: Type) => G(Bool, X)),
+                f: F(A),
+            ) -> Nat => 5;
+            print(Nat/to_str(${body}))
+            "#,
+            body
+        ))
+    };
+
+    assert_eq!(run(&source("mapped(fwd(), (b) => one(b.0))")), b"5");
+    let report = error(&source("lone(fwd())"));
+    assert!(
+        report.contains("the 2nd argument of the witness wanted")
+            && report.contains("was not inferred")
+            && report.contains("`lone(@...)`"),
+        "{report}"
+    );
+}
+
+// A goal may hold the function it asks about beneath a binder as well, as a concept over `F(F(X))` and `F` does, and is answered by the witness at the type's own former in both places, wherever the value stands in it. Two goals may each hold the other's function there: neither waits for ever, and both are taken at the last argument once nothing more can give them.
+#[test]
+fn a_function_waits_neither_for_itself_nor_for_one_that_waits_for_it() {
+    let source = |witness: &str, body: &str| {
+        families(&fill!(
+            r#"
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            satisfy ${witness} { name = 1 }
+            ${body}
+            "#,
+            witness,
+            body
+        ))
+    };
+
+    for (witness, value) in [
+        (
+            "(@S: Type) -> Hom((A: Type) => Fwd(S, Fwd(S, A)), (A: Type) => Fwd(S, A))",
+            "fwd()",
+        ),
+        (
+            "(@S: Type) -> Hom((A: Type) => Back(Back(A, S), S), (A: Type) => Back(A, S))",
+            "back()",
+        ),
+    ] {
+        let flat = source(
+            witness,
+            &fill!(
+                r#"
+                let flat(
+                    @F: (Type) -> Type,
+                    @A: Type,
+                    use Hom((X: Type) => F(F(X)), F),
+                    m: F(A),
+                ) -> F(A) => m;
+                print(Nat/to_str(flat(${value}).0 + 4))
+                "#,
+                value
+            ),
+        );
+        assert_eq!(run(&flat), b"5", "{value}");
+    }
+
+    let both = source(
+        "(@S: Type, @T: Type) -> Hom((A: Type) => Fwd(S, A), (A: Type) => Fwd(T, List(A)))",
+        r#"
+        let both(
+            @F: (Type) -> Type,
+            @G: (Type) -> Type,
+            @A: Type,
+            @B: Type,
+            use Hom(F, (X: Type) => G(List(X))),
+            use Hom(G, (X: Type) => F(List(X))),
+            f: F(A),
+            g: G(B),
+        ) -> Nat => 5;
+        print(Nat/to_str(both(fwd(), fwd())))
+        "#,
+    );
+    assert_eq!(run(&both), b"5");
 }
 
 // A premise answers for a type its function is, so one over the same family that is not the region's is passed over, however near it is written: a declared witness answers past it, and so does a premise farther out. Alone, it answers nothing.

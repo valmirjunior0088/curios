@@ -845,17 +845,23 @@ impl Context<'_> {
             return Ok(true);
         }
 
-        // What the parked conversions would solve with spines held comes ahead of a lambda with a domain left open: it may be what gives the domain, and a body read without it is read blind. An action's type lifted into its region's monad is held to the continuation's parameter so.
-        if self.hold_awaited_spines(term, Sought::Solution)? {
-            return Ok(true);
-        }
-
-        // A lambda whose expectation has become a function type and that still waits, a domain of it being open: nothing its term reads or holds can give that domain any more, so the body is what grounds it.
+        // A lambda whose expectation has become a function type and that still waits, a domain of it being open.
         let lambda = waiting.iter().find(|(_, reduced, parked)| {
             matches!(parked.waiting(), Some(Waiting::Lambda(_)))
                 && matches!(&**reduced, Subterm::FuncType(_))
                 && !taken.contains(&parked.placeholder)
         });
+
+        // What the parked conversions would solve with spines held comes ahead of a lambda with a domain left open: it may be what gives the domain, and a body read without it is read blind. An action's type lifted into its region's monad is held to the continuation's parameter so. With such a lambda next, a function whose goal has yet to state it is guessed at rather than waited for ([`Sought::Guess`]).
+        let sought = match lambda.is_some() || !bare.is_empty() {
+            true => Sought::Guess,
+            false => Sought::Solution,
+        };
+        if self.hold_awaited_spines(term, sought)? {
+            return Ok(true);
+        }
+
+        // Nothing its term reads or holds can give the lambda's domain any more, so the body is what grounds it.
         if let Some((_, _, choice)) = lambda {
             taken.insert(choice.placeholder);
             self.check_choice(choice)?;
@@ -1283,7 +1289,7 @@ impl Context<'_> {
         self.hold_shapes()
     }
 
-    /// Retry everything parked to a fixpoint, taking what no term awaited as a term's completion takes its own and then the source of an embedding nothing named ([`Context::name_source`]), then report any survivor as a mismatch at its origin.
+    /// Retry everything parked to a fixpoint, taking what no term awaited as a term's completion takes its own and then the source of an embedding nothing named ([`Context::name_source`]), then a function over types whose goal nothing completed ([`Sought::Guess`]), and report any survivor as a mismatch at its origin.
     fn drain_store(&mut self) -> Result<(), Error> {
         profile!("typing::drain_store");
         let mut taken = BTreeSet::new();
@@ -1304,7 +1310,10 @@ impl Context<'_> {
             // No progress in a full sweep: the rest can never resolve. A conversion held up by written goals alone is not an error but the goals' own report — the batch at module end names each `?`, and this obligation goes with it as what the hole must make true; the program never compiles with a goal in it, so the dropped constraint is never unchecked. Anything else reports the first survivor at its origin.
             if self.parked_len() >= before && !self.has_newly_solved() {
                 // What no term awaits is the item's to answer, by the ranks a term completes by ([`Context::complete`]), before anything is reported.
-                if self.take_choice(None, &mut taken)? || self.name_source(&mut taken)? {
+                if self.take_choice(None, &mut taken)?
+                    || self.name_source(&mut taken)?
+                    || self.hold_awaited_spines(None, Sought::Guess)?
+                {
                     continue;
                 }
 

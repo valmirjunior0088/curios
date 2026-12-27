@@ -296,6 +296,31 @@ fn guards_with_a_match_between_each_check_in_a_power_of_their_number() {
     }
 }
 
+/// `size` values lifted beside the one that gives the monad they are lifted into, which is written last.
+fn lifted_beside_one(size: usize) -> String {
+    let lifted = joined((0..size).map(|_| "Monad/lift(r())".to_string()), ", ");
+    fill!(
+        "use /std/{Io, List, Nat, Result, Str}\nuse /std/ops/{Monad}\n\nlet r() -> Result(Str, Nat) => Result/success(1);\nlet t() -> Io/Try(Str, Nat) => Io/Try/pure(1);\nlet all(@N: (Type) -> Type, _lifted: List(N(Nat)), _last: N(Nat)) -> Nat => 0;\npub let go() -> Nat => all([${lifted}], t());\n\nIo/pure(())\n",
+        lifted
+    )
+}
+
+/// What a hole is given is read off the conversions that may give it a type: a hundred and sixty values lifted beside the one that gives their monad look at fewer than two and a half times what eighty do, where each lift once reduced the pair every other had left on that monad's hole.
+#[test]
+fn values_lifted_beside_one_another_check_in_their_number() {
+    let fewer = looks_checking(&lifted_beside_one(80));
+    let more = looks_checking(&lifted_beside_one(160));
+    for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
+        .into_iter()
+        .zip(fewer.into_iter().zip(more))
+    {
+        assert!(
+            more * 2 < fewer * 5,
+            "{checker} looked at {more} nodes of a hundred and sixty lifts and {fewer} of eighty"
+        );
+    }
+}
+
 /// A family of `size` constructors, each holding a text `s` and a proof of `claim`, beside a claim `_fits` that reaches `Str/to_lower` and its case tables.
 fn proofs_held(size: usize, claim: &str) -> String {
     let constructors = (0..size)
