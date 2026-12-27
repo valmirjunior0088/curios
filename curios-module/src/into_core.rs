@@ -106,12 +106,59 @@ mod tests;
 pub struct Reach<'a> {
     mounts: &'a [Mount],
     visible: &'a [Mount],
+    /// Where the unit's modules are read from, which a refusal of a module asks for a file no `mod` line declares ([`Reach::unlinked`]). `None` where the unit is handed over with none.
+    source: Option<&'a RootSource>,
 }
 
 impl<'a> Reach<'a> {
     /// `mounts` is every prefix in the compilation; `visible` is the subset this unit declared, plus its own.
     pub fn over(mounts: &'a [Mount], visible: &'a [Mount]) -> Self {
-        Self { mounts, visible }
+        Self {
+            mounts,
+            visible,
+            source: None,
+        }
+    }
+
+    /// This reach, of the unit read from `source`.
+    fn reading(self, source: &'a RootSource) -> Self {
+        Self {
+            source: Some(source),
+            ..self
+        }
+    }
+
+    /// The file the module `label` of `parent` would be read from, where one stands there and nothing declares it, for a refusal `consumer` is told. A program keeps its modules beside its package's library's where the two lie in one directory, and a file the library declares is the library's.
+    fn unlinked(
+        &self,
+        table: &Scoped<'_, ModuleInfo>,
+        consumer: &Qualifier,
+        parent: &Qualifier,
+        label: &str,
+    ) -> Option<curios_core::Unlinked> {
+        let source = self.source?;
+        let module = parent.with(label);
+        let (path, below) = source.standing(&module)?;
+        let theirs = source.packages().into_iter().any(|package| {
+            let library = Qualifier::from([package.name.as_str()]);
+            let theirs = module
+                .segments()
+                .iter()
+                .fold(library, |path, segment| path.with(segment));
+
+            !module.is_within(&library)
+                && table
+                    .get(&theirs.without_last())
+                    .is_some_and(|info| info.get_child(label).is_some())
+                && source
+                    .standing(&theirs)
+                    .is_some_and(|(theirs, _)| theirs == path)
+        });
+
+        (!theirs).then(|| curios_core::Unlinked {
+            file: below.display().to_string(),
+            public: !consumer.is_within(parent),
+        })
     }
 
     /// Every prefix the compilation mounts — what owns a name, never what may write one.
@@ -2314,7 +2361,7 @@ fn into_core_unit_within(
         .collect::<Vec<_>>();
     // The subset this unit declared, plus its own. The default is every predecessor, so this differs from `mounts` only for a caller that had a manifest to read one out of.
     let visible_mounts = source.visible_mounts(predecessors, &own);
-    let reach = Reach::over(&mounts, &visible_mounts);
+    let reach = Reach::over(&mounts, &visible_mounts).reading(source.source);
 
     // Where the units in scope are the ones the baseline was lowered against, the export view is the baseline's with what the edit reached resolved again; where one moved, every module's is resolved again, since a `pub use` may read it. The mounts the unit may write are read as the units in scope are, by every path a declaration writes, and no record names them, so a baseline lowered where the unit could write others is asked whole too.
     let writable = |mounts: &[Mount]| {

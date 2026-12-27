@@ -123,7 +123,8 @@ pub use unread::{
 
 mod unresolved;
 pub use unresolved::{
-    ArchivedMissing, ArchivedSought, ArchivedUnresolved, Missing, Sought, Unresolved,
+    ArchivedMissing, ArchivedSought, ArchivedUnlinked, ArchivedUnresolved, Missing, Sought,
+    Unlinked, Unresolved,
 };
 
 mod extent;

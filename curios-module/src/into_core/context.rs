@@ -1432,6 +1432,12 @@ impl<'a> Context<'a> {
             sought,
             within: None,
             missing: curios_core::Missing::Absent,
+            unlinked: match binding {
+                true => None,
+                false => self
+                    .reach
+                    .unlinked(self.table, &self.prefix, &self.prefix, label),
+            },
             meant: near
                 .map(str::to_string)
                 .into_iter()

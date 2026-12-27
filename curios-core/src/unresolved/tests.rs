@@ -11,6 +11,7 @@ fn failed(
         sought,
         within,
         missing,
+        unlinked: None,
         meant: Vec::new(),
         elsewhere: Vec::new(),
     }
@@ -135,6 +136,34 @@ fn what_may_have_been_meant_is_asked_in_one_line() {
     assert_eq!(
         unresolved.to_string(),
         "unknown name\n  `length` is not in scope\n  did you mean `List/length` or `Str/length`?"
+    );
+}
+
+/// A file no `mod` line declares is told with the line that would and where it goes: in the reader's own module, at the root, or in the module the step stopped in, `pub` where its reader stands outside.
+#[test]
+fn a_file_nothing_declares_is_told_with_the_line_that_would() {
+    let told = |within: Option<Qualifier>, public: bool| {
+        Unresolved {
+            unlinked: Some(Unlinked {
+                file: "util.crs".to_string(),
+                public,
+            }),
+            ..failed("util", Sought::Module, within, Missing::Absent)
+        }
+        .to_string()
+    };
+
+    assert_eq!(
+        told(None, false),
+        "unknown name\n  `util` is not in scope\n  `util.crs` is there, and no `mod` line in this module declares it\n  write `mod util` in this module"
+    );
+    assert_eq!(
+        told(Some(Qualifier::empty()), false),
+        "unknown module\n  `/util` names no module\n  `util.crs` is there, and no `mod` line at the root declares it\n  write `mod util` at the root"
+    );
+    assert_eq!(
+        told(Some(Qualifier::from(["app"])), true),
+        "unknown module\n  `/app` has no module `util`\n  `util.crs` is there, and no `mod` line in `/app` declares it\n  write `pub mod util` in `/app`"
     );
 }
 

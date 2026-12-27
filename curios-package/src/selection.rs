@@ -14,7 +14,7 @@ mod tests;
 use {
     crate::{
         Cabinet, EXECUTABLE, Executable, Governing, LIBRARY, Package, Products, Refused, Target,
-        anything_at, module_below, module_of, order, reachable,
+        anything_at, module_below, module_of, order, package_root, reachable,
     },
     curios_common::{
         Qualifier, Report, RootKind, STDIN_NAME, Source, SourceName, identity, read_text,
@@ -313,7 +313,8 @@ enum Scope {
     Loose,
     /// A declared executable of its package.
     Declared {
-        home: Home,
+        // Boxed, since the other program holds nothing and every program pays for the larger.
+        home: Box<Home>,
         /// The units it is compiled against, in fold order: everything its package depends on, then its package's library where it has one ([`PackageUnits::into_units`](crate::PackageUnits::into_units)).
         units: Vec<RootSource>,
         /// The prefixes the entry may name: its package's declared dependencies, its own library, and `/std`. Carried rather than derived by the caller, because it is the manifest's statement and nothing downstream reads a manifest.
@@ -335,6 +336,8 @@ pub struct Home {
     pub directory: PathBuf,
     /// The executable's declared name.
     pub executable: String,
+    /// The files the package's units begin at, which no `mod` line declares ([`PackageRoot::roots`]).
+    pub roots: Vec<PathBuf>,
 }
 
 impl Home {
@@ -347,7 +350,7 @@ impl Home {
 
     /// The package the program's files are read for.
     pub fn package_root(&self) -> PackageRoot {
-        PackageRoot::new(&self.package, &self.directory)
+        PackageRoot::new(&self.package, &self.directory).beginning_at(self.roots.clone())
     }
 }
 
@@ -475,14 +478,15 @@ fn program(
         entry: Entry::File(governing.directory.join(&executable.path)),
         read: None,
         scope: Scope::Declared {
-            home: Home {
+            home: Box::new(Home {
                 root: governing.root.clone(),
                 cabinet: governing.cabinet.clone(),
                 manifest: governing.manifest.clone(),
                 package: governing.package.name.clone(),
                 directory: governing.directory.clone(),
                 executable: name.to_string(),
-            },
+                roots: package_root(&governing.package, &governing.directory).roots,
+            }),
             declares: reachable(&governing.package),
             units: order(governing)?.into_units(),
         },
@@ -509,7 +513,7 @@ fn placed(
         return loose(Entry::File(file), overlay);
     };
     let directory = identity(&governing.directory);
-    let package = PackageRoot::new(&governing.package.name, &directory);
+    let package = package_root(&governing.package, &directory);
 
     // A file is a unit's when its `mod` chain reaches it, and roots that sit in one directory share it: the package's directory holds the library's modules and those of every executable beside the manifest alike. Where a file sits says which roots may declare it, and only their chains say which does. A file two of them reach is taken for the first here, and refused as that one's units are ordered (`order`). A chain that could not be read says nothing of the file, so its unit takes the file only where no chain that was read declares it and the file is written as a module, a program being what no `mod` line declares: a module that only looks unlinked because its unit is broken is that unit's, whose compilation reports the fault on its own account, and a broken program claims nothing the library declares.
     let header = directory.join(LIBRARY);

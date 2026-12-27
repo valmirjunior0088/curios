@@ -38,6 +38,16 @@ pub enum Missing {
     Undeclared,
 }
 
+/// A file that stands where a module sought would be read from, and that no `mod` line declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[curios_archive::archived]
+pub struct Unlinked {
+    /// The file, by its path below the directory the modules around it are kept in.
+    pub file: String,
+    /// Whether the line that would declare it is a `pub mod`, its reader standing outside the module it would be written in.
+    pub public: bool,
+}
+
 /// A name that did not resolve — see the module documentation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
@@ -48,6 +58,8 @@ pub struct Unresolved {
     /// The module the walk had reached where the step failed. `None` where the step was looked up in the scope the name was written in: a bare name, or the head of a relative path.
     pub within: Option<Qualifier>,
     pub missing: Missing,
+    /// The file the module sought would be read from, where one stands there that nothing declares.
+    pub unlinked: Option<Unlinked>,
     /// What the reader may have meant that the scope there holds, as it is written there: the name nearest to the one written, by `curios_common::nearest`, and after it each path to a declaration of the very name through a module in scope, `Option/some` for `some`.
     pub meant: Vec<String>,
     /// Of each unit, the shortest absolute paths the reader's may write that carry the name they reached for, each a way to what may have been meant: the failed step itself where the scope it was written in holds nothing of that name, save a path to what one of `meant` reaches, and the step after it where the failed step is a root the unit may not name. Found by the name alone, in the namespace it was sought in: a module and a declaration of one name are two things, and nothing here pairs a path with another that happens to export the same declaration.
@@ -104,6 +116,22 @@ impl Unresolved {
         };
         said.text(tag);
         said.stating(missed);
+        if let Some(Unlinked { file, public }) = &self.unlinked {
+            // The module the line would be written in, which is the reader's own where the name was looked up in its scope.
+            let place = match &self.within {
+                None => "in this module".to_string(),
+                Some(module) if module.is_root() => "at the root".to_string(),
+                Some(module) => format!("in `{}`", module.join()),
+            };
+            let line = match public {
+                true => format!("pub mod {segment}"),
+                false => format!("mod {segment}"),
+            };
+            said.stating(format_args!(
+                "`{file}` is there, and no `mod` line {place} declares it"
+            ));
+            said.stating(format_args!("write `{line}` {place}"));
+        }
         if self.missing == Missing::Undeclared {
             said.stating("it is no declared dependency of this unit");
             said.stating("declare it to reach its names");

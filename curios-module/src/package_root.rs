@@ -10,6 +10,8 @@ use {
 pub struct PackageRoot {
     pub name: String,
     pub directory: PathBuf,
+    /// The files its units begin at, its library's and each program's, which no `mod` line declares.
+    pub roots: Vec<PathBuf>,
 }
 
 impl PackageRoot {
@@ -18,6 +20,15 @@ impl PackageRoot {
         Self {
             name: name.into(),
             directory: directory.into(),
+            roots: Vec::new(),
+        }
+    }
+
+    /// This package, its units beginning at `roots`.
+    pub fn beginning_at(self, roots: impl IntoIterator<Item = PathBuf>) -> Self {
+        Self {
+            roots: roots.into_iter().collect(),
+            ..self
         }
     }
 

@@ -549,6 +549,82 @@ fn a_file_whose_mod_line_was_not_read_is_checked_as_its_librarys() {
     assert_eq!(text.matches("└─").count(), 1, "{text}");
 }
 
+/// A module whose file stands where it would be read from, and which nothing declares, is told of the file and of the line that declares it: in the library that would hold it, and to a program that reads the library, where the line is `pub`. With the line written the package checks. With no such file, and where a program reaches for a file its library declares, nothing is said of one, nor of the file a library or a program begins at.
+#[test]
+fn a_module_file_nothing_declares_is_told_with_the_line_that_would() {
+    let double = Some("pub let double(n: /std/Nat) -> /std/Nat => n + n;\n");
+    let here = "`util.crs` is there, and no `mod` line in this module declares it";
+    let there = "`util.crs` is there, and no `mod` line in `/app` declares it";
+    let reading = "use util/{double}\npub let four: /std/Nat = double(2);\n";
+    let program = "use /app/util/{double}\n/std/print(/std/Nat/to_str(double(2)))\n";
+    let beside = "use util/{double}\n/std/print(/std/Nat/to_str(double(2)))\n";
+    let plain = "/std/print(\"\")\n";
+
+    for (name, util, library, executable, told) in [
+        (
+            "own",
+            double,
+            reading,
+            plain,
+            Some([here, "write `mod util` in this module"]),
+        ),
+        (
+            "read",
+            double,
+            "",
+            program,
+            Some([there, "write `pub mod util` in `/app`"]),
+        ),
+        ("absent", None, reading, plain, None),
+        ("theirs", double, "pub mod util\n", beside, None),
+        (
+            "root",
+            None,
+            "pub let double(n: /std/Nat) -> /std/Nat => n + n;\n",
+            "use lib/{double}\n/std/print(/std/Nat/to_str(double(2)))\n",
+            None,
+        ),
+    ] {
+        let root = temporary(name);
+        write(
+            &root,
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n"
+            ),
+        );
+        write(&root, "lib.crs", library);
+        write(&root, "exe.crs", executable);
+        if let Some(util) = util {
+            write(&root, "util.crs", util);
+        }
+
+        let checked = curios(&root, &["check"], "");
+        let said = stdout(&checked);
+        assert_eq!(checked.status.code(), Some(1), "{name}: {said}");
+        match told {
+            Some(told) => {
+                assert!(
+                    told.iter().all(|told| said.contains(told)),
+                    "{name}: {said}"
+                );
+
+                write(&root, "lib.crs", &format!("pub mod util\n{library}"));
+                let declared = curios(&root, &["check"], "");
+                assert_eq!(
+                    declared.status.code(),
+                    Some(0),
+                    "{name}: {}",
+                    stdout(&declared)
+                );
+            }
+            None => assert!(!said.contains("is there, and no `mod`"), "{name}: {said}"),
+        }
+    }
+}
+
 /// A package that checks, of a library and the one executable that reads it.
 fn checking(name: &str) -> Temporary {
     let root = temporary(name);

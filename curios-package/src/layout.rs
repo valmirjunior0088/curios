@@ -109,6 +109,16 @@ fn spelled_segments(relative: &Path) -> Option<Vec<String>> {
         .then_some(segments)
 }
 
+/// Where `package`, whose manifest sits in `directory`, stands: its units begin at its library's header and at each program's entry.
+pub fn package_root(package: &Package, directory: &Path) -> PackageRoot {
+    let programs = package.executables.values();
+
+    PackageRoot::new(&package.name, directory).beginning_at(
+        iter::once(directory.join(LIBRARY))
+            .chain(programs.map(|executable| directory.join(&executable.path))),
+    )
+}
+
 /// The resolver `package`'s library is lowered from, its header beside the manifest in `directory`, or `None` when there is no header there.
 ///
 /// Every unit's `mod` chain is read here and read again when discovery asks for it. That is deliberate: the refusal of a file two units reach has to fire before elaboration, and one arriving as a module compiled twice, or as a program parsed as a module, would say nothing of the two claims. It is parsed once all the same where the two read one text, both reads going through the thread's parse memo under the package's names (`curios_module::RootSource::reading_for`). Read from disk here; a source overlay reaches discovery's read and not this one, so a claim is judged on what is saved, which is the only thing two claims can be between.
@@ -125,7 +135,7 @@ pub fn package_source(
             .map(|(umbrella, root)| (umbrella, root.as_path())),
     )?;
     let header = directory.join(LIBRARY);
-    let root = PackageRoot::new(&package.name, directory);
+    let root = package_root(package, directory);
 
     // A package of nothing but programs has no body, and no vestigial file to write saying so. Only absence is an answer: a header that fails to *parse* is still mounted, and its refusal is discovery's — it reads the same file through the unit's own loader and reports the failure as a located diagnostic, where a refusal raised here would be text with a snippet in it. The library is what a package documents, described as the manifest describes it, and what its modules answer: each claim travels with the unit, which is where it is held to a declaration.
     let source = anything_at(&header).then(|| {

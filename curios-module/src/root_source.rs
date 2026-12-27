@@ -15,6 +15,7 @@ use {
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
+        iter,
         path::{Path, PathBuf},
         rc::Rc,
         sync::Arc,
@@ -652,6 +653,47 @@ impl RootSource {
                 directory,
             }),
         }
+    }
+
+    /// The file `qualifier` would be read from as a module some `mod` line declares, where one stands there, beside its path below the directory its unit keeps its modules in: a module of this unit's, or of its package's library, which another unit is. `None` for a file a unit begins at ([`Self::begins_at`]), which no `mod` declares.
+    pub(crate) fn standing(&self, qualifier: &Qualifier) -> Option<(PathBuf, PathBuf)> {
+        let library = self
+            .packages()
+            .into_iter()
+            .find(|package| qualifier.is_within(&Qualifier::from([package.name.as_str()])));
+        let (directory, claimed) = match (&library, self.owning(qualifier)) {
+            (Some(library), _) => (&library.directory, 1),
+            (None, Some((mount, Base::Disk { directory, .. }))) => {
+                (directory, mount.prefix.segments().len())
+            }
+            (None, _) => return None,
+        };
+        if qualifier.segments().len() <= claimed {
+            return None;
+        }
+        let below = file(Path::new(""), qualifier, claimed);
+        let path = directory.join(&below);
+        let stands = self.overlay.get(&path).is_some() || path.is_file();
+
+        (stands && !self.begins_at(&path)).then_some((path, below))
+    }
+
+    /// Whether a unit begins at `path`: this one, or its package's library or one of its programs. A `mod` line that reads such a file claims it for two units, or for one unit twice.
+    fn begins_at(&self, path: &Path) -> bool {
+        let at = identity(path);
+
+        self.bases.iter().any(|(_, base)| match base {
+            Base::Disk {
+                header, package, ..
+            } => {
+                let roots = package.iter().flat_map(|package| &package.roots);
+
+                iter::once(header.file())
+                    .chain(roots.map(PathBuf::as_path))
+                    .any(|root| identity(root) == at)
+            }
+            Base::Supplied(_) | Base::Text(_) => false,
+        })
     }
 
     /// The base whose prefix `qualifier` most specifically lies within.

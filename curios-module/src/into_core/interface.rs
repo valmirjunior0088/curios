@@ -767,6 +767,10 @@ pub fn unresolved(
             true => curios_core::Missing::Private,
             false => curios_core::Missing::Absent,
         },
+        unlinked: match modules && !private {
+            true => reach.unlinked(table, consumer, parent, label),
+            false => None,
+        },
         // What stands at the root is reached by its slash, a unit by that alone.
         meant: nearest(label, children.chain(members))
             .map(|name| match parent.is_root() {
@@ -806,6 +810,7 @@ fn unresolved_export_head(
         sought,
         within: None,
         missing: curios_core::Missing::Absent,
+        unlinked: reach.unlinked(table, module, module, label),
         meant: nearest(label, own)
             .map(str::to_string)
             .into_iter()
@@ -887,6 +892,7 @@ pub fn out_of_reach(
         sought: curios_core::Sought::Module,
         within: Some(Qualifier::empty()),
         missing,
+        unlinked: None,
         meant: Vec::new(),
         elsewhere: match wanted {
             Some((label, sought)) => carriers(public, table, reach, consumer, label, sought),
