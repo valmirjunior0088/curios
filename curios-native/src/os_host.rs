@@ -2772,8 +2772,9 @@ fn finish(socket: &Socket) -> Result<(), Failure> {
         .map_err(failure_from_error)
 }
 
-/// End a TLS stream's sending half: its closure alert, drained as [`flush_tls`] drains, and then the socket's own. `rustls` queues the alert once however often it is asked, so a call retried after `WouldBlock` drains what the first one left.
+/// End a TLS stream's sending half, once its handshake is over, since neither end makes one with a socket that sends nothing more, and what the peer sends is still to be read: its closure alert, drained as [`flush_tls`] drains, and then the socket's own. `rustls` queues the alert once however often it is asked, so a call retried after `WouldBlock` drains what the first one left.
 fn finish_tls<Data>(conn: &mut ConnectionCommon<Data>, socket: &Socket) -> Result<(), Failure> {
+    handshaken(conn, socket)?;
     conn.send_close_notify();
     flush_tls(conn, socket)?;
 

@@ -351,7 +351,7 @@ A concept states the operations a form or generic code dispatches through. What 
 - **A bound on the whole**, as Go's `WriteTimeout`, which ends a slow reader of a large reply.
 - **One between two pieces**, as nginx has it, which a peer sending an octet at a time outlasts.
 - **A pace whose surplus is kept**, as Kestrel's is, for the hour above.
-- **A bound of the handshake's own in `Listener/serve_tls`**, settled on 2026-12-22 and dropped on 2026-12-26: the handshake is made by a connection's first read or write, so it stands inside the time an `http/Server` gives the request, and a handler of another protocol bounds it where it bounds that read, as it does in the clear. It would cost every such server an argument, and the host a row that makes a handshake alone.
+- **A bound of the handshake's own in `Listener/serve_tls`**, settled on 2026-12-22 and dropped on 2026-12-26: the handshake is made by a connection's first read, write or finish, so it stands inside the time an `http/Server` gives the request, and a handler of another protocol bounds it where it bounds that read, as it does in the clear. It would cost every such server an argument, and the host a row that makes a handshake alone.
 - **A `timeout` and a `pace` for each of the three**: a program that needs them apart asks for it, and the fields are split then.
 
 ### An HTTP message is read through one framing core, and made as one a wire can carry

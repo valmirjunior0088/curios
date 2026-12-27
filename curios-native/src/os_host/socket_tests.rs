@@ -265,11 +265,30 @@ LGTZ8ca/Z/8Y8rfLzsuscLgnEwmsPp7X8wMCIQD9lQLyrHdZBbnBt4dmrWeQvii+
 -----END CERTIFICATE-----
 ";
 
-/// What a client upgraded as `upgrade` upgrades it reads of a peer that serves `certificate`, says `hello` and ends its side, reading nothing itself: both ends driven by one loop, as a program drives two connections.
+/// An upgrade to a client of the server `name` that trusts [`CURRENT`] and nothing else.
+fn trusting(name: &'static str) -> impl FnOnce(&OsHost, Handle) -> Result<(), Failure> {
+    move |_, client| {
+        let mut roots = RootCertStore::empty();
+        for certificate in rustls_pemfile::certs(&mut &CURRENT[..]) {
+            roots
+                .add(certificate.expect("a certificate"))
+                .expect("an anchor");
+        }
+
+        start_client_tls(
+            &client,
+            client_config(roots),
+            ServerName::try_from(name).expect("a server's name"),
+        )
+    }
+}
+
+/// What a client upgraded as `upgrade` upgrades it reads to its end of a peer that serves `certificate`, says `hello` and ends its side, reading nothing itself, the client's own side ended before it reads anything where `finished`: both ends driven by one loop, as a program drives two connections.
 fn read_of_a_peer(
     certificate: &[u8],
+    finished: bool,
     upgrade: impl FnOnce(&OsHost, Handle) -> Result<(), Failure>,
-) -> Result<Option<Box<[u8]>>, Failure> {
+) -> Result<Vec<u8>, Failure> {
     let host = OsHost::with_args(vec![]);
     let (listener, client, server) = loopback_pair(&host);
     let config = host
@@ -283,19 +302,33 @@ fn read_of_a_peer(
 
     // The host takes the peer's line at once, and hands it on and ends the peer's side as the handshake lets it.
     let mut said = host.handle_write(server.clone(), Box::from(*b"hello"));
+    let mut told = match finished {
+        true => host.handle_finish(client.clone()),
+        false => Ok(()),
+    };
+    let mut bytes = Vec::new();
     let read = loop {
         match host.handle_read(client.clone(), 8) {
+            Ok(Some(chunk)) => {
+                bytes.extend(chunk);
+                continue;
+            }
+            Ok(None) => break Ok(bytes),
             Err(Failure::WouldBlock) => {}
-            read => break read,
+            Err(failure) => break Err(failure),
         }
 
-        let mut watches = vec![host.handle_watch(client.clone(), true, false)];
+        let telling = told == Err(Failure::WouldBlock);
+        let mut watches = vec![host.handle_watch(client.clone(), true, telling)];
         if said == Err(Failure::WouldBlock) {
             watches.push(host.handle_watch(server.clone(), false, true));
         }
         assert!(any_awaited(&host, watches));
         if said == Err(Failure::WouldBlock) {
             said = host.handle_finish(server.clone());
+        }
+        if telling {
+            told = host.handle_finish(client.clone());
         }
     };
 
@@ -310,42 +343,26 @@ fn read_of_a_peer(
 #[test]
 fn a_certificate_is_refused_for_what_is_wrong_with_it() {
     let bundled = |host: &OsHost, client: Handle| host.tls_start(client, Box::from(*b"localhost"));
-    let trusting = |name: &'static str| {
-        move |_: &OsHost, client: Handle| {
-            let mut roots = RootCertStore::empty();
-            for certificate in rustls_pemfile::certs(&mut &CURRENT[..]) {
-                roots
-                    .add(certificate.expect("a certificate"))
-                    .expect("an anchor");
-            }
-
-            start_client_tls(
-                &client,
-                client_config(roots),
-                ServerName::try_from(name).expect("a server's name"),
-            )
-        }
-    };
 
     assert_eq!(
-        read_of_a_peer(OVER, bundled),
+        read_of_a_peer(OVER, false, bundled),
         Err(Failure::CertificateNotCurrent)
     );
     assert_eq!(
-        read_of_a_peer(CURRENT, bundled),
+        read_of_a_peer(CURRENT, false, bundled),
         Err(Failure::CertificateUntrusted)
     );
     assert_eq!(
-        read_of_a_peer(AUTHORITY, bundled),
+        read_of_a_peer(AUTHORITY, false, bundled),
         Err(Failure::CertificateUntrusted)
     );
     assert_eq!(
-        read_of_a_peer(CURRENT, trusting("elsewhere.example")),
+        read_of_a_peer(CURRENT, false, trusting("elsewhere.example")),
         Err(Failure::CertificateForAnother)
     );
     assert_eq!(
-        read_of_a_peer(CURRENT, trusting("localhost")),
-        Ok(Some(Box::from(*b"hello")))
+        read_of_a_peer(CURRENT, false, trusting("localhost")),
+        Ok(b"hello".to_vec())
     );
 }
 
@@ -483,28 +500,13 @@ fn a_finished_socket_ends_for_its_peer_and_still_reads() {
     host.handle_close(listener);
 }
 
-/// A TLS stream's finish sends its closure alert ahead of the end: the peer's last record is the alert — content type 21, two bytes, a warning's `close_notify` — and its stream ends after it. Here the alert follows the client's hello in the clear, since no handshake has completed to encrypt it.
+/// A TLS stream's finish ends its sending half alone, its closure alert ahead of the end: a client that finishes before its handshake is over still makes it, and reads its peer to the end the peer's own alert tells, where an end without one is the failure of a stream cut short.
 #[test]
-fn a_finished_tls_stream_sends_its_closure_alert_before_it_ends() {
-    let host = OsHost::with_args(vec![]);
-    let (listener, client, server) = loopback_pair(&host);
-
+fn a_finished_tls_stream_still_reads_its_peer_to_the_end() {
     assert_eq!(
-        host.tls_start(client.clone(), Box::from(*b"localhost")),
-        Ok(())
+        read_of_a_peer(CURRENT, true, trusting("localhost")),
+        Ok(b"hello".to_vec())
     );
-    assert_eq!(host.handle_finish(client.clone()), Ok(()));
-
-    let sent = read_to_the_end(&host, &server);
-    assert_eq!(&sent[..2], &[0x16, 0x03], "a TLS handshake record");
-
-    let alert = &sent[sent.len() - 7..];
-    assert_eq!(alert[0], 0x15, "an alert record");
-    assert_eq!(&alert[3..], &[0x00, 0x02, 0x01, 0x00]);
-
-    host.handle_close(server);
-    host.handle_close(client);
-    host.handle_close(listener);
 }
 
 /// A lookup is refused before it starts when it names nothing a resolver could find — a host that is not UTF-8, or holds a NUL — or a port past the sixteen bits a port is.

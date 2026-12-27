@@ -163,7 +163,7 @@ let upgraded(cfg: Handle, socket: Socket) -> Io(Bool) =>
 --- A server's TLS configuration from this certificate chain and this key: `ok` beside its handle, or the status of the failure.
 foreign tls_server_config(Bytes, Bytes) -> {status: Nat, handle: Handle};
 
---- `serve` under TLS, every connection upgraded with `cert` and `key` before `handler` sees it. A connection whose upgrade cannot start is closed with nothing said, and `handler` never sees it. The handshake is made by the first read or write of the connection, so a handshake that fails is that call's failure, in `handler`, and a peer that never makes it is waited on there: bound that call with `Io/timeout`, and each one after it too until one has gone through. A handler that answers without `Io/finish` leaves its peer a message cut short.
+--- `serve` under TLS, every connection upgraded with `cert` and `key` before `handler` sees it. A connection whose upgrade cannot start is closed with nothing said, and `handler` never sees it. The handshake is made by the first read, write or finish of the connection, so a handshake that fails is that call's failure, in `handler`, and a peer that never makes it is waited on there: bound that call with `Io/timeout`, and each one after it too until one has gone through. A handler that answers without `Io/finish` leaves its peer a message cut short.
 pub let serve_tls(
     host: Str,
     port: Port,
