@@ -3762,6 +3762,46 @@ fn a_contradiction_among_the_facts_of_an_arm_proves_what_is_asked_there() {
     assert_eq!(run(&program("10 / n")), b"1");
 }
 
+/// What an arm on a number says of a sum or a difference is a fact of its parts: how many bytes are left says that there is one to read. One further on is refused.
+#[test]
+fn an_arm_on_a_sum_or_a_difference_says_what_its_parts_are() {
+    for (body, holds, fails) in [
+        (
+            "match Bytes/length(b) - x | 0 => 0 | _ + 1 => Byte/to_nat(Bytes/get(b, AT)) end",
+            "x",
+            "x + 1",
+        ),
+        (
+            "match x - y | 0 => told(AT <= y) | _ => 0 end",
+            "x",
+            "x + 1",
+        ),
+        ("match x + y | 3 => told(x <= AT) | _ => 0 end", "3", "2"),
+    ] {
+        let program = |at: &str| {
+            let body = body.replace("AT", at);
+
+            fill!(
+                r#"
+                use /std/{Nat, Bool, Bytes, Byte}
+                use /std/Bool/{Holds}
+                let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+                let f(b: Bytes, x: Nat, y: Nat) -> Nat => ${body};
+                /std/print("")
+                "#,
+                body
+            )
+        };
+
+        assert_eq!(typecheck(&program(holds)), Ok(()), "{body} at {holds}");
+        let refusal = error(&program(fails));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "{body} at {fails}: {refusal}"
+        );
+    }
+}
+
 /// A match leaves a case to no arm where the facts of the arms around it rule it out together, as it does where one alone does: a length one short of two is not nought. Under a guard that says less the case is missed.
 #[test]
 fn a_case_the_facts_rule_out_together_is_left_to_no_arm() {
