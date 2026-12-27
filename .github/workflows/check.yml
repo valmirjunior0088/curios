@@ -116,7 +116,7 @@ jobs:
         run: cargo xtask docs build
       - name: Lint the Markdown files
         run: cargo xtask docs lint
-      - name: Check the Markdown files' links against the tree
+      - name: Check the links of the Markdown files and the Rust comments against the tree
         run: cargo xtask docs links
 
   bundle:

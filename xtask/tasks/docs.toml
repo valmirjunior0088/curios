@@ -3,8 +3,9 @@ what = "The workspace's documentation: its Rust's, and its Markdown files"
 # The page `target/doc/` opens on, which sends a reader to the compiler's crate.
 landing = '<!DOCTYPE html><meta http-equiv="refresh" content="0; url=curios/index.html">'
 
-# The tracked Markdown files, and the script that holds their links to the tree, beside this file.
+# The tracked Markdown files and the Rust ones, and the script that holds the links of both to the tree, beside this file.
 markdown.run = ["git", "ls-files", "--", "*.md"]
+rust.run = ["git", "ls-files", "--", "*.rs"]
 scripts.links = "xtask/tasks/docs/links.sh"
 
 [build]
@@ -24,7 +25,7 @@ run = [
 ]
 
 [links]
-what = "Hold every tracked Markdown file's links to the tree: each relative link leads to a tracked file or a directory of them, and each anchor to a heading of the file it names"
+what = "Hold the links of every tracked Markdown file and Rust comment to the tree: each relative link leads to a tracked file or a directory of them, and each anchor to a heading of the file it names"
 run = [
-    ["{.docs.scripts.links}", ["{.docs.markdown[]}"]],
+    ["{.docs.scripts.links}", ["{.docs.markdown[]}"], ["{.docs.rust[]}"]],
 ]
