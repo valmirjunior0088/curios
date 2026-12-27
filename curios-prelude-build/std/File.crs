@@ -82,7 +82,7 @@ pub let read_all_text(path: Path) -> Io/Try(Io/Error, Str) =>
     | failure(valid) => Io/Try/raise(Io/Error/about(Io/Error/not_text(valid), Io/Error/path(path)))
     end;
 
---- `b` as the whole file at `path`: created if absent, replaced if present. It answers once the system has taken the bytes: a failure the disk meets later, or as the file is closed, is not heard.
+--- `b` as the whole file at `path`: created if absent, replaced if present. The file is emptied first, so a failure partway leaves a part of `b` and nothing of what stood there: what must not be lost is written beside it and put in its place by `fs/rename`. It answers once the system has taken the bytes: a failure the disk meets later, or as the file is closed, is not heard.
 pub let write_all(path: Path, b: Bytes) -> Io/Try(Io/Error, {}) =>
     naming(
         Io/Error/path(path),
