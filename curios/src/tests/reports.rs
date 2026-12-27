@@ -281,7 +281,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // No witness for a sequenced action.
         (
             "use /std/{Nat, Io, Option}\nlet wrap() -> Option(Nat) => let n = Io/pure(1)!; Option/some(n);\n/std/print(\"\")\n",
-            "no witness\n│  wanted: `/std/ops/Monad/Lift(Io, Option)`\n│  needed to sequence an `Io` action in this `Option` region\n",
+            "no witness\n│  wanted: `/std/ops/Monad/Lift(Io, Option)`\n│  needed to sequence an `Io` action in this `Option` region\n│  a region whose own type is `Io` sequences it\n",
             "│  2 │ let wrap() -> Option(Nat) => let n = Io/pure(1)!; Option/some(n);\n│    │                                      ^^^^^^^^^^",
         ),
         // An action of another monad where no `!` runs it, between two an edge joins.
@@ -293,7 +293,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // An action that may fail where one that cannot is expected, which no edge joins.
         (
             "use /std/{Str, Result, Io}\nlet wrap(t: Io/Try(Str, {})) -> Io({}) => t;\n/std/print(\"\")\n",
-            "monad mismatch\n│  action: `Io/Try(Str, {})`\n│  expected: `Io({})`\n│  `Io/Try/run` makes it an `Io` that hands its `Result` back\n",
+            "monad mismatch\n│  action: `Io/Try(Str, {})`\n│  expected: `Io({})`\n│  `Io/Try/run` makes it an `Io(Result(Str, {}))`\n",
             "│  2 │ let wrap(t: Io/Try(Str, {})) -> Io({}) => t;\n│    │                                           ^",
         ),
         // A run between single quotes.

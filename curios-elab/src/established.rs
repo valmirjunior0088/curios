@@ -471,6 +471,23 @@ impl<'a> Established<'a> {
         self.declaring(name).map(|unit| unit.island(name))
     }
 
+    /// The names a unit in scope declares in the module it declares `name` in, `name` apart, in their order and with no declaration restored: what a report looks through for a function it may name, and no judgment does. None where no unit in scope declares `name`, the unit being compiled among them.
+    pub(crate) fn beside(&self, name: &Global) -> Vec<Global> {
+        let Some(unit) = self.declaring(name) else {
+            return Vec::new();
+        };
+        let module = unit.island(name);
+        let items = &unit.definitions.items;
+        let mut beside = items
+            .places()
+            .flat_map(|place| items.names(place))
+            .filter(|other| other != name && unit.island(other) == module)
+            .collect::<Vec<_>>();
+        beside.sort();
+
+        beside
+    }
+
     /// Refuse a scope two of whose units declare a witness at one concept and one key.
     ///
     /// Each unit was held to the orphan rule where it was compiled, which is what keeps two units from declaring one witness; a scope is still asked, since its units arrive from a cabinet and a program resolved through either of two would mean two things. The names say it, so nothing is reduced.

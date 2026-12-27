@@ -661,12 +661,9 @@ impl ProgramSyntax {
     }
 }
 
-/// What a report names for its reader to write in place of a form that is refused: `/std/Io/Try`, its `run` and the `/std/Result` that hands back, where an action that may fail meets a region it has no edge into, the last two where that region takes an `Io`, and `/std/Str/concat` and `/std/Fmt/render`, where `+` meets a `Str`. Read by the elaborator's reports alone: no stage builds a term the program holds from them.
+/// What a report names for its reader to write in place of a form that is refused: `/std/Str/concat` and `/std/Fmt/render`, where `+` meets a `Str`. Read by the elaborator's reports alone: no stage builds a term the program holds from them.
 #[derive(Debug, Clone, Copy)]
 pub struct ReportSyntax {
-    pub try_type: SyntaxName,
-    pub try_run: SyntaxName,
-    pub result_type: SyntaxName,
     pub str_concat: SyntaxName,
     pub fmt_render: SyntaxName,
 }
@@ -674,14 +671,11 @@ pub struct ReportSyntax {
 impl ReportSyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
         let Self {
-            try_type,
-            try_run,
-            result_type,
             str_concat,
             fmt_render,
         } = self;
 
-        [try_type, try_run, result_type, str_concat, fmt_render].into_iter()
+        [str_concat, fmt_render].into_iter()
     }
 }
 

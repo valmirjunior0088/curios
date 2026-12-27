@@ -90,11 +90,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         execute: field(&[STD, "Program", "Program"], "execute"),
     },
     report: ReportSyntax {
-        try_type: name(&[STD, "Io", "Try", "Try"]),
-        try_run: name(&[STD, "Io", "Try", "run"]),
         str_concat: name(&[STD, "Str", "concat"]),
         fmt_render: name(&[STD, "Fmt", "render"]),
-        result_type: name(&[STD, "Result", "Result"]),
     },
     derivations: DerivationSyntax {
         spell: SpellDerivation {

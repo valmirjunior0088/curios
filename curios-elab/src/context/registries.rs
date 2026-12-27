@@ -447,6 +447,11 @@ impl<'s> Context<'s> {
             .collect()
     }
 
+    /// [`Program::beside_in_scope`](crate::Program::beside_in_scope).
+    pub(crate) fn declared_beside(&self, name: &Global) -> Vec<Global> {
+        self.typing.program.beside_in_scope(name)
+    }
+
     /// [`Program::insert_witness`](crate::Program::insert_witness), stamping the write on an actual insert — a new witness can change which pure elaborations succeed.
     pub(crate) fn insert_witness(
         &mut self,

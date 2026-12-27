@@ -88,11 +88,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         execute: field(&["std", "Program"], "execute"),
     },
     report: ReportSyntax {
-        try_type: name(&["std", "Io", "Try"]),
-        try_run: name(&["std", "Io", "Try", "run"]),
         str_concat: name(&["std", "Str", "concat"]),
         fmt_render: name(&["std", "Fmt", "render"]),
-        result_type: name(&["std", "Result"]),
     },
     // These spellings are load-bearing for the lowering's `unused_declaration` suite, which declares them as source and asserts the references that follow: a row whose concept does not match what the source declares yields no vocabulary at all, and that suite is what says so.
     derivations: DerivationSyntax {

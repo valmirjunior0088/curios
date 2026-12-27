@@ -651,7 +651,7 @@ fn an_edge_that_waits_for_what_nothing_settles_is_told_so() {
     assert!(!error.contains("never chain"), "{error}");
 }
 
-/// An action that may fail has no edge into a monad that cannot hold a failure, so no witness is to be declared: the refusal names the function that hands the outcome back where the action stands, and that a region which is itself a `Try` sequences it.
+/// An action that may fail has no edge into a monad that cannot hold a failure: the refusal names the function that takes the action to one its region sequences, by the type its call has there, and says that a region which is itself a `Try` sequences it.
 #[test]
 fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_instead() {
     let error = typecheck(
@@ -673,13 +673,13 @@ fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_inste
     );
     assert!(
         error.contains(
-            "`Io/Try/run` hands the action's `Result` back to this region\n│  a region whose own type is `Io/Try` sequences it"
+            "`Io/Try/run` makes it an `Io(Result(Io/Error, /std/Bytes))`, which this region sequences\n│  a region whose own type is `Io/Try` sequences it"
         ),
         "expected what is written instead, got: {error}"
     );
 }
 
-/// What runs an action that may fail is an `Io`, so it is offered where the region takes one: in an `Io`, and in a monad a declared edge carries an `Io` into. Any other region is told of a `Try` region alone, `Try/run` there being refused as the action was. Each program is then written as it was told, or as it was not.
+/// What takes an action that may fail along answers an `Io`, so it is offered where the region takes one: in an `Io`, and in a monad a declared edge carries an `Io` into. Any other region is told of a `Try` region alone, `Try/run` there being refused as the action was. Each program is then written as it was told, or as it was not.
 #[test]
 fn what_runs_a_try_is_offered_only_where_its_region_takes_an_io() {
     for (region, answer, takes) in [
@@ -718,7 +718,9 @@ fn what_runs_a_try_is_offered_only_where_its_region_takes_an_io() {
             "{region}: {error}"
         );
         assert_eq!(
-            error.contains("`Io/Try/run` hands the action's"),
+            error.contains(
+                "`Io/Try/run` makes it an `Io(/std/Result(Str, Nat))`, which this region sequences"
+            ),
             takes,
             "{region}: {error}"
         );
@@ -730,7 +732,99 @@ fn what_runs_a_try_is_offered_only_where_its_region_takes_an_io() {
     }
 }
 
-/// Two monads of one family are apart in what they are applied to, which no edge joins, so the refusal says the argument: a `Try` and a `Result` in their failure. Converted, the action is sequenced.
+/// No list of functions decides what is offered: a function is found by its type beside the action's family, whichever monad that is, and none is named where none takes the action there.
+#[test]
+fn what_takes_an_action_to_its_region_is_found_by_its_type() {
+    let entry = |signature: &str, action: &str, answer: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, Option, Result, Io, Test}
+            use /std/ops/{Monad}
+            pub struct Job(A: Type): pub Type {
+                Io(A),
+            }
+            satisfy Monad(Job) {
+                pure(a) => Job { Io/pure(a) },
+                bind(job, next) => Job { Io/bind(job.0, (a) => next(a).0) },
+            }
+            let taken(job: Job(Nat)) -> Option(Nat) => Option/some(0);
+            let entry(${signature} => let _ = ${action}!; ${answer};
+            Io/pure(())
+            "#,
+            signature = signature,
+            action = action,
+            answer = answer,
+        )
+    };
+
+    for (signature, answer, told, taken) in [
+        (
+            "t: Result(Str, Nat)) -> Option(Nat)",
+            "Option/some(0)",
+            "`Result/to_option` makes it an `Option(Nat)`, which this region sequences\n│  a region whose own type is `Result` sequences it",
+            Some("Result/to_option(t)"),
+        ),
+        (
+            "t: Test(Nat)) -> Io(Nat)",
+            "Io/pure(0)",
+            "`Test/run` makes it an `Io(/std/List(Test/Failure))`, which this region sequences\n│  a region whose own type is `Test` sequences it",
+            Some("Test/run(t)"),
+        ),
+        // Nothing beside a `Result` answers an `Io`, and an `Io` is of no module.
+        (
+            "t: Result(Str, Nat)) -> Io(Nat)",
+            "Io/pure(0)",
+            "needed to sequence a `(A) => Result(Str, A)` action in this `Io` region\n│  a region whose own type is `Result` sequences it",
+            None,
+        ),
+        (
+            "t: Io(Nat)) -> Option(Nat)",
+            "Option/some(0)",
+            "needed to sequence an `Io` action in this `Option` region\n│  a region whose own type is `Io` sequences it",
+            None,
+        ),
+        // What the program declares beside a monad of its own is its author's to find.
+        (
+            "t: Job(Nat)) -> Option(Nat)",
+            "Option/some(0)",
+            "needed to sequence a `Job` action in this `Option` region\n│  a region whose own type is `Job` sequences it",
+            Some("taken(t)"),
+        ),
+    ] {
+        let error = typecheck(&entry(signature, "t", answer)).expect_err("no edge carries it");
+        assert!(error.contains(told), "{signature}: {error}");
+        if let Some(taken) = taken {
+            assert_eq!(
+                typecheck(&entry(signature, taken, answer)),
+                Ok(()),
+                "{signature}"
+            );
+        }
+    }
+}
+
+/// An embedding written out records no action, so what takes it to its region is told as a function of the value it holds, as the action's monad is.
+#[test]
+fn an_embedding_written_out_is_told_what_takes_any_action_of_its_monad() {
+    let error = typecheck(
+        r#"
+        use /std/{Nat, Str, Result, Io}
+        use /std/ops/{Monad}
+        let entry(t: Io/Try(Str, Nat)) -> Io(Nat) => Monad/lift(t);
+        Io/pure(())
+        "#,
+    )
+    .expect_err("no edge carries a `Try` into `Io`");
+
+    assert!(
+        error.contains(
+            "needed to embed a `(A) => Io/Try(Str, A)` action in this `Io` region\n│  `Io/Try/run` makes it a `(A) => Io(Result(Str, A))`, which this region sequences"
+        ),
+        "{error}"
+    );
+}
+
+/// Two monads of one family are apart in what they are applied to, which no edge joins, so the refusal says the argument: a `Try` and a `Result` in their failure. A `Try` is told what leaves its failure behind as data, which the region's own then stands for. Converted, the action is sequenced.
 #[test]
 fn an_action_of_its_regions_own_family_is_told_the_argument_they_part_in() {
     let entry = |family: &str, action: &str| {
@@ -757,16 +851,23 @@ fn an_action_of_its_regions_own_family_is_told_the_argument_they_part_in() {
             ),
             "{family}: {error}"
         );
-        assert!(!error.contains("hands the action's"), "{family}: {error}");
+        assert_eq!(
+            error.contains(
+                "\n│  `Io/Try/outcome` makes it an `Io/Try(Str, Result(Nat, {}))`, which this region sequences\n"
+            ),
+            family == "Io/Try",
+            "{family}: {error}"
+        );
+        assert!(!error.contains("`Io/Try/run`"), "{family}: {error}");
 
         let converted = format!("{family}/map_failure(t, Nat/to_str)");
         assert_eq!(typecheck(&entry(family, &converted)), Ok(()), "{family}");
     }
 }
 
-/// The same refusal between two monads neither of which is a `Try` offers no runner: an edge between them is the reader's to declare.
+/// The same refusal where nothing takes the action along names no function: the edge it names is the reader's to declare.
 #[test]
-fn a_missing_edge_between_monads_that_hold_no_failure_offers_no_runner() {
+fn a_missing_edge_nothing_stands_in_for_names_no_function() {
     let error = typecheck(
         r#"
         use /std/{Io}
@@ -794,7 +895,7 @@ fn a_missing_edge_between_monads_that_hold_no_failure_offers_no_runner() {
         error.contains("no witness") && error.contains("Lift"),
         "expected the missing edge, got: {error}"
     );
-    assert!(!error.contains("hands the action's"), "{error}");
+    assert!(!error.contains("makes it"), "{error}");
 }
 
 /// An action of another monad where no `!` runs it is no lift, though the edge is declared: at a region's tail, an argument, an annotation and a list element alike, it is refused as a mismatch that names the lift to write.
@@ -841,7 +942,7 @@ fn an_action_of_another_monad_where_no_bang_runs_it_is_refused() {
     }
 }
 
-/// A mismatch between two actions advises a lift only where the reader could write it. Between two monads of the library that no edge joins, a pair of one former among them, the two are told as the types they are; an action that may fail where an `Io` is expected is told what runs it.
+/// A mismatch between two actions advises a lift only where the reader could write it. Between two monads of the library that no edge joins, a pair of one former among them, the two are told as the types they are; one that a function beside it takes to the monad expected is told the function.
 #[test]
 fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
     let declared = |body: &str| {
@@ -855,12 +956,12 @@ fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
         )
     };
     let types = "type mismatch";
-    let run = "`Io/Try/run` makes it an `Io` that hands its `Result` back";
+    let run = "`Io/Try/run` makes it an `Io(Result(Nat, {}))`";
 
     for (body, told) in [
         (
             "let entry(t: Test({})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
-            types,
+            "`Test/run` makes it an `Io(List(Test/Failure))`",
         ),
         ("let entry(t: Test({})) -> Io/Try(Str, {}) => t;", types),
         (

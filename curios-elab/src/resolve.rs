@@ -18,10 +18,11 @@ pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments
 
 use {
     super::{
-        BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, LiftEdges, Need,
-        Occurrence, Offer, OpenKey, Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis,
-        Witness, attempt_discharge, convert_outcome, declared, differ, normalize, normalize_whole,
-        pending, reduce_with, resolved_for_display, zonk_solved_term_metas,
+        BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, LiftEdges, Mode,
+        Need, Occurrence, Offer, OpenKey, Outcome, ParkedWork, Passage, Reported, Reporting,
+        ShapeDiagnosis, Witness, attempt_discharge, called_at, convert_outcome, declared, differ,
+        elaborate, normalize, normalize_whole, pending, reduce_with, resolved_for_display,
+        zonk_solved_term_metas,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName, recurse},
@@ -426,6 +427,7 @@ fn diagnose_embedding(
 
         resolved_for_display(context, monad.as_ref().unwrap_or(solved))
     });
+    let action = written.as_ref().map(|site| site.action.clone());
     let written_goal = written.and_then(|_| match &*goal {
         Subterm::StructType(struct_type) => {
             let mut struct_type = struct_type.clone();
@@ -436,14 +438,16 @@ fn diagnose_embedding(
     });
 
     let offer = match edges.as_deref() {
-        // Where an edge is declared between the two the report names the edge.
+        // Where an edge is declared between the two the report names the edge, and what is no monad's is sequenced nowhere.
         Some(LiftEdges::One { .. }) => None,
-        Some(LiftEdges::Chain(_)) | None => offered(
+        Some(LiftEdges::Chain(_)) | None if source_is_monad => offered(
             context,
             &concept_name,
+            action.as_ref(),
             [&source_whnf, &target_whnf],
             [source_key.as_ref(), target_key.as_ref()],
         ),
+        Some(LiftEdges::Chain(_)) | None => None,
     };
 
     Some(EmbeddingDiagnosis::new(
@@ -457,32 +461,36 @@ fn diagnose_embedding(
     ))
 }
 
-/// What the report on a missing edge of `lift` between two `monads`, under these `keys`, offers in its place ([`Offer`]). An action that may fail has no edge into a monad that cannot hold a failure, and one of its region's own family none into it, so in neither is a witness to be declared.
+/// What the report on a missing edge of `lift` between two `monads`, `from` and `to` their keys, offers in its place ([`Offer`]): what takes the action to one its region sequences ([`passages`]), of the region's own monad where anything does and of one an edge carries there where nothing does, and the region that would sequence it as it stands. `action` is the action's type where a `!` runs it.
 ///
-/// What runs an action that may fail is an `Io`, so it is offered where the region is one or a declared edge carries one there: any other region refuses it as it refused the action. A region that is a variable has no key, so no edge into it is known.
+/// Whether the edge is one to declare is its author's to say, and the report names it whatever stands here.
 fn offered(
     context: &mut Reporting,
     lift: &Global,
+    action: Option<&Term>,
     monads: [&Term; 2],
-    keys: [Option<&HeadKey>; 2],
+    [from, to]: [Option<&HeadKey>; 2],
 ) -> Option<Box<Offer>> {
-    let [Some(from), to] = keys else {
-        return None;
+    let from = from?;
+    let within = match to == Some(from) {
+        true => Some(parted_within(context, lift, from, monads)?),
+        false => None,
     };
-    if to == Some(from) {
-        return parted_within(context, lift, from, monads).map(Box::new);
+    let mut taken = passages(context, action, monads, None);
+    if taken.is_empty() {
+        taken = passages(context, action, monads, Some(lift));
     }
-    if *from != fallible(context) {
-        return None;
-    }
-    let runs = to.is_some_and(|to| {
-        *to == HeadKey::Io
-            || context.witness_declared(lift, &WitnessKey::from([HeadKey::Io, to.clone()]))
-    });
 
-    Some(Box::new(Offer::Fallible {
-        family: global(context.syntax().report.try_type),
-        runner: runs.then(|| runner_names(context)),
+    Some(Box::new(match within {
+        Some([action, region]) => Offer::Within {
+            action,
+            region,
+            passages: taken,
+        },
+        None => Offer::Elsewhere {
+            family: WitnessKey::from([from.clone()]),
+            passages: taken,
+        },
     }))
 }
 
@@ -492,7 +500,7 @@ fn parted_within(
     lift: &Global,
     key: &HeadKey,
     monads: [&Term; 2],
-) -> Option<Offer> {
+) -> Option<[Reported; 2]> {
     if context.witness_declared(lift, &WitnessKey::from([key.clone(), key.clone()])) {
         return None;
     }
@@ -522,24 +530,129 @@ fn parted_within(
         return None;
     }
 
-    Some(Offer::Within {
-        action: resolved_for_display(context, action).into(),
-        region: resolved_for_display(context, region).into(),
-    })
+    Some([action, region].map(|part| resolved_for_display(context, part).into()))
 }
 
-/// The key of the wrapper an action that may fail is.
-fn fallible(context: &Context) -> HeadKey {
-    HeadKey::Nominal(Global::Authored(
-        context.syntax().report.try_type.qualifier(),
-    ))
+/// What takes an action of the monad `own` to one a region of the monad `region` sequences, both as functions of their value ([`monad_of`]): each function declared beside the action's family, in the family's own module and by a unit in scope, that the report's reader writes, that takes an action of the family and nothing else its caller writes ([`takes_alone`]), and that answers there an action of `region`, or, with `lift`, of a monad a declared edge of it carries into `region` ([`answered_on`]). `action` is the action's type, and `None` where an embedding written out records none, whose functions are asked of the family at a value of any type and their answers told as functions of it.
+///
+/// **Found by type.** The compiler names the language and no function of a library, so what a library's monad is taken along by is what its own declarations state, whichever library it is.
+///
+/// **A family the program declares is taken along by nothing here**: a declaration of the program that has not elaborated has no type to read, so what was found would move with the order the declarations elaborate in.
+pub fn passages(
+    context: &mut Reporting,
+    action: Option<&Term>,
+    [own, region]: [&Term; 2],
+    lift: Option<&Global>,
+) -> Vec<Passage> {
+    let Some(family) = HeadKey::of_whnf(own) else {
+        return Vec::new();
+    };
+    let HeadKey::Nominal(name) = &family else {
+        return Vec::new();
+    };
+    let value = context.fresh(Some("A"));
+    let at_value = Term::apply(own.clone(), [Term::free_var(&value)]);
+    let action = action.unwrap_or(&at_value);
+    let functions = context
+        .declared_beside(name)
+        .into_iter()
+        .filter(|function| context.reader_writes(function))
+        .collect::<Vec<_>>();
+    let answers = context.with_frame(|context| {
+        context.assume(&value, &Term::type_ground());
+        functions
+            .into_iter()
+            .filter_map(|function| {
+                let answer = context.asking(|context| {
+                    context.with_frame(|context| {
+                        let head = Lowered::written(function);
+                        match takes_alone(context, &head, &family)? {
+                            true => answered_on(context, head, action, region, lift),
+                            false => Ok(None),
+                        }
+                    })
+                });
+
+                Some((function, answer.ok().flatten()?))
+            })
+            .collect::<Vec<_>>()
+    });
+
+    answers
+        .into_iter()
+        .map(|(function, answer)| {
+            let answer = match answer.mentions_free(&value) {
+                true => {
+                    Term::func_marked([(Plicity::Explicit, value, Term::type_ground())], answer)
+                }
+                false => answer,
+            };
+
+            Passage::new(
+                Term::instance(function, Universes::default()),
+                resolved_for_display(context, &answer),
+            )
+        })
+        .collect()
 }
 
-/// The names a report offers for an action that may fail ([`Runner`]).
-fn runner_names(context: &Context) -> Runner {
-    let names = context.syntax().report;
+/// Whether the function `head` names takes an action of `family` and nothing else its caller writes, and says of itself what it answers. One whose answer is a parameter of its own, as `Option/get`'s is, answers whatever the action holds, and says of no monad that it is the one it takes the action to.
+fn takes_alone(context: &mut Context, head: &Lowered, family: &HeadKey) -> Result<bool, Error> {
+    let (called, type_) = elaborate(context, head, Mode::Infer)?;
+    let function = called_at(context, &called, &type_)?;
+    let marks = function.plicities();
+    let mut written = Vec::new();
+    let (_, answer) = function
+        .telescope
+        .walk_producing::<_, Error>(|slot, hint, domain| {
+            let binder = context.fresh(hint);
+            context.assume(&binder, &domain);
+            if marks[slot] == Plicity::Explicit {
+                written.push(domain);
+            }
 
-    Runner::new(global(names.try_run), global(names.result_type))
+            Ok(Term::free_var(&binder))
+        })?;
+    let [written] = written.as_slice() else {
+        return Ok(false);
+    };
+    let written = reduce_with(context, written)?;
+    let answer = reduce_with(context, &answer)?;
+
+    Ok(HeadKey::of_whnf(&written).as_ref() == Some(family) && HeadKey::of_whnf(&answer).is_some())
+}
+
+/// The type of a call of `head` on an action of type `action`, elaborated as the reader's own call is, where it is an action a region of the monad `region` sequences: of that monad, whatever of it the call left open then settled by it, or, with `lift`, of another a declared edge of it carries there. `None` too where that type names the action, which a report spells by no name.
+fn answered_on(
+    context: &mut Context,
+    head: Lowered,
+    action: &Term,
+    region: &Term,
+    lift: Option<&Global>,
+) -> Result<Option<Term>, Error> {
+    let given = context.fresh(None);
+    context.assume(&given, action);
+    let call = Lowered::apply(head, vec![Lowered::free_var(&given)]);
+    let (_, answer) = elaborate(context, &call, Mode::Infer)?;
+    let reduced = reduce_with(context, &answer)?;
+    let Some(monad) = monad_of(context, &reduced, &Term::type_ground())? else {
+        return Ok(None);
+    };
+
+    let value = context.fresh(None);
+    context.assume(&value, &Term::type_ground());
+    let [here, there] =
+        [&monad, region].map(|monad| Term::apply(monad.clone(), [Term::free_var(&value)]));
+    let sequenced = matches!(commit_match(context, &here, &there)?, Probe::Yes)
+        || match (lift, HeadKey::of_whnf(&monad), HeadKey::of_whnf(region)) {
+            (Some(lift), Some(from), Some(to)) if from != to => {
+                context.witness_declared(lift, &WitnessKey::from([from, to]))
+            }
+            _ => false,
+        };
+    let answer = zonk_solved_term_metas(context, &answer);
+
+    Ok((sequenced && !answer.mentions_free(&given)).then_some(answer))
 }
 
 /// Whether `Monad/lift` written out could carry an action of `own` to where one of `wanted` is expected, two monads as functions of their value ([`monad_of`]): where an edge stands between the two, or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
@@ -554,14 +667,6 @@ pub fn may_embed(context: &Context, module: Option<&Qualifier>, own: &Term, want
 
     context.witness_declared(&lift, &WitnessKey::from(heads.clone()))
         || module.is_some_and(|module| may_declare(context, module, &lift, &heads))
-}
-
-/// What runs an action of `own` where one of `wanted` is expected, no edge joining the two: the names offered for an action that may fail where an `Io`, which cannot, is wanted. `None` between any other two.
-pub fn runner(context: &Context, own: &Term, wanted: &Term) -> Option<Box<Runner>> {
-    let runs =
-        HeadKey::of_whnf(own)? == fallible(context) && HeadKey::of_whnf(wanted)? == HeadKey::Io;
-
-    runs.then(|| Box::new(runner_names(context)))
 }
 
 /// `monad`, a function of its value ([`monad_of`]), as `written` spells it, a type of it that applies a name: `(A) => Parse(Str, A)` for `Parse(Str, Byte)`, whose reduct names what `Parse` is defined as. Which argument of the name is the value is `monad`'s to say: the one the name applied to a value there is `monad` at that value. `None` where `written` applies no name, a nominal type being spelled by its reduct already, and where no one argument is the value.

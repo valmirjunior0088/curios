@@ -8,7 +8,7 @@ mod tests;
 use {
     super::{
         BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite, Error, Followed,
-        GoalReport, LiftEdges, Need, Offer, Parted, PatternShape, RecordKeyword, Reported,
+        GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape, RecordKeyword, Reported,
         ShapeDiagnosis, TypeGiven, TypedUse, Underivable, Unfit, Unread, Watched, Whose,
         WrittenLiteral, asked_apart,
     },
@@ -36,6 +36,26 @@ fn codes<T: fmt::Display>(items: impl IntoIterator<Item = T>) -> String {
         .map(|item| Code(item).to_string())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The article a sentence writes before `spelled`, a type or a monad as a report spells it.
+fn article(spelled: &str) -> &'static str {
+    match spelled.trim_start_matches('/').chars().next() {
+        Some('A' | 'E' | 'I' | 'O' | 'U' | 'a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    }
+}
+
+/// What the function of `passage` makes of the action a report is about, by the type of its call.
+fn passage_said(passage: &Passage, spelling: &Rc<Spelling>) -> String {
+    let answer = passage.answer.spelled(spelling).to_string();
+
+    format!(
+        "{} makes it {} {}",
+        Code(passage.function.spelled(spelling)),
+        article(&answer),
+        Code(&answer)
+    )
 }
 
 /// A mismatch's two sides, what was found before what was expected, the found side named `side`.
@@ -1357,7 +1377,7 @@ impl Displayed<'_> {
             Error::UnembeddedAction {
                 action,
                 expected,
-                runner,
+                passages,
             } => {
                 f.text("monad mismatch");
                 f.stating(format_args!("action: {}", Code(action.spelled(spelling))));
@@ -1365,21 +1385,13 @@ impl Displayed<'_> {
                     "expected: {}",
                     Code(expected.spelled(spelling))
                 ));
-                match runner {
-                    Some(runner) => f.stating(format_args!(
-                        "{} makes it an `Io` that hands its {} back",
-                        Code(runner.run.spelled(spelling)),
-                        Code(runner.result.spelled(spelling))
-                    )),
-                    None => {
-                        f.stating(
-                            "an action of another monad is embedded only where a `!` runs it",
-                        );
-                        f.stating("write `Monad/lift(action)` to embed it here");
-                        f.stating(
-                            "which resolves the declared edge, or reports the one to declare",
-                        );
-                    }
+                for passage in passages {
+                    f.stating(passage_said(passage, spelling));
+                }
+                if passages.is_empty() {
+                    f.stating("an action of another monad is embedded only where a `!` runs it");
+                    f.stating("write `Monad/lift(action)` to embed it here");
+                    f.stating("which resolves the declared edge, or reports the one to declare");
                 }
             }
             // No line names a level: no program writes one, and what stands for one is the compiler's.
@@ -2943,10 +2955,7 @@ impl Displayed<'_> {
                     Some(Need::Embedding(diagnosis)) => {
                         let source = diagnosis.source.spelled(spelling).to_string();
                         let target = diagnosis.target.spelled(spelling);
-                        let article = match source.trim_start_matches('/').chars().next() {
-                            Some('A' | 'E' | 'I' | 'O' | 'U' | 'a' | 'e' | 'i' | 'o' | 'u') => "an",
-                            _ => "a",
-                        };
+                        let article = article(&source);
                         // An action a `!` runs is sequenced in its region, and one a `Monad/lift` written out embeds is no sequencing.
                         match diagnosis.sequenced {
                             true => f.stating(format_args!(
@@ -2960,28 +2969,35 @@ impl Displayed<'_> {
                                 Code(&target)
                             )),
                         }
+                        let taken = |f: &mut Said, passages: &[Passage]| {
+                            for passage in passages {
+                                f.stating(format_args!(
+                                    "{}, which this region sequences",
+                                    passage_said(passage, spelling)
+                                ));
+                            }
+                        };
                         match diagnosis.offer.as_deref() {
                             None => {}
-                            Some(Offer::Fallible { family, runner }) => {
-                                if let Some(runner) = runner {
-                                    f.stating(format_args!(
-                                        "{} hands the action's {} back to this region",
-                                        Code(runner.run.spelled(spelling)),
-                                        Code(runner.result.spelled(spelling))
-                                    ));
-                                }
+                            Some(Offer::Elsewhere { family, passages }) => {
+                                taken(f, passages);
                                 f.stating(format_args!(
                                     "a region whose own type is {} sequences it",
                                     Code(family.spelled(spelling))
                                 ));
                             }
-                            Some(Offer::Within { action, region }) => {
+                            Some(Offer::Within {
+                                action,
+                                region,
+                                passages,
+                            }) => {
                                 f.stating(format_args!(
                                     "they are apart in one argument: {} in the action, {} in this region",
                                     Code(action.spelled(spelling)),
                                     Code(region.spelled(spelling))
                                 ));
                                 f.stating("no embedding makes the one the other, so the action is converted first");
+                                taken(f, passages);
                             }
                         }
                         if !diagnosis.source_is_monad {

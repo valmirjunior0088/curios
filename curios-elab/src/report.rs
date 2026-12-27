@@ -15,17 +15,17 @@ use {
         Problem, Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
         contracted_at_head, contracted_redexes, decided_sort_of, differ, elaborate, is_action,
         locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
-        numeral_default, parted, quality_of, read_outside_spines, reduce_forced, runner,
+        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
         settle_qualities, stuck_on_metavar, watched, writes_operation, written,
         zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
     curios_common::Qualifier,
     curios_core::{
-        Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Free, Global, Instance,
-        Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, ReduceError,
-        Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit,
-        instantiate_universes,
+        Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Free, Global, HeadKey,
+        Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup,
+        ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant,
+        Visit, instantiate_universes,
     },
     curios_surface::{
         Lowered, Method, Node, Spelling, Transient, embed, syn_call, written_operator,
@@ -1263,9 +1263,9 @@ fn implicit_at_other_sort(context: &mut Context, this: &Term, that: &Term) -> Op
     ))
 }
 
-/// The specialized report for a mismatch between the actions of two monads, which conversion tells apart as a `!` asks it ([`monads_differ`]): an action of one monad where another is expected. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one, so this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy the report names, where an edge may carry it there from `module` ([`may_embed`]). Where none may, the report names what runs an action that may fail, if that is what stands there ([`runner`]). `None` for every other mismatch, which keeps the generic report — two actions nothing takes from the one monad to the other are told as the types they are — and for one whose monads cannot be read or compared, exhaustion included, since the refusal this decorates is already the verdict.
+/// The specialized report for a mismatch between the actions of two monads, which conversion tells apart as a `!` asks it ([`monads_differ`]): an action of one monad where another is expected. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one, so this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy the report names, where an edge may carry it there from `module` ([`may_embed`]). Where none may, the report names what takes the action to the monad expected ([`passages`]). `None` for every other mismatch, which keeps the generic report — two actions nothing takes from the one monad to the other, and two of one family, are told as the types they are — and for one whose monads cannot be read or compared, exhaustion included, since the refusal this decorates is already the verdict.
 fn unembedded_action(
-    context: &mut Context,
+    context: &mut Reporting,
     module: Option<&Qualifier>,
     this: &Term,
     that: &Term,
@@ -1281,12 +1281,17 @@ fn unembedded_action(
     if !monads_differ(context, &action, &expected).ok()? {
         return None;
     }
-    let runner = match may_embed(context, module, &action, &expected) {
-        true => None,
-        false => Some(runner(context, &action, &expected)?),
-    };
+    let mut taken = Vec::new();
+    if !may_embed(context, module, &action, &expected) {
+        if HeadKey::of_whnf(&action) != HeadKey::of_whnf(&expected) {
+            taken = passages(context, Some(this), [&action, &expected], None);
+        }
+        if taken.is_empty() {
+            return None;
+        }
+    }
 
-    Some(Error::unembedded_action(this.clone(), that.clone(), runner))
+    Some(Error::unembedded_action(this.clone(), that.clone(), taken))
 }
 
 /// Whether `term` is a call of `/std/ops/Monad`'s `bind` — what every `!` is elaborated as, and the only shape whose result type is an `M(B)` a stranded sequencing can clash on.

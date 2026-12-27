@@ -213,6 +213,11 @@ impl<'s> Program<'s> {
         self.scope?.island(name)
     }
 
+    /// The names declared beside `name` in its module, where a unit in scope declares it (`Established::beside`).
+    pub fn beside_in_scope(&self, name: &Global) -> Vec<Global> {
+        self.scope.map_or_else(Vec::new, |scope| scope.beside(name))
+    }
+
     /// Whether a witness is registered under `(concept, key)`, the unit's own or a unit's in scope.
     pub fn witness_registered(&self, concept: &Global, key: &WitnessKey) -> bool {
         self.witness_table.contains_key(&(*concept, *key))

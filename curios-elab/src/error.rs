@@ -629,34 +629,52 @@ impl EmbeddingDiagnosis {
 /// What an embedding's report offers its reader where no edge between the two monads is to be declared.
 #[derive(Debug)]
 pub enum Offer {
-    /// The action may fail and its region holds no failure: a region of the wrapper's own `family` sequences it, and `runner` hands its outcome back where the region takes the `Io` that does.
-    Fallible {
-        family: Term,
-        runner: Option<Runner>,
+    /// The two are of two families: each of `passages` takes the action to one its region sequences, and a region of the action's own `family` sequences it as it stands.
+    Elsewhere {
+        family: WitnessKey,
+        passages: Vec<Passage>,
     },
-    /// The two are one family, apart in one argument, `Try(Nat, A)` and `Try(Str, A)` in their failure: that argument as the action holds it and as its region does. An edge joins two families, and this one has none into itself.
-    Within { action: Reported, region: Reported },
+    /// The two are one family, apart in one argument, `Try(Nat, A)` and `Try(Str, A)` in their failure: that argument as the action holds it and as its region does, and what takes the action from the one to the other. An edge joins two families, and this one has none into itself.
+    Within {
+        action: Reported,
+        region: Reported,
+        passages: Vec<Passage>,
+    },
 }
 
 impl Offer {
-    /// The terms it shows. A family's and a runner's are globals the report spells as symbols.
+    /// The terms it shows. A family is a key, and a passage's function a global the report spells as a symbol.
     fn terms(&self) -> impl Iterator<Item = &Reported> {
-        match self {
-            Self::Fallible { .. } => None,
-            Self::Within { action, region } => Some([action, region]),
-        }
-        .into_iter()
-        .flatten()
+        let (apart, passages) = match self {
+            Self::Elsewhere { passages, .. } => (None, passages),
+            Self::Within {
+                action,
+                region,
+                passages,
+            } => (Some([action, region]), passages),
+        };
+
+        apart
+            .into_iter()
+            .flatten()
+            .chain(passages.iter().map(|passage| &passage.answer))
     }
 
     /// [`Offer::terms`], to be written over.
     fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
-        match self {
-            Self::Fallible { .. } => None,
-            Self::Within { action, region } => Some([action, region]),
-        }
-        .into_iter()
-        .flatten()
+        let (apart, passages) = match self {
+            Self::Elsewhere { passages, .. } => (None, passages),
+            Self::Within {
+                action,
+                region,
+                passages,
+            } => (Some([action, region]), passages),
+        };
+
+        apart
+            .into_iter()
+            .flatten()
+            .chain(passages.iter_mut().map(|passage| &mut passage.answer))
     }
 }
 
@@ -693,16 +711,19 @@ impl LiftEdges {
     }
 }
 
-/// The names a report offers where an action that may fail meets a region, or stands where an action is expected, with no edge for it, each a global the reader's own imports spell: the function that runs one where it stands, and the family of what that hands back.
+/// A function a report names where an action stands with no edge to carry it, found by its type among the declarations beside the action's family (`passages`): the function, a global the reader's own imports spell, and the type of a call of it on the action.
 #[derive(Debug)]
-pub struct Runner {
-    run: Term,
-    result: Term,
+pub struct Passage {
+    function: Term,
+    answer: Reported,
 }
 
-impl Runner {
-    pub fn new(run: Term, result: Term) -> Self {
-        Self { run, result }
+impl Passage {
+    pub fn new(function: Term, answer: Term) -> Self {
+        Self {
+            function,
+            answer: answer.into(),
+        }
     }
 }
 
@@ -1097,10 +1118,17 @@ macro_rules! parts {
             Self::UnembeddedAction {
                 action,
                 expected,
-                runner: _,
+                passages,
             } => {
                 $visit(Part::Term(action));
                 $visit(Part::Term(expected));
+                for Passage {
+                    function: _,
+                    answer,
+                } in passages
+                {
+                    $visit(Part::Term(answer));
+                }
             }
             Self::UndeterminedType {
                 used: _,
@@ -1311,7 +1339,7 @@ macro_rules! parts {
                     $visit(Part::Callee(callee));
                 }
             }
-            // A joining's names and a runner's are globals the report spells as symbols, and a shape's and an open key's are keys.
+            // A joining's names are globals the report spells as symbols, and a shape's and an open key's are keys.
             Self::NoWitness {
                 goal,
                 keyed,
@@ -1692,12 +1720,12 @@ pub enum Error {
         sequenced: Option<Box<Reported>>,
         region: Box<Reported>,
     },
-    /// An action of one monad where another is expected: both sides of a mismatch are actions, of two monads conversion tells apart. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one: this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy, where an edge between the two stands or this program may declare one. Two actions no edge may join are a [`Error::TypeMismatch`], but for one that may fail where an `Io` is expected.
+    /// An action of one monad where another is expected: both sides of a mismatch are actions, of two monads conversion tells apart. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one: this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy, where an edge between the two stands or this program may declare one. Two actions no edge may join are a [`Error::TypeMismatch`], unless a function takes the one to the monad of the other.
     UnembeddedAction {
         action: Box<Reported>,
         expected: Box<Reported>,
-        /// What runs the action where no edge carries it, which the report names in place of the lift.
-        runner: Option<Box<Runner>>,
+        /// What takes the action to the monad expected, which the report names in place of the lift: none where an edge may carry it there.
+        passages: Vec<Passage>,
     },
     /// A value used for what its type says, at a type nothing has settled: what is missing is the type, so it is refused for that and never as a type of another shape. `subject` is the value where it is a binder its reader named, and `open` what its type waits on.
     UndeterminedType {
@@ -2639,12 +2667,12 @@ impl Error {
     pub fn unembedded_action<U: Into<Term>, V: Into<Term>>(
         action: U,
         expected: V,
-        runner: Option<Box<Runner>>,
+        passages: Vec<Passage>,
     ) -> Self {
         Self::UnembeddedAction {
             action: Box::new(Reported::from(action)),
             expected: Box::new(Reported::from(expected)),
-            runner,
+            passages,
         }
     }
 
