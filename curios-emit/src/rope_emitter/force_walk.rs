@@ -432,7 +432,7 @@ impl<'r> ForceWalk<'r> {
     ///   copy piece at at
     /// ```
     ///
-    /// **Recursion into the shorter half bounds the depth.** A call is made only where both children still need walking, on the shorter, at most half the run, so no chain of calls is longer than the run's length has bits — 31 for any run — whatever the rope's depth, and a lean of any depth is a loop. Nothing is allocated: an offset is the lengths before a piece, so no worklist holds what is pending.
+    /// **Recursion into the shorter half bounds the depth.** A call is made only where both children still need walking, on the shorter, at most half the run, so no chain of calls is longer than the run's length has bits — 31 for any run — whatever the rope's depth, and a lean of any depth is a loop. Nothing is allocated for the walk: an offset is the lengths before a piece, so no worklist holds what is pending.
     pub fn write_body(&self, write: &curios_wasm::FuncName) -> Vec<curios_wasm::Instr> {
         let child = |field: &curios_wasm::FieldName, into: &curios_wasm::LocalName| {
             wasm![

@@ -116,9 +116,9 @@ fn a_consumer_of_a_forced_payload_reads_the_runs_length() {
     }
 }
 
-/// A flattening allocates nothing but its payload: the force decides where the run goes and calls the write, which copies each piece where its offset falls, recursing into the shorter of two halves still to be walked rather than keeping a worklist, in each carrier.
+/// A flattening allocates nothing for its walk: the force decides where the run goes and calls the write, which copies each piece where its offset falls, recursing into the shorter of two halves still to be walked rather than keeping a worklist, in each carrier.
 #[test]
-fn a_flattening_allocates_nothing_but_its_payload() {
+fn a_flattening_allocates_nothing_for_its_walk() {
     let bytes = wat(&intrinsic_main(
         curios_cps::Intrinsic::BytesGet,
         vec![bytes_lit(vec![1, 2, 3, 4]), nat(1)],
