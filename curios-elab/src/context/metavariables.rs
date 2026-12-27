@@ -826,6 +826,9 @@ impl<'s> Context<'s> {
 
         let universes_moved =
             self.underway.attempt.universe_solver.state_token() != universes_before;
+        if unwinds_terms || universes_moved {
+            self.typing.caches.retain_apart(mark.filed);
+        }
         if unwinds_terms {
             self.typing
                 .caches

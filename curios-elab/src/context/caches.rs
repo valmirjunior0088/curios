@@ -179,6 +179,10 @@ pub struct Caches {
     ///
     /// **Only a question that wrote nothing is filed** ([`Caches::same_insert`]'s caller holds it to that), so answering one from here leaves the context as asking it again would: no name is minted that the comparison would have minted.
     same: [HashMap<Keyed<Conversion>, Converted>; 2],
+    /// Two terms told apart with every open level and sort between them joined (`convert`'s `joined`), by the reduction that asked, each pair beside how many answers had been filed when it was ([`Caches::filings`]).
+    ///
+    /// **No solution and no level makes the two one**, so the answer outlives what moves a solver, which the verdicts of [`Caches::same`] do not. It rests on what else a reduct may read, the definitions, the equations in force and the types locals stand at, and goes wherever a reduct that may read the scope goes. A rollback drops what was filed since its mark, which may rest on a solution or a level it takes back.
+    apart: [HashMap<Keyed<(Term, Term)>, u64>; 2],
     /// The stamps `sorts` and `same` were filled under.
     sorts_at: ElaborationStamp,
     elaboration: HashMap<Keyed<ElaborationKey>, (Term, Term)>,
@@ -204,7 +208,7 @@ pub struct Caches {
     redefinitions: usize,
     /// The canonical node of each lasting key the reducts and the sorts are filed and asked by, for the declaration ([`Caches::key`]).
     keys: Sharing,
-    /// How many reducts, forced values and proof binders' answers have been filed: each is filed with the count it raises ([`Filed`]).
+    /// How many reducts, forced values, proof binders' answers and pairs told apart have been filed: each is filed with the count it raises ([`Filed`]).
     filings: u64,
 }
 
@@ -293,6 +297,7 @@ struct Scoped {
     closed: AsideAnswers,
     sorts: HashMap<Term, Sort>,
     same: HashMap<Keyed<Conversion>, Converted>,
+    apart: HashMap<Keyed<(Term, Term)>, u64>,
 }
 
 impl Scoped {
@@ -303,6 +308,7 @@ impl Scoped {
         self.closed.clear();
         self.sorts.clear();
         self.same.clear();
+        self.apart.clear();
     }
 
     /// What [`Caches::retain_reductions_without`] keeps of the live window, kept of this one.
@@ -317,6 +323,7 @@ impl Scoped {
         self.closed.retain_without(name);
         self.sorts.clear();
         self.same.clear();
+        self.apart.clear();
     }
 }
 
@@ -568,6 +575,7 @@ impl Caches {
         }
         self.classified.clear();
         self.clear_sorts();
+        self.clear_apart();
         self.certifier_spellings.get_mut().clear();
     }
 
@@ -583,6 +591,40 @@ impl Caches {
         }
         for same in &mut self.same {
             same.clear();
+        }
+    }
+
+    /// Every pair told apart, of both reductions.
+    fn clear_apart(&mut self) {
+        for apart in &mut self.apart {
+            apart.clear();
+        }
+    }
+
+    /// Whether any two terms are known apart, to the reduction `plain` names ([`Caches::apart`]).
+    pub fn knows_apart(&self, plain: bool) -> bool {
+        !self.apart[usize::from(plain)].is_empty()
+    }
+
+    /// Whether `this` and `that` are known apart, on whichever side each was ([`Caches::apart`]).
+    pub fn apart_get(&self, this: &Term, that: &Term, plain: bool) -> bool {
+        let apart = &self.apart[usize::from(plain)];
+        let holds = |this: &Term, that: &Term| {
+            apart.contains_key(&Keyed::new((this.clone(), that.clone())))
+        };
+
+        holds(this, that) || holds(that, this)
+    }
+
+    pub fn apart_insert(&mut self, this: Term, that: Term, plain: bool) {
+        self.filings += 1;
+        self.apart[usize::from(plain)].insert(Keyed::new((this, that)), self.filings);
+    }
+
+    /// Solutions or levels were rolled back to a mark taken when `filings` answers had been filed: two terms told apart since may be one without what the rollback took back.
+    pub fn retain_apart(&mut self, filings: u64) {
+        for apart in &mut self.apart {
+            apart.retain(|_, filed| *filed <= filings);
         }
     }
 
@@ -825,6 +867,8 @@ impl Caches {
             for closed in &mut self.closed {
                 closed.retain_without(name);
             }
+            // Two terms stuck on the name may be one by its definition.
+            self.clear_apart();
         }
         // A sort is read through reducts and names none, so it has nothing to be retained by.
         self.clear_sorts();
@@ -859,11 +903,12 @@ impl Caches {
         let live = self.take_window(bracket);
         self.windows.push(live);
         if let Some(mut kept) = kept {
-            // A sort or a verdict kept answers only where nothing was written since it was judged: a binder opened or a solution committed since may move what it read.
+            // A sort or a verdict kept answers only where nothing was written since it was judged: a binder opened or a solution committed since may move what it read. Nor does a pair told apart, which a rollback of levels since may have reached and could not drop here.
             if !self.stamps_unchanged(&kept.judged_at) {
                 for scoped in &mut kept.scoped {
                     scoped.sorts.clear();
                     scoped.same.clear();
+                    scoped.apart.clear();
                 }
             }
             self.install_window(kept);
@@ -910,6 +955,7 @@ impl Caches {
             scoped.closed = self.closed[index].set_aside();
             scoped.sorts = mem::take(&mut self.sorts[index]);
             scoped.same = mem::take(&mut self.same[index]);
+            scoped.apart = mem::take(&mut self.apart[index]);
         }
         if bracket.reductions().contains(&0) {
             window.classified = mem::take(&mut self.classified);
@@ -928,6 +974,7 @@ impl Caches {
             self.closed[index].hand_back(scoped.closed);
             self.sorts[index] = scoped.sorts;
             self.same[index] = scoped.same;
+            self.apart[index] = scoped.apart;
         }
         *self.certifier_spellings.get_mut() = window.certifier_spellings;
         if window.bracket.reductions().contains(&0) {

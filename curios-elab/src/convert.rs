@@ -231,6 +231,14 @@ fn found_uncommitted(
     this: &Term,
     that: &Term,
 ) -> Result<ClassFound, ReduceError> {
+    // Two told apart with their levels joined are apart as they stand, with nothing withheld and nothing for a solver to change ([`joined`]).
+    if context.knows_apart() {
+        let [this, that] = [this, that].map(|term| zonk_solved_term_metas(context, term));
+        if context.known_apart(&this, &that) {
+            context.spend(Cost::STEP)?;
+            return Ok(ClassFound::Apart);
+        }
+    }
     // A question asked again in the quiet stretch it was answered in, on a path that unfolds nothing its answer unfolded, is answered as it was, at the transition every question spends. Nothing withheld is remembered, an answer reached past a withheld equation being declined.
     let conversion = Keyed::new(Conversion {
         by: By::Lookup,
@@ -335,6 +343,8 @@ fn asked_of_atoms_inside(
 /// Whether `others` each convert with `first` once their open levels and sorts are joined, with no term metavariable solved: each compared with `first` as an ordinary check compares them, nothing withheld, and everything that wrote undone unless `commit` asks for the join and every one is one with `first` by it. A join the solver refuses is no join: the atoms are not one, and nothing of the attempt stands. Nor is one that leaves the levels no model, which is asked here, since an equation is recorded without asking it ([`UniverseSolver::add_eq`](crate::UniverseSolver::add_eq)): two uses a line above has put one over the other are two, as they are to a key's hit. A store with no model before the join keeps no two apart, its conflict being the declaration's to report.
 ///
 /// **A join kept is noted as a question put to conversion**, as a key's hit is ([`hold_at_one_instance`]): a scope rolled back past it withdraws the equations, and with them every reduct taken meanwhile. Asked inside a question that commits nothing, it joins all the same, and the question sees its store moved and answers no, as it does wherever answering yes would commit.
+///
+/// **Two told apart here are apart for good** ([`Context::remember_apart`]), where the run found them unequal whatever is open ([`Outcome::Mismatch`]) and declined nothing on the way: every level between them was joined, so no level makes them one, and none of it waited on a metavariable. Nor was a question put to conversion on the way ([`Context::note_question`]): where an arm knows one call at two levels, the fact met first takes the open level for its own and answers, and once the level is solved to the other's, the other does. A stuck sum asks after its parts at each fold, and would ask this again at each. Filed once the attempt is taken back, since it is an answer about the two as they stood before it, and of the first of `others` alone, a later one being compared under the joins of the ones before it. A pair left apart inside its own unfolding is a verdict of that path, so one is filed only of a comparison no unfolding stands around.
 fn joined<'t>(
     context: &mut Context,
     pairs: &Pairs,
@@ -345,9 +355,16 @@ fn joined<'t>(
     let mark = context.solution_mark();
     let solutions = context.solutions_committed();
     let universes = context.universes().state_token();
+    let waited = (
+        context.declined(),
+        context.unsolved_met(),
+        context.questions(),
+    );
+    let left_apart = context.left_apart();
     let outer = context.withhold(None);
     let mut found = Ok(true);
-    for other in others {
+    let mut apart = None;
+    for (at, other) in others.into_iter().enumerate() {
         match convert_under(
             context,
             &Binders::default(),
@@ -357,7 +374,11 @@ fn joined<'t>(
             other,
         ) {
             Ok(Outcome::Converts) => {}
-            Ok(_) | Err(ReduceError::Universe(_)) => found = Ok(false),
+            Ok(outcome) => {
+                apart = (at == 0 && matches!(outcome, Outcome::Mismatch(None))).then_some(other);
+                found = Ok(false);
+            }
+            Err(ReduceError::Universe(_)) => found = Ok(false),
             Err(error) => found = Err(error),
         }
         if found != Ok(true) {
@@ -380,6 +401,17 @@ fn joined<'t>(
     found?;
     if kept {
         context.note_question();
+    }
+    if let Some(other) = apart
+        && (
+            context.declined(),
+            context.unsolved_met(),
+            context.questions(),
+        ) == waited
+        && (context.left_apart() == left_apart || *pairs == Pairs::default())
+    {
+        let [this, that] = [first, other].map(|term| zonk_solved_term_metas(context, term));
+        context.remember_apart(this, that);
     }
 
     Ok(ClassFound::from(

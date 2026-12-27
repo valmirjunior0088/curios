@@ -3,10 +3,12 @@
 use {
     crate::convert::test_support::*,
     crate::*,
+    curios_analysis::{ClassAsked, ClassFound},
     curios_core::{
         Build, Constructors, DefinitionKind, Free, GroundSort, InductDecl, Intrinsic, Level,
-        Quality, QualityParam, Telescope, Term, UniverseConstraint, UniverseConstraintOrigin,
-        UniverseContext, UniverseParam, UniverseRole, Universes, Variance,
+        MetavarId, Quality, QualityParam, Telescope, Term, UniverseConstraint,
+        UniverseConstraintOrigin, UniverseContext, UniverseParam, UniverseRole, Universes,
+        Variance,
     },
 };
 
@@ -233,6 +235,131 @@ fn a_chain_through_two_levels_holds_its_one_true_step_and_refuses_the_rest() {
             "{this:?} against {that:?}"
         );
     }
+}
+
+/// Whether `this` and `that` are one once their open levels are joined, asked with nothing kept.
+fn once_joined(context: &mut Context, this: &Term, that: &Term) -> ClassFound {
+    asked_of_atoms(context, ClassAsked::OnceJoined(this, that)).expect("the question answers")
+}
+
+/// `Wrap(held)` at an open level of its own.
+fn wrapped(context: &mut Context, held: Term) -> Term {
+    let level = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
+
+    Term::induct_type_at(nominal("Wrap"), [level], [held], Vec::<Term>::new())
+}
+
+/// The type of truth values.
+fn bool_type() -> Term {
+    Term::intrinsic(Intrinsic::BoolType)
+}
+
+/// Two uses told apart with their open levels joined are known apart from then on, on either side, though the context is written to since, which empties the table of comparisons. Two the join makes one are not known apart: `w(Wrap(Nat))` against `w(Wrap(Bool))`, and against itself at another level.
+#[test]
+fn two_uses_told_apart_once_joined_are_asked_about_no_more() {
+    let mut context = context();
+    declare_wrap(&mut context, Variance::Invariant);
+    let (w, _) = reader(&mut context, Term::type_at(Level::constant(1)));
+    let [this, that, alike] = [nat_type(), bool_type(), nat_type()]
+        .map(|held| Term::apply(w.clone(), [wrapped(&mut context, held)]));
+
+    assert_eq!(once_joined(&mut context, &this, &that), ClassFound::Apart);
+    assert!(context.known_apart(&this, &that) && context.known_apart(&that, &this));
+    let binder = context.fresh(None);
+    context.assume(&binder, &nat_type());
+    assert!(context.known_apart(&this, &that));
+    assert_eq!(one_once_joined(&mut context, &that, &this, true), Ok(false));
+
+    assert_eq!(once_joined(&mut context, &this, &alike), ClassFound::One);
+    assert!(!context.known_apart(&this, &alike));
+}
+
+/// A use told apart from a number by a fact at another level is asked about again: the fact further in is met first, and takes the open level for its own. With `w(Wrap.{0}(Nat))` assumed `3` and, inside, `w(Wrap.{1}(Nat))` assumed `4`, a use at an open level is `4` and no `3`, and once the level is solved to `0` it is `3`.
+#[test]
+fn a_use_a_fact_at_another_level_told_apart_is_asked_about_again() {
+    let mut context = context();
+    declare_wrap(&mut context, Variance::Invariant);
+    let (w, _) = reader(&mut context, Term::type_at(Level::constant(1)));
+    let open = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
+    let [around, inside, used] =
+        [Level::constant(0), Level::constant(1), open.clone()].map(|level| {
+            Term::apply(
+                w.clone(),
+                [Term::induct_type_at(
+                    nominal("Wrap"),
+                    [level],
+                    [nat_type()],
+                    Vec::<Term>::new(),
+                )],
+            )
+        });
+
+    context.with_frame(|context| {
+        context.refine_scrutinee_spellings(vec![(around.clone(), around)], &nat(3));
+        context.with_frame(|context| {
+            context.refine_scrutinee_spellings(vec![(inside.clone(), inside)], &nat(4));
+            assert_eq!(once_joined(context, &used, &nat(3)), ClassFound::Apart);
+
+            context
+                .universes_mut()
+                .add_eq(
+                    open,
+                    Level::constant(0),
+                    UniverseConstraintOrigin::Converted,
+                )
+                .expect("a fresh level may be the least");
+            assert_eq!(one_once_joined(context, &used, &nat(3), false), Ok(true));
+        });
+    });
+}
+
+/// What two uses were told apart by may be taken back, and the answer goes with it: `w(Wrap(?0))` is apart from `w(Wrap(Bool))` while `?0` is `Nat`, and once that is rolled back the two are asked about again and made one by a solution.
+#[test]
+fn a_rollback_forgets_two_uses_told_apart_since_its_mark() {
+    let mut context = context();
+    declare_wrap(&mut context, Variance::Invariant);
+    let (w, _) = reader(&mut context, Term::type_at(Level::constant(1)));
+    context.birth_metavar(MetavarId(0), Vec::new(), Term::type_at(Level::constant(0)));
+    let [this, that] = [Term::hole(0), bool_type()]
+        .map(|held| Term::apply(w.clone(), [wrapped(&mut context, held)]));
+
+    let mark = context.solution_mark();
+    context.solve_metavar(MetavarId(0), nat_type());
+    assert_eq!(once_joined(&mut context, &this, &that), ClassFound::Apart);
+    assert!(context.knows_apart());
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+    assert!(!context.knows_apart());
+
+    assert_eq!(conv(&mut context, &this, &that), Ok(true));
+    assert_eq!(context.metavar_solution(MetavarId(0)), Some(&bool_type()));
+}
+
+/// Two uses in which a hole is left are asked about each time, told apart or not: what is compared there may be what fills the hole. `v(Wrap(Nat), ?0)` against `v(Wrap(Bool), Bool)` is apart by its first argument, and against `v(Wrap(Nat), Bool)` by no more than the hole, which conversion fills.
+#[test]
+fn two_uses_that_hold_a_hole_are_asked_about_each_time() {
+    let mut context = context();
+    declare_wrap(&mut context, Variance::Invariant);
+    let types = Term::type_at(Level::constant(1));
+    let [v, first, second] = ["v", "first", "second"].map(|hint| context.fresh(Some(hint)));
+    context.assume(
+        &v,
+        &Term::func_type([(first, types.clone()), (second, types)], nat_type()),
+    );
+    context.birth_metavar(MetavarId(0), Vec::new(), Term::type_at(Level::constant(0)));
+    let [this, unlike, alike] = [
+        (nat_type(), Term::hole(0)),
+        (bool_type(), bool_type()),
+        (nat_type(), bool_type()),
+    ]
+    .map(|(held, beside)| Term::apply(Term::free_var(&v), [wrapped(&mut context, held), beside]));
+
+    for that in [&unlike, &alike] {
+        assert_eq!(once_joined(&mut context, &this, that), ClassFound::Apart);
+        assert!(!context.knows_apart());
+    }
+    assert_eq!(conv(&mut context, &this, &alike), Ok(true));
+    assert_eq!(context.metavar_solution(MetavarId(0)), Some(&bool_type()));
 }
 
 /// Two uses apart in an open level each are one once the two are joined, and the join is kept; where what is required so far puts one level over the other, joining them would leave the levels no model, so the two are not one and nothing of the attempt stands: neither level is solved to the other, and the order between them is required as it was. Under `w`, over `Wrap` invariant in its level.

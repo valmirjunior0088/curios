@@ -621,6 +621,26 @@ impl<'s> Context<'s> {
         }
     }
 
+    /// Whether any two terms are known apart to the reduction in progress ([`Caches::apart`](super::Caches::apart)).
+    pub(crate) fn knows_apart(&self) -> bool {
+        self.typing.caches.knows_apart(self.typing.asking.plain())
+    }
+
+    /// Whether `this` and `that`, their solved metavariables spelled as their solutions, are known apart whatever a solver does.
+    pub(crate) fn known_apart(&self, this: &Term, that: &Term) -> bool {
+        self.typing
+            .caches
+            .apart_get(this, that, self.typing.asking.plain())
+    }
+
+    /// Remember `this` and `that`, spelled so, as apart whatever a solver does. Only two closed terms in which no metavariable is left unsolved: a solution of one may make them one, and whoever asks may be who finds it.
+    pub(crate) fn remember_apart(&mut self, this: Term, that: Term) {
+        if this.closed() && that.closed() && !self.any_unsolved([&this, &that]) {
+            let plain = self.typing.asking.plain();
+            self.typing.caches.apart_insert(this, that, plain);
+        }
+    }
+
     /// [`Asking::begin_unfolded`](crate::Asking::begin_unfolded).
     pub(crate) fn begin_unfolded(&mut self) {
         self.typing.asking.begin_unfolded();
