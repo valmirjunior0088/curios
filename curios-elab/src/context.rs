@@ -852,7 +852,8 @@ impl<'s> Context<'s> {
     /// [`Credits::credit`], of `proof` with the solutions committed written into it: a slot the proof left to resolution stands in it over every local in scope until its solution is, and reads none of them.
     pub(crate) fn credit(&mut self, proof: &Term) {
         let proof = zonk_solved_term_metas(self, proof);
-        self.underway.credits.credit(&proof);
+        let facts = self.facts_read(&proof);
+        self.underway.credits.credit(&proof, &facts);
     }
 
     /// Where the declaration under way writes its binder at `ordinal` among its written binders, as its lowering filed the place ([`Mints::written`]): what a refusal about the binder stands on.
@@ -867,6 +868,11 @@ impl<'s> Context<'s> {
             .iter()
             .find(|(written, _, _)| *written == binder)
             .map(|(_, extent, _)| *extent)
+    }
+
+    /// [`Credits::facts`].
+    pub(crate) fn facts_credited(&self) -> BTreeSet<(Option<Global>, u32)> {
+        self.underway.credits.facts()
     }
 
     /// [`Credits::mark`]: what a refused or void attempt takes its credits back to.

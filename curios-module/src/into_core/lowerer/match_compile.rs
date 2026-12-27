@@ -150,12 +150,15 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         arm: &MatrixArm,
         leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
     ) -> Result<Arm, Error> {
+        let several = arm.alternatives().nth(1).is_some();
         let mut names = None;
         let alternatives = arm
             .alternatives()
             .map(|alternative| {
                 let mut binders = Vec::new();
-                let pattern = self.whole(&alternative.pattern, &mut binders)?;
+                let pattern = self
+                    .lowerer
+                    .alternative(several, || self.whole(&alternative.pattern, &mut binders))?;
                 let written = binders
                     .iter()
                     .filter_map(|(name, _)| name.clone())

@@ -78,7 +78,7 @@ use /std/Bool/{Holds}
 let lemma(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Holds(f(x) < f(x + 1)) => 3;
 
 let _user(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Holds(f(x) <= f(x + 1)) =>
-    let _ = lemma(f, up, x);
+    let step = lemma(f, up, x);
     prove();
 
 /std/print(\"x\")
@@ -213,20 +213,155 @@ pub let holder(m: Nat, idle: Nat) -> Nat =>
     );
 }
 
-/// `below(t)` is bound to `_` for the fact it states, which nothing names: the proof `prove` stands for reads it, so the `let` does something, and no lint stands.
+/// A fact bound to `_` that a proof the elaborator wrote reads is asked for a name, wherever it is bound: `_` says that nothing reads what it binds. With a name the `let` does something and no lint stands, and a fact no proof reads keeps its `_` where a shape needs the slot.
 #[test]
-fn a_wildcard_a_proof_reads_is_used() {
-    let unit = unit_of(
-        "use /std/{Bytes, Nat, prove}
+fn a_wildcard_a_proof_reads_is_asked_for_a_name() {
+    let over = |fact: &str, below: &str| {
+        unit_of(&fill!(
+            "use /std/{Bytes, Nat, prove}
 use /std/Bool/{Holds}
 
 pub let bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t))) =>
-    let _ = Bytes/to_nat/below(t);
+    let ${fact} = Bytes/to_nat/below(t);
     prove();
+
+pub let halved(n: Nat, k: Nat, @${below}: Holds(0 < k)) -> Nat => n / k;
+
+pub let slot(n: Nat, @_: Holds(0 < n)) -> Nat => 1;
+",
+            fact,
+            below
+        ))
+    };
+
+    assert_eq!(lints_of(&over("fits", "positive")), Vec::<String>::new());
+
+    let nameless = over("_", "_");
+    assert_eq!(
+        lints_of(&nameless),
+        vec![
+            "used-wildcard: used wildcard\n  a proof the compiler wrote reads what this `_` binds\n  give it a name: `_` says that nothing reads it";
+            2
+        ]
+    );
+    assert_eq!(
+        placed_lints(&nameless, LintKind::UsedWildcard),
+        [(5, 9), (8, 33)]
+    );
+}
+
+/// The `_` of a case's part is asked for a name where a proof reads it, in a match of one arm as well, and the match itself is kept; and a name bound after it that states the same fact is read ahead of it, so neither is told.
+#[test]
+fn a_payload_a_proof_reads_is_asked_for_a_name_and_a_named_fact_is_read_ahead_of_it() {
+    let over = |arms: &str| {
+        lints_of(&unit_of(&fill!(
+            "use /std/{Nat}
+use /std/Bool/{Holds}
+
+pub induct Box(n: Nat): pub Type
+| box(below: Holds(n < 10))
+end
+
+let needs(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+
+pub let opened(n: Nat, b: Box(n), fact: (n: Nat) -> Holds(n < 10)) -> Nat =>
+    match b
+    | box(${arms}
+    end;
+",
+            arms
+        )))
+    };
+    let told = "used-wildcard: used wildcard\n  a proof the compiler wrote reads what this `_` binds\n  give it a name: `_` says that nothing reads it";
+    let idle =
+        "unused-binder: unused binder\n  `fact` is never used\n  write `_` in its name's place";
+
+    assert_eq!(over("_) => needs(n)"), [idle, told]);
+    assert_eq!(over("below) => needs(n)"), [idle]);
+    assert_eq!(
+        over("_) => let low = fact(n); needs(n)"),
+        Vec::<String>::new()
+    );
+}
+
+/// A `_` a proof reads in one of several alternatives is told what a name asks there, since every alternative binds the names the others do: the alternative beside it, which proves the bound by its case, has nothing to bind. Written as an arm of its own it is asked for a name as any other, and takes one.
+#[test]
+fn a_wildcard_of_an_alternative_is_told_what_a_name_asks_there() {
+    let over = |arms: &str| {
+        lints_of(&unit_of(&fill!(
+            "use /std/{Nat}
+use /std/Bool/{Holds}
+
+pub induct Small(n: Nat): pub Type
+| yes(below: Holds(n < 10))
+| no()
+end
+
+let needs(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+
+pub let pick(n: Nat, s: Small(n)) -> Nat =>
+    match (n, s)
+    ${arms}
+    | _ => 0
+    end;
+",
+            arms
+        )))
+    };
+    let told = "used-wildcard: used wildcard\n  a proof the compiler wrote reads what this `_` binds\n  give it a name: `_` says that nothing reads it";
+
+    assert_eq!(
+        over("| (3, no()) | (_, yes(_)) => needs(n)"),
+        [format!(
+            "{told}\n  each alternative of an arm binds the same names: bind it in every one, or write this one as an arm of its own"
+        )]
+    );
+    assert_eq!(
+        over("| (3, no()) => needs(n)\n    | (_, yes(_)) => needs(n)"),
+        [told]
+    );
+    assert_eq!(
+        over("| (3, no()) => needs(n)\n    | (_, yes(low)) => needs(n)"),
+        Vec::<String>::new()
+    );
+}
+
+/// A `_` is asked for a name where a proof reads a fact through it, whether what it binds is the fact, as `some(_)` of a decision is, or holds it in a field, as what `Nat/DivMod/of` answers does. The parts of a value a proof only writes again are no fact: `leaf(_, _)`, whose arm the proof is of, keeps its `_`s.
+#[test]
+fn a_wildcard_is_told_for_a_fact_and_not_for_a_part_of_a_value() {
+    let unit = unit_of(
+        "use /std/{Nat, Bool, Byte, prove}
+use /std/Bool/{Holds}
+
+pub induct Node: pub Type
+| leaf(Nat, Nat)
+| branch(Nat, Nat)
+end
+
+pub let doubled(n: Node, f: (Node) -> Nat, positive: (m: Node) -> Holds(0 < f(m))) -> Holds(1 < 2 * f(n)) =>
+    match n
+    | leaf(_, _) | branch(_, _) =>
+        let above = positive(n);
+        prove()
+    end;
+
+pub let digit(n: Nat) -> Byte =>
+    let _ = Nat/DivMod/of(n, 256);
+    Byte/of_nat(n % 256);
+
+pub let share(n: Nat, weight: Nat) -> Nat =>
+    match Bool/holds(0 < weight)
+    | none() => 0
+    | some(_) => n / weight
+    end;
 ",
     );
 
-    assert_eq!(lints_of(&unit), Vec::<String>::new());
+    assert_eq!(
+        placed_lints(&unit, LintKind::UsedWildcard),
+        [(17, 9), (23, 12)]
+    );
+    assert_eq!(lints_of(&unit).len(), 2);
 }
 
 /// A pattern's name for a proof the value it takes apart holds is used where `prove` reads that proof: the value is held under a local of its own, ahead of the pattern's names, and the proof is read by the name someone wrote. A `let` that names the value stands ahead of the pattern's names and is read in their place.

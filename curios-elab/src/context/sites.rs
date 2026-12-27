@@ -6,17 +6,17 @@
 
 use {
     crate::{
-        Context, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead, Resolved, SettledPlace, Traces,
-        bang_runs, elaborate, has_witness_at, recorded, reduce_with, site_lints,
-        zonk_solved_term_metas,
+        Binders, Context, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead, Resolved, SettledPlace,
+        Traces, bang_runs, elaborate, has_witness_at, is_prop, recorded, reduce_with, site_lints,
+        synth_neutral, zonk_solved_term_metas,
     },
     curios_core::{
-        Bound, Definitions, Extent, Free, Global, HeadKey, Subterm, Term, WrittenBinder,
+        Bound, Definitions, Extent, Free, Global, HeadKey, Proj, Subterm, Term, WrittenBinder,
     },
     curios_surface::{FieldLabel, Lint, Lowered, SiteClass, WrittenAt},
     curios_tracing::sample,
     std::{
-        collections::{BTreeMap, BTreeSet},
+        collections::{BTreeMap, BTreeSet, HashSet},
         rc::Rc,
         slice,
     },
@@ -415,6 +415,7 @@ impl Context<'_> {
             .map(|(name, place, class)| ((name, place), class))
             .collect::<BTreeMap<_, _>>();
         let credited = self.credited_in(names).into_iter().collect::<BTreeSet<_>>();
+        let facts = self.facts_credited();
         // A declaration's names share what it minted, so the one it is written as holds the sites of every one.
         let minted = Rc::clone(&self.underway.minted);
         let sites = written
@@ -441,6 +442,7 @@ impl Context<'_> {
                     .is_some_and(|name| credited.contains(&(name, binder.ordinal)))
             },
             |binder| classes.get(&(binder.declaration?, binder.ordinal)).copied(),
+            |binder| facts.contains(&(binder.declaration, binder.ordinal)),
         )
         .into_iter()
         .filter(|_| stands)
@@ -473,6 +475,7 @@ impl Context<'_> {
             .map(|((_, place), class)| (place, class))
             .collect::<BTreeMap<_, _>>();
         let credited = self.credited();
+        let facts = self.facts_credited();
         let minted = Rc::clone(&self.underway.minted);
         let lone = self.take_lone_arms(Option::is_none);
 
@@ -488,6 +491,7 @@ impl Context<'_> {
                     .then(|| classes.get(&binder.ordinal).copied())
                     .flatten()
             },
+            |binder| facts.contains(&(binder.declaration, binder.ordinal)),
         )
     }
 
@@ -580,6 +584,66 @@ impl Context<'_> {
         self.class_of(type_, None, true) == Some(SiteClass::Action)
     }
 
+    /// The locals opened from a written `_` that `proof`, one the elaborator wrote, reads a fact through: the local is a proof, or a field read off it in `proof` is. One it only mentions is none, as the parts of a value it writes again are, the `leaf(k, v)` an arm is of or the count a lemma is applied at.
+    ///
+    /// Asked where the proof is written, since a local's type is read in the scope it stands in, and on [`LINT_ALLOWANCE`]: one whose sort is open, or is not read within it, is no fact.
+    pub(crate) fn facts_read(&mut self, proof: &Term) -> BTreeSet<Free> {
+        let mut facts = BTreeSet::new();
+        let nameless =
+            |context: &Self, local: &Free| !local.nameable() && context.written_of(local).is_some();
+        if !proof.mentions().locals().any(|local| nameless(self, local)) {
+            return facts;
+        }
+
+        // Each node once, however many share it: `proof` holds them all while they are walked.
+        let mut walked = HashSet::new();
+        let mut pending = vec![proof.clone()];
+        while let Some(part) = pending.pop() {
+            if !part.has_local_free() || !walked.insert(part.identity()) {
+                continue;
+            }
+            // A proof hands a fact on as an argument: one inside a value is a part of what the proof writes again.
+            if matches!(
+                &*part,
+                Subterm::Variant(_)
+                    | Subterm::Struct(_)
+                    | Subterm::Tuple(_)
+                    | Subterm::Intrinsic(_)
+            ) {
+                continue;
+            }
+            let Some(local) = read_off(&part) else {
+                Bound::any_term(&*part, &mut |child: &Term| {
+                    pending.push(child.clone());
+                    false
+                });
+                continue;
+            };
+            if nameless(self, &local) && !facts.contains(&local) && self.is_a_proof(&part) {
+                facts.insert(local);
+            }
+        }
+
+        facts
+    }
+
+    /// Whether `part`, a local or a field read off one, is a proof, as far as [`LINT_ALLOWANCE`] tells.
+    fn is_a_proof(&mut self, part: &Term) -> bool {
+        self.aside(LINT_ALLOWANCE, |context| {
+            let mark = context.solution_mark();
+            let opened = crate::Opened::default();
+            let type_ = synth_neutral(context, &Binders::default(), &opened, part);
+            let proof = match type_ {
+                Ok(Some(type_)) => matches!(is_prop(context, &type_), Ok(true)),
+                Ok(None) | Err(_) => false,
+            };
+            context.rollback_solutions(mark);
+            context.end_solutions(mark);
+
+            proof
+        })
+    }
+
     /// What a slot of `type_` is to a lint: `{}` where it is written so, and nothing else asked of it.
     fn slot_class(type_: &Term) -> Option<SiteClass> {
         matches!(&**type_, Subterm::TupleType(tuple) if tuple.telescope.is_empty())
@@ -644,5 +708,18 @@ impl Context<'_> {
     /// Whether no `!` is known to run an action of type `type_` in `region`, the type a `!` there reads its monad off ([`bang_runs`]). What is not known here strands nothing: no region, a type whose reading is refused, and a witness the parser may not have read.
     fn strands(&mut self, type_: &Term, region: Option<&Term>) -> bool {
         region.is_some_and(|region| matches!(bang_runs(self, type_, region), Ok(false)))
+    }
+}
+
+/// The local `term` is, or is read off as a field of, at any depth.
+fn read_off(term: &Term) -> Option<Free> {
+    let mut term = term;
+    while let Subterm::Proj(Proj { head, .. }) = &**term {
+        term = head;
+    }
+
+    match &**term {
+        Subterm::Var(var) => var.as_free().copied(),
+        _ => None,
     }
 }

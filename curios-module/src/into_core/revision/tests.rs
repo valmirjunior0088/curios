@@ -745,9 +745,11 @@ fn zeros_of(unit: &PreparedText) -> Vec<String> {
                 curios_core::Unread::Binder { name, at, binder } => {
                     (format!("binder {name} {binder:?}"), at)
                 }
-                curios_core::Unread::Wildcard { at, binder } => {
-                    (format!("wildcard {binder:?}"), at)
-                }
+                curios_core::Unread::Wildcard {
+                    at,
+                    binder,
+                    alternative,
+                } => (format!("wildcard {binder:?} {alternative}"), at),
                 curios_core::Unread::Let { name, at, binders } => {
                     (format!("let {name:?} {binders:?}"), at)
                 }

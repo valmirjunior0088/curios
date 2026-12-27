@@ -41,6 +41,14 @@ impl<'s> Context<'s> {
         local
     }
 
+    /// A local for the part of a case that a `_` written at `place` among its declaration's written binders stands at: it has no name, and a proof that reads it credits the `_`, as [`Context::fresh_from`] has one credit a name.
+    pub(crate) fn fresh_blank(&mut self, place: u32) -> Free {
+        let local = self.fresh(None);
+        self.underway.credits.open(local, self.declaration(), place);
+
+        local
+    }
+
     /// [`Context::fresh_from`] for a binder a scope is closed over before anything reads it, as the binder of a `let` the matrix compiler writes ahead of a row's body is: the binder is handed with where the lowering wrote it, as a lowered one is closed over, so the scope closed over it keeps the place, and the local opened from that scope is the one a proof credits.
     pub(crate) fn fresh_written(
         &mut self,

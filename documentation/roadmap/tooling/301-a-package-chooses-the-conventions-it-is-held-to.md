@@ -6,7 +6,7 @@ A package has no way to ask that its public names be documented, or that what it
 
 ## What is missing today
 
-- **Every lint reports a fact of the program, and there is no place for one that states a convention.** The eight of [A lint is an exact finding read off the compilation](../../design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md) are right for every package: an import nothing reads has no use to anyone. That a public name owes its reader a sentence, or that three values owe theirs a name, is a choice, and one a package may rightly decline.
+- **Every lint reports a fact of the program, and there is no place for one that states a convention.** The nine of [A lint is an exact finding read off the compilation](../../design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md) are right for every package: an import nothing reads has no use to anyone. That a public name owes its reader a sentence, or that three values owe theirs a name, is a choice, and one a package may rightly decline.
 - **A public name without a `---` block is told nowhere.** `curios document` lists it with its signature alone, and `curios check` says nothing.
 - **`/std` keeps that convention by care alone.** Read on 2026-12-27, all 1,709 modules and declarations its pages show have their block, and so have their public fields, cases and methods. Nothing refuses the first that has none.
 
@@ -19,7 +19,7 @@ A package has no way to ask that its public names be documented, or that what it
   undocumented-pub = true
   ```
 
-- **The eight stay always on.** One of them named in the table is refused where it is written, saying so, as is a name that is no lint's.
+- **The nine stay always on.** One of them named in the table is refused where it is written, saying so, as is a name that is no lint's.
 - **A setting is `true` or `false`.** No severity, since a lint already has one outcome, `check`'s exit code; no group and no preset; no exception for a file, a line or a name.
 - **The table is inherited as `[format]` is**: an umbrella's is every member's, and a member that writes its own is refused naming its umbrella. It says nothing of a dependency.
 - **`undocumented-pub` tells a name a consumer can reach that has no prose**: a module, a declaration, and a field, case or method of a public representation. A block of empty lines is none.
@@ -47,4 +47,4 @@ A package has no way to ask that its public names be documented, or that what it
 
 ## Verification and retirement
 
-After each stage, `curios-package`'s and `curios-wonder`'s tests, and `check` over `/std` and `programs/`. Stage 1 restates the decision on lints, whose "nothing to configure" becomes true of the eight alone, with its reason, and keeps its rejections of levels, suppression files and comments. The table's page goes to `documentation/usage.md`, beside `[format]`. Once stage 3 lands, this file goes.
+After each stage, `curios-package`'s and `curios-wonder`'s tests, and `check` over `/std` and `programs/`. Stage 1 restates the decision on lints, whose "nothing to configure" becomes true of the nine alone, with its reason, and keeps its rejections of levels, suppression files and comments. The table's page goes to `documentation/usage.md`, beside `[format]`. Once stage 3 lands, this file goes.

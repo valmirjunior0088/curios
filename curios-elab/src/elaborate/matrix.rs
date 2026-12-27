@@ -2312,7 +2312,12 @@ impl<'m> Compiler<'m> {
                     slots.push(slot);
                     front.push(Some(cell));
 
-                    context.fresh(None)
+                    match cell {
+                        (Shape::Wildcard(WrittenPlace(Some(place))), _) => {
+                            context.fresh_blank(place)
+                        }
+                        _ => context.fresh(None),
+                    }
                 }
             };
             binders.push(binder);

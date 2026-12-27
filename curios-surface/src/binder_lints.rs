@@ -1,9 +1,9 @@
-//! The binder lints: `unused-binder`, `unused-let` and `unit-wildcard`, from the sites the lowering found no written name reads ([`curios_core::Unread`]), worded by what each site binds ([`SiteClass`]). What else reads a binder, and what a site binds, is elaboration's to say, which decides them where it files a declaration's record: the decision is `documentation/design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md`.
+//! The binder lints: `unused-binder`, `unused-let`, `unit-wildcard` and `used-wildcard`, from the sites the lowering found no written name reads ([`curios_core::Unread`]), worded by what each site binds ([`SiteClass`]). What else reads a binder, and what a site binds, is elaboration's to say, which decides them where it files a declaration's record: the decision is `documentation/design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md`.
 
 use {
     crate::{Lint, LintKind},
     curios_common::Said,
-    curios_core::{Unread, WrittenBinder},
+    curios_core::{Extent, Unread, WrittenBinder},
     std::collections::BTreeSet,
 };
 
@@ -19,12 +19,13 @@ pub enum SiteClass {
     Stranded,
 }
 
-/// The lints `sites` come to: each reported, a `_` only where it binds `{}`, less every binder `read` holds of — one a proof the elaborator wrote reads, which is used though no written name reaches it — and every one of `cases`, the binders of the rows `unused-case` reports whole. A `let` none of whose binders is read either way does nothing, whatever its value: it is reported whole, once, and its binders are none of `unused-binder`'s. `class` says what a binder binds where elaboration decided it, which words the way out.
+/// The lints `sites` come to: each reported, a `_` only where it binds `{}` or a proof the elaborator wrote reads a fact through it, as `fact` says, less every named binder `read` holds of — one such a proof reads, which is used though no written name reaches it — and every one of `cases`, the binders of the rows `unused-case` reports whole. A `let` none of whose binders is read either way does nothing, whatever its value: it is reported whole, once, and its binders are none of `unused-binder`'s. `class` says what a binder binds where elaboration decided it, which words the way out.
 pub fn binder_lints<'s>(
     sites: impl IntoIterator<Item = &'s Unread>,
     cases: &BTreeSet<WrittenBinder>,
     read: impl Fn(&WrittenBinder) -> bool,
     class: impl Fn(&WrittenBinder) -> Option<SiteClass>,
+    fact: impl Fn(&WrittenBinder) -> bool,
 ) -> Vec<Lint> {
     let sites = sites.into_iter().collect::<Vec<_>>();
     let dead = |binders: &[WrittenBinder]| !binders.iter().any(&read);
@@ -45,14 +46,39 @@ pub fn binder_lints<'s>(
         .into_iter()
         .filter(|site| match site {
             Unread::Binder { binder, .. } => reported(binder),
-            // A `_` of `{}` is asked to be `()`, which refuses a value that stops being one; a `_` of anything else is the slot it should be.
+            // A `_` a proof reads a fact through is asked for a name, and one of `{}` to be `()`, which refuses a value that stops being one; a `_` of anything else is the slot it should be.
             Unread::Wildcard { binder, .. } => {
-                reported(binder) && class(binder) == Some(SiteClass::Unit)
+                fact(binder) || reported(binder) && class(binder) == Some(SiteClass::Unit)
             }
             Unread::Let { binders, .. } => dead(binders),
         })
-        .map(|site| worded(site, &class))
+        .map(|site| match site {
+            Unread::Wildcard {
+                at,
+                binder,
+                alternative,
+            } if fact(binder) => used_wildcard(*at, *alternative),
+            _ => worded(site, &class),
+        })
         .collect()
+}
+
+/// A `_` a proof the elaborator wrote reads a fact through, underlined at it: `_` says that nothing reads what it binds, and a name is what tells a reader, and a report of the facts in scope, which fact it is.
+fn used_wildcard(at: Option<Extent>, alternative: bool) -> Lint {
+    let mut said = Said::line("used wildcard");
+    said.stating("a proof the compiler wrote reads what this `_` binds");
+    said.stating("give it a name: `_` says that nothing reads it");
+    if alternative {
+        said.stating(
+            "each alternative of an arm binds the same names: bind it in every one, or write this one as an arm of its own",
+        );
+    }
+
+    Lint {
+        kind: LintKind::UsedWildcard,
+        said,
+        at,
+    }
 }
 
 /// What `site` is reported as, where it stands, its way out worded by what `class` says a binder binds.

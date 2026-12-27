@@ -7,13 +7,21 @@ use {
     std::collections::{BTreeMap, BTreeSet},
 };
 
+/// One written binder a proof the elaborator wrote names: its declaration, its place among that declaration's written binders, and whether the proof reads a fact through it ([`Context::facts_read`](super::Context::facts_read)) or only mentions it.
+#[derive(Debug, Clone, Copy)]
+struct Credit {
+    declaration: Option<Global>,
+    place: u32,
+    fact: bool,
+}
+
 /// The binders opened while one item elaborates, and the ones proofs have read.
 #[derive(Debug, Default)]
 pub struct Credits {
     /// The written binder each local was opened from, kept while one item elaborates: the declaration it was opened in, and the binder's place among that declaration's written binders. The declaration is read from here rather than from what is current when a proof reads the local, since a group's parked bounds are retried once every member has elaborated. The place is kept here rather than on the local, so a scope rebuilt over the local remembers none: a term that reaches another declaration is credited nothing there.
     opened: BTreeMap<Free, (Option<Global>, u32)>,
     /// The written binders a proof the elaborator wrote reads, each by its declaration and its place among that declaration's written binders, in the order they were credited. A list rather than a set so a rollback truncates it with the solutions it was credited beside.
-    credited: Vec<(Option<Global>, u32)>,
+    credited: Vec<Credit>,
 }
 
 impl Credits {
@@ -38,11 +46,21 @@ impl Credits {
     }
 
     /// Credit every written binder `proof` reads: a proof the elaborator wrote, which the author did not, reads it where no written name reaches it.
-    pub fn credit(&mut self, proof: &Term) {
+    ///
+    /// `facts` are the locals of it a fact is read through.
+    pub fn credit(&mut self, proof: &Term, facts: &BTreeSet<Free>) {
         let read = proof
             .mentions()
             .locals()
-            .filter_map(|local| self.opened.get(local).copied())
+            .filter_map(|local| {
+                let (declaration, place) = *self.opened.get(local)?;
+
+                Some(Credit {
+                    declaration,
+                    place,
+                    fact: facts.contains(local),
+                })
+            })
             .collect::<Vec<_>>();
         self.credited.extend(read);
     }
@@ -51,10 +69,11 @@ impl Credits {
     pub fn credited_in(&self, names: &[Global]) -> Vec<(Global, u32)> {
         self.credited
             .iter()
-            .filter_map(|(declaration, place)| {
-                declaration
+            .filter_map(|credit| {
+                credit
+                    .declaration
                     .filter(|declaration| names.contains(declaration))
-                    .map(|declaration| (declaration, *place))
+                    .map(|declaration| (declaration, credit.place))
             })
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -63,7 +82,19 @@ impl Credits {
 
     /// The written binders proofs have read, each by its declaration and its place among that declaration's written binders — each used, though no written reference reaches it.
     pub fn credited(&self) -> BTreeSet<(Option<Global>, u32)> {
-        self.credited.iter().copied().collect()
+        self.credited
+            .iter()
+            .map(|credit| (credit.declaration, credit.place))
+            .collect()
+    }
+
+    /// The written `_`s proofs have read a fact through, each as [`Credits::credited`] holds a binder.
+    pub fn facts(&self) -> BTreeSet<(Option<Global>, u32)> {
+        self.credited
+            .iter()
+            .filter(|credit| credit.fact)
+            .map(|credit| (credit.declaration, credit.place))
+            .collect()
     }
 
     /// How many binders have been credited: the watermark a rollback takes credits back to.

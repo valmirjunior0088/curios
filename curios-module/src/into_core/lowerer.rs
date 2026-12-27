@@ -197,6 +197,8 @@ pub struct Lowerer<'a, 'b> {
     saw_goal: Cell<bool>,
     /// Whether the term in hand is a guard's, where a `!` is refused ([`Error::GuardHoldsAction`]); a lambda inside it lowers its body as a region of its own and clears it.
     guarding: Cell<bool>,
+    /// Whether the pattern in hand is one of several alternatives of an arm ([`Self::alternative`]).
+    alternating: Cell<bool>,
 }
 
 /// One written binder: its spelling, its identities, its span, and whether an unread site may be recorded of it.
@@ -212,6 +214,8 @@ struct Candidate {
     binds: curios_core::Binds,
     /// Whether it is written as a name that states no type where its form takes one: a lambda's parameter or a `let`'s binder with no annotation ([`curios_surface::Mints::untyped`]).
     untyped: bool,
+    /// Whether it is a `_` written in the pattern of one of several alternatives of an arm ([`Lowerer::alternative`]).
+    alternative: bool,
 }
 
 /// The written binders of a declaration in the order they are first lowered, a binder's place among them its ordinal, each found by where it is written and by any identity minted for it: a declaration binds as many names as it has lines, so none is looked for among them all.
@@ -286,6 +290,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             used: RefCell::new(HashSet::new()),
             saw_goal: Cell::new(false),
             guarding: Cell::new(false),
+            alternating: Cell::new(false),
         }
     }
 
@@ -396,6 +401,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     binder: binder(&place),
                 },
                 None => curios_core::Unread::Wildcard {
+                    alternative: candidates[place].alternative,
                     at: self.context.extent(&candidates[place].span),
                     binder: binder(&place),
                 },
@@ -530,6 +536,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     linted,
                     binds,
                     untyped: false,
+                    alternative: false,
                 });
                 let id = self.context.fresh_binder(hint);
                 candidates.bind(place, id);
@@ -699,6 +706,18 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let guarding = self.guarding.replace(true);
         let lowered = lower();
         self.guarding.set(guarding);
+        lowered
+    }
+
+    /// What `lower` answers of the pattern of an alternative, `several` being whether its arm writes others: the flag set while it lowers and put back after it, as [`Self::guard`]'s is.
+    pub fn alternative<T>(
+        &self,
+        several: bool,
+        lower: impl FnOnce() -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let alternating = self.alternating.replace(several);
+        let lowered = lower();
+        self.alternating.set(alternating);
         lowered
     }
 
@@ -1315,6 +1334,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             linted: true,
             binds: curios_core::Binds::Local,
             untyped: false,
+            alternative: self.alternating.get(),
         });
 
         Some(ordinal(place))

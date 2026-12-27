@@ -8,7 +8,7 @@ use {
     std::collections::BTreeSet,
 };
 
-/// The binder lints `sites` come to, `read` and `class` answering as [`binder_lints`] asks them, and the matches of `lone` that decide nothing.
+/// The binder lints `sites` come to, `read`, `class` and `fact` answering as [`binder_lints`] asks them, and the matches of `lone` that decide nothing.
 ///
 /// A row of `lone` decides nothing where its body rests on its cases in no way of its own (`LoneArm::rests`), `case_read` says that nothing else read them and no binder it writes is read: its match is reported, once wherever it was elaborated more than once and every elaboration read nothing, and its binders are none of the binder lints'.
 pub fn site_lints<'s>(
@@ -17,6 +17,7 @@ pub fn site_lints<'s>(
     case_read: impl Fn(&LoneArm) -> bool,
     read: impl Fn(&WrittenBinder) -> bool,
     class: impl Fn(&WrittenBinder) -> Option<SiteClass>,
+    fact: impl Fn(&WrittenBinder) -> bool,
 ) -> Vec<Lint> {
     let sites = sites.into_iter().collect::<Vec<_>>();
     // A binder no written name references is among the sites; one a proof read is read all the same.
@@ -46,7 +47,7 @@ pub fn site_lints<'s>(
         .flat_map(|arm| arm.binders.iter().copied())
         .collect::<BTreeSet<_>>();
 
-    binder_lints(sites, &in_unused_case, read, class)
+    binder_lints(sites, &in_unused_case, read, class, fact)
         .into_iter()
         .chain(unused_cases.iter().map(|arm| unused_case(arm.at)))
         .collect()

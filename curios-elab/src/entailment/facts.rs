@@ -1657,16 +1657,20 @@ fn beneath(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> 
     })
 }
 
-/// The hole's own binders, each at its innermost binding: the frames past the base, read as a metavariable born here is. They are in scope order, those someone wrote ahead of those nobody did, so a fact both a matched value's own local and the pattern's binder state is read by the name in the program, which is then a name something reads. An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
+/// The hole's own binders, each at its innermost binding: the frames past the base, read as a metavariable born here is. They are in scope order, those someone named ahead of each `_`, and each `_` ahead of those nobody wrote, so a fact both a matched value's own local and the pattern's binder state is read by the name in the program, which is then a name something reads. An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
 pub fn binders(context: &Context) -> Vec<(Free, Term)> {
-    let (mut written, unwritten) = context
+    let mut binders = context
         .birth_telescope()
         .iter()
         .cloned()
-        .partition::<Vec<_>, _>(|(name, _)| context.written_of(name).is_some());
-    written.extend(unwritten);
+        .collect::<Vec<_>>();
+    binders.sort_by_key(|(name, _)| {
+        let written = context.written_of(name).is_some();
 
-    written
+        (!written, written && name.hint().is_none())
+    });
+
+    binders
 }
 
 /// What a hypothesis states, each statement beside the proof that inhabits it and where it came from: the hypothesis itself, or the fields of a tuple or a structure, one level down and in their order.

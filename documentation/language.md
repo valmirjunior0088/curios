@@ -377,7 +377,7 @@ A lambda's parameters are a telescope, as a function type's are: an annotation m
 ((lo, hi), q: Eq()(lo, hi)) => lo
 ```
 
-A parameter carries the mark of the slot it binds: an unmarked binder binds an explicit slot, `@name` an implicit one, and `use _` holds a witness slot's place. A witness has no binder, and a lambda never states a witness's type, which its expected function type states. A lambda with no expected function type has no `use` parameter: a function that declares one is a `let` with a telescope. After `@` comes a binder and never a type, so an implicit slot the body does not name is `@_`, or `@_: T` to state its type.
+A parameter carries the mark of the slot it binds: an unmarked binder binds an explicit slot, `@name` an implicit one, and `use _` holds a witness slot's place. A witness has no binder, and a lambda never states a witness's type, which its expected function type states. A lambda with no expected function type has no `use` parameter: a function that declares one is a `let` with a telescope. After `@` comes a binder and never a type, so an implicit slot nothing reads is `@_`, or `@_: T` to state its type; one whose fact a bound in the body is proved from takes a name, though the body never writes it (`used-wildcard`, [the lints](usage.md#check)).
 
 ```text
 (@A, value) => value
@@ -409,7 +409,7 @@ pub let five: Nat =
     increment(4);
 ```
 
-The parameters of a `let` or a `satisfy` are a signature, written as a [function type](#function-types)'s, except that a plain or `@` parameter always has a binder: a name, `_`, or an [irrefutable pattern](#irrefutable-binder-patterns), whose names the body alone reads. One the body never names is `_: type`: `let positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;` takes its bound as an implicit argument, which the body has as a fact. A witness parameter is `use Concept(args)`. A field written `label(params) => body` inside a tuple, a structure or a witness binds as a [lambda](#lambdas) does: a name or a [pattern](#irrefutable-binder-patterns), marked `@` or not, its annotation optional, or `use _`.
+The parameters of a `let` or a `satisfy` are a signature, written as a [function type](#function-types)'s, except that a plain or `@` parameter always has a binder: a name, `_`, or an [irrefutable pattern](#irrefutable-binder-patterns), whose names the body alone reads. One nothing reads, neither the body nor a proof the compiler writes for it, is `_: type`: `let positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;` asks its caller for the bound and uses it nowhere. One such a proof reads has a name, `@above: Holds(0 < n)`. A witness parameter is `use Concept(args)`. A field written `label(params) => body` inside a tuple, a structure or a witness binds as a [lambda](#lambdas) does: a name or a [pattern](#irrefutable-binder-patterns), marked `@` or not, its annotation optional, or `use _`.
 
 A binder may be an irrefutable tuple, structure or constructor pattern:
 
@@ -1672,7 +1672,7 @@ A bound the facts do not imply is refused, the report naming the facts it read a
 | `-- ` | Line comment |
 | `--- ` | Documentation comment, attached to the declaration below it |
 | `{}` / `()` | Unit type / unit value |
-| `@A: Type` / `@_: T` / `@value` | Implicit parameter or hidden structure field under its name / implicit parameter nothing names / implicit argument written explicitly |
+| `@A: Type` / `@_: T` / `@value` | Implicit parameter or hidden structure field under its name / implicit parameter nothing reads / implicit argument written explicitly |
 | `use C(A)` / `use _` / `use value` | Witness parameter of a signature / its place in a lambda / witness argument written explicitly, or a concept literal's superclass |
 | `?` | Goal — reports the scope, the type and the fits, and fails the compilation |
 | `term!` | Monadic bind through `Monad`, lifting an action of another monad through `Monad/Lift` |
