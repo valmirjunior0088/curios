@@ -14,7 +14,7 @@
 //!
 //! **Nothing is asked while anything waits.** A bound refused in a scope that holds an unsolved metavariable, or that holds one itself, is asked again once it is solved, and may be proved then as it would be with no asking of this kind: so the bound is asked here only where its refusal stands.
 //!
-//! **An arm no value reaches keeps its refusal.** Its facts contradict one another and would prove any bound, and what its reader is told is that the arm is never taken. So a proof is given up where the equations it was asked with, those an inner one answers for among them, prove `False` together, unless `False` is the bound by its name, as `prove(@False)` and a case no arm takes ask for it.
+//! **An arm shown to be reached by no value proves any bound**, as one the search refutes does: its facts contradict one another, and what follows from them follows whatever a guard is spelled as.
 //!
 //! **The facts that bear on the bound are asked first** ([`bearing_on`]), and every fact only where those do not prove it. An arm deep in a record's checks holds two for each field, each taken by elaborating it and read against every other, and a bound of one field rests on two.
 //!
@@ -24,17 +24,15 @@
 
 use {
     super::{
-        Again, Carried, Entailed, Equation, REWRITES, Stated, Trivial, case_of, entail, equation_of, names, reflexivity_of, rewritten, stated, trivially_inhabited, unfoldings,
+        Again, Carried, Entailed, Equation, REWRITES, Stated, Trivial, case_of, entail,
+        equation_of, reflexivity_of, rewritten, stated, trivially_inhabited, unfoldings,
     },
     crate::{
         Context, Error, HeldFrames, Mode, abstract_occurrences, children, elaborate, is_prop,
         reduce_with, zonk_solved_term_metas,
     },
     curios_common::recurse,
-    curios_core::{
-        Bound, Build, Exhaustion, Free, Global, Intrinsic, Probe, Subterm, Term,
-        Universes,
-    },
+    curios_core::{Bound, Build, Exhaustion, Free, Global, Intrinsic, Probe, Subterm, Term},
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
     std::{collections::HashSet, mem},
@@ -45,8 +43,6 @@ use {
 struct Fact {
     scrutinee: Term,
     case: Term,
-    /// Whether the equation is what its spelling is answered by: the innermost under it.
-    answers: bool,
     /// What the scrutinee computes to, which is what of it stands in what a call computes to.
     computed: Term,
     /// What each call standing in the scrutinee computes to ([`unfoldings`]).
@@ -130,7 +126,7 @@ pub fn from_hypotheses(
     asked.map(Some)
 }
 
-/// The equations in force, nearest first, each scrutinee's calls unfolded with none of them in force.
+/// The equations in force, nearest first, each scrutinee's calls unfolded with none of them in force. Of two under one spelling the inner one alone, which answers for it: the outer is handed over by nothing where the bound stands.
 fn in_force(context: &mut Context) -> Result<Vec<Fact>, Error> {
     let entries = context
         .visible_scrutinee_entries()
@@ -149,12 +145,14 @@ fn in_force(context: &mut Context) -> Result<Vec<Fact>, Error> {
         let mut met = HashSet::new();
         let mut facts = Vec::with_capacity(entries.len());
         for (scrutinee, case) in entries {
+            if !met.insert(scrutinee.hash_up_to_universes()) {
+                continue;
+            }
             let unfolded = unfoldings(context, &scrutinee)?
                 .into_iter()
                 .map(|(_, unfolded)| unfolded)
                 .collect();
             facts.push(Fact {
-                answers: met.insert(scrutinee.hash_up_to_universes()),
                 case,
                 computed: reduce_with(context, &scrutinee)?,
                 scrutinee,
@@ -289,7 +287,7 @@ impl Hypotheses {
         facts: &[Fact],
         bound: &Term,
     ) -> Result<Option<Term>, Error> {
-        for fact in facts.iter().filter(|fact| fact.answers) {
+        for fact in facts {
             self.take(context, fact)?;
         }
         let bound = self.spelled(context, bound)?;
@@ -300,18 +298,6 @@ impl Hypotheses {
                 None => return Ok(None),
             },
         };
-
-        let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
-        if !names(&bound, empty) {
-            // Assumed for the question alone: nothing hands one over, and the proof is found already.
-            for fact in facts.iter().filter(|fact| !fact.answers) {
-                self.take(context, fact)?;
-            }
-            let empty = Term::instance(empty, Universes::default());
-            if self.proved(context, &empty)?.is_some() {
-                return Ok(None);
-            }
-        }
 
         self.applied(context, bound, proof)
     }

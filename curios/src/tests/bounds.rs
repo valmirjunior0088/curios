@@ -3636,9 +3636,9 @@ fn a_bound_follows_from_the_facts_of_two_arms_together() {
     }
 }
 
-/// What the facts of an arm no value reaches prove together is proved where a program asks for the contradiction by its name, and any other bound given up there is refused with what its reader can use: that the arm is never taken.
+/// What the facts of an arm no value reaches prove together proves what is asked there: the contradiction itself, by its name, and any bound.
 #[test]
-fn a_contradiction_among_the_facts_of_an_arm_is_used_where_it_is_asked_for() {
+fn a_contradiction_among_the_facts_of_an_arm_proves_what_is_asked_there() {
     let program = |body: &str| {
         fill!(
             r#"
@@ -3653,11 +3653,7 @@ fn a_contradiction_among_the_facts_of_an_arm_is_used_where_it_is_asked_for() {
     };
 
     assert_eq!(run(&program("match prove(@False) end")), b"1");
-    let refusal = error(&program("10 / n"));
-    assert!(
-        refusal.contains("undischarged bound") && refusal.contains("this arm is never taken"),
-        "{refusal}"
-    );
+    assert_eq!(run(&program("10 / n")), b"1");
 }
 
 /// A match leaves a case to no arm where the facts of the arms around it rule it out together, as it does where one alone does: a length one short of two is not nought. Under a guard that says less the case is missed.
@@ -3687,7 +3683,7 @@ fn asking_a_bound_again_says_where_its_allowance_ran_out() {
         use /std/Bool/{Holds}
         let told(b: Bool, @_: Holds(b)) -> Nat => 1;
         let down(n: Nat, k: Nat) -> Nat => match n | 0 => k | m + 1 => down(m, k + 1) end;
-        let f(z: Nat) -> Nat => match down(1000, z) | 3 => told(z < 3) | _ => 0 end;
+        let f(z: Nat) -> Nat => match down(1000, z) | 1003 => told(z < 3) | _ => 0 end;
         /std/print("")
     "#;
 
@@ -4009,10 +4005,10 @@ fn a_bound_is_asked_with_every_fact_where_those_that_bear_on_it_are_short() {
     assert!(refusal.contains("undischarged bound"), "{refusal}");
 }
 
-/// A bound that follows from the facts that bear on it is proved where others contradict one another, since its proof uses none of them; one that would follow from the contradiction alone is refused as in any arm no value reaches.
+/// A bound is proved in an arm the facts show no value reaches, by a contradiction that has nothing to do with it and that a check spelled as a function hides from the search: as it is where the comparisons are written out. Where the same facts agree it is refused.
 #[test]
-fn a_contradiction_that_does_not_bear_on_a_bound_takes_nothing_from_its_proof() {
-    let program = |asked: &str| {
+fn a_bound_in_an_arm_no_value_reaches_is_proved_however_its_guards_are_spelled() {
+    let program = |guard: &str, compared: &str| {
         fill!(
             r#"
             use /std/{Nat, Bool, Option}
@@ -4020,16 +4016,22 @@ fn a_contradiction_that_does_not_bear_on_a_bound_takes_nothing_from_its_proof() 
             let told(b: Bool, @_: Holds(b)) -> Nat => 1;
             let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
             let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat =>
-                match g(0) | none() => 0 | some(z) => match fits(g(0)) | false => 0 | true => match 7 < z | false => 0 | true => match g(y) | none() => 0 | some(x) => match fits(g(y)) | false => 0 | true => ${asked} end end end end end;
+                match g(0) | none() => 0 | some(z) => match ${guard} | false => 0 | true => match ${compared} | false => 0 | true => told(y < 4) end end end;
             /std/print("")
             "#,
-            asked
+            guard,
+            compared
         )
     };
 
-    assert_eq!(typecheck(&program("told(x < 5)")), Ok(()));
-    let refusal = error(&program("told(x < 4)"));
-    assert!(refusal.contains("undischarged bound"), "{refusal}");
+    for guard in ["fits(g(0))", "z < 5"] {
+        assert_eq!(typecheck(&program(guard, "7 < z")), Ok(()), "{guard}");
+        let refusal = error(&program(guard, "3 < z"));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{guard}`: {refusal}"
+        );
+    }
 }
 
 /// What was tried on the way to a bound's proof is held to nothing: matches around it on a function not shown to end, which the proof names nowhere, leave the bound proved, whether the facts are read as they stand or rewritten by one another.

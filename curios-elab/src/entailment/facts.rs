@@ -3247,7 +3247,7 @@ fn side(context: &mut Context, stated: Term) -> Result<Disjunction, Error> {
 }
 
 /// Whether `head` is `name` at any instance, as an elaborated statement writes a declaration.
-pub fn names(head: &Term, name: Global) -> bool {
+fn names(head: &Term, name: Global) -> bool {
     matches!(&**head, Subterm::Instance(instance) if instance.name == name)
 }
 
