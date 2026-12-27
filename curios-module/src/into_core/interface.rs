@@ -815,7 +815,7 @@ fn unresolved_export_head(
     }
 }
 
-/// Every public interface in scope that carries `label` in the namespace `sought` names, as the absolute path the label has there: the paths a refusal offers for a name that resolved to nothing. Found by the label alone — a module and a declaration of one name are two things, and nothing here pairs a path with another that exports the same declaration. Read off the public interfaces, where a `pub use` is a binding of the re-exporting module, rather than the declaration table, because the path a reader may write is the exporting module's: `/std/Bool` is `pub use Bool/{let Bool}`, and Core knows only the `/sys/Bool/Bool` it stands for. Only the shortest paths are kept — a longer one is the same name through a deeper module — in the path's own order, which is deterministic and nothing more.
+/// Every public interface in scope that carries `label` in the namespace `sought` names, as the absolute path the label has there: the paths a refusal offers for a name that resolved to nothing. Found by the label alone — a module and a declaration of one name are two things, and nothing here pairs a path with another that exports the same declaration. Read off the public interfaces, where a `pub use` is a binding of the re-exporting module, rather than the declaration table, because the path a reader may write is the exporting module's: `/std/Bool` is `pub use Bool/{let Bool}`, and Core knows only the `/sys/Bool/Bool` it stands for. Of each unit only the shortest paths are kept — a longer one is the same name through a deeper module of it, where how deep one unit keeps a name says nothing of how deep another does — in the path's own order, which is deterministic and nothing more.
 ///
 /// A candidate `consumer` may not write is dropped first — one under a root the unit may not name, or one through a module it cannot see — because a report that offered one would spell a way out the next compile refuses. Dropping before the shortest paths are kept rather than after is what makes the rule reachability instead of depth: `/sys/Nat` stands beside `/std/Nat` at the same length, and a reachable route below an internal one is still worth offering.
 pub fn carriers(
@@ -843,8 +843,12 @@ pub fn carriers(
         .filter(|path| reach.refused(path.segments()).is_none())
         .collect::<Vec<_>>();
     found.sort_by_key(|path| (path.segments().len(), path.join()));
-    let shortest = found.first().map(|path| path.segments().len());
-    found.retain(|path| Some(path.segments().len()) == shortest);
+    let unit = |path: &Qualifier| Mount::owning(reach.mounts(), path).map(|mount| mount.prefix);
+    let mut shortest = BTreeMap::new();
+    for path in &found {
+        shortest.entry(unit(path)).or_insert(path.segments().len());
+    }
+    found.retain(|path| shortest.get(&unit(path)) == Some(&path.segments().len()));
     found
 }
 

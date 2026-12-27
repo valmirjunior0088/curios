@@ -220,6 +220,68 @@ fn a_name_the_program_and_a_unit_both_hold_is_offered_both_ways() {
     assert!(!error.contains("/Own/{Bool}"), "{error}");
 }
 
+/// A module of the program that holds the name stands nearer the root than the library's that hold it too, and hides none of them: it is offered as it is written there, and the library's nearest beside it, as they are where the program holds none. A module beside it, where neither is in scope, is offered both by their paths.
+#[test]
+fn a_name_the_program_holds_nearer_hides_none_of_the_librarys() {
+    let program = |own: &str| {
+        refused(&fill!(
+            "use /std/{Nat}\n${own}\nlet _m: Nat = map([1], (n) => n);\n/std/print(\"x\")\n",
+            own
+        ))
+    };
+    let library = "`map` is `/std/List/map`\n│  write it absolute, or `use /std/List/{map}`";
+
+    let alone = program("");
+    assert!(
+        alone.contains(library) && !alone.contains("did you mean"),
+        "{alone}"
+    );
+
+    let own = program("mod Own { pub let map(n: /std/Nat) -> /std/Nat => n; }");
+    assert!(
+        own.contains("did you mean `Own/map`?")
+            && own.contains(library)
+            && !own.contains("`use /Own/{map}`"),
+        "{own}"
+    );
+
+    let beside = refused(
+        r#"
+        mod Own { pub let map(n: /std/Nat) -> /std/Nat => n; }
+        mod Beside { let _m: /std/Nat = map([1], (n) => n); }
+        /std/print("x")
+    "#,
+    );
+    assert!(
+        beside.contains("`use /Own/{map}`") && beside.contains(library),
+        "{beside}"
+    );
+}
+
+/// A name a module in scope holds is told by that module, and hides the library's deeper ones as it does where nothing is imported: a declaration and the lemmas about it share a name, and the lemmas are no way to what was meant. One as near is told beside it.
+#[test]
+fn a_name_held_in_scope_brings_up_none_that_lies_deeper() {
+    for (module, call, others) in [
+        ("Nat", "succ(1)", 0),
+        ("List", "first([1])", 0),
+        ("rand", "below(6)", 1),
+    ] {
+        let error = refused(&fill!(
+            "use /std/{${module}}\nlet _m = ${call};\n/std/print(\"x\")\n",
+            module,
+            call
+        ));
+        let name = call.split('(').next().expect("a call names a function");
+
+        assert!(error.contains(&format!("`{module}/{name}`")), "{error}");
+        assert_eq!(
+            error.matches("write it absolute").count(),
+            others,
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn a_literals_head_that_names_nothing_is_offered_the_structure_it_is_near() {
     let error = refused(

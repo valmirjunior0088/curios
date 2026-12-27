@@ -50,7 +50,7 @@ pub struct Unresolved {
     pub missing: Missing,
     /// What the reader may have meant that the scope there holds, as it is written there: the name nearest to the one written, by `curios_common::nearest`, and after it each path to a declaration of the very name through a module in scope, `Option/some` for `some`.
     pub meant: Vec<String>,
-    /// The shortest absolute paths the unit may write that carry the name the reader reached for, each a way to what may have been meant: the failed step itself where the scope it was written in holds nothing of that name, save a path to what one of `meant` reaches, and the step after it where the failed step is a root the unit may not name. Found by the name alone, in the namespace it was sought in: a module and a declaration of one name are two things, and nothing here pairs a path with another that happens to export the same declaration.
+    /// Of each unit, the shortest absolute paths the reader's may write that carry the name they reached for, each a way to what may have been meant: the failed step itself where the scope it was written in holds nothing of that name, save a path to what one of `meant` reaches, and the step after it where the failed step is a root the unit may not name. Found by the name alone, in the namespace it was sought in: a module and a declaration of one name are two things, and nothing here pairs a path with another that happens to export the same declaration.
     pub elsewhere: Vec<Qualifier>,
 }
 
