@@ -690,18 +690,98 @@ fn answered_on(
     Ok((sequenced && !answer.mentions_free(&given)).then_some(answer))
 }
 
-/// Whether `Monad/lift` written out could carry an action of `own` to where one of `wanted` is expected, two monads as functions of their value ([`monad_of`]): where an edge stands between the two, or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
+/// What tells one monad from another where neither is compared whole: the former it applies, which a declared witness is keyed by, or the variable it is, whose witnesses are premises.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MonadHead {
+    Former(HeadKey),
+    Variable(Free),
+}
+
+impl MonadHead {
+    /// The head of `whnf`, weak-head normal, a monad or an action of one: `None` where it applies neither a former nor a variable.
+    pub fn of_whnf(whnf: &Term) -> Option<Self> {
+        if let Some(former) = HeadKey::of_whnf(whnf) {
+            return Some(Self::Former(former));
+        }
+        // A variable at all its arguments but the value's is a monad as a function of that value, which [`HeadKey::of_whnf`] reads past for a former.
+        let mut applied = whnf;
+        while let Subterm::Func(func) = &**applied {
+            applied = func.telescope.terminal();
+        }
+
+        match applied.head_name()? {
+            Mention::Local(name) => Some(Self::Variable(name)),
+            Mention::Declaration(_) => None,
+        }
+    }
+}
+
+/// Whether a witness of `concept` stands at `heads` where the context does: one declared there, elaborated or not, or one a premise in scope is, or reaches through a superclass ([`premise_where`]).
 ///
-/// Read off the edge's key and never by resolving the embedding, which could consume a parked goal: an edge that stands and does not fit the two as they are applied, or whose premise fails, is what the lift, once written, reports.
-pub fn may_embed(context: &Context, module: Option<&Qualifier>, own: &Term, wanted: &Term) -> bool {
+/// **By the heads alone, and never by resolving.** What asks it goes on to resolve the witness, or is a lint or a report, which may make no declaration wait for another's witness and consume no parked goal. So a witness that stands and does not fit the parameters as they are applied, or whose own premise fails, is what a use of it reports.
+///
+/// [`Error::Poisoned`] where the one that would decide it may be a witness the parser could not read.
+pub fn has_witness_at(
+    context: &mut Context,
+    concept: &Global,
+    heads: &[MonadHead],
+) -> Result<bool, Error> {
+    let formers = heads
+        .iter()
+        .map(|head| match head {
+            MonadHead::Former(former) => Some(former.clone()),
+            MonadHead::Variable(_) => None,
+        })
+        .collect::<Option<Vec<_>>>();
+    if let Some(formers) = &formers
+        && context.witness_declared(concept, &WitnessKey::from(formers.clone()))
+    {
+        return Ok(true);
+    }
+
+    let premises = context.witness_scope().cloned().collect::<Vec<_>>();
+    let given = premise_where(context, &premises, |context, type_| {
+        let type_ = reduce_with(context, type_)?;
+        let Some((stated, _, params)) = as_concept_app(context, &type_) else {
+            return Ok(false);
+        };
+        if stated != *concept {
+            return Ok(false);
+        }
+        let mut read = Vec::with_capacity(heads.len());
+        for (_, param) in keyed(context, concept, &params) {
+            read.push(MonadHead::of_whnf(&reduce_with(context, param)?));
+        }
+
+        Ok(read.iter().map(Option::as_ref).eq(heads.iter().map(Some)))
+    })?;
+    if given.is_some() {
+        return Ok(true);
+    }
+
+    match formers.is_some_and(|formers| may_be_lost(context, concept, &formers)) {
+        true => Err(Error::Poisoned),
+        false => Ok(false),
+    }
+}
+
+/// Whether `Monad/lift` written out could carry an action of `own` to where one of `wanted` is expected, two monads as functions of their value ([`monad_of`]): where an edge stands between the two ([`has_witness_at`]), or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
+pub fn may_embed(
+    context: &mut Context,
+    module: Option<&Qualifier>,
+    own: &Term,
+    wanted: &Term,
+) -> Result<bool, Error> {
     let (Some(own), Some(wanted)) = (HeadKey::of_whnf(own), HeadKey::of_whnf(wanted)) else {
-        return true;
+        return Ok(true);
     };
     let lift = Global::Authored(context.syntax().lift.lift.concept.qualifier());
     let heads = [own, wanted];
+    if module.is_some_and(|module| may_declare(context, module, &lift, &heads)) {
+        return Ok(true);
+    }
 
-    context.witness_declared(&lift, &WitnessKey::from(heads.clone()))
-        || module.is_some_and(|module| may_declare(context, module, &lift, &heads))
+    has_witness_at(context, &lift, &heads.map(MonadHead::Former))
 }
 
 /// `monad`, a function of its value ([`monad_of`]), as `written` spells it, a type of it that applies a name: `(A) => Parse(Str, A)` for `Parse(Str, Byte)`, whose reduct names what `Parse` is defined as. Which argument of the name is the value is `monad`'s to say: the one the name applied to a value there is `monad` at that value. `None` where `written` applies no name, a nominal type being spelled by its reduct already, and where no one argument is the value.
@@ -2173,6 +2253,17 @@ pub fn premise_answering<'a>(
     premises: &'a [(Free, Term)],
     edge: &Term,
 ) -> Result<Option<&'a Term>, Error> {
+    premise_where(context, premises, |context, type_| {
+        Ok(matches!(probe_match(context, type_, edge)?, Probe::Yes))
+    })
+}
+
+/// The first of `premises`, each a dictionary by its binder with its type, whose type `holds` of, or the type of a superclass of its own, by depth.
+fn premise_where<'a>(
+    context: &mut Context,
+    premises: &'a [(Free, Term)],
+    mut holds: impl FnMut(&mut Context, &Term) -> Result<bool, Error>,
+) -> Result<Option<&'a Term>, Error> {
     let mut frontier = premises
         .iter()
         .enumerate()
@@ -2185,7 +2276,7 @@ pub fn premise_answering<'a>(
     while !frontier.is_empty() {
         let mut next = Vec::new();
         for node in &frontier {
-            if let Probe::Yes = probe_match(context, &node.type_, edge)? {
+            if holds(context, &node.type_)? {
                 let (_, type_) = &premises[node.premise];
                 return Ok(Some(type_));
             }

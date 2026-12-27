@@ -273,7 +273,7 @@ pub let greet() -> Io({}) =>
     );
 }
 
-/// An action is told of the `!` where one runs it, and that none does everywhere else: in a function that answers no action, in one that answers an action nothing embeds it in, and in a top-level value, which is no function's body. A `Test` and a `Try` take an `Io` by the edge the library declares, and what a region headed by a variable takes is its function's premise, which is not known to be missing.
+/// An action is told of the `!` where one runs it, and that none does everywhere else: in a function that answers no action, in one that answers an action nothing embeds it in, and in a top-level value, which is no function's body. A `Test` and a `Try` take an `Io` by the edge the library declares, and an `Option` by the one its function takes as a premise.
 #[test]
 fn an_action_bound_where_no_bang_stands_is_told_so() {
     let run = "run it with `!`, or delete it";
@@ -297,8 +297,8 @@ fn an_action_bound_where_no_bang_stands_is_told_so() {
             run,
         ),
         (
-            "(@M: (Type) -> Type, use /std/ops/Monad(M), n: /std/Nat) -> M(/std/Nat) =>",
-            "/std/ops/Monad/pure(n)",
+            "(n: /std/Nat, use /std/ops/Monad/Lift(/std/Io, /std/Option)) -> /std/Option(/std/Nat) =>",
+            "/std/Option/some(n)",
             run,
         ),
         ("(n: /std/Nat) -> /std/Nat =>", "n", stranded),
@@ -324,6 +324,97 @@ fn an_action_bound_where_no_bang_stands_is_told_so() {
                 "unused-let: unused let\n  `said` is an action this program never runs\n  {way_out}"
             )],
             "{declared}"
+        );
+    }
+}
+
+/// In a region whose monad is a variable, what a `!` runs is what the function's premises say: an `Io` where one of them embeds it, itself or through a superclass, and none where none does, and an action of the variable's own monad wherever that is known to be one.
+#[test]
+fn an_action_bound_in_a_region_of_a_variable_is_told_by_its_premises() {
+    let run = "run it with `!`, or delete it";
+    let stranded =
+        "no `!` runs it here: delete it, or bind it in a function whose answer sequences it";
+
+    for (premises, bound, way_out) in [
+        (
+            "use Monad(M), use Monad/Lift(Io, M)",
+            "/std/print(\"a\")",
+            run,
+        ),
+        ("use Carries(M)", "/std/print(\"a\")", run),
+        ("use Monad(M)", "/std/print(\"a\")", stranded),
+        ("use Monad(M)", "m", run),
+    ] {
+        let unit = unit_of(&fill!(
+            "use /std/{Nat, Str, Io}
+use /std/ops/{Monad}
+
+pub concept Carries(M: (Type) -> Type): pub Type {
+    use Monad(M),
+    use Monad/Lift(Io, M),
+    named: Str,
+}
+
+pub let kept(@M: (Type) -> Type, ${premises}, m: M(Nat)) -> M(Nat) =>
+    let said = ${bound};
+    m;
+",
+            premises,
+            bound
+        ));
+
+        assert_eq!(
+            lints_of(&unit),
+            [format!(
+                "unused-let: unused let\n  `said` is an action this program never runs\n  {way_out}"
+            )],
+            "{premises}: {bound}"
+        );
+    }
+}
+
+/// A premise names the monad of a variable at two arguments by a function of its value, and a `!` runs an action of it.
+#[test]
+fn an_action_of_a_variable_at_two_arguments_is_told_of_the_bang() {
+    let unit = unit_of(
+        "use /std/{Nat, Str}
+use /std/ops/{Monad}
+
+pub let kept(@M: (Type, Type) -> Type, use Monad((A: Type) => M(Str, A)), m: M(Str, Nat)) -> M(Str, Nat) =>
+    let said = m;
+    m;
+",
+    );
+
+    assert_eq!(
+        lints_of(&unit),
+        [
+            "unused-let: unused let\n  `said` is an action this program never runs\n  run it with `!`, or delete it"
+        ]
+    );
+}
+
+/// A value at a variable applied is an action where a premise calls the variable a monad. Where none does it is a value like another, whatever else its function takes as a premise.
+#[test]
+fn a_value_at_a_variable_no_premise_calls_a_monad_is_no_action() {
+    for (imported, premise) in [("", ""), ("use /std/ops/{Eql}\n", "use Eql(Nat), ")] {
+        let unit = unit_of(&fill!(
+            "use /std/{Nat}
+${imported}
+pub let kept(@F: (Type) -> Type, ${premise}x: F(Nat)) -> F(Nat) =>
+    let said = x;
+    x;
+",
+            imported,
+            premise
+        ));
+
+        assert_eq!(
+            lints_of(&unit),
+            [
+                "unused-let: unused let\n  `said` is never used, and its value runs no action\n  delete it"
+            ],
+            "{premise}"
         );
     }
 }

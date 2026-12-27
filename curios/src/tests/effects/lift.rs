@@ -287,6 +287,29 @@ fn an_action_of_a_rigid_monad_lifts_through_its_premise() {
     typecheck(&source).expect("each premise carries its action");
 }
 
+/// A former whose `Monad` is a premise is a monad as one with a declared witness is: its action is embedded in another's region through the premise that says how, and is refused where none does.
+#[test]
+fn an_action_whose_monad_is_a_premise_lifts_through_another() {
+    let program = |edge: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Io}
+        use /std/ops/{Monad}
+        pub struct Box(A: Type): pub Type { A }
+        pub let opened(use Monad(Box)${edge}, held: Box(Nat)) -> Io(Nat) =>
+            let n = held!;
+            Io/pure(n);
+        ()
+        "#,
+            edge
+        )
+    };
+
+    typecheck(&program(", use Monad/Lift(Box, Io)")).expect("the premise carries the action");
+    let refused = typecheck(&program("")).expect_err("nothing carries the action");
+    assert!(refused.contains("Monad/Lift(Box, Io)"), "{refused}");
+}
+
 /// Two monads one former makes are two where an argument of it differs, whether the two are variables or constructors: an action of the one lifts in a region of the other through the edge between them. Without the edge each is refused for it, and at one tag nothing is lifted and none is asked for.
 #[test]
 fn an_action_lifts_where_an_argument_of_its_monad_differs() {
@@ -990,7 +1013,7 @@ fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
     .expect("what the report names is what a program writes");
 }
 
-/// The other half: a lift is advised where an edge stands, where this program may declare one, and where a monad is a variable, whose edge is a premise. Written as advised, each whose edge stands is accepted, and the one whose edge does not is told the edge to declare.
+/// The other half: a lift is advised where an edge stands, declared or a premise of the function, where this program may declare one, and where a monad is a variable, whose edge is a premise. Written as advised, each whose edge stands is accepted, and the one whose edge does not is told the edge to declare.
 #[test]
 fn a_mismatch_advises_a_lift_where_an_edge_may_stand() {
     let declared = |body: &str| {
@@ -1017,6 +1040,10 @@ fn a_mismatch_advises_a_lift_where_an_edge_may_stand() {
         ("let entry(a: Io/Try(Str, {})) -> Test({})", true),
         (
             "let entry(@M: (Type) -> Type, use Monad(M), use Monad/Lift(Io, M), a: Io(Nat)) -> M(Nat)",
+            true,
+        ),
+        (
+            "let entry(use Monad/Lift(Io, /std/Option), a: Io(Nat)) -> /std/Option(Nat)",
             true,
         ),
         ("let entry(a: Io(Nat)) -> Job(Nat)", false),

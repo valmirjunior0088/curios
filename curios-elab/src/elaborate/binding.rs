@@ -5,9 +5,9 @@ use {
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
-        Occurrence, ParkedWork, Provenance, Resolution, Restriction, SlotPositions,
+        MonadHead, Occurrence, ParkedWork, Provenance, Resolution, Restriction, SlotPositions,
         blocked_on_metavar, callee, check, check_as, check_is_sort, convert, differ, elaborate,
-        equate, expect, expect_as, is_prop, may_be_lost, metavar_origins, metavar_spines,
+        equate, expect, expect_as, has_witness_at, is_prop, metavar_origins, metavar_spines,
         mismatch_at, monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
         resolve_witness, resolve_witness_goal, resolve_witness_goal_or, resolved_for_display,
         resolves, states_a_type, stuck_on_metavar, written_place, zonk_solved_term_metas,
@@ -21,7 +21,10 @@ use {
     curios_num::{Floating, Integer, Natural},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
     curios_tracing::profile,
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        slice,
+    },
 };
 
 /// Elaborate a local `let` block. The bindings are a flat `Vec` in one node, so this loops over them — elaborating each binding's type/body, minting its binder, and defining it in a single frame — rather than recursing once per binding, which a long straight-line sequence of `let`s would overflow the stack with. The tail continues with one ordinary (recursive) `elaborate`, its depth bounded by how the tail nests, not by chain length. Rebuilding is one `Term::let_block`, which closes the bindings back into a single flat `Let` in one pass. The whole block is one source term with one extent, stamped by `elaborate`'s wrapper — no per-binding extent bookkeeping.
@@ -802,22 +805,36 @@ fn region_monad(
     }
 }
 
-/// Whether `type_`, weak-head normal, is an action of a monad: a former under which a `Monad` witness is declared, elaborated or not — the concept the registry's bind is a method of — or a variable applied, whose witness is a premise the resolution of an embedding asks for. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded, and [`Error::Poisoned`] where the one that would decide it may be a witness the parser could not read.
+/// Whether `type_`, weak-head normal, is an action of a monad: a former a `Monad` witness stands at, declared, elaborated or not, or a premise's ([`has_witness_at`]) — the concept the registry's bind is a method of — or a variable applied, whose witness is a premise the resolution of an embedding asks for. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded, and [`Error::Poisoned`] where the one that would decide it may be a witness the parser could not read.
 pub fn is_action(context: &mut Context, type_: &Term) -> Result<bool, Error> {
-    let Some(head) = HeadKey::of_whnf(type_) else {
+    let Some(former) = HeadKey::of_whnf(type_) else {
         return applies_a_monad(context, type_);
     };
     let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
 
-    let key = WitnessKey::from([head]);
-    if context.witness_declared(&monad, &key) {
+    has_witness_at(context, &monad, &[MonadHead::Former(former)])
+}
+
+/// Whether a `!` runs an action of type `type_` in a region of type `region`, as far as the heads of the two say: the region is a monad's, and the action is of that monad or of one an edge embeds in it. It is what [`elaborate_bang`] settles by elaborating the action and resolving its witnesses, for a reader that may do neither ([`has_witness_at`]).
+pub fn bang_runs(context: &mut Context, type_: &Term, region: &Term) -> Result<bool, Error> {
+    let region = reduce_with(context, region)?;
+    let Some(here) = MonadHead::of_whnf(&region) else {
+        return Ok(false);
+    };
+    let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
+    if !has_witness_at(context, &monad, slice::from_ref(&here))? {
+        return Ok(false);
+    }
+    let type_ = reduce_with(context, type_)?;
+    let Some(own) = MonadHead::of_whnf(&type_) else {
+        return Ok(false);
+    };
+    if own == here {
         return Ok(true);
     }
+    let lift = Global::Authored(context.syntax().lift.lift.concept.qualifier());
 
-    match may_be_lost(context, &monad, key.heads()) {
-        true => Err(Error::Poisoned),
-        false => Ok(false),
-    }
+    has_witness_at(context, &lift, &[own, here])
 }
 
 /// Whether `type_`, weak-head normal, is a variable of the enclosing scope applied as a monad is, by the variable's own type: one that takes a type last and answers a type, as `M: (Type) -> Type` does. A family over values is applied alike, and `P(n)` is no action, a proposition least of all.

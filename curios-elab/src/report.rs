@@ -1439,7 +1439,7 @@ fn unembedded_action(
         return None;
     }
     let mut taken = Vec::new();
-    if !may_embed(context, module, &action, &expected) {
+    if !may_embed(context, module, &action, &expected).ok()? {
         if HeadKey::of_whnf(&action) != HeadKey::of_whnf(&expected) {
             taken = passages(context, Some(this), [&action, &expected], None);
         }

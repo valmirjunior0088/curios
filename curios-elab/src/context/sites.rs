@@ -6,17 +6,19 @@
 
 use {
     crate::{
-        Context, HeldFrames, LINT_ALLOWANCE, Mode, Resolved, SettledPlace, Traces, elaborate,
-        is_action, may_be_lost, recorded, reduce_with, site_lints, zonk_solved_term_metas,
+        Context, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead, Resolved, SettledPlace, Traces,
+        bang_runs, elaborate, has_witness_at, recorded, reduce_with, site_lints,
+        zonk_solved_term_metas,
     },
     curios_core::{
-        Bound, Definitions, Extent, Free, Global, HeadKey, Subterm, Term, WitnessKey, WrittenBinder,
+        Bound, Definitions, Extent, Free, Global, HeadKey, Subterm, Term, WrittenBinder,
     },
     curios_surface::{FieldLabel, Lint, Lowered, SiteClass, WrittenAt},
     curios_tracing::sample,
     std::{
         collections::{BTreeMap, BTreeSet},
         rc::Rc,
+        slice,
     },
 };
 
@@ -61,10 +63,11 @@ struct Opened {
 /// What a site is opened as, which says what its class is asked for.
 #[derive(Debug, Clone)]
 pub enum Binding {
-    /// A `let`'s binder, which may hold an action: its type is reduced, through the one field of a struct and against the region its block is checked at, where it is (`Some`). `sequences` is whether a `!` may stand there ([`Context::sequences`]), read where the site opens, since the frames that say so have closed where it is classed.
+    /// A `let`'s binder, which may hold an action: its type is reduced, through the one field of a struct and against the region its block is checked at, where it is (`Some`). `sequences` is whether a `!` may stand there ([`Context::sequences`]), read where the site opens, since the frames that say so have closed where it is classed. `premised` holds those frames where a premise stands among them, which the class is then asked on: a premise may be the witness that makes a type a monad's, or embeds one monad in another.
     Let {
         region: Option<Term>,
         sequences: bool,
+        premised: Option<HeldFrames>,
     },
     /// A parameter, or a pattern's binder, which a lint asks only whether it binds `{}`: read off its type as it stands, so deciding it reads no declaration and adds nothing to what its declaration's reuse depends on. A `{}` spelled through an alias has no class.
     Slot,
@@ -185,18 +188,22 @@ impl Context<'_> {
     }
 
     /// What the written binder at `place`, bound by a `let` in a block checked at `region`, is opened as: a slot where it is a match pattern's ([`Context::note_pattern_site`]), a `let`'s binder otherwise.
-    pub(crate) fn site_binding(&self, place: Option<u32>, region: Option<&Term>) -> Binding {
-        match place.is_some_and(|place| {
+    pub(crate) fn site_binding(&mut self, place: Option<u32>, region: Option<&Term>) -> Binding {
+        let patterned = place.is_some_and(|place| {
             self.underway
                 .sites
                 .patterns
                 .contains(&(self.declaration(), place))
-        }) {
-            true => Binding::Slot,
-            false => Binding::Let {
-                region: region.cloned(),
-                sequences: self.sequences(),
-            },
+        });
+        if patterned {
+            return Binding::Slot;
+        }
+        let premised = self.witness_scope().next().is_some();
+
+        Binding::Let {
+            region: region.cloned(),
+            sequences: self.sequences(),
+            premised: premised.then(|| self.hold_frames()),
         }
     }
 
@@ -478,8 +485,18 @@ impl Context<'_> {
         let mut classes = BTreeMap::<(Option<Global>, u32), Option<SiteClass>>::new();
         for site in opened {
             let class = match &site.binding {
-                Binding::Let { region, sequences } => {
-                    self.class_of(&site.type_, region.as_ref(), *sequences)
+                Binding::Let {
+                    region,
+                    sequences,
+                    premised,
+                } => {
+                    let class = |context: &mut Self| {
+                        context.class_of(&site.type_, region.as_ref(), *sequences)
+                    };
+                    match premised {
+                        Some(frames) => self.standing_on(frames, class),
+                        None => class(self),
+                    }
                 }
                 Binding::Slot => Self::slot_class(&zonk_solved_term_metas(self, &site.type_)),
             };
@@ -537,7 +554,7 @@ impl Context<'_> {
             .then_some(SiteClass::Unit)
     }
 
-    /// What `type_` is to a lint: `{}`, an action, or neither. An action is an `Io`, a struct that wraps one in its one field, or an application of the monad of `region` — the type a `!` reads its region off — and each of the last two is a monad's, one a `Monad` witness is declared at the head of: a struct over an `Io` with none is a value like another, which no `!` runs.
+    /// What `type_` is to a lint: `{}`, an action, or neither. An action is an `Io`, a struct that wraps one in its one field, or an application of the monad of `region` — the type a `!` reads its region off — and each of the last two is a monad's, one a `Monad` witness stands at ([`has_witness_at`]): a struct over an `Io` with none is a value like another, which no `!` runs, and so is one at a variable no premise calls a monad.
     fn classify(&mut self, type_: &Term, region: Option<&Term>) -> Option<SiteClass> {
         let reduced = reduce_with(self, type_).ok()?;
         if let Subterm::TupleType(tuple) = &*reduced
@@ -545,15 +562,18 @@ impl Context<'_> {
         {
             return Some(SiteClass::Unit);
         }
-        let head = HeadKey::of_whnf(&reduced);
-        if head == Some(HeadKey::Io) {
+        let head = MonadHead::of_whnf(&reduced)?;
+        if head == MonadHead::Former(HeadKey::Io) {
             return Some(SiteClass::Action);
         }
-        let head = head.filter(|head| self.is_monad_head(head))?;
+        let monad = Global::Authored(self.syntax().monad.bind.concept.qualifier());
+        if !has_witness_at(self, &monad, slice::from_ref(&head)).ok()? {
+            return None;
+        }
         if let Some(region) = region
             && reduce_with(self, region)
                 .ok()
-                .and_then(|region| HeadKey::of_whnf(&region))
+                .and_then(|region| MonadHead::of_whnf(&region))
                 == Some(head)
         {
             return Some(SiteClass::Action);
@@ -589,41 +609,8 @@ impl Context<'_> {
         field.is_some_and(|field| self.wraps_an_io(&field, depth - 1))
     }
 
-    /// Whether no `!` is known to run an action of type `type_` in `region`, the type a `!` there reads its monad off: the region is no monad's, or it is of another monad than the action, in which no declared edge embeds that one.
-    ///
-    /// **It asks what a `!` asks, and by the heads alone.** An edge that stands and does not fit the two as they are applied is what the `!`, once written, reports. What is not known here strands nothing: no region, one headed by a variable, whose edges its function takes as premises, a type whose reading is refused, and a witness the parser may not have read ([`may_be_lost`]).
+    /// Whether no `!` is known to run an action of type `type_` in `region`, the type a `!` there reads its monad off ([`bang_runs`]). What is not known here strands nothing: no region, a type whose reading is refused, and a witness the parser may not have read.
     fn strands(&mut self, type_: &Term, region: Option<&Term>) -> bool {
-        let Some(region) = region else {
-            return false;
-        };
-        let Ok(region) = reduce_with(self, region) else {
-            return false;
-        };
-        match is_action(self, &region) {
-            Ok(true) => {}
-            Ok(false) => return true,
-            Err(_) => return false,
-        }
-        let Ok(type_) = reduce_with(self, type_) else {
-            return false;
-        };
-        let (Some(own), Some(here)) = (HeadKey::of_whnf(&type_), HeadKey::of_whnf(&region)) else {
-            return false;
-        };
-        if own == here {
-            return false;
-        }
-        let lift = Global::Authored(self.syntax().lift.lift.concept.qualifier());
-        let heads = [own, here];
-
-        !self.witness_declared(&lift, &WitnessKey::from(heads.clone()))
-            && !may_be_lost(self, &lift, &heads)
-    }
-
-    /// Whether a `Monad` witness is declared at `head`: what makes a region headed by it one a `!` sequences in.
-    fn is_monad_head(&self, head: &HeadKey) -> bool {
-        let concept = Global::Authored(self.syntax().monad.bind.concept.qualifier());
-
-        self.witness_declared(&concept, &WitnessKey::from([head.clone()]))
+        region.is_some_and(|region| matches!(bang_runs(self, type_, region), Ok(false)))
     }
 }
