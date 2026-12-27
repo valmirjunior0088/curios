@@ -1,59 +1,192 @@
-//! The canonical linear form of a comparison: the difference of its two sides, over atoms in one order.
+//! A polynomial over the atoms a reading is over, and the difference of a comparison's two sides as one.
 //!
-//! **One relation, one form.** `a ⋈ b` holds exactly when `a - b ⋈ 0` over ℤ, so a comparison is read as that difference: every monomial once, its coefficient over ℤ, the constant separated, and the monomials in the order of their atoms' ranks. Two comparisons of one relation whose sums differ only in spelling, association, order, or which side a term was written on have one form — and a form with no monomial left is decided by its constant's sign alone.
-//!
-//! The order is total over a caller's atoms: by rank, then — only where two atoms share a rank — by the order the caller handed them out in. The second key is the one place a form can depend on how its sums were written, and it is reached only when the caller's ranks collide; it can order two atoms, never merge them.
+//! **One relation, one form.** `a <= b` holds exactly when `a - b <= 0` over ℤ, so a comparison is read as that difference: every monomial once, its coefficient over ℤ, the constant separated, and the monomials in the order of their atoms. Two comparisons whose sums differ only in spelling, association, order, or which side a term was written on have one form, and a form with no monomial left is decided by its constant's sign alone.
 
 use {
-    curios_algebra::{Atom, Combination, Monomial, Operation, Summand},
+    super::{Integral, Number, Step},
+    curios_core::{Cost, ReduceError, Reducer},
     curios_num::Integer,
-    std::cmp::Ordering,
+    std::{collections::BTreeMap, mem},
 };
 
-/// The difference of a comparison's two sides over ℤ: its constant, its monomials in canonical order each with its coefficient, and the atoms known to be non-negative — every atom of a `Nat` side, and every atom an `Int` side read through the embedding of ℕ.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// A class of terms read as one number: its place among the classes of the table that read it, and the carrier it is a number of. Atoms are ordered by when their classes were opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Atom {
+    place: usize,
+    carrier: Integral,
+}
+
+impl Atom {
+    pub fn new(place: usize, carrier: Integral) -> Self {
+        Atom { place, carrier }
+    }
+
+    pub fn place(self) -> usize {
+        self.place
+    }
+
+    pub fn carrier(self) -> Integral {
+        self.carrier
+    }
+
+    /// Whether the atom is a natural, and so never below nought.
+    pub fn is_natural(self) -> bool {
+        self.carrier == Integral::Natural
+    }
+}
+
+/// A product of atoms, a power an atom repeated: its atoms in their order, so however a product was written it is one monomial.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Monomial(Vec<Atom>);
+
+impl Monomial {
+    /// The product of `atoms`.
+    pub fn of(mut atoms: Vec<Atom>) -> Self {
+        atoms.sort();
+        Monomial(atoms)
+    }
+
+    pub fn atoms(&self) -> &[Atom] {
+        &self.0
+    }
+
+    /// Whether every atom of the product is a natural, so that the product is one.
+    pub fn is_natural(&self) -> bool {
+        self.0.iter().all(|atom| atom.is_natural())
+    }
+}
+
+/// A polynomial with integer coefficients: each monomial once and none at nought, the constant being the monomial over no atom.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Polynomial(BTreeMap<Monomial, Integer>);
+
+impl Polynomial {
+    /// The polynomial `reading` is, a natural widened being the integer it widens to. What a product or a sum writes is paid for.
+    pub fn of(reducer: &mut impl Reducer, reading: &Number) -> Result<Self, ReduceError> {
+        reading.folded(|_, step: Step<Self>| {
+            Ok(match step {
+                Step::Literal(value) => Self::monomial(Vec::new(), value),
+                Step::Atom(atom) => Self::monomial(vec![atom], Integer::from(1)),
+                Step::Add(left, right) => {
+                    reducer.spend(left.sum_cost(&right))?;
+                    left.plus(right)
+                }
+                Step::Subtract(left, right) => {
+                    reducer.spend(left.sum_cost(&right))?;
+                    left.plus(right.negated())
+                }
+                Step::Multiply(left, right) => {
+                    reducer.spend(left.product_cost(&right))?;
+                    left.times(&right)
+                }
+                Step::Widen(natural) => natural,
+            })
+        })
+    }
+
+    fn monomial(atoms: Vec<Atom>, coefficient: Integer) -> Self {
+        let mut polynomial = Polynomial::default();
+        polynomial.gain(Monomial(atoms), coefficient);
+        polynomial
+    }
+
+    /// `coefficient` more of `monomial`.
+    fn gain(&mut self, monomial: Monomial, coefficient: Integer) {
+        let held = self.0.remove(&monomial);
+        let sum = match held {
+            Some(held) => held + coefficient,
+            None => coefficient,
+        };
+        if !sum.is_zero() {
+            self.0.insert(monomial, sum);
+        }
+    }
+
+    fn plus(mut self, mut other: Self) -> Self {
+        // The shorter is written into the longer, so a long sum is not written again at each summand.
+        if self.0.len() < other.0.len() {
+            mem::swap(&mut self, &mut other);
+        }
+        for (monomial, coefficient) in other.0 {
+            self.gain(monomial, coefficient);
+        }
+        self
+    }
+
+    fn negated(mut self) -> Self {
+        for coefficient in self.0.values_mut() {
+            *coefficient = -coefficient.clone();
+        }
+        self
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        let mut product = Polynomial::default();
+        for (left, left_coefficient) in &self.0 {
+            for (right, right_coefficient) in &other.0 {
+                product.gain(
+                    Monomial::of([left.atoms(), right.atoms()].concat()),
+                    left_coefficient.clone() * right_coefficient.clone(),
+                );
+            }
+        }
+        product
+    }
+
+    /// What [`Polynomial::plus`] writes: the shorter's monomials.
+    fn sum_cost(&self, other: &Self) -> Cost {
+        Cost::collection(self.0.len().min(other.0.len()) as u64)
+    }
+
+    /// What [`Polynomial::times`] writes: a monomial for each two, as long as the two, and its coefficient.
+    fn product_cost(&self, other: &Self) -> Cost {
+        let [
+            (left, left_factors, left_bits),
+            (right, right_factors, right_bits),
+        ] = [self, other].map(|polynomial| {
+            polynomial.0.iter().fold(
+                (0u64, 0u64, 0u64),
+                |(monomials, factors, bits), (monomial, coefficient)| {
+                    (
+                        monomials.saturating_add(1),
+                        factors.saturating_add(monomial.0.len() as u64),
+                        bits.saturating_add(coefficient.bits()),
+                    )
+                },
+            )
+        });
+        let across = |left_own: u64, right_own: u64| {
+            left_own
+                .saturating_mul(right)
+                .saturating_add(right_own.saturating_mul(left))
+        };
+        Cost::collection(
+            left.saturating_mul(right)
+                .saturating_add(across(left_factors, right_factors)),
+        )
+        .saturating_add(Cost::big_number(across(left_bits, right_bits)))
+    }
+}
+
+/// The difference of a comparison's two sides over ℤ: its constant, and its monomials in their order, each with its coefficient.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinearForm {
     pub constant: Integer,
     pub terms: Vec<(Integer, Monomial)>,
-    pub nonnegative: Vec<Atom>,
 }
 
 impl LinearForm {
-    /// `left - right`, from two combinations read over one table of atoms, with `nonnegative` the atoms that stand for naturals.
-    pub fn difference<O>(
-        left: Combination<Integer, O>,
-        right: Combination<Integer, O>,
-        mut nonnegative: Vec<Atom>,
-    ) -> Self {
-        let mut constant = left.constant.clone() - right.constant.clone();
-        let negated = right.summands.into_iter().map(|summand| Summand {
-            coefficient: -summand.coefficient,
-            ..summand
-        });
-        let difference =
-            Combination::collect(Integer::from(0), left.summands.into_iter().chain(negated))
-                .without_zeros();
-        // A monomial over no atom is a constant, wherever in a sum it was written.
-        let mut terms = Vec::with_capacity(difference.summands.len());
-        for summand in difference.summands {
-            match summand.monomial.atoms().is_empty() {
-                true => constant = constant + summand.coefficient,
-                false => terms.push((summand.coefficient, summand.monomial)),
-            }
-        }
-        terms.sort_by(|(_, left), (_, right)| canonical(left, right));
-        // Only the atoms a monomial still stands on: one that cancelled says nothing about this difference.
-        nonnegative.retain(|atom| {
-            terms
-                .iter()
-                .any(|(_, monomial)| monomial.atoms().contains(atom))
-        });
-        nonnegative.sort_by(atom_order);
-        nonnegative.dedup();
+    /// `left - right`.
+    pub fn difference(left: Polynomial, right: Polynomial) -> Self {
+        let mut difference = left.plus(right.negated()).0;
+        let constant = difference.remove(&Monomial(Vec::new()));
         LinearForm {
-            constant,
-            terms,
-            nonnegative,
+            // A polynomial that names no constant has the constant nought.
+            constant: constant.unwrap_or(Integer::from(0)),
+            terms: difference
+                .into_iter()
+                .map(|(monomial, coefficient)| (coefficient, monomial))
+                .collect(),
         }
     }
 
@@ -65,103 +198,35 @@ impl LinearForm {
     /// The two sides `form <= 0` is a bound between, `[low, high]` of `low <= high`: what the form adds and what it takes away, so every coefficient is positive and neither constant is below zero.
     pub fn sides(&self) -> [Part; 2] {
         let zero = Integer::from(0);
-        let part = |kept: &dyn Fn(&Integer) -> Option<Integer>| Part {
-            constant: kept(&self.constant).unwrap_or_else(|| zero.clone()),
-            terms: self
-                .terms
-                .iter()
-                .filter_map(|(coefficient, monomial)| Some((kept(coefficient)?, monomial.clone())))
-                .collect(),
-        };
-        [
-            part(&|value| (*value > zero).then(|| value.clone())),
-            part(&|value| (*value < zero).then(|| -value.clone())),
-        ]
-    }
-
-    /// Whether every atom the form stands on is a natural's, so that its sides are terms of `Nat`.
-    pub fn is_natural(&self) -> bool {
-        self.terms.iter().all(|(_, monomial)| {
-            monomial
-                .atoms()
-                .iter()
-                .all(|atom| self.nonnegative.contains(atom))
-        })
-    }
-
-    /// This form under `relation`, read so that two comparisons of one proposition have one reading: a `<` is the `<=` of the difference plus one, which is exact over ℤ; an equality or an inequality is oriented so its first monomial's coefficient is positive — or, where none is left, its constant — since `a = b` is `-a = -b`; and a `<=` is as it stands.
-    ///
-    /// **A sum of naturals against zero is its order comparison.** Where an oriented equality has no constant and every monomial is a positive multiple of non-negative atoms, the sum is at least zero, so it is zero exactly where it is at most zero and is not zero exactly where it is at least one: the equality is read as that `<=`, and the inequality as the `<=` of one against the sum. So `n == 0` and `n <= 0` have one reading, as `n != 0` and `0 < n` do.
-    pub fn aligned(mut self, relation: Operation) -> (Operation, Self) {
-        match relation {
-            Operation::Less => {
-                self.constant = self.constant + Integer::from(1);
-                (Operation::AtMost, self)
-            }
-            Operation::Equal | Operation::Unequal => {
-                let zero = Integer::from(0);
-                let negative = match self.terms.first() {
-                    Some((coefficient, _)) => *coefficient < zero,
-                    None => self.constant < zero,
-                };
-                if negative {
-                    self.constant = -self.constant;
-                    for (coefficient, _) in &mut self.terms {
-                        *coefficient = -coefficient.clone();
-                    }
-                }
-                if !self.is_a_sum_of_naturals() {
-                    return (relation, self);
-                }
-                if relation == Operation::Unequal {
-                    self.constant = Integer::from(1);
-                    for (coefficient, _) in &mut self.terms {
-                        *coefficient = -coefficient.clone();
-                    }
-                }
-                (Operation::AtMost, self)
-            }
-            _ => (relation, self),
+        let mut sides = [(); 2].map(|()| Part {
+            constant: zero.clone(),
+            terms: Vec::new(),
+        });
+        match self.constant > zero {
+            true => sides[0].constant = self.constant.clone(),
+            false => sides[1].constant = -self.constant.clone(),
         }
+        for (coefficient, monomial) in &self.terms {
+            let monomial = monomial.clone();
+            match *coefficient > zero {
+                true => sides[0].terms.push((coefficient.clone(), monomial)),
+                false => sides[1].terms.push((-coefficient.clone(), monomial)),
+            }
+        }
+        sides
     }
 
-    /// Whether the form is a sum that is at least zero by its shape alone: no constant, and every monomial a positive multiple of non-negative atoms.
-    fn is_a_sum_of_naturals(&self) -> bool {
-        let zero = Integer::from(0);
-        self.constant == zero
-            && !self.terms.is_empty()
-            && self.terms.iter().all(|(coefficient, monomial)| {
-                *coefficient > zero
-                    && monomial
-                        .atoms()
-                        .iter()
-                        .all(|atom| self.nonnegative.contains(atom))
-            })
+    /// Whether every atom the form stands on is a natural, so that its sides are terms of `Nat`.
+    pub fn is_natural(&self) -> bool {
+        self.terms.iter().all(|(_, monomial)| monomial.is_natural())
     }
 }
 
-/// A combination over a reader's atoms, its constant beside its monomials: what a view spells as a term ([`LinearViews::spell`](super::LinearViews::spell)).
+/// One side of a bound over atoms, its constant beside its monomials: what a table spells as a term ([`Atoms::spell`](super::Atoms::spell)).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Part {
     pub constant: Integer,
     pub terms: Vec<(Integer, Monomial)>,
-}
-
-/// Atoms by rank, then by the order their reader handed them out in: the view's own order.
-pub fn atom_order(left: &Atom, right: &Atom) -> Ordering {
-    left.rank()
-        .cmp(right.rank())
-        .then(left.index().cmp(&right.index()))
-}
-
-/// Monomials by their atoms, lexicographically in [`atom_order`].
-pub fn canonical(left: &Monomial, right: &Monomial) -> Ordering {
-    left.atoms()
-        .iter()
-        .zip(right.atoms())
-        .map(|(left, right)| atom_order(left, right))
-        .find(|ordering| ordering.is_ne())
-        .unwrap_or_else(|| left.atoms().len().cmp(&right.atoms().len()))
 }
 
 #[cfg(test)]

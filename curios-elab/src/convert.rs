@@ -3,10 +3,6 @@ use inhabited::*;
 
 mod intrinsic;
 
-mod linear;
-pub use linear::distributed;
-use linear::*;
-
 mod neutral;
 use neutral::*;
 pub use neutral::{
@@ -1410,19 +1406,6 @@ impl Convert {
             Some(Beside::Escaping(escaping)) => self.escaping = Some(escaping),
             None => {}
         }
-    }
-
-    /// Whether `this ≡ that` compared by `by`, asked as a problem of its own under this run's binders and inside its unfoldings, in the strict reading: a pair not yet decidable is not equal.
-    pub fn converts(
-        &self,
-        context: &mut Context,
-        by: &By,
-        this: &Term,
-        that: &Term,
-    ) -> Result<bool, ReduceError> {
-        let outcome = convert_under(context, &self.binders, &self.pairs, by, this, that)?;
-
-        Ok(matches!(outcome, Outcome::Converts))
     }
 
     /// [`Self::enqueue`] at `relation`.

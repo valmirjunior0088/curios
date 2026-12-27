@@ -1,6 +1,6 @@
 //! The proof a certificate stands for, written as the term an author would write, so that elaboration and both checkers judge it as they judge written code.
 //!
-//! **A certificate is a sum of facts, checked by a theorem.** Each fact enters as a bound `left <= right` — a strict fact as its successor, a bound that fails as the one `le_of_not` gives, an equation as its two bounds — weighed by its multiplier, and the proof is `/std/Int/linear`'s `whole` applied to them and to the goal ([`proved`]): its check, `True/qed()`, holds where the facts' sum, each weighed, leaves the goal's difference a constant no less than nought, which each checker decides by computing it, and its type takes each fact's proof in turn to the goal's bound. So a proof is the size of its facts: the sum is the theorem's to take, by computation, and no step of it is written.
+//! **A certificate is a sum of facts, checked by a theorem.** Each fact enters as a bound `left <= right` — a strict fact as its successor, a bound that fails as the one `le_of_not` gives, an equation as its two bounds — weighed by its multiplier, and the proof is `/std/Int/linear`'s `whole` applied to them and to the goal (`proved`): its check, `True/qed()`, holds where the facts' sum, each weighed, leaves the goal's difference a constant no less than nought, which each checker decides by computing it, and its type takes each fact's proof in turn to the goal's bound. So a proof is the size of its facts: the sum is the theorem's to take, by computation, and no step of it is written.
 //!
 //! **The proof is written over variables, and each term of the program once.** The facts' sides and the goal's are read as polynomials over places ([`Places`]), as the search read them ([`Fact::read`]), each atom the first of its class, so two spellings of one atom are one place, and each atom is put for a variable, which is the environment's leaf at its place. Each fact's proof is a variable too, at the bound between that fact's readings at its own carrier, and the theorem's result is stated at the bound between the goal's readings; the proof is the function of the variables applied once to the atoms and the facts' proofs. A side written where it stands would hold whatever it holds: a reduct of any size, or a call holding a proof of its own, such as `log2(n / 2)`'s of `0 < n / 2`, itself a written proof. What is left to conversion is computation over the variables, the polynomials denoted, the literals folded and each natural widened, and, the leaves and proofs put back, each fact's proof one with the bound between its readings and the goal's readings one with the bound as stated, each atom one with the first of its class, which is how the search read it.
 //!
@@ -21,14 +21,16 @@
 use {
     super::{
         Certificate, Disjunction, Fact, Facts, Parts, Respelling, Split, Target, case_of,
-        comparison_of, eliminate, global, in_scope, literal, qed, solved, split,
+        comparison_of, eliminate, global, in_scope, qed, split,
     },
-    crate::{Context, Error, answers_guard},
-    curios_algebra::{Integral, Operation},
+    crate::{
+        Atom, Atoms, Comparison, Context, Error, Integral, Number, Step, answers_guard, solved,
+    },
     curios_common::{LinearSyntax, SyntaxName, recurse},
-    curios_core::{Build, Free, Intrinsic, Nat, Probe, Subterm, Term},
+    curios_core::{Build, Free, Intrinsic, Probe, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, embed},
+    std::convert::Infallible,
 };
 
 /// What writing a certificate came to.
@@ -106,11 +108,11 @@ fn each_side(
     }
 }
 
-/// The proof of `statement` that `certificate` stands for over `facts`, the goal where there is one, and what its negation states, each reading it names written through `respelling`.
+/// The proof of `statement` that `certificate` stands for over `facts`, the goal where there is one, and what its negation states, each reading it names written as the scope states it ([`Facts::respelling`]).
 pub fn write(
     context: &mut Context,
+    atoms: &Atoms,
     facts: &Facts,
-    respelling: &Respelling,
     statement: &Lowered,
     goal: Option<&Target>,
     negated: &[Fact],
@@ -123,13 +125,15 @@ pub fn write(
     .filter(|asked| {
         matches!(&**asked, Subterm::Intrinsic(operation) if !matches!(operation, Intrinsic::Bool(_)))
     });
+    let respelling = facts.respelling();
     let case = Case {
+        atoms,
         statement,
         goal,
         negated,
         common: facts.common(),
         asked,
-        respelling,
+        respelling: &respelling,
     };
     let mut arms = Vec::new();
     Ok(
@@ -148,6 +152,8 @@ pub fn write(
 
 /// What every case of a certificate is written against.
 struct Case<'a> {
+    /// The table the facts and the goal were read over.
+    atoms: &'a Atoms,
     /// What each case proves, the bound itself.
     statement: &'a Lowered,
     goal: Option<&'a Target>,
@@ -241,25 +247,26 @@ impl Case<'_> {
 
         let Some(goal) = self.goal else {
             // The goal is empty, and the facts' sum refutes: a proof of a proposition that computes to it.
-            return Ok(proved(context, &used, None, self.respelling));
+            return Ok(self.proved(context, &used, None));
         };
         // The facts refute each other without the goal.
         if negations.is_empty() && !through_goal {
-            return Ok(proved(context, &used, None, self.respelling)
+            return Ok(self
+                .proved(context, &used, None)
                 .map(|refuted| eliminate(context, refuted)));
         }
-        let direct = goal.relation == Operation::AtMost
+        let direct = goal.relation == Comparison::AtMost
             && matches!(negations.as_slice(), [(_, weight)] if **weight == Natural::from(1u32))
             && !through_goal;
         if direct {
-            return Ok(proved(context, &used, Some(goal), self.respelling));
+            return Ok(self.proved(context, &used, Some(goal)));
         }
         let with_goal = used.into_iter().chain(negations).collect::<Vec<_>>();
         Ok(match self.decided(context, arms)? {
             // An enclosing arm decides the goal: its case proves it, or the negation the facts cite the goal's variable for.
             Some((true, case)) => summable(context).then(|| Lowered::free_var(&case)),
             Some((false, case)) => {
-                let Some(refuted) = proved(context, &with_goal, None, self.respelling) else {
+                let Some(refuted) = self.proved(context, &with_goal, None) else {
                     return Ok(None);
                 };
                 let fails = eliminate(context, refuted);
@@ -273,7 +280,7 @@ impl Case<'_> {
                 ))
             }
             None => {
-                let Some(refuted) = proved(context, &with_goal, None, self.respelling) else {
+                let Some(refuted) = self.proved(context, &with_goal, None) else {
                     return Ok(None);
                 };
                 let refuted = eliminate(context, refuted);
@@ -292,6 +299,105 @@ impl Case<'_> {
                     holds,
                 ))
             }
+        })
+    }
+
+    /// The proof `used`, each weighed, closes to through `/std/Int/linear`'s theorem: of `target`'s bound where it meets one, and otherwise of `+0 <= k` for the constant `k` the facts' combination leaves, which computes to `False` where they refute. `None` where a name it applies is not in scope.
+    ///
+    /// It is `whole(env, facts, left, right, True/qed())` applied to each fact's proof in turn, written over variables ([`Places`]): each fact's sides and the target's read as polynomials over the places of their atoms, each atom put for a variable at its carrier, the environment's leaves those variables, and the check the theorem's own computation, that the facts' sum, each weighed, leaves the target's difference a constant no less than nought. Each fact's proof is a variable too, at the bound between that fact's readings at its own carrier, where its proof proves it, and the theorem's result is stated at the bound between the target's readings: so conversion holds the bound at `Int` between the denotations one with the bound at a fact's or the target's carrier over the variables alone, where a widened variable is no term that computes, and holds the leaves and proofs put back one with the facts and the target as stated. Widened over the leaves, an atom an arm settles the sign of, `Int/to_nat(k)` under `+0 <= k`, would compute to the operand it is, `k`, and no bound at `Nat` would be met again. The function of the variables is applied once to the atoms and the facts' proofs, each written as the scope states it, and nothing else names a term of the program.
+    fn proved(
+        &self,
+        context: &mut Context,
+        used: &[(&Fact, &Natural)],
+        target: Option<&Target>,
+    ) -> Option<Lowered> {
+        if !summable(context) {
+            return None;
+        }
+        let linear = context.syntax().entailment.linear;
+        let holds = context.syntax().proof.holds;
+        let mut places = Places::default();
+        let mut facts = Vec::with_capacity(used.len());
+        let mut hypotheses = Vec::with_capacity(used.len());
+        for (fact, weight) in used {
+            let [left, right] = fact
+                .read
+                .each_ref()
+                .map(|side| places.side(context, linear, side));
+            let stated = Lowered::apply(
+                global(holds),
+                [embed(&comparison_of(
+                    fact.carrier,
+                    Comparison::AtMost,
+                    &left.over,
+                    &right.over,
+                ))],
+            );
+            hypotheses.push((context.fresh(None), stated, &fact.proof));
+            let weight = embed(&Integral::Natural.literal((*weight).clone()));
+            facts.push(Lowered::tuple([weight, left.polynomial, right.polynomial]));
+        }
+        let (left, right, stated) = match target {
+            Some(goal) => {
+                let [left, right] = goal
+                    .read
+                    .each_ref()
+                    .map(|side| places.side(context, linear, side));
+                let stated = Lowered::apply(
+                    global(holds),
+                    [embed(&comparison_of(
+                        goal.carrier,
+                        Comparison::AtMost,
+                        &left.over,
+                        &right.over,
+                    ))],
+                );
+                (left.polynomial, right.polynomial, Some(stated))
+            }
+            // The facts' sum, each weighed, is `Σ wᵢ·(leftᵢ - rightᵢ)`, whose atoms cancel to leave a constant above nought: `+0 <= k` for `k` its negation is false, and leaves nought of what the sum is. Its type is closed, so nothing over the variables states it.
+            None => {
+                let excess = used.iter().fold(Integer::from(0), |total, (fact, weight)| {
+                    total + fact.form.constant.clone() * Integer::from((*weight).clone())
+                });
+                let [left, right] =
+                    [Integer::from(0), -excess].map(|value| constant(linear, value));
+                (left, right, None)
+            }
+        };
+        let facts = Lowered::intrinsic(Intrinsic::List {
+            element: Lowered::hole(context.mint_metavar()),
+            items: facts.into(),
+        });
+        let whole = Lowered::apply(
+            global(linear.whole),
+            [places.environment(linear), facts, left, right, qed(context)],
+        );
+        let body = hypotheses.iter().fold(whole, |applied, (variable, _, _)| {
+            Lowered::apply(applied, [Lowered::free_var(variable)])
+        });
+        let body = match stated {
+            Some(stated) => {
+                let proved = context.fresh(None);
+                Lowered::let_(&proved, stated, body, Lowered::free_var(&proved))
+            }
+            None => body,
+        };
+        let (binders, arguments): (Vec<_>, Vec<_>) = places
+            .atoms
+            .iter()
+            .map(|&(atom, variable)| {
+                let type_ = embed(&atom.carrier().type_());
+                let value = self.respelling.write(self.atoms.term(atom));
+                ((variable, type_), embed(&value))
+            })
+            .chain(hypotheses.into_iter().map(|(variable, stated, proof)| {
+                let proof = proof.map_core(|operand| embed(&self.respelling.write(operand)));
+                ((variable, stated), proof)
+            }))
+            .unzip();
+        Some(match binders.is_empty() {
+            true => body,
+            false => Lowered::apply(Lowered::func(binders, body), arguments),
         })
     }
 }
@@ -341,266 +447,73 @@ fn summable(context: &Context) -> bool {
     )
 }
 
-/// The proof `used`, each weighed, closes to through `/std/Int/linear`'s theorem: of `target`'s bound where it meets one, and otherwise of `+0 <= k` for the constant `k` the facts' combination leaves, which computes to `False` where they refute. `None` where a name it applies is not in scope.
-///
-/// It is `whole(env, facts, left, right, True/qed())` applied to each fact's proof in turn, written over variables ([`Places`]): each fact's sides and the target's read as polynomials over the places of their atoms, each atom put for a variable at its carrier, the environment's leaves those variables, and the check the theorem's own computation, that the facts' sum, each weighed, leaves the target's difference a constant no less than nought. Each fact's proof is a variable too, at the bound between that fact's readings at its own carrier, where its proof proves it, and the theorem's result is stated at the bound between the target's readings: so conversion holds the bound at `Int` between the denotations one with the bound at a fact's or the target's carrier over the variables alone, where a widened variable is no term that computes, and holds the leaves and proofs put back one with the facts and the target as stated. Widened over the leaves, an atom an arm settles the sign of, `Int/to_nat(k)` under `+0 <= k`, would compute to the operand it is, `k`, and no bound at `Nat` would be met again. The function of the variables is applied once to the atoms and the facts' proofs, each written through `respelling`, and nothing else names a term of the program.
-fn proved(
-    context: &mut Context,
-    used: &[(&Fact, &Natural)],
-    target: Option<&Target>,
-    respelling: &Respelling,
-) -> Option<Lowered> {
-    if !summable(context) {
-        return None;
-    }
-    let linear = context.syntax().entailment.linear;
-    let holds = context.syntax().proof.holds;
-    let mut places = Places::default();
-    let mut facts = Vec::with_capacity(used.len());
-    let mut hypotheses = Vec::with_capacity(used.len());
-    for (fact, weight) in used {
-        let [left, right] = fact
-            .read
-            .each_ref()
-            .map(|side| places.side(context, linear, fact.carrier, side));
-        let stated = Lowered::apply(
-            global(holds),
-            [embed(&comparison_of(
-                fact.carrier,
-                Operation::AtMost,
-                &left.over,
-                &right.over,
-            ))],
-        );
-        hypotheses.push((context.fresh(None), stated, &fact.proof));
-        let weight = embed(&literal(Integral::Natural, (*weight).clone()));
-        facts.push(Lowered::tuple([weight, left.polynomial, right.polynomial]));
-    }
-    let (left, right, stated) = match target {
-        Some(goal) => {
-            let [left, right] = goal
-                .read
-                .each_ref()
-                .map(|side| places.side(context, linear, goal.carrier, side));
-            let stated = Lowered::apply(
-                global(holds),
-                [embed(&comparison_of(
-                    goal.carrier,
-                    Operation::AtMost,
-                    &left.over,
-                    &right.over,
-                ))],
-            );
-            (left.polynomial, right.polynomial, Some(stated))
-        }
-        // The facts' sum, each weighed, is `Σ wᵢ·(leftᵢ - rightᵢ)`, whose atoms cancel to leave a constant above nought: `+0 <= k` for `k` its negation is false, and leaves nought of what the sum is. Its type is closed, so nothing over the variables states it.
-        None => {
-            let excess = used.iter().fold(Integer::from(0), |total, (fact, weight)| {
-                total + fact.form.constant.clone() * Integer::from((*weight).clone())
-            });
-            let [left, right] = [Integer::from(0), -excess].map(|value| constant(linear, value));
-            (left, right, None)
-        }
-    };
-    let facts = Lowered::intrinsic(Intrinsic::List {
-        element: Lowered::hole(context.mint_metavar()),
-        items: facts.into(),
-    });
-    let whole = Lowered::apply(
-        global(linear.whole),
-        [places.environment(linear), facts, left, right, qed(context)],
-    );
-    let body = hypotheses.iter().fold(whole, |applied, (variable, _, _)| {
-        Lowered::apply(applied, [Lowered::free_var(variable)])
-    });
-    let body = match stated {
-        Some(stated) => {
-            let proved = context.fresh(None);
-            Lowered::let_(&proved, stated, body, Lowered::free_var(&proved))
-        }
-        None => body,
-    };
-    let (binders, arguments): (Vec<_>, Vec<_>) = places
-        .atoms
-        .into_iter()
-        .map(|atom| {
-            let type_ = embed(&atom.type_);
-            ((atom.variable, type_), embed(&respelling.write(&atom.term)))
-        })
-        .chain(hypotheses.into_iter().map(|(variable, stated, proof)| {
-            let proof = proof.map_core(|operand| embed(&respelling.write(operand)));
-            ((variable, stated), proof)
-        }))
-        .unzip();
-    Some(match binders.is_empty() {
-        true => body,
-        false => Lowered::apply(Lowered::func(binders, body), arguments),
-    })
-}
-
-/// An atom of a certificate: the term the search read, the variable put for it, the variable's type, the carrier the atom was read at, and its leaf in the environment, the variable at `Int`.
-struct Atom {
-    term: Term,
-    variable: Free,
-    type_: Term,
-    leaf: Term,
-}
-
-impl Atom {
-    /// `term` read at `Int`: a variable of `Int`, its own leaf.
-    fn integer(term: Term, variable: Free) -> Self {
-        let leaf = Term::free_var(&variable);
-        Self {
-            term,
-            variable,
-            type_: Term::intrinsic(Intrinsic::IntType),
-            leaf,
-        }
-    }
-
-    /// `term` read at `Nat`: a variable of `Nat`, widened at its leaf.
-    fn natural(term: Term, variable: Free) -> Self {
-        let leaf = Term::intrinsic(Intrinsic::NatToInt(Term::free_var(&variable)));
-        Self {
-            term,
-            variable,
-            type_: Term::intrinsic(Intrinsic::NatType),
-            leaf,
-        }
-    }
-}
-
-/// A side of a bound, read at its carrier: the polynomial of `/std/Int/linear` it is, and the side itself with each atom put for its variable.
+/// A side of a bound as a certificate writes it: the polynomial of `/std/Int/linear` it is, and the side itself with each atom put for its variable.
+#[derive(Clone)]
 struct Side {
     polynomial: Lowered,
     over: Term,
 }
 
-/// The atoms a certificate's polynomials read, each at its place, in the order met: what the environment's leaves are.
+/// The atoms a certificate's polynomials read, each at its place, in the order met: what the environment's leaves are. Each is beside the variable put for it, a number of the carrier the atom was read at.
 #[derive(Default)]
 struct Places {
-    atoms: Vec<Atom>,
+    atoms: Vec<(Atom, Free)>,
 }
 
 impl Places {
-    /// `term`, read at `carrier`: a literal, a sum, a difference and a product taken apart, a natural's widened, and any other term an atom put at its place. Two atoms are one where they are one term as written: the sides are handed in as the search read them, each atom the first of its class.
-    fn side(
-        &mut self,
-        context: &mut Context,
-        linear: LinearSyntax,
-        carrier: Integral,
-        term: &Term,
-    ) -> Side {
-        match carrier {
-            Integral::Natural => self.natural(context, linear, term),
-            Integral::Integer => self.integer(context, linear, term),
-        }
-    }
-
-    fn integer(&mut self, context: &mut Context, linear: LinearSyntax, term: &Term) -> Side {
-        let Subterm::Intrinsic(intrinsic) = &**term else {
-            return self.atom(context, linear, term, Atom::integer);
+    /// `reading` written: a sum, a difference and a product over what their operands are, a natural widened as the polynomial the natural is, which `Int`'s definition steps the widened sum or product to, and an atom at its place.
+    fn side(&mut self, context: &mut Context, linear: LinearSyntax, reading: &Number) -> Side {
+        let pair = |name: SyntaxName, [left, right]: [Side; 2], over: Term| Side {
+            polynomial: Lowered::apply(global(name), [left.polynomial, right.polynomial]),
+            over,
         };
-        let mut pair = |name: SyntaxName,
-                        former: fn(Term, Term) -> Intrinsic<Term>,
-                        left: &Term,
-                        right: &Term| {
-            let left = recurse(|| self.integer(context, linear, left));
-            let right = recurse(|| self.integer(context, linear, right));
-            Side {
-                polynomial: Lowered::apply(global(name), [left.polynomial, right.polynomial]),
-                over: Term::intrinsic(former(left.over, right.over)),
-            }
-        };
-        match intrinsic {
-            Intrinsic::Int(value) => Side {
-                polynomial: constant(linear, value.clone()),
-                over: term.clone(),
-            },
-            Intrinsic::IntAdd(left, right) => pair(linear.add, Intrinsic::IntAdd, left, right),
-            Intrinsic::IntSub(left, right) => pair(linear.sub, Intrinsic::IntSub, left, right),
-            Intrinsic::IntMul(left, right) => pair(linear.mul, Intrinsic::IntMul, left, right),
-            Intrinsic::NatToInt(natural) => {
-                let natural = recurse(|| self.natural(context, linear, natural));
-                Side {
+        let Ok(side) = reading.folded(|carrier, step: Step<Side>| {
+            Ok::<_, Infallible>(match step {
+                Step::Literal(value) => Side {
+                    over: carrier
+                        .constant(&value)
+                        .expect("a literal is a value of the carrier it was read at"),
+                    polynomial: constant(linear, value),
+                },
+                Step::Atom(atom) => self.atom(context, linear, atom),
+                Step::Add(left, right) => {
+                    let over = carrier.sum(left.over.clone(), right.over.clone());
+                    pair(linear.add, [left, right], over)
+                }
+                Step::Subtract(left, right) => {
+                    let sides = (left.over.clone(), right.over.clone());
+                    let over = Term::intrinsic(Intrinsic::IntSub(sides.0, sides.1));
+                    pair(linear.sub, [left, right], over)
+                }
+                Step::Multiply(left, right) => {
+                    let over = carrier.product(left.over.clone(), right.over.clone());
+                    pair(linear.mul, [left, right], over)
+                }
+                Step::Widen(natural) => Side {
                     polynomial: natural.polynomial,
                     over: Term::intrinsic(Intrinsic::NatToInt(natural.over)),
-                }
-            }
-            _ => self.atom(context, linear, term, Atom::integer),
-        }
+                },
+            })
+        });
+        side
     }
 
-    /// A natural, widened: its successors over an operand are the sum with their count, which `Int`'s definition steps the widened successors to, as it steps a sum or a product of widened naturals to the widened sum or product.
-    fn natural(&mut self, context: &mut Context, linear: LinearSyntax, term: &Term) -> Side {
-        let Subterm::Intrinsic(intrinsic) = &**term else {
-            return self.atom(context, linear, term, Atom::natural);
-        };
-        let mut pair = |name: SyntaxName,
-                        former: fn(Term, Term) -> Intrinsic<Term>,
-                        left: &Term,
-                        right: &Term| {
-            let left = recurse(|| self.natural(context, linear, left));
-            let right = recurse(|| self.natural(context, linear, right));
-            Side {
-                polynomial: Lowered::apply(global(name), [left.polynomial, right.polynomial]),
-                over: Term::intrinsic(former(left.over, right.over)),
-            }
-        };
-        match intrinsic {
-            Intrinsic::Nat(Nat::Zero) => Side {
-                polynomial: constant(linear, Integer::from(0)),
-                over: term.clone(),
-            },
-            Intrinsic::Nat(Nat::Succ(floor, inner)) => {
-                let count = constant(linear, Integer::from(floor.clone()));
-                match &**inner {
-                    Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)) => Side {
-                        polynomial: count,
-                        over: term.clone(),
-                    },
-                    _ => {
-                        let inner = recurse(|| self.natural(context, linear, inner));
-                        Side {
-                            polynomial: Lowered::apply(
-                                global(linear.add),
-                                [inner.polynomial, count],
-                            ),
-                            over: Term::intrinsic(Intrinsic::Nat(Nat::Succ(
-                                floor.clone(),
-                                inner.over,
-                            ))),
-                        }
-                    }
-                }
-            }
-            Intrinsic::NatAdd(left, right) => pair(linear.add, Intrinsic::NatAdd, left, right),
-            Intrinsic::NatMul(left, right) => pair(linear.mul, Intrinsic::NatMul, left, right),
-            _ => self.atom(context, linear, term, Atom::natural),
-        }
-    }
-
-    /// `Poly/atom` at `term`'s place, an atom read as `read` reads one, and the variable put for it.
-    fn atom(
-        &mut self,
-        context: &mut Context,
-        linear: LinearSyntax,
-        term: &Term,
-        read: fn(Term, Free) -> Atom,
-    ) -> Side {
-        let place = match self.atoms.iter().position(|atom| &atom.term == term) {
+    /// `Poly/atom` at `atom`'s place, and the variable put for it.
+    fn atom(&mut self, context: &mut Context, linear: LinearSyntax, atom: Atom) -> Side {
+        let place = match self.atoms.iter().position(|(known, _)| *known == atom) {
             Some(place) => place,
             None => {
-                self.atoms.push(read(term.clone(), context.fresh(None)));
+                self.atoms.push((atom, context.fresh(None)));
                 self.atoms.len() - 1
             }
         };
+        let (_, variable) = &self.atoms[place];
         Side {
             polynomial: Lowered::apply(
                 global(linear.atom),
-                [embed(&literal(Integral::Natural, place))],
+                [embed(&Integral::Natural.literal(place))],
             ),
-            over: Term::free_var(&self.atoms[place].variable),
+            over: Term::free_var(variable),
         }
     }
 
@@ -609,7 +522,14 @@ impl Places {
         let leaves = self
             .atoms
             .iter()
-            .map(|atom| Lowered::apply(global(linear.leaf), [embed(&atom.leaf)]))
+            .map(|(atom, variable)| {
+                let variable = Term::free_var(variable);
+                let leaf = match atom.is_natural() {
+                    true => Term::intrinsic(Intrinsic::NatToInt(variable)),
+                    false => variable,
+                };
+                Lowered::apply(global(linear.leaf), [embed(&leaf)])
+            })
             .collect::<Vec<_>>();
         match leaves.is_empty() {
             true => Lowered::apply(
@@ -631,7 +551,7 @@ fn balanced(linear: LinearSyntax, mut leaves: Vec<Lowered>, from: usize) -> Lowe
     Lowered::apply(
         global(linear.branch),
         [
-            embed(&literal(Integral::Natural, pivot)),
+            embed(&Integral::Natural.literal(pivot)),
             balanced(linear, leaves, from),
             balanced(linear, high, pivot),
         ],

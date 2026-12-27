@@ -8,11 +8,10 @@
 //!
 //! **A case split is opened only where it is needed.** Where the facts and the negated goal are satisfied, the next split its caller read — `b <= a`, for a truncated `a - b` — is opened and each case searched with its own facts added, as `omega` splits ([`plan`]); a refutation is then one combination per case ([`Certificate`]).
 //!
-//! **Deterministic, and capped in its own units.** The monomial eliminated next is the one whose elimination derives the fewest rows beyond those it removes, ties broken by the view's canonical order, and rows keep the order they were derived in — so one program gets one certificate on every machine. The cap counts derived rows across every case ([`DERIVED_ROWS`]); exhausting it refuses, as the reduction budget does, and never selects anything. Which monomial goes first changes what a search costs, not what it can find: elimination is complete over the rationals in any order.
+//! **Deterministic, and capped in its own units.** The monomial eliminated next is the one whose elimination derives the fewest rows beyond those it removes, ties broken by the order of monomials, and rows keep the order they were derived in — so one program gets one certificate on every machine. The cap counts derived rows across every case ([`DERIVED_ROWS`]); exhausting it refuses, as the reduction budget does, and never selects anything. Which monomial goes first changes what a search costs, not what it can find: elimination is complete over the rationals in any order.
 
 use {
-    crate::{LinearForm, canonical},
-    curios_algebra::{Atom, Monomial},
+    crate::{LinearForm, Monomial},
     curios_num::{Integer, Natural},
     curios_tracing::profile,
     std::{cmp::Ordering, fmt},
@@ -181,7 +180,7 @@ impl Row {
             }
         }
         terms.retain(|(_, value)| !value.is_zero());
-        terms.sort_by(|(left, _), (right, _)| canonical(left, right));
+        terms.sort_by(|(left, _), (right, _)| left.cmp(right));
 
         let (a_natural, b_natural) = (a.magnitude(), b.magnitude());
         Row {
@@ -196,8 +195,8 @@ impl Row {
         }
     }
 
-    /// What the row says over the integers where that is more than it says over the rationals: `g·Σ + c <= 0`, `g` the gcd of its coefficients, is `Σ <= -c/g`, and an integer at most that is at most the integer below it. `None` where `g` divides the constant. `nonnegative` are the atoms known to be naturals.
-    fn rounded(&self, nonnegative: &[Atom]) -> Option<LinearForm> {
+    /// What the row says over the integers where that is more than it says over the rationals: `g·Σ + c <= 0`, `g` the gcd of its coefficients, is `Σ <= -c/g`, and an integer at most that is at most the integer below it. `None` where `g` divides the constant.
+    fn rounded(&self) -> Option<LinearForm> {
         let gcd = self
             .terms
             .iter()
@@ -218,19 +217,9 @@ impl Row {
                 (divided, monomial.clone())
             })
             .collect::<Vec<_>>();
-        let nonnegative = nonnegative
-            .iter()
-            .filter(|atom| {
-                terms
-                    .iter()
-                    .any(|(_, monomial)| monomial.atoms().contains(atom))
-            })
-            .cloned()
-            .collect();
         Some(LinearForm {
             constant: constant.ceil(),
             terms,
-            nonnegative,
         })
     }
 
@@ -263,7 +252,7 @@ pub fn refute(forms: &[LinearForm], budget: &mut usize) -> Search {
                 .iter()
                 .map(|(coefficient, monomial)| (monomial.clone(), coefficient.clone()))
                 .collect::<Vec<_>>();
-            terms.sort_by(|(left, _), (right, _)| canonical(left, right));
+            terms.sort_by(|(left, _), (right, _)| left.cmp(right));
             Row {
                 terms,
                 constant: form.constant.clone(),
@@ -306,16 +295,10 @@ pub fn refute(forms: &[LinearForm], budget: &mut usize) -> Search {
     }
 
     let values = assign(&levels);
-    let mut nonnegative: Vec<Atom> = Vec::new();
-    for atom in forms.iter().flat_map(|form| &form.nonnegative) {
-        if !nonnegative.contains(atom) {
-            nonnegative.push(atom.clone());
-        }
-    }
     let rounded = levels
         .iter()
         .flat_map(|level| &level.rows)
-        .filter_map(|row| row.rounded(&nonnegative))
+        .filter_map(Row::rounded)
         .find(|form| !keeps(&values, form));
     Search::Satisfied(Assignment { values, rounded })
 }
@@ -363,7 +346,7 @@ fn settle(rows: &mut Vec<Row>) -> Option<Vec<Natural>> {
     None
 }
 
-/// The unknown whose elimination derives the fewest rows beyond those it removes, ties broken by canonical order.
+/// The unknown whose elimination derives the fewest rows beyond those it removes, ties broken by the order of monomials.
 fn next_unknown(rows: &[Row]) -> Monomial {
     let mut unknowns: Vec<(Monomial, usize, usize)> = Vec::new();
     for row in rows {
@@ -389,7 +372,7 @@ fn next_unknown(rows: &[Row]) -> Monomial {
             |(left, left_up, left_down), (right, right_up, right_down)| {
                 growth(*left_up, *left_down)
                     .cmp(&growth(*right_up, *right_down))
-                    .then_with(|| canonical(left, right))
+                    .then_with(|| left.cmp(right))
             },
         )
         .map(|(unknown, ..)| unknown)

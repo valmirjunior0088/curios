@@ -3,11 +3,11 @@
 //! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it. What the check of a proof the procedure wrote said is the one thing said otherwise ([`Conclusion::Rejected`]): it is about the compiler, so it is said where the check stands, in Curios/Core proper, as a certifier refusal is.
 
 use {
-    super::{Facts, Origin, Rational, Respelling, integral_of},
+    super::{Facts, Origin, Rational, Respelling},
     crate::{
-        Binders, Context, LinearViews, Opened, Reported, goal_shown, reduce_with, synth_neutral,
+        Atoms, Binders, Context, Integral, Monomial, Opened, Reported, goal_shown, reduce_with,
+        synth_neutral,
     },
-    curios_algebra::{Integral, Monomial},
     curios_common::Said,
     curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Proj, Subterm, Term},
     curios_num::{Integer, Natural},
@@ -258,11 +258,11 @@ impl Refusal {
         self
     }
 
-    /// The report of a search over `facts`, read by `views`, that ended in `outcome`, beside `passed`, the propositions the reader passed over that mention the bound.
+    /// The report of a search over `facts`, read over `atoms`, that ended in `outcome`, beside `passed`, the propositions the reader passed over that mention the bound.
     pub(super) fn of(
         context: &Context,
         facts: &Facts,
-        views: &LinearViews,
+        atoms: &Atoms,
         outcome: SearchOutcome,
         absurd: bool,
         confirmed: bool,
@@ -271,7 +271,7 @@ impl Refusal {
         let considered = considered(facts);
         let outcome = match outcome {
             SearchOutcome::Counterexample(Some(assignment)) => {
-                counterexample(context, views, &assignment, confirmed)
+                counterexample(context, atoms, &assignment, confirmed)
             }
             SearchOutcome::Counterexample(None) => Conclusion::Undecided,
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
@@ -386,7 +386,7 @@ impl SearchOutcome {
             .iter()
             .filter(|(monomial, value)| monomial.atoms().len() != 1 && *value == zero)
             .flat_map(|(monomial, _)| monomial.atoms())
-            .map(|atom| Monomial::new(vec![atom.clone()]))
+            .map(|atom| Monomial::of(vec![*atom]))
             .collect::<Vec<_>>();
         for factor in factors {
             if !assignment.iter().any(|(known, _)| *known == factor) {
@@ -397,7 +397,7 @@ impl SearchOutcome {
             .iter()
             .filter(|(_, value)| *value == zero)
             .flat_map(|(monomial, _)| match monomial.atoms() {
-                [atom] => Some(atom.clone()),
+                [atom] => Some(*atom),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -413,7 +413,7 @@ impl SearchOutcome {
 /// Each atom's term and value, where every unknown is an atom, and [`Conclusion::Undecided`] where one is a product. An atom is the reduct the view read, written as its operands state it once every spelling a report has is known ([`Refusal::respelled`]). `confirmed` says that a program takes the values: where none is known to, every atom is named, to show what the search read. Each is said as its reader writes it ([`given`]).
 fn counterexample(
     context: &Context,
-    views: &LinearViews,
+    atoms: &Atoms,
     assignment: &[(Monomial, Rational)],
     confirmed: bool,
 ) -> Conclusion {
@@ -426,12 +426,12 @@ fn counterexample(
     // In the order the atoms were read — the goal's first — rather than the order they were eliminated in.
     let mut values = assignment
         .iter()
-        .map(|(monomial, value)| (monomial.atoms()[0].clone(), value))
+        .map(|(monomial, value)| (monomial.atoms()[0], value))
         .collect::<Vec<_>>();
-    values.sort_by_key(|(atom, _)| atom.index());
+    values.sort_by_key(|(atom, _)| *atom);
     let values = values
         .into_iter()
-        .map(|(atom, value)| (views.term(&atom).clone(), value))
+        .map(|(atom, value)| (atoms.term(atom).clone(), value))
         .collect::<Vec<_>>();
     // An operation of the carriers' arithmetic over another atom — `List/length(xs) - 1` beside `List/length(xs)` — is what the operation makes of that one, and in values a program takes, its value follows from theirs: named beside them, the two read as a contradiction to a reader who does not know how the operation is defined. Where no program takes the values, the atom is what shows it, `Nat/pow(2, n) = 1` beside `n = 1`, and stays. A call is no such operation, whatever it names inside it: the search reads it as an unknown of its own, and so does its reader.
     let held = |atom: &Term| {
@@ -506,20 +506,20 @@ fn carrier_at(context: &mut Context, atom: &Term) -> Option<Integral> {
         return None;
     };
 
-    integral_of(&carrier)
+    Integral::of(&carrier)
 }
 
 /// Whether a program is sure to take `outcome`'s values, where it is a counterexample: each is an integer, no unknown is a product, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.
 ///
 /// What this does not confirm a report says as the search found it, since the search reads each atom as a number of its own: `x - y` at one past `x` is a value no program takes, and a call whose argument is given no value may take its value or may not. Asked once the search is over and only for a report, as what a report names an atom by is ([`Facts::beneath`]); a reduction that fails confirms nothing.
-pub fn confirmed(context: &mut Context, views: &LinearViews, outcome: &SearchOutcome) -> bool {
+pub fn confirmed(context: &mut Context, atoms: &Atoms, outcome: &SearchOutcome) -> bool {
     let SearchOutcome::Counterexample(Some(assignment)) = outcome else {
         return false;
     };
     let values = assignment
         .iter()
         .map(|(monomial, value)| match monomial.atoms() {
-            [atom] => Some((views.term(atom).clone(), value.integer()?.clone())),
+            [atom] => Some((atoms.term(*atom).clone(), value.integer()?.clone())),
             _ => None,
         })
         .collect::<Option<Vec<_>>>();

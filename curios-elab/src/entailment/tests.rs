@@ -2,16 +2,15 @@
 
 use {
     super::*,
-    crate::Callee,
-    curios_algebra::{Atom, Monomial},
+    crate::{Atom, Callee, Integral},
     curios_common::{DEFECT_LINE, test_support::*},
     curios_core::Intrinsic,
     curios_num::{Integer, Natural},
     std::slice,
 };
 
-/// `Σ coefficient · atom + constant <= 0` over atoms `0..`, each ranked by its index.
-fn form(terms: &[(i64, u32)], constant: i64) -> LinearForm {
+/// `Σ coefficient · atom + constant <= 0` over atoms `0..`.
+fn form(terms: &[(i64, usize)], constant: i64) -> LinearForm {
     LinearForm {
         constant: Integer::from(constant),
         terms: terms
@@ -19,11 +18,10 @@ fn form(terms: &[(i64, u32)], constant: i64) -> LinearForm {
             .map(|&(coefficient, atom)| {
                 (
                     Integer::from(coefficient),
-                    Monomial::product(vec![Atom::new(atom, u64::from(atom))]),
+                    Monomial::of(vec![Atom::new(atom, Integral::Integer)]),
                 )
             })
             .collect(),
-        nonnegative: Vec::new(),
     }
 }
 

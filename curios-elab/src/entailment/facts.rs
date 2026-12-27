@@ -1,4 +1,4 @@
-//! The facts a bound may be proved from, and the goal it states: what the hole's scope says about `Nat` and `Int` comparisons, each read through the canonical linear view `curios-core` publishes and paired with a term that proves it.
+//! The facts a bound may be proved from, and the goal it states: what the hole's scope says about `Nat` and `Int` comparisons, each read as a polynomial over atoms ([`Atoms::read`]) and paired with a term that proves it.
 //!
 //! **Where a fact comes from.**
 //!
@@ -8,7 +8,7 @@
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
 //! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct proved from the whole ([`conjunct`]) over a variable in the first's place, since a split on the first in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
 //! - What an operation a fact or the goal is read over defines: a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a` and `a <= b + (a - b)`, each a law of the order's — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
-//! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`distributed_reading`]).
+//! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs.
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
 //! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
@@ -17,7 +17,7 @@
 //!
 //! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads, or, where no statement read so is the bound and the search finds no proof, holds as its reduct ([`conjuncts`], [`guard_conjuncts`], [`StatedBy`]), which the fact that states a bound outright puts to it by conversion.
 //!
-//! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
+//! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the table of atoms reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`Atoms::read`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
 //! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which is how Core spells a strict order at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
 //!
@@ -26,25 +26,20 @@
 use {
     super::{Goal, decision_of, global, goal_of, in_scope, stated},
     crate::{
-        Binders, Context, Error, LinearForm, LinearView, LinearViews, Reported, answers_guard,
-        arm_spelling, asked_of_atoms, classing_among, distributed, is_whole, negation_of,
-        open_layer, ordered, reduce_with, synth_neutral, unfolded_with, zonk_solved_term_metas,
+        Atom, Atoms, Binders, Comparison, Context, Error, Integral, LinearForm, Monomial, Number,
+        Polynomial, Reported, answers_guard, arm_spelling, compared, is_whole, negation_of,
+        open_layer, reduce_with, solved, synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
-    curios_algebra::{Integral, Monomial, Operation},
-    curios_analysis::{
-        ClassFound, Classes, RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, atoms_in,
-        classed_in, is_node,
-    },
+    curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, is_node},
     curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
     curios_core::{
-        Apply, Build, Cases, Enter, Entry, Free, Global, HeadKey, Instance, Intrinsic, Match, Nat,
+        Apply, Build, Cases, Enter, Entry, Free, Global, HeadKey, Instance, Intrinsic, Match,
         Probe, Proj, StructType, Subterm, Term, Traverse, TupleType, Universes, Visit, WitnessKey,
         instantiate_universes, project_literal,
     },
-    curios_num::{Integer, Natural},
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
-    std::collections::{HashMap, HashSet},
+    std::collections::{BTreeSet, HashMap, HashSet},
 };
 
 /// Where a fact came from, for the report.
@@ -161,8 +156,8 @@ pub struct Fact {
     pub carrier: Integral,
     pub left: Term,
     pub right: Term,
-    /// `left` and `right` as the search read them ([`reading`]), a strict fact's left as its successor's: what a certificate writes as the fact's two polynomials.
-    pub read: [Term; 2],
+    /// `left` and `right` as the search read them ([`Atoms::read`]), a strict fact's left as its successor's: what a certificate writes as the fact's two polynomials.
+    pub read: [Number; 2],
     /// `left - right`, aligned to `<=`.
     pub form: LinearForm,
     /// A proof of `left <= right`.
@@ -179,11 +174,11 @@ impl Fact {
 /// The goal a decision states: `left ⋈ right` at `carrier`, `⋈` any of `<`, `<=`, `==` and `!=`, as its reduct spells it.
 pub struct Target {
     pub carrier: Integral,
-    pub relation: Operation,
+    pub relation: Comparison,
     pub left: Term,
     pub right: Term,
-    /// `left` and `right` as the search read them ([`reading`]).
-    pub read: [Term; 2],
+    /// `left` and `right` as the search read them ([`Atoms::read`]).
+    pub read: [Number; 2],
     /// The view of `left <= right`, whatever the goal's relation: what names the goal's atoms, and which of them are naturals.
     pub form: LinearForm,
     /// The decision as the bound's reduct spells it, by which an arm that decides it is told.
@@ -293,7 +288,7 @@ impl Facts {
 
 /// Reducts, each beside the operand stated in its place, in the order they are written back: an outer reduct before one inside it. A reduct spelled twice takes its first spelling: two equal reducts would each hold the other, and every reduct inside them, unreplaced. Ordered once, for every term written through it.
 ///
-/// **A proof is written in one spelling.** The operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A fold merges like monomials by identity, so a proof naming one call both ways would hold two monomials where its view reads one, and would not check. A reading is written through it where the proof names one: an atom's value and a fact's proof, which the theorem a certificate is checked by is applied over ([`write`](super::write)), and a split's guard and the goal's decision; the polynomials the theorem reads name none.
+/// **A proof is written in one spelling.** The operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A reading is written through it where the proof names one: an atom's value and a fact's proof, which the theorem a certificate is checked by is applied over ([`write`](super::write)), and a split's guard and the goal's decision; the polynomials the theorem reads name none.
 ///
 /// **A constant is no reduct it holds.** A numeral or a truth value is named by its value, and conversion computes every operand that reduces to it, so none is written back: a constant written back as the one operand read through it would be written so wherever it stands, whatever it was read from.
 pub struct Respelling<'a>(Vec<&'a (Term, Term)>);
@@ -443,19 +438,17 @@ impl Split {
     }
 }
 
-/// One reading of a scope: the reader every fact and the goal share, which of the atoms it has read are one, and what it has read so far.
+/// One reading of a scope: the table of atoms every fact and the goal share, and what it has read so far.
 pub struct Reader<'a> {
-    views: &'a mut LinearViews,
-    classes: &'a mut Classes,
+    atoms: &'a mut Atoms,
     read: Facts,
 }
 
 impl<'a> Reader<'a> {
-    /// A reader over `views`, classing its atoms among `classes`: every reader of one bound is handed the same two, so the goal, the facts, the negated goal and the facts' products are read over one table of atoms and one partition of them.
-    pub fn new(views: &'a mut LinearViews, classes: &'a mut Classes) -> Self {
+    /// A reader over `atoms`: every reader of one bound is handed the same table, so the goal, the facts, the negated goal and the facts' products are read over one partition of the terms.
+    pub fn new(atoms: &'a mut Atoms) -> Self {
         Reader {
-            views,
-            classes,
+            atoms,
             read: Facts {
                 facts: Vec::new(),
                 splits: Vec::new(),
@@ -500,9 +493,7 @@ impl<'a> Reader<'a> {
             None => (decision.clone(), false),
         };
         // Read at `<=` whatever the goal's relation, since the form is asked for its atoms alone. A strict order's own would be over its left side's successor, a `1` written beside the reduced side, where a side with a literal of its own is one atom and what stands beside that literal is never read.
-        let Some((form, read)) = self.form(context, carrier, &left, &right)? else {
-            return Ok(None);
-        };
+        let (form, read) = self.form(context, carrier, &left, &right)?;
         Ok(Some(Target {
             carrier,
             relation,
@@ -585,7 +576,7 @@ impl<'a> Reader<'a> {
         let equality = Global::Authored(context.syntax().equality.family.qualifier());
         if let Some([type_, left, right]) = equation_of(equality, &reduced)
             // The type parameter as elaborated names the carrier, `/std/Nat`, which reduces to the intrinsic it re-exports.
-            && let Some(carrier) = integral_of(&reduce_with(context, type_)?)
+            && let Some(carrier) = Integral::of(&reduce_with(context, type_)?)
         {
             return self.equation(context, carrier, left, right, proof, origin);
         }
@@ -648,20 +639,20 @@ impl<'a> Reader<'a> {
         origin: Origin,
     ) -> Result<(), Error> {
         match sides(comparison) {
-            Some((_, Operation::AtMost, ..)) => {
+            Some((_, Comparison::AtMost, ..)) => {
                 self.admit(context, comparison.clone(), proof, origin)
             }
             // A strict order is the negation of the bound the other way ([`sides`]).
-            Some((carrier, Operation::Less, high, low)) => {
+            Some((carrier, Comparison::Less, high, low)) => {
                 self.failed(context, carrier, &low, &high, proof, origin)
             }
-            Some((carrier, Operation::Equal, left, right))
+            Some((carrier, Comparison::Equal, left, right))
                 if let Some(lawful) = crossing(context, carrier) =>
             {
                 let equation = crossed_through(context, lawful, &left, &right, proof);
                 self.equation(context, carrier, &left, &right, equation, origin)
             }
-            Some((carrier, Operation::Unequal, left, right)) => {
+            Some((carrier, Comparison::Unequal, left, right)) => {
                 self.read.kept.push(Kept {
                     carrier,
                     left,
@@ -722,16 +713,16 @@ impl<'a> Reader<'a> {
         let reversed = Lowered::apply_marked(
             global(sym),
             [
-                (Plicity::Implicit, embed(&carrier_type(carrier))),
+                (Plicity::Implicit, embed(&carrier.type_())),
                 (Plicity::Implicit, embed(left)),
                 (Plicity::Implicit, embed(right)),
                 (Plicity::Explicit, proof.clone()),
             ],
         );
-        let forward = comparison_of(carrier, Operation::AtMost, left, right);
+        let forward = comparison_of(carrier, Comparison::AtMost, left, right);
         let proof = bound(left, right, proof);
         self.admit(context, forward, proof, origin.clone())?;
-        let backward = comparison_of(carrier, Operation::AtMost, right, left);
+        let backward = comparison_of(carrier, Comparison::AtMost, right, left);
         let reversed = bound(right, left, reversed);
         self.admit(context, backward, reversed, origin)
     }
@@ -890,35 +881,31 @@ impl<'a> Reader<'a> {
             _ => proof,
         };
         match (relation, case) {
-            (Operation::AtMost, true) => self.admit(context, comparison.clone(), proof, origin),
+            (Comparison::AtMost, true) => self.admit(context, comparison.clone(), proof, origin),
             // A strict order is the negation of the bound the other way ([`sides`]), which holds in the negation's false arm.
-            (Operation::Less, false) => {
-                let bound = comparison_of(carrier, Operation::AtMost, &right, &left);
+            (Comparison::Less, false) => {
+                let bound = comparison_of(carrier, Comparison::AtMost, &right, &left);
                 self.admit(context, bound, proof, origin)
             }
-            (Operation::AtMost, false) => {
+            (Comparison::AtMost, false) => {
                 self.failed(context, carrier, &left, &right, proof, origin)
             }
-            (Operation::Less, true) => self.failed(context, carrier, &right, &left, proof, origin),
-            (Operation::Equal, true) if let Some(lawful) = crossing(context, carrier) => {
+            (Comparison::Less, true) => self.failed(context, carrier, &right, &left, proof, origin),
+            (Comparison::Equal, true) if let Some(lawful) = crossing(context, carrier) => {
                 let equation = crossed_through(context, lawful, &left, &right, proof);
                 self.equation(context, carrier, &left, &right, equation, origin)
             }
             // An equality's false arm, and an inequality's true one, is a disequality, and an inequality's false arm is the equation: each kept for the last reading.
-            (Operation::Equal | Operation::Unequal, _) => {
+            (Comparison::Equal | Comparison::Unequal, _) => {
                 self.read.kept.push(Kept {
                     carrier,
                     left,
                     right,
-                    apart: (relation == Operation::Equal) != case,
+                    apart: (relation == Comparison::Equal) != case,
                     proof,
                     stated: written.clone(),
                     origin,
                 });
-                Ok(())
-            }
-            _ => {
-                self.read.unread.push((origin, written.clone()));
                 Ok(())
             }
         }
@@ -953,7 +940,7 @@ impl<'a> Reader<'a> {
         };
         let ascending = ([a, b], lt_of_le_ne);
         let descending = ([b, a], lt_of_ge_ne);
-        let loose = |low: &Term, high: &Term| comparison_of(carrier, Operation::AtMost, low, high);
+        let loose = |low: &Term, high: &Term| comparison_of(carrier, Comparison::AtMost, low, high);
         // `case` proves `low <= high`: the two apart, so `low < high` by `law`.
         let held = |reader: &mut Self,
                     context: &mut Context,
@@ -961,7 +948,7 @@ impl<'a> Reader<'a> {
                     case| {
             let arguments = [embed(a), embed(b), case, kept.proof.clone()];
             let proof = cited_at(law, arguments);
-            let bound = comparison_of(carrier, Operation::Less, low, high);
+            let bound = comparison_of(carrier, Comparison::Less, low, high);
             reader.admit(context, bound, proof, kept.origin.clone())
         };
         // `case` proves that it fails: `high < low`.
@@ -990,7 +977,7 @@ impl<'a> Reader<'a> {
             failed(reader, context, [a, b], proof)
         })?;
         // Neither case's bound is what the scope states: a report names the disequality, once for the two.
-        let stated = comparison_of(carrier, Operation::Unequal, a, b);
+        let stated = comparison_of(carrier, Comparison::Unequal, a, b);
         for fact in holds.iter_mut().chain(&mut fails) {
             fact.stated = stated.clone();
         }
@@ -1032,8 +1019,8 @@ impl<'a> Reader<'a> {
         }
 
         let mut pending: Vec<Term> = Vec::new();
-        for atom in self.atoms(target) {
-            let node = self.views.term(&atom).clone();
+        for atom in self.met(target) {
+            let node = self.atoms.term(atom).clone();
             let magnitude = matches!(&*node, Subterm::Intrinsic(Intrinsic::IntAbs(_)));
             if magnitude && !self.read.defined.signed.contains(&node) && !pending.contains(&node) {
                 pending.push(node);
@@ -1041,7 +1028,7 @@ impl<'a> Reader<'a> {
         }
 
         let read = !pending.is_empty();
-        let zero = literal(Integral::Integer, 0u32);
+        let zero = Integral::Integer.literal(0u32);
         for node in pending {
             self.read.defined.signed.push(node.clone());
             let Subterm::Intrinsic(Intrinsic::IntAbs(a)) = &*node else {
@@ -1109,7 +1096,7 @@ impl<'a> Reader<'a> {
         proof: Lowered,
     ) -> Result<(), Error> {
         let integer = context.syntax().entailment.integer;
-        let zero = literal(Integral::Integer, 0u32);
+        let zero = Integral::Integer.literal(0u32);
         let widened = Term::intrinsic(Intrinsic::NatToInt(Term::intrinsic(Intrinsic::IntAbs(
             a.clone(),
         ))));
@@ -1125,7 +1112,7 @@ impl<'a> Reader<'a> {
                 let Some(below) = of_failed(context, Integral::Integer, &zero, a, proof) else {
                     return Ok(());
                 };
-                let guard = comparison_of(Integral::Integer, Operation::Less, a, &zero);
+                let guard = comparison_of(Integral::Integer, Comparison::Less, a, &zero);
                 self.admit(context, guard, below.clone(), Origin::Definition)?;
                 let equation = Lowered::apply(global(integer.abs_of_neg), [embed(a), below]);
                 let negated = Term::intrinsic(Intrinsic::IntSub(zero, a.clone()));
@@ -1144,21 +1131,14 @@ impl<'a> Reader<'a> {
     /// Each value among the atoms read so far that a decision may choose and that is not looked at yet, with the carrier it is an atom of: a call reduction kept folded, and the match itself where a `let` names it or a bound writes it in place.
     fn unlooked(&self, target: Option<&Target>) -> Vec<(Integral, Term)> {
         let mut values = Vec::new();
-        for atom in self.atoms(target) {
-            let value = self.views.term(&atom);
+        for atom in self.met(target) {
+            let value = self.atoms.term(atom);
             if !(value.is_call() || matches!(&**value, Subterm::Match(_)))
                 || self.read.defined.chosen.contains(value)
             {
                 continue;
             }
-            let natural = self
-                .forms(target)
-                .any(|form| form.nonnegative.contains(&atom));
-            let carrier = match natural {
-                true => Integral::Natural,
-                false => Integral::Integer,
-            };
-            values.push((carrier, value.clone()));
+            values.push((atom.carrier(), value.clone()));
         }
 
         values
@@ -1203,7 +1183,7 @@ impl<'a> Reader<'a> {
 
         self.cases(context, head.clone(), |reader, context, holds, proof| {
             let origin = Origin::Definition;
-            if let Some((_, Operation::AtMost | Operation::Less, ..)) = sides(head) {
+            if let Some((_, Comparison::AtMost | Comparison::Less, ..)) = sides(head) {
                 let (proof, origin) = (proof.clone(), origin.clone());
                 reader.guard(context, head, holds, head, proof, origin)?;
             }
@@ -1234,8 +1214,8 @@ impl<'a> Reader<'a> {
             return Ok(false);
         }
         let mut pending: Vec<(Term, Term)> = Vec::new();
-        for atom in self.atoms(target) {
-            if let Subterm::Intrinsic(Intrinsic::NatSub(a, b)) = &**self.views.term(&atom) {
+        for atom in self.met(target) {
+            if let Subterm::Intrinsic(Intrinsic::NatSub(a, b)) = &**self.atoms.term(atom) {
                 let operands = (a.clone(), b.clone());
                 if !self.read.defined.subtracted.contains(&operands) && !pending.contains(&operands)
                 {
@@ -1320,10 +1300,10 @@ impl<'a> Reader<'a> {
         let Some(below) = of_failed(context, Integral::Natural, b, a, failed) else {
             return Ok(());
         };
-        let guard = comparison_of(Integral::Natural, Operation::Less, a, b);
+        let guard = comparison_of(Integral::Natural, Comparison::Less, a, b);
         self.admit(context, guard, below.clone(), Origin::Definition)?;
         let loosened = cited_at(natural.le_of_lt, [embed(a), embed(b), below]);
-        let zero = literal(Integral::Natural, 0u32);
+        let zero = Integral::Natural.literal(0u32);
         // `a <= b` is `a <= b + 0` by `+`'s own equation.
         let operands = [embed(a), embed(b), embed(&zero), loosened];
         let truncated = cited_at(natural.sub_le, operands);
@@ -1402,19 +1382,12 @@ impl<'a> Reader<'a> {
     }
 
     /// Every atom the facts, their cases and `target` were read over, in the order they were handed out.
-    fn atoms(&self, target: Option<&Target>) -> Vec<curios_algebra::Atom> {
-        let mut atoms: Vec<curios_algebra::Atom> = Vec::new();
-        for form in self.forms(target) {
-            for (_, monomial) in &form.terms {
-                for atom in monomial.atoms() {
-                    if !atoms.contains(atom) {
-                        atoms.push(atom.clone());
-                    }
-                }
-            }
-        }
-        atoms.sort_by_key(|atom| atom.index());
-        atoms
+    fn met(&self, target: Option<&Target>) -> BTreeSet<Atom> {
+        self.forms(target)
+            .flat_map(|form| &form.terms)
+            .flat_map(|(_, monomial)| monomial.atoms())
+            .copied()
+            .collect()
     }
 
     /// The forms of the facts, of every case of every split, and of `target`.
@@ -1437,11 +1410,7 @@ impl<'a> Reader<'a> {
         let mut monomials: Vec<Monomial> = Vec::new();
         for form in self.forms(target) {
             for (_, monomial) in &form.terms {
-                let natural = monomial
-                    .atoms()
-                    .iter()
-                    .all(|atom| form.nonnegative.contains(atom));
-                if natural && !monomials.contains(monomial) {
+                if monomial.is_natural() && !monomials.contains(monomial) {
                     monomials.push(monomial.clone());
                 }
             }
@@ -1450,11 +1419,11 @@ impl<'a> Reader<'a> {
             let term = monomial
                 .atoms()
                 .iter()
-                .map(|atom| self.views.term(atom).clone())
+                .map(|atom| self.atoms.term(*atom).clone())
                 .reduce(|left, right| Term::intrinsic(Intrinsic::NatMul(left, right)))
                 .expect("a monomial stands on an atom");
             let statement =
-                Term::intrinsic(Intrinsic::NatLe(literal(Integral::Natural, 0u32), term));
+                Term::intrinsic(Intrinsic::NatLe(Integral::Natural.literal(0u32), term));
             self.admit(context, statement, qed(context), Origin::Natural)?;
         }
         Ok(())
@@ -1468,8 +1437,8 @@ impl<'a> Reader<'a> {
         origin: Origin,
     ) -> Result<(), Error> {
         let statement = Term::intrinsic(Intrinsic::NatLe(
-            literal(Integral::Natural, 1u32),
-            literal(Integral::Natural, 0u32),
+            Integral::Natural.literal(1u32),
+            Integral::Natural.literal(0u32),
         ));
         let holds = context.syntax().proof.holds;
         let stated = Lowered::apply(global(holds), [embed(&statement)]);
@@ -1478,7 +1447,7 @@ impl<'a> Reader<'a> {
         self.admit(context, statement, proof, origin)
     }
 
-    /// Admit the fact `proof` proves of `statement`, its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to — so its view is the one conversion computes; nothing where `statement` is no `Nat` or `Int` `<=`, a strict order among them as the `a + 1 <= b` it is spelled as, whose left side is the successor the lemmas take. The negation of a bound is read by [`Reader::failed`] and never here.
+    /// Admit the fact `proof` proves of `statement`, its operands read reduced ([`Reader::form`]); nothing where `statement` is no `Nat` or `Int` `<=`, a strict order among them as the `a + 1 <= b` it is spelled as, whose left side is the successor the lemmas take. The negation of a bound is read by [`Reader::failed`] and never here.
     ///
     /// The operands are reduced and the comparison is not: a guard's own comparison, and a natural's non-negativity, would reduce to `true` under the arm's refinement and by `<=`'s own equation, and a fact computed away is a fact lost.
     fn admit(
@@ -1488,12 +1457,10 @@ impl<'a> Reader<'a> {
         proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
-        let Some((carrier, Operation::AtMost, left, right)) = sides(&statement) else {
+        let Some((carrier, Comparison::AtMost, left, right)) = sides(&statement) else {
             return Ok(());
         };
-        let Some((form, read)) = self.form(context, carrier, &left, &right)? else {
-            return Ok(());
-        };
+        let (form, read) = self.form(context, carrier, &left, &right)?;
         self.read.facts.push(Fact {
             origin,
             stated: statement,
@@ -1521,7 +1488,7 @@ impl<'a> Reader<'a> {
             return Ok(());
         };
         let told = self.read.facts.len();
-        let bound = comparison_of(carrier, Operation::Less, high, low);
+        let bound = comparison_of(carrier, Comparison::Less, high, low);
         self.admit(context, bound, proof, origin)?;
         let stated = Term::intrinsic(match carrier {
             Integral::Natural => Intrinsic::nat_lt(high.clone(), low.clone()),
@@ -1533,69 +1500,30 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The form of `left <= right` at `carrier`, beside the two operands' readings: its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to, an atom as the one conversion holds it one with ([`reading`]), a product of two sums distributed ([`distributed_reading`]) — so its view is the one conversion computes, and each reduct recorded beside the spelling it was read from ([`spell`]). The readings are handed back before their products are distributed, which a certificate's normal form does as the theorem computes it. `None` where the view does not read it.
+    /// The form of `left <= right` at `carrier`, beside the two operands' readings ([`Atoms::read`]): each operand read reduced, a local definition unfolded and a refined variable read as what its arm refined it to, so a statement over one meets another over the other. Each reduct is recorded beside the spelling it was read from ([`spell`]). The form is what the search sums, its products distributed; the readings are the operands as they stand, which a certificate writes its polynomials from and the theorem distributes by computation.
     fn form(
         &mut self,
         context: &mut Context,
         carrier: Integral,
         left: &Term,
         right: &Term,
-    ) -> Result<Option<(LinearForm, [Term; 2])>, Error> {
+    ) -> Result<(LinearForm, [Number; 2]), Error> {
+        profile!("entailment::reading");
         spell(context, left, &mut self.read.spelled)?;
         spell(context, right, &mut self.read.spelled)?;
-        let read = [
-            reading(context, self.classes, left)?,
-            reading(context, self.classes, right)?,
-        ];
-        let compared = comparison_of(
-            carrier,
-            Operation::AtMost,
-            &distributed_reading(context, carrier, &read[0], left)?,
-            &distributed_reading(context, carrier, &read[1], right)?,
-        );
-        // A truncated difference is the atom it is ([`LinearViews::view`]): what is known of it is what its cases and `Facts::common` state.
-        let Some(LinearView { relation, form }) = self.views.view(&compared) else {
-            return Ok(None);
+        let mut read = |term: &Term| {
+            let reading = self.atoms.read(context, carrier, term)?;
+            let polynomial = Polynomial::of(context, &reading).map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::reduce_exhausted(term.clone(), refusal)
+                })
+            })?;
+            Ok::<_, Error>((reading, polynomial))
         };
-        let (aligned, form) = form.aligned(relation);
-        Ok((aligned == Operation::AtMost).then_some((form, read)))
+        let (left, low) = read(left)?;
+        let (right, high) = read(right)?;
+        Ok((LinearForm::difference(low, high), [left, right]))
     }
-}
-
-/// `read`, the reading of `term` at `carrier`, with its products distributed, as conversion's own linear solving reads a side ([`distributed`]).
-fn distributed_reading(
-    context: &mut Context,
-    carrier: Integral,
-    read: &Term,
-    term: &Term,
-) -> Result<Term, Error> {
-    distributed(context, carrier, read.clone()).map_err(|error| {
-        Error::from_reduce(error, |refusal| {
-            Error::reduce_exhausted(term.clone(), refusal)
-        })
-    })
-}
-
-/// `term` as the view reads it: reduced, the reduct with the metavariables elaboration has solved substituted, and each of its atoms spelled as the first atom read that the elaborator's conversion holds it one with, among `classes`, as a classing asks it (`asked_of_atoms`): nothing committed, and classes an open level or sort stood between joined in groups, whole or not at all. What the reader hands the view, and keeps beside a fact's sides and the goal's for the proof writer to read the certificate's polynomials by ([`write`](super::write)).
-///
-/// The view pairs atoms by identity, and which atoms are one is conversion's to say (`documentation/design/arithmetic/a-term-is-one-where-conversion-says-so.md`): a call whose argument one statement writes as a sum and another reads as the successor an arm refined a variable to is one number, and reduction opens neither inside the stuck call. So the atoms of every operand are classed among those read before it, and the operand is handed to the view one spelling to a class, as the conversion chain hands a pair's to its readers. The substitution comes first, as the chain prepares a pair: an operator's witness stands in a signature as the metavariable its resolution solved and in a bound as the witness itself, and a recursive member's slot stands where its name does, which is a spelling and no question. A comparison with no value at the type level is that the two are not known to be one.
-fn reading(context: &mut Context, classes: &mut Classes, term: &Term) -> Result<Term, Error> {
-    profile!("entailment::reading");
-    let solved = solved(context, term)?;
-    let classed = atoms_in(context, &solved)
-        .and_then(|atoms| {
-            classing_among(context, classes, &atoms, |context, asked| {
-                Ok(asked_of_atoms(context, asked)
-                    .probed()?
-                    .unwrap_or(ClassFound::Apart))
-            })
-        })
-        .and_then(|()| classed_in(context, &solved, classes));
-    classed.map_err(|error| {
-        Error::from_reduce(error, |refusal| {
-            Error::reduce_exhausted(term.clone(), refusal)
-        })
-    })
 }
 
 /// Each leaf of `stated` — what is no intrinsic, walked to through the intrinsics around it — recorded in `spelled` beside its reduct where the two differ, for [`Respelling::write`] to write what is built from the reduct over the leaf.
@@ -1721,12 +1649,6 @@ fn beneath(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> 
         Subterm::Intrinsic(intrinsic) if is_node(intrinsic) => Some(term.clone()),
         _ => None,
     })
-}
-
-/// `term` reduced, and the reduct with the metavariables elaboration has solved substituted: an operand's own reduct, before its atoms are classed, which is what [`Respelling::write`] writes the operand in place of.
-pub fn solved(context: &mut Context, term: &Term) -> Result<Term, Error> {
-    let reduced = reduce_with(context, term)?;
-    Ok(zonk_solved_term_metas(context, &reduced))
 }
 
 /// The hole's own binders, each at its innermost binding: the frames past the base, read as a metavariable born here is. They are in scope order, those someone wrote ahead of those nobody did, so a fact both a matched value's own local and the pattern's binder state is read by the name in the program, which is then a name something reads. An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
@@ -1971,13 +1893,12 @@ fn subject_of(context: &Context, name: &Free) -> Term {
     }
 }
 
-/// What the comparisons the scope kept add to `facts`, read where a search over `facts` and their products left an assignment — by a reader of its own over the same atoms and classes, as [`products`] are. Whether there was one to read.
+/// What the comparisons the scope kept add to `facts`, read where a search over `facts` and their products left an assignment — by a reader of its own over the same atoms, as [`products`] are. Whether there was one to read.
 ///
 /// What an operation met in one alone defines is read with it, as a scope's is: `x - y != 0` is `0 < x - y`, and `y < x` by the cases of the difference.
 pub fn disequalities(
     context: &mut Context,
-    views: &mut LinearViews,
-    classes: &mut Classes,
+    atoms: &mut Atoms,
     facts: &mut Facts,
     target: Option<&Target>,
 ) -> Result<bool, Error> {
@@ -1985,7 +1906,7 @@ pub fn disequalities(
     if kept.is_empty() {
         return Ok(false);
     }
-    let mut reader = Reader::new(views, classes);
+    let mut reader = Reader::new(atoms);
     // The splits already read, so a disequality's joins the one open on its comparison.
     reader.read.splits = std::mem::take(&mut facts.splits);
     reader.read.defined = std::mem::take(&mut facts.defined);
@@ -2005,18 +1926,17 @@ pub fn disequalities(
     Ok(true)
 }
 
-/// What the values a decision chooses add to `facts`, `Nat/min(a, b)` being `a` where `a <= b` and `b` where it is not: a split a value ([`Reader::choice`]), read by a reader of its own over the same atoms and classes, as [`disequalities`] are. Whether there was one to read.
+/// What the values a decision chooses add to `facts`, `Nat/min(a, b)` being `a` where `a <= b` and `b` where it is not: a split a value ([`Reader::choice`]), read by a reader of its own over the same atoms, as [`disequalities`] are. Whether there was one to read.
 ///
 /// Read after every other stage, since each value multiplies the cases by two and no fact states what both its cases do: a bound proved without them is proved as it was.
 pub fn choices(
     context: &mut Context,
-    views: &mut LinearViews,
-    classes: &mut Classes,
+    atoms: &mut Atoms,
     facts: &mut Facts,
     target: Option<&Target>,
 ) -> Result<bool, Error> {
     profile!("entailment::choices");
-    let mut reader = Reader::new(views, classes);
+    let mut reader = Reader::new(atoms);
     // The splits already read, so a value's joins the one open on its decision.
     reader.read.splits = std::mem::take(&mut facts.splits);
     reader.read.defined = std::mem::take(&mut facts.defined);
@@ -2053,8 +1973,7 @@ pub fn choices(
 /// Not added where a case would state nothing, the law a failed bound is read by being out of scope: the search would find the same values again.
 pub fn rounding(
     context: &mut Context,
-    views: &mut LinearViews,
-    classes: &mut Classes,
+    atoms: &mut Atoms,
     facts: &mut Facts,
     rounded: &LinearForm,
 ) -> Result<bool, Error> {
@@ -2063,14 +1982,14 @@ pub fn rounding(
         false => Integral::Integer,
     };
     let [low, high] = rounded.sides().map(|side| {
-        views
-            .spell(carrier, &side, &rounded.nonnegative)
+        atoms
+            .spell(carrier, &side)
             .expect("a side has no coefficient or constant below zero")
     });
-    let guard = comparison_of(carrier, Operation::AtMost, &low, &high);
+    let guard = comparison_of(carrier, Comparison::AtMost, &low, &high);
     let case = context.fresh(None);
     let proof = Lowered::free_var(&case);
-    let mut reader = Reader::new(views, classes);
+    let mut reader = Reader::new(atoms);
     let holds = reader.apart(context, |reader, context| {
         reader.admit(context, guard.clone(), proof.clone(), Origin::Rounding)
     })?;
@@ -2099,30 +2018,29 @@ pub fn rounding(
 /// Nothing where the lemma a negation is proved by is not in scope.
 pub fn negated(
     context: &mut Context,
-    views: &mut LinearViews,
-    classes: &mut Classes,
+    atoms: &mut Atoms,
     target: &Target,
     facts: &mut Facts,
 ) -> Result<Vec<Fact>, Error> {
     let (carrier, left, right) = (target.carrier, &target.left, &target.right);
     let failing = Lowered::free_var(&target.case);
-    let mut reader = Reader::new(views, classes);
+    let mut reader = Reader::new(atoms);
     // The splits already read, so an equality's joins the one open on its comparison.
     reader.read.splits = std::mem::take(&mut facts.splits);
     let open = reader.read.splits.len();
     match target.relation {
-        Operation::AtMost => {
+        Comparison::AtMost => {
             reader.failed(context, carrier, left, right, failing, Origin::Negated)?;
         }
-        Operation::Less => {
-            let bound = comparison_of(carrier, Operation::AtMost, right, left);
+        Comparison::Less => {
+            let bound = comparison_of(carrier, Comparison::AtMost, right, left);
             reader.admit(context, bound, failing, Origin::Negated)?;
         }
-        Operation::Unequal if let Some(lawful) = crossing(context, carrier) => {
+        Comparison::Unequal if let Some(lawful) = crossing(context, carrier) => {
             let equation = crossed_through(context, lawful, left, right, failing);
             reader.equation(context, carrier, left, right, equation, Origin::Negated)?;
         }
-        Operation::Equal => {
+        Comparison::Equal => {
             let kept = Kept {
                 carrier,
                 left: left.clone(),
@@ -2150,13 +2068,12 @@ pub fn negated(
 /// A natural's sign is a factor only over one atom, and never beside another natural's, whose product conversion decides; a pair at two carriers is taken at `Int`, the `Nat` factor's sides widened as a sum's are. A pair whose `le/mul` is not in scope is left out.
 pub fn products(
     context: &mut Context,
-    views: &mut LinearViews,
-    classes: &mut Classes,
+    atoms: &mut Atoms,
     facts: &Facts,
     negated: &[Fact],
 ) -> Result<Vec<Fact>, Error> {
     let factors = facts.factors(negated);
-    let mut reader = Reader::new(views, classes);
+    let mut reader = Reader::new(atoms);
     for (index, first) in factors.iter().enumerate() {
         for second in &factors[index + 1..] {
             product(context, &mut reader, first, second)?;
@@ -2168,8 +2085,7 @@ pub fn products(
 /// The products of each case's own facts with the factors [`products`] multiplies and with one another, added to that case: a fact a split opens — the disequality an equality goal is refuted through among them — is multiplied where it holds, as the negated goal of an order is. Whether any case gained one.
 pub fn case_products(
     context: &mut Context,
-    views: &mut LinearViews,
-    classes: &mut Classes,
+    atoms: &mut Atoms,
     facts: &mut Facts,
     negated: &[Fact],
 ) -> Result<bool, Error> {
@@ -2182,7 +2098,7 @@ pub fn case_products(
     for split in &mut facts.splits {
         for case in [&mut split.holds, &mut split.fails] {
             let own = case.clone();
-            let mut reader = Reader::new(views, classes);
+            let mut reader = Reader::new(atoms);
             for (index, first) in own.iter().enumerate() {
                 for second in factors.iter().chain(&own[index + 1..]) {
                     product(context, &mut reader, first, second)?;
@@ -2243,12 +2159,12 @@ fn product(
         (Plicity::Explicit, above),
     ];
     let proof = cited(le_mul, arguments);
-    let times = |left: &Term, right: &Term| multiply(carrier, left.clone(), right.clone());
+    let times = |left: &Term, right: &Term| carrier.product(left.clone(), right.clone());
     let statement = comparison_of(
         carrier,
-        Operation::AtMost,
-        &add(carrier, times(&a, &d), times(&b, &c)),
-        &add(carrier, times(&a, &c), times(&b, &d)),
+        Comparison::AtMost,
+        &carrier.sum(times(&a, &d), times(&b, &c)),
+        &carrier.sum(times(&a, &c), times(&b, &d)),
     );
     let origin = Origin::Product(
         Box::new(first.origin.clone()),
@@ -2783,7 +2699,7 @@ fn taken(
     let asked = case_of(context, Lowered::free_var(&variable), holds);
     let chosen = Lowered::bool_match(
         Lowered::free_var(&variable),
-        embed(&carrier_type(carrier)),
+        embed(&carrier.type_()),
         embed(arms[0]),
         embed(arms[1]),
     );
@@ -2824,18 +2740,18 @@ fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
 /// A comparison's carrier, relation and operands, for the four the fragment reads, a strict order among them as the `a + 1 <= b` it is spelled as, and for `Bool/not` of one as it unfolds ([`negation_of`]), read as the comparison true exactly when `c` is false: `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. A negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction — and a negated bound is another proposition than the strict one it is read as, so what proves the one is carried to the other by the order's `le_of_not` ([`of_failed`]). One negation is read here and no more: `Bool/not(Bool/not(c))` is `c` by a law of `Bool`'s, which neither checker takes, so a decision negated twice and a negation's false arm are read as `c` by a split the proof writes ([`undone`]).
 ///
 /// Read off the term as it stands and reduced no further: under a guard's own arm the comparison inside reduces to the case the arm decides.
-fn sides(comparison: &Term) -> Option<(Integral, Operation, Term, Term)> {
+fn sides(comparison: &Term) -> Option<(Integral, Comparison, Term, Term)> {
     let (comparison, negated) = match negation_of(comparison) {
         Some(negated) => (negated, true),
         None => (comparison, false),
     };
-    let (carrier, relation, [left, right]) = ordered(comparison)?;
+    let (carrier, relation, [left, right]) = compared(comparison)?;
     let (left, right) = (left.clone(), right.clone());
     Some(match (negated, relation) {
         (false, relation) => (carrier, relation, left, right),
         // The order is total: `a <= b` is false exactly where `b < a`.
-        (true, Operation::AtMost) => (carrier, Operation::Less, right, left),
-        (true, Operation::Equal) => (carrier, Operation::Unequal, left, right),
+        (true, Comparison::AtMost) => (carrier, Comparison::Less, right, left),
+        (true, Comparison::Equal) => (carrier, Comparison::Unequal, left, right),
         (true, _) => return None,
     })
 }
@@ -2883,66 +2799,23 @@ fn of_failed(
 }
 
 /// `left ⋈ right` at `carrier`, `⋈` being `<`, `==` or `!=`, and `<=` otherwise. A strict order is the bound of its left side's successor with no constant the two sides share taken off, which is how a law over the two states it: at `Int` taking one off is a law, and no step.
-pub fn comparison_of(carrier: Integral, relation: Operation, left: &Term, right: &Term) -> Term {
-    if relation == Operation::Unequal {
-        return Term::negated(comparison_of(carrier, Operation::Equal, left, right));
+pub fn comparison_of(carrier: Integral, relation: Comparison, left: &Term, right: &Term) -> Term {
+    if relation == Comparison::Unequal {
+        return Term::negated(comparison_of(carrier, Comparison::Equal, left, right));
     }
     let (left, right) = (left.clone(), right.clone());
     Term::intrinsic(match (carrier, relation) {
-        (Integral::Natural, Operation::Less) => Intrinsic::NatLe(successor(carrier, left), right),
-        (Integral::Natural, Operation::Equal) => Intrinsic::NatEql(left, right),
+        (Integral::Natural, Comparison::Less) => {
+            Intrinsic::NatLe(carrier.sum(left, carrier.literal(1u32)), right)
+        }
+        (Integral::Natural, Comparison::Equal) => Intrinsic::NatEql(left, right),
         (Integral::Natural, _) => Intrinsic::NatLe(left, right),
-        (Integral::Integer, Operation::Less) => Intrinsic::IntLe(successor(carrier, left), right),
-        (Integral::Integer, Operation::Equal) => Intrinsic::IntEql(left, right),
+        (Integral::Integer, Comparison::Less) => {
+            Intrinsic::IntLe(carrier.sum(left, carrier.literal(1u32)), right)
+        }
+        (Integral::Integer, Comparison::Equal) => Intrinsic::IntEql(left, right),
         (Integral::Integer, _) => Intrinsic::IntLe(left, right),
     })
-}
-
-/// `term + 1` at `carrier`.
-fn successor(carrier: Integral, term: Term) -> Term {
-    add(carrier, term, literal(carrier, 1u32))
-}
-
-/// `left + right` at `carrier`.
-pub fn add(carrier: Integral, left: Term, right: Term) -> Term {
-    Term::intrinsic(match carrier {
-        Integral::Natural => Intrinsic::NatAdd(left, right),
-        Integral::Integer => Intrinsic::IntAdd(left, right),
-    })
-}
-
-/// `left * right` at `carrier`.
-pub fn multiply(carrier: Integral, left: Term, right: Term) -> Term {
-    Term::intrinsic(match carrier {
-        Integral::Natural => Intrinsic::NatMul(left, right),
-        Integral::Integer => Intrinsic::IntMul(left, right),
-    })
-}
-
-/// The literal `value` at `carrier`.
-pub fn literal(carrier: Integral, value: impl Into<Natural>) -> Term {
-    let value = value.into();
-    Term::intrinsic(match carrier {
-        Integral::Natural => Intrinsic::Nat(Nat::new(value)),
-        Integral::Integer => Intrinsic::Int(Integer::from(value)),
-    })
-}
-
-/// The type of `carrier`'s values.
-fn carrier_type(carrier: Integral) -> Term {
-    Term::intrinsic(match carrier {
-        Integral::Natural => Intrinsic::NatType,
-        Integral::Integer => Intrinsic::IntType,
-    })
-}
-
-/// The carrier `type_` is, where it is one.
-pub fn integral_of(type_: &Term) -> Option<Integral> {
-    match &**type_ {
-        Subterm::Intrinsic(Intrinsic::NatType) => Some(Integral::Natural),
-        Subterm::Intrinsic(Intrinsic::IntType) => Some(Integral::Integer),
-        _ => None,
-    }
 }
 
 /// The witness a law of `concept` is read through at `carrier` ([`crossed_through`]): the one the table holds of the concept there, where a proof form may write it. The concept is asked first, so inside `/std` an item compiled before the vocabulary asks nothing of the table and waits for no witness. `None` is the form's miss, as a name out of scope is: the form is not written.

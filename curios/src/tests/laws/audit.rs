@@ -760,9 +760,16 @@ fn a_metavariable_is_solved_through_every_law_that_can_solve_it() {
     assert!(misplaced.is_empty(), "{}", misplaced.join("\n\n"));
 }
 
-/// Whether a metavariable standing for one of `row`'s atoms is solved through the law. A commutativity solves at every carrier: one operand of each side pairs by identity, in either position, and the two left over are compared, which is where the metavariable meets its partner (`peel_commutative`, and the cancellations before it). A distribution at `Nat` or `Int` solves though no operand pairs, the metavariable standing in both of two summands: the equation is linear in it, and the elaborator solves it to the quotient. An exponent law does not: its metavariable is the base of two powers, atoms of a product no factor of which pairs by identity, and the equation is not linear in it, so nothing proposes a solution.
+/// Whether a metavariable standing for one of `row`'s atoms is solved through the law. A commutativity solves at every carrier: one operand of each side pairs by identity, in either position, and the two left over are compared, which is where the metavariable meets its partner (`peel_commutative`, and the cancellations before it). A distribution solves for a summand, `(w + z) * x`, whose other summand distributes to one both sides hold, and not for the factor of a sum, `w * (y + z)`: no metavariable is solved through a sum. An exponent law does not either, its metavariable the base of two powers, atoms of a product no factor of which pairs by identity.
 fn solves(row: &Row) -> bool {
-    !matches!(row.law.family, Family::Exponent(_))
+    match row.law.family {
+        Family::Exponent(_) => false,
+        Family::Distribution(_) => matches!(
+            &row.law.left,
+            Expr::Apply { operands, .. } if matches!(operands.first(), Some(Expr::Apply { .. }))
+        ),
+        _ => true,
+    }
 }
 
 /// The item that reads `row`'s law through a metavariable, where the law's first variable stands on both of its sides.

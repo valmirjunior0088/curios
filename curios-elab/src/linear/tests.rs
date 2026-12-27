@@ -1,201 +1,194 @@
-//! The view: what it merges and what it keeps apart, and that it states of its atoms what the comparison states of its sides.
+//! What a table of atoms reads of a term: which terms it holds one atom, how far a number is taken apart, and that a reading's form states of its atoms what the comparison states of its sides.
 
-use {
-    super::*,
-    curios_core::{Free, Reducer, test_support::Folding},
-};
+use {super::*, crate::Context, curios_common::test_support::SYNTAX, curios_core::Free};
+
+fn context() -> Context<'static> {
+    Context::new(100_000, SYNTAX)
+}
 
 fn sym(index: u32, hint: &'static str) -> Term {
     Term::free_var(&Free::local(u64::from(index), Some(hint)))
-}
-
-fn nat(value: u32) -> Term {
-    Term::intrinsic(Intrinsic::Nat(Nat::new(value)))
-}
-
-fn int(value: i32) -> Term {
-    Term::intrinsic(Intrinsic::Int(Integer::from(value)))
 }
 
 fn image(natural: &Term) -> Term {
     Term::intrinsic(Intrinsic::NatToInt(natural.clone()))
 }
 
-/// `intrinsic` folded, as a caller hands the view its sides.
-fn folded(intrinsic: Intrinsic) -> Term {
-    Folding
-        .reduce(Term::intrinsic(intrinsic))
-        .expect("a sum folds")
+fn difference(left: &Term, right: &Term) -> Term {
+    Term::intrinsic(Intrinsic::IntSub(left.clone(), right.clone()))
 }
 
-fn add(left: &Term, right: &Term) -> Term {
-    folded(Intrinsic::nat_add(left.clone(), right.clone()))
+/// The form of `left <= right` at `carrier`, read over `atoms`.
+fn form(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    carrier: Integral,
+    left: &Term,
+    right: &Term,
+) -> LinearForm {
+    let [left, right] = [left, right].map(|side| {
+        let reading = atoms.read(context, carrier, side).expect("a number reads");
+        Polynomial::of(context, &reading).expect("a small number is within the budget")
+    });
+    LinearForm::difference(left, right)
 }
 
-fn int_add(left: &Term, right: &Term) -> Term {
-    folded(Intrinsic::IntAdd(left.clone(), right.clone()))
+/// The terms of the atoms `form` stands on, in their order.
+fn named(atoms: &Atoms, form: &LinearForm) -> Vec<Term> {
+    form.terms
+        .iter()
+        .flat_map(|(_, monomial)| monomial.atoms())
+        .map(|&atom| atoms.term(atom).clone())
+        .collect()
 }
 
-fn int_sub(left: &Term, right: &Term) -> Term {
-    folded(Intrinsic::IntSub(left.clone(), right.clone()))
-}
-
-/// What `view` states where `values` answers each atom's value.
-fn states(view: &LinearView, values: impl Fn(&Atom) -> i64) -> bool {
-    let zero = Integer::from(0);
-    let sum = view.form.terms.iter().fold(
-        view.form.constant.clone(),
-        |sum, (coefficient, monomial)| {
-            let product = monomial
-                .atoms()
-                .iter()
-                .fold(coefficient.clone(), |product, atom| {
-                    product * Integer::from(values(atom))
-                });
-            sum + product
-        },
-    );
-    match view.relation {
-        Operation::Less => sum < zero,
-        Operation::AtMost => sum <= zero,
-        Operation::Equal => sum == zero,
-        Operation::Unequal => sum != zero,
-        relation => panic!("a comparison is read as one of the four relations, not {relation:?}"),
-    }
-}
-
-// A view is the difference of the sides, so how the sums were written — nested, commuted, or with a summand on the other side — is not part of it: `x + (y + z) < w + 1` and `(z + y) + x < 1 + w` are one view, and so are `i + j < k` and `j < k - i` at `Int`, and `x + y + 1 < z + y` and `x + 1 < z`, whose shared summand is gone from it.
+// A form is the difference of the sides, so how the sums were written — nested, commuted, or with a summand on the other side — is not part of it, and neither is whether a product was written over a sum or over each summand: `x + (y + z) <= w` and `(z + y) + x <= w` are one form, and so are `(x + 1) * y <= z` and `x * y + y <= z`, and `i <= k - j` and `i + j <= k` at `Int`.
 #[test]
-fn a_view_does_not_depend_on_how_its_sums_are_written() {
+fn a_form_does_not_depend_on_how_its_sides_are_written() {
     let (x, y, z, w) = (sym(0, "x"), sym(1, "y"), sym(2, "z"), sym(3, "w"));
-    let above = add(&w, &nat(1));
-    let mut views = LinearViews::default();
-    let nested = views.view(&Term::intrinsic(Intrinsic::nat_lt(
-        add(&x, &add(&y, &z)),
-        above.clone(),
-    )));
-    let commuted = views.view(&Term::intrinsic(Intrinsic::nat_lt(
-        add(&add(&z, &y), &x),
-        above,
-    )));
-    assert!(nested.is_some());
-    assert_eq!(nested, commuted);
-
-    let shared = views.view(&Term::intrinsic(Intrinsic::nat_lt(
-        add(&add(&x, &y), &nat(1)),
-        add(&z, &y),
-    )));
-    let alone = views.view(&Term::intrinsic(Intrinsic::nat_lt(
-        add(&x, &nat(1)),
-        z.clone(),
-    )));
-    assert_eq!(shared, alone);
+    let (mut context, mut atoms) = (context(), Atoms::default());
+    let natural = Integral::Natural;
+    let sum = |left: &Term, right: &Term| natural.sum(left.clone(), right.clone());
+    let product = |left: &Term, right: &Term| natural.product(left.clone(), right.clone());
+    let pairs = [
+        (
+            [sum(&x, &sum(&y, &z)), w.clone()],
+            [sum(&sum(&z, &y), &x), w],
+        ),
+        ([sum(&x, &y), sum(&z, &y)], [x.clone(), z.clone()]),
+        (
+            [product(&sum(&x, &natural.literal(1u32)), &y), z.clone()],
+            [sum(&product(&y, &x), &y), z],
+        ),
+    ];
+    for ([left, right], [low, high]) in pairs {
+        let one = form(&mut context, &mut atoms, natural, &left, &right);
+        let other = form(&mut context, &mut atoms, natural, &low, &high);
+        assert!(!one.terms.is_empty());
+        assert_eq!(one, other);
+    }
 
     let (i, j, k) = (sym(4, "i"), sym(5, "j"), sym(6, "k"));
-    let summed = views.view(&Term::intrinsic(Intrinsic::int_lt(
-        int_add(&i, &j),
-        k.clone(),
-    )));
-    let moved = views.view(&Term::intrinsic(Intrinsic::int_lt(j, int_sub(&k, &i))));
-    assert!(summed.is_some());
-    assert_eq!(summed, moved);
+    let integer = Integral::Integer;
+    let moved = form(&mut context, &mut atoms, integer, &i, &difference(&k, &j));
+    let summed = form(&mut context, &mut atoms, integer, &integer.sum(i, j), &k);
+    assert_eq!(moved, summed);
 }
 
-// A widened natural is the natural it widens, read at `Int`: `m < n` and `Int/of_nat(m) < Int/of_nat(n)` are one view, and its atoms are the naturals', known non-negative.
+// A widened natural is the natural it widens, read at `Int`: `m <= n` and `Int/of_nat(m) <= Int/of_nat(n)` are one form, whose atoms are naturals.
 #[test]
 fn a_widened_natural_is_read_as_the_natural_it_widens() {
     let (m, n) = (sym(0, "m"), sym(1, "n"));
-    let mut views = LinearViews::default();
-    let natural = views
-        .view(&Term::intrinsic(Intrinsic::nat_lt(m.clone(), n.clone())))
-        .expect("a `Nat` ordering");
-    let widened = views
-        .view(&Term::intrinsic(Intrinsic::int_lt(image(&m), image(&n))))
-        .expect("an `Int` ordering");
+    let (mut context, mut atoms) = (context(), Atoms::default());
+    let natural = form(&mut context, &mut atoms, Integral::Natural, &m, &n);
+    let widened = form(
+        &mut context,
+        &mut atoms,
+        Integral::Integer,
+        &image(&m),
+        &image(&n),
+    );
 
     assert_eq!(natural, widened);
-    assert_eq!(natural.form.nonnegative.len(), 2);
+    assert!(natural.is_natural());
+    assert_eq!(named(&atoms, &natural), [m, n]);
 }
 
-// A truncated difference is one atom wherever it stands and whatever the comparison: `x - y <= z`, which the adjunction makes `x <= y + z`, is a view over the difference and `z`, since what a proof sums is facts about the atom.
+// A truncated difference is one atom wherever it stands: `x - y <= z`, which the adjunction makes `x <= y + z`, is a form over the difference and `z`, since what a proof sums is facts about the atom.
 #[test]
 fn a_truncated_difference_is_an_atom() {
     let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
-    let difference = Term::intrinsic(Intrinsic::nat_sub(x, y));
-    let mut views = LinearViews::default();
-    let view = views
-        .view(&Term::intrinsic(Intrinsic::NatLe(
-            difference.clone(),
-            z.clone(),
-        )))
-        .expect("a `Nat` ordering");
-    let atoms = view
-        .form
-        .terms
-        .iter()
-        .flat_map(|(_, monomial)| monomial.atoms())
-        .map(|atom| views.term(atom).clone())
-        .collect::<Vec<_>>();
-    assert_eq!(atoms.len(), 2);
-    assert!(atoms.contains(&difference) && atoms.contains(&z));
+    let truncated = Term::intrinsic(Intrinsic::nat_sub(x, y));
+    let (mut context, mut atoms) = (context(), Atoms::default());
+    let form = form(&mut context, &mut atoms, Integral::Natural, &truncated, &z);
+
+    assert_eq!(named(&atoms, &form), [truncated, z]);
 }
 
-// The view states of its atoms what the comparison states of its sides, at every value sampled, under each of the four relations: `2 * x + y ⋈ x + 3` at `Nat` and `i - Int/of_nat(x) ⋈ -2` at `Int`.
+// Two terms conversion holds one are one atom, each reading's among those of the readings before it: `f(x + 1)` and `f(k)` where `k` is a `let` for `x + 1`, whose arguments no reduction opens in place.
 #[test]
-fn a_view_states_what_its_comparison_states() {
+fn terms_conversion_holds_one_are_one_atom() {
+    let (f, x) = (sym(0, "f"), sym(1, "x"));
+    let mut context = context();
+    let raised = Integral::Natural.sum(x, Integral::Natural.literal(1u32));
+    let named = context.fresh(Some("k"));
+    let call = |argument: Term| Term::apply(f.clone(), [argument]);
+    context.define_assuming(&named, &Integral::Natural.type_(), &raised);
+    let mut atoms = Atoms::default();
+    let [left, right] = [raised, Term::free_var(&named)].map(call);
+    let found = form(&mut context, &mut atoms, Integral::Natural, &left, &right);
+
+    assert_eq!(found.terms, []);
+}
+
+// A form states of its atoms what the comparison states of its sides, at every value sampled: `2 * x + y <= x + 3` at `Nat` and `i - Int/of_nat(x) <= -2` at `Int`.
+#[test]
+fn a_form_states_what_its_comparison_states() {
     let (x, y, i) = (sym(0, "x"), sym(1, "y"), sym(2, "i"));
-    let natural = |spelled: fn(Term, Term) -> Intrinsic| {
-        Term::intrinsic(spelled(add(&add(&x, &x), &y), add(&x, &nat(3))))
-    };
-    let integer = |spelled: fn(Term, Term) -> Intrinsic| {
-        Term::intrinsic(spelled(int_sub(&i, &image(&x)), int(-2)))
-    };
-    type Compared = fn(i64, i64) -> bool;
-    let rows: [(Term, Term, Compared); 4] = [
-        (
-            natural(Intrinsic::nat_lt),
-            integer(Intrinsic::int_lt),
-            |left, right| left < right,
-        ),
-        (
-            natural(Intrinsic::NatLe),
-            integer(Intrinsic::IntLe),
-            |left, right| left <= right,
-        ),
-        (
-            natural(Intrinsic::nat_eql),
-            integer(Intrinsic::IntEql),
-            |left, right| left == right,
-        ),
-        (
-            Term::negated(natural(Intrinsic::nat_eql)),
-            Term::negated(integer(Intrinsic::IntEql)),
-            |left, right| left != right,
-        ),
-    ];
-    for (natural, integer, compared) in rows {
-        let mut views = LinearViews::default();
-        let natural = views.view(&natural).expect("a `Nat` comparison");
-        let integer = views.view(&integer).expect("an `Int` comparison");
-        for (a, b, c) in
-            (0..5).flat_map(|a| (0..5).flat_map(move |b| (-5..5).map(move |c| (a, b, c))))
-        {
-            let value = |atom: &Atom| match views.term(atom) {
-                term if *term == x => a,
-                term if *term == y => b,
-                term if *term == i => c,
-                term => panic!("an atom neither side is written over: {term:?}"),
-            };
-            assert_eq!(
-                states(&natural, value),
-                compared(2 * a + b, a + 3),
-                "{natural:?} at x = {a}, y = {b}"
-            );
-            assert_eq!(
-                states(&integer, value),
-                compared(c - a, -2),
-                "{integer:?} at x = {a}, i = {c}"
-            );
-        }
+    let (mut context, mut atoms) = (context(), Atoms::default());
+    let natural = Integral::Natural;
+    let twice = natural.product(natural.literal(2u32), x.clone());
+    let low = natural.sum(twice, y.clone());
+    let high = natural.sum(x.clone(), natural.literal(3u32));
+    let at_nat = form(&mut context, &mut atoms, natural, &low, &high);
+    let below = Term::intrinsic(Intrinsic::Int(Integer::from(-2)));
+    let low = difference(&i, &image(&x));
+    let at_int = form(&mut context, &mut atoms, Integral::Integer, &low, &below);
+    for (a, b, c) in (0..5).flat_map(|a| (0..5).flat_map(move |b| (-5..5).map(move |c| (a, b, c))))
+    {
+        let states = |form: &LinearForm| {
+            let sum =
+                form.terms
+                    .iter()
+                    .fold(form.constant.clone(), |sum, (coefficient, monomial)| {
+                        monomial
+                            .atoms()
+                            .iter()
+                            .fold(coefficient.clone(), |product, &atom| {
+                                let value = match atoms.term(atom) {
+                                    term if *term == x => a,
+                                    term if *term == y => b,
+                                    term if *term == i => c,
+                                    term => {
+                                        panic!("an atom neither side is written over: {term:?}")
+                                    }
+                                };
+                                product * Integer::from(value)
+                            })
+                            + sum
+                    });
+            sum <= Integer::from(0)
+        };
+        assert_eq!(states(&at_nat), 2 * a + b <= a + 3, "x = {a}, y = {b}");
+        assert_eq!(states(&at_int), c - a <= -2, "x = {a}, i = {c}");
     }
+}
+
+// A part is spelled as the term it reads back as, a natural widened at `Int`, and one no natural is has no spelling at `Nat`.
+#[test]
+fn a_part_is_spelled_as_a_term_that_reads_back_as_it() {
+    let (x, y, i) = (sym(0, "x"), sym(1, "y"), sym(2, "i"));
+    let (mut context, mut atoms) = (context(), Atoms::default());
+    let natural = Integral::Natural;
+    let low = natural.sum(
+        natural.product(natural.literal(3u32), natural.product(x.clone(), y.clone())),
+        natural.literal(2u32),
+    );
+    let bound = form(&mut context, &mut atoms, natural, &low, &y);
+    for carrier in [natural, Integral::Integer] {
+        let [low, high] = bound.sides().map(|side| {
+            atoms
+                .spell(carrier, &side)
+                .expect("a side of naturals has no coefficient below nought")
+        });
+        assert_eq!(
+            form(&mut context, &mut atoms, carrier, &low, &high),
+            bound,
+            "at {carrier:?}"
+        );
+    }
+
+    let bound = form(&mut context, &mut atoms, Integral::Integer, &i, &image(&x));
+    let [low, _] = bound.sides();
+    assert_eq!(atoms.spell(natural, &low), None);
 }

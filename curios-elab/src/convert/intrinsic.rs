@@ -7,7 +7,7 @@
 use {
     super::{
         Beside, Convert, Outcome as Compared, Pairs, Settled, asked_of_atoms_inside, classing,
-        convert_under, solved_linearly,
+        convert_under,
     },
     crate::{Context, Declined, zonk_solved_term_metas},
     curios_algebra::{Cut, split},
@@ -16,8 +16,8 @@ use {
         convert_intrinsics,
     },
     curios_core::{
-        Build, Cost, Free, Global, Hearing, Intrinsic, Member, Produced, ReduceError, Reducer,
-        Sequence, Subterm, Term, Universes,
+        Build, Cost, Free, Global, Hearing, Intrinsic, Member, ReduceError, Reducer, Sequence,
+        Subterm, Term, Universes,
     },
     curios_num::{Binary, Natural},
     curios_tracing::profile,
@@ -37,7 +37,7 @@ enum Asked {
 impl Convert {
     /// Whether `this` and `that` are the same intrinsic operation on convertible operands, as far as the elaborator decides now — `curios-analysis`'s `convert_intrinsics`, the certifier's chain too, discharged the elaborator's way: a residual and what is left of a pair join the queue, and the levels compare by the elaborator's rule, which may constrain them.
     ///
-    /// **What an operation's operands would solve is a choice.** `<=` gives its operands back no more than a definition gives its arguments, and a rule may have rewritten one side before the two meet: `x <= 63` against `?a + 1 <= ?b` is `x < 64` against `?a < ?b`, and `?b` is no `63`. So a pair one of whose operands would solve something waits whole ([`Settled::Waits`]), for the term that awaits it to ask what its calls agree on ([`Convert::agree_at_a_step`]) and, where none do, for whatever it solves. What has one answer stands where the pair is first met: a residual, the parts of two sequences that open with a generator, a type former's operands, and an equation linear in one metavariable.
+    /// **What an operation's operands would solve is a choice.** `<=` gives its operands back no more than a definition gives its arguments, and a rule may have rewritten one side before the two meet: `x <= 63` against `?a + 1 <= ?b` is `x < 64` against `?a < ?b`, and `?b` is no `63`. So a pair one of whose operands would solve something waits whole ([`Settled::Waits`]), for the term that awaits it to ask what its calls agree on ([`Convert::agree_at_a_step`]) and, where none do, for whatever it solves. What has one answer stands where the pair is first met: a residual, the parts of two sequences that open with a generator, and a type former's operands.
     pub fn convert_intrinsic(
         &mut self,
         context: &mut Context,
@@ -69,19 +69,14 @@ impl Convert {
             Outcome::Unequal => false,
             // Operands nothing paired: nothing is enqueued, so no solution is picked by the order the operands stand in. Where that is the end of it, the mismatch it becomes says the operands were not paired.
             Outcome::Unpaired => {
-                let converts = self.unsettled(context, this, that)?;
-                if !converts {
-                    self.declined = Some(Declined::Unpaired);
-                }
-                converts
+                self.declined = Some(Declined::Unpaired);
+                false
             }
             Outcome::Residual(this, that) => {
                 self.enqueue(By::Lookup, this, that);
                 true
             }
-            Outcome::Congruence(Congruence { operands: None }) => {
-                self.unsettled(context, this, that)?
-            }
+            Outcome::Congruence(Congruence { operands: None }) => false,
             Outcome::Congruence(Congruence {
                 operands: Some(operands),
             }) => {
@@ -199,26 +194,6 @@ impl Convert {
             Compared::Converts | Compared::Blocked(_) => Asked::Waits,
             Compared::Mismatch(beside) => Asked::Apart(beside),
         })
-    }
-
-    /// A pair the chain settled nothing of and handed nothing back for: operands unpaired, or two sides that are not one operation. Where it is an equation linear in its one unsolved metavariable, that metavariable has one solution and is solved to it, and the pair, now without it, is compared again. Otherwise it is a mismatch, which the drain parks rather than reports where either side still holds an unsolved metavariable, since solving one may yet settle it.
-    fn unsettled(
-        &mut self,
-        context: &mut Context,
-        this: Intrinsic,
-        that: Intrinsic,
-    ) -> Result<bool, ReduceError> {
-        if !solved_linearly(context, &this, &that)? {
-            return Ok(false);
-        }
-        self.progress = true;
-
-        // Compared again as any pair is, and so read again: the two sides in hand were reduced ahead of the solution and still spell the metavariable, which the chain reads as an atom, of a product it cannot divide back out. `?n * 18` against `504` is solved at `28` and would be refused as `?n * 18` against `504`.
-        let by = match this.signature().produced {
-            Produced::Fixed(type_) => By::Type(type_),
-            Produced::Sort => By::sort(),
-        };
-        self.converts(context, &by, &Term::intrinsic(this), &Term::intrinsic(that))
     }
 }
 

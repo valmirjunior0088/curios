@@ -46,12 +46,11 @@ mod tests;
 
 use {
     crate::{
-        Context, Error, Expectation, LinearForm, LinearViews, Mode, Reported, Trivial, convert,
+        Atoms, Context, Error, Expectation, LinearForm, Mode, Monomial, Reported, Trivial, convert,
         elaborate, is_prop, one_once_joined, reduce_with, resolves, trivially_inhabited,
         unfolded_to, unfolded_with, zonk_solved_term_metas,
     },
-    curios_algebra::Monomial,
-    curios_analysis::{Classes, WeakHeadHost},
+    curios_analysis::WeakHeadHost,
     curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName},
     curios_core::{
         Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Names, Probe,
@@ -324,11 +323,8 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
 /// The facts in scope a report names beside a bound that holds, each with where it came from: what the procedure reads of the hypotheses, their proof fields and the live guards, as a refusal names the facts it considered ([`considered`]).
 pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, Error> {
     profile!("entailment::facts_in_scope");
-    let facts = context.with_entailing(|context| {
-        let mut views = LinearViews::default();
-        let mut classes = Classes::default();
-        Reader::new(&mut views, &mut classes).collect(context, None)
-    })?;
+    let facts = context
+        .with_entailing(|context| Reader::new(&mut Atoms::default()).collect(context, None))?;
     Ok(considered(&facts)
         .into_iter()
         .map(|(from, mut statement)| {
@@ -769,9 +765,8 @@ fn linear(
     stated: Option<&Term>,
     bound: &Term,
 ) -> Result<Entailed, Error> {
-    let mut views = LinearViews::default();
-    let mut classes = Classes::default();
-    let mut reader = Reader::new(&mut views, &mut classes);
+    let mut atoms = Atoms::default();
+    let mut reader = Reader::new(&mut atoms);
     // A decision that is no `Nat` or `Int` comparison is not a goal of the fragment. The goal is read first, so its atoms are handed out before any fact's.
     let target = match goal {
         Goal::Decision(decision) => match reader.target(context, stated, decision)? {
@@ -803,7 +798,7 @@ fn linear(
     let mut facts = reader.collect(context, target.as_ref())?;
     // What a refutation sums beside the facts: the other order of a `<` or a `<=`, the equation's two bounds of a `!=`, and of an `==` nothing, its disequality being the first split.
     let negated = match &target {
-        Some(target) => negated(context, &mut views, &mut classes, target, &mut facts)?,
+        Some(target) => negated(context, &mut atoms, target, &mut facts)?,
         None => Vec::new(),
     };
     let absurd = target.is_none();
@@ -822,8 +817,8 @@ fn linear(
             let mut left = Some(values);
             // The facts as the linear search read them, which the disequalities are read over where the products run out.
             let unmultiplied = facts.clone();
-            let products = products(context, &mut views, &mut classes, &facts, &negated)?;
-            let cased = case_products(context, &mut views, &mut classes, &mut facts, &negated)?;
+            let products = products(context, &mut atoms, &facts, &negated)?;
+            let cased = case_products(context, &mut atoms, &mut facts, &negated)?;
             let with_products = match !products.is_empty() || cased {
                 true => {
                     facts.extend(products);
@@ -852,29 +847,24 @@ fn linear(
                     };
                     // What the scope's disequalities add: read only where nothing above settles the search, so a bound the facts prove is proved as it was before a disequality was read at all.
                     let target = target.as_ref();
-                    let settled =
-                        match disequalities(context, &mut views, &mut classes, &mut facts, target)?
-                        {
-                            true => match staged(&facts, &negated, &mut derived) {
-                                Plan::Certified(certificate) => Some(Ok(certificate)),
-                                Plan::Exhausted => {
-                                    Some(Err(SearchOutcome::Exhausted(DERIVED_ROWS)))
-                                }
-                                Plan::Satisfied(assignment) => {
-                                    left = values(&facts, assignment.values, &mut derived);
-                                    rounded = assignment.rounded;
-                                    None
-                                }
-                            },
-                            false => None,
-                        };
+                    let settled = match disequalities(context, &mut atoms, &mut facts, target)? {
+                        true => match staged(&facts, &negated, &mut derived) {
+                            Plan::Certified(certificate) => Some(Ok(certificate)),
+                            Plan::Exhausted => Some(Err(SearchOutcome::Exhausted(DERIVED_ROWS))),
+                            Plan::Satisfied(assignment) => {
+                                left = values(&facts, assignment.values, &mut derived);
+                                rounded = assignment.rounded;
+                                None
+                            }
+                        },
+                        false => None,
+                    };
                     // Last, what only whole numbers refute, where the values found break a bound the facts give over them.
                     match settled {
                         Some(settled) => settled,
                         None => match roundings(
                             context,
-                            &mut views,
-                            &mut classes,
+                            &mut atoms,
                             &mut facts,
                             &negated,
                             rounded,
@@ -897,13 +887,7 @@ fn linear(
     // Last of all, the values a decision chooses, `Nat/min(a, b)` among them: a split a value, so asked of nothing the stages above prove.
     let searched = match searched {
         Err(SearchOutcome::Counterexample(found))
-            if choices(
-                context,
-                &mut views,
-                &mut classes,
-                &mut facts,
-                target.as_ref(),
-            )? =>
+            if choices(context, &mut atoms, &mut facts, target.as_ref())? =>
         {
             match staged(&facts, &negated, &mut derived) {
                 Plan::Certified(certificate) => Ok(certificate),
@@ -913,8 +897,7 @@ fn linear(
                     let values = valued(&facts, &negated, &mut derived);
                     let rounded = roundings(
                         context,
-                        &mut views,
-                        &mut classes,
+                        &mut atoms,
                         &mut facts,
                         &negated,
                         assignment.rounded,
@@ -934,9 +917,9 @@ fn linear(
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
     sample!("entailment::derived", derived);
     // A counterexample's atoms named in one pass through every spelling the report has, so an outer reduct is replaced before one inside it whichever reading found either: the operands as stated, and the operands written beneath them, which are asked only now the search is over. A reading that runs out leaves its spellings out.
-    let refused = |context: &mut Context, views: &LinearViews, outcome: SearchOutcome| {
+    let refused = |context: &mut Context, atoms: &Atoms, outcome: SearchOutcome| {
         let outcome = outcome.factored();
-        let confirmed = confirmed(context, views, &outcome);
+        let confirmed = confirmed(context, atoms, &outcome);
         // The decision a guard would write, as the bound states it, so a guard is written as the claim is and never as its reduct, which unfolds what the claim names.
         let decided = match goal {
             Goal::Decision(decision) => Some(stated.unwrap_or(decision).clone()),
@@ -957,16 +940,15 @@ fn linear(
                 passed.push((origin.clone(), statement));
             }
         }
-        let refusal = Refusal::of(context, &facts, views, outcome, absurd, confirmed, passed)
+        let refusal = Refusal::of(context, &facts, atoms, outcome, absurd, confirmed, passed)
             .of_goal(decided);
         let spellings = facts.report_spellings(context);
         Ok::<_, Error>(Entailed::Refused(refusal.respelled(&spellings)))
     };
     let certificate = match searched {
         Ok(certificate) => certificate,
-        Err(outcome) => return refused(context, &views, outcome),
+        Err(outcome) => return refused(context, &atoms, outcome),
     };
-    let respelling = facts.respelling();
     // What the certificate proves: the bound, and of a disjunction its last side.
     let statement = match goal {
         Goal::Disjunction(_) => match &target {
@@ -979,8 +961,8 @@ fn linear(
         goal,
         write(
             context,
+            &atoms,
             &facts,
-            &respelling,
             &statement,
             target.as_ref(),
             &negated,
@@ -988,7 +970,7 @@ fn linear(
         )?,
     ) {
         (Goal::Disjunction(tree), Written::Proof(last)) => {
-            Written::Proof(disjoined(context, tree, last, &respelling))
+            Written::Proof(disjoined(context, tree, last, &facts.respelling()))
         }
         (_, written) => written,
     };
@@ -997,14 +979,14 @@ fn linear(
         Written::Proof(candidate) => {
             candidate.map_core(|operand| embed(&zonk_solved_term_metas(context, operand)))
         }
-        Written::Unwritten => return refused(context, &views, SearchOutcome::Unwritten),
+        Written::Unwritten => return refused(context, &atoms, SearchOutcome::Unwritten),
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.
     sample!("entailment::written", candidate.distinct_nodes());
     match check(context, &candidate, bound)? {
         Ok(proof) => Ok(Entailed::Proved(proof)),
         // A certificate whose proof does not check is the procedure's mistake, surfaced as the refusal it has to be and named as what it is.
-        Err(checked) => refused(context, &views, SearchOutcome::Rejected(checked)),
+        Err(checked) => refused(context, &atoms, SearchOutcome::Rejected(checked)),
     }
 }
 
@@ -1021,8 +1003,7 @@ fn staged(facts: &Facts, negated: &[Fact], derived: &mut usize) -> Plan {
 /// **Each bound costs the cap a row**, beside the rows its search derives, so the stage ends whatever the bounds are. None is asked twice: the row it was rounded from refutes the case where it fails, and in the other the values keep it.
 fn roundings(
     context: &mut Context,
-    views: &mut LinearViews,
-    classes: &mut Classes,
+    atoms: &mut Atoms,
     facts: &mut Facts,
     negated: &[Fact],
     mut rounded: Option<LinearForm>,
@@ -1036,7 +1017,7 @@ fn roundings(
             break;
         }
         budget -= 1;
-        if !rounding(context, views, classes, facts, &form)? {
+        if !rounding(context, atoms, facts, &form)? {
             break;
         }
         let plan = search(facts, negated, &mut budget);

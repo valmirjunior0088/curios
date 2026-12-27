@@ -1,127 +1,59 @@
 use super::*;
 
-/// The form `a·x + b·y + c` over two atoms, in canonical order, with the atoms it stands on recorded non-negative where `naturals` says so.
-fn form(a: i32, b: i32, c: i32, naturals: bool) -> LinearForm {
-    let (x, y) = (Atom::new(0, 0), Atom::new(1, 1));
-    let terms = [(a, x), (b, y)]
-        .into_iter()
-        .filter(|(coefficient, _)| *coefficient != 0)
-        .map(|(coefficient, atom)| (Integer::from(coefficient), Monomial::new(vec![atom])))
-        .collect::<Vec<_>>();
-    let nonnegative = match naturals {
-        true => terms
-            .iter()
-            .flat_map(|(_, monomial)| monomial.atoms().to_vec())
-            .collect(),
-        false => Vec::new(),
-    };
-    LinearForm {
-        constant: Integer::from(c),
-        terms,
-        nonnegative,
-    }
+/// The atom at `place`, a natural.
+fn atom(place: usize) -> Atom {
+    Atom::new(place, Integral::Natural)
 }
 
-/// What `relation` states of `form` against zero where its atoms take `values`, in the order they were handed out.
-fn holds(relation: Operation, form: &LinearForm, values: [i32; 2]) -> bool {
-    let value = form
-        .terms
-        .iter()
-        .fold(form.constant.clone(), |sum, (coefficient, monomial)| {
-            let product = monomial
-                .atoms()
-                .iter()
-                .fold(Integer::from(1), |product, atom| {
-                    product * Integer::from(values[atom.index() as usize])
-                });
-            sum + coefficient.clone() * product
-        });
-    let zero = Integer::from(0);
-    match relation {
-        Operation::Less => value < zero,
-        Operation::AtMost => value <= zero,
-        Operation::Equal => value == zero,
-        Operation::Unequal => value != zero,
-        _ => unreachable!("a comparison"),
+/// `Σ coefficient · product of atoms + constant`.
+fn polynomial(terms: &[(i32, &[usize])]) -> Polynomial {
+    let mut polynomial = Polynomial::default();
+    for (coefficient, atoms) in terms {
+        polynomial.gain(
+            Monomial::of(atoms.iter().map(|&place| atom(place)).collect()),
+            Integer::from(*coefficient),
+        );
     }
+    polynomial
 }
 
-// The reading states what the comparison states, at every value its atoms take: over ℤ, and over ℕ where the atoms are naturals, which is where a sum against zero is read as an order comparison.
+// A monomial is held once and never at nought, whatever order its summands come in, and a product meets its own commutation.
 #[test]
-fn a_reading_states_the_comparison_at_every_value() {
-    let relations = [
-        Operation::Less,
-        Operation::AtMost,
-        Operation::Equal,
-        Operation::Unequal,
-    ];
-    for naturals in [false, true] {
-        let values = match naturals {
-            true => 0..=4,
-            false => -3..=3,
-        };
-        for (a, b, c) in
-            (-2..=2).flat_map(|a| (-2..=2).flat_map(move |b| (-3..=3).map(move |c| (a, b, c))))
-        {
-            for relation in relations {
-                let stated = form(a, b, c, naturals);
-                let (read, aligned) = stated.clone().aligned(relation);
-                for x in values.clone() {
-                    for y in values.clone() {
-                        assert_eq!(
-                            holds(read, &aligned, [x, y]),
-                            holds(relation, &stated, [x, y]),
-                            "{relation:?} of {stated:?} read as {read:?} of {aligned:?}, at ({x}, {y})"
-                        );
-                    }
-                }
-            }
-        }
-    }
+fn like_monomials_are_one_and_none_is_held_at_nought() {
+    let sum = polynomial(&[(2, &[0]), (1, &[0, 1]), (-2, &[0]), (3, &[1, 0]), (5, &[])]);
+    assert_eq!(sum, polynomial(&[(4, &[0, 1]), (5, &[])]));
+    assert_eq!(
+        sum.clone().plus(sum.negated()),
+        Polynomial::default(),
+        "a polynomial and its negation"
+    );
 }
 
-// A form read `<= 0` is the bound between its two sides, at every value of its atoms, with nothing below zero on either.
+// A product is distributed: `(x + 2) * (y - 1)` is `x * y - x + 2 * y - 2`.
 #[test]
-fn a_forms_sides_state_the_bound_it_is() {
-    let zero = Integer::from(0);
-    for (a, b, c) in
-        (-2..=2).flat_map(|a| (-2..=2).flat_map(move |b| (-3..=3).map(move |c| (a, b, c))))
-    {
-        let stated = form(a, b, c, false);
-        let [low, high] = stated.sides();
-        for side in [&low, &high] {
-            assert!(side.constant >= zero, "{side:?}");
-            assert!(
-                side.terms.iter().all(|(value, _)| *value > zero),
-                "{side:?}"
-            );
-        }
-        let summed = high
-            .terms
-            .iter()
-            .map(|(coefficient, monomial)| (-coefficient.clone(), monomial.clone()))
-            .chain(low.terms)
-            .collect::<Vec<_>>();
-        let difference = low.constant - high.constant;
-        assert_eq!(difference, stated.constant);
-        assert_eq!(summed.len(), stated.terms.len());
-        assert!(summed.iter().all(|term| stated.terms.contains(term)));
-    }
+fn a_product_is_distributed_over_both_its_sums() {
+    let left = polynomial(&[(1, &[0]), (2, &[])]);
+    let right = polynomial(&[(1, &[1]), (-1, &[])]);
+    assert_eq!(
+        left.times(&right),
+        polynomial(&[(1, &[0, 1]), (-1, &[0]), (2, &[1]), (-2, &[])])
+    );
+    assert_eq!(left.times(&Polynomial::default()), Polynomial::default());
 }
 
-// One proposition however it is spelled: `x < y` and `x + 1 <= y` read alike, and `x == y` and `y == x`; and over naturals `x + y == 0` and `x + y <= 0` do.
+// The two sides of a form are what it adds and what it takes away, no constant or coefficient of either below nought.
 #[test]
-fn a_proposition_has_one_reading_however_it_is_spelled() {
-    assert_eq!(
-        form(1, -1, 0, false).aligned(Operation::Less),
-        form(1, -1, 1, false).aligned(Operation::AtMost)
+fn a_forms_sides_hold_nothing_below_nought() {
+    let form = LinearForm::difference(
+        polynomial(&[(3, &[0]), (1, &[])]),
+        polynomial(&[(2, &[1]), (4, &[])]),
     );
+    let [low, high] = form.sides();
+    assert_eq!(low.terms, [(Integer::from(3), Monomial::of(vec![atom(0)]))]);
+    assert_eq!(low.constant, Integer::from(0));
     assert_eq!(
-        form(1, -1, 2, false).aligned(Operation::Equal),
-        form(-1, 1, -2, false).aligned(Operation::Equal)
+        high.terms,
+        [(Integer::from(2), Monomial::of(vec![atom(1)]))]
     );
-    assert_eq!(
-        form(1, 1, 0, true).aligned(Operation::Equal),
-        form(1, 1, 0, true).aligned(Operation::AtMost)
-    );
+    assert_eq!(high.constant, Integer::from(3));
 }

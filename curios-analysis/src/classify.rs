@@ -63,13 +63,12 @@ type Walked = Persistent<(usize, bool), (Term, Term)>;
 /// - A variable converts with nothing but itself, and a metavariable with nothing a comparison that solves nothing can say, so neither has a key.
 /// - A path over a variable or a metavariable is one only with a path over that root. The term is forced, and forcing reduces a local its checker holds a value of and a solved metavariable at a path's root as it does anywhere, so a root left standing is one the checker's conversion cannot open either.
 /// - A stuck intrinsic is one only with a stuck intrinsic of its own kind, compared by its operands. A term here is in weak-head form, and a strategy keeps a call as its own weak-head form only where the call's unfolding is a stuck `match` ([`curios_core::Reducer::unfold_kept`]), so no form beside it unfolds to an intrinsic, and no rule of conversion takes two intrinsics of two kinds to one.
-/// - A quotient has no key: its value is read by its operands ([`Classes`]'s `unread`).
 /// - A value or a type, a former reduction leaves as it is ([`value_former`]), is one only with a term of its own former. No rule of conversion takes a neutral term to a constructor or a type, and eta reads one as a tuple or a structure only at a type with eta, which no two terms put here are at: a classing's atoms are a carrier's, and a probe one with an equation's key is at the type of the scrutinee the key spells, which a `match` takes apart and eta never builds. A function is no such former: one eta reduces is the term it applies.
 ///
 /// **What conversion answers here, it answers by the two terms' forms**, read at no type. Eta at a type of one inhabitant and irrelevance at a proposition hold any two terms of such a type one, and the statement reads neither: a classing's atoms are values of a carrier, which is neither, and an equation over a scrutinee of such a type assumes of it a value every term of the type is one with already.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Pairing {
-    /// An intrinsic whose meaning reads every operand it has, by its kind.
+pub enum Pairing {
+    /// An intrinsic, by its kind.
     Intrinsic(mem::Discriminant<Intrinsic>),
     /// A path over a variable or a metavariable, by that root.
     Over(Term),
@@ -81,17 +80,24 @@ enum Pairing {
 
 impl Pairing {
     /// `term`'s key, where it has one.
-    fn of(term: &Term) -> Option<Self> {
+    pub fn of(term: &Term) -> Option<Self> {
         match &**term {
             Subterm::Var(_) | Subterm::Metavar(_) => None,
-            Subterm::Intrinsic(intrinsic) => (!leaves_one_out(intrinsic))
-                .then(|| Pairing::Intrinsic(mem::discriminant(intrinsic))),
+            Subterm::Intrinsic(intrinsic) => Some(Pairing::Intrinsic(mem::discriminant(intrinsic))),
             former if value_former(term) => Some(Pairing::Former(mem::discriminant(former))),
             _ => Some(match &**term.call_root() {
                 Subterm::Var(_) | Subterm::Metavar(_) => Pairing::Over(term.call_root().clone()),
                 _ => Pairing::Unfolding,
             }),
         }
+    }
+}
+
+/// The key a classing asks an atom's pairs by: [`Pairing::of`] it, and none for a quotient, whose value is read by its operands ([`Classes`]'s `unread`).
+fn classing_key(atom: &Term) -> Option<Pairing> {
+    match &**atom {
+        Subterm::Intrinsic(intrinsic) if leaves_one_out(intrinsic) => None,
+        _ => Pairing::of(atom),
     }
 }
 
@@ -119,7 +125,7 @@ pub enum ClassFound {
 
 impl ClassAsked<'_> {
     /// This question put to `same`, written through `hearing` as one judgment of the classing ([`Hearing::CLASSING`]): the atoms asked about, how they are asked, and what the checker found.
-    fn put<E>(
+    pub fn put<E>(
         self,
         hearing: Option<&Hearing>,
         same: &mut impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
@@ -270,7 +276,7 @@ impl Classes {
             if self.representatives.contains_key(atom) || self.opened.contains_key(atom) {
                 continue;
             }
-            let key = Pairing::of(atom);
+            let key = classing_key(atom);
             let mut joined = None;
             let mut beside = Vec::new();
             if let Some(key) = &key {
@@ -372,7 +378,7 @@ impl Classes {
             }
             self.representatives.insert(class.clone(), first.clone());
             if let Some(&place) = self.opened.get(class) {
-                self.close(class, Pairing::of(class).as_ref(), place);
+                self.close(class, classing_key(class).as_ref(), place);
             }
         }
     }
@@ -514,7 +520,7 @@ impl Within {
     /// Whether some atom still to class may be one with an atom classed or with another still to class, so that classing them puts a pair to the checker.
     pub fn classable(&self) -> bool {
         let mut pending = Census::default();
-        self.pending.iter().filter_map(Pairing::of).any(|key| {
+        self.pending.iter().filter_map(classing_key).any(|key| {
             let meets = self.classes.census.meets(&key) || pending.meets(&key);
             pending.count(&key);
             meets
@@ -815,7 +821,7 @@ fn prepended_atoms(
     let first = classes.least - prefix.len() as i64;
     for (at, atom) in prefix.iter().enumerate() {
         let place = first + at as i64;
-        let key = Pairing::of(atom);
+        let key = classing_key(atom);
         if let Some(key) = &key {
             if own.meets(key) {
                 return None;
@@ -933,7 +939,7 @@ fn placed_alike<K: Hash + Eq + Clone, V: PartialEq + Clone>(
 /// Whether some two of `atoms` may be one, so classing them could change what the readers read.
 pub fn classable(atoms: &[Term]) -> bool {
     let mut census = Census::default();
-    atoms.iter().filter_map(Pairing::of).any(|key| {
+    atoms.iter().filter_map(classing_key).any(|key| {
         let meets = census.meets(&key);
         census.count(&key);
         meets

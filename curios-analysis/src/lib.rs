@@ -35,8 +35,8 @@ pub use weak_head::{
 mod classify;
 use classify::*;
 pub use classify::{
-    AsReduced, ClassAsked, ClassFound, Classes, Classification, Within, atoms_in, atoms_within,
-    classed_in, is_node, read_operands, refold,
+    AsReduced, ClassAsked, ClassFound, Classes, Classification, Pairing, Within, atoms_in,
+    atoms_within, classed_in, is_node, read_operands, refold,
 };
 
 mod conversion;
