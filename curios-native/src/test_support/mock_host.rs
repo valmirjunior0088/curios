@@ -37,9 +37,6 @@ const UNPOISONED: &str = "a lock of the mock's is poisoned only by a test that h
 /// The root directory as a path names it. Its children have the empty parent, since the separator before them is the whole of it.
 const ROOT: &[u8] = b"/";
 
-/// `EBUSY`, the errno `rename(2)` reports on the root — `16` on both release targets, Linux and macOS.
-const EBUSY: u32 = 16;
-
 /// One serial open as the scripted host records it: the path and `[baud, data_bits, parity, stop_bits, flow]`.
 type SerialOpen = (Vec<u8>, [u64; 5]);
 
@@ -267,7 +264,7 @@ impl MockFileSystem {
         let prefixed = |path: &[u8]| path.starts_with(from) && path.get(from.len()) == Some(&b'/');
 
         if from == ROOT || to == ROOT {
-            return Err(Failure::Other(EBUSY));
+            return Err(Failure::InUse);
         }
         disk.led_to(from)?;
         disk.placed(to)?;

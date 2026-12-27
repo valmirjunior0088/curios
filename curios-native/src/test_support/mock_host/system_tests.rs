@@ -506,8 +506,8 @@ fn a_rename_refuses_what_the_system_refuses() {
         ("a", "f", Failure::NotDirectory),
         ("a", "b", Failure::NotEmpty),
         ("a", "a/c/x", Failure::Other(ErrnoCodes::EINVAL)),
-        ("/", "x", Failure::Other(EBUSY)),
-        ("f", "/", Failure::Other(EBUSY)),
+        ("/", "x", Failure::InUse),
+        ("f", "/", Failure::InUse),
     ] {
         assert_eq!(
             rename(from.as_bytes(), to.as_bytes()),

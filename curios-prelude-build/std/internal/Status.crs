@@ -50,7 +50,11 @@ let errors: List({Nat, Io/Error/Reason}) =
         (/sys/status/speed_not_taken, Io/Error/speed_not_taken()),
         (/sys/status/frame_not_taken, Io/Error/frame_not_taken()),
         (/sys/status/unnamed_directory, Io/Error/unnamed_directory()),
-        (/sys/status/address_not_here, Io/Error/address_not_here())];
+        (/sys/status/address_not_here, Io/Error/address_not_here()),
+        (/sys/status/in_use, Io/Error/in_use()),
+        (/sys/status/on_another_disk, Io/Error/on_another_disk()),
+        (/sys/status/name_too_long, Io/Error/name_too_long()),
+        (/sys/status/links_in_a_circle, Io/Error/links_in_a_circle())];
 
 --- The status `code` names: one of the named statuses, or a failure `other` with the errno the host passed through.
 pub let of_code(code: Nat) -> Status =>

@@ -128,6 +128,14 @@ pub enum Failure {
     UnnamedDirectory,
     /// An address to listen at that is no address of this machine's. Mapped at that call site, since a connect answers the same errno where no port is free to connect from.
     AddressNotHere,
+    /// What was asked for is held by somebody who shares it with nobody, or is a program that runs, which takes no write (`ErrorKind::ResourceBusy`, `ErrorKind::ExecutableFileBusy`).
+    InUse,
+    /// A move from one disk to another, which no system makes in one step (`ErrorKind::CrossesDevices`).
+    OnAnotherDisk,
+    /// A path, or one name of it, longer than the system or its disk takes (`ErrorKind::InvalidFilename`).
+    NameTooLong,
+    /// A path through more symbolic links than the system follows, as where one leads back to itself (`ELOOP`).
+    LinksInACircle,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }
@@ -169,6 +177,10 @@ impl fmt::Display for Failure {
             }
             Failure::UnnamedDirectory => "no directory is removed as `/`, `.` or `..`",
             Failure::AddressNotHere => "this machine has no such address",
+            Failure::InUse => "something else is using it",
+            Failure::OnAnotherDisk => "it is on another disk",
+            Failure::NameTooLong => "the name is longer than the disk takes",
+            Failure::LinksInACircle => "its links lead back to themselves",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }

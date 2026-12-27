@@ -66,6 +66,14 @@ pub induct Reason: pub Type
 | unnamed_directory()
 --- The address to listen at is none of this machine's.
 | address_not_here()
+--- What was asked for is held by somebody who shares it with nobody, as a serial port another program has open, or is a program that runs, which nothing may write to.
+| in_use()
+--- A file or a directory is moved to another disk, or to where the same one is mounted again, which no system does in one step: what was to be moved is written there and removed here.
+| on_another_disk()
+--- The path, or one name of it, is longer than the system or its disk takes.
+| name_too_long()
+--- The path goes through more symbolic links than the system follows, as where one leads back to itself.
+| links_in_a_circle()
 --- What was read is past the bound its reader states.
 | too_long()
 --- What was read is not text: the length of its longest prefix that is.
@@ -113,6 +121,10 @@ satisfy Show(Reason) {
             "the device does not take the data bits, parity, stop bits or flow control asked for"
         | unnamed_directory() => "no directory is removed as `/`, `.` or `..`"
         | address_not_here() => "this machine has no such address"
+        | in_use() => "something else is using it"
+        | on_another_disk() => "it is on another disk"
+        | name_too_long() => "the name is longer than the disk takes"
+        | links_in_a_circle() => "its links lead back to themselves"
         | too_long() => "it is longer than the limit"
         | not_text(valid) => Fmt/render("it is not text from byte offset %")(valid)
         | invalid_reply() => "the answer was one the system cannot give"

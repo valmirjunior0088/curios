@@ -650,7 +650,7 @@ fn a_removal_refused_for_another_reason_says_which() {
 
     assert_eq!(
         host.dir_remove(Box::from(dir.join("one/tree").as_os_str().as_bytes()), true),
-        Err(Failure::Other(rustix::io::Errno::LOOP.raw_os_error() as u32).into())
+        Err(Failure::LinksInACircle.into())
     );
 }
 

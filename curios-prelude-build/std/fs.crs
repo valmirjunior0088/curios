@@ -182,7 +182,7 @@ pub let remove_file(path: Path) -> Io/Try(Io/Error, {}) =>
 --- Rename what is at the first path to the second: `ok`, or the status of the failure.
 foreign file_rename(Bytes, Bytes) -> Nat;
 
---- Move what is at `from` to `to`.
+--- Move what is at `from` to `to`, both on one disk: a move to another is refused, `on_another_disk`, since nothing makes it in one step, and what `File/temp` and `temp_dir` make often stands on another than the working directory.
 pub let rename(from: Path, to: Path) -> Io/Try(Io/Error, {}) =>
     let status = file_rename(Path/to_bytes(from), Path/to_bytes(to))!;
     naming(Io/Error/paths(from, to), Status/succeeded(status));

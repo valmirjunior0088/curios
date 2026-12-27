@@ -188,6 +188,22 @@ fn a_link_that_leads_to_nothing_is_a_link() {
     assert_eq!(kind("file/x"), Err(Failure::NotDirectory));
 }
 
+/// A name no disk takes and a link that leads back to itself are each refused as what they are, whichever number this system has for them.
+#[test]
+fn a_name_too_long_and_links_in_a_circle_are_named() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-stat", "named");
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    unix::fs::symlink(dir.join("circle"), dir.join("circle")).expect("a link");
+    let stat = |name: &str| {
+        host.file_stat(dir.join(name).into_os_string().into_vec().into())
+            .map(|stat| stat.kind)
+    };
+
+    assert_eq!(stat("circle"), Err(Failure::LinksInACircle));
+    assert_eq!(stat(&"a".repeat(300)), Err(Failure::NameTooLong));
+}
+
 /// `file_link_stat` reads a symbolic link as itself, where `file_stat` reads what it names: a link to a directory is a directory to one and a link to the other, and the directory itself is a directory to both.
 #[test]
 fn a_link_is_read_as_itself_where_stat_follows_it() {

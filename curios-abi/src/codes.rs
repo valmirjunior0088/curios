@@ -139,8 +139,16 @@ code_sets! {
         UNNAMED_DIRECTORY = 31 => unnamed_directory, UnnamedDirectory;
         /// An address to listen at that is no address of this machine's: `EADDRNOTAVAIL`, and `EAFNOSUPPORT` where it speaks no IPv6 at all. Mapped at that call site, since a connect answers the first where no port is free to connect from.
         ADDRESS_NOT_HERE = 32 => address_not_here, AddressNotHere;
+        /// What was asked for is held by somebody who shares it with nobody, a device opened for one or a disk's mount point, or is a program that runs, which takes no write: `ErrorKind::ResourceBusy` and `ErrorKind::ExecutableFileBusy`. One case, since what ends either is that whoever holds it lets go.
+        IN_USE = 33 => in_use, InUse;
+        /// A move from one disk to another, which no system makes in one step (`ErrorKind::CrossesDevices`).
+        ON_ANOTHER_DISK = 34 => on_another_disk, OnAnotherDisk;
+        /// A path, or one name of it, longer than the system or its disk takes (`ErrorKind::InvalidFilename`).
+        NAME_TOO_LONG = 35 => name_too_long, NameTooLong;
+        /// A path through more symbolic links than the system follows, as where one leads back to itself (`ELOOP`, whose kind is not stable).
+        LINKS_IN_A_CIRCLE = 36 => links_in_a_circle, LinksInACircle;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::ADDRESS_NOT_HERE + 1 => other_base;
+        OTHER_BASE = Self::LINKS_IN_A_CIRCLE + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }
