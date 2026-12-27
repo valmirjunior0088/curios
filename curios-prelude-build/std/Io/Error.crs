@@ -63,6 +63,8 @@ pub induct Reason: pub Type
 | frame_not_taken()
 --- The directory to remove is named by `/`, or by a path that ends in `.` or `..`, which is no name of its own.
 | unnamed_directory()
+--- The address to listen at is none of this machine's.
+| address_not_here()
 --- What was read is past the bound its reader states.
 | too_long()
 --- What was read is not text: the length of its longest prefix that is.
@@ -109,6 +111,7 @@ satisfy Show(Reason) {
         | frame_not_taken() =>
             "the device does not take the data bits, parity, stop bits or flow control asked for"
         | unnamed_directory() => "no directory is removed as `/`, `.` or `..`"
+        | address_not_here() => "this machine has no such address"
         | too_long() => "it is longer than the limit"
         | not_text(valid) => Fmt/render("it is not text from byte offset %")(valid)
         | invalid_reply() => "the answer was one the system cannot give"

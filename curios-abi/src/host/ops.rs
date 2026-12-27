@@ -56,7 +56,7 @@ macro_rules! for_each_host_op {
             /// Complete a `socket_connect` that answered `WouldBlock`, once a watch of `h` for writing is ready. `Ok` re-files `h` as a connected byte stream; a refusal or other failure reports its status and drops the socket; `WouldBlock` while the connect is still pending. `Ok` on a connect that never went pending.
             SocketFinishConnect: fn socket_finish_connect(h: Handle) -> Result<(), Failure> { module: tcp/Socket }
 
-            /// A listener at the local address `addr`, succeeding with its handle: a non-blocking socket of the address's family with `SO_REUSEADDR` set, so a restart does not wait out the previous socket, and `TCP_NODELAY`, which what it accepts takes from it, bound to `addr` and listening with an accept queue the host chooses. Whichever step fails is the row's failure, and it leaves no socket behind.
+            /// A listener at the local address `addr`, succeeding with its handle: a non-blocking socket of the address's family with `SO_REUSEADDR` set, so a restart does not wait out the previous socket, and `TCP_NODELAY`, which what it accepts takes from it, bound to `addr` and listening with an accept queue the host chooses. `AddressNotHere` where `addr` is no address of this machine's, an IPv6 one among them where it speaks none. Whichever step fails is the row's failure, and it leaves no socket behind.
             SocketListen: fn socket_listen(addr: Box<[u8]>) -> Result<Handle, Failure> { module: tcp/Listener, yields: handle }
 
             /// Pull the next connection from listener `h`, past each one lost before it was taken: `WouldBlock` when none is pending, else a success with its handle, a non-blocking byte stream like a connected socket.

@@ -113,7 +113,7 @@ code_sets! {
         ADDRESS_IN_USE = 18 => address_in_use, AddressInUse;
         /// The other side did not answer in the time the system gives it (`ErrorKind::TimedOut`).
         TIMED_OUT = 19 => timed_out, TimedOut;
-        /// The network is down, or has no way to the address: `ErrorKind::NetworkDown`, `ErrorKind::NetworkUnreachable` and `ErrorKind::HostUnreachable`. One case, since Linux answers the last for a route this machine lacks as for a host that is down.
+        /// The network is down, or has no way to the address: `ErrorKind::NetworkDown`, `ErrorKind::NetworkUnreachable` and `ErrorKind::HostUnreachable`, and `EAFNOSUPPORT`, which has no kind, for an IPv6 address on a machine that speaks none. One case, since Linux answers the last kind for a route this machine lacks as for a host that is down.
         UNREACHABLE = 20 => unreachable, Unreachable;
         /// A write to a disk that takes none (`ErrorKind::ReadOnlyFilesystem`).
         READ_ONLY_DISK = 21 => read_only_disk, ReadOnlyDisk;
@@ -137,8 +137,10 @@ code_sets! {
         FRAME_NOT_TAKEN = 30 => frame_not_taken, FrameNotTaken;
         /// A `dir_remove` of `/`, or of a path whose last name is `.` or `..`, none of which is a directory's own name. Mapped where the removal is refused, as `ZERO_BYTE` is: a system answers for each otherwise, and for `..` as for any directory that holds something.
         UNNAMED_DIRECTORY = 31 => unnamed_directory, UnnamedDirectory;
+        /// An address to listen at that is no address of this machine's: `EADDRNOTAVAIL`, and `EAFNOSUPPORT` where it speaks no IPv6 at all. Mapped at that call site, since a connect answers the first where no port is free to connect from.
+        ADDRESS_NOT_HERE = 32 => address_not_here, AddressNotHere;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::UNNAMED_DIRECTORY + 1 => other_base;
+        OTHER_BASE = Self::ADDRESS_NOT_HERE + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }

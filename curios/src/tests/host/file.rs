@@ -97,6 +97,7 @@ fn read_all_of_a_missing_path_is_not_found() {
                 | speed_not_taken() => /std/print("speed not taken")
                 | frame_not_taken() => /std/print("frame not taken")
                 | unnamed_directory() => /std/print("unnamed directory")
+                | address_not_here() => /std/print("address not here")
                 | too_long() => /std/print("too long")
                 | not_text(_) => /std/print("not text")
                 | invalid_reply() => /std/print("invalid reply")

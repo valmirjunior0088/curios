@@ -1966,7 +1966,13 @@ impl HostOps for OsHost {
 
         listening
             .map(|socket| mint(OsResource::Listener(Arc::new(socket))))
-            .map_err(failure_from_error)
+            .map_err(|error| match rustix::io::Errno::from_io_error(&error) {
+                // Said of the address here, and by a connect of what this machine has to connect from.
+                Some(rustix::io::Errno::ADDRNOTAVAIL | rustix::io::Errno::AFNOSUPPORT) => {
+                    Failure::AddressNotHere
+                }
+                _ => failure_from_error(error),
+            })
     }
 
     fn socket_accept(&self, io: Handle) -> Result<Handle, Failure> {

@@ -156,7 +156,7 @@ pub fn a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> R
     Ok(())
 }
 
-/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures, and so do the two errnos of too many open files, whose kind is not stable; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`. A failure only its call site can name is mapped there.
+/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures, and so do the two errnos of too many open files and the one of an address of a family this machine does not speak, none of which has a stable kind; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`. A failure only its call site can name is mapped there.
 pub fn failure_from_error(error: std::io::Error) -> Failure {
     match error.kind() {
         std::io::ErrorKind::NotFound => Failure::NotFound,
@@ -184,6 +184,9 @@ pub fn failure_from_error(error: std::io::Error) -> Failure {
                     .any(|full| full.raw_os_error() == errno) =>
             {
                 Failure::TooManyFiles
+            }
+            Some(errno) if errno == rustix::io::Errno::AFNOSUPPORT.raw_os_error() => {
+                Failure::Unreachable
             }
             Some(errno) => Failure::Other(errno as u32),
             None => Failure::Unnumbered,

@@ -102,7 +102,7 @@ pub enum Failure {
     AddressInUse,
     /// The other side did not answer in the time the system gives it (`ErrorKind::TimedOut`).
     TimedOut,
-    /// The network is down, or has no way to the address: `ErrorKind::NetworkDown`, `ErrorKind::NetworkUnreachable` and `ErrorKind::HostUnreachable`. One case, since Linux answers the last for a route this machine lacks as for a host that is down.
+    /// The network is down, or has no way to the address: `ErrorKind::NetworkDown`, `ErrorKind::NetworkUnreachable` and `ErrorKind::HostUnreachable`, and `EAFNOSUPPORT`, which has no kind, for an IPv6 address on a machine that speaks none. One case, since Linux answers the last kind for a route this machine lacks as for a host that is down.
     Unreachable,
     /// A write to a disk that takes none (`ErrorKind::ReadOnlyFilesystem`).
     ReadOnlyDisk,
@@ -126,6 +126,8 @@ pub enum Failure {
     FrameNotTaken,
     /// A directory to remove, named by `/` or by a path that ends in `.` or `..`, which is no name of its own. Refused before the system is asked.
     UnnamedDirectory,
+    /// An address to listen at that is no address of this machine's. Mapped at that call site, since a connect answers the same errno where no port is free to connect from.
+    AddressNotHere,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }
@@ -166,6 +168,7 @@ impl fmt::Display for Failure {
                 "the device does not take the data bits, parity, stop bits or flow control asked for"
             }
             Failure::UnnamedDirectory => "no directory is removed as `/`, `.` or `..`",
+            Failure::AddressNotHere => "this machine has no such address",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }

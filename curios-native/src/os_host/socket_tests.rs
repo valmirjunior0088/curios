@@ -71,6 +71,19 @@ fn a_listener_at_a_held_address_is_refused() {
     host.handle_close(listener);
 }
 
+/// A listener at an address no interface of this machine has is refused as that, an IPv4 and an IPv6 one alike, whether or not this machine speaks IPv6. Both addresses are of the ranges kept for documentation, which no machine is given.
+#[test]
+fn a_listener_at_another_machines_address_is_refused_as_that() {
+    let host = OsHost::with_args(vec![]);
+
+    for address in [&b"192.0.2.1:0"[..], b"[2001:db8::1]:0"] {
+        assert_eq!(
+            host.socket_listen(address.into()),
+            Err(Failure::AddressNotHere)
+        );
+    }
+}
+
 /// A listener never blocks: `socket_accept` with nothing pending answers `WouldBlock`. A connect to it answers at once on loopback or goes pending and settles through a watch and `socket_finish_connect`, which is idempotent on a settled socket. Both ends are non-blocking, so a read before any write answers `WouldBlock` and one after a watch is ready serves the bytes.
 #[test]
 fn a_loopback_connect_settles_and_both_ends_would_block_before_data() {
