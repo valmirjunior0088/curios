@@ -72,10 +72,10 @@ pub let insert(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K, v: V) 
         match Node/insert(m.root, key, k, v, @Eq/refl(), @m.sound, @True/qed())
         | added(n2, @stands, @_, @_) | replaced(n2, @stands, @_, @_) =>
             Map { root = n2, @sound = stands.sound }
-        | parted(n2, c, d, @back, @wedging) =>
+        | parted(n2, c, d, v2, @back, @_, @wedging) =>
             Map {
-                root = Node/wedge(c, d, n2, key, k, v, @wedging.small_d),
-                @sound = parted_sound(m.root, n2, key, v, c, d, back, m.sound, wedging) }
+                root = Node/wedge(c, d, n2, key, k, v2, @wedging.small_d),
+                @sound = parted_sound(m.root, n2, key, v2, c, d, back, m.sound, wedging) }
         end
     end;
 

@@ -153,6 +153,42 @@ fn a_map_whose_values_and_keys_are_read_a_part_at_a_time_rebuilds_its_node_at_ev
     }
 }
 
+/// A structure an update makes of the one it found, a count kept in a record: the one found is one the map still holds and is copied, and what it was made into is stored by the insert alone, which hands it to its own recursion and has it back where a leaf is wedged in beside another. So the node is rebuilt at every level, the value being held once.
+#[test]
+fn a_map_of_structures_an_update_rebuilds_has_its_node_rebuilt_at_every_level() {
+    let walk = r#"
+        struct Entry: pub Type { id: Nat, n: Nat }
+        let walk(n: Nat, x: Nat, m: Map(Nat, Entry)) -> Map(Nat, Entry) =>
+            match n
+            | 0 => m
+            | k + 1 =>
+                let y = 75 * x % 65537;
+                let counted(o: Option(Entry)) -> Entry =>
+                    match o
+                    | some(e) => Entry { ..e, n = e.n + 1 }
+                    | none() => Entry { id = y % 97, n = 1 }
+                    end;
+                walk(k, y, Map/update(m, y % 97, (o) => Option/some(counted(o))))
+            end;
+    "#;
+    let (lowered, module) = modules(&program(
+        walk,
+        "Map/fold(walk(n, (n + 1) % 65537, Map/empty()), 0, (_, e, acc) => (acc * 31 + e.id + e.n) % 1000003)",
+    ));
+    assert_eq!(
+        copies_keeping_a_slot(&module, "/std/Map/internal/Node/insert"),
+        0,
+        "{module}"
+    );
+    assert!(rebuilds_of(&module, NODE) >= 8, "{module}");
+
+    let mut kept = lowered;
+    curios_cps::optimize(&mut kept);
+    for n in ["0", "7", "300"] {
+        assert_eq!(run(&module, n), run(&kept, n), "{n}");
+    }
+}
+
 /// A map a read-only walk takes apart before an insert: `Map/update` reads the value at its key through `try_get`'s descent, which the optimizer makes a loop, and `Map/has` asks the same of a key before an insert at it, each arm inserting another value. The loop only reads the map it is handed, so its parameter borrows it, the insert after it holds the one name the map goes by, and it rebuilds its node at every level as an insert alone does.
 #[test]
 fn a_map_a_loop_reads_before_an_insert_rebuilds_its_node_at_every_level() {

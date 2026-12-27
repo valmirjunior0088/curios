@@ -1238,7 +1238,7 @@ pub let first_filled(
         end
     end;
 
---- How inserting `v` at `k` under the node `t`, which holds something, ended: a node with the key's leaf added, or with the value of the leaf it held replaced, either standing where `t` did and answering `v` at `k`; or `t` unchanged, with the position where the key first parts from its keys and its first key's digit there, for the branch above to wedge the new leaf in.
+--- How inserting `v` at `k` under the node `t`, which holds something, ended: a node with the key's leaf added, or with the value of the leaf it held replaced, either standing where `t` did and answering `v` at `k`; or `t` unchanged, with the position where the key first parts from its keys, its first key's digit there, and `v` handed back, for the branch above to wedge the new leaf in. The value comes back as the node does, so that whoever stores it holds it alone: one kept beside the recursion it is handed to would be held twice, and every node above the leaf be copied for it.
 pub induct Inserted(K: Type, use Hash/Key(K), V: Type, t: Node(K, V), k: Bytes, v: V): pub Type
 | added(
     n: Node(K, V),
@@ -1250,7 +1250,14 @@ pub induct Inserted(K: Type, use Hash/Key(K), V: Type, t: Node(K, V), k: Bytes, 
     @stands: Stands(n, t),
     @answers: Answers(n, t, k, Option/some(v)),
     @full: Holds(filled(t)))
-| parted(n: Node(K, V), c: Nat, d: Nat, @back: Eq()(n, t), @wedging: Wedging(t, k, c, d))
+| parted(
+    n: Node(K, V),
+    c: Nat,
+    d: Nat,
+    w: V,
+    @back: Eq()(n, t),
+    @again: Eq()(w, v),
+    @wedging: Wedging(t, k, c, d))
 end
 
 --- The twig a sound branch holds at `k`'s digit, standing at that digit under the branch.
@@ -1375,6 +1382,8 @@ let leaf_inserted(
                 Node/leaf(k0, v0),
                 c,
                 digit(e0, c),
+                v,
+                @Eq/refl(),
                 @Eq/refl(),
                 @Wedging {
                     full = True/qed(),
@@ -1421,7 +1430,9 @@ let vacant_inserted(
                 Node/branch(at, Sized/set(tw, i, Node/empty())),
                 c,
                 digit(a, c),
+                v,
                 @branch_kept(at, tw, i, @s, Node/empty(), gap),
+                @Eq/refl(),
                 @Wedging {
                     full = True/qed(),
                     apart = found,
@@ -1454,7 +1465,7 @@ let vacant_inserted(
         end
     end;
 
---- `key` at `v` under a sound branch whose twig at `k`'s digit parted from the key below the branch's position, coming back as `n2`: the key's leaf is wedged in beside the twig there.
+--- `key` at `v` under a sound branch whose twig at `k`'s digit parted from the key below the branch's position, coming back as `n2` with the value as `v2`: the key's leaf is wedged in beside the twig there.
 let wedged_inserted(
     @K: Type,
     use Hash/Key(K),
@@ -1464,13 +1475,15 @@ let wedged_inserted(
     sound: Sound(Node/branch(at, tw)),
     key: K,
     k: Bytes,
-    v: V,
+    @v: V,
     same: Eq()(Hash/hash(key), k),
     @s: Holds(digit(k, at) < 16),
     n2: Node(K, V),
     c: Nat,
     d: Nat,
+    v2: V,
     back: Eq()(n2, Sized/get(tw, digit(k, at))),
+    again: Eq()(v2, v),
     wedging: Wedging(Sized/get(tw, digit(k, at)), k, c, d),
     below: Holds(at < c),
 ) -> Inserted(K, V, Node/branch(at, tw), k, v) =>
@@ -1514,12 +1527,16 @@ let wedged_inserted(
             | refl() => wedge_answers(c, d, h, key, k, v, same, sound_h, wedging)
             end);
     Inserted/added(
-        Node/branch(at, Sized/set(tw, i, wedge(c, d, n2, key, k, v, @small_d))),
-        @match Eq/sym(back) | refl() => stands end,
-        @match Eq/sym(back) | refl() => answers end,
+        Node/branch(at, Sized/set(tw, i, wedge(c, d, n2, key, k, v2, @small_d))),
+        @match Eq/sym(back)
+        | refl() => match Eq/sym(again) | refl() => stands end
+        end,
+        @match Eq/sym(back)
+        | refl() => match Eq/sym(again) | refl() => answers end
+        end,
         @True/qed());
 
---- `v` at `k` under a sound branch whose twig at `k`'s digit parted from the key at or above the branch's position, coming back as `n2`: the branch parts from the key there too, and comes back as it was.
+--- `v` at `k` under a sound branch whose twig at `k`'s digit parted from the key at or above the branch's position, coming back as `n2` with the value as `v2`: the branch parts from the key there too, and both come back as they were.
 let parted_above(
     @K: Type,
     use Hash/Key(K),
@@ -1528,12 +1545,14 @@ let parted_above(
     tw: Sized(Node(K, V), 16),
     sound: Sound(Node/branch(at, tw)),
     k: Bytes,
-    v: V,
+    @v: V,
     @s: Holds(digit(k, at) < 16),
     n2: Node(K, V),
     c: Nat,
     d: Nat,
+    v2: V,
     back: Eq()(n2, Sized/get(tw, digit(k, at))),
+    again: Eq()(v2, v),
     wedging: Wedging(Sized/get(tw, digit(k, at)), k, c, d),
     above: Holds(c <= at),
 ) -> Inserted(K, V, Node/branch(at, tw), k, v) =>
@@ -1557,7 +1576,9 @@ let parted_above(
         Node/branch(at, Sized/set(tw, i, n2)),
         c,
         d,
+        v2,
         @branch_kept(at, tw, i, @s, n2, Eq/sym(back)),
+        @again,
         @Wedging {
             full = True/qed(),
             apart =
@@ -1584,7 +1605,7 @@ pub let unfilled(
     | leaf(_, _) | branch(_, _) => match none end
     end;
 
--- One descent: a branch reads the twig at `k`'s digit, inserts under it, and updates its twigs at that digit with what comes back, which writes the twigs in place where nothing else holds them. A twig that holds nothing is met before the descent, so the branch's other twigs are looked into only where nothing is written yet: it takes the key's leaf where the key agrees with the branch's first key below the branch's position, and the branch parts from the key above it otherwise; the node comes back through the answer where its leaf is still to be wedged, so no caller holds it across the call.
+-- One descent: a branch reads the twig at `k`'s digit, inserts under it, and updates its twigs at that digit with what comes back, which writes the twigs in place where nothing else holds them. A twig that holds nothing is met before the descent, so the branch's other twigs are looked into only where nothing is written yet: it takes the key's leaf where the key agrees with the branch's first key below the branch's position, and the branch parts from the key above it otherwise; the node and the value come back through the answer where the key's leaf is still to be wedged, so no caller holds either across the call.
 --- `key` under the sound node `t`, which holds something, at `v`, where `k` is `key`'s encoding, computed once by the caller; a leaf's is derived here, where it is compared.
 pub let insert(
     @K: Type,
@@ -1662,7 +1683,7 @@ pub let insert(
                     @r.stands,
                     @r.answers,
                     @True/qed())
-            | parted(n2, c, d, @back, @wedging) =>
+            | parted(n2, c, d, v2, @back, @again, @wedging) =>
                 match at < c
                 | true =>
                     wedged_inserted(
@@ -1671,16 +1692,33 @@ pub let insert(
                         sound,
                         key,
                         k,
-                        v,
+                        @v,
                         same,
                         @s,
                         n2,
                         c,
                         d,
+                        v2,
                         back,
+                        again,
                         wedging,
                         prove())
-                | false => parted_above(at, tw, sound, k, v, @s, n2, c, d, back, wedging, prove())
+                | false =>
+                    parted_above(
+                        at,
+                        tw,
+                        sound,
+                        k,
+                        @v,
+                        @s,
+                        n2,
+                        c,
+                        d,
+                        v2,
+                        back,
+                        again,
+                        wedging,
+                        prove())
                 end
             end
         end
