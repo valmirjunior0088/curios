@@ -177,8 +177,8 @@ struct Local {
     shadowed: Option<usize>,
     /// Which opening this is, counted over the whole walk — what a [`Prefix`] names.
     opening: u64,
-    /// Whether the binder is itself a proof — opened at a proposition — once asked: `None` until a stuck form naming it is put to the equations in force where a sort is read of its type ([`ByValue::proofs_named`](super::ByValue::proofs_named)).
-    proof: Option<bool>,
+    /// Whether the binder is being asked whether it is itself a proof ([`ByValue::proofs_named`](super::ByValue::proofs_named)), and is counted none meanwhile.
+    asking: bool,
 }
 
 impl Local {
@@ -249,7 +249,7 @@ impl Scope {
             argument: shadowed.and_then(|at| self.locals[at].argument.clone()),
             shadowed,
             opening: self.openings,
-            proof: None,
+            asking: false,
         };
         self.bound += usize::from(local.stands_for_a_term());
         self.locals.push(local);
@@ -706,15 +706,15 @@ impl Scope {
         self.local(name).map(|local| &local.type_)
     }
 
-    /// Whether the binder `name` is a proof, where that has been asked: `None` where it has not, or where `name` is no binder in scope.
-    pub fn classified(&self, name: &Free) -> Option<bool> {
-        self.local(name)?.proof
+    /// Whether the binder `name` is being asked whether it is a proof.
+    pub fn is_asked(&self, name: &Free) -> bool {
+        self.local(name).is_some_and(|local| local.asking)
     }
 
-    /// Remember whether the binder `name` is a proof, or with `None` that it has not been asked.
-    pub fn classify(&mut self, name: &Free, proof: Option<bool>) {
+    /// Say that the binder `name` is being asked whether it is a proof, or no longer is.
+    pub fn ask(&mut self, name: &Free, asking: bool) {
         if let Some(&at) = self.innermost.get(name) {
-            self.locals[at].proof = proof;
+            self.locals[at].asking = asking;
         }
     }
 

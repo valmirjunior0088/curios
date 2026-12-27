@@ -397,6 +397,42 @@ fn an_equation_answers_no_call_a_line_above_keeps_at_other_levels() {
     }
 }
 
+/// Whether a binder is a proof is what the arm in force says of its type: `F(g(u) == 0)` is a proposition where `g(u) == 0` is `true`, so there a match on `w(h1)` answers `w(h)`, whatever was asked of `h` in the arm where it is `false`, which no value reaches. What the match does not say is refused.
+#[test]
+fn a_binder_is_a_proof_by_what_the_arm_in_force_says_of_its_type() {
+    let source = |first: &str, claim: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq}
+            let Kind(b: Bool) -> Type => match b | true => Prop | false => Type end;
+            let f(F: (b: Bool) -> Kind(b), g: (Nat) -> Nat, u: Nat) -> Nat =>
+                match g(u)
+                | 0 =>
+                    let go(w: (F(g(u) == 0)) -> Nat, h: F(g(u) == 0), h1: F(g(u) == 0)) -> Nat =>
+                        match g(u) == 0
+                        | false => ${first}
+                        | true =>
+                            match w(h1)
+                            | 4 => let _: Eq()(w(h), ${claim}) = Eq/refl(); 1
+                            | _ => 0
+                            end
+                        end;
+                    1
+                | _ + 1 => 0
+                end;
+            /std/print("ok")
+            "#,
+            first,
+            claim
+        )
+    };
+
+    for first in ["0", "let _: Eq()(w(h) + 0, w(h)) = Eq/refl(); 0"] {
+        typecheck(&source(first, "4")).unwrap_or_else(|error| panic!("{first}: {error}"));
+        typecheck(&source(first, "5")).expect_err("the match says `4`");
+    }
+}
+
 // **A guard answers its own term, not a second fact.** A probe looks up a guard's term and decides no proposition, so a bound the guards do not imply stays stuck — `i < n` and `len(l) == n * k` bound `i * k + k` by `len(l)` and say nothing of `i * k + k + 1`. A bound they do imply through arithmetic is the procedure that proves a bound from the facts in scope, which `tests::bounds` holds: its grid fills `i * k + k <= len(l)` from these two guards by a product.
 #[test]
 fn a_bound_the_guards_do_not_imply_is_still_stuck() {

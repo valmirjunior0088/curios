@@ -166,7 +166,7 @@ impl<'s> Context<'s> {
         self.typing.caches.proof_get(name)
     }
 
-    /// Remember whether the binder `name` is a proof, for the declaration, or until a rollback unwinds what the answer may have read.
+    /// Remember whether the binder `name` is a proof, until an arm opens or closes, or a rollback unwinds what the answer may have read.
     pub(crate) fn remember_proof(&mut self, name: Free, proof: bool) {
         self.typing.caches.proof_insert(name, proof);
     }

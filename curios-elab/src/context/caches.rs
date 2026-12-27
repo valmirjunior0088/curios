@@ -185,7 +185,7 @@ pub struct Caches {
     elaboration: HashMap<Keyed<ElaborationKey>, (Term, Term)>,
     /// Elaborations inside an oracle bracket (`Context::with_oracle`) that the table above must refuse, one table per live bracket, innermost last: see `Context::get_or_init_elaborated` for what they admit and why. Cleared wherever the table above is, and discarded with their bracket.
     oracle: Vec<HashMap<Keyed<ElaborationKey>, (Term, Term)>>,
-    /// Whether a binder is itself a proof — assumed at a proposition — for each binder a stuck form naming it has put to the entries in scope (`reduce`'s `proofs_named`). A binder's identity is minted once, so an entry is never another binder's, and the table goes with the declaration. Only a sort that was read is an answer: a binder no sort is read of has no entry, and is asked again. An answer is read off the binder's type under the solutions in force, so it is filed with when it was, as a reduct is, and a rollback drops the ones filed since its mark.
+    /// Whether a binder is itself a proof — assumed at a proposition — for each binder a stuck form naming it has put to the entries in scope (`reduce`'s `proofs_named`). A binder's identity is minted once, so an entry is never another binder's, and the table goes with the declaration. Only a sort that was read is an answer: a binder no sort is read of has no entry, and is asked again. An answer is read off the binder's type under the solutions in force, so it is filed with when it was, as a reduct is, and a rollback drops the ones filed since its mark. It is read under what the arms in force say too, `F(g(u))` a proposition in one arm of `g(u)` and data in the next, so the table is emptied where an arm opens and where it closes, and where a judgment stands on other frames. It is not set aside with a settlement's window: an answer read with an equation withheld differs only where two facts in force contradict.
     proofs: HashMap<Free, Filed<bool>>,
     /// One tick per *write* to any certifier store — definitions, refinements, assumptions, name/metavariable minting, solves, parked/deferred work, the witness table. `Context::get_or_init_elaborated` snapshots it around a candidate sub-elaboration: an unchanged stamp certifies the run was pure (replaying it would be the identity on the context), which is what makes skipping the replay on a later cache hit sound.
     mutation_stamp: Entropy,
@@ -806,6 +806,7 @@ impl Caches {
     /// A counterfactual refinement was registered: a refinement key can be a `#`-free stuck application of globals, so it can have influenced any entry that may read the scope — the scoped reducts and the elaborations clear wholesale, and the write is stamped. A lasting reduct stays: no equation answers a term that names no local.
     pub fn invalidate_for_refinement(&mut self) {
         self.note_write();
+        self.proofs.clear();
         self.clear_scoped_reductions();
         self.clear_elaborations();
     }
@@ -861,6 +862,7 @@ impl Caches {
         // The frame's binders go with it, and a sort is read off a binder's type: the write that opened one was stamped, and nothing stamps its closing.
         self.clear_sorts();
         if refined_or_retyped {
+            self.proofs.clear();
             self.clear_scoped_reductions();
             self.clear_elaborations();
         } else if dropped_definitions {
@@ -951,8 +953,9 @@ impl Caches {
         *self.certifier_spellings.get_mut() = window.certifier_spellings;
     }
 
-    /// A judgment stands on held frames, or leaves them, across a refinement in either set of frames or a definition they state otherwise: an elaboration taken on one side must not answer on the other, so the elaborations clear. The reducts go into the window the stand sets aside ([`Caches::enter_window`]).
+    /// A judgment stands on held frames, or leaves them, across a refinement in either set of frames or a definition they state otherwise: an elaboration taken on one side must not answer on the other, nor whether a binder is a proof, read under the arms of one side, so both clear. The reducts go into the window the stand sets aside ([`Caches::enter_window`]).
     pub fn invalidate_for_stand(&mut self) {
+        self.proofs.clear();
         self.clear_elaborations();
     }
 
