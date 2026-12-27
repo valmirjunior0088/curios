@@ -3573,7 +3573,15 @@ impl Convert {
         )
     }
 
+    /// What this run comes to.
+    ///
+    /// **A comparison recurses here and nowhere else.** What a step asks of a part of its problem, the arguments of two calls, what two sides reduce to, or a premise held to the goal of a hole, is a run inside this one, so a run is as deep as the terms it compares, and each takes the stack it stands on through [`recurse`].
     fn outcome(&mut self, context: &mut Context) -> Result<Outcome, ReduceError> {
+        recurse(|| self.run(context))
+    }
+
+    /// [`Self::outcome`] on the stack it is given.
+    fn run(&mut self, context: &mut Context) -> Result<Outcome, ReduceError> {
         loop {
             if !self.drain(context)? {
                 // A candidate refused is what the problem came to, whatever it left uncompared on the way.

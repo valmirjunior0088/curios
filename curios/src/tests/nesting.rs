@@ -1069,6 +1069,19 @@ fn each_growth_a_place_names_puts_its_depth_there() {
     assert_eq!(short, Vec::<String>::new());
 }
 
+/// Two nests of calls, apart as they are written at the innermost argument alone, are one: each level is a comparison asked inside the one above it, so a comparison recurses as deep as what it compares, which no growth of the sweep asks, a term met beside itself being read no further.
+#[test]
+fn two_nests_of_calls_are_compared_at_their_depth() {
+    let nest = |inner: &str| format!("{}{inner}{}", "f(".repeat(DEPTH), ")".repeat(DEPTH));
+    let program = format!(
+        "use /std/{{Eq, Nat, print}}\nlet f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) end;\nlet same(n: Nat) -> Nat => n;\nlet _claim(x: Nat) -> Eq()({}, {}) => Eq/refl();\nprint(\"ok\")\n",
+        nest("x"),
+        nest("same(x)")
+    );
+
+    assert_eq!(compiled(&program), Ok(()));
+}
+
 /// The sweep takes each growth a place names and each nesting the tree does not keep, once, and no other.
 #[test]
 fn the_sweep_takes_each_growth_a_place_names() {
