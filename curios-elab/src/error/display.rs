@@ -7,10 +7,10 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite, Error, Followed,
-        GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape, RecordKeyword, Reported,
-        ShapeDiagnosis, TypeGiven, TypedUse, Underivable, Unfit, Unread, Watched, Whose,
-        WrittenLiteral, asked_apart,
+        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, EnclosingArm, ErasedSite,
+        Error, Followed, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
+        RecordKeyword, Reported, ShapeDiagnosis, TypeGiven, TypedUse, Underivable, Unfit, Unread,
+        Watched, Whose, WrittenLiteral, asked_apart,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -202,10 +202,23 @@ fn without_the_arm(said: &mut Said, arm: Whose, called: &[Reported], spelling: &
     }
 }
 
-/// What a report on an error one alternative of an arm raised adds, a fact each: which alternative the arm's body was typed under, and that it is typed under each.
-pub fn alternative_note(said: &mut Said, written: &str) {
-    said.stating(format_args!("under the alternative `{written}`"));
-    said.stating("an arm's body is typed for each alternative apart from the others");
+/// What a report on an error adds of the `arms` around it, innermost first and a fact each: why one is never taken ([`dead_arm_note`]), and which alternative the body of one was typed under, with, beside the first of those alone, that a body is typed under each.
+pub fn arms_note(said: &mut Said, arms: &[EnclosingArm], spelling: &Rc<Spelling>) {
+    let mut explained = false;
+    for arm in arms {
+        match arm {
+            EnclosingArm::Dead(dead) => dead_arm_note(said, dead, spelling),
+            EnclosingArm::Alternative(written) => {
+                said.stating(format_args!("under the alternative `{written}`"));
+                if !explained {
+                    said.stating(
+                        "an arm's body is typed for each alternative apart from the others",
+                    );
+                    explained = true;
+                }
+            }
+        }
+    }
 }
 
 /// `count` of what `noun` names, the noun in the number the count takes.
@@ -3339,9 +3352,9 @@ impl Displayed<'_> {
             | Error::InScope { error, .. } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
             }
-            Error::InDeadArm { dead, error } => {
+            Error::InArms { arms, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
-                dead_arm_note(f, dead, spelling);
+                arms_note(f, arms, spelling);
             }
             Error::CheckedAs { site, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
@@ -3367,10 +3380,6 @@ impl Displayed<'_> {
                     "`{}` is being declared here, and its cases and fields are read once it is declared",
                     spelling.label(member)
                 ));
-            }
-            Error::InAlternative { written, error } => {
-                Displayed(error, Rc::clone(spelling), anchors).say(f);
-                alternative_note(f, written);
             }
             // A batch is a report each, as a batch of goals is.
             Error::Batch(errors) => {

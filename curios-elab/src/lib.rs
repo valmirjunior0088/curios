@@ -50,10 +50,10 @@ use denoise::*;
 mod error;
 pub use error::{
     BinderSite, Callee, CycleMember, CycleNeed, CycleReason, DeadArm, Declined, EmbeddingDiagnosis,
-    ErasedSite, Error, Folded, Followed, FunctionTyped, GoalReport, Hop, Joining, LiftEdges, Need,
-    Offer, OpenKey, Parted, Passage, PatternShape, ReaderScope, Reading, RecordKeyword, Reduct,
-    Reported, ShapeDiagnosis, TypeGiven, TypedUse, Underivable, Unfit, Unreached, Unread, Watched,
-    Whose, WrittenLiteral,
+    EnclosingArm, ErasedSite, Error, Folded, Followed, FunctionTyped, GoalReport, Hop, Joining,
+    LiftEdges, Need, Offer, OpenKey, Parted, Passage, PatternShape, ReaderScope, Reading,
+    RecordKeyword, Reduct, Reported, ShapeDiagnosis, TypeGiven, TypedUse, Underivable, Unfit,
+    Unreached, Unread, Watched, Whose, WrittenLiteral,
 };
 
 mod report;

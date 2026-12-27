@@ -117,7 +117,38 @@ impl Parted {
     }
 }
 
-/// Why an arm is never taken, as a report on an error raised in it says: [`Error::InDeadArm`]'s reason.
+/// An arm around an error, as the report on the error tells it: what [`Error::InArms`] holds of each.
+#[derive(Clone, Debug)]
+pub enum EnclosingArm {
+    /// An arm that is never taken, with the reason. What the arm rests on fails there: a proof resting on its guard, no checker recording an equation under a spelling that mentions no local, and a fact read off an index its scrutinee does not have, a case whose indices clash being checked with none solved.
+    Dead(DeadArm),
+    /// An arm of several alternatives, whose body is typed once for each, under that one's cases: the alternative the error was raised under, as it is written, which a reader of the body alone could not tell.
+    Alternative(String),
+}
+
+impl EnclosingArm {
+    /// The terms the report shows of it.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        let dead = match self {
+            Self::Dead(dead) => Some(dead),
+            Self::Alternative(_) => None,
+        };
+
+        dead.into_iter().flat_map(DeadArm::terms)
+    }
+
+    /// [`EnclosingArm::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        let dead = match self {
+            Self::Dead(dead) => Some(dead),
+            Self::Alternative(_) => None,
+        };
+
+        dead.into_iter().flat_map(DeadArm::terms_mut)
+    }
+}
+
+/// Why an arm is never taken, as a report on an error raised in it says: what [`EnclosingArm::Dead`] holds.
 ///
 /// `called` is each part of the value the scrutinee is that a call computes, which a match without the arm would compute again: with none, the arm may be left out.
 #[derive(Clone, Debug)]
@@ -1002,12 +1033,13 @@ macro_rules! parts {
         match $error {
             Self::Located { extent: _, error }
             | Self::InDeclaration { names: _, error }
-            | Self::InAlternative { written: _, error }
             | Self::KeptFolded { folded: _, error }
             | Self::InScope { scope: _, error } => $visit(Part::Context(error)),
-            Self::InDeadArm { dead, error } => {
-                for term in dead.$terms() {
-                    $visit(Part::Term(term));
+            Self::InArms { arms, error } => {
+                for arm in arms {
+                    for term in arm.$terms() {
+                        $visit(Part::Term(term));
+                    }
                 }
                 $visit(Part::Context(error));
             }
@@ -2320,14 +2352,9 @@ pub enum Error {
         names: Vec<Global>,
         error: Box<Error>,
     },
-    /// An arm that is never taken raised `error`: the arm is dead, which the report says beside what failed, with `dead` as the reason. What the arm rests on fails there: a proof resting on its guard, no checker recording an equation under a spelling that mentions no local, and a fact read off an index its scrutinee does not have, a case whose indices clash being checked with none solved.
-    InDeadArm {
-        dead: Box<DeadArm>,
-        error: Box<Error>,
-    },
-    /// One alternative of an arm of several raised `error`, under its own cases: the arm's body is typed once for each, and the report names the alternative, `written` as it is written, which a reader of the body alone could not tell.
-    InAlternative {
-        written: String,
+    /// `error` was raised under `arms`, innermost first: each arm around it that is never taken, and each of several alternatives, which the report says beside what failed.
+    InArms {
+        arms: Vec<EnclosingArm>,
         error: Box<Error>,
     },
     /// A refusal raised against the type a term was checked at, where that type is the slot of a callee the term fills: the report says which, as every refusal raised against an argument does.
@@ -2478,8 +2505,7 @@ variants!(Error {
     Pending,
     Located,
     InDeclaration,
-    InDeadArm,
-    InAlternative,
+    InArms,
     CheckedAs,
     KeptFolded,
     BeingDeclared,
@@ -3485,9 +3511,30 @@ impl Error {
 
     /// Say that the arm this error arose in is dead, for `dead`: a reason known where the arm opens, as its indices' clash is, or one a guard gives, found once an error is raised or a bound given up.
     pub fn in_dead_arm(self, dead: &DeadArm) -> Self {
-        Self::InDeadArm {
-            dead: Box::new(dead.clone()),
+        self.under_arm(EnclosingArm::Dead(dead.clone()))
+    }
+
+    /// Say that this error was raised under `arm`, outside every arm it names already.
+    ///
+    /// **A nest of arms is one wrapper.** Each arm around the error joins the ones it names, so an error is wrapped as many times as there are wrappers and not as deep as a program nests its arms, and no walk over one needs room for that depth. The two kinds share one list, so a report tells the arms in the order they stand.
+    fn under_arm(mut self, arm: EnclosingArm) -> Self {
+        if let Some(arms) = self.arms_mut() {
+            arms.push(arm);
+            return self;
+        }
+
+        Self::InArms {
+            arms: vec![arm],
             error: Box::new(self),
+        }
+    }
+
+    /// The arms this error names already, under what else was stamped over them.
+    fn arms_mut(&mut self) -> Option<&mut Vec<EnclosingArm>> {
+        match self {
+            Self::InArms { arms, .. } => Some(arms),
+            Self::Located { error, .. } | Self::InScope { error, .. } => error.arms_mut(),
+            _ => None,
         }
     }
 
@@ -3506,10 +3553,7 @@ impl Error {
     pub fn in_alternative(self, written: String) -> Self {
         match self {
             Self::Batch(_) | Self::Goals(_) => self,
-            error => Self::InAlternative {
-                written,
-                error: Box::new(error),
-            },
+            error => error.under_arm(EnclosingArm::Alternative(written)),
         }
     }
 

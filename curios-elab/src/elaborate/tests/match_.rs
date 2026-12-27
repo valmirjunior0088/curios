@@ -360,7 +360,7 @@ fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
     // The same dead arm under a goal nothing states is an arm somebody wrote.
     assert!(matches!(
         elaborated(&on_bool(truth(false), Term::hole(0))),
-        Err(Error::InDeadArm { .. })
+        Err(Error::InArms { arms, .. }) if matches!(arms.as_slice(), [EnclosingArm::Dead(_)])
     ));
 }
 

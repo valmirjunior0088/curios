@@ -267,8 +267,7 @@ fn layers(error: &curios_elab::Error) -> impl Iterator<Item = &curios_elab::Erro
     std::iter::successors(Some(error), |error| match error {
         curios_elab::Error::Located { error, .. }
         | curios_elab::Error::InDeclaration { error, .. }
-        | curios_elab::Error::InDeadArm { error, .. }
-        | curios_elab::Error::InAlternative { error, .. }
+        | curios_elab::Error::InArms { error, .. }
         | curios_elab::Error::CheckedAs { error, .. }
         | curios_elab::Error::KeptFolded { error, .. }
         | curios_elab::Error::BeingDeclared { error, .. }

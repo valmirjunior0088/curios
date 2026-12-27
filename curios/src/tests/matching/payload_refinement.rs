@@ -683,3 +683,61 @@ fn a_value_matched_twice_is_taken_apart_once() {
 
     assert_eq!(run(source), b"10 12");
 }
+
+/// A refusal names every dead arm around it, innermost first, however deep they nest: they are one wrapper of the refusal, so no walk over it needs room for that depth.
+#[test]
+fn a_refusal_in_a_nest_of_dead_arms_names_each() {
+    const DEPTH: usize = 2_500;
+
+    let nested = (0..DEPTH).fold("true".to_string(), |inner, _| {
+        format!("match 0 | 0 => 0 | _ + 1 => {inner} end")
+    });
+    let error = error(&format!(
+        "use /std/{{Nat, print}}\nlet f(x: Nat) -> Nat => {nested};\nprint(\"x\")\n"
+    ));
+
+    assert_eq!(error.matches("this arm is never taken").count(), DEPTH);
+}
+
+/// The arms around a refusal are told in the order they stand, innermost first, whichever is never taken and whichever is one of several alternatives. That a body is typed for each alternative is said once.
+#[test]
+fn a_refusal_tells_the_arms_around_it_in_the_order_they_stand() {
+    let source = r#"
+        use /std/{Nat, print}
+        induct Either: Type
+        | left(Nat)
+        | right(Nat)
+        end
+        induct Turn: Type
+        | first(Nat)
+        | second(Nat)
+        end
+        let next(e: Either, t: Turn) -> Nat =>
+            match t
+            | first(_) | second(_) =>
+                match 0
+                | 0 => 0
+                | _ + 1 =>
+                    match e
+                    | left(_) | right(_) => match 1 | 0 => true | _ + 1 => 0 end
+                    end
+                end
+            end;
+        print("x")
+        "#;
+
+    let error = error(source);
+    let told = [
+        "its scrutinee is `1`",
+        "under the alternative `left(_)`",
+        "an arm's body is typed for each alternative",
+        "its scrutinee is `0`",
+        "under the alternative `first(_)`",
+    ]
+    .map(|fact| error.find(fact));
+    assert!(
+        told.iter().all(Option::is_some) && told.is_sorted(),
+        "unexpected error: {error}"
+    );
+    assert_eq!(error.matches("an arm's body is typed").count(), 1);
+}
