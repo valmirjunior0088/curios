@@ -349,7 +349,7 @@ fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
     );
     control(KNOT, b"ok")
         .refused(&[knot, proof])
-        .by_elaborator_in("/r", |error| matches!(error, curios_elab::Error::EvaluatesItself { name } if *name == global("/w")));
+        .by_elaborator_in("/r", |error| matches!(error, curios_elab::Error::EvaluationCycle { members } if members[..] == [global("/w")]));
 }
 
 /// `N`, a proposition whose one case holds a function answering an `N`, and `down`, a proof descending through an application of that payload, which a proof's payload being a finite tree licenses (`curios-analysis`'s `totality`).

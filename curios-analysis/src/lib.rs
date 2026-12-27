@@ -77,9 +77,10 @@ use totality::*;
 pub use totality::{
     Answer, Applied, Call, Circuit, CircuitCall, CircuitParam, CircuitPart, FieldPlace, GroupParts,
     PartShape, Segment, SizeContext, Standing, Stored, TOTALITY_PARTS, Undescended, base_part,
-    binder_bounds, blocker, call_path, decide, definition_applications, grade, group_applications,
-    group_parts, group_totality, handed, handed_member, handed_within, part_calls, refined_by_arm,
-    ruled_out, stopped_at, stored_calls, undescended, yields_a_sort_where,
+    binder_bounds, blocker, call_path, codomain, decide, definition_applications, grade,
+    group_applications, group_parts, group_totality, handed, handed_member, handed_within,
+    part_calls, refined_by_arm, ruled_out, stopped_at, stored_calls, undescended,
+    yields_a_sort_where,
 };
 
 mod erased;

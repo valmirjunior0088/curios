@@ -171,7 +171,7 @@ fn a_holder_handed_to_the_member_it_stores_is_refused_by_both() {
     control(&attack(declared), b"ok")
         .refused(&[("less(plain)", "less(order)")])
         .by_elaborator_in("/spin", |error| {
-            matches!(error, curios_elab::Error::EvaluatesItself { .. })
+            matches!(error, curios_elab::Error::EvaluationCycle { .. })
         })
         .by_certifier_in("/spin", |error| {
             matches!(error, curios_cert::Error::NotTotal { .. })

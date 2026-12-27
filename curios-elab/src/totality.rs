@@ -13,12 +13,14 @@ mod tests;
 use {
     super::{
         Binders, Cause, Context, ErasedSite, Error, Followed, Hop, Opened, SettledPlace, ZonkPass,
-        declared_quality, pending, proof_position, reduce_forced, zonk_solved_term_metas,
+        declared_quality, is_proof_in, pending, proof_position, reduce_forced,
+        zonk_solved_term_metas,
     },
     curios_analysis::{
-        Erased, Undescended, blocker, group_totality, reached_as_reduced, undescended,
+        Erased, Undescended, blocker, codomain, group_totality, reached_as_reduced, undescended,
         yields_a_sort_where,
     },
+    curios_common::strongly_connected,
     curios_core::{
         Definition, Definitions, Enter, Extent, Free, Global, Item, MetavarId, Probe, Quality,
         RecGroup, RecMember, Subterm, Term, Totality,
@@ -167,7 +169,9 @@ fn occurrence(term: &Term, name: &Global) -> Option<Extent> {
 /// The refusal of a position erasure deletes, `site`, that reaches `offender`, a definition not known to terminate: in erasure's words where `offender` is a value that reads itself outside a lambda ([`reads_itself`]), since what it breaks is that rule, and as not known to terminate otherwise, followed to why by what each definition's record says ([`followed`]). Placed by the caller at the read that reaches it, beside the declaration's note.
 fn reaching(context: &Context, erased: Erased, site: ErasedSite, offender: Global) -> Error {
     match reads_itself(context, &offender) {
-        true => Error::EvaluatesItself { name: offender },
+        true => Error::EvaluationCycle {
+            members: vec![offender],
+        },
         false => Error::PartialInErasedPosition {
             erased,
             site,
@@ -644,6 +648,8 @@ fn report(
 ///
 /// Type totality is asked here too, in the one place it cannot wait for the post-zonk pass: a group that does not descend may not have a sort in an *extractable* position of a member's type, its codomain after peeling arrows or any component reachable by projection. Parameter positions are exempt, so an ordinary partial polymorphic program keeping `@A : Type` is untouched. It exists because `let Bad: Type = (Bad) -> False;` unfolds without end where its first *use* reads it, long before any whole-module gate runs, and without it the compiler reports a spent budget where it should name the definition. The closure form is what makes the language sound; this is what makes it answer.
 pub struct Settling {
+    /// Each member's name, which a report says.
+    pub declared: Vec<Global>,
     /// Each member's local, defined as its slot.
     pub names: Vec<Free>,
     /// Each member's signature over the names.
@@ -667,6 +673,7 @@ impl Settling {
             return Ok(());
         }
         context.withhold_group(&self.names, &group);
+        self.refuse_evaluation_cycle(context, bodies)?;
 
         self.refuse_where_owed(context, &|_| false, site, &group)
     }
@@ -682,6 +689,7 @@ impl Settling {
         if group_totality(context, &group)?.is_total() {
             return Ok(true);
         }
+        self.refuse_evaluation_cycle(context, bodies)?;
         let names_a_member = |reduced: Option<&Term>| {
             reduced.is_none_or(|reduced| {
                 blocker(reduced).is_some_and(|leaf| match &**leaf {
@@ -693,6 +701,66 @@ impl Settling {
         self.refuse_where_owed(context, &names_a_member, site, &group)?;
 
         Ok(false)
+    }
+
+    /// Refuse members that evaluate one another as they are initialized, each reading the next outside a lambda, where a type or a proof is among them. Erasure computes neither, so it meets no such cycle; one of values alone is left to it (`curios-erase`'s `EvaluationCycle`), which reads what a value's initializer calls and which of them is forced first.
+    ///
+    /// Asked of a group that does not descend alone: a member read so is a call that hands on nothing, which no descent passes through.
+    fn refuse_evaluation_cycle(&self, context: &mut Context, bodies: &[Term]) -> Result<(), Error> {
+        let reads = bodies
+            .iter()
+            .map(|body| self.read_at_once(&zonk_solved_term_metas(context, body)))
+            .collect::<Vec<_>>();
+        let components = strongly_connected(0..reads.len(), |member| reads[member].keys().copied());
+        for component in components {
+            // The first member's read of another of them, or of itself: a component of one that reads itself nowhere is no cycle.
+            let first = component[0];
+            let Some(at) = reads[first]
+                .iter()
+                .find_map(|(read, at)| component.contains(read).then_some(*at))
+            else {
+                continue;
+            };
+            let mut erased = false;
+            for &member in &component {
+                erased = erased || is_erased(context, &self.types[member])?;
+            }
+            if erased {
+                let members = component.iter().map(|member| self.declared[*member]);
+                return Err(Error::EvaluationCycle {
+                    members: members.collect(),
+                }
+                .at_opt(at));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// The members `body` names outside a lambda, each with where it is first named. A lambda is passed over whole: its body computes a member the first time the function runs, and its domains are types, which nothing evaluates. A type written anywhere else is read with the rest, an implicit argument's and a `let`'s annotation among them, though nothing evaluates it either, so a type that takes no parameter and hands on a function over itself is refused as a cycle.
+    fn read_at_once(&self, body: &Term) -> BTreeMap<usize, Option<Extent>> {
+        let mut reads = BTreeMap::new();
+        let mut seen = HashSet::new();
+        body.walk(
+            &mut (),
+            |_, term| match &**term {
+                Subterm::Func(_) => Enter::Skip(()),
+                Subterm::Var(var) => {
+                    let member = var
+                        .as_free()
+                        .and_then(|free| self.names.iter().position(|name| name == free));
+                    if let Some(member) = member {
+                        reads.entry(member).or_insert(term.extent());
+                    }
+                    Enter::Skip(())
+                }
+                _ if seen.insert(term.clone()) => Enter::Descend,
+                _ => Enter::Skip(()),
+            },
+            |_, _, _| (),
+        );
+
+        reads
     }
 
     /// The group the members close to over `bodies`, each as it stands now.
@@ -744,4 +812,12 @@ impl Settling {
             }
         }))
     }
+}
+
+/// Whether a definition at `type_` is a type or a proof, or a function into either: what erasure deletes, and computes no value of. One whose type settles nothing is neither.
+fn is_erased(context: &mut Context, type_: &Term) -> Result<bool, Error> {
+    let answers_a_sort =
+        codomain(context, type_)?.is_some_and(|codomain| matches!(&*codomain, Subterm::Sort(_)));
+
+    Ok(answers_a_sort || is_proof_in(context, &mut Opened::default(), type_)?)
 }

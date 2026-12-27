@@ -54,9 +54,9 @@ fn a_call_of_a_recursion_withheld_is_no_redex_where_it_is_read() {
     assert_eq!(run(beside_one_known), b"ok");
 }
 
-// `b` calls itself with nothing below, so it does not descend and nothing unfolds it: `b`, a type, is refused for not descending before `c`'s body would unfold it into a list of itself without end. The control's `b` is a list of `Nat`.
+// `b` reads itself outside a lambda, so evaluating it evaluates it: a type nothing computes, which is refused as the cycle it is, before `c`'s body reads it as a type. The control's `b` is a list of `Nat`.
 #[test]
-fn a_type_listing_itself_is_refused_for_not_descending() {
+fn a_type_listing_itself_is_refused_as_an_evaluation_cycle() {
     control(
         r#"
         use /std/{List, Nat, print}
@@ -69,9 +69,7 @@ fn a_type_listing_itself_is_refused_for_not_descending() {
         b"",
     )
     .refused(&[("let b: Type = List(Nat);", "let b: Type = List(b);")])
-    .by_elaborator_in("/b", |error| {
-        matches!(error, Error::PartialInErasedPosition { .. })
-    });
+    .by_elaborator_in("/b", |error| matches!(error, Error::EvaluationCycle { .. }));
 }
 
 // `f` and `g` each read the other's value at an argument below their own, so the two are one recursion that descends: each one's reading of the other waits until both bodies are in. The certifier grades the recursion before it types a body, and the run puts the program to it whole.

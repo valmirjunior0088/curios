@@ -35,7 +35,7 @@ fn a_type_level_rec_cannot_tie_the_negative_knot() {
         ),
     ])
     .by_elaborator_in("/Bad", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+        matches!(error, curios_elab::Error::EvaluationCycle { .. })
     });
 }
 
@@ -196,7 +196,7 @@ fn a_type_level_rec_through_an_arrow_is_diagnosed_not_aborted() {
         ),
     ])
     .by_elaborator_in("/Bad", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+        matches!(error, curios_elab::Error::EvaluationCycle { .. })
     });
 }
 

@@ -307,6 +307,72 @@ fn a_value_that_reads_itself_is_refused_at_the_erase_boundary_read_or_not() {
     }
 }
 
+/// Erasure computes no type and no proof, so it meets no cycle among them, and elaboration refuses one in the words erasure has for a cycle of values: at the first member, where it reads the next, each member named. Members that read one another in one order alone, or under a lambda, evaluate nothing before it exists.
+#[test]
+fn a_type_or_a_proof_that_evaluates_itself_is_refused_by_elaboration() {
+    for (declared, words, place) in [
+        ("let T: Type = T;", "`T` evaluates itself", "3:27"),
+        (
+            "let Tree: Type = {Nat, List(Tree)};",
+            "`Tree` evaluates itself",
+            "3:41",
+        ),
+        (
+            "let Bad: Prop = (Bad) -> Holds(0 < 0);",
+            "`Bad` evaluates itself",
+            "3:30",
+        ),
+        ("let b: True = b;", "`b` evaluates itself", "3:27"),
+        (
+            "let T: Type = U; let U: Type = T;",
+            "`T` and `U` evaluate each other",
+            "3:27",
+        ),
+        (
+            "let b: True = c; let c: True = d; let d: True = b;",
+            "`b`, `c` and `d` evaluate each other",
+            "3:27",
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"use /std/{Nat, List}
+            use /std/Bool/{True, Holds}
+            ${declared}
+            /std/print("ok")
+            "#,
+            declared
+        ));
+        assert!(
+            report.contains("evaluation cycle") && report.contains(words),
+            "`{declared}`:\n{report}"
+        );
+        assert!(
+            report.contains(&format!("[error] {place}")),
+            "`{declared}`:\n{report}"
+        );
+    }
+
+    for declared in [
+        "pub let T: Type = U; pub let U: Type = Nat;",
+        "pub let b: True = c; pub let c: True = True/qed();",
+        "pub let T(n: Nat) -> Type => match n | 0 => Nat | m + 1 => T(m) end;",
+    ] {
+        assert_eq!(
+            run(&fill!(
+                r#"
+                use /std/{Nat}
+                use /std/Bool/{True}
+                ${declared}
+                /std/print("ok")
+                "#,
+                declared
+            )),
+            b"ok",
+            "{declared}"
+        );
+    }
+}
+
 // The function that applies its argument is one, called twice, and only one of the calls hands it a lambda that reads the value: each call is read at its own argument, whichever is written first.
 #[test]
 fn a_value_read_through_either_call_of_one_function_is_refused() {

@@ -2870,14 +2870,29 @@ impl Displayed<'_> {
                 f.stating("a type and a definition or a witness may not, and neither may types of two kinds");
             }
             // Erasure's words for the same cycle (`curios-erase`'s `EvaluationCycle`), so the rule reads alike whichever stage meets it first.
-            Error::EvaluatesItself { name } => {
+            Error::EvaluationCycle { members } => {
                 f.text("evaluation cycle");
-                f.stating(format_args!(
-                    "`{}` evaluates itself as it is initialized",
-                    spelling.symbol(name)
-                ));
-                f.stating("a value may mention itself only under a lambda");
-                f.stating("there it is computed the first time it is read");
+                let quoted = members
+                    .iter()
+                    .map(|name| format!("`{}`", spelling.symbol(name)))
+                    .collect::<Vec<_>>();
+                let listed = series(&quoted, "and");
+                match members.len() {
+                    1 => {
+                        f.stating(format_args!(
+                            "{listed} evaluates itself as it is initialized"
+                        ));
+                        f.stating("a value may mention itself only under a lambda");
+                        f.stating("there it is computed the first time it is read");
+                    }
+                    _ => {
+                        f.stating(format_args!(
+                            "{listed} evaluate each other as they are initialized"
+                        ));
+                        f.stating("values may mention one another only under a lambda");
+                        f.stating("there each is computed the first time it is read");
+                    }
+                }
             }
             Error::IndexedByItsGroup { name, member } => {
                 f.text("indexed by its recursion");

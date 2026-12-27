@@ -1670,7 +1670,7 @@ macro_rules! parts {
                 binder: _,
             }
             | Self::HiddenMemberWithoutSlot { written: _ }
-            | Self::EvaluatesItself { name: _ }
+            | Self::EvaluationCycle { members: _ }
             | Self::IndexedByItsGroup { name: _, member: _ }
             | Self::TypeNeedsItsRecursion {
                 member: _,
@@ -2247,9 +2247,9 @@ pub enum Error {
         /// What each needs of the next, from the first member round.
         needs: Vec<CycleNeed>,
     },
-    /// A value of no parameters that reads itself outside a lambda, reached by a position erasure deletes: evaluating it evaluates itself as it is initialized, the evaluation cycle erasure refuses (`curios-erase`'s `EvaluationCycle`), so the refusal says that, in erasure's words and at the read, rather than that the value is not known to terminate.
-    EvaluatesItself {
-        name: Global,
+    /// Members of a recursion that evaluate one another as they are initialized, each read outside a lambda, a type or a proof among them (`Settling`); or a value that evaluates itself, reached by a position erasure deletes. It is the evaluation cycle erasure refuses of the values it computes (`curios-erase`'s `EvaluationCycle`), so the refusal says that, in erasure's words and at the read, rather than that a member is not known to terminate.
+    EvaluationCycle {
+        members: Vec<Global>,
     },
     /// A family's parameter or index, or a record's or a concept's parameter, that names `member`, declared in the same group as `name`. Positivity walks no index binder type, which is sound only because nothing a declaration's own group declares stands there, and a family indexed by a family it is declared with is induction-induction, which no decision admits.
     IndexedByItsGroup {
@@ -2508,7 +2508,7 @@ variants!(Error {
     NoHiddenParameter,
     NoWitness,
     DeclarationCycle,
-    EvaluatesItself,
+    EvaluationCycle,
     IndexedByItsGroup,
     TypeNeedsItsRecursion,
     Goal,
@@ -3942,12 +3942,16 @@ impl Error {
             )
             .into_iter()
             .collect(),
-            Self::EvaluatesItself { name } => note(
-                Anchors::label(anchors, name),
-                format!("`{}` is declared here", spelling.symbol(name)),
-            )
-            .into_iter()
-            .collect(),
+            // Of several, the words name each and the place is the first one's, as erasure tells them.
+            Self::EvaluationCycle { members } => match members.as_slice() {
+                [name] => note(
+                    Anchors::label(anchors, name),
+                    format!("`{}` is declared here", spelling.symbol(name)),
+                )
+                .into_iter()
+                .collect(),
+                _ => Vec::new(),
+            },
             Self::PartialInErasedPosition { followed, .. } => followed_notes(followed, spelling)
                 .into_iter()
                 .filter_map(|(at, message)| note(written(&at), message))

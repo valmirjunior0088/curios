@@ -1,6 +1,6 @@
 # A recursion not shown to end is asked for a value and nothing else
 
-**Two older rules ask of proofs and types what the value rule already answers, and refuse correct programs for it.** A recursion not shown to end is never unfolded by either checker, and its answer must be of a type that has a value, so whatever a proof concludes of it holds of a function that returns. Proof totality and type totality, written before that rule, go on refusing any proof or type that reaches such a recursion, and each place where they decide what "reaches" means is a finding of its own. **Its next step is stage 2, a delivery.** A prototype of the rule, on 2026-12-27, accepted `/std` whole, gave each program outside it the verdict it has, answered the eight findings as their controls and admitted no witness of the board. The hunt of what is built is left to two charters and holds nothing up, as the user decided that day. What the argument needed of the language is there: [Only a declaration recurses](../../design/surface/only-a-declaration-recurses.md), so a loop always has a name and is handed all it reads.
+**Two older rules ask of proofs and types what the value rule already answers, and refuse correct programs for it.** A recursion not shown to end is never unfolded by either checker, and its answer must be of a type that has a value, so whatever a proof concludes of it holds of a function that returns. Proof totality and type totality, written before that rule, go on refusing any proof or type that reaches such a recursion, and each place where they decide what "reaches" means is a finding of its own. **Its next step is stage 3, a delivery.** A prototype of the rule, on 2026-12-27, accepted `/std` whole, gave each program outside it the verdict it has, answered the eight findings as their controls and admitted no witness of the board. The hunt of what is built is left to two charters and holds nothing up, as the user decided that day. What the argument needed of the language is there: [Only a declaration recurses](../../design/surface/only-a-declaration-recurses.md), so a loop always has a name and is handed all it reads.
 
 ## What is wrong today
 
@@ -110,7 +110,7 @@ Nothing else is asked of a proof or a type for what it reaches.
 | declarations whose types name each other | the elaborator; in forged Curios/Core, the last clause | a declaration cycle |
 | a recursion shown to end, one of whose calls is found only while typing it and does not descend; no program is known to be one, each such call being one a body writes, which the shared walk reads | the certifier, as today | "a call found while typing the recursion at … does not descend, though the recursion was shown to end" |
 
-`reads_itself` (`curios-elab/src/totality.rs`) holds the row of the evaluation cycle for one member today, as the wording of a proof totality refusal. It becomes a check of its own, over every member of a recursion.
+The row of the evaluation cycle has a check of its own, over every member of a recursion (`Settling::refuse_evaluation_cycle`, `curios-elab/src/totality.rs`), so it stands once the older rules have gone. A cycle of values alone is left to erasure, which refuses it in the same words.
 
 `NotTotal` and `NotDescending` leave the certifier, and `PartialInErasedPosition` the elaborator.
 
@@ -210,9 +210,8 @@ Whether evidence for a loop is a value or a proof that one exists is [soundness/
 
 ## Stages
 
-Stage 1 has landed. The refusals that go are named in the suites of `curios`, `curios-cert`, `curios-elab`, `curios-pipeline` and `curios-verdict`: most of those tests hold the two rules and leave with them, in stage 5, and a test of descent whose recursion answers a type converts to `Control::loops` there.
+Stages 1 and 2 have landed. The refusals that go are named in the suites of `curios`, `curios-cert`, `curios-elab`, `curios-pipeline` and `curios-verdict`: most of those tests hold the two rules and leave with them, in stage 5, and a test of descent whose recursion answers a type converts to `Control::loops` there.
 
-2. **An evaluation cycle is refused by a check of its own**, over every member of a recursion. *Check:* `let b: True = b`, `let T: Type = T`, `let Tree: Type = {Nat, List(Tree)}` and the same through two declarations are refused in those words; `/std` is accepted.
 3. **The certifier assumes a member after its own signature**, a recursion that ends included. *Check:* the three forged knots of the last clause are refused and their twins accepted; `/std` is accepted.
 4. **A recursion refused for no value is told why it is not shown to end.** *Check:* `all` above names its call and what it hands on; a loop of Curios/Core is told none.
 5. **Both checkers ask the one rule**, in one change with the documents it makes false. It leaves the hunt of the rule as built to two [charters](000-charters.md), restated in the same change: *a type may be shown a value no term of it is*, with `read_off` named, and *a loop's value put in its place may break a descent shown without it*, which for a declaration asks a recursion that stands before the loop, to be named in its type, and after it, to call it. *Check:*

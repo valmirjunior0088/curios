@@ -334,7 +334,7 @@ fn a_type_that_calls_a_recursion_in_a_stuck_match_is_compared_at() {
     );
 }
 
-/// A recursive type named as a lambda's domain is the type written there, whether the lambda is settled against a hole or inferred, and the recursion is what is refused.
+/// A recursive type named as a lambda's domain is the type written there, whether the lambda is settled against a hole or inferred, and the recursion is what is refused: a domain stands outside its lambda, so the type evaluates itself.
 #[test]
 fn a_recursive_type_named_as_a_lambdas_domain_is_refused_as_the_recursion_it_is() {
     for body in ["pick((x: T) => x)", "let _f = (x: T) => x; Nat"] {
@@ -348,7 +348,7 @@ fn a_recursive_type_named_as_a_lambdas_domain_is_refused_as_the_recursion_it_is(
             body
         ));
 
-        assert!(report.contains("is a type position"), "{report}");
-        assert!(report.contains("`T` calls `T` here"), "{report}");
+        assert!(report.contains("evaluation cycle"), "{report}");
+        assert!(report.contains("`T` evaluates itself"), "{report}");
     }
 }

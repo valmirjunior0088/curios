@@ -560,6 +560,7 @@ fn elaborate_module_let(
             let (slot, read) = context.fresh_rec_slot(&own, type_.clone());
             context.define_slot(&own, &read, Some(&def.kind));
             let settling = Settling {
+                declared: vec![def.name],
                 names: vec![own],
                 types: vec![type_.clone()],
                 slots: vec![slot],
@@ -1524,6 +1525,7 @@ fn elaborate_members(
         )
     };
     let settling = Settling {
+        declared: defs.iter().map(|def| def.name).collect(),
         names: locals.to_vec(),
         types: types.clone(),
         slots,
