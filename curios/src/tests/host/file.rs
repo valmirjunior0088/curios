@@ -316,3 +316,105 @@ fn a_file_kept_open_across_collections_is_still_its_own() {
     assert_eq!(io.output(), b"firstsecond");
     assert_eq!(io.held(), Vec::<&str>::new());
 }
+
+/// A file goes the ways its mode opens it: a structure holds one opened to write as the `Sink` it is, a function takes one opened to read as a `Source`, one opened both ways is written and read, and a mode met as the program runs is matched, each arm with the type its mode gives.
+#[test]
+fn a_file_goes_the_ways_its_mode_opens_it() {
+    let source = r#"
+        use /std/{Str, Path, File, Io, Proc}
+        use /std/File/{Mode}
+        struct State: Type { log: File/Sink }
+        let note(state: State, text: Str) -> Io/Try(Io/Error, {}) =>
+            Io/write(state.log, Str/to_bytes(text));
+        let put(s: Io/Scope, path: Path, mode: Mode) -> Io/Try(Io/Error, {}) =>
+            let f = File/open(s, path, mode)!;
+            match mode
+            | read() => Io/Try/pure(())
+            | write() | append() | create() | create_private() => Io/write(f, Str/to_bytes("|more"))
+            | read_write() =>
+                let _ = Io/read(f, 64)!;
+                Io/write(f, Str/to_bytes("|both"))
+            end;
+        let told(from: File/Source) -> Io/Try(Io/Error, {}) => Io/copy(from, Proc/stdout);
+        let program() -> Io/Try(Io/Error, {}) =>
+            let path = Path/of_str("log.txt");
+            Io/Try/scope((s) =>
+                let log = File/open(s, path, Mode/write())!;
+                let () = note(State { log = log }, "noted")!;
+                let () = put(s, path, Mode/append())!;
+                let () = put(s, path, Mode/read())!;
+                let () = put(s, path, Mode/read_write())!;
+                let from = File/open(s, path, Mode/read())!;
+                told(from));
+        program()
+        "#;
+
+    let (system, io) = MockHost::builder().build();
+    run_text(source, system).expect("expected result");
+    assert_eq!(io.output(), b"noted|more|both");
+}
+
+/// The report on a function handed a scope and a mode whose body is `body`.
+fn refused(body: &str) -> String {
+    error(&fill!(
+        r#"
+        use /std/{File, Path, Io}
+        let put(s: Io/Scope, mode: File/Mode) -> Io/Try(Io/Error, {}) =>
+            ${body};
+        /std/print("unreachable")
+        "#,
+        body
+    ))
+}
+
+/// A file used against the mode it was opened in is refused where it is used, by the mode its author wrote and the type it gives. A temporary file, opened to write, is one no read takes.
+#[test]
+fn a_file_used_against_the_mode_it_was_opened_in_is_refused() {
+    for (body, wanted) in [
+        (
+            r#"let f = File/open(s, Path/of_str("a"), File/Mode/read())!; Io/write(f, 0x[0x61])"#,
+            "`Io/Write(File/Opened(File/Mode/read()))`, which reduces to `Io/Write(File/Source)`",
+        ),
+        (
+            r#"let f = File/open(s, Path/of_str("a"), File/Mode/append())!; let _ = Io/read(f, 8)!; Io/Try/pure(())"#,
+            "`Io/Read(File/Opened(File/Mode/append()))`, which reduces to `Io/Read(File/Sink)`",
+        ),
+        (
+            r#"let t = File/temp(s, "run-")!; let _ = Io/read(t.file, 8)!; Io/Try/pure(())"#,
+            "`Io/Read(File/Sink)`",
+        ),
+    ] {
+        let report = refused(body);
+        assert!(
+            report.contains(&format!("no witness\n│  wanted: {wanted}\n")),
+            "{report}"
+        );
+    }
+}
+
+/// A mode met as the program runs says nothing of the file until it is matched: a write is refused in the arm of a mode that reads, and outside every arm.
+#[test]
+fn a_file_of_a_mode_not_known_is_written_in_an_arm_that_says_it_may_be() {
+    for (rest, wanted) in [
+        (
+            "match mode
+            | read() => Io/write(f, 0x[0x61])
+            | write() | append() | create() | create_private() | read_write() => Io/Try/pure(())
+            end",
+            "which reduces to `Io/Write(File/Source)`\n",
+        ),
+        (
+            "Io/write(f, 0x[0x61])",
+            "wanted: `Io/Write(File/Opened(mode))`\n",
+        ),
+    ] {
+        let report = refused(&fill!(
+            r#"let f = File/open(s, Path/of_str("a"), mode)!; ${rest}"#,
+            rest
+        ));
+        assert!(
+            report.contains("no witness") && report.contains(wanted),
+            "{report}"
+        );
+    }
+}

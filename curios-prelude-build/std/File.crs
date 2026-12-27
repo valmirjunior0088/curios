@@ -2,8 +2,20 @@ use /std/{Bytes, Bool, Str, Path, Io, fs}
 use /std/internal/{Handle, naming, read_to_end, temporary_path}
 use /std/Bool/{Holds}
 
---- An open file.
+--- A file opened to read and to write.
 pub struct File: Type {
+    handle: Handle,
+    closing: Io/Release,
+}
+
+--- A file opened to read.
+pub struct Source: Type {
+    handle: Handle,
+    closing: Io/Release,
+}
+
+--- A file opened to write.
+pub struct Sink: Type {
     handle: Handle,
     closing: Io/Release,
 }
@@ -24,18 +36,31 @@ pub induct Mode: pub Type
 | create_private()
 end
 
+--- What a file opened in `mode` is: a `Source`, which reads, a `Sink`, which writes, or a `File`, which does both. A mode known only as the program runs is matched, and each arm has the type its mode gives.
+pub let Opened(mode: Mode) -> Type =>
+    match mode
+    | read() => Source
+    | write() | append() | create() | create_private() => Sink
+    | read_write() => File
+    end;
+
 --- The file at `path`, opened in `mode` into `s`, which closes it when it ends.
-pub let open(s: Io/Scope, path: Path, mode: Mode) -> Io/Try(Io/Error, File) =>
+pub let open(s: Io/Scope, path: Path, mode: Mode) -> Io/Try(Io/Error, Opened(mode)) =>
     let h = naming(Io/Error/path(path), Handle/open(Path/to_bytes(path), mode))!;
     let closing = Io/defer(s, Io/close(h))!;
-    Io/Try/pure(File { handle = h, closing = closing });
+    match mode
+    | read() => Io/Try/pure(Source { handle = h, closing = closing })
+    | write() | append() | create() | create_private() =>
+        Io/Try/pure(Sink { handle = h, closing = closing })
+    | read_write() => Io/Try/pure(File { handle = h, closing = closing })
+    end;
 
---- A new empty file under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, opened to write into `s`, which closes and removes it when it ends, and readable by its owner alone: its path beside it. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `fs/remove_file`, and the scope then finds nothing there. A name another file holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.NamedTemporaryFile` and Go's `os.CreateTemp`.
+--- A new empty file under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, opened to write into `s`, which closes and removes it when it ends, and readable by its owner alone: its path beside it. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `fs/remove_file`, and the scope then finds nothing there. A name another file holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.NamedTemporaryFile` and Go's `os.CreateTemp`, which open theirs to read as well; what this one holds is read back by its path.
 pub let temp(
     s: Io/Scope,
     prefix: Str,
     @plain: Holds(Bool/not(Str/contains(prefix, "/"))),
-) -> Io/Try(Io/Error, {path: Path, file: File}) =>
+) -> Io/Try(Io/Error, {path: Path, file: Sink}) =>
     let path = temporary_path(prefix)!;
     let opened = Io/Try/run(open(s, path, Mode/create_private()))!;
     match opened
@@ -47,7 +72,7 @@ pub let temp(
     end;
 
 -- `file` closed and the file at `path` removed, a failure to remove it dropped: what a temporary file's scope does as it ends, whether or not the program moved or removed it first.
-let closed_and_removed(file: File, path: Path) -> Io({}) =>
+let closed_and_removed(file: Sink, path: Path) -> Io({}) =>
     let () = Io/close(file)!;
     let _ = Io/Try/run(fs/remove_file(path))!;
     Io/pure(());
@@ -62,6 +87,25 @@ satisfy Io/Read(File) {
 }
 
 satisfy Io/Write(File) {
+    write(f, b) => Io/write(f.handle, b),
+    flush(f) => Io/flush(f.handle),
+}
+
+--- Close `f` before its scope ends: the release its scope holds for it, run now.
+satisfy Io/Close(Source) {
+    close(f) => Io/release(f.closing),
+}
+
+satisfy Io/Read(Source) {
+    read(f, n, @positive) => Io/read(f.handle, n, @positive),
+}
+
+--- Close `f` before its scope ends: the release its scope holds for it, run now.
+satisfy Io/Close(Sink) {
+    close(f) => Io/release(f.closing),
+}
+
+satisfy Io/Write(Sink) {
     write(f, b) => Io/write(f.handle, b),
     flush(f) => Io/flush(f.handle),
 }

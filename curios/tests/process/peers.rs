@@ -242,15 +242,15 @@ fn ended(source: &str, signal: Option<&str>) -> (Option<i32>, Option<i32>, Strin
 /// No handle answers a run asked to end, so one whose peer always has more for it, or always takes more, comes to wait, and what it opened is released: `/dev/zero` is never dry and `/dev/null` never full. It is asked by a signal, and by an exit beside the branch that reads or writes.
 #[test]
 fn a_run_whose_peer_never_pauses_ends_once_it_is_asked() {
-    for (path, mode, step) in [
-        ("/dev/zero", "read", "Io/read(f, 65536)"),
-        ("/dev/null", "write", "Io/write(f, 0x[0x61])"),
+    for (path, mode, held, step) in [
+        ("/dev/zero", "read", "File/Source", "Io/read(f, 65536)"),
+        ("/dev/null", "write", "File/Sink", "Io/write(f, 0x[0x61])"),
     ] {
         let source = |body: &str| {
             fill!(
                 r#"
                 use /std/{Io, File, Path, Proc, print}
-                let on(f: File) -> Io/Try(Io/Error, {}) =>
+                let on(f: ${held}) -> Io/Try(Io/Error, {}) =>
                     let _ = ${step}!;
                     on(f);
                 let entry() -> Io({}) =>
@@ -266,6 +266,7 @@ fn a_run_whose_peer_never_pauses_ends_once_it_is_asked() {
                 "#,
                 path,
                 mode,
+                held,
                 step,
                 body
             )

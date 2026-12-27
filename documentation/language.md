@@ -554,7 +554,7 @@ An action of another monad than its region's is lifted through the `Monad/Lift` 
 
 ### Host effects and `Io`
 
-Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers an `Io/Try(E, A)`, which answers an `A` or fails with an `E`, `Io/Try(Io/Error, File)` for `File/open`, and `!` sequences it in an `Io/Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
+Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers an `Io/Try(E, A)`, which answers an `A` or fails with an `E`, `Io/Try(Io/Error, Bytes)` for `File/read_all`, and `!` sequences it in an `Io/Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
 
 ```crs
 use /std/{File, Path, Bytes, Io}
