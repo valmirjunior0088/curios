@@ -135,8 +135,10 @@ code_sets! {
         SPEED_NOT_TAKEN = 29 => speed_not_taken, SpeedNotTaken;
         /// A serial device that kept another frame, or another flow control, than it was set to. Mapped as `SPEED_NOT_TAKEN` is.
         FRAME_NOT_TAKEN = 30 => frame_not_taken, FrameNotTaken;
+        /// A `dir_remove` of `/`, or of a path whose last name is `.` or `..`, none of which is a directory's own name. Mapped where the removal is refused, as `ZERO_BYTE` is: a system answers for each otherwise, and for `..` as for any directory that holds something.
+        UNNAMED_DIRECTORY = 31 => unnamed_directory, UnnamedDirectory;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::FRAME_NOT_TAKEN + 1 => other_base;
+        OTHER_BASE = Self::UNNAMED_DIRECTORY + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }

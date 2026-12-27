@@ -106,7 +106,7 @@ fn an_error_with_no_errno_is_named_and_never_numbered() {
     );
 }
 
-/// What no system takes is refused by its own name before one is asked, and never by the number a system would give: a zero byte wherever it stands, and a variable with no name. What a system may be asked passes, a value with an `=` in it among them.
+/// What no system takes is refused by its own name before one is asked, and never by the number a system would give: a zero byte wherever it stands, a variable with no name, and a directory to remove that is named by none of its own. What a system may be asked passes, a value with an `=` in it among them, and a name that only begins with a dot.
 #[test]
 fn what_no_system_takes_is_refused_by_its_own_name() {
     let boxed = |parts: &[&[u8]]| {
@@ -121,6 +121,24 @@ fn what_no_system_takes_is_refused_by_its_own_name() {
 
     assert_eq!(a_path(b"ab"), Ok(()));
     assert_eq!(a_path(b"a\0b"), Err(Failure::ZeroByte));
+
+    for (path, answer) in [
+        ("a", Ok(())),
+        ("/a/", Ok(())),
+        ("../a", Ok(())),
+        ("...", Ok(())),
+        ("a/.b", Ok(())),
+        ("", Ok(())),
+        ("a\0b", Err(Failure::ZeroByte)),
+        ("/", Err(Failure::UnnamedDirectory)),
+        ("//", Err(Failure::UnnamedDirectory)),
+        (".", Err(Failure::UnnamedDirectory)),
+        ("a/.", Err(Failure::UnnamedDirectory)),
+        ("..", Err(Failure::UnnamedDirectory)),
+        ("a/..//", Err(Failure::UnnamedDirectory)),
+    ] {
+        assert_eq!(a_removal(path.as_bytes()), answer, "{path:?}");
+    }
 
     for (name, answer) in [
         ("A", Ok(())),

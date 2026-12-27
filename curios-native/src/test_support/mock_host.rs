@@ -1,6 +1,6 @@
 use {
     crate::{
-        CONTROLLING_TERMINAL, Direction, a_path, a_program, a_variable, lookup_address,
+        CONTROLLING_TERMINAL, Direction, a_path, a_program, a_removal, a_variable, lookup_address,
         serial_frame, serial_speed,
     },
     curios_abi::{
@@ -35,7 +35,7 @@ const UNPOISONED: &str = "a lock of the mock's is poisoned only by a test that h
 /// The root directory as a path names it. Its children have the empty parent, since the separator before them is the whole of it.
 const ROOT: &[u8] = b"/";
 
-/// `EBUSY`, the errno `rmdir(2)` and `rename(2)` report on the root — `16` on both release targets, Linux and macOS.
+/// `EBUSY`, the errno `rename(2)` reports on the root — `16` on both release targets, Linux and macOS.
 const EBUSY: u32 = 16;
 
 /// One serial open as the scripted host records it: the path and `[baud, data_bits, parity, stop_bits, flow]`.
@@ -325,8 +325,6 @@ impl MockFileSystem {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
             () if !disk.is_dir(path) => Err(Failure::NotFound),
             () if !disk.children(path).is_empty() => Err(Failure::NotEmpty),
-            // The root cannot be removed even when empty, as `rmdir(2)` reports it.
-            () if path == ROOT => Err(Failure::Other(EBUSY)),
             () => {
                 disk.dirs.remove(path);
 
@@ -335,17 +333,19 @@ impl MockFileSystem {
         }
     }
 
-    /// A directory removed with everything beneath it, refused where `remove_dir` refuses one that is empty: a file, nothing, the root.
+    /// What is at `path` removed, a directory with everything beneath it.
     fn remove_tree(&self, path: &[u8]) -> Result<(), Failure> {
         let mut disk = self.inner.lock().expect(UNPOISONED);
         let beneath =
             |entry: &[u8]| entry.starts_with(path) && entry.get(path.len()) == Some(&b'/');
 
-        match () {
-            () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
-            () if !disk.is_dir(path) => Err(Failure::NotFound),
-            () if path == ROOT => Err(Failure::Other(EBUSY)),
-            () => {
+        if disk.files.remove(path).is_some() {
+            return Ok(());
+        }
+
+        match disk.is_dir(path) {
+            false => Err(Failure::NotFound),
+            true => {
                 disk.dirs.retain(|dir| dir != path && !beneath(dir));
                 disk.files.retain(|file, _| !beneath(file));
 
@@ -1802,7 +1802,7 @@ impl HostOps for MockHost {
     }
 
     fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), TreeFailure> {
-        a_path(&path)?;
+        a_removal(&path)?;
         match whole {
             true => self.files.remove_tree(&path),
             false => self.files.remove_dir(&path),

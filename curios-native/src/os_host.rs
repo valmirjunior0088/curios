@@ -1,8 +1,8 @@
 use {
     super::{Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
     crate::{
-        CONTROLLING_TERMINAL, Direction, a_path, a_variable, blocking, failure_from_error,
-        lookup_address, serial_frame, serial_speed,
+        CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, blocking,
+        failure_from_error, lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileKind,
@@ -2502,11 +2502,11 @@ impl HostOps for OsHost {
     }
 
     fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), TreeFailure> {
-        let path = path_of(&path)?;
+        a_removal(&path)?;
 
         match whole {
-            true => remove_tree(path),
-            false => Ok(std::fs::remove_dir(path).map_err(failure_from_error)?),
+            true => remove_tree(&path),
+            false => Ok(std::fs::remove_dir(path_of(&path)?).map_err(failure_from_error)?),
         }
     }
 
@@ -2606,7 +2606,7 @@ struct Walked {
 
 /// The directory `opened` is open on, beside its entries, no `.` or `..`, sorted by name and the next one last. The directory's own order is whatever the filesystem keeps, as a listing of one by its path finds it.
 ///
-/// It is read whole before anything in it is removed, which may have it pass over what it holds still, and by the descriptor it was opened with: a second one for the reading would be opened through the directory's `.`, which asks leave to search it, and an empty one is removed without that leave.
+/// It is read whole before anything in it is removed, which may have it pass over what it holds still, and by the descriptor it was opened with: a second one for the reading would be opened through the directory's `.`, which asks leave to search it, where a listing asks leave to read it alone.
 fn pending_entries(opened: OwnedFd) -> rustix::io::Result<(rustix::fs::Dir, Vec<Pending>)> {
     let mut directory = rustix::fs::Dir::new(opened)?;
     let mut entries = Vec::new();
@@ -2652,24 +2652,14 @@ fn entered(
     }
 }
 
-/// What a walk of a tree meets.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Step {
-    /// A directory, ahead of anything it holds.
-    Entered,
-    /// An entry that is no directory, a symbolic link as itself among them.
-    Met,
-    /// A directory, all it held having been met.
-    Left,
-}
-
-/// Walk everything beneath a directory opened with its entries, each directory's sorted: `step` is run at each entry with the directory it stands in, its name there and its path beneath the root. A failure, `step`'s or the walk's own, ends the walk and is answered with the path it was met at; where `passes_gone`, an entry that is there no longer is none, and is passed over.
+/// Walk everything beneath a directory opened with its entries, each directory's sorted: `meet` is run at each entry with the directory it stands in and its path beneath the root, and answers whether the walk goes into it where it is a directory, and `leave` at each directory the walk went into, once all it held has been met, with the directory it stands in and its name there. A failure, either's or the walk's own, ends the walk and is answered with the path it was met at; where `passes_gone`, an entry that is there no longer is none, and is passed over.
 ///
-/// Each directory is opened from the one it was found in and never through a symbolic link, and `step` is handed the one its entry was found in, so a name another process exchanges for a link while the walk runs leads to nothing outside the tree. A loop over the directories the walk stands in, one descriptor open for each, so the depth of a tree is its count of open descriptors and never of native frames.
+/// Each directory is opened from the one it was found in and never through a symbolic link, and both are handed the one an entry was found in, so a name another process exchanges for a link while the walk runs leads to nothing outside the tree. A loop over the directories the walk stands in, one descriptor open for each, so the depth of a tree is its count of open descriptors and never of native frames.
 fn walk_tree(
     (directory, pending): (rustix::fs::Dir, Vec<Pending>),
     passes_gone: bool,
-    mut step: impl FnMut(Step, BorrowedFd<'_>, &[u8], &[u8]) -> rustix::io::Result<()>,
+    mut meet: impl FnMut(BorrowedFd<'_>, &Pending, &[u8]) -> rustix::io::Result<bool>,
+    mut leave: impl FnMut(BorrowedFd<'_>, &[u8]) -> rustix::io::Result<()>,
 ) -> Result<(), TreeFailure> {
     /// What came of the entry at `path`: `None` where it is gone and is passed over.
     fn came_of<T>(
@@ -2695,7 +2685,7 @@ fn walk_tree(
     }];
 
     while let Some(within) = walked.last_mut() {
-        let Some(Pending { name, leaf }) = within.pending.pop() else {
+        let Some(entry) = within.pending.pop() else {
             let left = walked
                 .pop()
                 .expect("a walk leaves the directory it stands in");
@@ -2707,29 +2697,23 @@ fn walk_tree(
                 let came = above
                     .directory
                     .fd()
-                    .and_then(|directory| step(Step::Left, directory, &left.name, path));
+                    .and_then(|directory| leave(directory, &left.name));
                 came_of(came, passes_gone, path)?;
             }
             continue;
         };
-        let mut path = [&within.prefix[..], &name[..]].concat();
+        let mut path = [&within.prefix[..], &entry.name[..]].concat();
         let came = within.directory.fd().and_then(|directory| {
-            let beneath = match leaf {
-                true => None,
-                false => entered(directory, &name)?,
-            };
-            let met = match beneath {
-                Some(_) => Step::Entered,
-                None => Step::Met,
-            };
-
-            step(met, directory, &name, &path).map(|()| beneath)
+            match meet(directory, &entry, &path)? && !entry.leaf {
+                true => entered(directory, &entry.name),
+                false => Ok(None),
+            }
         });
         if let Some(Some((directory, pending))) = came_of(came, passes_gone, &path)? {
             path.push(b'/');
             walked.push(Walked {
                 directory,
-                name,
+                name: entry.name,
                 prefix: path,
                 pending,
             });
@@ -2751,40 +2735,75 @@ fn tree_names(path: &std::ffi::OsStr) -> Result<Vec<Box<[u8]>>, TreeFailure> {
         .map_err(at_the_root)?;
     let mut names = Vec::new();
 
-    walk_tree(root, false, |step, _, _, path| {
-        if step != Step::Left {
+    walk_tree(
+        root,
+        false,
+        |_, _, path| {
             names.push(path.into());
-        }
 
-        Ok(())
-    })?;
+            Ok(true)
+        },
+        |_, _| Ok(()),
+    )?;
 
     Ok(names)
 }
 
-/// Remove the directory at `path` with everything it holds, or a symbolic link at `path` as itself. Each entry is removed from the directory it was found in, where a removal by names would ask a name twice and another process could exchange it for a link in between. The standard library's `remove_dir_all` walks alike, and says nothing of the entry that stopped it.
-fn remove_tree(path: &std::ffi::OsStr) -> Result<(), TreeFailure> {
-    let plain = rustix::fs::AtFlags::empty();
-    let Some(root) = entered(rustix::fs::CWD, path.as_bytes()).map_err(at_the_root)? else {
-        let itself =
-            rustix::fs::statat(rustix::fs::CWD, path, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
-                .map_err(at_the_root)?;
+/// Remove what `name` names in `directory` where that takes no walk, and say whether it is gone: a directory that holds nothing, and what is no directory, a symbolic link among it, as itself.
+///
+/// **What cannot go is refused before anything it holds is removed.** A walk is for a directory that is full, which a system says by two numbers, `ENOTEMPTY` and `EEXIST`, and asks last. Whatever else it refuses, it refuses without asking what the directory holds, and that is answered as it is. `EPERM` is among them: Linux says it of another's directory in a shared one such as `/tmp`, and of one marked immutable, before it says that a disk is mounted there, so a walk would empty the disk. An old `sshfs` says it of a full directory too, which is then refused with nothing lost.
+fn removed(directory: impl AsFd, name: &[u8]) -> rustix::io::Result<bool> {
+    let directory = directory.as_fd();
 
-        return match rustix::fs::FileType::from_raw_mode(itself.st_mode) {
-            rustix::fs::FileType::Symlink => {
-                rustix::fs::unlinkat(rustix::fs::CWD, path, plain).map_err(at_the_root)
-            }
-            _ => Err(Failure::NotDirectory.into()),
-        };
+    match rustix::fs::unlinkat(directory, name, rustix::fs::AtFlags::REMOVEDIR) {
+        Ok(()) => Ok(true),
+        Err(rustix::io::Errno::NOTDIR) => {
+            rustix::fs::unlinkat(directory, name, rustix::fs::AtFlags::empty()).map(|()| true)
+        }
+        Err(rustix::io::Errno::NOTEMPTY | rustix::io::Errno::EXIST) => Ok(false),
+        Err(errno) => Err(errno),
+    }
+}
+
+/// Remove what is at `path`, a directory with everything it holds. Each entry is removed from the directory it was found in, where a removal by names would ask a name twice and another process could exchange it for a link in between. The standard library's `remove_dir_all` walks alike, and says nothing of the entry that stopped it.
+///
+/// **No link is followed, however it is written.** The system takes a link with a slash behind it for the directory it leads to, and opens that even where it is told to follow none: a walk would empty it, and Linux then refuse to remove the link by that name. So what is at `path` is asked for without the slash, which says only that a directory is meant, and is refused where none is there.
+fn remove_tree(path: &[u8]) -> Result<(), TreeFailure> {
+    let named = path
+        .iter()
+        .rposition(|&byte| byte != b'/')
+        .map_or(path, |last| &path[..=last]);
+
+    if named.len() < path.len() {
+        let there = rustix::fs::statat(
+            rustix::fs::CWD,
+            named,
+            rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+        )
+        .map_err(at_the_root)?;
+        if rustix::fs::FileType::from_raw_mode(there.st_mode) != rustix::fs::FileType::Directory {
+            return Err(Failure::NotDirectory.into());
+        }
+    }
+    if removed(rustix::fs::CWD, named).map_err(at_the_root)? {
+        return Ok(());
+    }
+    let Some(root) = entered(rustix::fs::CWD, named).map_err(at_the_root)? else {
+        return Err(Failure::NotDirectory.into());
     };
 
-    walk_tree(root, true, |step, directory, name, _| match step {
-        Step::Entered => Ok(()),
-        Step::Met => rustix::fs::unlinkat(directory, name, plain),
-        Step::Left => rustix::fs::unlinkat(directory, name, rustix::fs::AtFlags::REMOVEDIR),
-    })?;
+    walk_tree(
+        root,
+        true,
+        |directory, entry, _| match entry.leaf {
+            true => rustix::fs::unlinkat(directory, &entry.name[..], rustix::fs::AtFlags::empty())
+                .map(|()| false),
+            false => removed(directory, &entry.name).map(|gone| !gone),
+        },
+        |directory, name| rustix::fs::unlinkat(directory, name, rustix::fs::AtFlags::REMOVEDIR),
+    )?;
 
-    match rustix::fs::unlinkat(rustix::fs::CWD, path, rustix::fs::AtFlags::REMOVEDIR) {
+    match rustix::fs::unlinkat(rustix::fs::CWD, named, rustix::fs::AtFlags::REMOVEDIR) {
         Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(()),
         Err(errno) => Err(at_the_root(errno)),
     }

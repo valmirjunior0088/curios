@@ -48,7 +48,8 @@ let errors: List({Nat, Io/Error/Reason}) =
         (/sys/status/zero_byte, Io/Error/zero_byte()),
         (/sys/status/unnamed_variable, Io/Error/unnamed_variable()),
         (/sys/status/speed_not_taken, Io/Error/speed_not_taken()),
-        (/sys/status/frame_not_taken, Io/Error/frame_not_taken())];
+        (/sys/status/frame_not_taken, Io/Error/frame_not_taken()),
+        (/sys/status/unnamed_directory, Io/Error/unnamed_directory())];
 
 --- The status `code` names: one of the named statuses, or a failure `other` with the errno the host passed through.
 pub let of_code(code: Nat) -> Status =>

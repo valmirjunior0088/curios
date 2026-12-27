@@ -103,7 +103,7 @@ fn create_dir_all_keeps_an_existing_prefix_and_is_idempotent() {
     assert_eq!(io.output(), b"ok true true");
 }
 
-// Three status codes, each told apart by `Show(Io/Error)` at its own `run`: a file operation on a directory, a directory operation on a file, and a listing of nothing.
+// Four status codes, each told apart by `Show(Io/Error)` at its own `run`: a file operation on a directory, a directory operation on a file, a listing of nothing, and a removal of a directory by no name of its own.
 #[test]
 fn the_named_filesystem_failures_show_in_words() {
     let source = program(
@@ -111,8 +111,9 @@ fn the_named_filesystem_failures_show_in_words() {
             let a = Io/Try/run(fs/remove_file(Path/of_str("data")))!;
             let b = Io/Try/run(fs/remove_dir(Path/of_str("data/a.txt")))!;
             let c = Io/Try/run(fs/list(Path/of_str("nope")))!;
+            let d = Io/Try/run(fs/remove_all(Path/of_str("data/..")))!;
             let listed = match c | success(_) => "listed" | failure(e) => Show/show(e) end;
-            Io/Try/pure(Str/join([show_unit(a), show_unit(b), listed], " "))
+            Io/Try/pure(Str/join([show_unit(a), show_unit(b), listed, show_unit(d)], " "))
         "#,
     );
 
@@ -120,7 +121,7 @@ fn the_named_filesystem_failures_show_in_words() {
     run_text(&source, host).expect("expected result");
     assert_eq!(
         io.output(),
-        b"data: it is a directory data/a.txt: it is not a directory nope: nothing is there"
+        b"data: it is a directory data/a.txt: it is not a directory nope: nothing is there data/..: no directory is removed as `/`, `.` or `..`"
     );
 }
 

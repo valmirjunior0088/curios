@@ -124,6 +124,8 @@ pub enum Failure {
     SpeedNotTaken,
     /// A serial device kept another frame or flow control than the one asked, as the open reads it back.
     FrameNotTaken,
+    /// A directory to remove, named by `/` or by a path that ends in `.` or `..`, which is no name of its own. Refused before the system is asked.
+    UnnamedDirectory,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }
@@ -163,6 +165,7 @@ impl fmt::Display for Failure {
             Failure::FrameNotTaken => {
                 "the device does not take the data bits, parity, stop bits or flow control asked for"
             }
+            Failure::UnnamedDirectory => "no directory is removed as `/`, `.` or `..`",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }

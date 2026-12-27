@@ -575,20 +575,103 @@ fn a_tree_that_stops_a_walk_says_at_which_entry() {
     assert_eq!(host.dir_remove(tree(), true), Err(gone.into()));
 }
 
-/// A directory its owner may read and not search is listed and, empty, removed with its tree: reading it and removing it each ask no leave to search it.
+/// A directory its owner may read and not search is listed, and an empty one nobody may read is removed, as itself and with its tree: a listing asks leave to read alone, and a removal of what holds nothing asks none of it.
 #[test]
-fn an_empty_directory_nobody_may_search_is_listed_and_removed() {
+fn an_empty_directory_is_listed_and_removed_with_no_leave_to_search_it() {
     let host = OsHost::with_args(vec![]);
     let dir = Temporary::new("runtime-open", "read-alone");
     let empty = dir.join("tree/empty");
     std::fs::create_dir_all(&empty).expect("a directory of the tree");
-    std::fs::set_permissions(&empty, unix::fs::PermissionsExt::from_mode(0o400))
-        .expect("its owner says who may");
-    let tree = || Box::from(dir.join("tree").as_os_str().as_bytes());
+    let allow = |mode| {
+        std::fs::set_permissions(&empty, unix::fs::PermissionsExt::from_mode(mode))
+            .expect("its owner says who may")
+    };
+    let named = |name: &str| Box::from(dir.join(name).as_os_str().as_bytes());
 
-    assert_eq!(host.dir_list(tree(), true), Ok(vec![Box::from(*b"empty")]));
-    assert_eq!(host.dir_remove(tree(), true), Ok(()));
+    allow(0o400);
+    assert_eq!(
+        host.dir_list(named("tree"), true),
+        Ok(vec![Box::from(*b"empty")])
+    );
+    allow(0o000);
+    assert_eq!(host.dir_remove(named("tree"), true), Ok(()));
     assert!(!dir.join("tree").exists());
+
+    std::fs::create_dir_all(&empty).expect("the same again");
+    allow(0o000);
+    assert_eq!(host.dir_remove(named("tree/empty"), true), Ok(()));
+    assert!(!empty.exists());
+}
+
+/// A directory that stands where nobody may write cannot be removed, and is refused with all it holds still there, as the root of a removal and beneath one. The superuser is refused by no permission, so nothing is asked where it runs this.
+#[test]
+fn a_directory_that_cannot_go_keeps_what_it_holds() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-open", "kept-tree");
+    let shut = dir.join("tree/shut");
+    std::fs::create_dir_all(shut.join("full")).expect("a directory of the tree");
+    std::fs::write(shut.join("full/kept"), b"x").expect("a file in it");
+    let allow = |mode| {
+        std::fs::set_permissions(&shut, unix::fs::PermissionsExt::from_mode(mode))
+            .expect("its owner says who may")
+    };
+    let named = |name: &str| Box::from(dir.join(name).as_os_str().as_bytes());
+
+    allow(0o555);
+    let alone = host.dir_remove(named("tree/shut/full"), true);
+    let beneath = host.dir_remove(named("tree"), true);
+    let kept = shut.join("full/kept").exists();
+    allow(0o755);
+
+    assert_eq!(alone, Err(Failure::PermissionDenied.into()));
+    assert_eq!(
+        beneath,
+        Err(TreeFailure {
+            failure: Failure::PermissionDenied,
+            entry: Some(Box::from(*b"shut/full")),
+        })
+    );
+    assert!(kept);
+    assert_eq!(host.dir_remove(named("tree"), true), Ok(()));
+}
+
+/// A removal refused for any reason but a full directory's is told that reason, and nothing is walked: a path through two links that lead to each other names no tree, and is not said to be no directory.
+#[test]
+fn a_removal_refused_for_another_reason_says_which() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-open", "looped");
+    std::fs::create_dir_all(dir.join("beside")).expect("a directory for the links");
+    for (link, to) in [("one", "other"), ("other", "one")] {
+        unix::fs::symlink(to, dir.join(link)).expect("a link of the loop");
+    }
+
+    assert_eq!(
+        host.dir_remove(Box::from(dir.join("one/tree").as_os_str().as_bytes()), true),
+        Err(Failure::Other(rustix::io::Errno::LOOP.raw_os_error() as u32).into())
+    );
+}
+
+/// A path that ends in `.` or `..` is refused whether the directory is to go whole or not, and what it leads to stands.
+#[test]
+fn a_directory_named_by_dots_is_not_removed() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-open", "dotted");
+    std::fs::create_dir_all(dir.join("tree/empty")).expect("a directory of its own");
+    std::fs::write(dir.join("tree/kept"), b"x").expect("a file beside it");
+
+    for name in ["tree/.", "tree/./", "tree/empty/.", "tree/empty/.."] {
+        for whole in [false, true] {
+            assert_eq!(
+                host.dir_remove(Box::from(dir.join(name).as_os_str().as_bytes()), whole),
+                Err(Failure::UnnamedDirectory.into()),
+                "{name}"
+            );
+        }
+    }
+    assert!(dir.join("tree/empty").exists() && dir.join("tree/kept").exists());
 }
 
 /// An entry another process removes while a walk runs is passed over by a removal, which asked for no more, and stops a listing at it.
@@ -614,41 +697,55 @@ fn an_entry_gone_meanwhile_stops_a_listing_and_no_removal() {
             .expect("it is a directory");
         let mut met = Vec::new();
 
-        let walked = walk_tree(root, passes_gone, |_, _, name, _| {
-            if name == b"a" {
-                std::fs::remove_dir(dir.join("b")).expect("removed by another");
-            }
-            met.push(name.to_vec());
+        let walked = walk_tree(
+            root,
+            passes_gone,
+            |_, entry, _| {
+                if entry.name == b"a" {
+                    std::fs::remove_dir(dir.join("b")).expect("removed by another");
+                }
+                met.push(entry.name.clone());
 
-            Ok(())
-        });
+                Ok(true)
+            },
+            |_, _| Ok(()),
+        );
 
         assert_eq!(walked, answered, "passes over what is gone: {passes_gone}");
         let expected: &[&[u8]] = match passes_gone {
-            true => &[b"a", b"c"],
-            false => &[b"a"],
+            true => &[b"a", b"b", b"c"],
+            false => &[b"a", b"b"],
         };
         assert_eq!(met, expected);
     }
 }
 
-/// A symbolic link handed to a removal is removed as itself, whatever it leads to, and a file is no directory to remove.
+/// A symbolic link handed to a removal is removed as itself, whatever it leads to, and so is a file. Either written with a slash at its end is said to be no directory, and nothing goes: neither the link nor what the directory it leads to holds. A directory written so is removed as one written without.
 #[test]
-fn a_removal_handed_a_link_removes_the_link_and_a_file_is_refused() {
+fn a_removal_handed_a_link_removes_the_link_and_follows_it_by_no_spelling() {
     let host = OsHost::with_args(vec![]);
     let dir = Temporary::new("runtime-open", "removed-link");
     std::fs::create_dir_all(dir.join("outside")).expect("a directory beside the link");
     std::fs::write(dir.join("outside/kept"), b"x").expect("a file in it");
     unix::fs::symlink("outside", dir.join("link")).expect("a link to it");
-    let named = |name: &str| Box::from(dir.join(name).as_os_str().as_bytes());
+    let remove = |name: &str| {
+        let path = [dir.as_os_str().as_bytes(), b"/", name.as_bytes()].concat();
+        host.dir_remove(path.into(), true)
+    };
+    let refused = || Err(Failure::NotDirectory.into());
 
-    assert_eq!(host.dir_remove(named("link"), true), Ok(()));
-    assert!(!dir.join("link").is_symlink());
-    assert!(dir.join("outside/kept").exists());
-    assert_eq!(
-        host.dir_remove(named("outside/kept"), true),
-        Err(Failure::NotDirectory.into())
-    );
+    assert_eq!(remove("link/"), refused());
+    assert_eq!(remove("link//"), refused());
+    assert_eq!(remove("outside/kept/"), refused());
+    assert!(dir.join("link").is_symlink() && dir.join("outside/kept").exists());
+
+    assert_eq!(remove("link"), Ok(()));
+    assert!(!dir.join("link").is_symlink() && dir.join("outside/kept").exists());
+    std::fs::write(dir.join("file"), b"x").expect("a file beside them");
+    assert_eq!(remove("file"), Ok(()));
+    assert!(!dir.join("file").exists());
+    assert_eq!(remove("outside/"), Ok(()));
+    assert!(!dir.join("outside").exists());
 }
 
 /// A path is the bytes the host holds, never decoded on the way: the name `dir_list` hands back opens as the file it names, exactly as `file_stat` finds it. The file is made with the standard library on the raw bytes, so the row under test is the only one asked to read them back. The name is the hardest one the filesystem takes — bytes that are not UTF-8 at all where they are allowed, and a non-ASCII name where they are not, since APFS refuses an undecodable one with `EILSEQ`.

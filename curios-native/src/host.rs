@@ -1,6 +1,6 @@
 //! The native adapter's own concerns, and the contract it speaks in.
 //!
-//! The wire contract — the [`Handle`](curios_abi::Handle)/[`Failure`]/[`Mode`](curios_abi::Mode) semantic types, the payloads and the [`HostOps`](curios_abi::HostOps) trait — is authored once in `curios-abi`, and every module of the runtime imports it from there. What lives here is only what is genuinely native: mapping an `io::Error` to a [`Failure`], and what a row's operands are held to before the system is asked — a serial line's frame and speed, the address a lookup names, the name of a variable, a path, the way a stream row moves bytes — which the scripted host asks too, so that it refuses what the native one refuses. These are the adapter's job, not the contract's, so they stay free functions in the runtime rather than methods on the shared types.
+//! The wire contract — the [`Handle`](curios_abi::Handle)/[`Failure`]/[`Mode`](curios_abi::Mode) semantic types, the payloads and the [`HostOps`](curios_abi::HostOps) trait — is authored once in `curios-abi`, and every module of the runtime imports it from there. What lives here is only what is genuinely native: mapping an `io::Error` to a [`Failure`], and what a row's operands are held to before the system is asked — a serial line's frame and speed, the address a lookup names, the name of a variable, a path, what a removal is named by, the way a stream row moves bytes — which the scripted host asks too, so that it refuses what the native one refuses. These are the adapter's job, not the contract's, so they stay free functions in the runtime rather than methods on the shared types.
 
 use {
     curios_abi::{Failure, SerialFlow, SerialParity},
@@ -99,6 +99,20 @@ pub fn a_variable(name: &[u8]) -> Result<(), Failure> {
 /// That `path` can name something, or `ZeroByte`. Asked before the system is, whose own answer would be `EINVAL` and say nothing of why. Both hosts ask it, so such a path is refused alike by either on every row that takes one.
 pub fn a_path(path: &[u8]) -> Result<(), Failure> {
     without_zero_byte(path)
+}
+
+/// That `path` names what a removal takes, or why it does not: `ZeroByte`, or `UnnamedDirectory` for the root and for a path whose last name is `.` or `..`, whatever slashes follow it. POSIX has `rm` do nothing with such a path. The system would say of `..` that it is not empty, as it says of any directory that a removal then empties. An empty path is left to the system, which finds nothing there. Both hosts ask it, so such a path is refused alike by either.
+pub fn a_removal(path: &[u8]) -> Result<(), Failure> {
+    a_path(path)?;
+
+    match path
+        .split(|&byte| byte == b'/')
+        .rfind(|name| !name.is_empty())
+    {
+        Some(b"." | b"..") => Err(Failure::UnnamedDirectory),
+        None if !path.is_empty() => Err(Failure::UnnamedDirectory),
+        _ => Ok(()),
+    }
 }
 
 /// The path a process opens its controlling terminal by, on every system the native host runs on.

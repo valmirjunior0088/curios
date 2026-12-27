@@ -689,6 +689,26 @@ fn a_walk_lists_a_link_and_never_follows_it() {
     assert_eq!(written, "tree/f,tree/out,tree/sub,tree/sub/g,tree/sub/up");
 }
 
+/// A link written with a slash at its end is, to a system, the directory it leads to: a removal handed one says that it is no directory, and that directory keeps what it holds. Written without, the link goes, and the directory keeps it still.
+#[test]
+fn a_removal_follows_a_link_by_no_spelling_of_it() {
+    let written = linked(
+        "remove-slashed",
+        r#"let slashed = Io/Try/run(fs/remove_all(Path/join(tree, Path/of_str("out/"))))!;
+            let refused = match slashed | success(_) => "removed" | failure(e) => Show/show(e) end;
+            let held = fs/walk(outside)!;
+            let () = fs/remove_all(Path/join(tree, Path/of_str("out")))!;
+            let kept = fs/walk(outside)!;
+            let left = fs/list(tree)!;
+            File/write_all(report, Str/to_bytes(Str/join([refused, ..List/map(List/flatten([held, kept, left]), (p: Path) => Show/show(p))], " ")))"#,
+    );
+
+    assert_eq!(
+        written,
+        "tree/out/: it is not a directory outside/kept outside/kept f sub"
+    );
+}
+
 /// Removing a tree removes a symbolic link in it as itself and nothing it names: the directory beside the tree, reached through a link inside it, keeps what it holds, and the link back to the tree ends no removal early.
 #[test]
 fn removing_a_tree_removes_a_link_in_it_and_not_what_it_names() {

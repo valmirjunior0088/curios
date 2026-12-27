@@ -112,7 +112,7 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
     );
 }
 
-/// The root exists without being seeded: a directory is made and a file written under `/`, the root stats and lists as a directory holding them, remaking it is `AlreadyExists`, and removing it is refused — `NotEmpty` while it holds anything, `EBUSY` once it is bare, as `rmdir(2)` answers.
+/// The root exists without being seeded: a directory is made and a file written under `/`, the root stats and lists as a directory holding them, remaking it is `AlreadyExists`, and removing it is refused whatever it holds, since `/` is no directory's own name.
 #[test]
 fn the_root_directory_exists_holds_absolute_paths_and_cannot_be_removed() {
     let (host, _io) = MockHost::builder().build();
@@ -144,30 +144,26 @@ fn the_root_directory_exists_holds_absolute_paths_and_cannot_be_removed() {
         host.file_remove(Box::from(*b"/")),
         Err(Failure::IsDirectory)
     );
-    assert_eq!(
-        host.dir_remove(Box::from(*b"/"), false),
-        Err(Failure::NotEmpty.into())
-    );
+    for whole in [false, true] {
+        assert_eq!(
+            host.dir_remove(Box::from(*b"/"), whole),
+            Err(Failure::UnnamedDirectory.into())
+        );
+    }
 
     assert_eq!(host.file_remove(Box::from(*b"/x/f")), Ok(()));
     assert_eq!(host.dir_remove(Box::from(*b"/x"), false), Ok(()));
-    assert_eq!(
-        host.dir_remove(Box::from(*b"/"), false),
-        Err(Failure::Other(EBUSY).into())
-    );
 }
 
-/// A directory removed whole goes with everything beneath it and nothing beside it, and what is no directory is refused as an empty removal refuses it.
+/// A directory removed whole goes with everything beneath it and nothing beside it, a file as itself, and what is not there is told as not there.
 #[test]
 fn a_directory_removed_whole_takes_what_is_beneath_it_and_nothing_beside() {
     let (host, _io) = MockHost::builder()
         .files([("x/f", "f"), ("x/y/g", "g"), ("xx/h", "h")])
         .build();
 
-    assert_eq!(
-        host.dir_remove(Box::from(*b"x/f"), true),
-        Err(Failure::NotDirectory.into())
-    );
+    assert_eq!(host.dir_remove(Box::from(*b"x/f"), true), Ok(()));
+    assert_eq!(host.file_stat(Box::from(*b"x/f")), Err(Failure::NotFound));
     assert_eq!(
         host.dir_remove(Box::from(*b"z"), true),
         Err(Failure::NotFound.into())

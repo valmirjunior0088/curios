@@ -98,7 +98,7 @@ pub let stat(path: Path) -> Io/Try(Io/Error, Metadata) =>
     let reply = file_stat(Path/to_bytes(path))!;
     naming(Io/Error/path(path), metadata_of(reply));
 
---- What is at `path` itself, a symbolic link never followed: a link is a `symlink()` whatever it names, its size and time the link's own. What a program reads before acting on a path it must not act through, as `remove_all` does of the path it is given; POSIX's `lstat(2)`.
+--- What is at `path` itself, a symbolic link never followed: a link is a `symlink()` whatever it names, its size and time the link's own. What a program reads before acting on a path it must not act through; POSIX's `lstat(2)`.
 pub let lstat(path: Path) -> Io/Try(Io/Error, Metadata) =>
     let reply = file_link_stat(Path/to_bytes(path))!;
     naming(Io/Error/path(path), metadata_of(reply));
@@ -162,10 +162,10 @@ pub let temp_dir(
     | failure(failed) => Io/Try/raise(failed)
     end;
 
---- Remove the directory at this path, with everything it holds where the flag is set and only an empty one where it is not: `ok`, or the status of the failure beside the entry beneath the directory it was met at, where it was at one.
+--- Remove what is at this path where the flag is set, a directory with everything it holds, and only an empty directory where it is not: `ok`, or the status of the failure beside the entry beneath the directory it was met at, where it was at one.
 foreign dir_remove(Bytes, Bool) -> {status: Nat, entry: Option(Bytes)};
 
---- Remove the empty directory at `path`.
+--- Remove the empty directory at `path`. `/`, `.` and `..`, and a path that ends in either, are `unnamed_directory()`.
 pub let remove_dir(path: Path) -> Io/Try(Io/Error, {}) =>
     let reply = dir_remove(Path/to_bytes(path), false)!;
     walked(path, reply.status, reply.entry);
@@ -217,12 +217,9 @@ pub let walk(path: Path) -> Io/Try(Io/Error, List(Path)) =>
     let () = walked(path, reply.status, reply.entry)!;
     Io/Try/pure(List/map(reply.names, (name) => Path/join(path, Path/of_bytes(name))));
 
---- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one, as `rm -r` removes a tree: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere. The first failure ends the removal and names the entry it was met at, and what was removed before it stays so.
+--- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere, and `link/`, by which a system means the directory the link leads to, is `not_directory()` and removes nothing. `/`, `.` and `..`, and a path that ends in either, are `unnamed_directory()`, as POSIX has `rm` refuse them.
+---
+--- A directory the system will not let go, whatever it holds, is refused with all of that still there: one in a directory that may not be written, another's in a shared one such as `/tmp`, and one a disk is mounted on. The first failure ends the removal and names the entry it was met at, and what was removed before it stays so.
 pub let remove_all(path: Path) -> Io/Try(Io/Error, {}) =>
-    let m = lstat(path)!;
-    match m.kind
-    | directory() =>
-        let reply = dir_remove(Path/to_bytes(path), true)!;
-        walked(path, reply.status, reply.entry)
-    | _ => remove_file(path)
-    end;
+    let reply = dir_remove(Path/to_bytes(path), true)!;
+    walked(path, reply.status, reply.entry);
