@@ -23,7 +23,10 @@ test a_failure_is_shown_after_what_was_asked_of =>
         Test/equal(
             shown(Io/Error/address("example.com", Port/of_nat(80))),
             "example.com:80: nothing is there"),
-        Test/equal(shown(Io/Error/address("::1", Port/of_nat(80))), "[::1]:80: nothing is there")]);
+        Test/equal(shown(Io/Error/address("::1", Port/of_nat(80))), "[::1]:80: nothing is there"),
+        Test/equal(
+            shown(Io/Error/address("", Port/of_nat(80))),
+            "an empty host:80: nothing is there")]);
 
 -- A path that is no text shows its bytes, as it does anywhere, and the failure still holds the path itself.
 test a_path_that_is_no_text_is_held_as_it_is =>

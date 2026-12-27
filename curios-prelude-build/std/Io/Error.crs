@@ -114,14 +114,22 @@ end
 
 pub use Subject/*
 
---- A path as it shows anywhere, an arrow between two, a program with the directory it was to start in, and a host and its port as an address is written, an IPv6 one in brackets.
+-- `p` as a failure names it: an empty path has no characters to show, so it is said to be one.
+let named(p: Path) -> Str =>
+    match Path/to_bytes(p)
+    | 0x[] => "an empty path"
+    | _ => Show/show(p)
+    end;
+
+--- A path as it shows anywhere, an empty one said to be so, an arrow between two, a program with the directory it was to start in, and a host and its port as an address is written, an IPv6 one in brackets and an empty one said to be so.
 satisfy Show(Subject) {
     show(s) =>
         match s
-        | path(p) => Show/show(p)
-        | paths(from, to) => Fmt/render("% -> %")(from)(to)
-        | program(p, none()) => Show/show(p)
-        | program(p, some(directory)) => Fmt/render("% in %")(p)(directory)
+        | path(p) => named(p)
+        | paths(from, to) => Fmt/render("% -> %")(named(from))(named(to))
+        | program(p, none()) => named(p)
+        | program(p, some(directory)) => Fmt/render("% in %")(named(p))(named(directory))
+        | address("", port) => Fmt/render("an empty host:%")(Port/to_nat(port))
         | address(host, port), Str/contains(host, ":") =>
             Fmt/render("[%]:%")(host)(Port/to_nat(port))
         | address(host, port) => Fmt/render("%:%")(host)(Port/to_nat(port))
