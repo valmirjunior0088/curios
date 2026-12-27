@@ -230,12 +230,12 @@ export async function run(config) {
 
   // The code the program asked to exit with, the first standing: the run ends with it where the program next waits, past the cancel of what it waits in.
   let exitAsked;
-  // Whether the program asked to exit and has not waited since. Until it does no handle is ready, and a write or a flush answers as one still held, its bytes delivered all the same, so that each branch comes to wait and the exit is carried out.
+  // Whether the program asked to exit and has not waited since. Until it does no handle is ready, a read finds nothing, not even the end, and a write or a flush answers as one still held, its bytes delivered all the same, so that each branch comes to wait and the exit is carried out.
   let leaving = false;
 
   // What this host answers of the rows the standard library declares, keyed by the host's method name, which is each declaration's own label.
   const host = {
-    // Standard input is at its end, so a read of it answers `EOF` — or, asked for nothing, succeeds with nothing, since a request for nothing only asks whether the handle could be read. The output streams are not open for reading.
+    // Standard input is at its end, so a read of it answers `EOF` — or, asked for nothing, succeeds with nothing, since a request for nothing only asks whether the handle could be read; while the program is leaving it finds nothing there, not even the end. The output streams are not open for reading.
     handle_read: (handle, count) => {
       if (closed.has(handled(handle))) {
         return [status.CLOSED, emptyBytes()];
@@ -243,7 +243,11 @@ export async function run(config) {
 
       switch (handle) {
         case STDIN:
-          return [count === 0n ? status.OK : status.EOF, emptyBytes()];
+          if (count === 0n) {
+            return [status.OK, emptyBytes()];
+          }
+
+          return [leaving ? status.WOULD_BLOCK : status.EOF, emptyBytes()];
         case STDOUT:
         case STDERR:
           return [status.EBADF, emptyBytes()];

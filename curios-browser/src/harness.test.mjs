@@ -897,6 +897,25 @@ main()
   }
 });
 
+test("an exit ends the run beside a branch that goes on reading an input at its end", async () => {
+  const { exitCode, stdout } = await execute(`
+use /std/{Io, Nat, Proc, print}
+let on(n: Nat) -> Io({}) =>
+    match n
+    | 0 => print("read on")
+    | k + 1 =>
+        let _ = Io/Try/run(Io/read(Proc/stdin, 1))!;
+        on(k)
+    end;
+let main() -> Io({}) =>
+    let _ = Io/both(Proc/exit(@{}, 3), on(1000))!;
+    Io/pure(());
+main()
+`);
+
+  assert.deepEqual([exitCode, stdout], [3, ""]);
+});
+
 test("a program that finishes its standard output writes nothing more there, and a print after it ends the program saying why", async () => {
   const { stdout, stderr, exitCode } = await execute(`
 use /std/{Io, Proc, print}
