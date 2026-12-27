@@ -296,7 +296,7 @@ fn a_question_that_outruns_its_budget_is_refused_and_leaves_the_readers_own() {
     });
 }
 
-/// Facts contradict where one scrutinee, read by the others, is another case than it assumes. Two spellings that may be one value contradict nothing, nor do two scrutinees that may differ, nor two proofs, which irrelevance holds one.
+/// Facts contradict where one scrutinee, read by the others, is another case than it assumes. Two spellings that may be one value contradict nothing, nor do two scrutinees that may differ, nor two proofs, which irrelevance holds one. An equation over a variable a later arm solves is read at the solution, which it may agree with or not.
 #[test]
 fn a_reader_is_told_whether_the_facts_it_stands_under_contradict() {
     for (facts, contradict) in [
@@ -305,6 +305,8 @@ fn a_reader_is_told_whether_the_facts_it_stands_under_contradict() {
         ([("f(n)", "1"), ("f(n)", "#Nat(Succ(1, k))")], false),
         ([("f(n)", "1"), ("f(k)", "0")], false),
         ([("p(n)", "/Or/left()"), ("p(n)", "/Or/right()")], false),
+        ([("#NatEql(n, 3)", "true"), ("n", "3")], false),
+        ([("#NatEql(n, 3)", "true"), ("n", "0")], true),
     ] {
         let mut certifier = certifier();
         declared(
