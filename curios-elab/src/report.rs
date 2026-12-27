@@ -489,13 +489,10 @@ fn called_alone(
             }
             let call = Lowered::apply(head, vec![Lowered::free_var(value)]);
             let (call, type_) = elaborate(context, &call, Mode::Infer)?;
-            // What a solution of the call's own woke is answered before the call is read.
-            context.retry_parked()?;
+            whole = !context.leaves_open(&call)?;
             if !context.any_unsolved([&type_]) {
                 answer = Some(zonk_solved_term_metas(context, &type_));
             }
-            // A bound the prover refuses is a hole nothing waits on, so no question that only asks what waits is told of it.
-            whole = !context.any_unsolved([&call]);
 
             Ok(())
         })

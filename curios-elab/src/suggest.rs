@@ -147,7 +147,15 @@ fn suggest_in_scope(
     // Pool 1 — constructor and struct-literal fits on the reduced goal type.
     let reduced = reduce_with(context, goal_type).ok();
     if let Some(reduced) = &reduced {
-        constructor_fits(context, goal_type, reduced, &hole, &mut candidates);
+        constructor_fits(
+            context,
+            telescope,
+            goal_type,
+            reduced,
+            &hole,
+            &bound,
+            &mut candidates,
+        );
     }
     // What makes a value of the type is asked for only where no value in scope stands at the goal as it is: past one, `/std/Str/to_lower(s)` says of a text held only that there are functions of a text.
     let made = candidates.iter().all(|candidate| candidate.pool != 0);
@@ -623,12 +631,14 @@ fn apply_fit(
     Some((Lowered::apply_marked(head.clone(), kept), holes))
 }
 
-/// Pool 1: constructor fits for an inductive goal, and the literal shape for a struct goal.
+/// Pool 1: constructor fits for an inductive goal, and the literal shape for a struct goal. A constructor the goal's indices spell whole and the gate refuses, as one is whose bound nothing proves there, is read as any call is ([`apply_fit`]), which writes `bound` where the bound is owed.
 fn constructor_fits(
     context: &mut Context,
+    scope: &[(Free, Term)],
     goal_type: &Term,
     reduced: &Term,
     hole: &Lowered,
+    bound: &Lowered,
     candidates: &mut Vec<Candidate>,
 ) {
     match &**reduced {
@@ -669,6 +679,7 @@ fn constructor_fits(
 
                     (labels, targets, inverted)
                 });
+                let mut refused = None;
                 let candidate = match inverted {
                     Ok(Invert::Solved {
                         variables: solutions,
@@ -701,11 +712,12 @@ fn constructor_fits(
                             .collect();
                         let constructor =
                             Lowered::written(Global::Authored(family.with(&tag.as_string())));
-                        let built = Lowered::apply(constructor, payload);
+                        let built = Lowered::apply(constructor.clone(), payload);
                         // Inversion *refuses* positions it cannot decide (metavariable-headed or opaque indices), so `Solved` alone is not a fit. A fully-spelled candidate must survive the definitive gate — a sandboxed check against the goal — which is also what makes the paste-and-recheck promise a machine guarantee. A candidate with visible holes is an advisory refinement and rides on `Impossible` filtering alone.
                         if holes > 0 || verifies(context, &built, goal_type) {
                             Some((built, holes))
                         } else {
+                            refused = Some(constructor);
                             None
                         }
                     }
@@ -714,6 +726,12 @@ fn constructor_fits(
                 context.rollback_solutions(mark);
                 context.end_solutions(mark);
 
+                let candidate = candidate.or_else(|| {
+                    let head = refused?;
+                    let asked = asked_by(context, &head, Some(reduced))?;
+
+                    apply_fit(context, scope, &head, &asked, goal_type, hole, bound)
+                });
                 if let Some((term, holes)) = candidate {
                     candidates.push(Candidate {
                         term,
@@ -743,9 +761,13 @@ fn constructor_fits(
     }
 }
 
-/// Whether the fully-spelled `candidate` checks against `goal_type` in the goal's own scope — already the current frame, its telescope and refinements installed — the definitive fit gate for a hole-free constructor candidate, and what turns the paste-and-recheck promise into a machine guarantee. Asked as a report asks, so a candidate that leaves something waiting fits no more than one refused, and nothing of the attempt is left behind.
+/// Whether the fully-spelled `candidate` checks against `goal_type` in the goal's own scope — already the current frame, its telescope and refinements installed — the definitive fit gate for a hole-free constructor candidate, and what turns the paste-and-recheck promise into a machine guarantee. Asked as a report asks, so a candidate that leaves something waiting fits no more than one refused, and nothing of the attempt is left behind. A bound the prover refuses is a hole nothing waits on, which no question that asks only what waits is told of, so the term is read for one ([`Context::leaves_open`]), but where the goal's own type is still open, whose holes the term then has.
 fn verifies(context: &mut Context, candidate: &Lowered, goal_type: &Term) -> bool {
     context
-        .asking(|context| check(context, candidate, goal_type.clone()))
-        .is_ok()
+        .asking(|context| {
+            let term = check(context, candidate, goal_type.clone())?;
+
+            Ok(!context.leaves_open(&term)? || context.any_unsolved([goal_type]))
+        })
+        .is_ok_and(|whole| whole)
 }

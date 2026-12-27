@@ -173,6 +173,23 @@ fn a_bound_an_offer_leaves_open_stands_at_its_own_place() {
     assert_eq!(run(&answered(small, scope, "Gap(0)", "small(g)")), b"ok");
 }
 
+/// A constructor the goal's index spells whole is offered as the call it is: with its bound where nothing proves it, and as it stands where a fact in scope does. Written without it, it is refused.
+#[test]
+fn a_constructor_is_offered_with_the_bound_nothing_proves() {
+    let row = "made() -> Nat => 0;\n        pub induct Row: (Nat) -> Type | kept(n: Nat, @_: Holds(n < 10)): (n) end\n        pub let other() -> Nat => 1";
+    let report = error(&answered(row, "k: Nat", "Row(k)", "?"));
+    assert!(report.contains("? ≈ Row/kept(k, @?)\n"), "{report}");
+    assert!(!report.contains("≈ Row/kept(k)\n"), "{report}");
+
+    let pasted = error(&answered(row, "k: Nat", "Row(k)", "Row/kept(k)"));
+    assert!(pasted.contains("undischarged bound"), "{pasted}");
+
+    let scope = "k: Nat, _p: Holds(k < 5)";
+    let report = error(&answered(row, scope, "Row(k)", "?"));
+    assert!(report.contains("? ≈ Row/kept(k)\n"), "{report}");
+    assert_eq!(run(&answered(row, scope, "Row(k)", "Row/kept(k)")), b"ok");
+}
+
 /// A binder is placed only where its own type is held to the slot's: `shaped`'s second argument waits for its first, and so says nothing of what may stand there, a number no more than a function.
 #[test]
 fn a_binder_is_offered_for_no_slot_whose_type_waits() {

@@ -472,6 +472,13 @@ impl<'s> Context<'s> {
         answer
     }
 
+    /// Whether `term`, just elaborated by a question, holds a hole nothing filled, read once what a solution of its own woke is answered. A bound the prover refuses is such a hole and waits on nothing, so an oracle, which tells of what waits, does not tell of it.
+    pub(crate) fn leaves_open(&mut self, term: &Term) -> Result<bool, Error> {
+        self.retry_parked()?;
+
+        Ok(self.any_unsolved([term]))
+    }
+
     /// Run `question`, what a report asks of a term it shows, as an oracle ([`Context::with_oracle`]), with every solution it lands rolled back: the answer is all it leaves.
     pub(crate) fn asking<T>(
         &mut self,
