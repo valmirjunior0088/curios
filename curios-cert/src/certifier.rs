@@ -1286,19 +1286,16 @@ impl<'s> Certifier<'s> {
         }
     }
 
-    /// Take back what a walk recorded since `walked`, asked once the walk's bracket has closed: the calls it graded, and with them every remembered typing ([`Memos::discard_typings`]). The one statement of what taking a walk back is: [`Certifier::tried`] asks it where its walk is refused, and [`Certifier::aside`] whatever its walk answers.
+    /// Take back what a walk recorded since `walked`, asked once the walk's bracket has closed: the calls it graded. The one statement of what taking a walk back is: [`Certifier::tried`] asks it where its walk is refused, and [`Certifier::aside`] whatever its walk answers.
     fn withdraw(&mut self, walked: Walked) {
         self.calls.take_back(walked.calls);
-        self.memos.discard_typings();
     }
 
     /// [`Certifier::scoped`] for a walk whose refusal is not its item's last word: where `walk` is refused, what it recorded is taken back, so the certifier stands as if it had not run.
     ///
     /// A refusal ordinarily ends the item it is reached in, and the calls it graded on the way go with the item. A rule that accepts another way after a refusal has no such end to rely on: what it accepts must be accepted as though the refused way had never been tried, which is what `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` asks of a rule that does not apply.
     ///
-    /// **What is taken back is one thing**, the calls and the remembered typings together ([`Certifier::withdraw`]).
-    ///
-    /// **What is not taken back is nothing a later judgment reads as the walk's.** Every other memo holds an answer that is true of its terms however the walk around them ended, records nothing, and is cleared where the scope it read moves. The budget spent is spent, which only ever refuses. What was read of the environment is filed for a walk that judged more than it had to, and adoption re-judges on more reads, never fewer.
+    /// **What is not taken back is nothing a later judgment reads as the walk's.** Every memo holds an answer that is true of its terms however the walk around them ended, records nothing, and is cleared where the scope it read moves. The budget spent is spent, which only ever refuses. What was read of the environment is filed for a walk that judged more than it had to, and adoption re-judges on more reads, never fewer.
     pub(crate) fn tried<T>(
         &mut self,
         walk: impl FnOnce(&mut Self) -> Result<T, Error>,

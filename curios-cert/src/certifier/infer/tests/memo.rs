@@ -1,4 +1,4 @@
-//! What typing remembers: a node a term shares typed once, an answer kept no longer than the equations and binders it was read under, and a refused walk's typings taken back with the positions it recorded.
+//! What typing remembers: a node a term shares typed once, and an answer kept no longer than the equations and binders it was read under.
 
 use {
     crate::certifier::infer::test_support::*,

@@ -29,15 +29,10 @@ pub struct Reader<'k, 's> {
 
 impl<'s> Certifier<'s> {
     /// Run `read` over a reader of this certifier's terms, recording no call while it reads.
-    ///
-    /// **What it typed is remembered while it reads, and for no walk after it**, the typings going where the outermost read ends (`Memos::discard_typings`), as a refused walk's do; inside it the reader keeps the memo that types a shared term once.
     pub fn read<T>(&mut self, read: impl FnOnce(&mut Reader<'_, 's>) -> T) -> T {
         let outer = self.calls.hold_for_reading(true);
         let outcome = read(&mut Reader { certifier: self });
         self.calls.hold_for_reading(outer);
-        if !outer {
-            self.memos.discard_typings();
-        }
 
         outcome
     }

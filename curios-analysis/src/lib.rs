@@ -80,11 +80,10 @@ pub use totality::{
     binder_bounds, blocker, call_path, codomain, decide, definition_applications, grade,
     group_applications, group_parts, group_totality, handed, handed_member, handed_within,
     part_calls, refined_by_arm, ruled_out, stopped_at, stored_calls, undescended,
-    yields_a_sort_where,
 };
 
 mod erased;
-pub use erased::{Erased, reached_as_reduced};
+pub use erased::Erased;
 
 mod level_model;
 pub use level_model::LevelModel;

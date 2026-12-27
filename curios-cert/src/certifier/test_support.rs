@@ -89,10 +89,6 @@ impl Memo for Uncached {
     fn begin_binding(&mut self) {
         self.0.begin_binding();
     }
-
-    fn discard_typings(&mut self) {
-        self.0.discard_typings();
-    }
 }
 
 impl Certifier<'_> {

@@ -13,6 +13,5 @@ mod circuit;
 mod forcing;
 mod operations;
 mod positivity;
-mod reduced;
 mod variance;
 mod walk;

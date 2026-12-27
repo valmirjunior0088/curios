@@ -287,23 +287,6 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
     assert_eq!(walk.calls[0].matrix.entry(0, 0), SAME);
 }
 
-/// A tuple type nested deeper than an unguarded recursion survives is asked for a sort to its bottom, where the one it holds is found.
-#[test]
-fn a_tuple_type_nested_deeper_than_an_unguarded_recursion_survives_is_asked_for_a_sort() {
-    let nat = || Term::intrinsic(Intrinsic::NatType);
-    for (innermost, yields) in [(nat(), false), (Term::type_ground(), true)] {
-        let nested = (0..DEEP).fold(innermost, |inner, _| {
-            Term::tuple_type([(Free::local(0, None), inner), (Free::local(1, None), nat())])
-        });
-        let undetermined = |_: Option<&Term>| false;
-
-        assert_eq!(
-            yields_a_sort_where(&mut Unreducing::default(), &nested, &undetermined),
-            Ok(yields)
-        );
-    }
-}
-
 #[test]
 fn an_application_of_a_constructor_payload_grades_below_the_constructor() {
     // The accessibility shape: `a` refined by an arm to `intro(w, below)`, and the call argument `below(y, r)`. A function-typed payload is a branching node whose children are its applications, so the application reads as the payload it came from and grades below the constructor for the reason the payload does. The control is the same application with `below` bound anywhere but a constructor pattern — outside the set, the head is a stuck binder the reduce-nothing environment cannot move, and the argument stays unread.

@@ -11,8 +11,8 @@
 mod satisfy;
 use satisfy::*;
 
-mod obligation;
-use obligation::*;
+mod totals;
+use totals::*;
 
 mod baseline;
 use baseline::*;

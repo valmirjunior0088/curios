@@ -6,7 +6,7 @@
 //!
 //! # This module does not know what a module is
 //!
-//! `Module` is `curios-core`'s, and nothing here names it: what lives here is the *rule* for an item — check, then define — while `recheck.rs` walks the representation and hands each item's parts down. That keeps the rule free of the elaborator's export metadata, islands, and roots, none of which bear on whether a term is well-typed. Whether a recursion ends does bear on it, and is found where the recursion is checked (`check_group`); the verdict each definition is filed with is `obligation.rs`'s.
+//! `Module` is `curios-core`'s, and nothing here names it: what lives here is the *rule* for an item — check, then define — while `recheck.rs` walks the representation and hands each item's parts down. That keeps the rule free of the elaborator's export metadata, islands, and roots, none of which bear on whether a term is well-typed. Whether a recursion ends does bear on it, and is found where the recursion is checked (`check_group`); the verdict each definition is filed with is `totals.rs`'s.
 
 #[cfg(test)]
 mod definition_tests;

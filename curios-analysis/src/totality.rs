@@ -1512,36 +1512,6 @@ pub fn codomain<D: Driver>(driver: &mut D, type_: &Term) -> Result<Option<Term>,
     }
 }
 
-/// Whether a sort is extractable from this type: its `codomain` is one, or a tuple a component of which yields one. A sort in a *parameter* is not extractable — `(A : Type) -> A` denotes a value, not a type.
-///
-/// Read through `codomain`, reduced at every step, so declaring a member through an alias is no escape from the descent gate, which is what stops a member whose type yields a sort from being assumed at its own type before its body is checked against it.
-///
-/// `undetermined` answers for a codomain it cannot settle: one with no value, as `None`, and one that reduces to no sort or tuple type, as what it reduces to. A type stuck on a member not known to terminate may be a sort once that member's value is, which no checker will ever read, so a group asking whether it owes descent answers yes where the codomain names one; and a signature asked before its group's bodies are elaborated may hold a level they settle, so no value there is no answer yet (`curios-cert`'s `check_group`, `curios-elab`'s `Settling`).
-pub fn yields_a_sort_where<D: Driver>(
-    driver: &mut D,
-    type_: &Term,
-    undetermined: &dyn Fn(Option<&Term>) -> bool,
-) -> Result<bool, D::Error> {
-    let Some(codomain) = codomain(driver, type_)? else {
-        return Ok(undetermined(None));
-    };
-
-    match &*codomain {
-        Subterm::Sort(_) => Ok(true),
-        Subterm::TupleType(tuple) => {
-            let mut cursor = tuple.telescope.cursor();
-            while let Some(curios_core::Entry { domain: entry, .. }) = cursor.entry() {
-                if recurse(|| yields_a_sort_where(driver, &entry, undetermined))? {
-                    return Ok(true);
-                }
-                cursor.advance_fresh(|hint| driver.fresh(hint));
-            }
-            Ok(false)
-        }
-        _ => Ok(undetermined(Some(&codomain))),
-    }
-}
-
 /// What a weak-head normal form waits on: what it applies, eliminates or projects, followed down to a variable, a metavariable or an intrinsic operation, or nothing where it reaches a former, a value or anything else no solution or definition could move. A type stuck on a member not known to terminate waits on that member, which only the head and the scrutinee say: a name an argument, a spine or an arm holds is no reason it is stuck.
 pub fn blocker(reduced: &Term) -> Option<&Term> {
     let stopped = stopped_at(reduced);
