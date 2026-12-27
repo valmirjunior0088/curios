@@ -5,13 +5,14 @@ use {
     super::{
         AwaitId, Beside, Binders, Context, DeadArm, ESCAPE_ALLOWANCE, Error, Expectation,
         HeldConversion, HeldFrames, Mode, OpenEmbedding, Opened, Outcome, ParkedChoice,
-        ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, SortReader,
-        Sought, Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness, callee,
-        compare_answers, convert_outcome, elaborate, elaborate_func_settle, escape_of, escaped,
-        hold_spines, mismatch, mismatch_at, mismatch_waited, no_witness_error, numeral_default,
-        obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false,
-        resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
-        waits_as_reference, waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
+        ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, Sides,
+        SortReader, Sought, Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness,
+        callee, compare_answers, convert_outcome, elaborate, elaborate_func_settle, escape_of,
+        escaped, hold_spines, mismatch, mismatch_at, mismatch_waited, no_witness_error,
+        numeral_default, obligation_shown, pending, problem_outcome, reduce_forced,
+        reduces_to_false, resolved_for_display, retry_discharge, retry_witness, subsume_outcome,
+        synth_neutral, waits_as_reference, waits_for_its_goal, written_intrinsic_former,
+        zonk_solved_term_metas,
     },
     crate::{
         Passed, Reported, SlotPositions, TupleLiteral, TypedUse, answer_withheld, at_one_instance,
@@ -296,13 +297,14 @@ fn expect_of(
     held(context, term, given, inferred, expectation, outcome)
 }
 
-/// Hold `stated`, the annotation of a parameter of `term`, equal to `expected`, the domain a call expects of it, where that is still open: the body reads the parameter at the one and every caller hands an argument at the other, so neither may stand above the other.
+/// Hold `stated`, the annotation of a parameter of `term`, equal to the domain `due` says a call expects of it, where that is still open: the body reads the parameter at the one and every caller hands an argument at the other, so neither may stand above the other.
 pub fn equate(
     context: &mut Context,
     term: &Lowered,
     stated: &Term,
-    expected: &Term,
+    due: &Expectation,
 ) -> Result<(), Error> {
+    let expected = &due.type_;
     let outcome =
         convert_outcome(context, &Term::type_ground(), stated, expected).map_err(|error| {
             Error::from_reduce(error, |refusal| {
@@ -310,14 +312,7 @@ pub fn equate(
             })
         })?;
 
-    held(
-        context,
-        term,
-        None,
-        stated,
-        &Expectation::own(expected.clone()),
-        outcome,
-    )
+    held(context, term, None, stated, due, outcome)
 }
 
 /// What `outcome`, a comparison of the type `term` has with the one expected of it, comes to: nothing, a refusal, or what waits.
@@ -343,7 +338,11 @@ fn held(
         )),
         // Undecided: blocked on unsolved metavariables. Park the goals to be retried when a watched metavariable is solved and succeed provisionally: an oracle reads what still waits as its question undecided.
         Outcome::Blocked(goals) => {
-            let types = Rc::new([inferred.clone(), expected.clone()]);
+            let types = Rc::new(Sides {
+                inferred: inferred.clone(),
+                expected: expected.clone(),
+                annotation: expectation.annotation,
+            });
             for goal in goals {
                 context.park(
                     ParkedWork::Conversion {
@@ -2117,14 +2116,7 @@ fn retry_work(
                 // Held here, standing on the problem's frames: the sides are read through whatever solutions have landed, so the report names the actual disagreement rather than the metavariables it arrived wrapped in, and it is built standing on these frames where it is reported. A stranded `!` reaches its report through this arm — the region's own type only settles after the sequencing has parked — so the origin is what decides which message it gets.
                 // Told of the two types the comparison began from, as one refused at once is.
                 Outcome::Mismatch(beside) => {
-                    let [inferred, expected] = &*types;
-                    Retry::Mismatch(mismatch_waited(
-                        context,
-                        &origin,
-                        [inferred, expected],
-                        &goal,
-                        beside,
-                    ))
+                    Retry::Mismatch(mismatch_waited(context, &origin, &types, &goal, beside))
                 }
                 Outcome::Blocked(goals) => Retry::Blocked(goals),
             },

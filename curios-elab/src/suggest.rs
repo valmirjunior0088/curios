@@ -243,7 +243,7 @@ fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
 ///
 /// `written` is read for the names it declares and the names its terms mention, never for a type: an item that wrote a goal is among them as it elaborated, in a state of its own, and its type is the context's to give, as every other item's is ([`Context::publish_held`]).
 fn module_pool(
-    context: &Context,
+    context: &mut Context,
     written: &[Item],
     entry: Option<&Entrypoint>,
     owner: Option<&Global>,
@@ -308,8 +308,9 @@ fn module_pool(
 
     // The module of the goal's type is a few names, and they are what makes a value of it, so they are tried ahead of the others, each at the rank it has: the attempt cap leaves them in however many names the unit declares and imports.
     let beside = family
-        .map_or_else(Vec::new, |family| context.declared_beside(family))
-        .into_iter()
+        .map(|family| context.declared_beside(family))
+        .iter()
+        .flat_map(|beside| beside.iter().copied())
         .collect::<BTreeSet<_>>();
     for global in &beside {
         if !referenced.contains(global) && !imported.contains(global) {

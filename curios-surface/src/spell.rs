@@ -5,6 +5,7 @@
 use {
     crate::{Spellings, WritablePath},
     curios_common::Qualifier,
+    std::collections::BTreeSet,
 };
 
 /// The shortest spelling that resolves to `global` for a reader in module `island`, written inside `owner` (the entrypoint's final term when `None`): its bare label or a path through a child module, where the reader's own module declares the way there; an import in scope there, as it was written; a path through a module in scope there, from the label it was imported under down; or an absolute path whose audience includes the reader — a module an export shows carrying its public members to the export's path, as resolution walks into them. `None` when the reader can reach it by none of those — a name only a refusal shows, spelled faithfully by the caller.
@@ -17,6 +18,48 @@ pub fn spell(
     spellings_reaching(spellings, island, owner, global)
         .into_iter()
         .next()
+}
+
+/// What the units in scope hold in the module `type_` gives its name to, by the paths `spellings` lists: in each module the reader's unit may name that exports the type under the module's own name, as `/std/Nat` exports `/sys/Nat/Nat`. A reader writes the type and what is in that module by one word, `Nat` and `Nat/to_str`. Each declaration once, in their order, whoever may write it, and none of the reader's own unit.
+pub fn in_module_of(
+    spellings: &Spellings,
+    type_: &curios_core::Global,
+) -> Vec<curios_core::Global> {
+    let modules = spellings
+        .units
+        .iter()
+        .filter_map(|unit| unit.paths.get(type_))
+        .flat_map(|paths| paths.iter())
+        .filter(|written| {
+            let closed = &spellings.closed;
+
+            !closed.iter().any(|closed| written.path.is_within(closed))
+        })
+        .filter_map(|written| {
+            let (label, module) = written.path.segments().split_last()?;
+
+            (module.last() == Some(label)).then_some(module)
+        })
+        .collect::<BTreeSet<_>>();
+
+    spellings
+        .units
+        .iter()
+        .filter(|unit| !unit.own)
+        .flat_map(|unit| unit.paths.iter())
+        .filter(|(global, paths)| {
+            let mut stands = paths.iter().filter_map(|written| {
+                let (_, module) = written.path.segments().split_last()?;
+
+                Some(modules.contains(module))
+            });
+
+            *global != type_ && stands.any(|stands| stands)
+        })
+        .map(|(global, _)| *global)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 /// Every spelling [`spell`] chooses among, shortest first, of two equally short the one it takes first: what a reader standing where a local hides a spelling's head chooses among past it.

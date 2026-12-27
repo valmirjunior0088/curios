@@ -97,6 +97,8 @@ pub struct Expectation {
     pub among_arms: bool,
     /// Whether the term's author wrote the type beside it, as they do a definition's and a `let`'s annotation: a function checked at it answers what they wrote, which a refusal may ask them to write otherwise. One handed to a callee or held by a structure answers what that one takes.
     pub stated: bool,
+    /// Whether what is held to the type is the one written of a parameter, and no term: a refusal then tells of no value, since none is given in the place of another.
+    pub annotation: bool,
 }
 
 impl Expectation {
@@ -108,6 +110,7 @@ impl Expectation {
             now: false,
             among_arms: false,
             stated: false,
+            annotation: false,
         }
     }
 
@@ -115,6 +118,14 @@ impl Expectation {
     pub fn stated(type_: Term) -> Self {
         Self {
             stated: true,
+            ..Self::own(type_)
+        }
+    }
+
+    /// [`Expectation::own`] of the type a parameter is to have, which the one written of it is held to.
+    pub fn annotation(type_: Term) -> Self {
+        Self {
+            annotation: true,
             ..Self::own(type_)
         }
     }
@@ -127,6 +138,7 @@ impl Expectation {
             now: false,
             among_arms: false,
             stated: false,
+            annotation: false,
         }
     }
 
@@ -138,6 +150,7 @@ impl Expectation {
             now: false,
             among_arms: self.among_arms,
             stated: self.stated,
+            annotation: self.annotation,
         }
     }
 

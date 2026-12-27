@@ -12,11 +12,12 @@ mod tests;
 use {
     super::{
         Beside, Context, CycleMember, Error, Escaping, Expectation, Folded, Given, HeldFrames,
-        Mode, Parted, Problem, Rejected, Relation, Reported, applied_head, callee, circuit_through,
-        contracted_at_head, contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law,
-        is_action, is_prop, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
-        normalize_for, numeral_default, parted, passages, quality_of, read_outside_spines,
-        reduce_forced, settle_qualities, stuck_on_metavar, watched, writes_operation, written,
+        LINT_ALLOWANCE, Mode, Parted, Passage, Problem, Rejected, Relation, Reported, Sides,
+        applied_head, callee, circuit_through, contracted_at_head, contracted_redexes,
+        decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
+        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
+        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
+        settle_qualities, stuck_on_metavar, takes_alone, watched, writes_operation, written,
         zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
@@ -28,8 +29,8 @@ use {
         Variant, Visit, instantiate_universes,
     },
     curios_surface::{
-        Lowered, Method, Node, Spelling, Transient, embed, operation_declared, syn_call,
-        written_operator,
+        Lowered, Method, Node, Spelling, Transient, carrier_former, embed, operation_declared,
+        syn_call, written_operator,
     },
     std::{
         collections::{BTreeMap, HashMap, HashSet, VecDeque},
@@ -94,7 +95,13 @@ pub fn mismatch(
     that: &Term,
     beside: Option<Beside>,
 ) -> Error {
-    mismatch_of(context, term, given, [this, that], None, false, beside)
+    let types = Sides {
+        inferred: this.clone(),
+        expected: that.clone(),
+        annotation: false,
+    };
+
+    mismatch_of(context, term, given, &types, None, false, beside)
 }
 
 /// [`mismatch`] of `term`, whose type is `inferred`, with the type `expectation` holds: the report names the slot that type is of, and says where the arms of a match alone state it.
@@ -106,13 +113,17 @@ pub fn mismatch_at(
     expectation: &Expectation,
     beside: Option<Beside>,
 ) -> Error {
-    let types = [inferred, &expectation.type_];
+    let types = Sides {
+        inferred: inferred.clone(),
+        expected: expectation.type_.clone(),
+        annotation: expectation.annotation,
+    };
 
     mismatch_of(
         context,
         term,
         given,
-        types,
+        &types,
         None,
         expectation.among_arms,
         beside,
@@ -124,7 +135,7 @@ pub fn mismatch_at(
 pub fn mismatch_waited(
     context: &mut Context,
     term: &Lowered,
-    types: [&Term; 2],
+    types: &Sides,
     waited: &Problem,
     beside: Option<Beside>,
 ) -> Error {
@@ -132,15 +143,23 @@ pub fn mismatch_waited(
 }
 
 /// The report of [`mismatch`], of [`mismatch_at`] and of [`mismatch_waited`].
+///
+/// **A type written of a parameter is no value's** ([`Sides::annotation`]), so of one held to another nothing is said of how the one is had from the other: `(x: Nat) => x + 1` where a function of a `Str` is due gives no `Nat` for `Nat/to_str` to take.
 fn mismatch_of(
     context: &mut Context,
     term: &Lowered,
     given: Option<&Term>,
-    [this, that]: [&Term; 2],
+    types: &Sides,
     waited: Option<&Problem>,
     among_arms: bool,
     beside: Option<Beside>,
 ) -> Error {
+    let Sides {
+        inferred: this,
+        expected: that,
+        annotation,
+    } = types;
+    let annotation = *annotation;
     let term = term.clone();
     let given = given.map(|given| held(context, given));
     // A written `Sort` is told from the sort it was solved to only before qualities settle, so the sides are held unsettled as well.
@@ -168,18 +187,22 @@ fn mismatch_of(
         {
             return report;
         }
-        let report = display_mismatch(reporting, &term, module.as_ref(), &sides, &this, &that);
+        let of = (!annotation).then_some(&term);
+        let report = display_mismatch(reporting, of, module.as_ref(), &sides, &this, &that);
         let part = match &part {
             Some(([here, there], false)) => Some([here, there]),
             _ => None,
         };
         let report = with_parting(reporting, report, [&this, &that], part);
-        let report = with_given(reporting, report, &term, given.as_ref(), [&this, &that]);
+        let report = match of {
+            Some(term) => with_given(reporting, report, term, given.as_ref(), [&this, &that]),
+            None => report,
+        };
         said_beside(reporting, report.among_arms(among_arms), beside)
     })
 }
 
-/// `report` saying what was given in the place of what was expected ([`given_instead`]), where it is a mismatch of two types: a report of another kind tells of something else.
+/// `report` saying what was given in the place of what was expected ([`given_instead`]), or the function that makes the one of the other ([`made`]), where it is a mismatch of two types: a report of another kind tells of something else.
 fn with_given(
     reporting: &mut Reporting,
     mut report: Error,
@@ -193,7 +216,8 @@ fn with_given(
         ..
     } = &mut report
     {
-        *given = given_instead(reporting, term, elaborated, shown.held(), sides);
+        *given = given_instead(reporting, term, elaborated, shown.held(), sides)
+            .or_else(|| made(reporting, elaborated, sides));
     }
 
     report
@@ -238,10 +262,7 @@ fn given_instead(
     }
 
     let held = holding(reporting, inferred, |reporting, held| {
-        let apart = reporting
-            .asking_comparison(|context| differ(context, &Term::type_ground(), held, expected));
-
-        apart == Ok(false)
+        of_one_type(reporting, held, expected)
     });
     if held.is_some() {
         return held;
@@ -257,6 +278,223 @@ fn given_instead(
         .filter(|pure| reporting.reader_writes(pure))?;
 
     answers(reporting, expected, inferred).then_some(Given::Answer(pure))
+}
+
+/// Whether nothing tells the types `this` and `that` apart, whatever is still open ([`differ`]). A comparison the budget refuses tells nothing, so it is no.
+fn of_one_type(reporting: &mut Reporting, this: &Term, that: &Term) -> bool {
+    let apart =
+        reporting.asking_comparison(|context| differ(context, &Term::type_ground(), this, that));
+
+    apart == Ok(false)
+}
+
+/// The one function that takes a value of the first of `sides` to the second, the type due ([`Given::Made`]): asked as a report's own judgment, so what it needs of a declaration that has not finished is no need of the attempt's, and on a lint's allowance ([`LINT_ALLOWANCE`]), since a program is refused for the cost of what refused it. **One that ran out names nothing**: a function it could not ask to the end is no function that does not fit, so the one it has left is not the only one.
+fn made(reporting: &mut Reporting, elaborated: Option<&Term>, sides: [&Term; 2]) -> Option<Given> {
+    reporting.reporting(|context| {
+        context.aside(LINT_ALLOWANCE, |context| {
+            let named =
+                context.with_frame(|context| making(&mut Reporting(context), elaborated, sides));
+
+            named.filter(|_| !context.is_spent())
+        })
+    })
+}
+
+/// [`made`], in a frame of its own. A conversion stands in the module of the narrower of its two types, so both modules are asked, by type alone and never by a name:
+///
+/// - of the type due, each function that takes the value given and nothing else its caller writes ([`takes_alone`]);
+/// - of the type held, the same, and only where one there goes back, from the type due to the one held or to one holding it. That module states what may be asked of its values as well, `Set/length` among it, and a conversion has its two directions in one module.
+///
+/// Each is read once, by the type its call on the value has with nothing due of it ([`called_alone`]): it answers the type due, or a type holding a value of it ([`holding`]), as `Path/try_to_str` does a text. One that answers the type due is named where it is the only one and its call is accepted on the value itself, for which a local stands: several are the reader's choice, and one with a bound left open is no way across alone. Where there is none to name, one that answers a type holding it is, where it is the only one. Nothing is asked where either type is a proposition or an action, or has no head yet, nor where the two have one head.
+///
+/// **One that takes every value is not named beside one that answers a type holding it.** The second says that some value has none, so the first answers something else for those: `Str/of_bytes_lossy` a mark in the place of what is no text, and `Json/Number/exponent` a part of the number, where `Str/try_of_bytes` and `Json/Number/try_to_int` say so. One whose bound this value proves answers for this value, and is named ahead of both.
+///
+/// **The value is read and never computed** ([`is_at_hand`]): one that computes is asked as any value of its type is, so a call is told of the function that takes every value, where the number it comes to would prove a bound.
+///
+/// **A type of the program's own is told of nothing**, as in [`passages`]: a declaration of the program that has not elaborated has no type to read, so what was found would move with the order the declarations elaborate in.
+fn making(
+    reporting: &mut Reporting,
+    elaborated: Option<&Term>,
+    [inferred, expected]: [&Term; 2],
+) -> Option<Given> {
+    let held = head_of_values(reporting, inferred)?;
+    let due = head_of_values(reporting, expected)?;
+    if held == due {
+        return None;
+    }
+
+    let elaborated = elaborated.filter(|value| is_at_hand(reporting, value));
+    let given = reporting.fresh(None);
+    match elaborated {
+        Some(value) => reporting.define_assuming(&given, inferred, value),
+        None => reporting.assume(&given, inferred),
+    }
+    // Any value of either type, of which nothing is known.
+    let any = reporting.fresh(None);
+    reporting.assume(&any, inferred);
+    let returned = reporting.fresh(None);
+    reporting.assume(&returned, expected);
+
+    let mut asked = beside_type(reporting, &due);
+    let beside_held = beside_type(reporting, &held);
+    let goes_back = beside_held.iter().any(|function| {
+        let back = called_alone(reporting, *function, &due, &returned);
+
+        back.is_some_and(|Called { answer, .. }| {
+            of_one_type(reporting, &answer, inferred) || holds_one(reporting, &answer, inferred)
+        })
+    });
+    if goes_back {
+        let further = beside_held
+            .into_iter()
+            .filter(|function| !asked.contains(function))
+            .collect::<Vec<_>>();
+        asked.extend(further);
+    }
+
+    let mut whole = Vec::new();
+    let mut holding_one = Vec::new();
+    for function in &asked {
+        let Some(Called { answer, accepted }) = called_alone(reporting, *function, &held, &given)
+        else {
+            continue;
+        };
+        if of_one_type(reporting, &answer, expected) {
+            whole.push((*function, accepted));
+        } else if accepted && holds_one(reporting, &answer, expected) {
+            holding_one.push((*function, answer));
+        }
+    }
+    let named = match whole.as_slice() {
+        [(function, true)] => {
+            let takes_every = !holding_one.is_empty()
+                && called_alone(reporting, *function, &held, &any)
+                    .is_some_and(|call| call.accepted);
+
+            (!takes_every).then(|| (*function, expected.clone()))
+        }
+        [] | [(_, false)] => None,
+        _ => return None,
+    };
+    let (function, answer) = match (named, holding_one.as_slice()) {
+        (Some(named), _) => named,
+        (None, [one]) => one.clone(),
+        (None, _) => return None,
+    };
+    // A value the raise had not in hand is a local no reader writes.
+    if elaborated.is_none() && answer.mentions_free(&given) {
+        return None;
+    }
+
+    Some(Given::Made(Box::new(Passage::new(
+        Term::instance(function, Universes::default()),
+        resolved_for_display(reporting, &answer),
+    ))))
+}
+
+/// Whether what `value` is stands written: a number, a truth value, a text or a character, or a local nothing defines, each under any name that stands for it.
+fn is_at_hand(context: &Context, value: &Term) -> bool {
+    let mut value = value.clone();
+    let mut passed = Vec::new();
+    while !passed.contains(&value)
+        && let Some(named) = value_of(context, &value)
+    {
+        passed.push(mem::replace(&mut value, named));
+    }
+
+    match &*value {
+        Subterm::Var(var) => var.as_free().is_some(),
+        Subterm::Intrinsic(Intrinsic::Nat(number)) => number.to_natural().is_some(),
+        Subterm::Intrinsic(
+            Intrinsic::Int(_) | Intrinsic::Flt(_) | Intrinsic::Byte(_) | Intrinsic::Bool(_),
+        ) => true,
+        Subterm::Struct(literal) => is_spelled(literal),
+        _ => false,
+    }
+}
+
+/// What `type_` is headed by, where it is a type whose values a function takes to another type's: `None` for a proposition, for an action, whose answer a `!` hands over, and for a type with no head yet.
+fn head_of_values(reporting: &mut Reporting, type_: &Term) -> Option<HeadKey> {
+    let reduced = reduce_forced(reporting, type_.clone()).ok()?;
+    let head = HeadKey::of_whnf(&reduced)?;
+    if reporting.holds_an_io(&reduced) || !matches!(is_prop(reporting, &reduced), Ok(false)) {
+        return None;
+    }
+
+    Some(head)
+}
+
+/// The declarations beside the type `head` keys on, in its own module and by a unit in scope, that the reader writes: of a carrier, which `/sys` forms and declares nothing of the library's beside, those in the module that exports it under its own name ([`Context::in_module_of`]). None for a tuple, which has no name.
+fn beside_type(context: &mut Context, head: &HeadKey) -> Vec<Global> {
+    let beside = match head {
+        HeadKey::Nominal(name) => context.declared_beside(name),
+        carrier => {
+            let Some(former) = carrier_former(context.syntax().roots.sys, carrier) else {
+                return Vec::new();
+            };
+
+            context.in_module_of(&former)
+        }
+    };
+
+    beside
+        .iter()
+        .filter(|function| context.reader_writes(function))
+        .copied()
+        .collect()
+}
+
+/// Whether one constructor of the type `answer` holds a value of the type `part` ([`holding`]).
+fn holds_one(reporting: &mut Reporting, answer: &Term, part: &Term) -> bool {
+    holding(reporting, answer, |reporting, held| {
+        of_one_type(reporting, held, part)
+    })
+    .is_some()
+}
+
+/// A call of a function on one value ([`called_alone`]).
+struct Called {
+    /// The type of the call.
+    answer: Term,
+    /// Whether it is accepted as it is written: no, where a bound of it is left for its author to prove.
+    accepted: bool,
+}
+
+/// The call of `function` on `value`, of the type `family` heads, where it takes that alone ([`takes_alone`]), read at the type it answers. `None` where it is refused, and where the value leaves a part of what it answers open: `Parse/fail` takes a text to a parser of any type, which says of none that it is the one made. Nothing of the reading is left behind.
+fn called_alone(
+    reporting: &mut Reporting,
+    function: Global,
+    family: &HeadKey,
+    value: &Free,
+) -> Option<Called> {
+    let mut answer = None;
+    let mut whole = false;
+    let verdict = reporting.asking(|context| {
+        context.with_frame(|context| {
+            let head = Lowered::written(function);
+            if !takes_alone(context, &head, family)? {
+                return Ok(());
+            }
+            let call = Lowered::apply(head, vec![Lowered::free_var(value)]);
+            let (call, type_) = elaborate(context, &call, Mode::Infer)?;
+            // What a solution of the call's own woke is answered before the call is read.
+            context.retry_parked()?;
+            if !context.any_unsolved([&type_]) {
+                answer = Some(zonk_solved_term_metas(context, &type_));
+            }
+            // A bound the prover refuses is a hole nothing waits on, so no question that only asks what waits is told of it.
+            whole = !context.any_unsolved([&call]);
+
+            Ok(())
+        })
+    });
+    let accepted = match verdict {
+        Ok(()) => whole,
+        Err(error) if error.is_undecided() => false,
+        Err(_) => return None,
+    };
+
+    answer.map(|answer| Called { answer, accepted })
 }
 
 /// The constructor of the family `type_` is that holds a value of the type due ([`Given::Holding`]), where exactly one does: one whose one plain part is of a type the family takes as a parameter, as `some(A)` of an `Option(A)` is, and that parameter, reduced, is one `due` answers for.
@@ -1200,7 +1438,7 @@ fn numerals_at_their_default(context: &Context, term: &Term) -> Term {
 /// `bind` produces `M(B)`, so the generic report names a type the author never wrote, mentions neither the `!` nor the region that rejected it, and leaks the still-unsolved `B`. The specialized report names the monad the region would have to be and the type it actually has.
 fn display_mismatch(
     reporting: &mut Reporting,
-    term: &Lowered,
+    term: Option<&Lowered>,
     module: Option<&Qualifier>,
     [this_side, that_side]: &[Term; 2],
     this: &Term,
@@ -1219,13 +1457,15 @@ fn display_mismatch(
 
         (!matches!(&*head, Subterm::Metavar(_))).then(|| wraps_a_result(&head))
     };
-    if is_sequencing(reporting, term)
+    if term.is_some_and(|term| is_sequencing(reporting, term))
         && wraps(reporting, &this) == Some(true)
         && wraps(reporting, &that) == Some(false)
     {
         return Error::stranded_sequencing(required_region_type(reporting, &this), that);
     }
-    if let Some(report) = unembedded_action(reporting, module, &this, &that) {
+    if term.is_some()
+        && let Some(report) = unembedded_action(reporting, module, &this, &that)
+    {
         return report;
     }
     if let Some(report) = implicit_at_other_sort(reporting, &this, &that) {

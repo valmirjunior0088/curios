@@ -1001,7 +1001,7 @@ pub enum Callee {
 }
 
 /// What was given in the place of what was expected ([`Error::TypeMismatch`], and [`Error::Instead`] of a pattern), where a report can tell that the one is what the other is had by, or is written like it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Given {
     /// A proposition, where a proof of it was expected: `Eq()(a, b)` in the seat of its own proof.
     Proposition,
@@ -1015,6 +1015,38 @@ pub enum Given {
     Text,
     /// A value of a family, where what one constructor of it holds was expected: an `Option(Nat)` in a number's seat. The constructor's tag, `some`.
     Holding(String),
+    /// A value of another type, where one function takes it to the type expected, or to one holding a value of it: a `Nat` in a text's seat. The function, and what its call answers.
+    Made(Box<Passage>),
+}
+
+impl Given {
+    /// The one term what is said of it shows: what the function answers.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        match self {
+            Self::Made(passage) => Some(&passage.answer),
+            Self::Proposition
+            | Self::Type
+            | Self::Action
+            | Self::Answer(_)
+            | Self::Text
+            | Self::Holding(_) => None,
+        }
+        .into_iter()
+    }
+
+    /// [`Given::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        match self {
+            Self::Made(passage) => Some(&mut passage.answer),
+            Self::Proposition
+            | Self::Type
+            | Self::Action
+            | Self::Answer(_)
+            | Self::Text
+            | Self::Holding(_) => None,
+        }
+        .into_iter()
+    }
 }
 
 /// What an error holds that a walk over it reads: `E`, `T` and `R` are references to an error, a term and a refusal, shared where the walk reads ([`Error::each_part`]) and exclusive where it writes ([`Error::each_part_mut`]), and a name is only ever read.
@@ -1050,8 +1082,13 @@ macro_rules! parts {
             Self::Located { extent: _, error }
             | Self::InDeclaration { names: _, error }
             | Self::KeptFolded { folded: _, error }
-            | Self::Instead { given: _, error }
             | Self::InScope { scope: _, error } => $visit(Part::Context(error)),
+            Self::Instead { given, error } => {
+                for term in given.$terms() {
+                    $visit(Part::Term(term));
+                }
+                $visit(Part::Context(error));
+            }
             Self::InArms { arms, error } => {
                 for arm in arms {
                     for term in arm.$terms() {
@@ -1116,13 +1153,18 @@ macro_rules! parts {
                 expected,
                 parted,
                 unfilled: _,
-                given: _,
+                given,
                 among_arms: _,
             } => {
                 $visit(Part::Stated(inferred));
                 $visit(Part::Stated(expected));
                 if let Some(parted) = parted {
                     for term in parted.$terms() {
+                        $visit(Part::Term(term));
+                    }
+                }
+                if let Some(given) = given {
+                    for term in given.$terms() {
                         $visit(Part::Term(term));
                     }
                 }

@@ -145,6 +145,7 @@ What the compiler says of a program is a report, and every report has one form, 
 type mismatch
 │  inferred: `Nat`
 │  expected: `Str`
+│  `Nat/to_str` makes it a `Str`
 │
 │  3 │ let label: Str = double(21);
 │    │                  ^^^^^^^^^^

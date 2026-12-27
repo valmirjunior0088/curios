@@ -46,6 +46,11 @@ impl<'s> Context<'s> {
         self.typing.spend.is_cut()
     }
 
+    /// [`Spend::is_spent`](super::Spend::is_spent).
+    pub(crate) fn is_spent(&self) -> bool {
+        self.typing.spend.is_spent()
+    }
+
     /// [`Spend::enter_level`](super::Spend::enter_level).
     pub(crate) fn enter_level(&self) -> Result<(), ReduceError> {
         self.typing.spend.enter_level()

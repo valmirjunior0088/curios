@@ -13,6 +13,7 @@ mod goal;
 mod imitation;
 mod implicit;
 mod lambda;
+mod mismatch;
 mod numeral;
 mod postponement;
 mod retry;

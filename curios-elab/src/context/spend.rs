@@ -143,6 +143,11 @@ impl Spend {
         self.peak_depth.set(0);
     }
 
+    /// Whether nothing is left to spend, as after a charge past what was left ([`Spend::spend`]); one refused for its size alone leaves the budget as it was.
+    pub fn is_spent(&self) -> bool {
+        self.remaining.get() == 0
+    }
+
     /// The units each declaration may spend.
     pub fn budget(&self) -> u64 {
         self.budget

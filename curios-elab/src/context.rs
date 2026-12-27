@@ -56,7 +56,7 @@ mod solutions;
 use solutions::*;
 pub use solutions::{
     AwaitId, BoundAt, MetaEntry, ParkedChoice, ParkedConversion, ParkedMark, ParkedProblem,
-    ParkedWork, Scoped, ShapedLiteral, Waiting,
+    ParkedWork, Scoped, ShapedLiteral, Sides, Waiting,
 };
 
 mod spend;
@@ -67,7 +67,7 @@ use typing::*;
 
 mod underway;
 use underway::*;
-pub use underway::{ReaderWrites, WalkListener, Walked};
+pub use underway::{InModuleOf, ReaderWrites, WalkListener, Walked};
 
 mod scope;
 pub use scope::written_place;
@@ -211,6 +211,7 @@ impl<'s> Context<'s> {
     /// Read through to `scope` wherever this context's own stores hold nothing under a name: the units already judged, which a unit is judged against. What this context publishes from here on is consed in the table the scope is read through ([`Established::published`]), so it is asked before anything is published.
     pub(crate) fn read_through(&mut self, scope: &'s Established<'s>) {
         self.underway.published = scope.published().clone();
+        self.underway.listed = Listed::default();
         self.typing.frames.read_through(scope);
         self.typing.program.read_through(scope);
     }
@@ -240,9 +241,27 @@ impl<'s> Context<'s> {
         self.underway.imports = imports;
     }
 
-    /// Install what the unit's reader writes ([`ReaderWrites`]): the driver's answer, made of the tables a report spells a name by, which the driver holds once the unit is lowered and a report reads only after its sides are reduced.
-    pub fn set_reader(&mut self, writes: ReaderWrites<'s>) {
-        self.underway.reader = Reader(Some(writes));
+    /// Install what the unit's reader writes ([`ReaderWrites`]) and what stands in the module a type gives its name to ([`InModuleOf`]): the driver's answers, made of the tables a report spells a name by, which the driver holds once the unit is lowered and a report reads only after its sides are reduced.
+    pub fn set_reader(&mut self, writes: ReaderWrites<'s>, in_module_of: InModuleOf<'s>) {
+        self.underway.reader = Reader {
+            writes: Some(writes),
+            in_module_of: Some(in_module_of),
+        };
+        self.underway.listed = Listed::default();
+    }
+
+    /// What the units in scope hold in the module the type `type_` declares gives its name to ([`InModuleOf`]): what a report looks through for a function it may name, and no judgment does. None where no driver said. Listed once for each type ([`Listed`]).
+    pub(crate) fn in_module_of(&mut self, type_: &Global) -> Rc<[Global]> {
+        let Underway { reader, listed, .. } = &mut self.underway;
+        let beside = listed.named.entry(*type_).or_insert_with(|| {
+            let answers = reader.in_module_of.as_ref();
+
+            answers
+                .map_or_else(Vec::new, |answers| answers(type_))
+                .into()
+        });
+
+        Rc::clone(beside)
     }
 
     /// Give the walk over the unit's declarations what starts its helpers: a driver that may start any.
@@ -269,7 +288,7 @@ impl<'s> Context<'s> {
 
     /// Whether the reader of the declaration being elaborated writes `declaration` by some name, standing in the module its item stands in. True where no driver said what its reader writes, and where no item's module stands: a report then shows a term as it is held.
     pub(crate) fn reader_writes(&self, declaration: &Global) -> bool {
-        let (Some(writes), Some(island)) = (&self.underway.reader.0, self.island()) else {
+        let (Some(writes), Some(island)) = (&self.underway.reader.writes, self.island()) else {
             return true;
         };
 

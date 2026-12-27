@@ -7,8 +7,8 @@ use {
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
         MonadHead, Occurrence, ParkedWork, Provenance, Resolution, Restriction, SlotPositions,
         blocked_on_metavar, callee, check, check_as, check_is_sort, convert, differ, elaborate,
-        equate, expect, expect_as, has_witness_at, is_prop, metavar_origins, metavar_spines,
-        mismatch_at, monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
+        equate, expect_as, has_witness_at, is_prop, metavar_origins, metavar_spines, mismatch_at,
+        monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
         resolve_witness, resolve_witness_goal, resolve_witness_goal_or, resolved_for_display,
         resolves, states_a_type, stuck_on_metavar, written_place, zonk_solved_term_metas,
     },
@@ -1241,9 +1241,10 @@ pub fn elaborate_func_check(
                         .expect("the alignment matched a written binder to this slot");
                     let open = states_a_type(&w_domain) && context.any_unsolved([&e_domain]);
                     let w_domain = check_is_sort(context, &w_domain)?.0;
+                    let due = Expectation::annotation(e_domain.clone());
                     match open {
-                        true => equate(context, term, &w_domain, &e_domain)?,
-                        false => expect(context, term, &w_domain, &e_domain)?,
+                        true => equate(context, term, &w_domain, &due)?,
+                        false => expect_as(context, term, &w_domain, &due)?,
                     }
                     let place = written_place(written.label());
                     let name = written.advance_labelled(|label| context.fresh_from(label));

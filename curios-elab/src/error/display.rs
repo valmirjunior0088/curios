@@ -61,6 +61,7 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
         Given::Holding(constructor) => f.stating(format_args!(
             "its `{constructor}(_)` holds a value of the type expected, take it out with a `match`"
         )),
+        Given::Made(passage) => f.stating(passage_said(passage, spelling)),
     }
 }
 
@@ -80,7 +81,7 @@ fn article(spelled: &str) -> &'static str {
     }
 }
 
-/// What the function of `passage` makes of the action a report is about, by the type of its call.
+/// What the function of `passage` makes of the action or the value a report is about, by the type of its call.
 fn passage_said(passage: &Passage, spelling: &Rc<Spelling>) -> String {
     let answer = passage.answer.spelled(spelling).to_string();
 

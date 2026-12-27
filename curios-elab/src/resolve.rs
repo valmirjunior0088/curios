@@ -601,8 +601,9 @@ pub fn passages(
     let action = action.unwrap_or(&at_value);
     let functions = context
         .declared_beside(name)
-        .into_iter()
+        .iter()
         .filter(|function| context.reader_writes(function))
+        .copied()
         .collect::<Vec<_>>();
     let answers = context.with_frame(|context| {
         context.assume(&value, &Term::type_ground());
@@ -642,8 +643,8 @@ pub fn passages(
         .collect()
 }
 
-/// Whether the function `head` names takes an action of `family` and nothing else its caller writes, and says of itself what it answers. One whose answer is a parameter of its own, as `Option/get`'s is, answers whatever the action holds, and says of no monad that it is the one it takes the action to.
-fn takes_alone(context: &mut Context, head: &Lowered, family: &HeadKey) -> Result<bool, Error> {
+/// Whether the function `head` names takes a value of `family` and nothing else its caller writes, and says of itself what it answers. One whose answer is a parameter of its own, as `Option/get`'s is, answers whatever the value holds, and says of no type that it is the one it takes the value to.
+pub fn takes_alone(context: &mut Context, head: &Lowered, family: &HeadKey) -> Result<bool, Error> {
     let (called, type_) = elaborate(context, head, Mode::Infer)?;
     let function = called_at(context, &called, &type_)?;
     let marks = function.plicities();

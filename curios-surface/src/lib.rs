@@ -74,8 +74,8 @@ pub use minted::{
 };
 
 mod spell;
-pub use spell::spell;
 use spell::*;
+pub use spell::{in_module_of, spell};
 
 mod from_core;
 use from_core::*;

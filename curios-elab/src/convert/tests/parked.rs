@@ -13,6 +13,15 @@ use {
     std::rc::Rc,
 };
 
+/// The types of a comparison whose own say nothing here.
+fn numbers() -> Sides {
+    Sides {
+        inferred: nat_type(),
+        expected: nat_type(),
+        annotation: false,
+    }
+}
+
 // === Parked-constraint retries ==============================================
 
 #[test]
@@ -35,7 +44,7 @@ fn parked_goals_retry_under_their_frozen_refinements() {
                     relation: Relation::Equal,
                     flow: None,
                 },
-                types: Rc::new([nat_type(), nat_type()]),
+                types: Rc::new(numbers()),
                 site: None,
             },
             embed(&Term::free_var(&b)),
@@ -62,7 +71,7 @@ fn a_parked_goal_is_woken_by_its_types_solution() {
                 relation: Relation::Equal,
                 flow: None,
             },
-            types: Rc::new([nat_type(), nat_type()]),
+            types: Rc::new(numbers()),
             site: None,
         },
         embed(&nat(1)),
@@ -93,7 +102,7 @@ fn parked_goals_without_their_refinement_mismatch() {
                     relation: Relation::Equal,
                     flow: None,
                 },
-                types: Rc::new([nat_type(), nat_type()]),
+                types: Rc::new(numbers()),
                 site: None,
             },
             embed(&Term::free_var(&b)),
@@ -247,7 +256,7 @@ fn a_goal_parked_at_below_resumes_at_below() {
                 relation: Relation::Below,
                 flow: None,
             },
-            types: Rc::new([nat_type(), nat_type()]),
+            types: Rc::new(numbers()),
             site: None,
         },
         embed(&Term::hole(0)),
@@ -273,7 +282,7 @@ fn a_goal_parked_at_equal_resumes_at_equal() {
                 relation: Relation::Equal,
                 flow: None,
             },
-            types: Rc::new([nat_type(), nat_type()]),
+            types: Rc::new(numbers()),
             site: None,
         },
         embed(&Term::hole(0)),

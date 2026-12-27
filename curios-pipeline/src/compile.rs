@@ -19,8 +19,8 @@ use {
         Program, Shaped, Subterm, Term, foreign_type,
     },
     curios_elab::{
-        Classified, Context, ElaboratedUnit, Established, Observed, ReaderWrites, Readers, Reading,
-        Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
+        Classified, Context, ElaboratedUnit, Established, InModuleOf, Observed, ReaderWrites,
+        Readers, Reading, Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
         elaborate_and_zonk_program, elaborate_and_zonk_unit,
     },
     curios_emit::into_wasm,
@@ -32,17 +32,11 @@ use {
     },
     curios_surface::{
         Anchors, Arm, Entrypoint, Islands, Lint, Lowered, Matrix, Node, ReaderPosition, Spelling,
-        Spellings, Transient, embed, foreign_declared, spell,
+        Spellings, Transient, embed, foreign_declared, in_module_of, spell,
     },
     curios_tracing::profile,
     curios_unit::{Predecessors, Unit, certifying_with_helpers, elaborating_with_helpers},
-    std::{
-        cell::{LazyCell, OnceCell},
-        collections::BTreeSet,
-        fmt, io,
-        rc::Rc,
-        sync::Arc,
-    },
+    std::{cell::LazyCell, collections::BTreeSet, fmt, io, rc::Rc, sync::Arc},
 };
 
 /// What a unit's lowering decided beside its module: its lints, and the prefix of every mount some reference of it was written under — see [`Lint`]. Taken off the lowering before elaboration consumes it and credited with the binders elaboration's proofs read however elaboration ended, so a question about a program has them whether or not elaboration accepted it.
@@ -347,18 +341,22 @@ pub fn erasure_refusal(
     )
 }
 
-/// What a unit's reader writes ([`ReaderWrites`]), answered by resolution in reverse ([`spell`]) over the unit's `spellings`: made by the first question, and by no elaboration that asks none.
-fn reader_writes<'s>(spellings: impl Fn() -> Rc<Spellings> + 's) -> ReaderWrites<'s> {
-    let made = OnceCell::new();
+/// What is answered of a unit's reader over the unit's `spellings`: what they write ([`ReaderWrites`]), by resolution in reverse ([`spell`]), and what stands in the module a type gives its name to ([`InModuleOf`]), by the paths it reads ([`in_module_of`]). The spellings are made by the first question of either, and by no elaboration that asks none.
+fn reader_answers<'s>(
+    spellings: impl FnOnce() -> Rc<Spellings> + 's,
+) -> (ReaderWrites<'s>, InModuleOf<'s>) {
+    let written = Rc::new(LazyCell::new(spellings));
+    let listed = Rc::clone(&written);
 
-    Box::new(move |island, owner, declaration| {
-        let held: &Rc<Spellings> = made.get_or_init(&spellings);
-
-        spell(held, island, owner, declaration).is_some()
-    })
+    (
+        Box::new(move |island, owner, declaration| {
+            spell(&written, island, owner, declaration).is_some()
+        }),
+        Box::new(move |type_| in_module_of(&listed, type_)),
+    )
 }
 
-/// A context to elaborate what the lowering `lowered` holds in, over `predecessors`: the imports its `use` lines brought into scope and what its reader writes ([`reader_writes`]) installed, for a unit, a recompile and a program's closing term alike.
+/// A context to elaborate what the lowering `lowered` holds in, over `predecessors`: the imports its `use` lines brought into scope and what is answered of its reader ([`reader_answers`]) installed, for a unit, a recompile and a program's closing term alike.
 fn context_for<'s>(
     judging: &Judging,
     syntax: &SyntaxRegistry,
@@ -368,9 +366,8 @@ fn context_for<'s>(
     let mut context = Context::new(judging.budget, *syntax);
     context.hear(judging.spelled_hearing(syntax));
     context.set_imports(lowered.imports().clone());
-    context.set_reader(reader_writes(move || {
-        Rc::new(lowered.spellings(&predecessors.text()))
-    }));
+    let (writes, beside) = reader_answers(move || Rc::new(lowered.spellings(&predecessors.text())));
+    context.set_reader(writes, beside);
 
     context
 }
@@ -1188,10 +1185,11 @@ pub fn elaborate_entry<'s>(
 
     context.set_imports(names.imports().clone());
     context.set_broken(broken.names(), broken.witnesses());
-    context.set_reader(reader_writes({
+    let (writes, beside) = reader_answers({
         let spellings = Rc::clone(&spellings);
         move || Rc::clone(&**spellings)
-    }));
+    });
+    context.set_reader(writes, beside);
     let elaborated = elaborate_and_zonk_entry(
         context,
         established,

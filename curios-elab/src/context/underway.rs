@@ -13,20 +13,39 @@ use {
         ArgumentSite, Declarations, Definitions, Extent, Free, Global, RecGroup, Sharing,
     },
     curios_surface::{Imports, Lint, Minted},
-    std::{collections::BTreeSet, fmt, rc::Rc},
+    std::{
+        collections::{BTreeSet, HashMap},
+        fmt,
+        rc::Rc,
+    },
 };
 
 /// Whether the unit's reader, standing in a module and inside a declaration of it (the entry's final term where `None`), writes a declaration by some name: the driver's answer, which holds the tables resolution reads a name by ([`Context::set_reader`](super::Context::set_reader)).
 pub type ReaderWrites<'s> = Box<dyn Fn(&Qualifier, Option<&Global>, &Global) -> bool + 's>;
 
-/// What the unit's reader writes, where a driver handed it in ([`ReaderWrites`]).
+/// What stands in the module a type gives its name to ([`in_module_of`](curios_surface::in_module_of)), asked by the type's declaration: the driver's answer, out of the same tables.
+pub type InModuleOf<'s> = Box<dyn Fn(&Global) -> Vec<Global> + 's>;
+
+/// What the driver answers of the unit's reader, where one handed it in ([`ReaderWrites`], [`InModuleOf`]).
 #[derive(Default)]
-pub struct Reader<'s>(pub Option<ReaderWrites<'s>>);
+pub struct Reader<'s> {
+    pub writes: Option<ReaderWrites<'s>>,
+    pub in_module_of: Option<InModuleOf<'s>>,
+}
 
 impl fmt::Debug for Reader<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_struct("Reader").finish_non_exhaustive()
     }
+}
+
+/// What the units in scope hold beside each type a report has asked of, listed at the first question: a listing walks every name of a unit, and a refused program asks it at each of its mismatches. No elaboration changes a unit in scope, so a listing stands as long as the scope and the reader it was made under, and there is one for each type asked of.
+#[derive(Debug, Default)]
+pub struct Listed {
+    /// In the module the type is declared in ([`Context::declared_beside`](super::Context::declared_beside)).
+    pub declared: HashMap<Global, Rc<[Global]>>,
+    /// In the module the type gives its name to ([`Context::in_module_of`](super::Context::in_module_of)).
+    pub named: HashMap<Global, Rc<[Global]>>,
 }
 
 /// How far a unit's walk over its declarations has come: `done` of the `of` declarations it holds are finished, and `on` is the one it is asking for, where it is asking for one.
@@ -109,6 +128,8 @@ pub struct Underway<'s> {
     pub imports: Imports,
     /// What the unit's reader writes, the driver's answer installed before elaboration ([`Reader`]). Asked where a report settles whether its reader writes a term, of each declaration the term names or `/sys` writes an operation of it by.
     pub reader: Reader<'s>,
+    /// What a report has listed of the units in scope beside a type ([`Listed`]): emptied where the scope or the reader is set.
+    pub listed: Listed,
     /// Whoever is told how far the walk over the unit's declarations has come, where a driver reports it ([`Listening`]).
     pub listening: Listening<'s>,
 }
@@ -145,6 +166,7 @@ impl Default for Underway<'_> {
             withheld_group: None,
             imports: Imports::default(),
             reader: Reader::default(),
+            listed: Listed::default(),
             listening: Listening::default(),
         }
     }

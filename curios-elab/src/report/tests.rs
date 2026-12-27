@@ -156,9 +156,13 @@ fn waited(context: &mut Context, this: Term, that: Term) -> Error {
         relation: Relation::Equal,
         flow: None,
     };
-    let types = [nat_type(), nat_type()];
+    let types = Sides {
+        inferred: nat_type(),
+        expected: nat_type(),
+        annotation: false,
+    };
 
-    mismatch_waited(context, &embed(&nat(0)), types.each_ref(), &problem, None)
+    mismatch_waited(context, &embed(&nat(0)), &types, &problem, None)
 }
 
 #[test]
