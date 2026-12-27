@@ -903,6 +903,137 @@ fn an_arm_over_a_solved_value_is_typed_at_its_case_where_a_name_holds_a_part_of_
     });
 }
 
+// The same whatever is matched twice: an arm around the match says the case of a call, a field and a comparison as it does of a variable, so the arm of another is typed where the match stands, and a local answers for itself in it.
+#[test]
+fn an_arm_another_around_it_rules_out_is_typed_where_its_match_stands() {
+    for (binders, matched) in [
+        ("f: (Nat) -> Bool", "f(0)"),
+        ("p: {Bool, Nat}", "p.0"),
+        ("n: Nat, m: Nat", "n < m"),
+    ] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Bool, Nat, Option}
+
+        let At(b: Bool) -> Type => match b | true => Option(Nat) | false => {Nat, Nat} end;
+        let pair: {Nat, Nat} = (0, 0);
+
+        let itself(${binders}, x: At(${matched})) -> At(${matched}) =>
+            match ${matched}
+            | true => match ${matched} | true => x | false => x end
+            | false => x
+            end;
+
+        /std/print("ok")
+        "#,
+                binders,
+                matched
+            ),
+            b"ok",
+        )
+        .refused(&[("| false => x end", "| false => pair end")])
+        .by_elaborator_in("/itself", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+    }
+}
+
+// A constructor alone tells it, whatever its value holds: a match on `some(f(0))` stands, since it is what computes `f(0)`, and its `none()` arm is typed where it stands, whether the value is written in the match or a `let` names it.
+#[test]
+fn an_arm_a_written_constructor_rules_out_is_typed_where_its_match_stands() {
+    for (bound, matched) in [
+        ("", "some(f(0))"),
+        ("let o: Option(Nat) = some(f(0));", "o"),
+    ] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, Option}
+        use /std/Option/{some, none}
+
+        let At(o: Option(Nat)) -> Type => match o | some(_) => Option(Nat) | none() => {Nat, Nat} end;
+
+        let held(x: Option(Nat)) -> Nat => match x | some(n) => n | none() => 0 end;
+        let paired(x: {Nat, Nat}) -> Nat => x.0 + x.1;
+
+        let read(f: (Nat) -> Nat, x: At(some(f(0)))) -> Nat =>
+            ${bound}
+            match ${matched} | none() => held(x) | some(b) => b end;
+
+        /std/print(Nat/to_str(read((n) => n + 2, none())))
+        "#,
+                bound,
+                matched
+            ),
+            b"2",
+        )
+        .refused(&[("none() => held(x)", "none() => paired(x)")])
+        .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// What a scrutinee computes to is asked only where a case is left to no arm, so it types none: the arm `green()` answers what the result is at `green()`, whether or not the match writes `blue()`.
+#[test]
+fn an_arm_is_typed_alike_whether_or_not_another_is_written() {
+    let program = control(
+        r#"
+        use /std/{Bool, Nat, Str}
+
+        induct Three: Type | red() | green() | blue() end
+
+        let Of(t: Three) -> Type => match t | red() => Nat | green() => Bool | blue() => Str end;
+        let pick(_n: Nat) -> Three => Three/red();
+        let text: Str = "";
+
+        let every(n: Nat) -> Of(pick(n)) =>
+            match pick(n) | red() => 0 | green() => true | blue() => "" end;
+
+        let left(n: Nat) -> Of(pick(n)) =>
+            match pick(n) | red() => 0 | green() => false end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    for (at, answered) in [("/every", "green() => true"), ("/left", "green() => false")] {
+        program
+            .refused(&[(answered, "green() => text")])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// A match by literals knows its scrutinee as a literal or not at all, so under `k + 1` none of its arms is ruled out: `0`'s is typed at zero, in both checkers. The second match by `0` and `j + 1` knows the `k + 1` around it, and its `0` arm is typed there.
+#[test]
+fn a_match_by_literals_under_a_successor_types_each_arm_at_its_literal() {
+    let program = control(
+        r#"
+        use /std/{Nat, Bool}
+
+        let At(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => Bool end;
+
+        let literals(n: Nat, m: Nat, x: At(n)) -> At(n) =>
+            match n | 0 => x | _ + 1 => match n | 0 => m | 5 => x | _ => x end end;
+
+        let cases(n: Nat, m: Nat, x: At(n)) -> At(n) =>
+            match n | 0 => x | _ + 1 => match n | 0 => true | _ + 1 => x end end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    for (at, answered, other) in [
+        ("/literals", "0 => m | 5", "0 => true | 5"),
+        ("/cases", "0 => true |", "0 => m |"),
+    ] {
+        program
+            .refused(&[(answered, other)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
 // Inversion takes an equation only where it is deduced, and a factor both indices share leaves the others' equation unknown: `x * a` against `x * b` holds at `x = 0` whatever `a` and `b` are, so reading `a = b` off it would prove `Eq()(0, 1)`. The control inverts an equation of the operands themselves, which forces it.
 #[test]
 fn a_factor_both_indices_share_forces_no_equation_of_the_others() {

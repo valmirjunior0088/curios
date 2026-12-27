@@ -2348,7 +2348,7 @@ pub enum ScrutineeCase {
     Whole,
     /// That it is the case, its declared type kept: an equation a report writes a match on where elaboration wrote a function of it ([`Func::kept_side`]), whose arm is typed over the function's parameter and leaves the equation as it was declared.
     Value,
-    /// Nothing of it: the parameter of such a function, which nothing an arm is written with names and its scope does not hold, or a local that already stands for a value of another case.
+    /// Nothing of it: the parameter of such a function, which nothing an arm is written with names and its scope does not hold, or a scrutinee read to be at another case.
     Unbound,
 }
 
@@ -2463,28 +2463,35 @@ pub fn comes_to(context: &mut Context, head: &Term) -> Result<Term, Error> {
 /// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or on the frames beneath it: under it the guard is the arm's case, whatever it computes to.
 pub fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option<DeadArm> {
     let case = comes_to(context, head).ok()?;
-    another_case(context, &case, value, &[])
-        .ok()?
-        .then(|| never_asked(context, Whose::Own, head, case, value))
+    another_case(context, &case, value, &[]).ok()?.then(|| {
+        never_asked(
+            context,
+            Whose::Own,
+            [head, &case, value],
+            called_parts(context, &case),
+        )
+    })
 }
 
-/// Why no value takes `arm`, whose scrutinee `head` always comes to `case` and never to `asked`, the case it assumes. A scrutinee written as a value is no guard: what it comes to is what the reader wrote, so it is told once, beside the case it never is. It is asked of `head` as written, since a local that names a value is a guard that is always it.
-fn never_asked(context: &Context, arm: Whose, head: &Term, case: Term, asked: &Term) -> DeadArm {
-    let called = called_parts(context, &case)
-        .into_iter()
-        .map(Reported::from)
-        .collect();
+/// Why no value takes `arm`, whose scrutinee `head` always comes to `case` and never to `asked`, the case it assumes, `called` being each part of `case` that a match without the arm would compute again. A scrutinee written as a value is no guard: what it comes to is what the reader wrote, so it is told once, beside the case it never is. It is asked of `head` as written, since a local that names a value is a guard that is always it.
+pub fn never_asked(
+    context: &Context,
+    arm: Whose,
+    [head, case, asked]: [&Term; 3],
+    called: Vec<Term>,
+) -> DeadArm {
+    let called = called.into_iter().map(Reported::from).collect();
     match written_as_a_case(context, head) {
         true => DeadArm::Written {
             arm,
-            scrutinee: case.into(),
+            scrutinee: case.clone().into(),
             asked: asked.clone().into(),
             called,
         },
         false => DeadArm::Guard {
             arm,
             guard: head.clone().into(),
-            case: case.into(),
+            case: case.clone().into(),
             called,
         },
     }
@@ -2510,7 +2517,12 @@ pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<Dea
             continue;
         };
         if another_case(context, &case, &asked, &[]).is_ok_and(|another| another) {
-            return Some(never_asked(context, Whose::Around, &guard, case, &asked));
+            return Some(never_asked(
+                context,
+                Whose::Around,
+                [&guard, &case, &asked],
+                called_parts(context, &case),
+            ));
         }
     }
 
@@ -2535,7 +2547,12 @@ pub fn overruled_guard(context: &mut Context) -> Option<DeadArm> {
                     .then_some(case)
             });
         if let Some(case) = otherwise {
-            return Some(never_asked(context, Whose::Around, &guard, case, &asked));
+            return Some(never_asked(
+                context,
+                Whose::Around,
+                [&guard, &case, &asked],
+                called_parts(context, &case),
+            ));
         }
     }
 

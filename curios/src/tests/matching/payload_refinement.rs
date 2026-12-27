@@ -385,7 +385,7 @@ fn a_type_that_matches_a_call_twice_is_read_at_its_value() {
             let same(xs: List(Nat)) -> List/Sized(Nat, List/length(xs)) =>
                 match List/length(xs)
                 | 0 => List/Sized/nil()
-                | _ + 1 => match List/length(xs) | 0 => List/Sized/nil() | j + 1 => List/Sized/replicate(${built}, 0) end
+                | _ + 1 => match List/length(xs) | j + 1 => List/Sized/replicate(${built}, 0) end
                 end;
             let T(xs: List(Nat)) -> Type =>
                 match List/length(xs)
@@ -408,6 +408,46 @@ fn a_type_that_matches_a_call_twice_is_read_at_its_value() {
     assert_eq!(run(&source("j + 1", "1")), b"3");
     typecheck(&source("j", "1")).expect_err("the list is one longer than its predecessor");
     typecheck(&source("j + 1", "2")).expect_err("the predecessor of two is one");
+}
+
+/// An arm that a match around its own rules out answers what its match does where it stands, `k + 1` elements and never none, whatever is matched: a variable, a call, and a call at universe levels of its own. It may be left out, which its refusal says beside what the scrutinee is there.
+#[test]
+fn an_arm_ruled_out_around_its_match_answers_what_the_match_does() {
+    for (binders, matched) in [
+        ("n: Nat", "n"),
+        ("xs: List(Nat)", "len(xs)"),
+        ("xs: List(Nat)", "List/length(xs)"),
+    ] {
+        let source = |dead: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, List, print}
+                let len(xs: List(Nat)) -> Nat => List/length(xs);
+                let same(${binders}) -> List/Sized(Nat, ${matched}) =>
+                    match ${matched}
+                    | 0 => List/Sized/nil()
+                    | k + 1 => match ${matched} ${dead} | _ + 1 => List/Sized/replicate(k + 1, 0) end
+                    end;
+                print("ok")
+                "#,
+                binders,
+                matched,
+                dead
+            )
+        };
+
+        assert_eq!(run(&source("")), b"ok");
+        assert_eq!(run(&source("| 0 => List/Sized/replicate(k + 1, 0)")), b"ok");
+
+        let report = error(&source("| 0 => List/Sized/nil()"));
+        assert!(
+            report.contains("type mismatch")
+                && report.contains(&format!(
+                    "this arm is never taken\n│  its guard `{matched}` is always `k + 1`\n│  the arm may be left out"
+                )),
+            "{report}"
+        );
+    }
 }
 
 /// Two matches on one call are at levels of their own, and the second takes the first's names only where the two can be one instance. `above` puts `y`'s level over the first's, `t` standing within it, so a match on `y` there keeps its own name. Without the line the second's name is the first's.

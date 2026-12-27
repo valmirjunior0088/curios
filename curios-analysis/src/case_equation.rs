@@ -291,9 +291,9 @@ fn called_constructor<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Ato
     }
 }
 
-/// Whether `term` is written as the value it is, so an elimination of it reads its case off it: a constructed value, a call of a constructor's definition ([`constructed`]), or a literal.
+/// Whether `term` is written as the value it is, so an elimination of it reads its case off it: a constructed value, a call of a constructor's definition ([`constructed`]), a literal, a successor, or a list or bytes whose front is written.
 pub fn written_as_a_case<D: Driver>(driver: &D, term: &Term) -> bool {
-    stands_as_a_case(term) || constructed(driver, term).is_some()
+    opens_as_a_case(term) || constructed(driver, term).is_some()
 }
 
 /// What the elimination `cases` reads its scrutinee as, `forced` being the scrutinee as reduction forced it, where the carriers' algebra decides more of it than the fold did: a structural `Nat` with no floor as the successor its products of two symbolic sums distribute to ([`Nat::normalize`]). Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to that value's arm; read here, reduction reaches the arm too.

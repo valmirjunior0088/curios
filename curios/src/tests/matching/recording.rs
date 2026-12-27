@@ -180,7 +180,7 @@ fn an_error_in_an_arm_that_contradicts_the_guard_around_it_says_so() {
     }
 }
 
-/// A bound given up in an arm whose guards contradict each other says so, though no case of the arm's rules it out: the guard the others decide otherwise is named. A proof written from the two fails its check, which is no fault of the compiler's, so nothing is said of one. The control's guards agree, and its report says neither.
+/// A bound given up in an arm whose guards contradict each other says so. Where the match around the arm is on the same guard, the arm's own is named; where no case of the arm's rules it out, the guard the others decide otherwise is. A proof written from the two fails its check, which is no fault of the compiler's, so nothing is said of one. The control's guards agree, and its report says neither.
 #[test]
 fn a_bound_given_up_under_guards_that_contradict_each_other_says_so() {
     let report = |body: &str| {
@@ -200,7 +200,7 @@ fn a_bound_given_up_under_guards_that_contradict_each_other_says_so() {
 
     for (body, said) in [
         (
-            "match 1 < n | true => 0 | false => match 1 < n | true => let q: Holds(1 < n) = True/qed(); 10 / n | false => 0 end end",
+            "match 1 < n | true => 0 | false => match 1 < n | true => 10 / n | false => 0 end end",
             "its guard `1 < n` is always `false`",
         ),
         (
@@ -610,7 +610,15 @@ fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
         ),
         (
             r#"match Option/some(n) | none() => match n | 0 => "no" | _ => 0 end | some(x) => x end"#,
-            "in it the scrutinee `Option/some(0)` is never `Option/none()`",
+            "its scrutinee is `Option/some(n)`, never `Option/none()`\n│  the arm may be left out",
+        ),
+        (
+            r#"match [n, ..xs] | [] => "no" | [x, .._] => x end"#,
+            "its scrutinee is `[n, ..xs]`, never `[]`\n│  the arm may be left out",
+        ),
+        (
+            r#"match [n + n] | [] => match n | 0 => "no" | _ => 0 end | [x, .._] => x end"#,
+            "in it the scrutinee `[0]` is never `[]`",
         ),
         (
             r#"match 2 <= 1 | true => "no" | false => n end"#,
@@ -623,9 +631,9 @@ fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
     ] {
         let report = error(&fill!(
             r#"
-            use /std/{Nat, Option, print}
-            let dead(n: Nat) -> Nat => ${body};
-            print(Nat/to_str(dead(1)))
+            use /std/{Nat, List, Option, print}
+            let dead(n: Nat, xs: List(Nat)) -> Nat => ${body};
+            print(Nat/to_str(dead(1, [])))
             "#,
             body
         ));

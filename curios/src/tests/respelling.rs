@@ -929,10 +929,15 @@ const NESTS: &[Nest] = &[
         body: "match second(e, r, a, c) | true => (match first(e, a, c) | true => (match a | 0 => let _: Holds(r(c)) = True/qed(); () | _ => () end) | false => () end) | false => () end",
         stated: Answer::Held,
     },
-    // A second match on the guard's own scrutinee, in the arm no value reaches: the arm's own equation answers before the guard's, so the arm holds its case. The proofs the elaborator writes for a bound rest on it, splitting a conjunction by a match on a comparison an arm around it decided.
+    // A second match on the guard's own scrutinee. The arm no value reaches is typed where its match stands, so it holds the guard's case and not its own.
     Nest {
         at: "`+0 <= i` at `false` under a second match on `+0 <= i`, its `true` arm",
         body: "match +0 <= i | false => (match +0 <= i | true => let _: Holds(+0 <= i) = True/qed(); () | false => () end) | true => () end",
+        stated: Answer::Refused,
+    },
+    Nest {
+        at: "`+0 <= i` at `false` under a second match on `+0 <= i`, the guard's case in its `true` arm",
+        body: "match +0 <= i | false => (match +0 <= i | true => let _: Holds(Bool/not(+0 <= i)) = True/qed(); () | false => () end) | true => () end",
         stated: Answer::Held,
     },
 ];

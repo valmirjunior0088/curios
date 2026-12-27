@@ -255,23 +255,23 @@ fn resolve_goal(context: &mut Context, written: &Lowered, mode: &Mode) -> Result
     }
 }
 
-/// One arm of a split whose cases are values of an intrinsic type, at its case value, in a frame of its own ([`in_arm`]): `body` is handed the type the arm is typed at and answers the arm, with each of `binders` assumed at its type, the scrutinee refined to the case, the locals its solution re-types re-assumed, and the result taken there. One that `stands_elsewhere` is typed where the match stands instead ([`Known::stands_elsewhere`]).
+/// One arm of a split whose cases are values of an intrinsic type, at its case value, in a frame of its own ([`in_arm`]): `body` is handed the type the arm is typed at and answers the arm, with each of `binders` assumed at its type, the scrutinee refined to the case, the locals its solution re-types re-assumed, and the result taken there. One at another case than `known`, what the scrutinee is read to be, is typed where the match stands instead ([`Known::elsewhere`]).
 fn split_arm(
     context: &mut Context,
     head: &Term,
     goal: &Term,
     value: &Term,
     binders: &[(&Free, &Term)],
-    stands_elsewhere: bool,
+    known: Option<&Term>,
     body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
 ) -> Result<Term, Error> {
     in_arm(context, head, value, |context, ruled_out| {
         for (binder, type_) in binders {
             context.assume(binder, type_);
         }
-        if stands_elsewhere {
+        if let Some(known) = known {
             context.open_arm(head, value);
-            *ruled_out = Some(context.known_elsewhere(head));
+            *ruled_out = Some(context.known_elsewhere([head, known, value]));
             return body(context, goal.clone());
         }
         let [goal, over] = over_its_value(context, goal, head);
@@ -361,9 +361,9 @@ fn open_arm(context: &mut Context, head: &Term, value: &Term) -> Result<(), Erro
 /// What a scrutinee is known to be where its match stands ([`known`]): one of its cases, and what stands for each part the case holds.
 pub struct Known<C> {
     case: C,
+    /// The scrutinee as what it is known to be: what the report of an arm at another case says of it.
+    value: Term,
     parts: Vec<Term>,
-    /// Whether the scrutinee is a local that stands for a value of the case, by its `let` or by an arm around that solved it, no equation asked.
-    settled: bool,
     /// The lines the match is rebuilt beneath where the case was computed ([`known`]), and none where it was read.
     claimed: Vec<(Free, Term, Term)>,
 }
@@ -374,11 +374,14 @@ impl<C: PartialEq> Known<C> {
         known.as_ref().is_some_and(|known| known.case != *case)
     }
 
-    /// Whether the arm at `case` is typed where the match stands, at the match's own type and with nothing assumed of the scrutinee: a local that already stands for a value of another case, which is solved once. Assumed the arm's case, a number `k + 1` would be `0` in it where `true` is not `false`, no equation being recorded between two closed values; and a type that names the local would be read at the arm's case in the goal alone, so that no local of that type would answer it. The certifier meets no such arm, the match being the arm of the value ([`Known::rebuilt`]).
-    fn stands_elsewhere(known: &Option<Self>, case: &C) -> bool {
+    /// What the scrutinee is read to be, where that is of another case than `case`: the arm at `case` is then typed where the match stands, at the match's own type and with nothing assumed of the scrutinee, whatever the match is on. Assumed the arm's case, a number `k + 1` would be `0` in it where `true` is not `false`, no equation being recorded between two closed values; and a type that names the scrutinee would be read at the arm's case in the goal or in the locals alone, so that no local of that type would answer it. The certifier meets no such arm, the match being the arm of the value ([`Known::rebuilt`]).
+    ///
+    /// **A case that was computed rules none out here.** It is asked only where a case is left to no arm ([`known`]), so an arm would be typed by whether another is written.
+    fn elsewhere<'k>(known: &'k Option<Self>, case: &C) -> Option<&'k Term> {
         known
             .as_ref()
-            .is_some_and(|known| known.settled && known.case != *case)
+            .filter(|known| known.claimed.is_empty() && known.case != *case)
+            .map(|known| &known.value)
     }
 
     /// The match as it is rebuilt, `taken` being the arm of the case at its parts.
@@ -412,9 +415,9 @@ fn read_case<C: PartialEq>(
 ) -> Option<Known<C>> {
     let spelled = context.certifier_spelling(head);
     let value = known_as(context, &spelled);
-    let read = apart(context, &spelled);
-    let settled = read.is_some() && matches!(&**head, Subterm::Var(_));
-    let (case, _) = read.or_else(|| apart(context, &value))?;
+    let (read, case) = [&spelled, &value]
+        .into_iter()
+        .find_map(|read| apart(context, read).map(|(case, _)| (read.clone(), case)))?;
     let of_case = |context: &Context, value: &Term| {
         apart(context, value)
             .filter(|(at, _)| *at == case)
@@ -427,8 +430,8 @@ fn read_case<C: PartialEq>(
 
     Some(Known {
         case,
+        value: read,
         parts,
-        settled,
         claimed: Vec::new(),
     })
 }
@@ -463,8 +466,8 @@ fn known<C: PartialEq>(
 
     Ok(Some(Known {
         case,
+        value,
         parts,
-        settled: false,
         claimed: vec![
             (bound, type_.clone(), stands.clone()),
             (context.fresh(None), stated, proof),
@@ -828,7 +831,7 @@ impl NatSplit {
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
         let value = Self::zero_value();
-        let elsewhere = Known::stands_elsewhere(&self.known, &Front::Empty);
+        let elsewhere = Known::elsewhere(&self.known, &Front::Empty);
 
         split_arm(
             context,
@@ -857,7 +860,7 @@ impl NatSplit {
             &self.goal,
             &value,
             &[(predecessor, &natural)],
-            Known::stands_elsewhere(&self.known, &Front::Cons),
+            Known::elsewhere(&self.known, &Front::Cons),
             |context, expected| {
                 if let Some(Known {
                     case: Front::Cons,
@@ -1126,7 +1129,7 @@ impl SequenceSplit {
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
         let value = self.empty_value();
-        let elsewhere = Known::stands_elsewhere(&self.known, &Front::Empty);
+        let elsewhere = Known::elsewhere(&self.known, &Front::Empty);
 
         split_arm(
             context,
@@ -1155,7 +1158,7 @@ impl SequenceSplit {
             &self.goal,
             &value,
             &[(atom, &atom_type), (tail, &self.head_type)],
-            Known::stands_elsewhere(&self.known, &Front::Cons),
+            Known::elsewhere(&self.known, &Front::Cons),
             |context, expected| {
                 if let Some(Known {
                     case: Front::Cons,
@@ -1373,7 +1376,7 @@ impl SwitchSplit {
         literal: Term,
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
-        let elsewhere = Known::stands_elsewhere(&self.known, &literal);
+        let elsewhere = Known::elsewhere(&self.known, &literal);
 
         split_arm(
             context,
@@ -1706,7 +1709,7 @@ impl BoolSplit {
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
         let literal: Term = Subterm::Intrinsic(Intrinsic::Bool(value)).into();
-        let elsewhere = Known::stands_elsewhere(&self.known, &value);
+        let elsewhere = Known::elsewhere(&self.known, &value);
 
         split_arm(
             context,
@@ -2205,12 +2208,13 @@ impl NominalSplit {
         )
     }
 
-    /// Whether the arm of `tag` is typed where the match stands ([`Known::stands_elsewhere`]). Over a local solved to `some(f(j))` the match stands, `f(j)` being no name, and its other arm is one the certifier does not type, so the constructor alone tells it there.
+    /// Whether the arm of `tag` is typed where the match stands ([`Known::elsewhere`]). The constructor alone tells it, whatever the value holds: over `some(f(j))`, written in the match or what a local stands for, the match stands, `f(j)` being no name, and its `none()` arm is one the certifier does not type, or withdraws its refusal of where the constructor is written as a call.
     fn stands_elsewhere(&self, context: &Context, tag: &Atom) -> bool {
-        Known::stands_elsewhere(&self.known, tag)
-            || !self.proposition
-                && matches!(&*self.head, Subterm::Var(_))
-                && matches!(&*matched_on(context, &self.head), Subterm::Variant(value) if value.tag != *tag)
+        !self.proposition
+            && (Known::elsewhere(&self.known, tag).is_some()
+                || self
+                    .apart(context, &matched_on(context, &self.head))
+                    .is_some_and(|(read, _)| read != *tag))
     }
 
     /// The case of `tag`, whose `payload` is opened under `labels`, one for each of its binders, each assumed at its declared (dependent) type: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm, which is closed over every payload.

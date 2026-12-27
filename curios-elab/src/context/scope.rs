@@ -7,7 +7,7 @@ use {
     },
     crate::{
         Context, DeadArm, Error, HeldFrames, KeyHead, Passed, Question, ScrutineeEntry, Whose,
-        at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance,
+        at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance, never_asked,
         zonk_solved_term_metas,
     },
     curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
@@ -194,14 +194,14 @@ impl<'s> Context<'s> {
         dead
     }
 
-    /// Say that the arm whose frame is being elaborated is never taken, its scrutinee `guard` being a local that stands for a value of another case: the match is that value's arm, so this one may be left out. What the value is, a number past a name or a list ahead of one, is known where the arm is entered and decided by no reduction, so the arm is told of here and not where a refusal asks.
-    pub(crate) fn known_elsewhere(&mut self, guard: &Term) -> Rc<DeadArm> {
-        let dead = Rc::new(DeadArm::Guard {
-            arm: Whose::Own,
-            guard: guard.clone().into(),
-            case: self.certifier_spelling(guard).into(),
-            called: Vec::new(),
-        });
+    /// Say that the arm whose frame is being elaborated is never taken, its case `asked`, the scrutinee `guard` being read as `value`, of another: the match is that value's arm, so this one may be left out. What the value is, a number past a name or a list ahead of one, is known where the arm is entered and decided by no reduction, so the arm is told of here and not where a refusal asks.
+    pub(crate) fn known_elsewhere(&mut self, [guard, value, asked]: [&Term; 3]) -> Rc<DeadArm> {
+        let dead = Rc::new(never_asked(
+            self,
+            Whose::Own,
+            [guard, value, asked],
+            Vec::new(),
+        ));
         self.typing.frames.rule_out(Rc::clone(&dead));
 
         dead
