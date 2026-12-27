@@ -28,7 +28,7 @@ mod host;
 use host::*;
 
 mod blocking;
-pub use blocking::{Blocking, blocking};
+use blocking::*;
 
 mod os_host;
 use os_host::*;

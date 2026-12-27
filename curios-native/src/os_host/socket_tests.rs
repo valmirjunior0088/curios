@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     super::*,
-    crate::{GUEST_HEAP, blocking, guest_store, handle_ref, test_support::test_engine},
+    crate::{GUEST_HEAP, guest_store, handle_ref, test_support::test_engine, worked},
     std::sync::mpsc,
     wasmtime::{AsContextMut, RootScope},
 };
@@ -938,14 +938,12 @@ fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
 fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     let host = Arc::new(OsHost::with_args(vec![]));
     let (signal, signalled) = mpsc::channel::<()>();
-    let work = blocking(move || {
+    let work = worked(move || {
         signalled.recv().unwrap();
 
         3u64
     });
-    let Err(token) = host.later(Box::pin(async move {
-        Box::new(work.await.expect("the pool runs the work")) as Settled
-    })) else {
+    let Err(token) = host.later(work.erased()) else {
         panic!("the work waits for its signal");
     };
 
@@ -955,10 +953,7 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     signal.send(()).unwrap();
     let listed = vec![token.clone(), token.clone()];
     assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
-    let Ok(Some(settled)) = host.settled(token) else {
-        panic!("the reply has come");
-    };
-    assert_eq!(*settled.downcast::<u64>().unwrap(), 3);
+    assert_eq!(read::<std::io::Result<u64>>(&host, &token).unwrap(), 3);
 }
 
 /// A connection the program let go of unclosed stays open until a collection finds it unreached, and its peer then reads its end.

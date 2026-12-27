@@ -4,7 +4,7 @@ use {
         lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
+        Awaited, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, Ended, ErrnoCodes,
         ExitAsked, Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow,
         SerialOp, SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited,
     },
@@ -568,7 +568,7 @@ struct MockSerial {
     bytes: Chunked,
 }
 
-/// What a non-stdio handle of [`MockHost`]'s names — the scripted, in-memory mirror of `OsHost`'s `OsResource`. The BSD lifecycle moves a handle between states: `socket_open` mints a `Socket` that `socket_connect` turns into an `Outbound` stream, and `socket_listen` mints a `Listener` that `socket_accept` pulls `Inbound` streams from; `file_open` files a `File`; `proc_spawn` files a `Child` with a `Piped` stream per piped output and a `Sink` for a piped stdin; `serial_open` files a `Serial` port; `later` files a reply to come, `Later` until it has come and `Settled` after. `handle_close` drops any kind.
+/// What a non-stdio handle of [`MockHost`]'s names — the scripted, in-memory mirror of `OsHost`'s `OsResource`. The BSD lifecycle moves a handle between states: `socket_open` mints a `Socket` that `socket_connect` turns into an `Outbound` stream, and `socket_listen` mints a `Listener` that `socket_accept` pulls `Inbound` streams from; `file_open` files a `File`; `proc_spawn` files a `Child` with a `Piped` stream per piped output and a `Sink` for a piped stdin; `serial_open` files a `Serial` port; `later` files a reply to come, a `Later` until the call that asked for it is over. `handle_close` drops any kind.
 enum MockResource {
     File(MockFile),
     Child(MockChild),
@@ -576,13 +576,11 @@ enum MockResource {
     Piped(Chunked),
     /// A piped stdin of a scripted child: writes are accepted and discarded.
     Sink,
-    /// A reply that comes later, filed by `later` with the [`MockNudge`] its future wakes: polled again once woken, and filed as `Settled` once it has come.
+    /// A reply that comes later, filed by `later` with the [`MockNudge`] that wakes it: looked at again once woken, and kept once it has come until `settled` takes it.
     Later {
-        answer: Answer,
+        reply: Awaited,
         nudge: Arc<MockNudge>,
     },
-    /// What a reply filed by `later` came to, until `settled` takes it.
-    Settled(Settled),
     /// A scripted connect under way: what `socket_finish_connect` will answer — the response to serve, or the refusal — once a watch of it has marked it due, which one does from the instant `at` on the mock's one timeline, and never where nothing answers.
     Connecting {
         outcome: Result<Chunked, Failure>,
@@ -619,7 +617,7 @@ impl MockResource {
             MockResource::Child(_) => "child",
             MockResource::Piped(_) => "pipe from a child",
             MockResource::Sink => "pipe to a child",
-            MockResource::Later { .. } | MockResource::Settled(_) => "reply to come",
+            MockResource::Later { .. } => "reply to come",
             MockResource::Connecting { .. }
             | MockResource::Outbound(_)
             | MockResource::Inbound(_)
@@ -736,25 +734,16 @@ fn due_at(handle: &Handle) -> Option<i128> {
     at.or_else(|| target.as_ref().and_then(due_at))
 }
 
-/// Whether the reply `resource` is has come, polled again where it woke since it was last looked at, and filed as what it came to once it has; what is no reply still to come is ready.
+/// Whether the reply `resource` is has come, looked at again where it woke since it last was; what is no reply is ready.
 fn has_come(resource: &mut Option<MockResource>) -> bool {
-    let polled = match resource {
-        Some(MockResource::Later { answer, nudge })
-            if nudge.woken.swap(false, Ordering::AcqRel) =>
-        {
-            polled(answer, nudge)
+    match resource {
+        Some(MockResource::Later { reply, nudge }) => {
+            match nudge.woken.swap(false, Ordering::AcqRel) {
+                true => reply.look(&mut Context::from_waker(&nudge.waker())),
+                false => reply.has_come(),
+            }
         }
-        Some(MockResource::Later { .. }) => return false,
-        _ => return true,
-    };
-
-    match polled {
-        Poll::Ready(settled) => {
-            *resource = Some(MockResource::Settled(settled));
-
-            true
-        }
-        Poll::Pending => false,
+        _ => true,
     }
 }
 
@@ -864,10 +853,17 @@ struct Wakes {
     rang: Condvar,
 }
 
-/// What wakes a reply the scripted host holds for later: the flag a look reads to know its future can move, and the count a wait sleeps on.
+/// What wakes a reply the scripted host holds for later: the flag a look reads to know it can be looked at again, and the count a wait sleeps on.
 struct MockNudge {
     woken: AtomicBool,
     wakes: Arc<Wakes>,
+}
+
+impl MockNudge {
+    /// What wakes this one's reply.
+    fn waker(self: &Arc<Self>) -> Waker {
+        Waker::from(Arc::clone(self))
+    }
 }
 
 impl Wake for MockNudge {
@@ -880,13 +876,6 @@ impl Wake for MockNudge {
         *self.wakes.count.lock().expect(UNPOISONED) += 1;
         self.wakes.rang.notify_all();
     }
-}
-
-/// Poll `answer` once, waking `nudge` when it can move again.
-fn polled(answer: &mut Answer, nudge: &Arc<MockNudge>) -> Poll<Settled> {
-    answer
-        .as_mut()
-        .poll(&mut Context::from_waker(&Waker::from(Arc::clone(nudge))))
 }
 
 /// A reply the script gives later: pending on its first poll, which wakes it at once, and there on the next — the one look a call answered later suspends for, as a native reply that takes its time makes it.
@@ -1430,41 +1419,48 @@ impl HostOps for MockHost {
         }
     }
 
-    fn later(&self, mut answer: Answer) -> Result<Settled, Handle> {
+    fn later(&self, mut reply: Later<Settled>) -> Result<Settled, Handle> {
         let nudge = Arc::new(MockNudge {
             woken: AtomicBool::new(false),
             wakes: Arc::clone(&self.wakes),
         });
 
-        match polled(&mut answer, &nudge) {
+        match reply.poll(&mut Context::from_waker(&nudge.waker())) {
             Poll::Ready(settled) => Ok(settled),
-            Poll::Pending => Err(self.mint(MockResource::Later { answer, nudge })),
+            Poll::Pending => Err(self.mint(MockResource::Later {
+                reply: Awaited::new(reply),
+                nudge,
+            })),
         }
     }
 
-    fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal> {
-        let come = locked(&h, |resource| match resource {
-            Some(MockResource::Later { answer, nudge }) => {
+    fn settled(&self, h: Handle, cut: bool) -> Result<Option<Ended>, Refusal> {
+        let ended = locked(&h, |resource| match resource.take() {
+            Some(MockResource::Later { reply, nudge }) => {
                 nudge.woken.store(false, Ordering::Release);
 
-                Some(polled(answer, nudge))
+                Some(
+                    match reply.ended(cut, &mut Context::from_waker(&nudge.waker())) {
+                        Ok(ended) => Some(ended),
+                        Err(reply) => {
+                            *resource = Some(MockResource::Later { reply, nudge });
+
+                            None
+                        }
+                    },
+                )
             }
-            resource => {
-                match resource.take_if(|resource| matches!(resource, MockResource::Settled(_))) {
-                    Some(MockResource::Settled(settled)) => Some(Poll::Ready(settled)),
-                    _ => None,
-                }
+            held => {
+                *resource = held;
+
+                None
             }
         })
         .flatten();
 
-        match come {
-            Some(Poll::Pending) => Ok(None),
-            Some(Poll::Ready(settled)) => {
-                let_go(&h);
-
-                Ok(Some(settled))
-            }
+        match ended {
+            Some(ended) => Ok(ended),
+            None if cut => Ok(Some(Ended::Cut)),
             None => Err(Refusal(
                 "the call asks again with a handle that names no reply this host holds".to_string(),
             )),

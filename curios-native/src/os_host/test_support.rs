@@ -8,19 +8,27 @@ use {super::*, std::sync::mpsc};
 
 /// What `later` comes to, filed with `host` and waited for as a run waits for it.
 pub fn come<R: Send + 'static>(host: &OsHost, later: Later<R>) -> R {
-    let answer: Answer = Box::pin(async move { Box::new(later.await) as Settled });
-    let settled = match host.later(answer) {
+    let settled = match host.later(later.erased()) {
         Ok(settled) => settled,
         Err(token) => loop {
             host.wait(vec![token.clone()]).expect("the wait ends");
 
-            if let Some(settled) = host
-                .settled(token.clone())
+            if let Some(Ended::Settled(settled)) = host
+                .settled(token.clone(), false)
                 .expect("the token names a reply")
             {
                 break settled;
             }
         },
+    };
+
+    *settled.downcast::<R>().expect("a reply settles as itself")
+}
+
+/// The reply filed with `host` under `token`, which has come and is the call's.
+pub fn read<R: 'static>(host: &OsHost, token: &Handle) -> R {
+    let Ok(Some(Ended::Settled(settled))) = host.settled(token.clone(), false) else {
+        panic!("the reply has come");
     };
 
     *settled.downcast::<R>().expect("a reply settles as itself")

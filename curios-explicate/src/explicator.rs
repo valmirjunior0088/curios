@@ -894,7 +894,7 @@ impl Explicator<'_> {
         carry
     }
 
-    /// The function a host call answered later suspends through: `later(token, again)` answers the suspension on the token's handle, with `again(token, true)`, the description dropping the call, as its cancel, `again(token, false)`, the one asking for its answer, as its rest, and no cells or frames. Built on first use and kept out of line, so every row's call waits in the one shape.
+    /// The function a host call answered later suspends through: `later(token, again)` answers the suspension on the token's handle, with `again(token, true)`, the description cutting the call, as its cancel, `again(token, false)`, the one asking for its answer, as its rest, and no cells or frames. Built on first use and kept out of line, so every row's call waits in the one shape.
     fn later(&mut self, row: curios_cps::RowId) -> curios_cps::FunctionId {
         if let Some(later) = self.later {
             return later;

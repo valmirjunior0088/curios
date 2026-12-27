@@ -92,32 +92,29 @@ fn writable_now_follows_a_pipe_end_as_its_reader_drains_it() {
 fn a_reply_to_come_wakes_the_wait_once_it_has_come() {
     let host = OsHost::with_args(vec![]);
     let (signal, signalled) = std::sync::mpsc::channel::<()>();
-    let work = blocking(move || {
+    let work = worked(move || {
         signalled.recv().unwrap();
 
         7u64
     });
 
     let token = host
-        .later(Box::pin(async move {
-            Box::new(work.await.expect("the pool runs the work")) as Settled
-        }))
+        .later(work.erased())
         .expect_err("the work waits for its signal");
     assert!(host.handle_ready(vec![token.clone()]).is_empty());
-    assert!(host.settled(token.clone()).unwrap().is_none());
+    assert!(host.settled(token.clone(), false).unwrap().is_none());
 
     signal.send(()).unwrap();
     host.wait(vec![token.clone()]).unwrap();
     assert_eq!(host.handle_ready(vec![token.clone()]), [0]);
 
-    let settled = host.settled(token.clone()).unwrap().expect("it has come");
-    assert_eq!(*settled.downcast::<u64>().unwrap(), 7);
-    assert!(host.settled(token).is_err());
+    assert_eq!(read::<std::io::Result<u64>>(&host, &token).unwrap(), 7);
+    assert!(host.settled(token, false).is_err());
 }
 
-/// Closing a reply still to come drops its future, which is how a call cancelled while it waits lets go of what it waited on.
+/// A cut of a call that only waits drops the future it waited on and is over at once, and a cut of what is over already finds nothing left to end.
 #[test]
-fn closing_a_reply_to_come_drops_its_future() {
+fn a_cut_of_what_only_waits_drops_its_future_and_is_over() {
     struct Held(Arc<AtomicBool>);
 
     impl Drop for Held {
@@ -131,17 +128,46 @@ fn closing_a_reply_to_come_drops_its_future() {
     let held = Held(Arc::clone(&dropped));
 
     let token = host
-        .later(Box::pin(async move {
-            let _held = held;
-            future::pending::<()>().await;
+        .later(
+            Later::new(async move {
+                let _held = held;
 
-            Box::new(()) as Settled
-        }))
+                future::pending::<()>().await
+            })
+            .erased(),
+        )
         .expect_err("a reply that never comes is filed");
     assert!(!dropped.load(Ordering::Acquire));
 
-    host.handle_close(token);
+    assert!(matches!(
+        host.settled(token.clone(), true),
+        Ok(Some(Ended::Cut))
+    ));
     assert!(dropped.load(Ordering::Acquire));
+    assert!(matches!(host.settled(token, true), Ok(Some(Ended::Cut))));
+}
+
+/// A cut of a call whose work runs on elsewhere is over once that work has ended: the call's handle is ready then and not before, and what the work came to is nobody's.
+#[test]
+fn a_cut_of_work_is_over_once_the_work_has_ended() {
+    let host = OsHost::with_args(vec![]);
+    let (signal, signalled) = std::sync::mpsc::channel::<()>();
+    let work = worked(move || {
+        signalled.recv().unwrap();
+
+        7u64
+    });
+
+    let token = host
+        .later(work.erased())
+        .expect_err("the work waits for its signal");
+    assert!(host.settled(token.clone(), true).unwrap().is_none());
+    assert!(host.handle_ready(vec![token.clone()]).is_empty());
+
+    signal.send(()).unwrap();
+    host.wait(vec![token.clone()]).unwrap();
+    assert_eq!(host.handle_ready(vec![token.clone()]), [0]);
+    assert!(matches!(host.settled(token, false), Ok(Some(Ended::Cut))));
 }
 
 /// The standard streams are open one way each, and using one the other way is `EBADF` — the operating system's own, which is the one the hosts without one answer in its place — as it is for any descriptor opened one way: never an invented end of stream, and never a write into a terminal the program only reads.

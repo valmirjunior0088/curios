@@ -1,13 +1,13 @@
 use {
     super::{Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
     crate::{
-        CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, blocking,
-        failure_from_error, in_turns, lookup_address, serial_frame, serial_speed,
+        CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, failure_from_error,
+        in_turns, left, lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileKind,
-        FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity,
-        Settled, StdioMode, TreeFailure, TtySize, Waited,
+        Awaited, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked, Failure,
+        FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
+        SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited,
     },
     dns_lookup::{AddrInfoHints, LookupErrorKind, SockType, getaddrinfo},
     rustix::{
@@ -208,13 +208,11 @@ fn start_client_tls(
 /// Every kind on which a peer decides — a socket in any state, an accepted stream, a pipe to a child, a FIFO or a device opened by path, a serial port — is filed non-blocking at the moment it is minted, so no row waits on a peer: a `handle_read`, `handle_write`, `socket_connect` or `socket_accept` that cannot progress answers `WouldBlock` and the host's wait between turns is the one place it sleeps. A regular file is synchronous, since the disk rather than a peer answers it.
 enum OsResource {
     File(Arc<std::fs::File>),
-    /// A reply that comes later, filed by `later` with the [`Nudge`] its future wakes: polled again once woken, and filed as `Settled` once it has come.
+    /// A reply that comes later, filed by `later` with the [`Nudge`] that wakes it: looked at again once woken, and kept once it has come until `settled` takes it.
     Later {
-        answer: Answer,
+        reply: Awaited,
         nudge: Arc<Nudge>,
     },
-    /// What a reply filed by `later` came to, until `settled` takes it.
-    Settled(Settled),
     /// A bare owned descriptor — the end a child's piped output is read through, filed by `proc_spawn`, or a device opened by path, filed by `file_open`. Named by what it holds, as `File` and `Listener` are, and the one thing separating it from `File` is that it is non-blocking for real: whoever files one makes it so first, so a reader suspends on `WouldBlock` instead of blocking the run, while `handle_read`, `handle_write`, `handle_watch` and `handle_close` serve it as they serve a file.
     Descriptor(Arc<OwnedFd>),
     /// The end a child's piped input is written through, filed by `proc_spawn` and served as a `Descriptor` is, beside the child, let go of once the program closed it: a wait to write it is a wait for that child to read. The end of an output is none: it ends as the child does, before how the child ended is known, so a program left to read it would take what a key cut short for the whole.
@@ -362,15 +360,14 @@ fn mint(resource: OsResource) -> Handle {
     })))
 }
 
-/// Poll every reply of `on` whose future was woken since it was last polled, under that reply's lock, filing what one comes to in its place.
+/// Look at every reply of `on` that was woken since it was last looked at, under its own lock, which keeps what one has come to.
 fn settle_woken(on: &[Handle]) {
     for handle in on {
         locked(handle, |held| {
-            if let Some(OsResource::Later { answer, nudge }) = &mut held.resource
+            if let Some(OsResource::Later { reply, nudge }) = &mut held.resource
                 && nudge.woken.swap(false, Ordering::AcqRel)
-                && let Poll::Ready(settled) = polled(answer, nudge)
             {
-                held.resource = Some(OsResource::Settled(settled));
+                reply.look(&mut Context::from_waker(&nudge.waker()));
             }
         });
     }
@@ -470,16 +467,22 @@ impl OsResource {
             OsResource::TlsConfig(_)
             | OsResource::Watch { .. }
             | OsResource::Deadline(_)
-            | OsResource::Later { .. }
-            | OsResource::Settled(_) => None,
+            | OsResource::Later { .. } => None,
         }
     }
 }
 
-/// What wakes a reply the host holds for later: the flag a wait reads to know the reply's future can move, and the host's wake pipe, written so a wait under way looks again.
+/// What wakes a reply the host holds for later: the flag a wait reads to know the reply can be looked at again, and the host's wake pipe, written so a wait under way looks again.
 struct Nudge {
     woken: AtomicBool,
     pipe: Option<Arc<OwnedFd>>,
+}
+
+impl Nudge {
+    /// What wakes this one's reply.
+    fn waker(self: &Arc<Self>) -> Waker {
+        Waker::from(Arc::clone(self))
+    }
 }
 
 impl Wake for Nudge {
@@ -528,13 +531,6 @@ fn lookup_failure(kind: LookupErrorKind, error: std::io::Error) -> Failure {
         | LookupErrorKind::Memory
         | LookupErrorKind::Unknown => Failure::Unnumbered,
     }
-}
-
-/// Poll `answer` once, waking `nudge` when it can move again.
-fn polled(answer: &mut Answer, nudge: &Arc<Nudge>) -> Poll<Settled> {
-    answer
-        .as_mut()
-        .poll(&mut Context::from_waker(&Waker::from(Arc::clone(nudge))))
 }
 
 /// Have no read or write of `end` wait.
@@ -921,7 +917,7 @@ impl OsHost {
         for (place, handle) in on.iter().enumerate() {
             let watch = locked(handle, |held| {
                 match &held.resource {
-                    Some(OsResource::Later { .. }) => later = true,
+                    Some(OsResource::Later { reply, .. }) if !reply.has_come() => later = true,
                     Some(OsResource::Watch { target, asked }) => {
                         return Some((target.clone(), *asked));
                     }
@@ -1814,10 +1810,9 @@ impl HostOps for OsHost {
 
     fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
         match lookup_address(&host, port) {
-            // The blocking `getaddrinfo`, run on the pool rather than the host's thread.
-            Ok(lookup) => Later::new(async move {
-                blocking(move || resolved(&lookup.host, lookup.port))
-                    .await
+            // The blocking `getaddrinfo`, run off the host's thread, and left running where the call is cut: how long it takes is a name server's to say.
+            Ok(lookup) => left(move || resolved(&lookup.host, lookup.port)).map(|found| {
+                found
                     .map_err(failure_from_error)
                     .flatten()
                     .map(|found| found.into_iter().map(Vec::into_boxed_slice).collect())
@@ -1955,7 +1950,7 @@ impl HostOps for OsHost {
                 return Err(Failure::NotFound);
             };
 
-            // Filed with the handshake still to run, as `tls_start` files the client side.
+            // Awaited with the handshake still to run, as `tls_start` files the client side.
             held.resource = Some(OsResource::ServerTls {
                 conn: Box::new(conn),
                 socket: Arc::clone(socket),
@@ -2106,43 +2101,50 @@ impl HostOps for OsHost {
         }
     }
 
-    fn later(&self, mut answer: Answer) -> Result<Settled, Handle> {
+    fn later(&self, mut reply: Later<Settled>) -> Result<Settled, Handle> {
         let wake = self.wake.get_or_init(WakePipe::open);
         let nudge = Arc::new(Nudge {
             woken: AtomicBool::new(false),
             pipe: wake.as_ref().ok().map(|wake| Arc::clone(&wake.write)),
         });
 
-        match polled(&mut answer, &nudge) {
+        match reply.poll(&mut Context::from_waker(&nudge.waker())) {
             Poll::Ready(settled) => Ok(settled),
-            Poll::Pending => Err(mint(OsResource::Later { answer, nudge })),
+            Poll::Pending => Err(mint(OsResource::Later {
+                reply: Awaited::new(reply),
+                nudge,
+            })),
         }
     }
 
-    fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal> {
-        let come = locked(&h, |held| match &mut held.resource {
-            // Polled whether or not it was woken: a future is free to be polled early, and the call that asks again is the one place nothing else would.
-            Some(OsResource::Later { answer, nudge }) => {
+    fn settled(&self, h: Handle, cut: bool) -> Result<Option<Ended>, Refusal> {
+        let ended = locked(&h, |held| match held.resource.take() {
+            // Looked at whether or not it was woken: a reply is free to be looked at early, and the call that asks again is the one place nothing else would.
+            Some(OsResource::Later { reply, nudge }) => {
                 nudge.woken.store(false, Ordering::Release);
 
-                Some(polled(answer, nudge))
+                Some(
+                    match reply.ended(cut, &mut Context::from_waker(&nudge.waker())) {
+                        Ok(ended) => Some(ended),
+                        Err(reply) => {
+                            held.resource = Some(OsResource::Later { reply, nudge });
+
+                            None
+                        }
+                    },
+                )
             }
             resource => {
-                match resource.take_if(|resource| matches!(resource, OsResource::Settled(_))) {
-                    Some(OsResource::Settled(settled)) => Some(Poll::Ready(settled)),
-                    _ => None,
-                }
+                held.resource = resource;
+
+                None
             }
         })
         .flatten();
 
-        match come {
-            Some(Poll::Pending) => Ok(None),
-            Some(Poll::Ready(settled)) => {
-                let_go(&h);
-
-                Ok(Some(settled))
-            }
+        match ended {
+            Some(ended) => Ok(ended),
+            None if cut => Ok(Some(Ended::Cut)),
             None => Err(Refusal(
                 "the call asks again with a handle that names no reply this host holds".to_string(),
             )),
@@ -2477,10 +2479,9 @@ impl HostOps for OsHost {
         });
 
         match drain {
-            // `tcdrain`, run on the pool rather than the host's thread, and what it answered.
-            Ok(drain) => Later::new(async move {
-                blocking(drain)
-                    .await
+            // `tcdrain`, run off the host's thread, and left running where the call is cut: how long it takes is the device's to say.
+            Ok(drain) => left(drain).map(|drained| {
+                drained
                     .map_err(failure_from_error)?
                     .map_err(|errno| failure_from_error(std::io::Error::from(errno)))
             }),

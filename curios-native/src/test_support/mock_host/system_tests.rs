@@ -183,13 +183,12 @@ fn a_scripted_reply_comes_on_its_second_look() {
     let (host, _io) = MockHost::builder().build();
     let reply = Looked::later(7u64);
     let token = host
-        .later(Box::pin(async move { Box::new(reply.await) as Settled }))
+        .later(reply.erased())
         .expect_err("the first look finds it pending");
 
     assert_eq!(host.handle_ready(vec![token.clone()]), [0]);
-    let settled = host.settled(token.clone()).unwrap().expect("it has come");
-    assert_eq!(*settled.downcast::<u64>().unwrap(), 7);
-    assert!(host.settled(token).is_err());
+    assert_eq!(read::<u64>(&host, &token), 7);
+    assert!(host.settled(token, false).is_err());
 }
 
 // A reply that comes from work run elsewhere wakes a wait that holds out for it alone, which sleeps until it does rather than refusing the run.
@@ -197,22 +196,19 @@ fn a_scripted_reply_comes_on_its_second_look() {
 fn a_wait_on_a_reply_to_come_sleeps_until_it_wakes() {
     let (host, _io) = MockHost::builder().build();
     let (signal, signalled) = mpsc::channel::<()>();
-    let work = blocking(move || {
+    let work = worked(move || {
         signalled.recv().unwrap();
 
         3u64
     });
 
     let token = host
-        .later(Box::pin(async move {
-            Box::new(work.await.expect("the pool runs the work")) as Settled
-        }))
+        .later(work.erased())
         .expect_err("the work waits for its signal");
     signal.send(()).unwrap();
     host.wait(vec![token.clone()]).unwrap();
 
-    let settled = host.settled(token).unwrap().expect("it has come");
-    assert_eq!(*settled.downcast::<u64>().unwrap(), 3);
+    assert_eq!(read::<std::io::Result<u64>>(&host, &token).unwrap(), 3);
 }
 
 /// A running child is not ready and cannot be waited for until a kill ends it by `SIGKILL`, which is recorded; a child that has ended is not signaled again, and nothing is recorded — the mirror of a native host that never signals a pid it has reaped.
@@ -445,14 +441,12 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     let (host, _io) = MockHost::builder().build();
     let host = Arc::new(host);
     let (signal, signalled) = mpsc::channel::<()>();
-    let work = blocking(move || {
+    let work = worked(move || {
         signalled.recv().unwrap();
 
         3u64
     });
-    let Err(token) = host.later(Box::pin(async move {
-        Box::new(work.await.expect("the pool runs the work")) as Settled
-    })) else {
+    let Err(token) = host.later(work.erased()) else {
         panic!("the work waits for its signal");
     };
 
@@ -462,10 +456,7 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     signal.send(()).unwrap();
     let listed = vec![token.clone(), token.clone()];
     assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
-    let Ok(Some(settled)) = host.settled(token) else {
-        panic!("the reply has come");
-    };
-    assert_eq!(*settled.downcast::<u64>().unwrap(), 3);
+    assert_eq!(read::<std::io::Result<u64>>(&host, &token).unwrap(), 3);
 }
 
 /// A directory is no file: it opens to be read and has nothing to read, and every other mode is refused, as the native host refuses it. A path beneath a file is beneath no directory.

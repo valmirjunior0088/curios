@@ -1,13 +1,12 @@
 use {
     super::{
         Asked, BundledPlugin, Import, Lift, Linking, Lower, Plugin, Raised, Reply, Stop, Unlinked,
-        made_from, replied, returning, taken,
+        made_from, raised, replied, returning, taken, worked,
     },
     curios_abi::{
-        Answer, Answered, Carrier, DEFECT, ENTRY, Failure, ForeignFunction, ForeignStore, Handle,
-        HostOp, HostOps, Mode, Namespace, PANIC, RowReply, RunAs, SerialFlow, SerialOp,
-        SerialParity, Settled, StdioMode, TEST_REPORT, WireReply, WireReturn, WireType,
-        for_each_host_op,
+        Answered, Carrier, DEFECT, ENTRY, Failure, ForeignFunction, ForeignStore, Handle, HostOp,
+        HostOps, Later, Mode, Namespace, PANIC, RowReply, RunAs, SerialFlow, SerialOp,
+        SerialParity, StdioMode, TEST_REPORT, WireReply, WireReturn, WireType, for_each_host_op,
     },
     curios_tracing::profile,
     std::{
@@ -364,11 +363,6 @@ pub const HOST_ANSWER: &str = "host::answer";
 /// The part of [`HOST_CALL`] that writes the reply back into the guest.
 pub const HOST_LOWER: &str = "host::lower";
 
-/// `future`, as the host files it: what it comes to, its type erased.
-fn filed<R: Send + 'static>(future: impl Future<Output = R> + Send + 'static) -> Answer {
-    Box::pin(async move { Box::new(future.await) as Settled })
-}
-
 /// What a call comes back with, as the type of what answers it states: the wire types that cross, in order, or nothing ever.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Returned {
@@ -508,8 +502,51 @@ impl Answers {
                 returned: Lo::returned(),
             },
             returning::<Li, Lo>(
-                move |caller, operands| Ok(Asked::Later(filed(f(Li::lift(caller, operands)?)))),
+                move |caller, operands| {
+                    Ok(Asked::Later(
+                        Later::new(f(Li::lift(caller, operands)?)).erased(),
+                    ))
+                },
                 |caller, settled| taken::<Lo>(settled)?.lower(caller),
+            ),
+        );
+    }
+
+    /// Answer the row declared as `name` with a typed closure run off the thread that asks, whose reply comes later: a call cut meanwhile is over once the closure has returned.
+    fn answer_blocking<Li, Lo, F>(&mut self, name: String, f: F)
+    where
+        Li: Lift + Send + 'static,
+        Lo: Lower + Send,
+        F: Fn(Li) -> Lo + Send + Sync + 'static,
+    {
+        let f = Arc::new(f);
+        let row = name.clone();
+
+        self.record(
+            name,
+            Stated {
+                params: Li::shape(),
+                returned: Lo::returned(),
+            },
+            returning::<Li, Lo>(
+                move |caller, operands| {
+                    let operands = Li::lift(caller, operands)?;
+                    let f = Arc::clone(&f);
+
+                    Ok(Asked::Later(worked(move || f(operands)).erased()))
+                },
+                move |caller, settled| {
+                    taken::<std::io::Result<Lo>>(settled)?
+                        .map_err(|error| {
+                            raised(
+                                "host failure",
+                                format_args!(
+                                    "{row}: the system gave no thread to answer it on: {error}"
+                                ),
+                            )
+                        })?
+                        .lower(caller)
+                },
             ),
         );
     }
@@ -535,7 +572,7 @@ impl Answers {
                         Answered::Now(reply) => {
                             profile!(HOST_LOWER => replied(reply, caller)).map(Asked::Now)
                         }
-                        Answered::Later(later) => Ok(Asked::Later(filed(later))),
+                        Answered::Later(later) => Ok(Asked::Later(later.erased())),
                     }
                 },
                 move |caller, settled| {
@@ -589,7 +626,7 @@ impl ForeignBindings {
         self.answers.answer(name.to_string(), f);
     }
 
-    /// Answer the row declared as `name`, as [`define`](Self::define) does, with a closure whose reply comes later: the future it hands back is filed with the host, polled where the row is called and again whenever it wakes, and the call suspends meanwhile, so the rest of the program runs on. The future does its waiting by being woken, so slow work runs elsewhere — [`blocking`](crate::blocking()) runs a blocking call on the runtime's pool, and an embedder's own runtime may run the rest — and the future only learns when it is done. A call dropped meanwhile drops the future.
+    /// Answer the row declared as `name`, as [`define`](Self::define) does, with a closure whose reply comes later: the future it hands back is filed with the host, polled where the row is called and again whenever it wakes, and the call suspends meanwhile, so the rest of the program runs on. The future does its waiting by being woken, so slow work runs elsewhere, as on an embedder's own runtime, and the future only learns when it is done. A call cut meanwhile drops the future and is over, so what it asked for is to end with the future: a blocking call does not, and is [`define_blocking`](Self::define_blocking)'s.
     pub fn define_async<Li, Lo, Fu, F>(&mut self, name: &str, f: F)
     where
         Li: Lift,
@@ -598,6 +635,16 @@ impl ForeignBindings {
         F: Fn(Li) -> Fu + Send + Sync + 'static,
     {
         self.answers.answer_later(name.to_string(), f);
+    }
+
+    /// Answer the row declared as `name`, as [`define`](Self::define) does, with a closure that may block: it runs on a thread of the runtime's, and the call suspends meanwhile, so the rest of the program runs on. Nothing can stop it, so a call cut meanwhile is over once the closure has returned, its reply unread, and a closure that never returns holds the branch that cut it. A system that gives no thread to run it on ends the run, naming the row. A panic in the closure is raised again on the thread the program runs on.
+    pub fn define_blocking<Li, Lo, F>(&mut self, name: &str, f: F)
+    where
+        Li: Lift + Send + 'static,
+        Lo: Lower + Send + 'static,
+        F: Fn(Li) -> Lo + Send + Sync + 'static,
+    {
+        self.answers.answer_blocking(name.to_string(), f);
     }
 
     /// Whether an answer here stands for the row declared as `name`: an embedder's closure, or a module resolved for it.

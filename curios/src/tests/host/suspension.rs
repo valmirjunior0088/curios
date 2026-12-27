@@ -5,7 +5,7 @@ use {
     curios_abi::{ForeignStore, HostOps},
     curios_common::fill,
     curios_module::RootSource,
-    curios_native::{ForeignBindings, OsHost, blocking, test_support::*},
+    curios_native::{ForeignBindings, OsHost, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
 };
@@ -722,20 +722,12 @@ fn a_branch_ticks_while_an_embedder_s_row_is_answered_later() {
     let (system, io) = MockHost::builder().build();
     let io = std::sync::Arc::new(io);
     let mut bindings = ForeignBindings::empty();
-    bindings.define_async("/fetch", {
+    bindings.define_blocking("/fetch", {
         let io = std::sync::Arc::clone(&io);
 
-        move |n: u64| {
-            let io = std::sync::Arc::clone(&io);
-
-            async move {
-                blocking(move || match came(|| io.output().starts_with(b"tick ")) {
-                    true => n * 2,
-                    false => 0,
-                })
-                .await
-                .expect("the pool runs the work")
-            }
+        move |n: u64| match came(|| io.output().starts_with(b"tick ")) {
+            true => n * 2,
+            false => 0,
         }
     });
 
@@ -780,17 +772,9 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_row_answered_later() {
     ));
 
     let mut bindings = ForeignBindings::empty();
-    bindings.define_async("/fetch", move |n: u64| {
-        let marker = marker.clone();
-
-        async move {
-            blocking(move || match came(|| marker.exists()) {
-                true => n * 2,
-                false => 0,
-            })
-            .await
-            .expect("the pool runs the work")
-        }
+    bindings.define_blocking("/fetch", move |n: u64| match came(|| marker.exists()) {
+        true => n * 2,
+        false => 0,
     });
 
     assert_eq!(ran(program, OsHost::with_args(vec![]), bindings), 0);
@@ -800,7 +784,7 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_row_answered_later() {
     );
 }
 
-// A call cancelled while its answer is pending drops the future behind it: the timeout's cancel drops the call's token through its row, and the host lets go of what the call waited on.
+// A call cut while its answer is pending drops the future behind it: the timeout's cancel cuts the call through its row, and the host lets go of what the call waited on.
 #[test]
 fn a_call_cancelled_while_its_answer_is_pending_drops_the_future() {
     struct Held(std::sync::Arc<std::sync::atomic::AtomicBool>);
@@ -843,4 +827,40 @@ fn a_call_cancelled_while_its_answer_is_pending_drops_the_future() {
     assert_eq!(ran(program, system, bindings), 0);
     assert_eq!(io.output(), b"timed out");
     assert!(dropped.load(std::sync::atomic::Ordering::Acquire));
+}
+
+// Work on a thread cannot be stopped, so a call cut while its work runs is over once the work has returned, and the rest of the program runs meanwhile: the work returns only once the other branch's tick is in the output, which that branch writes long after the timeout has passed, so a cut that held the program would time the work out, and one that left the work running would write `timed out` ahead of the tick.
+#[test]
+fn a_cut_waits_for_an_embedder_s_work_while_another_branch_runs() {
+    let (system, io) = MockHost::builder().build();
+    let io = std::sync::Arc::new(io);
+    let ended = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut bindings = ForeignBindings::empty();
+    bindings.define_blocking("/work", {
+        let (io, ended) = (std::sync::Arc::clone(&io), std::sync::Arc::clone(&ended));
+
+        move |n: u64| {
+            let seen = came(|| io.output().starts_with(b"tick "));
+            ended.store(seen, std::sync::atomic::Ordering::Release);
+
+            n
+        }
+    });
+
+    let program = compiled(
+        r#"
+        use /std/{Io}
+        use /std/time/{Duration}
+        foreign work(Nat) -> Nat;
+        let entry() -> /std/Io({}) =>
+            let tick = Io/bind(Io/sleep(Duration/of_millis(50)), (_) => /std/print("tick "));
+            let (came, _) = Io/both(Io/timeout(Duration/of_millis(10), work(1)), tick)!;
+            /std/print(match came | some(_) => "came" | none() => "timed out" end);
+        entry()
+        "#,
+    );
+
+    assert_eq!(ran(program, system, bindings), 0);
+    assert_eq!(io.output(), b"tick timed out");
+    assert!(ended.load(std::sync::atomic::Ordering::Acquire));
 }

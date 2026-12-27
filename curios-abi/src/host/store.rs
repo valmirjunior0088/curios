@@ -445,9 +445,9 @@ pub struct WireSignature {
     pub returns: WireReturn,
 }
 
-/// The lane a row that returns carries beside what its declaration states, on every import alike, so no answerer's nature changes what crosses. It comes in as two operands: the token of a call still pending, `none` on a first call, and whether the guest drops it rather than asks for its answer. It goes out as one result: the token of a call still pending, `none` where it answered. Whoever answers a row decides whether its answer may come later; nothing a program declares says so.
+/// The lane a row that returns carries beside what its declaration states, on every import alike, so no answerer's nature changes what crosses. It comes in as two operands: the token of a call still pending, `none` on a first call, and whether the guest cuts it rather than asks for its answer. It goes out as one result: the token of a call still pending, `none` where it answered, or where it was cut and what it asked for has ended. Whoever answers a row decides whether its answer may come later; nothing a program declares says so.
 ///
-/// A first call is `(none, false)`, asking again `(some(h), false)` and dropping `(some(h), true)`. Once a token is given the operands are not read, so a guest sends fillers in their place.
+/// A first call is `(none, false)`, asking again `(some(h), false)` and cutting `(some(h), true)`. A cut whose call answers its token again waits on it as any call does, and asks again. Once a token is given the operands are not read, so a guest sends fillers in their place.
 pub const LANE_IN: [WireType; 2] = [WireType::Option(WireLeaf::Handle), WireType::Bool];
 
 /// The lane's one result: see [`LANE_IN`].

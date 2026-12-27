@@ -4,7 +4,7 @@ use {
     super::*,
     crate::Outcome,
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat,
+        ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked, Failure, FileStat,
         Handle, HostOp, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
         StdioMode, TreeFailure, TtySize, Waited, for_each_host_op,
     },
@@ -516,12 +516,12 @@ macro_rules! declare_lying_host {
                 self.inner.wait(on)
             }
 
-            fn later(&self, answer: Answer) -> Result<Settled, Handle> {
-                self.inner.later(answer)
+            fn later(&self, reply: Later<Settled>) -> Result<Settled, Handle> {
+                self.inner.later(reply)
             }
 
-            fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal> {
-                self.inner.settled(h)
+            fn settled(&self, h: Handle, cut: bool) -> Result<Option<Ended>, Refusal> {
+                self.inner.settled(h, cut)
             }
         }
     };

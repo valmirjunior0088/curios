@@ -9,16 +9,12 @@
 use {
     super::{
         ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat, Handle,
-        Held, Mode, Refusal, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure, TtySize,
-        WireBool, WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireList, WireNat, WireOption,
-        WireResults, WireReturn, WireType, Wired,
+        Held, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure,
+        TtySize, WireBool, WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireList, WireNat,
+        WireOption, WireResults, WireReturn, WireType, Wired,
     },
     crate::StatusCodes,
-    std::{
-        convert::identity,
-        pin::Pin,
-        task::{Context, Poll},
-    },
+    std::convert::identity,
 };
 
 #[cfg(test)]
@@ -629,24 +625,6 @@ impl WireReply for ExitAsked {
 
     fn encode(self) -> Encoded<Self::Values> {
         Encoded::Exit(self.0, ())
-    }
-}
-
-/// A reply that comes later: what a row's host answers where the reply is not there yet. The host files it and polls it between a program's turns, the call that asked suspending meanwhile on the handle it is filed under ([`HostOps::later`](super::HostOps::later)), and it crosses as `R` does once it has come.
-pub struct Later<R>(Pin<Box<dyn Future<Output = R> + Send>>);
-
-impl<R> Later<R> {
-    /// The reply `future` comes to.
-    pub fn new(future: impl Future<Output = R> + Send + 'static) -> Self {
-        Self(Box::pin(future))
-    }
-}
-
-impl<R> Future for Later<R> {
-    type Output = R;
-
-    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<R> {
-        self.0.as_mut().poll(context)
     }
 }
 

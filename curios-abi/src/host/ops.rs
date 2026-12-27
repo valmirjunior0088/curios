@@ -8,17 +8,17 @@
 //!
 //! Every row returns. `proc_exit`'s reply is an [`ExitAsked`], which crosses nothing back: the run keeps its code and ends with it where the program next waits, past the cancel of what it waits in, so a host never ends the instance in the middle of a call.
 //!
-//! A row whose reply is a [`Later`] is answered later: the host's method hands back the reply's future, which the host files ([`HostOps::later`]) while the call suspends on it. It crosses as the reply inside does, since every row that returns carries the lane a call answered later travels in, so the table states only that the host's answer takes its time. `dns_lookup` and `serial_drain` are such rows, each a blocking wait run off the host's thread.
+//! A row whose reply is a [`Later`] is answered later: the host's method hands back the reply to come, which the host files ([`HostOps::later`]) while the call suspends on it. It crosses as the reply inside does, since every row that returns carries the lane a call answered later travels in, so the table states only that the host's answer takes its time. `dns_lookup` and `serial_drain` are such rows, each a blocking wait run off the host's thread.
 //!
 //! **A row is a `foreign` declaration of the standard library.** `module` names the `/std` module that declares it, by the host's own method name, so `handle_read` in `internal/Handle` is `/std/internal/Handle/handle_read` ([`HostOp::declared`]): the name a program imports, and the name a host answers. It is a clause of the row rather than a lookup beside the table, so a new row cannot go without one, and `curios-prelude`'s `the_library_declares_every_row_a_host_answers` holds the library's declarations to the table, by name and by signature, in both directions. No program names a row any other way: what a term carries is the declaration ([`ForeignFunction`](super::ForeignFunction)), as it carries a package's.
 
 use {
     super::{
-        ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat, Handle,
-        Later, Mode, Refusal, RowReply, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure,
-        TtySize, Waited, WireOperand, WireReply, WireSignature,
+        ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked, Failure, FileStat,
+        Handle, Later, Mode, Refusal, RowReply, SerialFlow, SerialOp, SerialParity, Settled,
+        StdioMode, TreeFailure, TtySize, Waited, WireOperand, WireReply, WireSignature,
     },
-    std::{any::Any, pin::Pin, sync::LazyLock},
+    std::sync::LazyLock,
 };
 
 /// The one authored table of the host's operations. Invoked with the name of a callback macro (`for_each_host_op!(my_callback)`), it applies that callback to the whole table, so every projection comes off this single source. Each row is `Variant: fn method(param: Type, …) -> Reply { module: path, yields: label }`, `yields` there where the reply's type takes a label: the variant is the row's [`HostOp`], the method name the [`HostOps`] method and the label `module` declares the row by, and the brace group holds what the types cannot say.
@@ -119,7 +119,7 @@ macro_rules! for_each_host_op {
             /// Drive serial port `h`: `op` is a `SerialOpCodes` tag — `DTR` or `RTS` set to the level `on`, or `DISCARD_INPUT`, which drops what the device sent and the program has not read (`on` ignored). A handle that is not a serial port — a standard stream, a file, a pipe, a socket — is `NotFound`. Break and the four status lines are deliberately absent until a program needs them.
             SerialControl: fn serial_control(h: Handle, op: SerialOp, on: bool) -> Result<(), Failure> { module: Serial }
 
-            /// Wait for serial port `h` to send what it has accepted, answered later: `Ok` once the output has left the system, and the failure of a port that can no longer send it. The wait runs off the host's thread, and the call suspends while it does; a call dropped meanwhile abandons the wait without stopping it or the output, so what the wait holds, a thread and a copy of the descriptor on the native host, is held until the output has left or the port closes. Closing the port discards what is unsent, which ends a wait under way. `NotFound` for a handle that is not a serial port.
+            /// Wait for serial port `h` to send what it has accepted, answered later: `Ok` once the output has left the system, and the failure of a port that can no longer send it. The wait runs off the host's thread, and the call suspends while it does; a call cut meanwhile is over at once and abandons the wait without stopping it or the output, so what the wait holds, a thread and a copy of the descriptor on the native host, is held until the output has left or the port closes. Closing the port discards what is unsent, which ends a wait under way. `NotFound` for a handle that is not a serial port.
             SerialDrain: fn serial_drain(h: Handle) -> Later<Result<(), Failure>> { module: Serial }
 
             /// The serial devices the system has, each by a path `serial_open` takes, sorted so two listings agree; none is the empty list. On Linux, every terminal with a device behind it whose port the driver found, by its `/dev/serial/by-id` name where the system keeps one that can be read — a name that says what the device is and outlives the order it was plugged in — and by its node otherwise, as an onboard port is; on macOS, the callout devices, `/dev/cu.*`.
@@ -219,11 +219,11 @@ macro_rules! declare_host_rows {
             /// Wait until a handle of `on` is ready, as `handle_ready` would report it, or the run is asked to end — at once where either already is, and never before: a sleep the system ends early is slept again. No program calls it: a program suspends on `on`, and the host's loop waits here before advancing it, so the rest it advances finds what it waited for; once a program has returned, its run waits here for a standard stream to take what is still held of its writes. A system that refuses the wait refuses the run, naming why. `on` is never empty, which is a program waiting on nothing the host holds, and the loop's to report.
             fn wait(&self, on: Vec<Handle>) -> Result<Waited, Refusal>;
 
-            /// File `answer`, a reply that comes later, polled once here: what it settled with where that is at once, or else the handle it is filed under, which is ready once it has settled. No program calls it, nor [`settled`](HostOps::settled): the run's adapter for a row files what the row's answerer hands it, the call suspends on the handle, and the call that asks again reads the reply back. `handle_close` drops a filed answer, and its future with it.
-            fn later(&self, answer: Answer) -> Result<Settled, Handle>;
+            /// File `reply`, one that comes later, looked at once here: what it settled with where that is at once, or else the handle it is filed under, which is ready once it has come. No program calls it, nor [`settled`](HostOps::settled): the run's adapter for a row files what the row's answerer hands it, the call suspends on the handle, and the call that asks again finds here how it is over.
+            fn later(&self, reply: Later<Settled>) -> Result<Settled, Handle>;
 
-            /// What the answer filed under `h` settled with, which leaves it filed no longer, or `None` while it has not settled. A handle that names no answer refuses the call.
-            fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal>;
+            /// How the call whose reply is filed under `h` is over, which leaves it filed no longer, or `None` while it is not; `cut` where the call is cut by this asking. A cut is over once what the call asked for has ended ([`Awaited`](super::Awaited)), and the handle is ready then, as it is once a reply has come. A handle that names no reply refuses a call that asks for one, and a cut of it finds nothing left to end.
+            fn settled(&self, h: Handle, cut: bool) -> Result<Option<Ended>, Refusal>;
         }
 
         /// A host standing in front of another: every row is the one behind's unless the front writes its own, and so are the three methods no row names. A front is a [`HostOps`] by what it writes and what it leaves, so a host that reads a few rows of the conversation a program has with another states those rows and nothing else.
@@ -247,13 +247,13 @@ macro_rules! declare_host_rows {
             }
 
             /// [`HostOps::later`], filed with the host behind.
-            fn later(&self, answer: Answer) -> Result<Settled, Handle> {
-                self.behind().later(answer)
+            fn later(&self, reply: Later<Settled>) -> Result<Settled, Handle> {
+                self.behind().later(reply)
             }
 
-            /// [`HostOps::settled`], read from the host behind.
-            fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal> {
-                self.behind().settled(h)
+            /// [`HostOps::settled`], asked of the host behind.
+            fn settled(&self, h: Handle, cut: bool) -> Result<Option<Ended>, Refusal> {
+                self.behind().settled(h, cut)
             }
         }
 
@@ -268,22 +268,16 @@ macro_rules! declare_host_rows {
                 HostFront::wait(self, on)
             }
 
-            fn later(&self, answer: Answer) -> Result<Settled, Handle> {
-                HostFront::later(self, answer)
+            fn later(&self, reply: Later<Settled>) -> Result<Settled, Handle> {
+                HostFront::later(self, reply)
             }
 
-            fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal> {
-                HostFront::settled(self, h)
+            fn settled(&self, h: Handle, cut: bool) -> Result<Option<Ended>, Refusal> {
+                HostFront::settled(self, h, cut)
             }
         }
     };
 }
-
-/// What a reply that comes later settles with, its type erased for the host that holds it: only the adapter that filed it reads it back, as the reply it was.
-pub type Settled = Box<dyn Any + Send>;
-
-/// A reply that comes later, as the host holds it ([`HostOps::later`]).
-pub type Answer = Pin<Box<dyn Future<Output = Settled> + Send>>;
 
 for_each_host_op!(declare_host_rows);
 

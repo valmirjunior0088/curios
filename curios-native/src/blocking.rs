@@ -1,32 +1,41 @@
-//! Blocking work run off the thread that asks for it: [`blocking`], and the pool of threads it runs on.
+//! Blocking work run off the thread that asks for it, and the threads it runs on: what a cut waits for ([`worked`]), and what a cut leaves running ([`left`]).
 //!
-//! **A thread is started where none is idle, up to a bound, and ends once it has been idle a while.** A blocking call cannot be stopped, so one that never returns — a serial port's drain on a device that takes no output, a name lookup the system resolver never answers — holds its thread for good. A pool of a fixed few would let such calls hold all of it, and every other piece of blocking work would wait behind them; a pool that starts a thread where none is idle keeps them apart, and the bound keeps a flood of them from costing more threads than [`THREADS`].
+//! **A blocking call cannot be stopped, so its thread is held until it returns.** Work whose cut is over once it has ended has no more threads than there are branches of a program waiting for it, so nothing bounds them here: how many branches there are is the program's to say, and a bound would let that many stuck calls deny every other. A thread is started where none is idle, and ends once it has been idle a while.
 //!
-//! **Where the system refuses the pool its last thread, the work queued for one is refused, never run on the thread that asked.** That thread is the host's, which never waits on a peer, as the crate's `README.md` decides, and nothing else would ever take the work; so each piece answers the system's error, which its row answers in its failure lane.
+//! **What a cut leaves running is bounded, and apart.** A name lookup the resolver never answers and a serial port's drain on a device that takes no output are over for the program as they are cut, and their threads are not, so a program that asks again and again would pile them up. They have threads of their own, at most [`LEFT_THREADS`], past which such work waits for one to come free, and nothing else waits behind them.
+//!
+//! **Where the system refuses a pool its last thread, the work queued for one is refused, never run on the thread that asked.** That thread is the host's, which never waits on a peer, as the crate's `README.md` decides, and nothing else would ever take the work; so each piece answers the system's error, which its row answers in its failure lane, and an embedder's work, whose row may have none, ends the run with.
 
-use std::{
-    collections::VecDeque,
-    io, mem,
-    panic::{self, AssertUnwindSafe},
-    pin::Pin,
-    sync::{Arc, Condvar, Mutex},
-    task::{Context, Poll, Waker},
-    thread,
-    time::Duration,
+use {
+    curios_abi::Later,
+    std::{
+        collections::VecDeque,
+        io, mem,
+        panic::{self, AssertUnwindSafe},
+        pin::Pin,
+        sync::{Arc, Condvar, Mutex},
+        task::{Context, Poll, Waker},
+        thread,
+        time::Duration,
+    },
 };
 
-/// The most threads the pool runs at once: past it, work waits for a thread to come free.
-const THREADS: usize = 64;
+/// The most threads that run at once what a cut leaves running: past it, such work waits for a thread to come free.
+const LEFT_THREADS: usize = 64;
 
 /// How long a thread waits for work before it ends.
 const KEEP_ALIVE: Duration = Duration::from_secs(10);
 
-/// Run `work` on the runtime's pool of threads, off the thread that asks, and answer what it returns once it has: what a host or an embedder answers a row later with where the answer is a blocking call. The future only learns that `work` is done, so any executor may await it, the run's own among them; dropping it leaves `work` to finish, its answer unread. A panic in `work` is raised again where the future is polled. Where the system refuses the pool every thread, `work` never runs, and the future answers the error the system refused the last one with.
-pub fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Blocking<T> {
-    let (job, answer) = handed(work);
-    POOL.run(job);
+/// Run `work` off the thread that asks, and answer later what it returns, or the error the system refused it a thread with, `work` never run then. A call cut meanwhile is over once `work` has returned. A panic in `work` is raised again where the reply is looked at.
+pub fn worked<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Later<io::Result<T>> {
+    Later::worked(WORKED.start(work))
+}
 
-    answer
+/// [`worked`] for work that may never return, whose cut leaves it running, its answer unread: one of at most [`LEFT_THREADS`] at once.
+pub fn left<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Later<io::Result<T>> {
+    Later::new(LEFT.start(work))
 }
 
 /// The job that runs `work`, or is refused, and the future that answers what came of it.
@@ -55,8 +64,8 @@ fn handed<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> (Job,
     (job, Blocking(outcome))
 }
 
-/// What [`blocking`]'s work returns, once it has.
-pub struct Blocking<T>(Arc<Mutex<Outcome<T>>>);
+/// What a piece of blocking work returns, once it has: private, since dropping it does not end the work, which only the [`Later`] made of it says.
+struct Blocking<T>(Arc<Mutex<Outcome<T>>>);
 
 /// What a piece of blocking work came to, if it has, and the waker of whoever waits for it: what it returned or the panic it raised, or the error that left it no thread.
 struct Outcome<T> {
@@ -93,8 +102,10 @@ impl<T> Future for Blocking<T> {
 /// One piece of work a thread of the pool runs, handed `Ok` by the thread that runs it, or the error that left the pool no thread to run it on.
 type Job = Box<dyn FnOnce(io::Result<()>) + Send>;
 
-/// The pool's threads and the work waiting for one.
+/// Threads, and the work waiting for one.
 struct Pool {
+    /// The most threads that run at once, where anything bounds them.
+    most: Option<usize>,
     state: Mutex<State>,
     /// Signalled where work arrives for a thread that is idle.
     arrived: Condvar,
@@ -108,11 +119,16 @@ struct State {
     threads: usize,
 }
 
-static POOL: Pool = Pool::new();
+/// The threads of what a cut waits for.
+static WORKED: Pool = Pool::new(None);
+
+/// The threads of what a cut leaves running.
+static LEFT: Pool = Pool::new(Some(LEFT_THREADS));
 
 impl Pool {
-    const fn new() -> Self {
+    const fn new(most: Option<usize>) -> Self {
         Self {
+            most,
             state: Mutex::new(State {
                 queue: VecDeque::new(),
                 idle: 0,
@@ -120,6 +136,17 @@ impl Pool {
             }),
             arrived: Condvar::new(),
         }
+    }
+
+    /// Run `work` on a thread, and answer what it returns once it has.
+    fn start<T: Send + 'static>(
+        &'static self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Blocking<T> {
+        let (job, answer) = handed(work);
+        self.run(job);
+
+        answer
     }
 
     /// Queue `job` for a thread: an idle one where the queue leaves one free, a new one where none is and the bound allows, and otherwise the next to come free. A system that refuses the new thread is answered by [`refused`](Self::refused).
@@ -147,7 +174,7 @@ impl Pool {
             self.arrived.notify_one();
             return false;
         }
-        if state.threads >= THREADS {
+        if self.most.is_some_and(|most| state.threads >= most) {
             return false;
         }
 

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_abi::{ErrnoCodes, Failure, Handle, HostFront, HostOp, Refusal, Settled, StatusCodes},
+    curios_abi::{Ended, ErrnoCodes, Failure, Handle, HostFront, HostOp, Refusal, StatusCodes},
     curios_native::{ForeignBindings, test_support::*},
 };
 
@@ -138,7 +138,7 @@ impl HostFront for Refusing {
         Err(Refusal("the system gave no randomness".to_string()))
     }
 
-    fn settled(&self, _h: Handle) -> Result<Option<Settled>, Refusal> {
+    fn settled(&self, _h: Handle, _cut: bool) -> Result<Option<Ended>, Refusal> {
         Err(Refusal("no answer is filed under the handle".to_string()))
     }
 }

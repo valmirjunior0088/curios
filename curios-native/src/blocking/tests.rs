@@ -8,7 +8,7 @@ fn polled(answer: &mut Blocking<u64>) -> Poll<std::io::Result<u64>> {
 // While another thread of the pool stands, a refused one leaves the work queued for it; once none does, each piece of work is refused with the system's error, and none runs on the thread that asked.
 #[test]
 fn work_is_refused_with_the_system_s_error_once_no_thread_is_left_to_take_it() {
-    let pool = Pool::new();
+    let pool = Pool::new(None);
     let (first, mut first_answer) = handed(|| 1);
     let (second, mut second_answer) = handed(|| 2);
     assert!(pool.queued(first));
@@ -26,4 +26,16 @@ fn work_is_refused_with_the_system_s_error_once_no_thread_is_left_to_take_it() {
         };
         assert_eq!(error.raw_os_error(), refusal.raw_os_error());
     }
+}
+
+// Work past a pool's bound waits for a thread to come free, and a pool with none starts a thread for each piece no idle one takes.
+#[test]
+fn a_bound_is_a_pool_s_own() {
+    let queued = |pool: &Pool| pool.queued(handed(|| 0u64).0);
+
+    let bounded = Pool::new(Some(2));
+    assert_eq!([(); 3].map(|()| queued(&bounded)), [true, true, false]);
+
+    let unbounded = Pool::new(None);
+    assert!((0..=LEFT_THREADS).all(|_| queued(&unbounded)));
 }

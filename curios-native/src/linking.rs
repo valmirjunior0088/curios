@@ -10,8 +10,8 @@ use {
         handle_ref, host_func_type, raised_defect,
     },
     curios_abi::{
-        Answer, AnyCarrier, ForeignFunction, HostOps, I32Carrier, LANE_IN, Namespace, Refusal,
-        Settled, Termination,
+        AnyCarrier, Ended, ForeignFunction, HostOps, I32Carrier, LANE_IN, Later, Namespace,
+        Refusal, Settled, Termination,
     },
     curios_tracing::profile,
     std::sync::Arc,
@@ -54,7 +54,7 @@ impl Import<'_> {
 /// How an answer is linked: the definition of the import it answers.
 pub type Linking = Arc<dyn Fn(Import<'_>) -> wasmtime::Result<()> + Send + Sync>;
 
-/// What a call through the lane comes in with beside its operands: the token of the call still pending, null where it is a first one, and whether that call is dropped.
+/// What a call through the lane comes in with beside its operands: the token of the call still pending, null where it is a first one, and whether that call is cut.
 pub type Lane = (Reference, i32);
 
 /// The wasm values an answer takes, ahead of the lane where its row returns: none, one, or a tuple of one an operand.
@@ -98,9 +98,9 @@ macro_rules! operands {
                     .func_wrap(
                         Namespace::Ffi.as_str(),
                         import.row.name(),
-                        move |mut caller: Caller<'_, Guest>, $($param: $value,)* token: Reference, dropped: i32| {
+                        move |mut caller: Caller<'_, Guest>, $($param: $value,)* token: Reference, cut: i32| {
                             profile!(HOST_CALL, group = &name);
-                            call(&mut caller, $made, (token, dropped))
+                            call(&mut caller, $made, (token, cut))
                         },
                     )
                     .map(drop)
@@ -242,7 +242,7 @@ payload!(A 0, B 1);
 payload!(A 0, B 1, C 2);
 payload!(A 0, B 1, C 2, D 3);
 
-/// What a call that asks its answer nothing comes back with: what the answer it left pending settled with, or fillers beside a token, that of the call still pending, or null where it was dropped.
+/// What a call that asks its answer nothing comes back with: what the answer it left pending settled with, or fillers beside a token, that of the call still pending, or null where it was cut and what it asked for has ended.
 pub enum Came {
     Settled(Settled),
     Fillers(Reference),
@@ -250,54 +250,49 @@ pub enum Came {
 
 /// What the call of the row declared as `name` that came in with `lane` comes back with, or `None` where it is a first call, which asks its answer.
 ///
-/// A call that asks again with a token reads the reply back once it has settled, and fillers beside the token again until then; a token that names no answer `host` holds refuses the call. A call that drops its token closes it, which drops the future, and answers fillers, as one that drops nothing does.
+/// A call that asks again with a token reads the reply back once it has come, and fillers beside the token again until then; a token that names no reply `host` holds refuses the call. A call that is cut with its token answers fillers beside it too, until what it asked for has ended, and beside none once it has, which is how it answers from then on, however it is asked; so does one cut with none.
 pub fn came(
     caller: &mut Caller<'_, Guest>,
     host: &(dyn HostOps + Send + Sync),
     name: &str,
-    (token, dropped): Lane,
+    (token, cut): Lane,
 ) -> wasmtime::Result<Option<Came>> {
     let pending = token
         .map(|token| handle_of(&mut *caller, Some(&token)))
         .transpose()?;
 
-    match (pending, bool_of(dropped)?) {
+    match (pending, bool_of(cut)?) {
         (None, false) => Ok(None),
-        (Some(pending), false) => match host.settled(pending) {
-            Ok(Some(settled)) => Ok(Some(Came::Settled(settled))),
+        (None, true) => Ok(Some(Came::Fillers(None))),
+        (Some(pending), cut) => match host.settled(pending, cut) {
+            Ok(Some(Ended::Settled(settled))) => Ok(Some(Came::Settled(settled))),
+            Ok(Some(Ended::Cut)) => Ok(Some(Came::Fillers(None))),
             Ok(None) => Ok(Some(Came::Fillers(token))),
             // A call asks again only with the token its own filing answered, so a host that holds no answer under it is a defect and no failure of the machine's.
             Err(Refusal(why)) => Err(raised_defect(format_args!("{name}: {why}"))),
         },
-        (pending, true) => {
-            if let Some(pending) = pending {
-                host.handle_close(pending);
-            }
-
-            Ok(Some(Came::Fillers(None)))
-        }
     }
 }
 
-/// What a first call comes back with whose answer is the future `answer`: filed with `host`, what it settled with where the host found it settled at once, and fillers beside the token it is filed under otherwise, which the call suspends on.
+/// What a first call comes back with whose reply is `reply`, one that comes later: filed with `host`, what it settled with where the host found it settled at once, and fillers beside the token it is filed under otherwise, which the call suspends on.
 fn filing(
     caller: &mut Caller<'_, Guest>,
     host: &(dyn HostOps + Send + Sync),
-    answer: Answer,
+    reply: Later<Settled>,
 ) -> wasmtime::Result<Came> {
-    match host.later(answer) {
+    match host.later(reply) {
         Ok(settled) => Ok(Came::Settled(settled)),
         Err(token) => handle_ref(caller, token).map(|token| Came::Fillers(Some(token))),
     }
 }
 
-/// What an answer comes back with where it is asked: its reply, or the future of one for the host to file.
+/// What an answer comes back with where it is asked: its reply, or one that comes later for the host to file.
 pub enum Asked<R> {
     Now(R),
-    Later(Answer),
+    Later(Later<Settled>),
 }
 
-/// How the answer to a row that returns is linked, its operands read as `Li` and its reply written as `Lo`: `ask` asks it for its reply to a first call's operands, and `settle` writes the reply a future of it settled with, where a call asks again for one.
+/// How the answer to a row that returns is linked, its operands read as `Li` and its reply written as `Lo`: `ask` asks it for its reply to a first call's operands, and `settle` writes the reply one that came later settled with, where a call asks again for it.
 pub fn returning<Li: Lift, Lo: Lower>(
     ask: impl Fn(&mut Caller<'_, Guest>, Li::Crossed) -> wasmtime::Result<Asked<Lo::Crossed>>
     + Send
@@ -320,7 +315,7 @@ pub fn returning<Li: Lift, Lo: Lower>(
                 Some(came) => came,
                 None => match ask(caller, operands)? {
                     Asked::Now(values) => return Ok((values, None)),
-                    Asked::Later(answer) => filing(caller, &*host, answer)?,
+                    Asked::Later(reply) => filing(caller, &*host, reply)?,
                 },
             };
 
@@ -365,9 +360,9 @@ pub fn laned<'a>(
 ) -> wasmtime::Result<(&'a [Val], Lane)> {
     let (operands, lane) = params.split_at(params.len() - LANE_IN.len());
     let token = AnyCarrier::of(caller, &lane[0])?;
-    let dropped = I32Carrier::of(caller, &lane[1])?;
+    let cut = I32Carrier::of(caller, &lane[1])?;
 
-    Ok((operands, (token, dropped)))
+    Ok((operands, (token, cut)))
 }
 
 /// How the answer `f` to a row that does not return is linked: the code it ends the program with is carried out as the guest-exit trap, the one way an answer ends the instance, so what answers such a row cannot return into the guest, which holds no code for a return from it. Such a row carries no lane, so nothing answers it later.

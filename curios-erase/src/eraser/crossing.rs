@@ -4,7 +4,7 @@
 //!
 //! An option crosses as its element's list would, holding the one value `some` holds, so below this a call takes and answers a list where its row states an option; the conversion to and from `/sys/Option` is made here, beside the call, where the family is known.
 //!
-//! The lane is `curios_abi::LANE_IN` and `curios_abi::LANE_OUT`: a call is made with no token, and where it answers a token instead of a reply, its description suspends on the token's handle, asks again with the token once it is ready, and is cancelled by dropping the token through the same row. A call that asks again or drops sends fillers for the row's operands, which its answerer does not read once a token is given. The suspension itself is one shape every row shares ([`curios_anf::SuspensionOperation::Later`]), so all a row defines is its call.
+//! The lane is `curios_abi::LANE_IN` and `curios_abi::LANE_OUT`: a call is made with no token, and where it answers a token instead of a reply, its description suspends on the token's handle, asks again with the token once it is ready, and is cancelled by cutting the call with its token through the same row, which answers the token again until what the call asked for has ended. A call that asks again or cuts sends fillers for the row's operands, which its answerer does not read once a token is given. The suspension itself is one shape every row shares ([`curios_anf::SuspensionOperation::Later`]), so all a row defines is its call.
 
 use {
     super::{Eraser, Outcome, Polled},
@@ -242,7 +242,7 @@ impl Eraser<'_> {
         curios_anf::Atom::Constant(self.builder.constant(constant))
     }
 
-    /// A value of `wire` standing where an operand's answerer reads none: the call that asks again or drops, which names its call by the token alone.
+    /// A value of `wire` standing where an operand's answerer reads none: the call that asks again or cuts, which names its call by the token alone.
     fn filler(&mut self, wire: WireType) -> curios_anf::Atom {
         match wire {
             WireType::Nat => self.constant_atom(curios_anf::Constant::Nat(Natural::zero())),
@@ -258,7 +258,7 @@ impl Eraser<'_> {
 
     /// The performance of a call of the row `foreign`, which returns: the description that calls it over `operands` with no token, answering what it answers, or where it answers a token, waiting for it.
     ///
-    /// Two functions are defined beside the call. `step(operands, token, dropped)` is the description that calls the row with the lane `(token, dropped)`, and answers the row's answer, its options read back, where the call answers no token; where it answers one, the suspension [`curios_anf::SuspensionOperation::Later`] builds on it, which every row shares. `again(token, dropped)` is `step` over fillers, since a call that names its token is not read for its operands.
+    /// Two functions are defined beside the call. `step(operands, token, cut)` is the description that calls the row with the lane `(token, cut)`, and answers the row's answer, its options read back, where the call answers no token; where it answers one, the suspension [`curios_anf::SuspensionOperation::Later`] builds on it, which every row shares. `again(token, cut)` is `step` over fillers, since a call that names its token is not read for its operands.
     fn lane_call(
         &mut self,
         foreign: curios_anf::ForeignId,
@@ -276,12 +276,12 @@ impl Eraser<'_> {
             .map(|_| self.builder.value(None))
             .collect::<Vec<_>>();
         let token = self.builder.value(None);
-        let dropped = self.builder.value(None);
+        let cut = self.builder.value(None);
         let body = self.block(|lowering| {
             lowering.description(name, |lowering| {
                 let arguments = parameters
                     .iter()
-                    .chain([&token, &dropped])
+                    .chain([&token, &cut])
                     .map(|&value| curios_anf::Atom::Value(value))
                     .collect();
                 let reply = lowering.let_atom(curios_anf::Rhs::Foreign {
@@ -318,30 +318,23 @@ impl Eraser<'_> {
         self.builder.define_function(
             step,
             Some(format!("{name}/step")),
-            parameters.into_iter().chain([token, dropped]).collect(),
+            parameters.into_iter().chain([token, cut]).collect(),
             body,
         );
 
         let token = self.builder.value(None);
-        let dropped = self.builder.value(None);
+        let cut = self.builder.value(None);
         let body = self.block(|lowering| {
             let fillers = params
                 .iter()
                 .map(|&wire| lowering.filler(wire))
-                .chain([
-                    curios_anf::Atom::Value(token),
-                    curios_anf::Atom::Value(dropped),
-                ])
+                .chain([curios_anf::Atom::Value(token), curios_anf::Atom::Value(cut)])
                 .collect();
 
             lowering.applied(curios_anf::Atom::Function(step), fillers)
         });
-        self.builder.define_function(
-            again,
-            Some(format!("{name}/again")),
-            vec![token, dropped],
-            body,
-        );
+        self.builder
+            .define_function(again, Some(format!("{name}/again")), vec![token, cut], body);
         // What runs a crossing, and so no part of any definition's evaluation.
         for function in [step, again] {
             self.builder
