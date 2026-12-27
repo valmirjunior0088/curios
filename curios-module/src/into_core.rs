@@ -3090,7 +3090,7 @@ fn into_core_unit_within(
 
     // What no root reaches: over a baseline, decided again where the edit could have moved it; of a unit lowered whole, and where the modules open to a consumer may have moved, by a walk from every root.
     let core = curios_core::Definitions { items };
-    let (reachability, dead) = {
+    let (reachability, dead, selections) = {
         let now = reachability::Items {
             items: &core.items,
             places: places.get_or_init(|| curios_core::Places::of(&core)),
@@ -3128,22 +3128,28 @@ fn into_core_unit_within(
             _ => Reachability::of(now, public.own(), &own, entry_roots, prover),
         };
         // A declaration is read from anywhere in the unit, so none is told where the unit holds an item the parser could not read: what that item reads is not known.
-        let dead = match broken.is_empty() {
-            true => state.lints(
-                now,
-                public.own(),
-                &|module, label| table.get(module)?.get_child(label),
-                &mod_spans,
-                &|module| {
-                    let written = mod_spans.get(module)?;
-                    shared
-                        .anchoring
-                        .line(module.without_last(), written, written)
-                },
-            ),
-            false => Vec::new(),
+        let (dead, selections) = match broken.is_empty() {
+            true => {
+                let told = state.lints(
+                    now,
+                    public.own(),
+                    &|module, label| table.get(module)?.get_child(label),
+                    &mod_spans,
+                    &|module| {
+                        let written = mod_spans.get(module)?;
+                        shared
+                            .anchoring
+                            .line(module.without_last(), written, written)
+                    },
+                );
+                let imports = shared.imports.borrow();
+                let selections = state.dead_selections(now, &told.modules, imports.every_line());
+
+                (told.lints, selections)
+            }
+            false => (Vec::new(), Vec::new()),
         };
-        (OnceCell::from(Rc::new(state)), dead)
+        (OnceCell::from(Rc::new(state)), dead, selections)
     };
     // Over a baseline, its paths with those of every name whose audience or exports were read again revised; otherwise made whole. Either where a report first asks.
     let paths = match (settled, &reread) {
@@ -3188,11 +3194,14 @@ fn into_core_unit_within(
             .filter_map(|lint| lint.at)
             .chain(named),
     );
-    let lints = body_lints
-        .iter()
-        .flat_map(|(_, lints)| lints.iter().cloned())
-        .chain(dead)
-        .collect();
+    let lints = told_imports(
+        body_lints.iter().flat_map(|(_, lints)| lints.iter()),
+        &selections,
+        &shared.anchoring,
+    )
+    .into_iter()
+    .chain(dead)
+    .collect();
     let mut minted = shared.minted.into_inner();
     minted.entry = entry_mints;
     let unit = PreparedText {
@@ -3398,61 +3407,78 @@ fn spellings_over(
     }
 }
 
-/// The `unused-import` lints: every site no reference resolved through, a re-export excepted, the selectors of one `use` declaration in one lint.
+/// Each site no reference resolved through, a re-export excepted, as a lint of its own: what a body's `use` declarations are found to leave where it is read, before what is dead is known ([`told_imports`]).
 fn unused_imports(sites: Vec<UseSite>, anchoring: &Anchoring) -> Vec<Lint> {
-    // One declaration's unused selectors are one finding, said once and underlined at the first: a lint for each would repeat the line beneath every one.
-    let mut declared: Vec<(UseSite, Vec<String>)> = Vec::new();
-    for site in sites
+    sites
         .into_iter()
         .filter(|site| !site.used && !site.exported)
-    {
-        // A selector is underlined at itself, a glob over its whole `use` declaration, since the glob itself is one character.
-        let name = match &site.what {
-            UseSiteKind::Selector(label) => label.to_string(),
-            UseSiteKind::Glob(path) => path.clone(),
-        };
-        let same_line = |first: &UseSite| {
-            first.body == site.body
-                && matches!(first.what, UseSiteKind::Selector(_))
-                && matches!(site.what, UseSiteKind::Selector(_))
-                && first.line.as_ref().map(|line| (line.start, line.end))
-                    == site.line.as_ref().map(|line| (line.start, line.end))
-        };
-        match declared.last_mut() {
-            Some((first, names)) if same_line(first) => names.push(name),
-            _ => declared.push((site, vec![name])),
-        }
-    }
-    declared
-        .into_iter()
-        .map(|(site, names)| {
+        .map(|site| {
+            // A selector is underlined at itself, a glob over its whole `use` declaration, since the glob itself is one character.
+            let name = match &site.what {
+                UseSiteKind::Selector(label) => label.to_string(),
+                UseSiteKind::Glob(path) => path.clone(),
+            };
             let at = site
                 .line
                 .as_ref()
                 .zip(site.span.as_ref())
                 .and_then(|(line, span)| anchoring.line(site.body, line, span));
-            match names.as_slice() {
-                [name] => Lint::unused(LintKind::UnusedImport, at, "import", name, "delete it"),
-                [rest @ .., last] => {
-                    let listed = rest
-                        .iter()
-                        .map(|name| format!("`{name}`"))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    let mut said = Said::line("unused imports");
-                    said.stating(format_args!("{listed} and `{last}` are never used"));
-                    said.stating("delete them");
-                    Lint {
-                        kind: LintKind::UnusedImport,
-                        said,
-                        at,
-                        note: None,
-                    }
-                }
-                [] => unreachable!("a declaration's group holds the site it began with"),
-            }
+
+            Lint::unused(LintKind::UnusedImport, at, "import", name, "delete it")
         })
         .collect()
+}
+
+/// The `unused-import` lints of a unit: the selections `found` unused where their bodies were read, and those at `dead`, which select nothing but what is told beside them ([`Reachability::dead_selections`]). The selectors of one `use` declaration are one finding, said once and underlined at the first: a lint for each would repeat the line beneath every one.
+fn told_imports<'l>(
+    found: impl Iterator<Item = &'l Lint>,
+    dead: &[curios_core::Extent],
+    anchoring: &Anchoring,
+) -> Vec<Lint> {
+    let mut told = Vec::new();
+    // By the line, which its anchor and its stamp tell apart, and by where in it each selection stands, so one found both ways is told once.
+    let mut lines = BTreeMap::<(curios_core::Anchor, u32), BTreeMap<u32, _>>::new();
+    let mut placed = |at: &curios_core::Extent| {
+        let (at, name) = anchoring.selection(at);
+        lines
+            .entry((at.anchor, at.stamp))
+            .or_default()
+            .insert(at.start, (at, name));
+    };
+    for lint in found {
+        match &lint.at {
+            Some(at) => placed(at),
+            None => told.push(lint.clone()),
+        }
+    }
+    dead.iter().for_each(&mut placed);
+
+    told.extend(lines.into_values().map(|selections| {
+        let (places, names): (Vec<_>, Vec<_>) = selections.into_values().unzip();
+        let at = places.first().copied();
+        match names.as_slice() {
+            [name] => Lint::unused(LintKind::UnusedImport, at, "import", name, "delete it"),
+            [rest @ .., last] => {
+                let listed = rest
+                    .iter()
+                    .map(|name| format!("`{name}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let mut said = Said::line("unused imports");
+                said.stating(format_args!("{listed} and `{last}` are never used"));
+                said.stating("delete them");
+                Lint {
+                    kind: LintKind::UnusedImport,
+                    said,
+                    at,
+                    note: None,
+                }
+            }
+            [] => unreachable!("a line's group holds the selection it began with"),
+        }
+    }));
+
+    told
 }
 
 /// Lower the entry program against the units already lowered.

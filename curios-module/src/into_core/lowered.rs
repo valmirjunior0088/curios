@@ -318,7 +318,7 @@ pub struct BaselineHalf {
     /// Every binding the `use` declarations of each module body read, by the module: what the scope of its body can move with. A body that reads none holds none.
     #[archived_with(curios_common::InSharedKeyOrder)]
     pub uses: Table<Vec<Consulted>>,
-    /// Every `unused-import` lint each module body's `use` declarations were found to leave, by the body: what a body a later lowering passes unwalked contributes. A body that leaves none holds none.
+    /// Every `unused-import` lint each module body's `use` declarations were found to leave where the body was read, a selection each, by the body: what a body a later lowering passes unwalked contributes. A body that leaves none holds none.
     #[archived_with(curios_common::InSharedKeyOrder)]
     pub lints: Table<Vec<Lint>>,
 }

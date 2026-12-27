@@ -60,6 +60,40 @@ fn the_way_out_of_a_lint_leaves_a_program_that_does_the_same() {
     }
 }
 
+/// The ways out of all a program is told are taken together: a module deleted leaves an import of it naming nothing, so the import is told beside it, whoever reads it.
+#[test]
+fn the_ways_out_told_together_leave_a_program_that_does_the_same() {
+    let inner = "mod inner {\n    pub let x(n: /std/Nat) -> /std/Nat => n;\n}\n\n";
+    let print = "/std/print(\"1\")\n";
+
+    for (before, after, count) in [
+        (
+            "use /inner/{x}\n\nlet spare(n: /std/Nat) -> /std/Nat => x(n);\n\n",
+            "",
+            3,
+        ),
+        (
+            "mod face {\n    pub use /inner/{x}\n}\n\n",
+            "mod face {}\n\n",
+            2,
+        ),
+    ] {
+        let before = [inner, before, print].concat();
+        let after = [after, print].concat();
+        let lints = told(&before);
+
+        assert_eq!(lints.len(), count, "{lints:?}");
+        assert!(
+            lints.contains(&"unused import\n  `x` is never used\n  delete it".to_string()),
+            "{lints:?}"
+        );
+        assert_eq!(told(&after), Vec::<String>::new(), "{after}");
+        for source in [&before, &after] {
+            assert_eq!(run(source), b"1", "{source}");
+        }
+    }
+}
+
 const ROWS: &[Row] = &[
     Row {
         told: "unused import\n  `Nat` is never used\n  delete it",

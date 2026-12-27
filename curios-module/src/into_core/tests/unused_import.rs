@@ -86,6 +86,80 @@ fn a_re_export_is_its_own_use() {
     );
 }
 
+/// An import goes with what it selects: where everything it names is told unused, so is it, whether a dead declaration reads it or a `pub use` hands it to nobody. Left out, deleting what is told would leave it naming nothing.
+#[test]
+fn an_import_of_nothing_but_what_is_dead_is_reported_beside_it() {
+    let inner =
+        "unused-declaration: unused module\n  `Inner` is never used\n  delete it or make it `pub`";
+    let spare = "unused-declaration: unused declaration\n  `spare` is never used\n  delete it, make it `pub`, or name it `_spare` to keep it unused";
+
+    for (reads, told) in [
+        (
+            "use /Inner/{x} let spare : Type = x;",
+            vec![
+                "unused-import: unused import\n  `x` is never used\n  delete it",
+                spare,
+            ],
+        ),
+        (
+            "use /Inner/{x, y} let spare : Type = x;",
+            vec![
+                "unused-import: unused imports\n  `x` and `y` are never used\n  delete them",
+                spare,
+            ],
+        ),
+        (
+            "use /Inner/* let spare : Type = x;",
+            vec![
+                "unused-import: unused import\n  `/Inner/*` is never used\n  delete it",
+                spare,
+            ],
+        ),
+        (
+            "mod Face { pub use /Inner/{x} }",
+            vec!["unused-import: unused import\n  `x` is never used\n  delete it"],
+        ),
+    ] {
+        assert_eq!(
+            lints(&fill!(
+                r#"
+        mod Inner {
+            pub let x : Type = Type;
+            pub let y : Type = Type;
+        }
+        ${reads}
+        Type
+    "#,
+                reads
+            )),
+            [vec![inner], told].concat(),
+            "{reads}"
+        );
+    }
+}
+
+/// A selector that names a module read beside a value that is dead still names the module once the value is deleted.
+#[test]
+fn an_import_that_names_something_live_beside_what_is_dead_is_used() {
+    assert_eq!(
+        lints(
+            r#"
+        mod Outer {
+            pub let Same : Type = Type;
+            pub mod Same {
+                pub let z : Type = Type;
+            }
+        }
+        use /Outer/{Same}
+        Same/z
+    "#
+        ),
+        [
+            "unused-declaration: unused declaration\n  `Same` is never used\n  delete it, or name it `_Same` to keep it unused"
+        ]
+    );
+}
+
 #[test]
 fn a_module_selector_a_qualified_path_walks_through_is_used() {
     assert_eq!(

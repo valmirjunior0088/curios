@@ -8,7 +8,7 @@ use {
         unused_declaration, unused_module,
     },
     curios_common::{Mount, Persistent, Qualifier, Sorted, Span},
-    curios_surface::{Lint, Lowered},
+    curios_surface::{LineName, LineNamed, LineRole, Lint, Lowered},
     curios_tracing::profile,
     std::{
         collections::{BTreeSet, HashMap, HashSet},
@@ -31,6 +31,13 @@ pub struct Reachability {
     prover: Rc<BTreeSet<curios_core::Global>>,
     /// How many definitions each module declares that it stands for, by the module: those the lint may report, and the witnesses and tests, which it never does ([`Items::standing`]).
     standing: Sorted<Qualifier, usize>,
+}
+
+/// What the unit's reader is told of what no root reaches ([`Reachability::lints`]).
+pub struct Told {
+    pub lints: Vec<Lint>,
+    /// The modules told whole, whose subtrees go with them.
+    pub modules: BTreeSet<Qualifier>,
 }
 
 /// A unit's items as the lint reads them, by place: what each declares and what was taken of it where it was lowered.
@@ -469,7 +476,7 @@ impl Reachability {
         child: &dyn Fn(&Qualifier, &str) -> Option<bool>,
         mod_spans: &HashMap<Qualifier, Span>,
         place_module: &dyn Fn(&Qualifier) -> Option<curios_core::Extent>,
-    ) -> Vec<Lint> {
+    ) -> Told {
         // Every dead reportable name, and the ones a reader wrote, with where each is written.
         let mut dead_names = Vec::new();
         let mut written = Vec::new();
@@ -546,7 +553,46 @@ impl Reachability {
                     unused_declaration(name, *label, self.open.contains(&module_of(name)))
                 }),
         );
-        lints
+
+        Told {
+            lints,
+            modules: dead_modules,
+        }
+    }
+
+    /// Where each `use` line of `lines` writes a selection that names nothing once what is told is deleted: everything it names is dead, a declaration with its item, and a module where `modules`, those told whole, hold it. Whoever reads such a selection is dead too, and what an open module hands on is a root, so neither is asked. A line in a module told whole goes with it.
+    pub(super) fn dead_selections<'l>(
+        &self,
+        items: Items<'_>,
+        modules: &BTreeSet<Qualifier>,
+        lines: impl Iterator<Item = &'l LineName>,
+    ) -> Vec<curios_core::Extent> {
+        let told = |module: &Qualifier| modules.iter().any(|told| module.is_within(told));
+        // A selection naming a declaration and a module writes both at its one place, one after the other.
+        let mut selections = Vec::<(curios_core::Extent, bool)>::new();
+        for line in lines {
+            if !matches!(line.role, LineRole::Brings { .. })
+                || matches!(line.at.anchor.anchored(), curios_core::Anchored::Namespace(body) if told(body))
+            {
+                continue;
+            }
+            let dead = match &line.names {
+                LineNamed::Declaration(name) => items
+                    .place(name)
+                    .is_some_and(|place| self.dead.contains_key(&items.first(place))),
+                LineNamed::Module(module) => told(module),
+            };
+            match selections.last_mut() {
+                Some((at, all)) if *at == line.at => *all &= dead,
+                _ => selections.push((line.at, dead)),
+            }
+        }
+
+        selections
+            .into_iter()
+            .filter(|(_, dead)| *dead)
+            .map(|(at, _)| at)
+            .collect()
     }
 
     /// How many definitions `module` and every module under it stand for ([`Items::standing`]).

@@ -963,6 +963,76 @@ fn a_declaration_beside_a_module_of_its_name_is_counted_where_it_is_declared() {
     );
 }
 
+/// `a.crs` written as each of `texts` in turn, each lowered over the last: at each, an import is told where the text's flag says so and nowhere else, and the zeros are a whole lowering's.
+#[track_caller]
+fn tells_an_import(name: &str, texts: &[(&str, bool)]) {
+    let root = written(name, "");
+    let mut baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+    for (text, told) in texts {
+        let (over, whole) = edited(&root, text, &baseline);
+        let zeros = zeros_of(&over);
+        assert_eq!(zeros, zeros_of(&whole), "after writing {text:?}");
+        assert_eq!(
+            zeros.iter().any(|zero| zero.contains("unused-import")),
+            *told,
+            "after writing {text:?}: {zeros:?}"
+        );
+        baseline = over;
+    }
+}
+
+/// An import in a body an edit leaves unread is told once what it selects is dead, and not once it is read again.
+#[test]
+fn an_import_is_told_where_an_edit_elsewhere_leaves_what_it_selects_dead() {
+    let modules = "mod inner {\n    pub let x: Type = Type;\n}\n\nmod reads {\n    use /lib/a/inner/{x}\n\n    pub let z: Type = x;\n\n    pub let kept: Type = Type;\n}\n\npub let w: Type = reads/kept;\n\n";
+    let [read, unread] = ["reads/z", "Type"].map(|y| format!("{modules}pub let y: Type = {y};\n"));
+
+    tells_an_import(
+        "lint-dead-import",
+        &[
+            (read.as_str(), false),
+            (unread.as_str(), true),
+            (read.as_str(), false),
+            (unread.as_str(), true),
+        ],
+    );
+}
+
+/// An import of what a private module declares is told while nothing live reads it, and not once the module is made public: what it declares is then handed out, though no reader of it moved.
+#[test]
+fn an_import_is_no_longer_told_where_its_module_is_made_public() {
+    let modules = "mod inner {\n    pub let x: Type = Type;\n}\n\nmod reads {\n    use /lib/a/inner/{x}\n\n    let z: Type = x;\n\n    pub let kept: Type = Type;\n}\n\npub let w: Type = reads/kept;\n";
+    let [closed, open] = ["", "pub "].map(|shown| format!("{shown}{modules}"));
+
+    tells_an_import(
+        "lint-dead-import-opened",
+        &[
+            (closed.as_str(), true),
+            (open.as_str(), false),
+            (closed.as_str(), true),
+        ],
+    );
+}
+
+/// An import told in a module an edit takes away is told no longer, though what it selected is dead still, and is told again where the module is written back.
+#[test]
+fn an_import_is_no_longer_told_where_the_module_that_holds_it_is_taken_away() {
+    let inner = "mod inner {\n    pub let x: Type = Type;\n}\n\n";
+    let reads = "mod reads {\n    use /lib/a/inner/{x}\n\n    let z: Type = x;\n\n    pub let kept: Type = Type;\n}\n\n";
+    let held = [inner, reads, "pub let w: Type = reads/kept;\n"].concat();
+    let taken = [inner, "pub let w: Type = Type;\n"].concat();
+
+    tells_an_import(
+        "lint-dead-import-taken",
+        &[
+            (held.as_str(), true),
+            (taken.as_str(), false),
+            (held.as_str(), true),
+        ],
+    );
+}
+
 /// A declaration made private is reported where nothing reads it, and made public again is not.
 #[test]
 fn a_declaration_made_private_is_reported_where_nothing_reads_it() {

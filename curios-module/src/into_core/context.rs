@@ -180,6 +180,30 @@ impl Anchoring {
         self.anchors.borrow_mut().site(anchor, line).extent(at)
     }
 
+    /// What the selection at `at`, in a `use` line of a module's namespace, is told at and as: a selector at its own word, and a glob over its whole line, as its path, since the glob itself is one character.
+    pub fn selection(&self, at: &curios_core::Extent) -> (curios_core::Extent, String) {
+        let anchors = self.anchors.borrow();
+        let line = anchors
+            .text(at.anchor, at.stamp)
+            .expect("a line a selection stands in is held");
+        // A `use` line ends at its group, so a glob's path is the line's last word.
+        if let Some(path) = line
+            .split_whitespace()
+            .next_back()
+            .filter(|word| word.ends_with("/*"))
+        {
+            let whole = curios_core::Extent {
+                start: 0,
+                end: u32::try_from(line.len()).expect("a text is measured in a u32"),
+                ..*at
+            };
+
+            return (whole, path.to_string());
+        }
+
+        (*at, line[at.start as usize..at.end as usize].to_string())
+    }
+
     /// Forget every namespace text nothing stands in, `placed` being where each lint and each name a line writes stands: one sited for a lint this lowering no longer finds, or kept from a baseline whose line is gone.
     pub fn keep_lines(&self, placed: impl IntoIterator<Item = curios_core::Extent>) {
         let placed = placed
