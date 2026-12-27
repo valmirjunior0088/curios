@@ -40,7 +40,7 @@ fn intrinsics(module: &curios_cps::Module) -> Vec<curios_cps::Intrinsic> {
         .collect()
 }
 
-/// Whether a `Nat` literal of `value` is an operand anywhere — how a mask explication synthesizes is found, since nothing names it.
+/// Whether a `Nat` literal of `value` is an operand anywhere — how a number explication synthesizes is found, since nothing names it.
 fn has_nat_operand(module: &curios_cps::Module, value: u32) -> bool {
     module.nodes().iter().flatten().any(|node| {
         curios_cps::atoms(node).into_iter().any(|atom| {
@@ -120,11 +120,11 @@ fn a_scalar_module_explicates_to_verified_cps() {
 }
 
 #[test]
-fn a_narrowing_to_a_byte_masks_the_nat_carrier() {
+fn a_narrowing_to_a_byte_is_an_operation_that_masks_nothing() {
     let mut builder = curios_anf::Builder::new();
     builder.open_block();
     let nine = builder.constant(curios_anf::Constant::Nat(Natural::from(9u32)));
-    let masked = builder.let_value(
+    let narrowed = builder.let_value(
         None,
         curios_anf::Rhs::Operation {
             operation: curios_anf::Operation::NatToByte,
@@ -132,18 +132,19 @@ fn a_narrowing_to_a_byte_masks_the_nat_carrier() {
         },
     );
     let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
-        masked,
+        narrowed,
     )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
     let cps = explicated(&module);
-    // `NatToByte` masks, so no Byte-shaped operation survives explication. The mask is what makes the narrowing total *here* — Core refuses an out-of-range operand and `NatToByte`'s own `below` field promises this can only ever be narrowing a value already in range, so the instruction is provably redundant rather than load-bearing, and it is written because the carrier is shared rather than because anything could be out of range.
+    // Core refuses an operand past a byte and the `below` a `NatToByte` holds promises there is none, so one met at run time is the compiler's fault, which a mask would hide behind another number.
+    let intrinsics = intrinsics(&cps);
     assert!(
-        intrinsics(&cps).contains(&curios_cps::Intrinsic::NatAnd),
+        intrinsics.contains(&curios_cps::Intrinsic::NatToByte)
+            && !intrinsics.contains(&curios_cps::Intrinsic::NatAnd),
         "{cps}"
     );
-    assert!(has_nat_operand(&cps, 255), "{cps}");
 }
 
 #[test]

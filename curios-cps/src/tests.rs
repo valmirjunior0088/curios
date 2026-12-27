@@ -297,18 +297,19 @@ fn every_guarded_operation_is_classified_as_trapping() {
         Intrinsic::FltOfLeBytes,
         Intrinsic::FltToNat,
         Intrinsic::FltToInt,
+        Intrinsic::NatToByte,
+        Intrinsic::IntToNat,
         Intrinsic::WindowExtent,
     ] {
         assert!(op.may_trap(), "{op:?} emits a guard but is not `MayTrap`");
     }
 
-    // The controls that keep the rule from being "guard everything": a `Nat` or `Int` is unbounded at run time, so a sum, a product, a left shift or a conversion between the two grows rather than refusing, and monus and a right shift never grow at all.
+    // The controls that keep the rule from being "guard everything": a `Nat` or `Int` is unbounded at run time, so a sum, a product, a left shift or a conversion of a `Nat` to an `Int` grows rather than refusing, and monus and a right shift never grow at all.
     for op in [
         Intrinsic::NatAdd,
         Intrinsic::NatMul,
         Intrinsic::IntShl,
         Intrinsic::NatToInt,
-        Intrinsic::IntToNat,
         Intrinsic::NatSub,
         Intrinsic::NatShr,
         Intrinsic::IntShr,

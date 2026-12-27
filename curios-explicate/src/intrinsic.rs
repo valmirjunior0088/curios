@@ -2,13 +2,11 @@
 //!
 //! A total table, one arm per [`curios_anf::Operation`], plus the three small families the sequence operations fan out into by grain. Nothing here reduces or decides: this is what each erased operation is below, kept apart from the explicator so that adding an operation is an edit to a table rather than to a walk.
 
-/// How a scalar [`curios_anf::Operation`] is explicated: the intrinsic of its name over its operands, or one of the `Byte` conversions, which a `Byte` held as a `Nat` below 256 makes no call of their own.
+/// How a scalar [`curios_anf::Operation`] is explicated: the intrinsic of its name over its operands, or the operand itself, for a `Byte` read as the `Nat` below 256 it is held as.
 pub enum ScalarExplication {
     Intrinsic(curios_cps::Intrinsic),
     /// The operand stands for the result: a `Byte` is already the `Nat` it converts to.
     Operand,
-    /// The operand's low eight bits: a `Nat` taken to the `Byte` it wraps to.
-    LowByte,
 }
 
 /// How a [`curios_anf::SequenceOp`] is explicated: an intrinsic over its operands, or a list value holding them.
@@ -157,7 +155,9 @@ pub fn operation_explication(operation: curios_anf::Operation) -> ScalarExplicat
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltOfLeBytes)
         }
         curios_anf::Operation::ByteToNat => ScalarExplication::Operand,
-        curios_anf::Operation::NatToByte => ScalarExplication::LowByte,
+        curios_anf::Operation::NatToByte => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::NatToByte)
+        }
     }
 }
 

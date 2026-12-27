@@ -979,6 +979,7 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::NatShr => "Nat/shr",
         Intrinsic::NatEqz => "Nat/eqz",
         Intrinsic::NatToInt => "Int/of_nat",
+        Intrinsic::NatToByte => "Byte/of_nat",
         Intrinsic::IntAbs => "Int/abs",
         Intrinsic::NatToFlt => "Flt/of_nat",
         Intrinsic::IntEql => "Int/eql",

@@ -1042,7 +1042,7 @@ impl Explicator<'_> {
         })
     }
 
-    /// Explicate a scalar operation to a straight-line `LetIntrinsic`. `Byte` and `Nat` share the runtime carrier, so `ByteToNat` is the identity and `NatToByte` masks to a byte.
+    /// Explicate a scalar operation to a straight-line `LetIntrinsic`. `Byte` and `Nat` share the runtime carrier, so `ByteToNat` is the identity, and `NatToByte` is the number itself once it is found to be a byte's.
     fn explicate_operation(
         &mut self,
         operation: curios_anf::Operation,
@@ -1060,18 +1060,6 @@ impl Explicator<'_> {
                 let atom = self.explication.explicate_atom(operands[0]);
                 self.explication.stand_for(result, atom);
                 self.explicate_statements(rest, terminator, target)
-            }
-            ScalarExplication::LowByte => {
-                let value = self.explication.explicate_atom(operands[0]);
-                self.straight(site, move |bound, next| curios_cps::Node::LetIntrinsic {
-                    result: bound,
-                    op: curios_cps::Intrinsic::NatAnd,
-                    args: vec![
-                        value,
-                        curios_cps::Atom::Literal(curios_cps::Literal::Nat(Natural::from(0xFFu32))),
-                    ],
-                    next,
-                })
             }
             ScalarExplication::Intrinsic(op) => {
                 let args = operands

@@ -16,6 +16,22 @@ fn int_add_keeps_an_i31_fast_path_and_grows_past_it() {
     assert_refuses_nothing(&wat);
 }
 
+/// An integer taken to a natural is handed on as it is once it is found not negative, an i31 by its sign and a boxed one by the helper, and refused otherwise by the compiler's own fault.
+#[test]
+fn int_to_nat_refuses_a_negative_and_boxes_nothing() {
+    let wat = wat(&intrinsic_over_unknown(
+        curios_cps::Intrinsic::IntToNat,
+        1,
+        vec![],
+    ));
+    let operate = operate(&wat);
+
+    assert_contains(operate, "i32.lt_s");
+    assert_contains(operate, "call $big/cmp");
+    assert_contains(operate, "call $refuse/invariant");
+    assert_absent(operate, "call $big/of_i64");
+}
+
 #[test]
 fn int_mul_widens_to_i64_and_grows_past_the_i31() {
     let wat = wat(&intrinsic_main(

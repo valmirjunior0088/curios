@@ -63,6 +63,12 @@ pub fn evaluate(op: Intrinsic, args: &[Atom]) -> Option<Literal> {
         )),
         Intrinsic::NatShr => Some(Literal::Nat(nat(0)? >> nat(1)?)),
         Intrinsic::NatEqz => bool_(nat(0)?.is_zero()),
+        // Declined past a byte, as the run-time operation refuses there.
+        Intrinsic::NatToByte => {
+            let value = nat(0)?;
+
+            (value < &Natural::from(256u32)).then(|| Literal::Nat(value.clone()))
+        }
         Intrinsic::NatToInt => Some(Literal::Int(Integer::from(nat(0)?.clone()))),
         Intrinsic::IntAbs => Some(Literal::Nat(int(0)?.magnitude())),
         Intrinsic::NatToFlt => flt_(Floating::of_natural(nat(0)?)),

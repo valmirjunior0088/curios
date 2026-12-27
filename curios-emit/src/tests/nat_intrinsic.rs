@@ -19,6 +19,24 @@ fn nat_add_keeps_an_i31_fast_path_and_grows_past_it() {
     assert_refuses_nothing(&wat);
 }
 
+/// A number taken to a byte is compared with the greatest one and refused past it, by the compiler's own fault, before it is stored; and it is masked nowhere, since `300` is no byte and `44` no answer for it.
+#[test]
+fn nat_to_byte_refuses_past_a_byte_and_masks_nothing() {
+    let wat = wat(&intrinsic_over_unknown(
+        curios_cps::Intrinsic::NatToByte,
+        1,
+        vec![],
+    ));
+    let operate = operate(&wat);
+    let bound = operate.find("i32.gt_u").expect("the number is compared");
+    let refusal = operate
+        .find("call $refuse/invariant")
+        .expect("and refused past a byte");
+
+    assert!(bound < refusal, "{operate}");
+    assert_absent(operate, "i32.and");
+}
+
 /// `predecessor(n)`, `n ∸ 1`, called on a number, or where `suffix` the bytes past the first of the bytes it is called on, whose count is that difference of their length, held in a word: past the `0` of a switch on `n` where `shown`, and as it comes otherwise.
 fn predecessor(shown: bool, suffix: bool) -> curios_cps::Module {
     let mut module = curios_cps::Module::new();

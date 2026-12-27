@@ -158,6 +158,68 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &intrinsic.result_repr());
     }
 
+    /// Lower `Int/to_nat`: the reference as it is, `Nat` and `Int` sharing one runtime form, once it is found not negative. The evidence the conversion carries rules a negative one out, so a refusal is the compiler's fault, and it is kept because the number handed on would otherwise be no `Nat`. A word a register holds is a natural already.
+    fn emit_int_to_nat(&mut self, dest: &Dest<'_>, name: &EmissionValueName) {
+        let operand = self.operand(name);
+        if let Operand::Reference(_) = &operand {
+            let zero = curios_wasm::Instr::I32Const { value: 0 };
+            let negative = sequence([
+                operand.small(),
+                vec![zero.clone(), curios_wasm::Instr::I32LtS],
+            ]);
+            let boxed_negative = sequence([
+                operand.reference(),
+                vec![
+                    zero.clone(),
+                    curios_wasm::Instr::RefI31,
+                    self.big(BigHelper::Cmp),
+                    zero,
+                    curios_wasm::Instr::I32LtS,
+                ],
+            ]);
+
+            self.emit_split(
+                &[&operand],
+                curios_wasm::ValType::Num(curios_wasm::NumType::I32),
+                negative,
+                boxed_negative,
+            );
+            self.emit_instr(when(
+                self.context
+                    .table()
+                    .refuse_instrs(curios_cps::Panic::Invariant),
+            ));
+        }
+        self.emit_instrs(self.context.load_value_instrs(name, LoadAs::Null));
+        self.emit_store(dest, &curios_cps::Repr::Ref);
+    }
+
+    /// Lower `Byte/of_nat`: the number as a word, once it is found to be below `256`. The evidence the conversion carries rules any other out, so a refusal is the compiler's fault, as [`CodeEmitter::emit_int_to_nat`]'s is. A number past a word is read as the greatest one, which is refused with the rest.
+    fn emit_nat_to_byte(
+        &mut self,
+        dest: &Dest<'_>,
+        intrinsic: &curios_cps::Intrinsic,
+        operand: &EmissionValueName,
+    ) {
+        let byte = self
+            .context
+            .push_local("byte", curios_wasm::ValType::Num(curios_wasm::NumType::I32));
+
+        self.emit_operand(intrinsic, 0, operand);
+        self.emit_instrs([
+            tee(&byte),
+            curios_wasm::Instr::I32Const { value: 0xFF },
+            curios_wasm::Instr::I32GtU,
+            when(
+                self.context
+                    .table()
+                    .refuse_instrs(curios_cps::Panic::Invariant),
+            ),
+            get(&byte),
+        ]);
+        self.emit_store(dest, &intrinsic.result_repr());
+    }
+
     /// Lower a `Flt`-to-`Nat` or `Flt`-to-`Int` narrowing: refuse outside the domain the carried evidence states, then truncate — through `i32.trunc_f64_s` into an i31 when the result lands inside it, and through `big/of_f64` when it does not.
     ///
     /// The domain is `[0, inf)` for a `Nat` and the finite floats for an `Int`. The evidence rules everything else out, so a refusal is the compiler's fault; it is kept because the truncating instructions would otherwise stop the program with the engine's trap, naming nothing. Every comparison is false at a NaN, so the same guard refuses one. Both carriers share the small window `(-2³⁰ - 1, 2³⁰)`, since a `Nat` in the domain already lies above its floor.
@@ -2348,11 +2410,13 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 };
                 self.emit_flt_checked(dest, &op, &[&args[0]], vec![instr], false)
             }
-            // `Nat` and `Int` share one runtime form, so either conversion is the identity on the reference. `Int/to_nat` carries the evidence that its operand is not negative, and `Int/of_nat` needs none.
-            curios_cps::Intrinsic::NatToInt | curios_cps::Intrinsic::IntToNat => {
+            // `Nat` and `Int` share one runtime form, so the conversion is the identity on the reference.
+            curios_cps::Intrinsic::NatToInt => {
                 self.emit_instrs(self.context.load_value_instrs(&args[0], LoadAs::Null));
                 self.emit_store(dest, &op.result_repr());
             }
+            curios_cps::Intrinsic::IntToNat => self.emit_int_to_nat(dest, &args[0]),
+            curios_cps::Intrinsic::NatToByte => self.emit_nat_to_byte(dest, &op, &args[0]),
             curios_cps::Intrinsic::NatToFlt | curios_cps::Intrinsic::IntToFlt => {
                 self.emit_to_flt(dest, &args[0])
             }

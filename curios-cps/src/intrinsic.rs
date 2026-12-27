@@ -24,6 +24,8 @@ pub enum Intrinsic {
     NatShr,
     NatEqz,
     NatToInt,
+    /// `(nat) -> byte`: the number as the byte it is, refused at run time past `255`, which the proof `Byte/of_nat` takes rules out.
+    NatToByte,
     NatToFlt,
     IntEql,
     IntAdd,
@@ -162,6 +164,8 @@ impl Intrinsic {
             (Self::BytesConcat(_), _) | (Self::BytesEql | Self::BytesLen, _) => Repr::Bytes,
             (Self::FltOfLeBytes, _) => Repr::Bytes,
             (Self::WindowExtent, _) => Repr::Length,
+            // Read as a position is, saturating past a word: what lies there is past a byte as well.
+            (Self::NatToByte, _) => Repr::Length,
             // The whole point of a test is to look at the reference uncoerced, and the read that follows the immediate one hands that same reference on.
             (Self::IsImmediate | Self::ImmediateGet | Self::IsRow(_), _) => Repr::Ref,
             (Self::ListConcat(_) | Self::ListLen | Self::ListSettle | Self::ListFlat(_), _) => {
@@ -284,7 +288,7 @@ impl Intrinsic {
             Self::NatShl => count(1).map_or(Bound::UNBOUNDED, |count| operand(0).raised(count)),
             Self::BytesLen | Self::ListLen => Bound::LENGTH,
             Self::WindowExtent => operand(1).narrower(operand(2)),
-            Self::BytesGet => Bound::BYTE,
+            Self::BytesGet | Self::NatToByte => Bound::BYTE,
             Self::NatEql
             | Self::NatLt
             | Self::NatLe
@@ -368,7 +372,7 @@ impl Intrinsic {
             | Self::FltOfLeBytes => Repr::Flt,
 
             // The two tests join the predicates: each answers a `Bool`, whose carrier is a `Nat`.
-            Self::BytesGet | Self::IsImmediate | Self::IsRow(_) => Repr::Nat,
+            Self::BytesGet | Self::NatToByte | Self::IsImmediate | Self::IsRow(_) => Repr::Nat,
             Self::BytesSlice
             | Self::BytesRest
             | Self::BytesAppend
@@ -439,6 +443,7 @@ impl Intrinsic {
             | Self::NatPow
             | Self::NatEqz
             | Self::NatToInt
+            | Self::NatToByte
             | Self::NatToFlt
             | Self::IntEql
             | Self::IntAnd
@@ -497,6 +502,7 @@ impl Intrinsic {
         match self {
             Self::NatEqz
             | Self::NatToInt
+            | Self::NatToByte
             | Self::IntAbs
             | Self::NatToFlt
             | Self::IntEqz
@@ -580,7 +586,7 @@ impl Intrinsic {
     ///
     /// An operation here is total over the operands its type admits. A slot of a family's row holds one only under its tag, so `Total` licenses no read ahead of the test that guards it (`optimize/fields.rs`).
     ///
-    /// The `MayTrap` set is what is partial in the language — a division, a narrowing of an `Flt` to `Nat` or `Int`, an index and a projection — which `curios-anf`'s `Semantics` says too, but of the divisions, which it states total, their proof having refused a zero divisor before them. `Nat` and `Int` arithmetic is not in it: both are unbounded at run time, so a sum or a product that outgrows the i31 becomes a boxed magnitude rather than a failure, and allocating one is invisible, as an `Flt` box is.
+    /// The `MayTrap` set is what is partial in the language — a division, a narrowing of an `Flt` to `Nat` or `Int`, of a `Nat` to a `Byte` and of an `Int` to a `Nat`, an index and a projection — which `curios-anf`'s `Semantics` says too, but of the divisions, which it states total, their proof having refused a zero divisor before them. `Nat` and `Int` arithmetic is not in it: both are unbounded at run time, so a sum or a product that outgrows the i31 becomes a boxed magnitude rather than a failure, and allocating one is invisible, as an `Flt` box is.
     ///
     /// Exhaustive on purpose: a wildcard defaulting to `Total` would silently let every guarded operation it missed move past a call, and the window guard go where nothing reads it — the same hazard the representation table is exhaustive to avoid, one accessor over.
     pub(crate) fn effect(self) -> IntrinsicEffect {
@@ -590,6 +596,8 @@ impl Intrinsic {
             | Self::NatRem
             | Self::IntDiv
             | Self::IntRem
+            | Self::NatToByte
+            | Self::IntToNat
             | Self::FltToNat
             | Self::FltToInt
             | Self::FltOfLeBytes
@@ -628,7 +636,6 @@ impl Intrinsic {
             | Self::IntSub
             | Self::IntMul
             | Self::IntShl
-            | Self::IntToNat
             | Self::NatLt
             | Self::NatLe
             | Self::NatAnd

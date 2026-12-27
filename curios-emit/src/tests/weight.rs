@@ -38,6 +38,7 @@ fn every_intrinsic(row: curios_cps::RowId) -> Vec<Intrinsic> {
         NatShr => NatShr,
         NatEqz => NatEqz,
         NatToInt => NatToInt,
+        NatToByte => NatToByte,
         NatToFlt => NatToFlt,
         IntEql => IntEql,
         IntAdd => IntAdd,

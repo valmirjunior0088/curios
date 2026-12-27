@@ -66,6 +66,18 @@ pub fn func<'a>(wat: &'a str, name: &str) -> &'a str {
     &wat[start..end]
 }
 
+/// The body of the closure an [`intrinsic_over_unknown`] module binds its operation in, a `func/` whose name ends in the hint it was given. The `clsr/` of the same hint is what a call through the table enters, and only hands its arguments on to the body.
+pub fn operate(wat: &str) -> &str {
+    wat.split("(func ")
+        .find(|function| {
+            function
+                .split_whitespace()
+                .next()
+                .is_some_and(|name| name.starts_with("$func/") && name.ends_with("$operate"))
+        })
+        .expect("the closure's body is emitted")
+}
+
 /// The refusal calls a module makes besides its closing halt's: a fixture halts with the value it computed, whose narrowing to the wire can refuse whatever the operation under test did.
 pub fn refusals_besides_the_exit(wat: &str) -> usize {
     count(wat, "call $refuse/") - count(wat, "call $refuse/nat_wire")
