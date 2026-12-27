@@ -2349,9 +2349,7 @@ impl HostOps for OsHost {
 
         a_path(&path)?;
 
-        SerialPort::open(&path, speed, frame)
-            .map(|port| mint(OsResource::Serial(Arc::new(port))))
-            .map_err(|errno| failure_from_error(std::io::Error::from(errno)))
+        SerialPort::open(&path, speed, frame).map(|port| mint(OsResource::Serial(Arc::new(port))))
     }
 
     fn serial_control(&self, io: Handle, op: SerialOp, on: bool) -> Result<(), Failure> {

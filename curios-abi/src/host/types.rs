@@ -120,6 +120,10 @@ pub enum Failure {
     ZeroByte,
     /// An entry of a child's environment whose name is empty or holds the `=` that ends one. Refused before the system is asked.
     UnnamedVariable,
+    /// A serial device runs at another speed than the one asked, as the open reads it back.
+    SpeedNotTaken,
+    /// A serial device kept another frame or flow control than the one asked, as the open reads it back.
+    FrameNotTaken,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }
@@ -155,6 +159,10 @@ impl fmt::Display for Failure {
             Failure::CertificateUntrusted => "no known authority vouches for the certificate",
             Failure::ZeroByte => "what was handed over holds a zero byte, which no system takes",
             Failure::UnnamedVariable => "an environment variable's name is empty or holds `=`",
+            Failure::SpeedNotTaken => "the device does not run at the speed asked for",
+            Failure::FrameNotTaken => {
+                "the device does not take the data bits, parity, stop bits or flow control asked for"
+            }
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }

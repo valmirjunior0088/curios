@@ -57,6 +57,10 @@ pub induct Reason: pub Type
 | zero_byte()
 --- The name of a variable in a program's environment is empty or holds `=`, which would end it there.
 | unnamed_variable()
+--- The serial device does not run at the speed asked for, and took another in its place: one its maker lists is what to ask for.
+| speed_not_taken()
+--- The serial device does not take the data bits, the parity, the stop bits or the flow control asked for.
+| frame_not_taken()
 --- What was read is past the bound its reader states.
 | too_long()
 --- What was read is not text: the length of its longest prefix that is.
@@ -99,6 +103,9 @@ satisfy Show(Reason) {
         | no_terminal() => "there is no terminal"
         | zero_byte() => "what was handed over holds a zero byte, which no system takes"
         | unnamed_variable() => "an environment variable's name is empty or holds `=`"
+        | speed_not_taken() => "the device does not run at the speed asked for"
+        | frame_not_taken() =>
+            "the device does not take the data bits, parity, stop bits or flow control asked for"
         | too_long() => "it is longer than the limit"
         | not_text(valid) => Fmt/render("it is not text from byte offset %")(valid)
         | invalid_reply() => "the answer was one the system cannot give"

@@ -131,8 +131,12 @@ code_sets! {
         ZERO_BYTE = 27 => zero_byte, ZeroByte;
         /// An environment entry whose name is empty or holds the `=` that ends one. Mapped where the entry is refused, as `ZERO_BYTE` is.
         UNNAMED_VARIABLE = 28 => unnamed_variable, UnnamedVariable;
+        /// A serial device that runs at another speed than the one it was set to. Mapped at the open, which reads back what the device took, since a system's own call succeeds where any part of what it was asked did.
+        SPEED_NOT_TAKEN = 29 => speed_not_taken, SpeedNotTaken;
+        /// A serial device that kept another frame, or another flow control, than it was set to. Mapped as `SPEED_NOT_TAKEN` is.
+        FRAME_NOT_TAKEN = 30 => frame_not_taken, FrameNotTaken;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::UNNAMED_VARIABLE + 1 => other_base;
+        OTHER_BASE = Self::FRAME_NOT_TAKEN + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }

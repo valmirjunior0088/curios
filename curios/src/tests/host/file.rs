@@ -94,6 +94,8 @@ fn read_all_of_a_missing_path_is_not_found() {
                 | no_terminal() => /std/print("no terminal")
                 | zero_byte() => /std/print("zero byte")
                 | unnamed_variable() => /std/print("unnamed variable")
+                | speed_not_taken() => /std/print("speed not taken")
+                | frame_not_taken() => /std/print("frame not taken")
                 | too_long() => /std/print("too long")
                 | not_text(_) => /std/print("not text")
                 | invalid_reply() => /std/print("invalid reply")

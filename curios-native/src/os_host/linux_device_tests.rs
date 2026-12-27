@@ -2,7 +2,6 @@
 
 use {
     super::{test_support::*, *},
-    curios_abi::ErrnoCodes,
     rustix::termios::ControlModes,
 };
 
@@ -44,7 +43,7 @@ fn a_serial_open_is_refused_a_frame_the_device_did_not_take() {
             1,
             SerialFlow::None
         ),
-        Err(Failure::Other(ErrnoCodes::EINVAL))
+        Err(Failure::FrameNotTaken)
     );
 }
 

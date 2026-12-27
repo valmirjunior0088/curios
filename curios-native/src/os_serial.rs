@@ -151,8 +151,9 @@ pub fn serial_devices() -> std::io::Result<Vec<Vec<u8>>> {
 pub struct SerialPort(OwnedFd);
 
 impl SerialPort {
-    /// Open the device at `path` and set it raw at `speed`, with the control modes `frame` names; `EINVAL` when the device took another frame or speed than those.
-    pub fn open(path: &[u8], speed: u32, frame: ControlModes) -> rustix::io::Result<Self> {
+    /// Open the device at `path` and set it raw at `speed`, with the control modes `frame` names; `FrameNotTaken` or `SpeedNotTaken` when the device took another than those.
+    pub fn open(path: &[u8], speed: u32, frame: ControlModes) -> Result<Self, Failure> {
+        let refused = |errno: rustix::io::Errno| failure_from_error(std::io::Error::from(errno));
         // Non-blocking from the open rather than switched after it, because opening a port whose carrier line is down waits for carrier until `CLOCAL` is set, and `CLOCAL` is set on a descriptor already open. `NOCTTY` keeps the port from becoming this process's controlling terminal, and `CLOEXEC` keeps a spawned child from holding it past the program's own close. No exclusive hold is taken: whether `TIOCEXCL` refuses a second open differs by kernel, by device and by privilege, so the row promises only what every kernel does.
         let fd = rustix::fs::open(
             path,
@@ -161,23 +162,25 @@ impl SerialPort {
                 | rustix::fs::OFlags::NONBLOCK
                 | rustix::fs::OFlags::CLOEXEC,
             rustix::fs::Mode::empty(),
-        )?;
+        )
+        .map_err(refused)?;
 
-        let mut termios = tcgetattr(&fd)?;
+        let mut termios = tcgetattr(&fd).map_err(refused)?;
 
         termios.make_raw();
         termios.input_modes = InputModes::empty();
         termios.control_modes -= FRAME;
         termios.control_modes |= frame | ControlModes::CLOCAL | ControlModes::CREAD;
 
-        apply(&fd, &mut termios, speed)?;
+        apply(&fd, &mut termios, speed).map_err(refused)?;
 
-        let applied = tcgetattr(&fd)?;
+        let applied = tcgetattr(&fd).map_err(refused)?;
 
-        if applied.control_modes & FRAME != frame
-            || !serial_speed_made(speed, applied.output_speed())
-        {
-            return Err(rustix::io::Errno::INVAL);
+        if applied.control_modes & FRAME != frame {
+            return Err(Failure::FrameNotTaken);
+        }
+        if !serial_speed_made(speed, applied.output_speed()) {
+            return Err(Failure::SpeedNotTaken);
         }
 
         Ok(Self(fd))
