@@ -221,10 +221,10 @@ fn a_device_row_s_failure_is_the_error_it_names() {
 }
 
 #[test]
-fn a_serial_drain_s_failure_is_the_error_it_names() {
+fn a_serial_ports_flush_answers_the_failure_of_its_drain() {
     each_fails(vec![(
-        r#"let port = Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))!; Serial/drain(port)"#,
-        // A drain hands on what the host holds of the port's writes before the device's wait, which the port answers.
+        r#"let port = Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))!; Io/flush(port)"#,
+        // A flush hands on what the host holds of the port's writes before the device's wait, which the port answers.
         denying(with_port(), HostOp::SerialDrain),
     )]);
 }
@@ -689,7 +689,7 @@ fn a_resource_used_past_its_scope_is_closed() {
         (written, "Io/flush(r)"),
         ("Tty/open(s)", "Tty/size(r)"),
         ("Tty/open(s)", "Io/read(r, 8)"),
-        (serial, "Serial/drain(r)"),
+        (serial, "Io/flush(r)"),
         (serial, "Serial/set_dtr(r, true)"),
         (child, "Proc/Child/wait(r)"),
         (child, "Io/read(Proc/Child/stdout(r), 8)"),

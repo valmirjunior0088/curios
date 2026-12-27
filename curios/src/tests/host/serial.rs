@@ -50,7 +50,7 @@ fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
     );
 }
 
-// In a scope, a command lands on the device whole and the reply is read as one line across two arrivals: the reader suspends between the carriage return and the newline, the host's wait brings the second, and the line ending is dropped whole. The body drains the port before the scope closes it.
+// In a scope, a command lands on the device whole and the reply is read as one line across two arrivals: the reader suspends between the carriage return and the newline, the host's wait brings the second, and the line ending is dropped whole. The body flushes the port before the scope closes it, which waits for the device as well.
 #[test]
 fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
     let source = r#"
@@ -60,7 +60,7 @@ fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             let input = Io/Reader/new(s)!;
             let line = Io/Reader/line(input)!;
-            let _ = Serial/drain(s)!;
+            let _ = Io/flush(s)!;
             Io/Try/pure(Option/unwrap_or(line, 0x[]));
         let program() -> Io({}) =>
             let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))!; exchange(opened)))!;

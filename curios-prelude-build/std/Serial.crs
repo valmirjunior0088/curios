@@ -86,7 +86,7 @@ let of_flow(flow: Flow) -> Nat =>
 --- Open the serial device at this path at this speed and frame — data bits, a `/sys/serial_parity` code, stop bits and a `/sys/serial_flow` code: `ok` beside the port's handle, or the status of the failure.
 foreign serial_open(Bytes, Nat, Nat, Nat, Nat, Nat) -> {status: Nat, handle: Handle};
 
---- The port at `path`, opened raw into `s` at `c`'s speed and frame, or `other(22)` when the device takes another. `s` closes it when it ends, discarding what it has not sent, so a body whose writes must leave drains the port before it answers. Nothing holds it exclusively, so whether another open of the same device is refused is the device's to say. A character that fails its parity check arrives as it was received, and a break as a zero byte.
+--- The port at `path`, opened raw into `s` at `c`'s speed and frame, or `other(22)` when the device takes another. `s` closes it when it ends, discarding what it has not sent, so a body whose writes must leave flushes the port before it answers. Nothing holds it exclusively, so whether another open of the same device is refused is the device's to say. A character that fails its parity check arrives as it was received, and a break as a zero byte.
 ---
 --- The system raises DTR as a port opens whatever the program wants, so a board that resets on DTR resets here; `discard_input` once it has booted drops the banner it printed.
 pub let open(s: Io/Scope, path: Path, c: Config) -> Io/Try(Io/Error, Serial) =>
@@ -102,7 +102,7 @@ pub let open(s: Io/Scope, path: Path, c: Config) -> Io/Try(Io/Error, Serial) =>
     let closing = Io/defer(s, Io/close(reply.handle))!;
     Io/Try/pure(Serial { handle = reply.handle, closing = closing });
 
---- Close `s` before its scope ends, as the scope does when it ends. What it accepted and has not sent is discarded, so the close never waits on the wire: `drain` first to send it.
+--- Close `s` before its scope ends, as the scope does when it ends. What it accepted and has not sent is discarded, so the close never waits on the wire: `flush` it first to send it.
 satisfy Io/Close(Serial) {
     close(s) => Io/release(s.closing),
 }
@@ -114,15 +114,13 @@ satisfy Io/Read(Serial) {
 --- Wait for this port to send what it accepted: `ok` once it has, or the status of the failure, a port's that can no longer send it among them. The host answers it later, so the call suspends while the wait runs.
 foreign serial_drain(Handle) -> Nat;
 
---- Wait until `s` has sent what it accepted, failing where it can no longer send it: what the host still holds of its writes handed on to the port first, and then sent by the device. A device that never takes the output — hardware flow control with nothing asking for more — waits for good, so bound it with a timeout where that can happen. A cancelled drain leaves the output where it was, and the host's own wait goes on beneath it until that output is sent or the port closes. Each wait left behind holds a thread that every drain and name lookup of the program shares, so close a port that takes nothing rather than drain it again.
-pub let drain(s: Serial) -> Io/Try(Io/Error, {}) =>
-    let () = Io/flush(s.handle)!;
-    let status = serial_drain(s.handle)!;
-    Status/succeeded(status);
-
+--- A `flush` waits until the port has sent what it accepted, failing where it can no longer send it: what the host still holds of its writes is handed on to the port first, and then sent by the device. A device that never takes the output — hardware flow control with nothing asking for more — makes it wait for good, so bound it with a timeout where that can happen. A cancelled `flush` leaves the output where it was, and the host's own wait goes on beneath it until that output is sent or the port closes. Each wait left behind holds a thread that every `flush` of a port and every name lookup of the program shares, so close a port that takes nothing rather than flush it again.
 satisfy Io/Write(Serial) {
     write(s, b) => Io/write(s.handle, b),
-    flush(s) => drain(s),
+    flush(s) =>
+        let () = Io/flush(s.handle)!;
+        let status = serial_drain(s.handle)!;
+        Status/succeeded(status),
 }
 
 --- Drive this port by one of `/sys/serial_op`'s codes, at this level: `ok`, or the status of the failure.
