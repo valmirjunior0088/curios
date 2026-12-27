@@ -10,6 +10,7 @@ mod grid;
 mod late_bound;
 mod packed_word;
 mod power;
+mod register;
 mod rounding;
 mod shift;
 mod test_support;
