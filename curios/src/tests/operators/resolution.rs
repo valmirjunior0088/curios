@@ -255,9 +255,9 @@ fn an_operand_refused_at_a_solved_operand_type_names_the_type() {
     );
 }
 
-/// Where the operator has no meaning at the type the first operand gave, no second operand would do, so the missing witness is told and not the operand: of text, with what joins two. A name nothing binds is told as it is anywhere.
+/// Where the operator has no meaning at the type one operand gave, no other would do beside it, so the missing witness is told and not the operand: of text, with what joins two. A name nothing binds is told as it is anywhere.
 #[test]
-fn an_operator_of_no_meaning_at_its_first_operand_is_told_ahead_of_the_second() {
+fn an_operator_of_no_meaning_at_one_operand_is_told_ahead_of_the_other() {
     let refused = |expression: &str| {
         error(&fill!(
             r#"
@@ -273,6 +273,8 @@ fn an_operator_of_no_meaning_at_its_first_operand_is_told_ahead_of_the_second() 
 
     for (expression, wanted, joins) in [
         (r#""total: " + 3"#, "Add(Str)", true),
+        (r#"3 + " apples""#, "Add(Str)", true),
+        (r#"(1 * 2) + " apples""#, "Add(Str)", true),
         ("o + 1", "Add(Option(Nat))", false),
     ] {
         let report = refused(expression);
@@ -280,13 +282,63 @@ fn an_operator_of_no_meaning_at_its_first_operand_is_told_ahead_of_the_second() 
             report.contains("no witness")
                 && report.contains(wanted)
                 && report.contains("joins two texts") == joins
-                && !report.contains("operand of `+`"),
+                && !report.contains("operand of"),
             "{expression}: {report}"
         );
     }
 
     let unbound = refused(r#""total: " + missing"#);
     assert!(unbound.contains("`missing` is not in scope"), "{unbound}");
+}
+
+/// A type the operator has no meaning at says nothing of its operands: what they come to is what does not fit there, and where the operator has no meaning at their own type either, that is what is told. The control stands at a type the operator has a meaning at, which its operands are held to.
+#[test]
+fn a_place_the_operator_has_no_meaning_at_is_held_to_what_it_comes_to() {
+    let refused = |answer: &str, expression: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, Option, Str, print}
+            let f(count: Nat, name: Str) -> ${answer} => ${expression};
+            print("")
+            "#,
+            answer,
+            expression
+        ))
+    };
+
+    for (answer, expression) in [
+        ("Str", "1 + 2"),
+        ("Str", "1 + 2 * 3"),
+        ("Str", "count + 1"),
+        ("Str", "(count + 1) * 2"),
+        ("Option(Nat)", "count + 1"),
+    ] {
+        let report = refused(answer, expression);
+        assert!(
+            report.contains("inferred: `Nat`")
+                && report.contains(&format!("expected: `{answer}`"))
+                && !report.contains("operand of"),
+            "{expression}: {report}"
+        );
+    }
+
+    for expression in [
+        r#"3 + " apples""#,
+        r#"(1 * 2) + " apples""#,
+        r#"name + "!""#,
+    ] {
+        let report = refused("Str", expression);
+        assert!(
+            report.contains("no witness")
+                && report.contains("Add(Str)")
+                && report.contains("joins two texts")
+                && !report.contains("operand of"),
+            "{expression}: {report}"
+        );
+    }
+
+    let held = refused("Nat", "name + 1");
+    assert!(held.contains("checked as the 1st operand of `+`"), "{held}");
 }
 
 // An operator's witness is resolved where it stands, both operands read and no part of an operator naming a dictionary: parked for the operator's completion it is answered under a frame that settles each guard's scrutinee again, and this function costs four times the budget.

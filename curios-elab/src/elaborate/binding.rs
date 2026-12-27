@@ -935,7 +935,7 @@ fn elaborated_action(
     Ok(Some(wrapped))
 }
 
-/// Elaborate an infix operator ([`LoweredInfix`]) as a concept method call. Both operands are checked at a fresh operand-type metavar `?T`, which the operator awaits as a call awaits its implicits: an expected result type pins it for an operator whose method returns its operand type, an operand that is no literal pins it from its own type, and a literal read while it is open waits for it. So `1 + flt` resolves to `Flt` whichever side the literal is on, and literals nothing pins take their default together where the operator completes.
+/// Elaborate an infix operator ([`LoweredInfix`]) as a concept method call. Both operands are checked at a fresh operand-type metavar `?T`, which the operator awaits as a call awaits its implicits: an expected result type pins it for an operator whose method returns its operand type, where the operator has a meaning there, an operand that is no literal pins it from its own type, and a literal read while it is open waits for it. So `1 + flt` resolves to `Flt` whichever side the literal is on, and literals nothing pins take their default together where the operator completes.
 ///
 /// Dispatch is then **one path**: every operator desugars to a projection of a witness of its `/std/ops` concept ([`SyntaxRegistry::operator_method`](curios_common::SyntaxRegistry::operator_method)) — `a + b` ≙ `Add/add(a, b)`, intrinsics included, resolved by the same engine that fills `use` slots (so `no witness of Add(Point)` is the single error vocabulary, and what an operator means at a type is entirely a question of which witnesses exist). There are no carved-out operators: `&&`/`||` project `And`/`Or`, and `!=` projects `Eql`'s `eql` and hands it to `/std`'s `Bool/not` ([`OperatorSyntax::not`](curios_common::OperatorSyntax::not)), read as a name a program writes is, so an item that writes `!=` is elaborated after it. Every result type is read from the declaration. The node never survives elaboration; witness projections over the statically-known intrinsic witnesses collapse back to bare `Intrinsic` code in the backend (`Add(Nat)` to `NatAdd`, `Eql(Nat)` to `NatEql`: see the codegen parity tests).
 pub fn elaborate_infix(
@@ -964,27 +964,41 @@ pub fn elaborate_infix(
     )?;
 
     // An operator whose method returns the concept parameter is pinned by an expected result type straight away; one that returns a fixed type says nothing about its operands, so only the operands can pin it. The concept declaration is the single source of that distinction.
-    if method
-        .as_ref()
-        .is_some_and(|method| method.returns_operand(&operand_type))
+    if let Some(method) = &method
+        && method.returns_operand(&operand_type)
         && let Mode::Check(expected) = &mode
     {
+        // No operand would do at a type the operator has no meaning at, so none is held to it, and the operator is refused for what it comes to where nothing is expected.
+        if means_nothing_at(
+            context,
+            &concept_name,
+            method,
+            &operand_type,
+            expected,
+            term,
+        )? {
+            return Err(out_of_place(context, method, &operand_type, expected, term));
+        }
         expect_as(context, term, &operand_type, expected)?;
     }
 
     // The operands as written, each at `?T`. A literal read while `?T` is open waits for it, the operator being the term that awaits it: the other operand pins it, or the operator's completion gives the literals their default.
-    let [first, second] = [0, 1].map(|position| ArgumentSite {
-        callee: CalleeId::Operator(infix.op),
-        parameter: None,
-        plicity: Plicity::Explicit,
-        position,
-    });
-    let operand =
-        |site: &ArgumentSite| Mode::Check(Expectation::of(operand_type.clone(), site.clone()));
-    let left = elaborate(context, &infix.left, operand(&first))?.0;
-    let right = match elaborate(context, &infix.right, operand(&second)) {
+    let operand = |position| {
+        Mode::Check(Expectation::of(
+            operand_type.clone(),
+            ArgumentSite {
+                callee: CalleeId::Operator(infix.op),
+                parameter: None,
+                plicity: Plicity::Explicit,
+                position,
+            },
+        ))
+    };
+    let left = elaborate(context, &infix.left, operand(0))?.0;
+    let right = match elaborate(context, &infix.right, operand(1)) {
         Ok((right, _)) => right,
-        Err(refused) if refused.is_checked_as(&second) => {
+        // Any slot's, and not the operand's own alone: a literal of the first operand, however deep, waits for the type the second gives, and is refused here at the slot it fills.
+        Err(refused) if refused.refuses_a_slot() => {
             return Err(operand_refused(context, method.as_ref(), refused, term));
         }
         Err(refused) => return Err(refused),
@@ -1037,7 +1051,60 @@ pub fn elaborate_infix(
     Ok((rebuilt, result_type))
 }
 
-/// What refuses the operator `term` whose second operand is refused, `refused`, at the type the first one gave: that no witness of the operator's concept is declared at that type, where none is, since no operand would do there, and `refused` otherwise.
+/// Whether the operator of `method`, a method of `concept` that answers its operands' type, is known to have no meaning at `expected`: no witness answers its goal there, whatever the operands are.
+///
+/// **Asked of the type's head first.** The whole question is rolled back, which drops what was elaborated and remembered since, so it is put only where no witness is declared at the head, and not of a type still open. One left open, or refused, is no answer: the operator asks it again with its operands read.
+fn means_nothing_at(
+    context: &mut Context,
+    concept: &Global,
+    method: &InfixMethod,
+    operand_type: &Term,
+    expected: &Expectation,
+    term: &Lowered,
+) -> Result<bool, Error> {
+    let reduced = reduce_with(context, &expected.type_)?;
+    let declared = HeadKey::of_whnf(&reduced)
+        .is_some_and(|head| context.witness_declared(concept, &WitnessKey::from([head])));
+    if declared || stuck_on_metavar(context, &reduced) {
+        return Ok(false);
+    }
+    let found = context.asking(|context| {
+        expect_as(context, term, operand_type, expected)?;
+
+        resolve_witness(context, &method.goal, Some(&method.provenance), term)
+    });
+
+    Ok(matches!(found, Ok(Resolution::NoMatch)))
+}
+
+/// What refuses the operator `term` at `expected`, a type it is known to have no meaning at ([`means_nothing_at`]): what refuses it where nothing is expected, or else that what it comes to there is not of that type.
+///
+/// **It is refused whatever it comes to.** One type may stand below another, as a sort does below one of a higher level, and the operator have a meaning at the first and none at the second: the witness missing at the second is told then.
+fn out_of_place(
+    context: &mut Context,
+    method: &InfixMethod,
+    operand_type: &Term,
+    expected: &Expectation,
+    term: &Lowered,
+) -> Error {
+    let stood = elaborate(context, term, Mode::Infer)
+        .and_then(|(_, type_)| expect_as(context, term, &type_, expected))
+        .and_then(|()| expect_as(context, term, operand_type, expected));
+
+    match stood {
+        Err(refused) => refused,
+        Ok(()) => meaningless(context, method, term),
+    }
+}
+
+/// That no witness of the concept of `method` is declared at its operands' type, told at the operator `term`.
+fn meaningless(context: &mut Context, method: &InfixMethod, term: &Lowered) -> Error {
+    let site = term.extent();
+
+    no_witness_error(context, &method.goal, &method.provenance, site.as_ref()).at_opt(site)
+}
+
+/// What refuses the operator `term` whose second operand's reading is refused, `refused`, against the type of a slot: that no witness of the operator's concept is declared at its operands' type, where none is, since no operand would do there, and `refused` otherwise.
 fn operand_refused(
     context: &mut Context,
     method: Option<&InfixMethod>,
@@ -1049,10 +1116,7 @@ fn operand_refused(
     };
 
     match resolve_witness(context, &method.goal, Some(&method.provenance), term) {
-        Ok(Resolution::NoMatch) => {
-            let site = term.extent();
-            no_witness_error(context, &method.goal, &method.provenance, site.as_ref()).at_opt(site)
-        }
+        Ok(Resolution::NoMatch) => meaningless(context, method, term),
         Ok(Resolution::Solved(_) | Resolution::Flex | Resolution::Poisoned) | Err(_) => refused,
     }
 }

@@ -215,12 +215,18 @@ fn a_settled_lambdas_codomain_may_name_its_parameter() {
     );
 }
 
-// A body no type can be given is refused alike in either order: the operator waits for its operand type, which the lambda beside it gives, and bytes do not add.
+// A body no type can be given is refused in either order, bytes not adding, and each order has its own words. Read ahead of the lambda that gives its type, the operator waits with its literals, and the witness it waited for is what is missing. Read after it, the operator stands at a type it is known to have no meaning at, so what it comes to alone is what does not fit.
 #[test]
 fn a_body_the_other_lambdas_type_refuses_is_refused_in_either_order() {
-    for call in [
-        "first((x: Byte) => 0 + 1, (y: Byte) => b)",
-        "second((y: Byte) => b, (x: Byte) => 0 + 1)",
+    for (call, told) in [
+        (
+            "first((x: Byte) => 0 + 1, (y: Byte) => b)",
+            vec!["wanted: `/std/ops/Add(Byte)`"],
+        ),
+        (
+            "second((y: Byte) => b, (x: Byte) => 0 + 1)",
+            vec!["type mismatch", "inferred: `Nat`", "expected: `Byte`"],
+        ),
     ] {
         let report = error(&program(&format!(
             r#"
@@ -230,7 +236,7 @@ fn a_body_the_other_lambdas_type_refuses_is_refused_in_either_order() {
         )));
 
         assert!(
-            report.contains("wanted: `/std/ops/Add(Byte)`"),
+            told.iter().all(|words| report.contains(words)),
             "unexpected report for `{call}`:\n{report}"
         );
     }
