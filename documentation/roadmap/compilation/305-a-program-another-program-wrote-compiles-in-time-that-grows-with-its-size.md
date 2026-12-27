@@ -49,7 +49,7 @@ Each growth was read when its cost was filed, at the sizes given, and is not ret
 
 - What a generator would meet first, which sets the order.
 - Whether one cause is behind several of these: the nested list literal, a term whose type nests as deep as it does, and the nested patterns. The search for a witness over a nested type may be one more program for it, seen on 2026-12-25 with the compiler built from `02c33e1d2`: under a witness for `S(A)` from the one for `A`, `Deep/depth(@S(S(..Z)))` written out takes `check` 2.0, 6.2 and 22.8 billion instructions at 125, 250 and 500 levels, the square, where the same types handed to a function of `(@A: Type)` take 0.6, 0.6 and 0.8. By reading, each level's `@A` is solved to a type one level larger, which is checked whole (`solved`, `curios-elab/src/convert.rs`); where a function computes the type, `up(500)`, each level's solution is a call, and 125, 250 and 500 levels take 0.8, 1.1 and 1.8. That a check rebuilds such a type is not what the list literal pays for (above), and was not tried on this program.
-- What counts the work of the stages past erasure, which is [tooling/300](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md)'s to settle.
+- What counts the work of the stages past erasure, which is [tooling/201](../tooling/201-parsing-and-the-stages-past-erasure-count-their-work.md)'s to settle.
 
 ## Verification and retirement
 

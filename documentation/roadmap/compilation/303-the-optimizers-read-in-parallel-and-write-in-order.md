@@ -39,7 +39,7 @@ These are directions for the refining session, each to be settled there.
 
 ## What it waits on
 
-- **A count of its growth.** A superlinear pass on many workers stays superlinear, so whether one of these stages is comes first, and nothing holds that today: [looks count none of their work](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md). The bytes each allocates are recorded, and the ANF optimizer's move from run to run. By the median reading of each figure of `growth_slopes`' record 02, the bytes they allocate grow at a steepest slope over its 38 growths of 2.71 in the ANF optimizer, 2.86 in explication (the record's `cps`) and 2.81 in the CPS optimizer, where two is linear and four quadratic.
+- **A count of its growth.** A superlinear pass on many workers stays superlinear, so whether one of these stages is comes first, and nothing holds that today: [looks count none of their work](../tooling/201-parsing-and-the-stages-past-erasure-count-their-work.md). The bytes each allocates are recorded, and the ANF optimizer's move from run to run. By the median reading of each figure of `growth_slopes`' record 02, the bytes they allocate grow at a steepest slope over its 38 growths of 2.71 in the ANF optimizer, 2.86 in explication (the record's `cps`) and 2.81 in the CPS optimizer, where two is linear and four quadratic.
 - **Its facts made shareable**, which is this crate pair's own change.
 
 ## Non-goals
