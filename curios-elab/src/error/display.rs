@@ -1441,6 +1441,11 @@ impl Displayed<'_> {
                     "expected: {}",
                     reducing(expected, reduced, spelling)
                 ));
+                // `(Nat) => Nat` is another language's function type, and a function here.
+                if matches!(&**reduced.held(), Subterm::Sort(_)) {
+                    f.stating("`=>` makes a function, and a type stands here");
+                    f.stating("a function's type is written with `->`, `(A) -> B`");
+                }
                 if let Some(hint) = function_typed {
                     let name = match &hint.parameter {
                         Some(name) => format!("`{name}`, "),

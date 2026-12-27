@@ -195,12 +195,16 @@ pub fn check_is_sort(context: &mut Context, term: &Lowered) -> Result<(Term, Sor
             let sort = context.universes_mut().fresh_sort();
             elaborate(context, term, Mode::Check(Expectation::own(sort)))?
         }
-        // `()` is checked against a type, so the tuple rule refuses it and says how the unit type is written.
-        _ if tuple_literal(term).is_some_and(|literal| literal.fields.is_empty()) => elaborate(
-            context,
-            term,
-            Mode::Check(Expectation::own(Term::type_ground())),
-        )?,
+        // `()` and a function are checked against a type, so the tuple rule refuses the one and the function rule the other, and each says how the type meant is written.
+        _ if tuple_literal(term).is_some_and(|literal| literal.fields.is_empty())
+            || matches!(&**term, Node::Core(Subterm::Func(_))) =>
+        {
+            elaborate(
+                context,
+                term,
+                Mode::Check(Expectation::own(Term::type_ground())),
+            )?
+        }
         _ => elaborate(context, term, Mode::Infer)?,
     };
 

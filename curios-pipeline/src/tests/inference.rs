@@ -1,6 +1,6 @@
 //! What postpones until a sibling pins it, and what an unannotated binding infers.
 
-use super::test_support::*;
+use {super::test_support::*, curios_common::fill};
 
 #[test]
 fn an_entry_that_describes_nothing_closes_no_program() {
@@ -380,6 +380,41 @@ fn bare_typeless_let_closure_cannot_be_inferred() {
     assert!(
         error.contains("the type of the parameter `x` was never determined"),
         "unexpected error: {error}"
+    );
+}
+
+/// A function's type written with `=>` is a function, refused as one wherever a type stands, ahead of what its parameters leave out, and told the arrow of a type. One where a value of another type is due is told of no arrow.
+#[test]
+fn a_function_where_a_type_stands_is_told_the_arrow_of_a_type() {
+    let program = |item: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List, Io}
+            ${item}
+            Io/pure(())
+            "#,
+            item
+        )
+    };
+    let arrow = "unexpected function\n│  expected: `Type`\n│  `=>` makes a function, and a type stands here\n│  a function's type is written with `->`, `(A) -> B`";
+
+    for item in [
+        "let g(f: (Nat) ${arrow} Nat) -> Nat => f(1);",
+        "let f: (n: Nat) ${arrow} Nat = (n) => n;",
+        "struct Step: pub Type { run: (Nat) ${arrow} Nat }",
+        "let fs: List((Nat) ${arrow} Nat) = [];",
+    ] {
+        let report = compile(&program(&item.replace("${arrow}", "=>"))).unwrap_err();
+        assert!(report.contains(arrow), "{item}: {report}");
+
+        let written = compile(&program(&item.replace("${arrow}", "->")));
+        assert!(written.is_ok(), "{item}: {written:?}");
+    }
+
+    let value = compile(&program("let n: Nat = (x) => x;")).unwrap_err();
+    assert!(
+        value.contains("unexpected function") && !value.contains("`->`"),
+        "{value}"
     );
 }
 
