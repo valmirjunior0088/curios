@@ -16,7 +16,7 @@
 //!
 //! **The placement rule.** A monoid that commutes folds both sides of every leaf into one accumulator, `a ⊕ l ⊕ r`. One that does not — a sequence's concatenation — threads the left side's accumulator where a leaf has a left side, the right side's where one has a right side, and both where both occur, as Koka's product context does: a builder written `[h, ..f(t)]` takes `a ++ [h]`, and one written `[..f(t), x]` takes `[x] ++ b`.
 //!
-//! **A function of two truth values is asked what it answers.** A program's own conjunction is a `match`, and no operation names its monoid: the evaluator of closed calls answers its four pairs, and the function is a monoid where the four are associative, commute and have an identity ([`Answers`]). Its accumulator is combined by calls of it. A carrier of two values is what makes the question finite, so no other carrier's function is asked.
+//! **A function of two truth values is asked what it answers.** A conjunction, `/std`'s or a program's own, is a `match`, and no operation names its monoid: the evaluator of closed calls answers its four pairs, and the function is a monoid where the four are associative, commute and have an identity ([`Answers`]). Its accumulator is combined by calls of it. A carrier of two values is what makes the question finite, so no other carrier's function is asked.
 //!
 //! **Which operation is a monoid is the oracle's** ([`Semantics::monoid_identity`], [`Semantics::free_monoid_part`]): every scalar monoid commutes, and a sequence's concatenation, with an append as its product by one generator, does not. The licence is associativity and an erasure-stable identity, because nothing here is partial. The rewrite reverses the order the operands are combined in — the written recursion folds them innermost-out, `((v ⊕ kₙ) ⊕ …) ⊕ k₁`, and the worker threads them `k₁` first — so the *partial* results differ even though the total does not. A bounded carrier would need a third condition, monotone definedness, since a reversed order could refuse where the written one computes — a multiplication would turn `((1 * 0) * 2¹⁶) * 2¹⁶` into a trap. `Nat` and `Int` are unbounded at run time ([Nat and Int are an i31 until they outgrow it](../../../documentation/design/arithmetic/nat-and-int-are-an-i31-until-they-outgrow-it.md)), and the `Bool` operations and the concatenations total, so every partial of every order is defined, and a reversed order costs at most the size of what its partials build.
 
@@ -28,7 +28,7 @@ use {
     crate::{
         Atom, BinderShape, Block, BlockId, Constant, FreeMonoidPart, Function, FunctionId, Module,
         Operation, Rhs, Semantics, SequenceGrain, SequenceOp, Statement, StatementId, Terminator,
-        ValueId, droppable_functions, self_references,
+        ValueId, droppable_functions, only_chooses, self_references,
     },
     curios_num::Binary,
     curios_tracing::profile,
@@ -61,15 +61,15 @@ enum Piece {
 struct Context {
     left: Vec<Piece>,
     right: Vec<Piece>,
-    /// Whether every link reads the hole as the second operand of an operation its first can decide ([`Semantics::decided_by_first`]), as `a && □` does: placement below runs the recursion only where that first does not decide, as a tail call.
+    /// Whether every link reads the hole as the second argument of a function that only chooses ([`only_chooses`]) and that its first can decide ([`Answers::decided_by_first`]), as `a && □` does: placement below runs the recursion only where that first does not decide, as a tail call. A function that computes may be called and not copied, and its argument is then run whatever its first is.
     decided: bool,
 }
 
 /// What a right-hand side computes, read through forwarders.
 enum Combination {
     Scalar(Operation),
-    /// A call of a function that forwards to no operation, by what it answers at two truth values.
-    Answered(FunctionId, Answers),
+    /// A call of a function that forwards to no operation, read by what it answers at two truth values.
+    Answered(FunctionId),
     Sequence(SequenceOp),
 }
 
@@ -112,11 +112,41 @@ impl Answers {
     }
 }
 
+/// What the pass asks of a function or of the module, each asked once and only where a recursion needs it: a rewrite changes no function's answers.
+#[derive(Default)]
+struct Asked {
+    answers: BTreeMap<FunctionId, Option<Answers>>,
+    droppable: Option<BTreeMap<FunctionId, Option<BTreeSet<ValueId>>>>,
+}
+
+impl Asked {
+    fn answers(&mut self, module: &Module, function: FunctionId) -> Option<Answers> {
+        *self
+            .answers
+            .entry(function)
+            .or_insert_with(|| Answers::of(module, function))
+    }
+
+    /// Whether every call of `function` may be dropped, whatever it is handed.
+    fn droppable(&mut self, module: &Module, function: FunctionId) -> bool {
+        self.droppable
+            .get_or_insert_with(|| droppable_functions(module))
+            .get(&function)
+            .is_some_and(|given| given.as_ref().is_some_and(BTreeSet::is_empty))
+    }
+}
+
 impl Row {
     /// The monoid a right-hand side combines in and the context it puts around `hole`, where it is one: a combine of a monoid the oracle names that reads `hole` exactly once, in a place the monoid's product takes, and nothing else in `computed`.
     ///
-    /// The corpus combines through concept witnesses and `/sys` (`a + b` is `Add/add(a, b)`, a forwarder onto `Nat/add`, a forwarder onto the intrinsic; `a && b` is `/sys/Bool/and`; `Str/concat` forwards onto `Bytes/concat`), so the resolver is what makes the envelope reach idiomatic code at all; unfolding a pure forwarder chain preserves meaning exactly.
-    fn link(module: &Module, rhs: &Rhs, hole: Atom, computed: &[Atom]) -> Option<(Row, Context)> {
+    /// The corpus combines through concept witnesses and `/sys` (`a + b` is `Add/add(a, b)`, a forwarder onto `Nat/add`, a forwarder onto the intrinsic; `Str/concat` forwards onto `Bytes/concat`), so the resolver is what makes the envelope reach idiomatic code at all; unfolding a pure forwarder chain preserves meaning exactly.
+    fn link(
+        module: &Module,
+        asked: &mut Asked,
+        rhs: &Rhs,
+        hole: Atom,
+        computed: &[Atom],
+    ) -> Option<(Row, Context)> {
         let (combination, operands) = match rhs {
             Rhs::Operation {
                 operation,
@@ -132,7 +162,7 @@ impl Row {
             } if arguments.len() == 2 => {
                 let combination = match resolve_forwarder(module, *callee, 8) {
                     Some(combination) => combination,
-                    None => Combination::Answered(*callee, Answers::of(module, *callee)?),
+                    None => Combination::Answered(*callee),
                 };
                 (combination, arguments.as_slice())
             }
@@ -165,7 +195,7 @@ impl Row {
                         .map(|&k| Piece::Whole(k))
                         .collect(),
                     right: Vec::new(),
-                    decided: at == 1 && Semantics::decided_by_first(operation).is_some(),
+                    decided: false,
                 };
                 Some((
                     Row::Scalar {
@@ -175,7 +205,8 @@ impl Row {
                     context,
                 ))
             }
-            Combination::Answered(by, answers) => {
+            Combination::Answered(by) => {
+                let answers = asked.answers(module, by)?;
                 let identity = Constant::Bool(answers.identity()?);
                 let context = Context {
                     left: before
@@ -184,7 +215,7 @@ impl Row {
                         .map(|&k| Piece::Whole(k))
                         .collect(),
                     right: Vec::new(),
-                    decided: at == 1 && answers.decided_by_first(),
+                    decided: at == 1 && answers.decided_by_first() && only_chooses(module, by),
                 };
                 Some((Row::Answered { by, identity }, context))
             }
@@ -460,19 +491,13 @@ pub fn rebase_monoid_recursion(module: &mut Module) {
         })
         .collect();
 
-    // Read where a recursion closed by a deciding first operand is met, and only then.
-    let mut droppable = None;
+    let mut asked = Asked::default();
     for (binding, function) in targets {
-        rebase_one(module, binding, function, &mut droppable);
+        rebase_one(module, binding, function, &mut asked);
     }
 }
 
-fn rebase_one(
-    module: &mut Module,
-    binding: StatementId,
-    function: FunctionId,
-    droppable: &mut Option<BTreeMap<FunctionId, Option<BTreeSet<ValueId>>>>,
-) {
+fn rebase_one(module: &mut Module, binding: StatementId, function: FunctionId, asked: &mut Asked) {
     let Some(definition) = module.function(function) else {
         return;
     };
@@ -481,7 +506,7 @@ fn rebase_one(
     let debug_name = definition.debug_name.clone();
 
     // Recognize the tail spine.
-    let Some((row, leaves)) = recognize(module, function, body) else {
+    let Some((row, leaves)) = recognize(module, asked, function, body) else {
         return;
     };
 
@@ -491,12 +516,7 @@ fn rebase_one(
         Leaf::Bare { .. } | Leaf::Base { .. } => true,
     });
     // Its own call hands what it was handed, so placement runs it as a tail call only where it is droppable whatever it is handed.
-    if decided
-        && droppable
-            .get_or_insert_with(|| droppable_functions(module))
-            .get(&function)
-            .is_some_and(|given| given.as_ref().is_some_and(BTreeSet::is_empty))
-    {
+    if decided && asked.droppable(module, function) {
         return;
     }
 
@@ -684,7 +704,12 @@ fn rebase_one(
 }
 
 /// Recognize a function's tail spine: one uniform monoid whose carrier the function answers, at least one combine leaf, and every self-call in the function's whole region accounted for on the spine.
-fn recognize(module: &Module, function: FunctionId, body: BlockId) -> Option<(Row, Vec<Leaf>)> {
+fn recognize(
+    module: &Module,
+    asked: &mut Asked,
+    function: FunctionId,
+    body: BlockId,
+) -> Option<(Row, Vec<Leaf>)> {
     let mut leaves = Vec::new();
     let mut row: Option<Row> = None;
     let mut combines = 0usize;
@@ -723,7 +748,7 @@ fn recognize(module: &Module, function: FunctionId, body: BlockId) -> Option<(Ro
         }
 
         // Leaf: classify its ending.
-        match ending(module, function, definition, returned) {
+        match ending(module, asked, function, definition, returned) {
             Ending::Combine {
                 call,
                 row: found,
@@ -783,7 +808,13 @@ enum Ending {
 }
 
 /// Read a leaf's ending: its last self-call, and every statement after it a combine of one monoid that reads the answer before it exactly once and nothing else the call or the chain computed. Anything else is a base, and a self-call it holds is then off the spine, which declines the whole function.
-fn ending(module: &Module, function: FunctionId, block: &Block, returned: Atom) -> Ending {
+fn ending(
+    module: &Module,
+    asked: &mut Asked,
+    function: FunctionId,
+    block: &Block,
+    returned: Atom,
+) -> Ending {
     let is_self_call = |&statement: &StatementId| {
         matches!(
             module.statement(statement),
@@ -816,7 +847,7 @@ fn ending(module: &Module, function: FunctionId, block: &Block, returned: Atom) 
         let Some(Statement::Let { result, rhs }) = module.statement(*statement) else {
             return Ending::Base;
         };
-        let Some((found, link)) = Row::link(module, rhs, hole, &computed) else {
+        let Some((found, link)) = Row::link(module, asked, rhs, hole, &computed) else {
             return Ending::Base;
         };
         if row.as_ref().is_some_and(|row| *row != found) {

@@ -245,10 +245,6 @@ impl Semantics {
             | Operation::NatRem
             | Operation::IntDiv
             | Operation::IntRem
-            | Operation::BoolAnd
-            | Operation::BoolOr
-            | Operation::BoolXor
-            | Operation::BoolEql
             | Operation::NatEql
             | Operation::NatAdd
             | Operation::NatSub
@@ -403,10 +399,6 @@ impl Semantics {
             Some(Constant::Flt(value)) => Some(*value),
             _ => None,
         };
-        let bool_ = |index: usize| match operands.get(index) {
-            Some(Constant::Bool(value)) => Some(*value),
-            _ => None,
-        };
         let bytes_x = |index: usize| match operands.get(index) {
             Some(Constant::Bytes(value)) => Some(value),
             _ => None,
@@ -414,11 +406,6 @@ impl Semantics {
 
         let compute = || -> Option<FoldOutcome> {
             Some(FoldOutcome::Value(match operation {
-                Operation::BoolAnd => Constant::Bool(bool_(0)? & bool_(1)?),
-                Operation::BoolOr => Constant::Bool(bool_(0)? | bool_(1)?),
-                Operation::BoolXor => Constant::Bool(bool_(0)? ^ bool_(1)?),
-                Operation::BoolEql => Constant::Bool(bool_(0)? == bool_(1)?),
-
                 Operation::NatAdd => Constant::Nat(nat(0)? + nat(1)?),
                 Operation::NatSub => Constant::Nat(nat(0)?.monus(nat(1)?)),
                 Operation::NatMul => Constant::Nat(nat(0)?.mul_within(nat(1)?, allowance)?),
@@ -580,22 +567,11 @@ impl Semantics {
 }
 
 impl Semantics {
-    /// The value of the first operand on which a scalar operation answers that value without reading its second, where it has one: `false` for `BoolAnd` and `true` for `BoolOr`, as both checkers reduce `false && b` and `true || b`. Every other operation reads both operands.
-    pub fn decided_by_first(operation: Operation) -> Option<Constant> {
-        match operation {
-            Operation::BoolAnd => Some(Constant::Bool(false)),
-            Operation::BoolOr => Some(Constant::Bool(true)),
-            _ => None,
-        }
-    }
-
     /// The identity of the monoid a scalar operation forms over its carrier, where it forms one: an associative operation closed over one carrier, with a value that leaves every other unchanged on either side. Every one commutes, which is what lets the rebase fold the addends on both sides of a recursion into one accumulator.
     ///
     /// `NatAnd` is associative and has no identity on an unbounded carrier, and no float operation is associative under rounding. `IntAnd`'s identity is `-1`, since `Int`'s bitwise operations act on the infinite two's complement `curios-num` computes.
     pub fn monoid_identity(operation: Operation) -> Option<Constant> {
         match operation {
-            Operation::BoolAnd | Operation::BoolEql => Some(Constant::Bool(true)),
-            Operation::BoolOr | Operation::BoolXor => Some(Constant::Bool(false)),
             Operation::NatAdd | Operation::NatOr | Operation::NatXor => {
                 Some(Constant::Nat(Natural::zero()))
             }

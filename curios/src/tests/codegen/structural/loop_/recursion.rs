@@ -198,7 +198,21 @@ fn mutual_recursion_stays_reducible() {
 /// The second operand of `taint == 4 && spin(taint, 1) == 20608` is a call of a function that terminates and does nothing else, so it runs only on the arm the comparison leaves where it holds: `spin`'s loop, found by the `65537` it reduces by, stands inside that arm and nowhere outside it.
 #[test]
 fn a_conjunctions_second_call_runs_only_on_the_arm_its_first_operand_holds_on() {
-    let module = cps_optm_module(CONJUNCTION_CALL);
+    for second in [
+        "spin(taint, 1) == 20608",
+        "spin(taint, 1) != 5",
+        "Bool/not(spin(taint, 1) == 5)",
+        "(spin(taint, 1) == 20608 || spin(taint, 2) == 7)",
+    ] {
+        let source = CONJUNCTION_CALL.replace("spin(taint, 1) == 20608", second);
+        assert!(source.contains(second), "`{second}` is written");
+        second_operand_runs_on_the_arm_that_reads_it(&source);
+    }
+}
+
+/// Hold every step of `source`'s `spin` to the arm `taint == 4` leaves where it holds.
+fn second_operand_runs_on_the_arm_that_reads_it(source: &str) {
+    let module = cps_optm_module(source);
     let spin_steps = module
         .live_nodes()
         .filter(|(_, node)| {
@@ -282,16 +296,6 @@ fn a_list_equality_a_conjunction_closes_is_a_loop_that_leaves_at_its_first_diffe
         "the premise: the equality is a loop:\n{module}"
     );
     for (_, inside) in loops {
-        assert!(
-            !inside.iter().any(|node| matches!(
-                module.node(*node),
-                Some(curios_cps::Node::LetIntrinsic {
-                    op: curios_cps::Intrinsic::BoolAnd,
-                    ..
-                })
-            )),
-            "the loop carries no conjunction:\n{module}",
-        );
         assert!(
             inside.iter().any(|node| matches!(
                 module.node(*node),

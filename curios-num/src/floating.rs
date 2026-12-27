@@ -573,7 +573,7 @@ impl Floating {
         }
     }
 
-    /// Numeric comparison — the two zeros equal — or the NaN met when either operand is one, which is what makes every comparison but `neq` false against one.
+    /// Numeric comparison — the two zeros equal — or the NaN met when either operand is one, which is what makes every comparison false against one.
     fn compare(self, other: Self) -> Result<Ordering, Self> {
         let signed = |negative: bool, ordering: Ordering| match negative {
             true => ordering.reverse(),
@@ -623,10 +623,6 @@ impl Floating {
 
     pub fn eql(self, other: Self) -> bool {
         self.compare(other) == Ok(Ordering::Equal)
-    }
-
-    pub fn neq(self, other: Self) -> bool {
-        !self.eql(other)
     }
 
     pub fn lt(self, other: Self) -> bool {

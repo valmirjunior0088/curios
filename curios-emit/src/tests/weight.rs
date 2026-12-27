@@ -22,10 +22,7 @@ macro_rules! every {
 fn every_intrinsic(row: curios_cps::RowId) -> Vec<Intrinsic> {
     use Intrinsic::*;
     let mut every = every! {
-        BoolAnd => BoolAnd,
-        BoolOr => BoolOr,
         NatEql => NatEql,
-        NatNeq => NatNeq,
         NatAdd => NatAdd,
         NatSub => NatSub,
         NatMul => NatMul,
@@ -43,7 +40,6 @@ fn every_intrinsic(row: curios_cps::RowId) -> Vec<Intrinsic> {
         NatToInt => NatToInt,
         NatToFlt => NatToFlt,
         IntEql => IntEql,
-        IntNeq => IntNeq,
         IntAdd => IntAdd,
         IntSub => IntSub,
         IntMul => IntMul,
@@ -66,7 +62,6 @@ fn every_intrinsic(row: curios_cps::RowId) -> Vec<Intrinsic> {
         FltDiv => FltDiv,
         FltRem => FltRem,
         FltEql => FltEql,
-        FltNeq => FltNeq,
         FltLt => FltLt,
         FltLe => FltLe,
         FltMin => FltMin,

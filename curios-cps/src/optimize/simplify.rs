@@ -825,7 +825,7 @@ pub fn eliminate_dead_calls(module: &mut Module) -> bool {
     changed
 }
 
-/// Drop a loop nothing reads the answer of: a continuation marked terminating — the loop contification made of a recursion the checkers proved total, which took in no body without that proof ([`Continuation::terminates`](crate::Continuation::terminates)) — entered from outside only by jumps, where every way out of the loop is one continuation none of whose parameters is read and the loop's body, as the optimizer has left it, does nothing a run observes ([`DeadLoop`]). Each jump in goes to that exit instead, its arity kept with fillers as [`eliminate_dead_calls`] keeps a dropped call's, and what the loop no longer reaches is pruned. Termination is the checkers' verdict, carried with the code, and what the body does is judged here, on the code that would run, as LLVM's loop deletion reads a loop `mustprogress` marks; the body is admitted under the rule a dead call's claim is (`droppable_functions`), a trap among what it may do.
+/// Drop a loop nothing reads the answer of: a continuation marked terminating — the loop contification made of a recursion the checkers proved total, which took in no body without that proof ([`Continuation::terminates`](crate::Continuation::terminates)) — entered from outside only by jumps, where every way out of the loop is one continuation none of whose parameters is read and the loop's body, as the optimizer has left it, does nothing a run observes ([`Unobserved`]). Each jump in goes to that exit instead, its arity kept with fillers as [`eliminate_dead_calls`] keeps a dropped call's, and what the loop no longer reaches is pruned. Termination is the checkers' verdict, carried with the code, and what the body does is judged here, on the code that would run, as LLVM's loop deletion reads a loop `mustprogress` marks; the body is admitted under the rule a dead call's claim is (`droppable_functions`), a trap among what it may do.
 pub fn eliminate_dead_loops(module: &mut Module) -> bool {
     let demands = module.demands();
     let mut replacements = Vec::new();
@@ -833,7 +833,7 @@ pub fn eliminate_dead_loops(module: &mut Module) -> bool {
         if !continuation.terminates {
             continue;
         }
-        let Some(dead) = DeadLoop::of(module, id) else {
+        let Some(dead) = Unobserved::of_loop(module, id) else {
             continue;
         };
         let Some(resume) = module.continuation(dead.exit) else {
@@ -919,22 +919,42 @@ pub fn eliminate_dead_bindings(module: &mut Module) -> bool {
     true
 }
 
-/// A loop whose body observes nothing, as [`eliminate_dead_loops`] reads one: the one continuation every way out of it goes to, and the nodes of its body.
+/// Code that observes nothing and leaves one way: the one continuation every way out of it goes to, and its nodes. A loop's body, as [`eliminate_dead_loops`] drops one, or what follows a binding, as [`sink_computations`](super::sink_computations) moves one.
 ///
-/// The body is read node by node: a construction, any operation bound by a `let` — one partial in the language among them, its trap ruled out by the proof a total program holds for it and owed to no program that never runs it — a known call [`Module::may_drop_call`] admits, a jump within the loop or out to its exit, a switch, and nested definitions. A call through a closure, a foreign or host row, a cell, a box, an effectful intrinsic call and a halt each observe. Every cycle the body's continuations make is closed by a back edge of one marked terminating, a transfer into it from itself or from a continuation its body nests: a loop inside it that is no total recursion's — a partial callee contification put there — may never end, though each of its rounds enter a total loop and resume at its exit, and its absence is what dropping the loop would observe.
-struct DeadLoop {
+/// It is read node by node: a construction, any operation bound by a `let` — one partial in the language among them, its trap ruled out by the proof a total program holds for it and owed to no program that never runs it — a known call [`Module::may_drop_call`] admits, a jump within the loop or out to its exit, a switch, and nested definitions. A call through a closure, a foreign or host row, a cell, a box, an effectful intrinsic call and a halt each observe. Every cycle the body's continuations make is closed by a back edge of one marked terminating, a transfer into it from itself or from a continuation its body nests: a loop inside it that is no total recursion's — a partial callee contification put there — may never end, though each of its rounds enter a total loop and resume at its exit, and its absence is what dropping the loop would observe.
+pub(super) struct Unobserved {
     exit: ContinuationId,
     region: BTreeSet<NodeId>,
 }
 
-impl DeadLoop {
+impl Unobserved {
     /// The loop entering at `entry`, where its body observes nothing and leaves one way: `None` where it observes something, goes out two ways, or leaves to a function's return.
-    fn of(module: &Module, entry: ContinuationId) -> Option<Self> {
-        let mut walk = LoopWalk {
+    fn of_loop(module: &Module, entry: ContinuationId) -> Option<Self> {
+        Self::walked(module, module.continuation(entry)?.body, Some(entry))
+    }
+
+    /// What runs from `node` on, which no transfer enters, where it observes nothing and leaves one way: `None` as for a loop.
+    pub(super) fn from(module: &Module, node: NodeId) -> Option<Self> {
+        Self::walked(module, node, None)
+    }
+
+    /// The one continuation every way out goes to.
+    pub(super) fn exit(&self) -> ContinuationId {
+        self.exit
+    }
+
+    /// Its nodes.
+    pub(super) fn region(&self) -> &BTreeSet<NodeId> {
+        &self.region
+    }
+
+    /// The walk from `node`, the body of `entry` where it is a loop's.
+    fn walked(module: &Module, node: NodeId, entry: Option<ContinuationId>) -> Option<Self> {
+        let mut walk = Walk {
             module,
-            inside: BTreeSet::from([entry]),
-            entered: BTreeSet::from([entry]),
-            pending: vec![(module.continuation(entry)?.body, entry)],
+            inside: entry.into_iter().collect(),
+            entered: entry.into_iter().collect(),
+            pending: vec![(node, entry)],
             region: BTreeSet::new(),
             exit: None,
             edges: BTreeMap::new(),
@@ -957,9 +977,9 @@ impl DeadLoop {
                 } => {
                     walk.inside.extend(continuations.iter().copied());
                     walk.binders.extend(
-                        continuations
+                        owner
                             .iter()
-                            .map(|continuation| (*continuation, owner)),
+                            .flat_map(|owner| continuations.iter().map(|held| (*held, *owner))),
                     );
                     walk.pending.push((*body, owner));
                 }
@@ -996,34 +1016,36 @@ impl DeadLoop {
         if walk.cycles_past_terminating_back_edges() {
             return None;
         }
-        Some(DeadLoop {
+        Some(Self {
             exit,
             region: walk.region,
         })
     }
 }
 
-/// The walk [`DeadLoop::of`] makes: the continuations the loop's body defines, the ones it has entered, the nodes still to read, each with the continuation whose body it stands in, and read, the one continuation outside it a way out has reached, the transfers between the loop's own continuations, from the one whose body is being read, and the continuation whose body binds each the loop's body defines.
-struct LoopWalk<'m> {
+/// The walk [`Unobserved`] is read by: the continuations the code defines, the ones it has entered, the nodes still to read, each with the continuation whose body it stands in, where it stands in one, and read, the one continuation outside it a way out has reached, the transfers between the loop's own continuations, from the one whose body is being read, and the continuation whose body binds each the loop's body defines.
+struct Walk<'m> {
     module: &'m Module,
     inside: BTreeSet<ContinuationId>,
     entered: BTreeSet<ContinuationId>,
-    pending: Vec<(NodeId, ContinuationId)>,
+    pending: Vec<(NodeId, Option<ContinuationId>)>,
     region: BTreeSet<NodeId>,
     exit: Option<ContinuationId>,
     edges: BTreeMap<ContinuationId, BTreeSet<ContinuationId>>,
     binders: BTreeMap<ContinuationId, ContinuationId>,
-    at: ContinuationId,
+    at: Option<ContinuationId>,
 }
 
-impl LoopWalk<'_> {
-    /// A transfer to `target`: into the loop's own continuations, read once each, or out to the one exit; `None` at a second.
+impl Walk<'_> {
+    /// A transfer to `target`: into the code's own continuations, read once each, or out to the one exit; `None` at a second.
     fn enter(&mut self, target: ContinuationId) -> Option<()> {
         if self.inside.contains(&target) {
-            self.edges.entry(self.at).or_default().insert(target);
+            if let Some(at) = self.at {
+                self.edges.entry(at).or_default().insert(target);
+            }
             if self.entered.insert(target) {
                 self.pending
-                    .push((self.module.continuation(target)?.body, target));
+                    .push((self.module.continuation(target)?.body, Some(target)));
             }
             return Some(());
         }

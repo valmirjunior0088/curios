@@ -836,10 +836,7 @@ fn solve(
                             });
                         }
                         // A number, a word, a float, a sequence or a list of what the list key holds already: nothing a closure call or a read follows.
-                        Intrinsic::BoolAnd
-                        | Intrinsic::BoolOr
-                        | Intrinsic::NatEql
-                        | Intrinsic::NatNeq
+                        Intrinsic::NatEql
                         | Intrinsic::NatAdd
                         | Intrinsic::NatSub
                         | Intrinsic::NatMul
@@ -857,7 +854,6 @@ fn solve(
                         | Intrinsic::NatToInt
                         | Intrinsic::NatToFlt
                         | Intrinsic::IntEql
-                        | Intrinsic::IntNeq
                         | Intrinsic::IntAdd
                         | Intrinsic::IntSub
                         | Intrinsic::IntMul
@@ -880,7 +876,6 @@ fn solve(
                         | Intrinsic::FltDiv
                         | Intrinsic::FltRem
                         | Intrinsic::FltEql
-                        | Intrinsic::FltNeq
                         | Intrinsic::FltLt
                         | Intrinsic::FltLe
                         | Intrinsic::FltMin

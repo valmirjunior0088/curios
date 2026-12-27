@@ -89,7 +89,6 @@ fn check_binary(left: f64, right: f64) {
     agrees_bitwise("copysign", case, left.copysign(right), a.copysign(b));
 
     assert_eq!(a.eql(b), left == right, "eql on {}", case());
-    assert_eq!(a.neq(b), left != right, "neq on {}", case());
     assert_eq!(a.lt(b), left < right, "lt on {}", case());
     assert_eq!(a.le(b), left <= right, "le on {}", case());
     // The model has no `gt`/`ge`: `a > b` is spelled `b < a` from the `/sys` row on (`documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`), so what the grid closes is the mirror itself, at every instantiation the NaN rows included.

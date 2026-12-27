@@ -1,6 +1,6 @@
 //! An order against a successor folded into the order of the other strictness against what the successor is of.
 //!
-//! `a < b` on `Nat` and `Int` is `/std`'s `a + 1 <= b`, and reaches here as `NatAdd` of `a` and `1` handed to `NatLe`. On the integers the successor is exact in both directions, so `a + 1 <= b` is `a < b` and `b < a + 1` is `b <= a`: one comparison in place of an addition and a comparison, which the host computes in one instruction. The second is what a negated strict order folds to ([`fold_negated_comparisons`](super::fold_negated_comparisons)), `not(a + 1 <= b)` being `b < a + 1`.
+//! `a < b` on `Nat` and `Int` is `/std`'s `a + 1 <= b`, and reaches here as `NatAdd` of `a` and `1` handed to `NatLe`. On the integers the successor is exact in both directions, so `a + 1 <= b` is `a < b` and `b < a + 1` is `b <= a`: one comparison in place of an addition and a comparison, which the host computes in one instruction. The second is what the first leaves of an order of two successors, `a + 1 <= b + 1` being `a < b + 1`.
 //!
 //! The successor's operand is in scope wherever its sum is: a binding's lexical scope is its dominance region, the premise [`dedupe_computations`](super::dedupe_computations) rests on, and the sum is read only below it. So the folded comparison reads what the sum read, and the sum is left for the passes that drop what nothing reads.
 

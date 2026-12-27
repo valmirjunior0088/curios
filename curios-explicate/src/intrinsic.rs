@@ -17,21 +17,9 @@ pub enum SequenceExplication {
     List,
 }
 
-/// How a scalar [`curios_anf::Operation`] is explicated, the CPS intrinsic of its name where it has one. `Bool` operations run on the `0`/`1` `Nat` carrier, the conjunction and the disjunction under operations of their own, which a first operand can decide (`curios_cps::Intrinsic::decided_by_first`).
+/// How a scalar [`curios_anf::Operation`] is explicated, the CPS intrinsic of its name where it has one.
 pub fn operation_explication(operation: curios_anf::Operation) -> ScalarExplication {
     match operation {
-        curios_anf::Operation::BoolAnd => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::BoolAnd)
-        }
-        curios_anf::Operation::BoolOr => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::BoolOr)
-        }
-        curios_anf::Operation::BoolXor => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::NatXor)
-        }
-        curios_anf::Operation::BoolEql => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::NatEql)
-        }
         curios_anf::Operation::NatEql => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::NatEql)
         }

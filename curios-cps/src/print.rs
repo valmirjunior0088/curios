@@ -964,7 +964,6 @@ fn intrinsic_call_name(op: IntrinsicCall) -> &'static str {
 fn intrinsic_name(op: &Intrinsic) -> String {
     let name = match op {
         Intrinsic::NatEql => "Nat/eql",
-        Intrinsic::NatNeq => "Nat/neq",
         Intrinsic::NatAdd => "Nat/add",
         Intrinsic::NatSub => "Nat/sub",
         Intrinsic::NatMul => "Nat/mul",
@@ -972,8 +971,6 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::NatDiv => "Nat/div",
         Intrinsic::NatRem => "Nat/rem",
         Intrinsic::NatLe => "Nat/le",
-        Intrinsic::BoolAnd => "Bool/and",
-        Intrinsic::BoolOr => "Bool/or",
         Intrinsic::NatAnd => "Nat/and",
         Intrinsic::NatOr => "Nat/or",
         Intrinsic::NatXor => "Nat/xor",
@@ -985,7 +982,6 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::IntAbs => "Int/abs",
         Intrinsic::NatToFlt => "Flt/of_nat",
         Intrinsic::IntEql => "Int/eql",
-        Intrinsic::IntNeq => "Int/neq",
         Intrinsic::IntAdd => "Int/add",
         Intrinsic::IntSub => "Int/sub",
         Intrinsic::IntMul => "Int/mul",
@@ -1007,7 +1003,6 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::FltDiv => "Flt/div",
         Intrinsic::FltRem => "Flt/rem",
         Intrinsic::FltEql => "Flt/eql",
-        Intrinsic::FltNeq => "Flt/neq",
         Intrinsic::FltLt => "Flt/lt",
         Intrinsic::FltLe => "Flt/le",
         Intrinsic::FltMin => "Flt/min",

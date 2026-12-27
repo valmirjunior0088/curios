@@ -2100,15 +2100,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 curios_wasm::Instr::I32Eq,
                 vec![curios_wasm::Instr::I32Eqz],
             ),
-            curios_cps::Intrinsic::NatNeq | curios_cps::Intrinsic::IntNeq => self.emit_compare(
-                dest,
-                (&args[0], &args[1]),
-                curios_wasm::Instr::I32Ne,
-                vec![
-                    curios_wasm::Instr::I32Const { value: 0 },
-                    curios_wasm::Instr::I32Ne,
-                ],
-            ),
             curios_cps::Intrinsic::NatLt | curios_cps::Intrinsic::IntLt => self.emit_compare(
                 dest,
                 (&args[0], &args[1]),
@@ -2223,14 +2214,10 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             curios_cps::Intrinsic::IntRem => {
                 self.emit_int_divided(dest, (&args[0], &args[1]), Half::Remainder)
             }
-            curios_cps::Intrinsic::BoolAnd
-            | curios_cps::Intrinsic::NatAnd
-            | curios_cps::Intrinsic::IntAnd => {
+            curios_cps::Intrinsic::NatAnd | curios_cps::Intrinsic::IntAnd => {
                 self.emit_bitwise(dest, (&args[0], &args[1]), Bitwise::And)
             }
-            curios_cps::Intrinsic::BoolOr
-            | curios_cps::Intrinsic::NatOr
-            | curios_cps::Intrinsic::IntOr => {
+            curios_cps::Intrinsic::NatOr | curios_cps::Intrinsic::IntOr => {
                 self.emit_bitwise(dest, (&args[0], &args[1]), Bitwise::Or)
             }
             curios_cps::Intrinsic::NatXor | curios_cps::Intrinsic::IntXor => {
@@ -2316,9 +2303,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             }
             curios_cps::Intrinsic::FltEql => {
                 self.emit_binary_op(dest, &op, &args[0], &args[1], curios_wasm::Instr::F64Eq)
-            }
-            curios_cps::Intrinsic::FltNeq => {
-                self.emit_binary_op(dest, &op, &args[0], &args[1], curios_wasm::Instr::F64Ne)
             }
             curios_cps::Intrinsic::FltLt => {
                 self.emit_binary_op(dest, &op, &args[0], &args[1], curios_wasm::Instr::F64Lt)

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     curios_abi::{ForeignFunction, WireReturn, WireSignature, WireType},
-    curios_num::{Binary, Integer},
+    curios_num::{Binary, Integer, Natural},
     std::sync::Arc,
 };
 
@@ -120,23 +120,15 @@ fn a_scalar_module_explicates_to_verified_cps() {
 }
 
 #[test]
-fn bool_and_byte_collapse_onto_the_nat_carrier() {
+fn a_narrowing_to_a_byte_masks_the_nat_carrier() {
     let mut builder = curios_anf::Builder::new();
     builder.open_block();
-    let t = builder.constant(curios_anf::Constant::Bool(true));
-    let f = builder.constant(curios_anf::Constant::Bool(false));
-    let both = builder.let_value(
-        None,
-        curios_anf::Rhs::Operation {
-            operation: curios_anf::Operation::BoolAnd,
-            operands: vec![curios_anf::Atom::Constant(t), curios_anf::Atom::Constant(f)],
-        },
-    );
+    let nine = builder.constant(curios_anf::Constant::Nat(Natural::from(9u32)));
     let masked = builder.let_value(
         None,
         curios_anf::Rhs::Operation {
             operation: curios_anf::Operation::NatToByte,
-            operands: vec![curios_anf::Atom::Value(both)],
+            operands: vec![curios_anf::Atom::Constant(nine)],
         },
     );
     let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
@@ -146,7 +138,7 @@ fn bool_and_byte_collapse_onto_the_nat_carrier() {
     let module = builder.finalize().expect("verifies");
 
     let cps = explicated(&module);
-    // Bool ops ride Nat bit ops and `NatToByte` masks, so no Bool- or Byte-shaped operation survives explication. The mask is what makes the narrowing total *here* — Core refuses an out-of-range operand and `NatToByte`'s own `below` field promises this can only ever be narrowing a value already in range, so the instruction is provably redundant rather than load-bearing, and it is written because the carrier is shared rather than because anything could be out of range.
+    // `NatToByte` masks, so no Byte-shaped operation survives explication. The mask is what makes the narrowing total *here* — Core refuses an out-of-range operand and `NatToByte`'s own `below` field promises this can only ever be narrowing a value already in range, so the instruction is provably redundant rather than load-bearing, and it is written because the carrier is shared rather than because anything could be out of range.
     assert!(
         intrinsics(&cps).contains(&curios_cps::Intrinsic::NatAnd),
         "{cps}"

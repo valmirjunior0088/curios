@@ -17,7 +17,7 @@ fn traps_and_effects_classify_by_operation() {
     assert!(!Semantics::operation(Operation::NatRem).is_observable());
     assert!(!Semantics::operation(Operation::IntRem).is_observable());
     assert!(!Semantics::operation(Operation::NatAdd).is_observable());
-    assert!(!Semantics::operation(Operation::BoolXor).is_observable());
+    assert!(!Semantics::operation(Operation::NatXor).is_observable());
     assert!(Semantics::sequence(SequenceOp::ListGet).observable.may_trap);
     assert!(!Semantics::sequence(SequenceOp::ListLen).is_observable());
     assert!(!Semantics::sequence(SequenceOp::ListAppend).is_observable());
@@ -105,10 +105,6 @@ fn every_operation() -> Vec<Operation> {
     use {Operation::*, curios_num::Whole};
     listed![
         Operation;
-        BoolAnd => BoolAnd,
-        BoolOr => BoolOr,
-        BoolXor => BoolXor,
-        BoolEql => BoolEql,
         NatEql => NatEql,
         NatAdd => NatAdd,
         NatSub => NatSub,
@@ -167,7 +163,6 @@ fn every_operation() -> Vec<Operation> {
 /// Values of the carrier `identity` is of, around the points where the carrier's representation changes: zero, the i31's edge, and past a machine word, on both signs where it has them.
 fn samples_beside(identity: &Constant) -> Vec<Constant> {
     match identity {
-        Constant::Bool(_) => vec![Constant::Bool(false), Constant::Bool(true)],
         Constant::Nat(_) => [0u128, 1, 2, 7, (1 << 30) - 1, 1 << 30, (1 << 64) + 3]
             .into_iter()
             .map(|value| Constant::Nat(Natural::from(value)))
@@ -234,7 +229,6 @@ fn every_monoid_the_oracle_names_keeps_its_laws_under_its_fold() {
     }
     // A carrier the oracle names no monoid of would let the laws hold of nothing.
     for carrier in [
-        Constant::Bool(true),
         Constant::Nat(Natural::zero()),
         Constant::Int(Integer::from(0u32)),
     ] {

@@ -4,25 +4,26 @@
 //!
 //! **A binding's scope is its dominance region** (`cse.rs` states why), so the latest point every reader still follows is the innermost continuation holding them all: no dominator tree is built, and the work moves there, at the head of that continuation's body, where some run that does the work leaves the function without entering it. Where every run enters it, the work is read on every path and stays: moving it would save nothing, and would take a continuation that only hands values on away from the forwarding that threads its jumps through it. A reader inside a function defined below the work reads it where that function is bound, since a closure may run any number of times; and a continuation on a cycle that does not pass through the work's own continuation is never a destination, since the work would run once a turn of a loop it ran once before.
 //!
-//! **Two readers are a branch of their own.** The second operand of an operation whose first can decide it ([`Intrinsic::decided_by_first`]) is read only on the first's other value, and an argument of one switch edge only on that edge, so work whose one reader is either is moved into a continuation made for that case: a branch on the first operand, or a landing on the edge. Neither is made unless work moves into it, so an operation over values already computed keeps its one instruction.
+//! **An edge's argument has a landing of its own.** An argument of one switch edge is read only on that edge, so work it alone reads is moved into a continuation made for the edge, a landing, which is made only where work moves into it.
+//!
+//! **The branches an inlined call becomes move as the call would.** `Bool/not` of a comparison is a call before inlining and a switch after it, every path of which hands one value to one continuation: that code computes what the continuation takes, so where it observes nothing and leaves no other way ([`Unobserved`]) it moves whole, and a second operand of `&&` is run only where the first holds whatever it is made of.
 //!
 //! **Work that may trap crosses no effect.** It moves only along transfers no call stands on — switch edges and jumps from the chain holding each continuation it enters — so it runs after no effect it ran before; a construction, a total intrinsic or a group of functions cannot fail, and moves past anything.
 //!
 //! **A moved call returns where its result went on.** Moved to a continuation whose body only hands the call's results on, the call returns to where they are handed, so a call into a branch that returns its answer is a tail call, and a recursion closed by a conjunction a loop that ends at the first operand that decides it.
 //!
-//! **A reader's place is read off the census, never climbed.** The census files each node's owning function and its chain, and each chain's continuation or function, kept exact through every move — a node moved or added takes the chain it joins, a landing that takes a whole body hands that chain to the landing, and a split names its smaller side afresh, so every split together costs a node the logarithm of its chain. A reader's site then climbs only the functions it is defined in, a node's container is a lookup, and the innermost continuation holding a computation's readers is read off the continuations between them, each once: the first reader's climbed to the computation's chain, every other's until it meets one already climbed, as [Every stage but reduction costs the graph it is handed](../../../documentation/design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) has a read visit a node once. The pass's tests hold the index to the chains where a placement ends.
+//! **A reader's place is read off the census, never climbed.** The census files each node's owning function and its chain, and each chain's continuation or function, kept exact through every move — a node moved or added takes the chain it joins, and a landing that takes a whole body hands that chain to the landing. A reader's site then climbs only the functions it is defined in, a node's container is a lookup, and the innermost continuation holding a computation's readers is read off the continuations between them, each once: the first reader's climbed to the computation's chain, every other's until it meets one already climbed, as [Every stage but reduction costs the graph it is handed](../../../documentation/design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) has a read visit a node once. The pass's tests hold the index to the chains where a placement ends.
 
 #[cfg(test)]
 mod tests;
 
 use {
+    super::simplify::Unobserved,
     crate::{
-        Atom, Callee, Continuation, ContinuationId, Edge, FunctionId, Intrinsic, KnownCall,
-        Literal, Module, Node, NodeId, Switch, ValueExpr, ValueId, atoms, collect_control_targets,
-        function_nodes,
+        Atom, Callee, Continuation, ContinuationId, Edge, FunctionId, Intrinsic, KnownCall, Module,
+        Node, NodeId, Switch, ValueExpr, ValueId, atoms, collect_control_targets, function_nodes,
     },
     curios_common::strongly_connected,
-    curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -49,25 +50,17 @@ enum Work {
     Binding { node: NodeId, trapping: bool },
     /// A droppable call, whose results arrive in the continuation it returns to, which nothing else enters.
     Call(KnownCall),
-}
-
-/// An operation the value of its first operand decides, its second the one reader of a computation, as [`Sink::destination`] read its binding.
-struct Decided {
-    site: NodeId,
-    result: ValueId,
-    first: Atom,
-    second: Atom,
-    next: NodeId,
-    /// The value of the first operand that decides it.
-    by: u32,
+    /// What follows the binding `node` of the continuation `result`, and computes nothing but what `result` takes, as the branches an inlined call becomes do.
+    Region {
+        node: NodeId,
+        result: ContinuationId,
+    },
 }
 
 /// Where a computation's readers place it.
 enum Destination {
     /// The innermost continuation below the computation holding every reader.
     Into(ContinuationId),
-    /// The one reader is the second operand of the operation, which a value of its first decides; the innermost continuation below the computation holding it, where one is between them.
-    Decided(Decided, Option<ContinuationId>),
     /// The one reader is an argument of the switch, on the edge of the given case, or the default; the innermost continuation below the computation holding it, where one is between them.
     Edge(Switch, Option<u32>, Option<ContinuationId>),
 }
@@ -349,46 +342,6 @@ impl<'m> Sink<'m> {
     /// The node following `node` along its chain, where it is a binding.
     fn successor(&self, node: NodeId) -> Option<NodeId> {
         self.module.node(node)?.successor()
-    }
-
-    /// The node `node` follows along its chain, where it is not the chain's head.
-    fn predecessor(&self, node: NodeId) -> Option<NodeId> {
-        match self.parent.get(&node)? {
-            Holder::Node(before) => Some(*before),
-            Holder::Continuation(_) | Holder::Function(_) => None,
-        }
-    }
-
-    /// Part the chain holding `last` after it: `rest`, the node following it, and every node after that become the body of `holder`. The smaller side takes a chain of its own, found by walking both sides from the split in step, so every split together costs each node the logarithm of its chain.
-    fn split(&mut self, last: NodeId, rest: NodeId, holder: Holder) {
-        let old = self.chain[&last];
-        let (mut back, mut forth) = (Some(last), Some(rest));
-        let (mut before, mut after) = (Vec::new(), Vec::new());
-        let before_is_smaller = loop {
-            let Some(node) = back else {
-                break true;
-            };
-            before.push(node);
-            back = self.predecessor(node);
-            let Some(node) = forth else {
-                break false;
-            };
-            after.push(node);
-            forth = self.successor(node);
-        };
-        if before_is_smaller {
-            let held = self.contains[&old];
-            let chain = self.fresh_chain(held);
-            for node in before {
-                self.chain.insert(node, chain);
-            }
-            self.contains.insert(old, holder);
-        } else {
-            let chain = self.fresh_chain(holder);
-            for node in after {
-                self.chain.insert(node, chain);
-            }
-        }
     }
 
     /// What holds `holder` in turn: a node what it follows, a continuation its `LetCont`, a function its `LetFun`; nothing above a function defined at the top.
@@ -730,6 +683,17 @@ impl<'m> Sink<'m> {
                     trapping: op.may_trap(),
                 })
             }
+            Node::LetCont { continuations, .. } => {
+                let [result] = continuations.as_slice() else {
+                    return None;
+                };
+                (!self.module.continuation(*result)?.params.is_empty()
+                    && !self.module.field_groups().contains_key(result))
+                .then_some(Work::Region {
+                    node: id,
+                    result: *result,
+                })
+            }
             Node::ApplyFun {
                 callee: Callee::Known(callee),
                 args,
@@ -772,9 +736,12 @@ impl<'m> Sink<'m> {
                     .collect(),
                 _ => BTreeSet::new(),
             },
-            Work::Call(call) => self
+            Work::Call(KnownCall {
+                return_to: result, ..
+            })
+            | Work::Region { result, .. } => self
                 .module
-                .continuation(call.return_to)
+                .continuation(*result)
                 .map(|definition| {
                     definition
                         .params
@@ -794,10 +761,15 @@ impl<'m> Sink<'m> {
                 Node::LetValue { result, .. } | Node::LetIntrinsic { result, .. } => Some(*result),
                 _ => None,
             },
-            Work::Call(call) => match self.module.continuation(call.return_to)?.params.as_slice() {
-                [param] => Some(*param),
-                _ => None,
-            },
+            Work::Call(KnownCall {
+                return_to: result, ..
+            })
+            | Work::Region { result, .. } => {
+                match self.module.continuation(*result)?.params.as_slice() {
+                    [param] => Some(*param),
+                    _ => None,
+                }
+            }
         }
     }
 
@@ -811,7 +783,7 @@ impl<'m> Sink<'m> {
         let readers = self.readers(work);
         let own = match work {
             Work::Binding { node, .. } => Some(*node),
-            Work::Call(_) => None,
+            Work::Call(_) | Work::Region { .. } => None,
         };
         let mut sites = BTreeSet::new();
         for reader in &readers {
@@ -829,27 +801,6 @@ impl<'m> Sink<'m> {
         {
             let innermost = self.below(stop, *site)?;
             match self.module.node(*site)? {
-                Node::LetIntrinsic {
-                    result,
-                    op,
-                    args,
-                    next,
-                } => {
-                    if let (Some(by), [first, second]) = (op.decided_by_first(), args.as_slice())
-                        && *second == Atom::Value(value)
-                        && *first != Atom::Value(value)
-                    {
-                        let decided = Decided {
-                            site: *site,
-                            result: *result,
-                            first: first.clone(),
-                            second: second.clone(),
-                            next: *next,
-                            by,
-                        };
-                        return Some(Destination::Decided(decided, innermost));
-                    }
-                }
                 Node::Switch {
                     scrutinee,
                     cases,
@@ -879,30 +830,33 @@ impl<'m> Sink<'m> {
 
     /// Move `work` to where its readers place it, where that is allowed.
     fn place(&mut self, function: FunctionId, work: Work) {
-        let (region, origin, trapping) = match &work {
-            Work::Binding { node, trapping } => {
-                let Some(origin) = self.container(*node) else {
-                    return;
-                };
-                (Holder::Node(*node), origin, *trapping)
-            }
-            Work::Call(call) => {
-                let Some(origin) = self.container(call.id) else {
-                    return;
-                };
-                (Holder::Continuation(call.return_to), origin, true)
-            }
+        let (region, at) = match &work {
+            Work::Binding { node, .. } => (Holder::Node(*node), *node),
+            Work::Call(call) => (Holder::Continuation(call.return_to), call.id),
+            Work::Region { node, result } => (Holder::Continuation(*result), *node),
+        };
+        let Some(origin) = self.container(at) else {
+            return;
         };
         let Some(destination) = self.destination(function, &work, region) else {
             return;
         };
         let innermost = match &destination {
             Destination::Into(target) => Some(*target),
-            Destination::Decided(_, innermost) | Destination::Edge(_, _, innermost) => *innermost,
+            Destination::Edge(_, _, innermost) => *innermost,
         };
         if innermost.is_some_and(|target| self.repeats(target, origin)) {
             return;
         }
+        let trapping = match &work {
+            Work::Binding { trapping, .. } => *trapping,
+            Work::Call(_) => true,
+            // Read only once a place is found, so that what stays is not walked.
+            Work::Region { node, result } => match self.computed(*node, *result) {
+                Some(trapping) => trapping,
+                None => return,
+            },
+        };
         if trapping
             && let Some(innermost) = innermost
             && !self.pure_path(region, innermost)
@@ -913,7 +867,10 @@ impl<'m> Sink<'m> {
         if let Destination::Into(target) = &destination {
             let from = match &work {
                 Work::Binding { node, .. } => *node,
-                Work::Call(call) => match self.module.continuation(call.return_to) {
+                Work::Call(KnownCall {
+                    return_to: result, ..
+                })
+                | Work::Region { result, .. } => match self.module.continuation(*result) {
                     Some(definition) => definition.body,
                     None => return,
                 },
@@ -925,7 +882,6 @@ impl<'m> Sink<'m> {
         // Read before a branch or a landing is made, so that nothing is made for work that stays: one made at a reader holds what holds the reader.
         let lands_at = match &destination {
             Destination::Into(target) => Holder::Continuation(*target),
-            Destination::Decided(decided, _) => Holder::Node(decided.site),
             Destination::Edge(switch, ..) => Holder::Node(switch.id),
         };
         if !self.in_scope_at(&work, lands_at) {
@@ -933,17 +889,46 @@ impl<'m> Sink<'m> {
         }
         let target = match destination {
             Destination::Into(target) => target,
-            Destination::Decided(decided, _) => self.branch(decided),
             Destination::Edge(switch, case, _) => self.land(switch, case),
         };
         match work {
             Work::Binding { node, .. } => self.move_binding(node, target),
             Work::Call(call) => self.move_call(call, target),
+            Work::Region { node, result } => self.move_region(node, result, target),
         }
         self.changed = true;
     }
 
-    /// Whether what `work` names is in scope at `place`: always for a binding, which moves only below itself, and for a call each operand's binder and a function defined in another holding `place`.
+    /// Whether what follows the binding `node` of `result` computes what `result` takes and nothing else, and where it does, whether it may trap: code that observes nothing, every way out of which enters `result`, and nothing else does. The window guard and a construction in another's memory keep the point they are evaluated at.
+    fn computed(&self, node: NodeId, result: ContinuationId) -> Option<bool> {
+        let code = Unobserved::from(self.module, self.successor(node)?)?;
+        let entered_by_it = self
+            .transfers
+            .get(&result)
+            .is_some_and(|sources| sources.is_subset(code.region()));
+        if code.exit() != result || !entered_by_it {
+            return None;
+        }
+        let mut trapping = false;
+        for &id in code.region() {
+            match self.module.node(id)? {
+                Node::LetIntrinsic {
+                    op: Intrinsic::WindowExtent,
+                    ..
+                }
+                | Node::LetValue {
+                    value: ValueExpr::Rebuilt { .. },
+                    ..
+                } => return None,
+                Node::LetIntrinsic { op, .. } => trapping |= op.may_trap(),
+                Node::ApplyFun { .. } | Node::Panic(_) => trapping = true,
+                _ => {}
+            }
+        }
+        Some(trapping)
+    }
+
+    /// Whether what `work` names is in scope at `place`: always for a binding and for a region, which move only below what they name, and for a call each operand's binder and a function defined in another holding `place`.
     fn in_scope_at(&self, work: &Work, place: Holder) -> bool {
         let Work::Call(call) = work else {
             return true;
@@ -962,86 +947,6 @@ impl<'m> Sink<'m> {
                 Atom::Fun(function) => function_in_scope(function),
                 Atom::Literal(_) | Atom::Filler => true,
             })
-    }
-
-    /// Turn the operation at `site`, whose second operand is about to move, into a branch on its first: the value that decides it goes straight on, and the other enters a continuation, made here, that hands the second operand on. Answer that continuation.
-    fn branch(&mut self, operation: Decided) -> ContinuationId {
-        let Decided {
-            site,
-            result,
-            first,
-            second,
-            next,
-            by: decided,
-        } = operation;
-        let from = self.container(site);
-        // Where the operation's result went on: straight to where `next` hands it, or a join made for the rest of the chain.
-        let (join, made) = match self.forwarded(next, &[result]) {
-            Some(target) => {
-                self.unfile(next);
-                self.module.remove_node(next);
-                self.parent.remove(&next);
-                self.chain.remove(&next);
-                self.module.remove_value(result);
-                self.binder.remove(&result);
-                (target, false)
-            }
-            None => {
-                let join = self.module.add_continuation(Continuation {
-                    lineage: None,
-                    debug_name: Some("join".into()),
-                    params: vec![result],
-                    body: next,
-                    terminates: false,
-                });
-                self.split(site, next, Holder::Continuation(join));
-                self.parent.insert(next, Holder::Continuation(join));
-                self.binder.insert(result, Holder::Continuation(join));
-                self.carved(join, from);
-                (join, true)
-            }
-        };
-        let handed = self.add(Node::ApplyCont(Edge {
-            target: join,
-            args: vec![second],
-        }));
-        let arm = self.module.add_continuation(Continuation {
-            lineage: None,
-            debug_name: Some("arm".into()),
-            params: Vec::new(),
-            body: handed,
-            terminates: false,
-        });
-        self.parent.insert(handed, Holder::Continuation(arm));
-        let chain = self.fresh_chain(Holder::Continuation(arm));
-        self.chain.insert(handed, chain);
-        self.carved(arm, from);
-        let decided_value = Edge {
-            target: join,
-            args: vec![Atom::Literal(Literal::Nat(Natural::from(decided)))],
-        };
-        // The decided edge hands its value where the operation's result went, the function's return among the places that may be: a switch's edge goes there as a jump does.
-        let members = if made { vec![join, arm] } else { vec![arm] };
-        let other_edge = Edge {
-            target: arm,
-            args: Vec::new(),
-        };
-        let cases = BTreeMap::from([(decided, decided_value), (1 - decided, other_edge)]);
-        let switch = self.add(Node::Switch {
-            scrutinee: first,
-            cases,
-            default: None,
-        });
-        let chain = self.chain[&site];
-        self.chain.insert(switch, chain);
-        self.set(
-            site,
-            Node::LetCont {
-                continuations: members,
-                body: switch,
-            },
-        );
-        arm
     }
 
     /// Give the edge of the switch at `site` for `case`, or its default, a landing of its own that takes the edge on, made here, and answer it.
@@ -1196,5 +1101,54 @@ impl<'m> Sink<'m> {
             }
             .into_node(),
         );
+    }
+
+    /// Move what follows `node`, which computes what `result` takes, to the head of `target`'s body, where `result` takes it: where it stood, a jump enters a continuation made to hold what `result` led to.
+    fn move_region(&mut self, node: NodeId, result: ContinuationId, target: ContinuationId) {
+        let computes = self.successor(node).expect("a binding is followed");
+        let Continuation {
+            lineage,
+            debug_name,
+            body: led_to,
+            ..
+        } = self.module[result].clone();
+        let rest = self.module.add_continuation(Continuation {
+            lineage,
+            debug_name,
+            params: Vec::new(),
+            body: led_to,
+            terminates: false,
+        });
+        self.parent.insert(led_to, Holder::Continuation(rest));
+        let led = self.chain[&led_to];
+        self.contains.insert(led, Holder::Continuation(rest));
+        if let Some(&component) = self.component.get(&result) {
+            self.component.insert(rest, component);
+        }
+        let enter = self.add(Node::ApplyCont(Edge {
+            target: rest,
+            args: Vec::new(),
+        }));
+        let left = self.chain[&node];
+        self.chain.insert(enter, left);
+        self.set(
+            node,
+            Node::LetCont {
+                continuations: vec![rest],
+                body: enter,
+            },
+        );
+
+        let body = self.module[target].body;
+        self.link(Holder::Continuation(result), body);
+        let taken = self.chain[&body];
+        self.contains.insert(taken, Holder::Continuation(result));
+        self.carved(result, Some(Holder::Continuation(target)));
+        let hold = self.add(Node::LetCont {
+            continuations: vec![result],
+            body: computes,
+        });
+        self.link(Holder::Continuation(target), hold);
+        self.thread(Holder::Continuation(target), hold);
     }
 }

@@ -32,9 +32,6 @@ pub use inline::*;
 mod merge;
 pub use merge::*;
 
-mod negated;
-pub use negated::*;
-
 mod protocol;
 pub use protocol::*;
 
@@ -70,9 +67,9 @@ use {
 
 /// What one copy of a callee with more than one call site may weigh, past [`MULTI_SITE_INLINE_FLOOR`], and still be made at each site, where all its copies together weigh at most [`SCC_CLONE_WEIGHT_LIMIT`].
 ///
-/// A fold's step is what it is read against: `/std/Str/fold` calls it at each width of a UTF-8 scalar, and the steps the walks of `programs/` hand the fold weigh up to twenty-two, the comparisons a range test makes of each byte weighing two apiece. Under a smaller limit the fold calls its step as a function of its own, a call `programs/parse_digits.crs` and `programs/parse_bindless.crs` pay at every character they decode.
+/// A fold's step is what it is read against: `/std/Str/fold` calls it at each width of a UTF-8 scalar, and the steps the walks of `programs/` hand the fold weigh up to twenty-four, the comparisons a range test makes of each byte weighing two apiece and the `&&` between them a branch. Under a smaller limit the fold calls its step as a function of its own, a call `programs/parse_digits.crs` and `programs/parse_bindless.crs` pay at every character they decode.
 ///
-/// That argues for twenty-two. The value is twenty-four instead, because a budget tuned to clear one measured callee is a budget that clears exactly that callee, and the next one a little heavier pays the same price with nobody watching. What keeps the larger limit from copying a callee of many sites into each, `/std/Map/insert` into every test that builds a map, is the bound on all its copies, not this one.
+/// That argues for no less than twenty-four. A budget tuned to clear one measured callee clears exactly that callee, and the next one a little heavier pays the same price with nobody watching, so the value has no room to spare. What keeps the larger limit from copying a callee of many sites into each, `/std/Map/insert` into every test that builds a map, is the bound on all its copies, not this one.
 pub const MULTI_SITE_INLINE_LIMIT: usize = 24;
 /// What a callee with more than one call site may weigh and be copied into every one of them, however many: the helpers a walk calls per byte, `/std/Nat/in_range` among them, which a large program reaches from hundreds of sites.
 pub const MULTI_SITE_INLINE_FLOOR: usize = 8;
@@ -212,10 +209,6 @@ impl Rounds {
             | pass!("cps::answer_row_tests", answer_row_tests(module))
             | pass!("cps::answer_window_guards", answer_window_guards(module))
             | pass!("cps::dedupe_computations", dedupe_computations(module))
-            | pass!(
-                "cps::fold_negated_comparisons",
-                fold_negated_comparisons(module)
-            )
             | pass!(
                 "cps::fold_successor_comparisons",
                 fold_successor_comparisons(module)

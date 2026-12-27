@@ -197,124 +197,6 @@ fn a_construction_one_arm_reads_moves_into_that_arm() {
     module.verify().unwrap();
 }
 
-/// `main(a, n)`: `r = g(n)`, then `return a && r`. The call runs only on the arm `a` takes when it is `true`, where it is the tail call, and `false` returns at once; `g`'s definition, which only the call reads, goes with it.
-#[test]
-fn a_call_a_conjunctions_second_operand_reads_runs_only_where_the_first_holds() {
-    let mut module = Module::new();
-    let g = identity(&mut module, "g", Droppable::ALWAYS);
-    let return_cont = module.reserve_continuation();
-    let a = value(&mut module, "a");
-    let n = value(&mut module, "n");
-    let r = value(&mut module, "r");
-    let x = value(&mut module, "x");
-    let returned = jump(&mut module, return_cont, vec![Atom::Value(x)]);
-    let both = module.add_node(Node::LetIntrinsic {
-        result: x,
-        op: Intrinsic::BoolAnd,
-        args: vec![Atom::Value(a), Atom::Value(r)],
-        next: returned,
-    });
-    let resume = continuation(&mut module, "resume", vec![r], both);
-    let call = module.add_node(Node::ApplyFun {
-        callee: Callee::Known(g),
-        args: vec![Atom::Value(n)],
-        return_to: resume,
-    });
-    let held = holding(&mut module, vec![resume], call);
-    main(&mut module, vec![a, n], return_cont, vec![g], held);
-
-    assert!(sunk(&mut module));
-    assert!(matches!(
-        module.node(call),
-        Some(Node::ApplyFun { return_to, .. }) if *return_to == return_cont
-    ));
-    let arm = holder_of(&module, call).expect("the call is an arm's body");
-    let Some(Node::LetCont { body, .. }) = module.node(both) else {
-        panic!("the conjunction is a branch");
-    };
-    let Some(Node::Switch {
-        scrutinee, cases, ..
-    }) = module.node(*body)
-    else {
-        panic!("the branch switches on the first operand");
-    };
-    assert_eq!(*scrutinee, Atom::Value(a));
-    assert_eq!(cases[&1].target, arm);
-    // The decided edge hands `false` straight to the return.
-    assert_eq!(cases[&0].target, return_cont);
-    assert_eq!(cases[&0].args, vec![nat(0)]);
-    module.verify().unwrap();
-}
-
-/// `main(a, n)`: `r = g(n)`, then `return a || r`. The call runs on the arm `a` takes when it is `false`, and `true` returns at once.
-#[test]
-fn a_disjunction_runs_its_second_operand_where_the_first_is_false() {
-    let mut module = Module::new();
-    let g = identity(&mut module, "g", Droppable::ALWAYS);
-    let return_cont = module.reserve_continuation();
-    let a = value(&mut module, "a");
-    let n = value(&mut module, "n");
-    let r = value(&mut module, "r");
-    let x = value(&mut module, "x");
-    let returned = jump(&mut module, return_cont, vec![Atom::Value(x)]);
-    let either = module.add_node(Node::LetIntrinsic {
-        result: x,
-        op: Intrinsic::BoolOr,
-        args: vec![Atom::Value(a), Atom::Value(r)],
-        next: returned,
-    });
-    let resume = continuation(&mut module, "resume", vec![r], either);
-    let call = module.add_node(Node::ApplyFun {
-        callee: Callee::Known(g),
-        args: vec![Atom::Value(n)],
-        return_to: resume,
-    });
-    let held = holding(&mut module, vec![resume], call);
-    main(&mut module, vec![a, n], return_cont, vec![g], held);
-
-    assert!(sunk(&mut module));
-    let arm = holder_of(&module, call).expect("the call is an arm's body");
-    let Some(Node::LetCont { body, .. }) = module.node(either) else {
-        panic!("the disjunction is a branch");
-    };
-    let Some(Node::Switch { cases, .. }) = module.node(*body) else {
-        panic!("the branch switches on the first operand");
-    };
-    assert_eq!(cases[&0].target, arm);
-    // The decided edge hands `true` straight to the return.
-    assert_eq!(cases[&1].target, return_cont);
-    assert_eq!(cases[&1].args, vec![nat(1)]);
-    module.verify().unwrap();
-}
-
-/// `main(a, b)`: `return a && b`, both operands already values. Nothing moves, so no branch is made.
-#[test]
-fn a_conjunction_of_values_keeps_its_one_instruction() {
-    let mut module = Module::new();
-    let return_cont = module.reserve_continuation();
-    let a = value(&mut module, "a");
-    let b = value(&mut module, "b");
-    let x = value(&mut module, "x");
-    let returned = jump(&mut module, return_cont, vec![Atom::Value(x)]);
-    let both = module.add_node(Node::LetIntrinsic {
-        result: x,
-        op: Intrinsic::BoolAnd,
-        args: vec![Atom::Value(a), Atom::Value(b)],
-        next: returned,
-    });
-    main(&mut module, vec![a, b], return_cont, vec![], both);
-
-    assert!(!sunk(&mut module));
-    assert!(matches!(
-        module.node(both),
-        Some(Node::LetIntrinsic {
-            op: Intrinsic::BoolAnd,
-            ..
-        })
-    ));
-    module.verify().unwrap();
-}
-
 /// `main(a)`: `t = (a, a)`, then a loop over `i` from `a` whose step builds `(t, t)` on every turn. The tuple stays where it was built once.
 #[test]
 fn work_stays_out_of_a_loop_it_ran_before() {
@@ -553,6 +435,66 @@ fn only_a_droppable_call_moves_into_the_arm_that_reads_it() {
             moves,
             "moves: {moves}"
         );
+        module.verify().unwrap();
+    }
+}
+
+/// `main(a, n)`: `r = g(n)`, then `v = not(r)` as the switch an inlined `Bool/not` is, then `a` chooses between returning `0` and returning `v`. The switch observes nothing and goes nowhere but where `v` is taken, so it moves onto a landing on the edge that reads `v`, and the call it alone reads follows it there. Where one of its arms calls a function that may not be dropped, it stays, and so does the call.
+#[test]
+fn the_branches_an_inlined_call_becomes_move_onto_the_edge_that_reads_them() {
+    for moves in [true, false] {
+        let mut module = Module::new();
+        let g = identity(&mut module, "g", Droppable::ALWAYS);
+        let h = identity(&mut module, "h", Droppable::Never);
+        let return_cont = module.reserve_continuation();
+        let a = value(&mut module, "a");
+        let n = value(&mut module, "n");
+        let r = value(&mut module, "r");
+        let v = value(&mut module, "v");
+        let chosen = switch(
+            &mut module,
+            Atom::Value(a),
+            vec![
+                (0, edge(return_cont, vec![nat(0)])),
+                (1, edge(return_cont, vec![Atom::Value(v)])),
+            ],
+        );
+        let taken = continuation(&mut module, "taken", vec![v], chosen);
+        let handed = match moves {
+            true => jump(&mut module, taken, vec![nat(1)]),
+            false => module.add_node(Node::ApplyFun {
+                callee: Callee::Known(h),
+                args: vec![Atom::Value(n)],
+                return_to: taken,
+            }),
+        };
+        let fails = continuation(&mut module, "fails", vec![], handed);
+        let negated = switch(
+            &mut module,
+            Atom::Value(r),
+            vec![(0, edge(fails, vec![])), (1, edge(taken, vec![nat(0)]))],
+        );
+        let negated = holding(&mut module, vec![fails], negated);
+        let negated = holding(&mut module, vec![taken], negated);
+        let resume = continuation(&mut module, "resume", vec![r], negated);
+        let call = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(g),
+            args: vec![Atom::Value(n)],
+            return_to: resume,
+        });
+        let held = holding(&mut module, vec![resume], call);
+        main(&mut module, vec![a, n], return_cont, vec![g, h], held);
+
+        assert_eq!(sunk(&mut module), moves);
+        let Some(Node::Switch { cases, .. }) = module.node(chosen) else {
+            panic!("the choice on `a` stands");
+        };
+        assert_eq!(cases[&0].target, return_cont);
+        match moves {
+            // The landing holds the call, whose resume holds the switch.
+            true => assert_eq!(Some(cases[&1].target), holder_of(&module, call)),
+            false => assert_eq!(cases[&1].target, return_cont),
+        }
         module.verify().unwrap();
     }
 }

@@ -8,10 +8,6 @@ use curios_num::Whole;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum Operation {
-    BoolAnd,
-    BoolOr,
-    BoolXor,
-    BoolEql,
     NatEql,
     NatAdd,
     NatSub,
@@ -85,11 +81,7 @@ impl Operation {
             | Self::FltToInt
             | Self::FltToLeBytes
             | Self::FltOfLeBytes => 1,
-            Self::BoolAnd
-            | Self::BoolOr
-            | Self::BoolXor
-            | Self::BoolEql
-            | Self::NatEql
+            Self::NatEql
             | Self::NatAdd
             | Self::NatSub
             | Self::NatMul

@@ -43,7 +43,6 @@ pub fn evaluate(op: Intrinsic, args: &[Atom]) -> Option<Literal> {
 
             (&(start + count) <= len).then(|| Literal::Nat(count.clone()))
         }
-        Intrinsic::NatNeq => bool_(nat(0)? != nat(1)?),
         Intrinsic::NatAdd => Some(Literal::Nat(nat(0)? + nat(1)?)),
         Intrinsic::NatSub => Some(Literal::Nat(nat(0)?.monus(nat(1)?))),
         Intrinsic::NatMul => Some(Literal::Nat(
@@ -53,8 +52,8 @@ pub fn evaluate(op: Intrinsic, args: &[Atom]) -> Option<Literal> {
         Intrinsic::NatDiv => Some(Literal::Nat(nat(0)?.div(nat(1)?).ok()?)),
         Intrinsic::NatRem => Some(Literal::Nat(nat(0)?.rem(nat(1)?).ok()?)),
         Intrinsic::NatLe => bool_(nat(0)? <= nat(1)?),
-        Intrinsic::BoolAnd | Intrinsic::NatAnd => Some(Literal::Nat(nat(0)? & nat(1)?)),
-        Intrinsic::BoolOr | Intrinsic::NatOr => Some(Literal::Nat(nat(0)? | nat(1)?)),
+        Intrinsic::NatAnd => Some(Literal::Nat(nat(0)? & nat(1)?)),
+        Intrinsic::NatOr => Some(Literal::Nat(nat(0)? | nat(1)?)),
         Intrinsic::NatXor => Some(Literal::Nat(nat(0)? ^ nat(1)?)),
         Intrinsic::NatShl => Some(Literal::Nat(
             nat(0)?.shl_within(nat(1)?, FOLD_ALLOWANCE_BITS)?,
@@ -68,7 +67,6 @@ pub fn evaluate(op: Intrinsic, args: &[Atom]) -> Option<Literal> {
         Intrinsic::IntAbs => Some(Literal::Nat(int(0)?.magnitude())),
         Intrinsic::NatToFlt => flt_(Floating::of_natural(nat(0)?)),
         Intrinsic::IntEql => bool_(int(0)? == int(1)?),
-        Intrinsic::IntNeq => bool_(int(0)? != int(1)?),
         Intrinsic::IntAdd => Some(Literal::Int(int(0)?.clone() + int(1)?.clone())),
         Intrinsic::IntSub => Some(Literal::Int(int(0)?.clone() - int(1)?.clone())),
         Intrinsic::IntMul => Some(Literal::Int(
@@ -94,7 +92,6 @@ pub fn evaluate(op: Intrinsic, args: &[Atom]) -> Option<Literal> {
         Intrinsic::FltDiv => flt_(flt(0)? / flt(1)?),
         Intrinsic::FltRem => flt_(flt(0)? % flt(1)?),
         Intrinsic::FltEql => bool_(flt(0)?.eql(flt(1)?)),
-        Intrinsic::FltNeq => bool_(flt(0)?.neq(flt(1)?)),
         Intrinsic::FltLt => bool_(flt(0)?.lt(flt(1)?)),
         Intrinsic::FltLe => bool_(flt(0)?.le(flt(1)?)),
         Intrinsic::FltMin => flt_(flt(0)?.min(flt(1)?)),

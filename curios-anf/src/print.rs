@@ -1081,10 +1081,6 @@ fn grain_prefix(grain: &SequenceGrain) -> &'static str {
 
 fn operation_name(operation: Operation) -> String {
     let name = match operation {
-        Operation::BoolAnd => "Bool/and",
-        Operation::BoolOr => "Bool/or",
-        Operation::BoolXor => "Bool/xor",
-        Operation::BoolEql => "Bool/eql",
         Operation::NatEql => "Nat/eql",
         Operation::NatAdd => "Nat/add",
         Operation::NatSub => "Nat/sub",

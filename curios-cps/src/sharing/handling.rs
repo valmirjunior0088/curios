@@ -32,10 +32,7 @@ impl Handling {
             | Intrinsic::IsRow(_)
             | Intrinsic::IsImmediate
             | Intrinsic::ImmediateGet
-            | Intrinsic::BoolAnd
-            | Intrinsic::BoolOr
             | Intrinsic::NatEql
-            | Intrinsic::NatNeq
             | Intrinsic::NatAdd
             | Intrinsic::NatSub
             | Intrinsic::NatMul
@@ -53,7 +50,6 @@ impl Handling {
             | Intrinsic::NatToInt
             | Intrinsic::NatToFlt
             | Intrinsic::IntEql
-            | Intrinsic::IntNeq
             | Intrinsic::IntAdd
             | Intrinsic::IntSub
             | Intrinsic::IntMul
@@ -76,7 +72,6 @@ impl Handling {
             | Intrinsic::FltDiv
             | Intrinsic::FltRem
             | Intrinsic::FltEql
-            | Intrinsic::FltNeq
             | Intrinsic::FltLt
             | Intrinsic::FltLe
             | Intrinsic::FltMin
