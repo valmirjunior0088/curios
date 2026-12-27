@@ -74,14 +74,7 @@ pub fn raised_defect(said: impl fmt::Display) -> wasmtime::Error {
     wasmtime::Error::from(Raised(Stop::defect(said)))
 }
 
-/// Where a defect of Curios's own is reported: the issues of the repository this crate's manifest takes from the workspace's.
-macro_rules! issues {
-    () => {
-        concat!(env!("CARGO_PKG_REPOSITORY"), "/issues")
-    };
-}
-
-/// The one line a panic of the runtime's is said on where no compiler stands beside it, in the executable `compile` writes: under `compiler fault`, a panic's tag alone, what the panic said, or that it said nothing, where it stopped, where that is known, and where it is reported. The runtime's own words, as the line closing a defect's refusal is, `DEFECT`.
+/// The one line a panic of the runtime's is said on where no compiler stands beside it, in the executable `compile` writes: under `compiler fault`, a panic's tag alone, what the panic said, or that it said nothing, where it stopped, where that is known, and where it is reported. The runtime's own words, as the launcher takes nothing of the compiler's to say it.
 pub fn fault_line(said: Option<&str>, at: Option<&Location<'_>>) -> String {
     let mut line = String::from("compiler fault: the runtime stopped on a defect of its own");
     if let Some(at) = at {
@@ -91,7 +84,11 @@ pub fn fault_line(said: Option<&str>, at: Option<&Location<'_>>) -> String {
         Some(said) => line.push_str(&format!(": {said}")),
         None => line.push_str(", and its panic carried no message"),
     }
-    line.push_str(concat!("; report it at ", issues!()));
+    line.push_str(concat!(
+        "; report it at ",
+        env!("CARGO_PKG_REPOSITORY"),
+        "/issues"
+    ));
 
     line
 }
