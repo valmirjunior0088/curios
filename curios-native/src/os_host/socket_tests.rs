@@ -190,6 +190,177 @@ fn a_tls_write_is_held_until_the_handshake_is_over() {
     host.handle_close(listener);
 }
 
+/// A loopback pair upgraded at both ends, stopped halfway through its handshake: the client's hello is answered and its `hello` held behind the rest, so the client's next flush sends the end of the handshake and that word together. Beside the listener and the server's configuration, to close.
+fn half_shaken(host: &OsHost) -> (Handle, Handle, [Handle; 2]) {
+    let (listener, client, server) = loopback_pair(host);
+    let config = host
+        .tls_server_config(CURRENT.into(), TEST_KEY.into())
+        .expect("the certificate is of the key");
+    assert_eq!(
+        host.tls_start_server(server.clone(), config.clone()),
+        Ok(())
+    );
+    assert_eq!(trusting("localhost")(host, client.clone()), Ok(()));
+
+    assert_eq!(
+        host.handle_write(client.clone(), Box::from(*b"hello")),
+        Err(Failure::WouldBlock)
+    );
+    assert!(awaited(host, &server, true, false));
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Err(Failure::WouldBlock)
+    );
+    assert!(awaited(host, &client, true, false));
+
+    (client, server, [listener, config])
+}
+
+/// A reader waiting on a TLS stream is told of what a write took in for it with the end of the handshake, whose bytes are no longer in the socket.
+#[test]
+fn a_reader_is_told_of_what_a_tls_write_took_in_with_the_handshake() {
+    let host = OsHost::with_args(vec![]);
+    let (client, server, others) = half_shaken(&host);
+
+    // The word is a push of its own, which the kernel keeps until the end of the handshake is acknowledged, and so sends once the server has read that: sent as it comes, it is there to be read with it.
+    locked(&client, |held| match &held.resource {
+        Some(OsResource::ClientTls { socket, .. }) => socket.set_tcp_nodelay(true),
+        _ => panic!("the client is a TLS stream"),
+    })
+    .expect("the client is filed")
+    .expect("its socket takes the option");
+    assert_eq!(host.handle_flush(client.clone()), Ok(()));
+    assert!(awaited(&host, &server, true, false));
+    assert_eq!(host.handle_write(server.clone(), Box::from(*b"x")), Ok(()));
+    assert!(awaited(&host, &server, true, false));
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Ok(Some(Box::from(*b"hello")))
+    );
+
+    for handle in [client, server].into_iter().chain(others) {
+        host.handle_close(handle);
+    }
+}
+
+/// And of what one took in long after it: a write the socket takes nothing of reads what the peer sent meanwhile. The peer here reads none of what fills the two sockets between them.
+#[test]
+fn a_reader_is_told_of_what_a_blocked_tls_write_took_in() {
+    let host = OsHost::with_args(vec![]);
+    let (client, server, others) = half_shaken(&host);
+
+    assert_eq!(host.handle_flush(client.clone()), Ok(()));
+    assert!(awaited(&host, &server, true, false));
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Ok(Some(Box::from(*b"hello")))
+    );
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Err(Failure::WouldBlock)
+    );
+
+    assert_eq!(
+        host.handle_write(server.clone(), vec![0; 1 << 25].into()),
+        Err(Failure::WouldBlock)
+    );
+    while watched(&host, &server, false, true) {
+        assert_eq!(host.handle_flush(server.clone()), Err(Failure::WouldBlock));
+    }
+    assert_eq!(
+        host.handle_write(client.clone(), Box::from(*b"more")),
+        Ok(())
+    );
+    assert!(awaited(&host, &server, true, false));
+    assert_eq!(host.handle_flush(server.clone()), Err(Failure::WouldBlock));
+    assert!(watched(&host, &server, true, false));
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Ok(Some(Box::from(*b"more")))
+    );
+
+    for handle in [client, server].into_iter().chain(others) {
+        host.handle_close(handle);
+    }
+}
+
+/// And of a failure one met: the write that refuses the peer's certificate has read it, and the read that waits is told the same reason.
+#[test]
+fn a_reader_is_told_of_a_failure_a_tls_write_met() {
+    let host = OsHost::with_args(vec![]);
+    let (listener, client, server) = loopback_pair(&host);
+    let config = host
+        .tls_server_config(CURRENT.into(), TEST_KEY.into())
+        .expect("the certificate is of the key");
+    assert_eq!(
+        host.tls_start_server(server.clone(), config.clone()),
+        Ok(())
+    );
+    assert_eq!(
+        host.tls_start(client.clone(), Box::from(*b"localhost")),
+        Ok(())
+    );
+
+    assert_eq!(
+        host.handle_read(client.clone(), 8),
+        Err(Failure::WouldBlock)
+    );
+    assert!(awaited(&host, &server, true, false));
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Err(Failure::WouldBlock)
+    );
+    assert!(awaited(&host, &client, true, false));
+    assert_eq!(
+        host.handle_write(client.clone(), Box::from(*b"x")),
+        Err(Failure::CertificateUntrusted)
+    );
+    assert!(watched(&host, &client, true, false));
+    assert_eq!(
+        host.handle_read(client.clone(), 8),
+        Err(Failure::CertificateUntrusted)
+    );
+
+    for handle in [client, server, config, listener] {
+        host.handle_close(handle);
+    }
+}
+
+/// A writer waits for the socket of a stream that failed while records are still to be pushed, and is told nothing by the failure, which its flush does not answer: woken, it would flush, block and be woken again for as long as the socket takes nothing. A reader of the same stream is told at once. The record that fails it is one nothing seals.
+#[test]
+fn a_writer_waits_for_the_socket_of_a_tls_stream_that_failed() {
+    let host = OsHost::with_args(vec![]);
+    let (client, server, others) = half_shaken(&host);
+
+    assert_eq!(host.handle_flush(client.clone()), Ok(()));
+    assert!(awaited(&host, &server, true, false));
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Ok(Some(Box::from(*b"hello")))
+    );
+
+    let asked = locked(&server, |held| {
+        let Some(OsResource::ServerTls { conn, .. }) = &mut held.resource else {
+            panic!("the server is a TLS stream");
+        };
+        conn.writer()
+            .write_all(b"words")
+            .expect("the stream takes the words");
+        conn.read_tls(&mut &[0x17, 0x03, 0x03, 0x00, 0x01, 0x00][..])
+            .expect("the stream takes the record");
+        assert!(conn.process_new_packets().is_err());
+        assert!(conn.wants_write());
+
+        [PollFlags::OUT, PollFlags::IN].map(|asked| tls_watch(conn, asked))
+    })
+    .expect("the server is filed");
+    assert_eq!(asked, [Some(PollFlags::OUT), None]);
+
+    for handle in [client, server].into_iter().chain(others) {
+        host.handle_close(handle);
+    }
+}
+
 /// A TLS stream whose peer ends its side with no closure alert has been cut, not ended: its read reports `TlsError` where a plain socket's reads the end of the stream, so what arrived is not taken for the whole of it. The peer here ends its sending half before the handshake has begun, which `rustls` reports as it does an end after it.
 #[test]
 fn a_tls_stream_ended_without_its_alert_reads_as_a_failure() {

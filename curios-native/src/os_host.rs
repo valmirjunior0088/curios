@@ -36,7 +36,7 @@ use {
     std::{
         collections::{HashMap, VecDeque},
         env, future,
-        io::{Read, Write},
+        io::{BufRead, Read, Write},
         mem,
         ops::{Deref, DerefMut},
         os::{
@@ -421,8 +421,8 @@ impl Polled {
 }
 
 impl OsResource {
-    /// The descriptor a wait on this resource polls, shared, and the flags polled on its behalf for `asked`: none for one no poll can watch — a TLS configuration, a watch, a deadline or a reply.
-    fn shared(&self, asked: PollFlags) -> Option<Polled> {
+    /// The descriptor a wait on this resource polls, shared, and the flags polled on its behalf for `asked`: none for one no poll can watch — a TLS configuration, a watch, a deadline or a reply — and for a TLS stream a read of which answers already ([`tls_watch`]).
+    fn shared(&mut self, asked: PollFlags) -> Option<Polled> {
         let through = |owner: Arc<dyn AsFd + Send + Sync>, asked, fifo| {
             Some(Polled {
                 owner: Owner::Shared(owner),
@@ -448,10 +448,10 @@ impl OsResource {
             OsResource::Child { running } => through(Arc::clone(running) as _, asked, true),
             // A TLS stream is watched through its socket, for what `rustls` itself needs while the handshake is under way and for the guest's own interest afterwards.
             OsResource::ClientTls { conn, socket } => {
-                through(Arc::clone(socket) as _, tls_watch(conn, asked), false)
+                through(Arc::clone(socket) as _, tls_watch(conn, asked)?, false)
             }
             OsResource::ServerTls { conn, socket } => {
-                through(Arc::clone(socket) as _, tls_watch(conn, asked), false)
+                through(Arc::clone(socket) as _, tls_watch(conn, asked)?, false)
             }
             OsResource::TlsConfig(_)
             | OsResource::Watch { .. }
@@ -865,7 +865,7 @@ impl OsHost {
     /// The descriptor a wait on `handle` polls for `asked`: a standard stream's own, a filed resource's, shared under its lock ([`OsResource::shared`]), and none for a handle that names nothing a poll can watch, a closed one and a closed standard stream included, so its waiter wakes at once into the call that says why.
     fn shared(&self, handle: &Handle, asked: PollFlags) -> Option<Polled> {
         let Some(place) = standard(handle) else {
-            return locked(handle, |held| held.resource.as_ref()?.shared(asked)).flatten();
+            return locked(handle, |held| held.resource.as_mut()?.shared(asked)).flatten();
         };
         if self.closed(handle) {
             return None;
@@ -2799,8 +2799,34 @@ fn finish_tls<Data>(conn: &mut ConnectionCommon<Data>, socket: &Socket) -> Resul
     finish(socket)
 }
 
+/// Whether a read of a TLS stream answers with nothing of its socket. `rustls` reads the socket for a write too, one that ends the handshake or that the socket takes nothing of, so the words a reader waits for, the peer's end or the stream's failure may be in the stream with the socket quiet.
+///
+/// **Never of a read that would block**, which its waiter would make again at once, and again. Words are answered whatever else the stream holds. An end and a failure are answered once the records the stream still holds are pushed, or where the read goes past them to the socket, as it does while `rustls` wants more.
+fn reads_at_once<Data>(conn: &mut ConnectionCommon<Data>) -> bool {
+    if conn
+        .reader()
+        .fill_buf()
+        .is_ok_and(|words| !words.is_empty())
+    {
+        return true;
+    }
+
+    // Nothing was read since the last call: it is asked for the state it keeps.
+    let pushed = !conn.wants_write();
+    match conn.process_new_packets() {
+        Ok(state) => state.peer_has_closed() && pushed,
+        Err(_) => conn.wants_read() || pushed,
+    }
+}
+
 /// What a TLS stream's socket is watched for on behalf of a standing that asked for `asked`. While the handshake is under way `rustls`'s own demand replaces the guest's: a socket is nearly always writable, so a description suspended to write its request would spin while `rustls` was in fact waiting to read the server's reply. Afterwards the guest's interest stands, beside readiness to write whenever `rustls` still holds records to push.
-fn tls_watch(conn: &rustls::CommonState, asked: PollFlags) -> PollFlags {
+///
+/// `None` for a read that answers with nothing of the socket ([`reads_at_once`]), whose waiter wakes into it. A write is told of nothing but its socket: what it waits for is the socket's to take, whatever the stream holds or came to.
+fn tls_watch<Data>(conn: &mut ConnectionCommon<Data>, asked: PollFlags) -> Option<PollFlags> {
+    if asked.contains(PollFlags::IN) && reads_at_once(conn) {
+        return None;
+    }
+
     let read = match conn.wants_read() {
         true => PollFlags::IN,
         false => PollFlags::empty(),
@@ -2810,10 +2836,10 @@ fn tls_watch(conn: &rustls::CommonState, asked: PollFlags) -> PollFlags {
         false => PollFlags::empty(),
     };
 
-    match conn.is_handshaking() {
+    Some(match conn.is_handshaking() {
         true => read | write,
         false => asked | write,
-    }
+    })
 }
 
 /// The reply of one `handle_read`: a zero count is end of stream, a positive one the prefix it filled, an error its failure. Shared by every descriptor `handle_read` serves, the raw ones included.
