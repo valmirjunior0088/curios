@@ -896,3 +896,54 @@ fn a_client_follows_the_redirects_its_program_admits() {
         ]
     );
 }
+
+// A program that must know which address answered it admits no redirect, and follows each by hand from the library's own two parts: where a reply points, and the request it asks for. At one hop fewer than there are, it holds the redirect it stopped at.
+#[test]
+fn a_program_follows_redirects_by_hand() {
+    let source = r#"
+        use /std/{Str, Nat, Io, Show, print}
+        use /std/http/{Client, Error, Request, Response, Url}
+        let by_hand: Client = Client { ..Client/default, follow = (_, _) => false };
+        let through(request: Request, left: Nat) -> Io/Try(Error, {request: Request, response: Response}) =>
+            let response = Client/perform(by_hand, request)!;
+            match Client/redirect_of(request, response)
+            | none() => Io/Try/pure((request = request, response = response))
+            | some(target) =>
+                match left
+                | 0 => Io/Try/pure((request = request, response = response))
+                | rest + 1 => through(Client/redirected(request, response.status.code, target), rest)
+                end
+            end;
+        let told(left: Nat) -> Io({}) =>
+            let r = Io/Try/run(through(Request/get(Url/of_str("http://example.com/")), left))!;
+            print(
+                match r
+                | success(last) =>
+                    Str/flatten([Url/to_str(last.request.url), " ", Nat/to_str(last.response.status.code), "\n"])
+                | failure(e) => Show/show(e)
+                end);
+        let program() -> Io({}) =>
+            let () = told(3)!;
+            told(1);
+        program()
+        "#;
+    let to = |location: &str| {
+        format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n")
+    };
+    let (system, io) = MockHost::builder()
+        .net([
+            ("example.com:80", to("http://example.com:8080/")),
+            ("example.com:8080", to("http://other.example/")),
+            (
+                "other.example:80",
+                "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_string(),
+            ),
+        ])
+        .build();
+    run_text(source, system).expect("expected result");
+
+    assert_eq!(
+        String::from_utf8(io.output()).expect("lines of text"),
+        "http://other.example/ 200\nhttp://example.com:8080/ 302\n"
+    );
+}

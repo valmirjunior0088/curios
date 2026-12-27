@@ -356,7 +356,7 @@ A concept states the operations a form or generic code dispatches through. What 
 
 ### A program decides which redirects its client follows
 
-**Decision.** `http/Client` asks its `follow` of each redirect, given the request that was sent and the one the redirect asks for, and goes on where it says yes; where it says no, the redirect is the reply, and so is one to an address the client reads no URL in. `Client/default` says no to one thing, a redirect from `https` to `http` (`Client/keeps_tls`). `redirects` bounds how many are followed, and only one that would be followed meets it.
+**Decision.** `http/Client` asks its `follow` of each redirect, given the request that was sent and the one the redirect asks for, and goes on where it says yes; where it says no, the redirect is the reply, and so is one to an address the client reads no URL in. `Client/default` says no to one thing, a redirect from `https` to `http` (`Client/keeps_tls`). `redirects` bounds how many are followed, and only one that would be followed meets it. A program that follows by hand reads where a reply points with `Client/redirect_of` and makes each request with `Client/redirected`, so what a redirect may be handed is decided once.
 
 **Rationale.**
 
@@ -369,6 +369,7 @@ A concept states the operations a form or generic code dispatches through. What 
 - **A switch for `https` to `http`**, which is one refusal of a set only the program can list.
 - **A list of schemes or of hosts to follow**, as curl's: a function states either, and what it may ask of the request's method and content too.
 - **An error for an address the client cannot read**, as [Fetch](https://fetch.spec.whatwg.org/#http-redirect-fetch) has it, whose reader is a page that sees no redirect at all: here it would hold the address in a sentence and lose the rest of the reply.
+- **The address answered beside the reply**, as Go's `http.Get` did [until 2011](https://github.com/golang/go/commit/05a1b7ec41): every caller takes a record apart for the few that read it, and it names the last hop alone, where a cookie is set at any. A program that needs an address follows by hand. **A field of `Response`**, which a server builds as well.
 - **The limit left to the policy**, handed every request so far as Go's is: a program that writes one and forgets to count follows without end, where `redirects` still stands.
 
 ### An HTTP message is read through one framing core, and made as one a wire can carry

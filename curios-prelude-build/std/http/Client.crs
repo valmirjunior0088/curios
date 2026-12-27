@@ -11,15 +11,19 @@ pub struct Client: pub Type {
     timeout: Duration,
     --- How long an address of a host that has several is given before the next is tried beside it, as `Socket/connect` takes it.
     stagger: Duration,
-    --- How many redirects it follows before refusing.
+    --- How many redirects it follows. One more is the error `Error/redirected`, the very first at `0`: a program that wants the redirect itself says so by `follow`.
     redirects: Nat,
-    --- Whether a redirect is followed: given the request that was sent and the one the redirect asks for, as `redirected` makes it, with its method, its headers and its content. One it does not admit is the reply, its `Location` and its cookies with it, and one it admits counts against `redirects`. It is given names and not the addresses they resolve to, so a name that points inside the program's own network looks like any other. The reply does not say which request it answers: a program that must know admits none, and follows by hand with `redirected`.
-    follow: (Request, Request) -> Bool,
+    --- Whether a redirect is followed, asked of each one: `sent` is the request it answers and `next` the one it asks for, with the method, the headers and the content that would go. `true` sends `next`, while `redirects` allows. `false` makes the redirect the reply, with its `Location` and its cookies. One to an address the client reads no URL in, an application's own scheme among them, is the reply without being asked of.
+    ---
+    --- `(_, _) => false` follows none. A policy stands in place of the default's, so one that is to keep what that asks asks it too: `(sent, next) => Client/keeps_tls(sent, next) && Url/host(sent.url) == Url/host(next.url)` stays on one host and never goes from `https` to `http`.
+    ---
+    --- It reads names, not the addresses they lead to, so a name that points inside the program's own network looks like any other. The reply does not say which request it answers: a program that must know follows none here, and makes each `next` itself, with `Client/redirect_of` and `Client/redirected`.
+    follow: (sent: Request, next: Request) -> Bool,
     --- What a reply may hold: one past them is refused as it arrives, before the rest of it is read.
     limits: Limits,
 }
 
---- Whether `next` is under TLS where `sent` was: all that `default` asks of a redirect, since what comes back in the clear comes from nobody authenticated, and a request that keeps its content would send it in the clear. A policy of a program's own keeps it by asking it: `follow = (sent, next) => Client/keeps_tls(sent, next) && ..`.
+--- Whether `next` still goes over `https` where `sent` did: all that `default` asks of a redirect. Over `http` nothing shows who answers, and what is sent can be read on its way, the content of a request that keeps it included.
 pub let keeps_tls(sent: Request, next: Request) -> Bool =>
     match (Url/scheme(sent.url), Url/scheme(next.url))
     | (https(), http()) => false
@@ -136,8 +140,8 @@ let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
 let is_redirect(code: Nat) -> Bool =>
     code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
 
--- Where a redirect points: its `Location`, resolved against the URL the request went to; none where the reply is no redirect, names no `Location`, or names one that is no URL the client reads, the reply then being the answer.
-let redirect_of(request: Request, response: Response) -> Option(Url) =>
+--- Where a redirect points: its `Location`, resolved against the URL the request went to; none where the reply is no redirect, names no `Location`, or names one that is no URL the client reads, the reply then being the answer. What a program that follows by hand asks of each reply, before `redirected`.
+pub let redirect_of(request: Request, response: Response) -> Option(Url) =>
     match is_redirect(response.status.code)
     | false => Option/none()
     | true =>
@@ -167,8 +171,8 @@ let describes_content(f: Field) -> Bool =>
             "Last-Modified", "Expect"],
         (name) => Field/Name/is(f.name, name));
 
---- The request a redirect with status `code` to `target` asks for, as RFC 9110 §15.4 has a user agent rebuild it: a `303` is a `GET` without content, a `HEAD` staying a `HEAD`, as is a `301` or a `302` answering a `POST`; a `307` and a `308` keep the method and the content. The fields that describe content go where it goes, and where `target` is another origin than the request's, a change of scheme included, the request's credentials (`Authorization`, `Proxy-Authorization`, `Cookie`) are not handed on; every other field is, a key under a name of the program's own among them.
-let redirected(request: Request, code: Nat, target: Url) -> Request =>
+--- The request a redirect with status `code` to `target` asks for, as RFC 9110 §15.4 has a user agent rebuild it: a `303` is a `GET` without content, a `HEAD` staying a `HEAD`, as is a `301` or a `302` answering a `POST`; a `307` and a `308` keep the method and the content. The fields that describe content go where it goes, and where `target` is another origin than the request's, a change of scheme included, the request's credentials (`Authorization`, `Proxy-Authorization`, `Cookie`) are not handed on; every other field is, a key under a name of the program's own among them. A program that follows by hand has `target` of `redirect_of`.
+pub let redirected(request: Request, code: Nat, target: Url) -> Request =>
     let to_get =
         code == 303 && request.method != Method/head()
             || (code == 301 || code == 302) && request.method == Method/post();
@@ -198,7 +202,7 @@ let pursue(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
         end
     end;
 
---- One exchange: connect by the scheme, send the request whole and read the reply beside it, as its framing delimits it and no further, and follow each redirect `c.follow` admits while the limit allows, one it does not being the reply — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
+--- One exchange: connect by the scheme, send the request whole and read the reply beside it, as its framing delimits it and no further, and follow each redirect `c.follow` says yes to, up to `c.redirects` of them — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
 pub let perform(c: Client, request: Request) -> Io/Try(Error, Response) =>
     let outcome = Io/timeout(c.timeout, Io/Try/run(pursue(c, request, c.redirects)))!;
     match outcome
