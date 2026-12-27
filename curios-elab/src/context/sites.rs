@@ -98,7 +98,7 @@ fn takes_no_type(type_: &Term) -> bool {
 #[derive(Debug, Default)]
 pub struct Sites {
     opened: Vec<Opened>,
-    /// The places of a match pattern's binders, which the matrix compiler binds by `let`s of its own: what [`Context::site_binding`] opens as slots. A place is a pattern's or a `let`'s, never both, so nothing here is rolled back.
+    /// The places of a match pattern's binders, which the matrix compiler binds by `let`s of its own, or as the payloads of a case: what [`Context::site_binding`] opens as slots, and what [`Context::bound_by_a_pattern`] tells from a binder a type may be written at. A place is a pattern's or a `let`'s, never both, so nothing here is rolled back.
     patterns: BTreeSet<(Option<Global>, u32)>,
 }
 
@@ -198,7 +198,7 @@ impl Context<'_> {
         }
     }
 
-    /// Note that the written binder at `place` is a match pattern's, which the matrix compiler binds by a `let` of its own.
+    /// Note that the written binder at `place` is a match pattern's, which the matrix compiler binds by a `let` of its own, or as a payload of a case.
     pub(crate) fn note_pattern_site(&mut self, place: Option<u32>) {
         if let Some(place) = place {
             self.underway
@@ -206,6 +206,16 @@ impl Context<'_> {
                 .patterns
                 .insert((self.declaration(), place));
         }
+    }
+
+    /// Whether `local` was opened from a match pattern's binder ([`Context::note_pattern_site`]), where no type may be written.
+    pub(crate) fn bound_by_a_pattern(&self, local: &Free) -> bool {
+        self.written_of(local).is_some_and(|binder| {
+            self.underway
+                .sites
+                .patterns
+                .contains(&(binder.declaration, binder.ordinal))
+        })
     }
 
     /// What the written binder at `place`, bound by a `let` in a block checked at `region`, is opened as: a slot where it is a match pattern's ([`Context::note_pattern_site`]), a `let`'s binder otherwise.

@@ -3522,9 +3522,12 @@ impl<'m> Compiler<'m> {
         self.row(row).body()
     }
 
-    /// A fresh local for the binder at `place` of the row `line` is, under the label the row wrote it with.
+    /// A fresh local for the binder at `place` of the row `line` is, under the label the row wrote it with: the payload of a case, which no `let` binds.
     fn name(&self, context: &mut Context, line: &Line<'m>, place: usize) -> Free {
-        context.fresh_from(self.labels[line.row][place].as_ref())
+        let label = self.labels[line.row][place].as_ref();
+        context.note_pattern_site(written_place(label));
+
+        context.fresh_from(label)
     }
 
     /// A name a row writes at a column the tree reads, bound to the column. The row that cannot fail is read apart, once the rows before it are ([`Compiler::unfailing`]), so nothing is bound for it here.

@@ -36,9 +36,9 @@ pub use reduce::{REDUCE_REFINED_REDUCT, REDUCE_SCAN};
 mod context;
 use context::*;
 pub use context::{
-    Answered, ArchivedAnswered, ArchivedQuestion, AwaitId, Context, HeldFrames, InModuleOf, LINT_ALLOWANCE,
-    LoneArm, Observed, Question, ReaderWrites, SITES_CLASSIFY, SITES_COLUMN, SpelledHearing,
-    WalkListener, Walked,
+    Answered, ArchivedAnswered, ArchivedQuestion, AwaitId, Context, HeldFrames, InModuleOf,
+    LINT_ALLOWANCE, LoneArm, Observed, Question, ReaderWrites, SITES_CLASSIFY, SITES_COLUMN,
+    SpelledHearing, WalkListener, Walked,
 };
 
 mod convert;
@@ -53,7 +53,7 @@ pub use error::{
     EmbeddingDiagnosis, EnclosingArm, Error, Folded, FunctionTyped, Given, GoalReport, Joining,
     LiftEdges, Need, Offer, OpenKey, Parted, Passage, PatternShape, ReaderScope, Reading,
     RecordKeyword, Reduct, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unreached,
-    Unread, Watched, Whose, WrittenLiteral,
+    Unread, UntypedName, Watched, Whose, WrittenLiteral,
 };
 
 mod report;

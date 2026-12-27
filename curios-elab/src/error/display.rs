@@ -9,8 +9,8 @@ use {
     super::{
         BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm, Error, Given,
         GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape, RecordKeyword, Reported,
-        ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
-        asked_apart,
+        ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, UntypedName, Watched, Whose,
+        WrittenLiteral, asked_apart,
     },
     crate::{Answer, Classified, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -1408,9 +1408,13 @@ impl Displayed<'_> {
                 };
                 f.stating(format_args!("{read} a value whose type is not known here"));
                 match (subject, used) {
-                    (Some(subject), _) => f.stating(format_args!(
+                    (Some(UntypedName::Binder(name)), _) => f.stating(format_args!(
                         "write the type where `{}` is bound",
-                        spelling.label(subject)
+                        spelling.label(name)
+                    )),
+                    (Some(UntypedName::Pattern(name)), _) => f.stating(format_args!(
+                        "`{}` is bound by a pattern: write the type of the value the pattern matches",
+                        spelling.label(name)
                     )),
                     // `()` takes nothing apart, so there is no name to bind first.
                     (None, TypedUse::Tuple(0)) => {

@@ -15,9 +15,9 @@ use {
         zonk_solved_term_metas,
     },
     crate::{
-        Passed, Reported, SlotPositions, TupleLiteral, TypedUse, answer_withheld, at_one_instance,
-        called_parts, declared_quality, is_prop_under, key_spelling, method_type, sort_of,
-        sort_of_in, tuple_literal,
+        Passed, Reported, SlotPositions, TupleLiteral, TypedUse, UntypedName, answer_withheld,
+        at_one_instance, called_parts, declared_quality, is_prop_under, key_spelling, method_type,
+        sort_of, sort_of_in, tuple_literal,
     },
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
@@ -1867,10 +1867,14 @@ pub fn undetermined_type(
     {
         return None;
     }
-    let subject = match &**value {
+    let named = match &**value {
         Subterm::Var(var) => var.as_free().copied().filter(Free::nameable),
         _ => None,
     };
+    let subject = named.map(|name| match context.bound_by_a_pattern(&name) {
+        true => UntypedName::Pattern(name),
+        false => UntypedName::Binder(name),
+    });
     let open = match blocker(type_).map(|leaf| &**leaf) {
         Some(Subterm::Metavar(Metavar { id, origin, .. })) => {
             Some(Box::new(watched(context, *id, Some(origin))))

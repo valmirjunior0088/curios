@@ -168,6 +168,53 @@ fn a_value_read_at_a_type_nothing_settled_is_refused_for_its_type() {
     }
 }
 
+// No type may be written beside a name a pattern binds, so a value read through one is refused for the type of what the pattern matches, whether the pattern takes a tuple, a structure or a constructor apart. Written on the lambda's parameter, which each pattern here matches, that type is what the program wanted.
+#[test]
+fn a_name_a_pattern_binds_is_told_of_the_value_the_pattern_matches() {
+    let program = |taken: &str, call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Option}
+            struct P: Type { x: Nat }
+            struct Kept(A: Type): Type { kept: A }
+            let read(@S: Type, k: (${taken}) -> Nat) -> Nat => 1;
+            let used() -> Nat => ${call};
+            /std/print("ok")
+            "#,
+            taken,
+            call
+        )
+    };
+    for (taken, type_, body) in [
+        ("{S, Nat}", "{P, Nat}", "match t | (a, _) => a.x end"),
+        (
+            "Kept(S)",
+            "Kept(P)",
+            "match t | Kept { kept = a } => a.x end",
+        ),
+        (
+            "Option(S)",
+            "Option(P)",
+            "match t | some(a) => a.x | none() => 0 end",
+        ),
+    ] {
+        let report = error(&program(taken, &format!("read((t) => {body})")));
+        assert!(
+            report.contains(
+                "undetermined type\n│  `.x` reads a field of a value whose type is not known here\n│  `a` is bound by a pattern: write the type of the value the pattern matches\n│  or supply the implicit argument `S` of `read` explicitly, `read(@...)`"
+            ),
+            "{body}: {report}"
+        );
+
+        for call in [
+            format!("read((t: {type_}) => {body})"),
+            format!("read(@P, (t) => {body})"),
+        ] {
+            assert_eq!(run(&program(taken, &call)), b"ok", "{call}");
+        }
+    }
+}
+
 // The two lambdas have their type where `Eq()`'s call completes, so the declared type is whole before the body is read, and reflexivity is refused between two whole types: the fault keeps a mismatch's words, with both sides spelled.
 #[test]
 fn reflexivity_at_two_lambdas_that_differ_is_a_mismatch() {

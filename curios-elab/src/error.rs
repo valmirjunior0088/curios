@@ -849,6 +849,15 @@ pub enum Watched {
     Goal(Option<Extent>),
 }
 
+/// The name of a value whose type nothing has settled ([`Error::UndeterminedType`]), by what binds it, since a type is written beside a lambda's or a `let`'s binder and nowhere inside a pattern.
+#[derive(Debug, Clone, Copy)]
+pub enum UntypedName {
+    /// One a type may be written beside, where it is bound.
+    Binder(Free),
+    /// One a pattern binds, whose type is read off the value the pattern matches.
+    Pattern(Free),
+}
+
 /// A use of a value that its type alone gives a meaning ([`Error::UndeterminedType`]).
 #[derive(Debug, Clone)]
 pub enum TypedUse {
@@ -1235,8 +1244,8 @@ macro_rules! parts {
                 subject,
                 open,
             } => {
-                if let Some(subject) = subject {
-                    $visit(Part::Local(subject));
+                if let Some(UntypedName::Binder(name) | UntypedName::Pattern(name)) = subject {
+                    $visit(Part::Local(name));
                 }
                 if let Some(open) = open {
                     $visit(Part::Watched(open));
@@ -1836,7 +1845,7 @@ pub enum Error {
     /// A value used for what its type says, at a type nothing has settled: what is missing is the type, so it is refused for that and never as a type of another shape. `subject` is the value where it is a binder its reader named, and `open` what its type waits on.
     UndeterminedType {
         used: TypedUse,
-        subject: Option<Free>,
+        subject: Option<UntypedName>,
         open: Option<Box<Watched>>,
     },
     /// A call whose head's type, reduced, is no function type. `head_type` is the type as written and `reduced` what it came to, where reducing it took a step: a reader recognizes the first — `format_type_with(Str, Fmt/parse(s))` — where the second may be the unfolded definition stuck on its argument, so the report spells the first, and the second only where it is a former.
