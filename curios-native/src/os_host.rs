@@ -299,8 +299,8 @@ impl Held {
             Some(OsResource::Serial(port)) => drained(held, |bytes| {
                 rustix::io::write(&**port, bytes).map_err(std::io::Error::from)
             }),
-            // Nothing is held of a kind no write reaches.
-            Some(_) => Ok(()),
+            // A kind no write reaches has none to hand on.
+            Some(_) => Err(Failure::NotFound),
             None => Err(Failure::Closed),
         };
         if handed != Err(Failure::WouldBlock) {

@@ -635,7 +635,7 @@ fn a_refused_connect_reports_and_drops_the_socket() {
     assert_eq!(host.handle_read(client, 8), Err(Failure::Closed));
 }
 
-/// A flush pushes what `rustls` holds: after a TLS upgrade and before any write, the client's hello waits inside `rustls`, and flushing is what puts it on the wire. Every other kind holds nothing, and an unknown handle is `NotFound`.
+/// A flush pushes what `rustls` holds: after a TLS upgrade and before any write, the client's hello waits inside `rustls`, and flushing is what puts it on the wire. A standard stream holds nothing here, and a kind no write reaches, as a listener, and an unknown handle are `NotFound`.
 #[test]
 fn a_flush_pushes_what_rustls_holds() {
     let host = OsHost::with_args(vec![]);
@@ -646,6 +646,7 @@ fn a_flush_pushes_what_rustls_holds() {
         host.handle_flush(Handle::Held(Arc::new(()))),
         Err(Failure::NotFound)
     );
+    assert_eq!(host.handle_flush(listener.clone()), Err(Failure::NotFound));
 
     assert_eq!(
         host.tls_start(client.clone(), Box::from(*b"localhost")),

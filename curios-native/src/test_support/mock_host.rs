@@ -1275,7 +1275,19 @@ impl HostOps for MockHost {
             };
         }
 
-        named(&io, |_| true)?;
+        named(&io, |resource| {
+            matches!(
+                resource,
+                MockResource::File(_)
+                    | MockResource::Inbound(_)
+                    | MockResource::Outbound(_)
+                    // The native host files either end of a child's pipe as a descriptor, which says nothing of its direction.
+                    | MockResource::Piped(_)
+                    | MockResource::Sink
+                    | MockResource::Serial(_)
+                    | MockResource::Terminal
+            )
+        })?;
 
         self.socket_events
             .lock()
