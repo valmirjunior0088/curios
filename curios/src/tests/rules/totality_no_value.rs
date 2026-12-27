@@ -553,3 +553,57 @@ fn a_value_is_made_once_for_a_type_met_on_many_paths() {
         b"spin",
     );
 }
+
+// A field is chosen again where a later one that rests on it has no value: `Found(p)` holds a number and a proof that `p` holds of it, which `0` does not have and the `at` a search is handed beside its proof does, and `Between(low, high)` two proofs about one number, the second of which `low` alone meets. Handed no such number, or no proof between the bounds, neither has a value.
+#[test]
+fn a_field_is_chosen_again_where_a_later_one_rests_on_it() {
+    for (source, prints, edits, at) in [
+        (
+            "use /std/{Nat, Bool}\nuse /std/Bool/{Holds}\nstruct Found(p: (Nat) -> Bool): Type { at: Nat, @ok: Holds(p(at)) }\npub let search(p: (Nat) -> Bool, at: Nat, @ok: Holds(p(at)), n: Nat) -> Found(p) =>\n    match p(n) | true => Found { at = n } | false => search(p, at, @ok, n + 1) end;\n/std/print(\"search\")\n",
+            "search",
+            vec![
+                ("at: Nat, @ok: Holds(p(at)), n: Nat", "at: Nat, n: Nat"),
+                ("search(p, at, @ok, n + 1)", "search(p, at, n + 1)"),
+            ],
+            "/search",
+        ),
+        (
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct Between(low: Nat, high: Nat): Type { at: Nat, @above: Holds(low <= at), @below: Holds(at <= high) }\npub let within(low: Nat, high: Nat, @order: Holds(low <= high), n: Nat) -> Between(low, high) => within(low, high, @order, n + 1);\n/std/print(\"within\")\n",
+            "within",
+            vec![
+                ("@order: Holds(low <= high), n: Nat", "n: Nat"),
+                (
+                    "within(low, high, @order, n + 1)",
+                    "within(low, high, n + 1)",
+                ),
+            ],
+            "/within",
+        ),
+    ] {
+        control(source, prints.as_bytes())
+            .refused(&edits)
+            .for_no_value(at);
+    }
+}
+
+/// The search that chooses a field again ends well before the budget: a proof resting on six numbers, each `0` or one of six parameters, is asked at a stated number of the 7⁶ choices and the loop is refused for no value. The control's proof holds of the first.
+#[test]
+fn a_search_that_chooses_again_stops_short_of_every_choice() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        struct Six: Type { a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, g: Nat, @ok: Holds(a <= a + b + c + d + e + g) }
+        pub let f(p: Nat, q: Nat, r: Nat, s: Nat, t: Nat, n: Nat) -> Six => f(p, q, r, s, t, n + 1);
+
+        /std/print("six")
+        "#,
+        b"six",
+    )
+    .refused(&[(
+        "Holds(a <= a + b + c + d + e + g)",
+        "Holds(a + b + c + d + e + g + 1 < a)",
+    )])
+    .for_no_value("/f");
+}

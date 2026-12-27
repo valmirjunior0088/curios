@@ -11,13 +11,16 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Bound, Build, Cost, Entry, Exhaustion, Free, FuncType, Global, InductType, Intrinsic, Nat,
-        Quality, ReduceError, StructType, Subterm, Telescope, Term, TupleType,
+        Advance, Bound, Build, Cost, Entry, Exhaustion, Free, FuncType, Global, InductType,
+        Intrinsic, Nat, Quality, ReduceError, StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Binary, Floating},
     curios_surface::embed,
-    std::collections::HashMap,
+    std::collections::{BTreeSet, HashMap},
 };
+
+/// How often one search chooses an entry again. A proof that rests on several entries is asked at every choice of them together, `n^k` for `k` entries of `n` values each, so a type that has no value would otherwise spend the declaration's budget before it was refused.
+const CHOSEN_AGAIN: usize = 1024;
 
 /// The inhabitant of a member at `type_`: a function literal over the carriers of effects its value rests on, elaborated, holding no hole. `None` where none is found. It names none of `barred`, the member's own local and those of the members after it, which have no value yet.
 pub fn inhabitant(
@@ -32,11 +35,14 @@ pub fn inhabitant(
         entered: Vec::new(),
         applying: Vec::new(),
         made: HashMap::new(),
+        chosen_again: 0,
     };
     let Some(value) = search.value(context, type_)? else {
         return Ok(None);
     };
-    let carriers = search.carriers;
+    // One a value tried and left rested on is no parameter of the one found.
+    let mut carriers = search.carriers;
+    carriers.retain(|(_, name, _)| value.mentions_free(name));
 
     fitted(
         context,
@@ -96,6 +102,15 @@ struct Search<'b> {
     applying: Vec<Free>,
     /// The value made of each type asked so far, those that name a parameter since left dropped as it is.
     made: HashMap<Term, Term>,
+    /// How often an entry was chosen again, [`CHOSEN_AGAIN`] at most.
+    chosen_again: usize,
+}
+
+/// What filling the entries of a telescope came to.
+enum Filled {
+    Whole,
+    /// An entry was given no value, every one tried for it leaving an entry after it without: the places of the entries whose choice what failed rests on, the one named by its type among them.
+    Short(BTreeSet<usize>),
 }
 
 /// A step from a parameter to a part of what it holds.
@@ -118,9 +133,8 @@ impl Search<'_> {
             if let Some(made) = self.made(context, type_)? {
                 return Ok(Some(made));
             }
-            let reduced = reduce_with(context, type_)?;
 
-            self.given(context, &reduced)
+            self.given(context, type_, 0)
         })
     }
 
@@ -367,34 +381,111 @@ impl Search<'_> {
         telescope: &Telescope<B>,
         holes: Option<&[Term]>,
     ) -> Result<Option<Vec<Term>>, Error> {
-        let mut values = Vec::new();
+        let mut names = Vec::new();
+        let mut named = Vec::new();
         let mut cursor = telescope.cursor();
         while let Some(Entry { domain, .. }) = cursor.entry() {
-            let hole = holes.map(|holes| zonk_solved_term_metas(context, &holes[values.len()]));
-            let value = match hole {
-                Some(solved) if !solved.has_metavar() => {
-                    (!self.is_barred(&solved)).then_some(solved)
-                }
-                Some(open) => match self.value(context, &domain)? {
-                    // One that rests on a carrier names a local the hole was not born under, and stands in the literal alone.
-                    Some(value) if self.rests_on_a_carrier(&value) => Some(value),
-                    Some(value) => matches!(
-                        compared(context, &domain, &open, &value)?,
-                        Outcome::Converts
-                    )
-                    .then_some(value),
-                    None => None,
-                },
-                None => self.value(context, &domain)?,
-            };
-            let Some(value) = value else {
-                return Ok(None);
-            };
-            cursor.advance(value.clone());
-            values.push(value);
+            named.push(
+                (0..names.len())
+                    .filter(|earlier| domain.mentions_free(&names[*earlier]))
+                    .collect::<BTreeSet<_>>(),
+            );
+            names.push(cursor.advance_fresh(|hint| context.fresh(hint)));
         }
+        let mut values = Vec::new();
+        let filled = self.fill(context, telescope, holes, &named, &mut values)?;
 
-        Ok(Some(values))
+        Ok(matches!(filled, Filled::Whole).then_some(values))
+    }
+
+    /// [`Search::entries`] from the entry past `values` on, `named` the places of the entries each entry's type names.
+    ///
+    /// **An entry is chosen again only for one that rests on it.** Where a later entry has no value, what it was asked rests on the entries its type names, and on what those rest on in turn: the nearest of them takes the next value the scope gives, and an entry between them that nothing names is not asked again, whose choice would change nothing. One search does so [`CHOSEN_AGAIN`] times at most.
+    fn fill<B: Bound>(
+        &mut self,
+        context: &mut Context,
+        telescope: &Telescope<B>,
+        holes: Option<&[Term]>,
+        named: &[BTreeSet<usize>],
+        values: &mut Vec<Term>,
+    ) -> Result<Filled, Error> {
+        let place = values.len();
+        let mut cursor = telescope.cursor();
+        for value in values.iter() {
+            cursor.advance(value.clone());
+        }
+        let Some(Entry { domain, .. }) = cursor.entry() else {
+            return Ok(Filled::Whole);
+        };
+        let hole = holes.map(|holes| zonk_solved_term_metas(context, &holes[place]));
+        let solved = hole.as_ref().is_some_and(|hole| !hole.has_metavar());
+        // A proposition's proofs are one, so another in the place of one is no other choice.
+        let reduced = reduce_with(context, &domain)?;
+        let proof = is_prop(context, &reduced)?;
+
+        let mut rests_on = named[place].clone();
+        // How many of the scope's values were tried, once what is made was.
+        let mut given = None;
+        let mut chosen = false;
+        loop {
+            if chosen {
+                if self.chosen_again == CHOSEN_AGAIN {
+                    return Ok(Filled::Short(rests_on));
+                }
+                self.chosen_again += 1;
+            }
+            let turn = given;
+            given = Some(turn.map_or(0, |tried| tried + 1));
+            let mut out = false;
+            let whole = kept_where_found(context, |context| {
+                let candidate = match (&hole, turn) {
+                    (Some(value), None) if solved => {
+                        (!self.is_barred(value)).then(|| value.clone())
+                    }
+                    (_, None) => self.made(context, &domain)?,
+                    (_, Some(tried)) => {
+                        let value = match solved || (proof && tried > 0) {
+                            true => None,
+                            false => self.given(context, &domain, tried)?,
+                        };
+                        out = value.is_none();
+                        value
+                    }
+                };
+                let Some(value) = candidate else {
+                    return Ok(None);
+                };
+                // A value that rests on a carrier names a local the hole was not born under, and stands in the literal alone.
+                if let Some(hole) = &hole
+                    && !solved
+                    && !self.rests_on_a_carrier(&value)
+                    && !matches!(compared(context, &domain, hole, &value)?, Outcome::Converts)
+                {
+                    return Ok(None);
+                }
+                values.push(value);
+                chosen = true;
+                match recurse(|| self.fill(context, telescope, holes, named, values))? {
+                    Filled::Whole => Ok(Some(())),
+                    Filled::Short(on) => {
+                        values.truncate(place);
+                        out = !on.contains(&place);
+                        if out {
+                            rests_on = on;
+                        } else {
+                            rests_on.extend(on.into_iter().filter(|other| *other != place));
+                        }
+                        Ok(None)
+                    }
+                }
+            })?;
+            if whole.is_some() {
+                return Ok(Filled::Whole);
+            }
+            if out {
+                return Ok(Filled::Short(rests_on));
+            }
+        }
     }
 
     fn rests_on_a_carrier(&self, value: &Term) -> bool {
@@ -403,8 +494,15 @@ impl Search<'_> {
             .any(|(_, name, _)| value.mentions_free(name))
     }
 
-    /// A value of `type_`, reduced, the scope gives, the innermost parameter's first.
-    fn given(&mut self, context: &mut Context, type_: &Term) -> Result<Option<Term>, Error> {
+    /// A value of `type_` the scope gives, the innermost parameter's first, past the first `past` it gives.
+    fn given(
+        &mut self,
+        context: &mut Context,
+        type_: &Term,
+        past: usize,
+    ) -> Result<Option<Term>, Error> {
+        let type_ = reduce_with(context, type_)?;
+        let mut past = past;
         for (_, name, own) in self.opened.clone().into_iter().rev() {
             if self.applying.contains(&name) {
                 continue;
@@ -414,10 +512,12 @@ impl Search<'_> {
                 root: name,
                 opened: Vec::new(),
                 path: Vec::new(),
+                past,
             };
-            if let Some(value) = self.part(context, &mut reached, part, &own, type_)? {
+            if let Some(value) = self.part(context, &mut reached, part, &own, &type_)? {
                 return Ok(Some(value));
             }
+            past = reached.past;
         }
 
         Ok(None)
@@ -434,14 +534,18 @@ impl Search<'_> {
     ) -> Result<Option<Term>, Error> {
         recurse(|| {
             step(context, own)?;
-            let itself = self.fitting(
-                context,
-                |context| {
-                    subsume_outcome(context, own, type_, None, None)
-                        .map_err(|error| spent_comparing(error, own, type_))
-                },
-                |search, context| search.along(context, reached),
-            )?;
+            let itself = kept_where_found(context, |context| {
+                let found = self.fitting(
+                    context,
+                    |context| {
+                        subsume_outcome(context, own, type_, None, None)
+                            .map_err(|error| spent_comparing(error, own, type_))
+                    },
+                    |search, context| search.along(context, reached),
+                )?;
+
+                Ok(found.filter(|_| reached.asked()))
+            })?;
             if itself.is_some() {
                 return Ok(itself);
             }
@@ -545,6 +649,21 @@ struct Reached {
     opened: Vec<(Global, Term)>,
     /// The steps from the parameter to the part.
     path: Vec<Step>,
+    /// How many values are still to be passed over.
+    past: usize,
+}
+
+impl Reached {
+    /// Whether the value met here is the one asked for, and no longer one to pass over.
+    fn asked(&mut self) -> bool {
+        match self.past {
+            0 => true,
+            past => {
+                self.past = past - 1;
+                false
+            }
+        }
+    }
 }
 
 /// Charge the declaration one step of the search, taken at `type_`: reducing what it reads is charged by reduction, and a type that reduces to itself would be searched for nothing.

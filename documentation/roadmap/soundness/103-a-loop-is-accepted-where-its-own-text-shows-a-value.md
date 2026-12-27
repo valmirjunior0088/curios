@@ -2,7 +2,7 @@
 
 A function not shown to end is accepted only where a value of the type it answers is found, since a loop at an empty type would prove anything ([A recursion not shown to end answers a type that has a value](../../design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md)). The elaborator searches for that value and writes it beside the loop, its inhabitant, which the certifier types (decided by the user on 2026-12-22). The search looks in the type and in the function's parameters, takes the first value it meets at each step and goes back on none, so ordinary loops are refused though their own text shows a value (`curios-elab/src/inhabitant.rs`). **It goes back on a value a later one rests on, and reads the loop's own text.**
 
-**Its next step is stage 3**, a delivery. The design was tried whole in a scratch tree, every stage of it: the programs below were accepted, and their controls refused.
+**Its next step is stage 4**, a delivery. The design was tried whole in a scratch tree, every stage of it: the programs below were accepted, and their controls refused.
 
 ## What is refused today
 
@@ -87,7 +87,6 @@ It is refused the same way, though what the arm answers is a value whatever `v` 
 
 ## Stages
 
-3. **The elaborator goes back on an entry.** **Check.** `search` handed the two parts of its proof is accepted; `search` handed neither is refused, and so is a structure of two bounds with nothing given between them.
 4. **An arm's answer is a value.** **Check.** `up` and `settle` are accepted, and refused with their answers taken out.
 5. **What an arm binds is given a value.** **Check.** `first` is accepted, and refused where its arm answers `Positive { n = v }` under `0 < v`, which `0` in the place of `v` does not meet.
 
