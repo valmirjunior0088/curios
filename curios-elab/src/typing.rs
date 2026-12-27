@@ -892,15 +892,11 @@ impl Context<'_> {
                             self.standing_on(frames, |context| escaped(context, *escaping));
                         return Err(refusal.at_opt(origin.extent()));
                     }
-                    let watched = watched_blockers(
-                        self,
-                        &BTreeSet::from([*id]),
-                        &problem.this,
-                        &problem.that,
-                    )
-                    .into_iter()
-                    .next()
-                    .unwrap_or_else(|| left_to_inference(self, *id));
+                    // Named by its own occurrence: the sides may leave other metavariables open, an implicit the answers say nothing of among them. Read behind what was solved since the conversion parked, which may be what brought it in.
+                    let [this, that] = [&problem.this, &problem.that]
+                        .map(|side| zonk_solved_term_metas(self, side));
+                    let origins = metavar_origins(&[&this, &that]);
+                    let watched = watched(self, *id, origins.get(id).map(|(origin, _)| origin));
 
                     return Err(
                         Error::ambiguous_spines(watched, one.clone(), another.clone())

@@ -528,3 +528,33 @@ fn two_answers_for_an_implicit_are_told_whichever_operand_waits() {
         assert_eq!(run(&source("g")), b"ok", "{call}");
     }
 }
+
+/// Of two implicits a call leaves open, the one given two answers is named, whichever its function declares first. The other is `c` by both premises, and writing it would settle nothing.
+#[test]
+fn the_implicit_given_two_answers_is_the_one_named() {
+    for (implicits, written) in [
+        ("@e: Bool, @f: (Bool) -> Bool", "@c, @g, "),
+        ("@f: (Bool) -> Bool, @e: Bool", "@g, @c, "),
+    ] {
+        let source = |given: &str| {
+            program(&fill!(
+                r#"
+                let same(e: Bool, f: Bool) -> Bool => e == f;
+                let keep(f: (Bool) -> Bool, e: Bool) -> Bool => e;
+                let lemma(${implicits}, p: Holds(same(keep(f, e), f(e))), r: Holds(same(keep(f, e), e))) -> Bool => f(e);
+                let used(g: (Bool) -> Bool, c: Bool, p: Holds(same(keep(g, c), g(c))), r: Holds(same(keep((_) => g(c), c), c))) -> Bool => lemma(${given}p, r);
+                print("ok")
+                "#,
+                implicits,
+                given
+            ))
+        };
+
+        let report = error(&source(""));
+        assert!(
+            report.contains("two types each give the implicit argument `f` of `lemma` a value"),
+            "{implicits}:\n{report}"
+        );
+        assert_eq!(run(&source(written)), b"ok", "{implicits}");
+    }
+}
