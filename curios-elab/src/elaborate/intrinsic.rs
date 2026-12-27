@@ -1,9 +1,6 @@
 use {
     super::{Expectation, Mode, check_part, elaborate},
-    crate::{
-        Context, ErasedSite, Error, check_is_sort, exhausted_bound, expect_as, expect_elaborated,
-        reduce_with, sort_term,
-    },
+    crate::{Context, Error, check_is_sort, expect_as, expect_elaborated, reduce_with, sort_term},
     curios_core::{Build, Free, Intrinsic, Operand, Produced, Subterm, Term},
     curios_surface::{Lowered, embed},
     std::collections::BTreeSet,
@@ -64,13 +61,12 @@ fn names(demand: &Operand, local: &Free) -> bool {
     }
 }
 
-/// Elaborate every operand of `intrinsic`, the node `term` holds, against the type this operation demands of it, and hand back the rebuilt node with its result type.
+/// Elaborate every operand of `intrinsic` against the type this operation demands of it, and hand back the rebuilt node with its result type.
 ///
 /// The demands are `Intrinsic::signature`'s, which is also what the certifier checks against — so elaboration and re-checking cannot disagree about an operand's type, and neither restates a row.
 fn synth_intrinsic(
     context: &mut Context,
     intrinsic: &Intrinsic<Lowered>,
-    term: &Lowered,
 ) -> Result<(Intrinsic, Term), Error> {
     let written = intrinsic.operands();
     let mut done: Vec<Term> = Vec::new();
@@ -99,38 +95,23 @@ fn synth_intrinsic(
             "an operand's demand reads the operands before it alone: {intrinsic:?}",
         );
 
-        done.push(elaborate_demand(
-            context,
-            written[done.len()],
-            demand,
-            || term.clone(),
-        )?);
+        done.push(elaborate_demand(context, written[done.len()], demand)?);
     }
 }
 
-/// Elaborate one operand against what its operation demands of it, and hand back the rebuilt operand; `operation` is the operation as it was written, which a refusal of a bound names. `operation` renders the node for a bound that fails to terminate.
+/// Elaborate one operand against what its operation demands of it, and hand back the rebuilt operand.
 fn elaborate_demand(
     context: &mut Context,
     operand: &Lowered,
     demand: &Operand,
-    operation: impl FnOnce() -> Lowered,
 ) -> Result<Term, Error> {
     Ok(match demand {
-        // A directly written bound: the same re-report the implicit fill in `apply.rs` makes, since a subject not known to terminate is refused by name either way.
         Operand::At(type_) => {
             elaborate(
                 context,
                 operand,
                 Mode::Check(Expectation::own(type_.clone())),
-            )
-            .map_err(|error| {
-                exhausted_bound(
-                    context,
-                    error,
-                    type_,
-                    ErasedSite::OperandBound(Box::new(operation())),
-                )
-            })?
+            )?
             .0
         }
         Operand::IsType => check_is_sort(context, operand)?.0,
@@ -215,7 +196,7 @@ pub fn elaborate_intrinsic(
         ));
     }
 
-    let (intrinsic, type_) = synth_intrinsic(context, intrinsic, term)?;
+    let (intrinsic, type_) = synth_intrinsic(context, intrinsic)?;
     let elaborated = Term::intrinsic(intrinsic);
     if let Mode::Check(expected) = &mode {
         expect_elaborated(context, term, &elaborated, &type_, expected)?;

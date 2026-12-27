@@ -68,7 +68,7 @@ pub fn elaborate_metavar(
                 if let MetavarOrigin::Law(_) = &metavar.origin {
                     context.note_proposition(id);
                     let at = BoundAt::Law;
-                    if attempt_discharge(context, id, &expected, &at)? {
+                    if attempt_discharge(context, id, &expected, at)? {
                         context.park(
                             ParkedWork::Discharge {
                                 slot: id,

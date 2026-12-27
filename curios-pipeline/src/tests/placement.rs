@@ -90,39 +90,6 @@ fn a_field_that_is_not_positive_is_placed_at_its_type() {
     assert_eq!(placed(source), at("(Bad) -> Nat"));
 }
 
-// A refusal about a declaration as a whole holds no position of its own, and lands on the name the declaration was written under.
-#[test]
-fn a_type_that_does_not_terminate_is_placed_at_its_name() {
-    let source = r#"
-        use /std/{Nat}
-
-        let loop(n: Nat) -> Type => loop(n);
-
-        /std/print("x")
-    "#;
-    assert_eq!(placed(source), at("loop"));
-}
-
-#[test]
-fn a_proof_reaching_a_partial_definition_is_placed_at_the_name_it_reaches() {
-    let source = r#"
-        use /std/{Nat}
-
-        let loop(P: Prop, n: Nat) -> P => loop(P, n);
-
-        /std/print("x")
-    "#;
-    let reports = refusal(source);
-    let span = reports[0].span().expect("the obligation is placed");
-    assert_eq!(&span.source.text()[span.start..span.end], "loop");
-    // The occurrence in the body, not the name the declaration is written under.
-    assert!(
-        span.source.text()[..span.start].ends_with("-> P => "),
-        "placed after {:?}",
-        &span.source.text()[..span.start]
-    );
-}
-
 // The certifier's refusal of a recursion is about the declaration as a whole, and the calls that keep it from being shown to end are where it is mended.
 #[test]
 fn a_recursion_with_no_value_is_placed_at_its_name_and_notes_the_call_it_goes_round() {

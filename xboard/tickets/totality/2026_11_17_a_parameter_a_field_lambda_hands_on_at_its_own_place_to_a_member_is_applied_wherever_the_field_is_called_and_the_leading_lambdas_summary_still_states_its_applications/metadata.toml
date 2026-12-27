@@ -4,19 +4,19 @@ status = "fixed"
 [[witness]]
 what = "a recursion through a callback `def`'s field hands on to `app`, graded below its argument by the summary of `def`'s leading lambdas where `h` calls the field"
 source = "a_callback_a_field_hands_on_to_a_member.crs"
-refused = [{ by = "elaborator", error = "PartialInErasedPosition" }]
+refused = [{ by = "certifier", error = "NoValue", within = "/spin" }]
 
 [[witness]]
 what = "the same recursion through `spin` handed to `def` bare, graded by `handed_member` off the leading lambdas' summary"
 source = "a_member_a_field_hands_on_to_a_member.crs"
-refused = [{ by = "elaborator", error = "PartialInErasedPosition" }]
+refused = [{ by = "certifier", error = "NoValue", within = "/spin" }]
 
 [[witness]]
 what = "the same recursion through a field of a record `def`'s field hands on to `app`, graded by the leading lambdas' summary of the field"
 source = "a_record_a_field_hands_on_to_a_member.crs"
-refused = [{ by = "elaborator", error = "PartialInErasedPosition" }]
+refused = [{ by = "certifier", error = "NoValue", within = "/spin" }]
 
 [[witness]]
 what = "the same recursion, as a term"
 source = "a_callback_a_field_hands_on_to_a_member.crsc"
-refused = [{ by = "certifier", error = "NotTotal" }]
+refused = [{ by = "certifier", error = "NoValue", within = "/spin" }]

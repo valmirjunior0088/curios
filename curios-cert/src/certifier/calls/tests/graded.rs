@@ -1,10 +1,6 @@
 //! How a recorded call is graded: what an arm, a guard and an inversion establish of the variable it names and where that ends, an applied lambda's binder standing for its argument, and a curried spine's lists.
 
-use {
-    super::test_support::*,
-    crate::{test_support::*, *},
-    curios_common::fill,
-};
+use {super::test_support::*, crate::test_support::*, curios_common::fill};
 
 /// `Same(z, z)`, a proposition whose one case says its payload by either index.
 const SAME: &str =
@@ -13,19 +9,16 @@ const SAME: &str =
 /// A `Type`-valued recursion on its fourth argument, whose successor arm calls it at the predecessor where the match on `e : Same(h(a), ${asked})` is its one arm, and at the caller's own argument where it is not: `match (match e | same(z) => true end) | false => n | true => pred end`.
 const ASKED_ARGUMENT: &str = "#{rec = /f}\nlet /f: (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) -> Type = (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /f(h, a, e, #{goal = #NatType} match (#{goal = #BoolType, cases = {family = /Same, stated = ${instance}}} match e | same(z) => true end) | false => n | true => pred end) end;";
 
-/// The control every accepting fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing, and the gate refuses it.
+/// The control every descending fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing.
 #[test]
-fn a_type_calling_itself_at_its_own_argument_is_refused() {
-    assert!(matches!(
-        checked(&mut certifier(), &group("/f(n)")),
-        Err(Error::NotDescending { .. }),
-    ));
+fn a_type_calling_itself_at_its_own_argument_does_not_descend() {
+    assert!(!descends(&mut certifier(), &group("/f(n)")));
 }
 
 /// A `Nat` arm refines its scrutinee to one successor over the predecessor it binds, so a call at the predecessor is below the caller's argument.
 #[test]
-fn a_type_descending_through_a_nat_arm_is_accepted() {
-    assert!(checked(&mut certifier(), &group(&split("n", "/f(pred)"))).is_ok());
+fn a_type_calling_itself_at_a_nat_arms_predecessor_descends() {
+    assert!(descends(&mut certifier(), &group(&split("n", "/f(pred)"))));
 }
 
 /// A lambda applied on the spot is read through its binder: `((m) => f(m))(pred)` calls `f` at what `m` stands for, which is below the caller's argument.
@@ -33,7 +26,7 @@ fn a_type_descending_through_a_nat_arm_is_accepted() {
 fn a_descent_through_an_applied_lambda_is_read_through_its_binder() {
     let body = split("n", "((m: #NatType) => /f(m))(pred)");
 
-    assert!(checked(&mut certifier(), &group(&body)).is_ok());
+    assert!(descends(&mut certifier(), &group(&body)));
 }
 
 /// A comparison behind a definition is read as a guard: the arm where `is_zero(n)` is false rules zero out for `n`, so `n - 1` is below it.
@@ -48,7 +41,7 @@ fn a_guard_behind_a_definition_establishes_what_its_arm_descends_on() {
     let body =
         "#{goal = Type} match /is_zero(n) | false => /f(#NatSub(n, 1)) | true => #NatType end";
 
-    assert!(checked(&mut certifier, &group(body)).is_ok());
+    assert!(descends(&mut certifier, &group(body)));
 }
 
 /// An arm that splits a lambda's binder splits what the binder stands for: in `((x) => match x | 0 => … | k + 1 => f(k) end)(n)` the lambda's body runs with `x` being `n`, so the arm's `k + 1` is `n`'s case too and `k` is below `n`.
@@ -59,7 +52,7 @@ fn an_arm_splitting_an_applied_lambdas_binder_splits_what_the_binder_stands_for(
         split = split("x", "/f(pred)")
     );
 
-    assert!(checked(&mut certifier(), &group(&body)).is_ok());
+    assert!(descends(&mut certifier(), &group(&body)));
 }
 
 /// Zero ruled out of a lambda's binder is ruled out of what it stands for: in `((x) => match x | 0 => … | _ => f(x - 1) end)(n)` the default runs with `x` being `n` and nonzero, so `x - 1` is below `n`, as a default over `n` itself reads it, and a boolean guard's `false` arm over `x == 0` alike.
@@ -69,7 +62,7 @@ fn zero_ruled_out_of_an_applied_lambdas_binder_is_ruled_out_of_what_it_stands_fo
         "((x: #NatType) => #{goal = Type} match x | 0 => #NatType | _ => /f(#NatSub(x, 1)) end)(n)",
         "((x: #NatType) => #{goal = Type} match #NatEql(x, 0) | false => /f(#NatSub(x, 1)) | true => #NatType end)(n)",
     ] {
-        assert!(checked(&mut certifier(), &group(body)).is_ok(), "{body}");
+        assert!(descends(&mut certifier(), &group(body)), "{body}");
     }
 }
 
@@ -81,7 +74,7 @@ fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
         split = split("x", "/f(pred)")
     );
 
-    assert!(checked(&mut certifier(), &group(&body)).is_ok(), "{body}");
+    assert!(descends(&mut certifier(), &group(&body)), "{body}");
 }
 
 /// A self-call in the type of a member's own parameter owes a descent as one in its body does: `t(n, n)` in `m`'s type hands `n` back whole.
@@ -89,13 +82,10 @@ fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
 fn a_self_call_in_a_leading_binders_type_does_not_descend() {
     let group = "#{rec = /t}\nlet /t: (n: #NatType, m: #NatType) -> Type = (n: #NatType, m: ((y: Type) => #NatType)(/t(n, n))) => #NatType;";
 
-    assert!(matches!(
-        checked(&mut certifier(), group),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier(), group));
 }
 
-/// The size reader reads a call's argument by plain reduction (`Driver::reduce_graded`), which asks the certifier's conversion nothing: an argument below the caller's only to a question — a match on a proof of `Same(h(a), h((x => x)(a)))`, whose two indices are one call to conversion and two as reduction leaves them — descends on nothing, and the gate refuses the group. The control states the two indices alike, which the rule holds one with no question, and descends. Totality reads terms this way because conversion's proof irrelevance is sound only while acceptance waits on a totality that rests on no verdict of conversion's.
+/// The size reader reads a call's argument by plain reduction (`Driver::reduce_graded`), which asks the certifier's conversion nothing: an argument below the caller's only to a question — a match on a proof of `Same(h(a), h((x => x)(a)))`, whose two indices are one call to conversion and two as reduction leaves them — descends on nothing. The control states the two indices alike, which the rule holds one with no question, and descends. Totality reads terms this way because conversion's proof irrelevance is sound only while acceptance waits on a totality that rests on no verdict of conversion's.
 #[test]
 fn a_call_below_its_caller_only_to_a_question_descends_on_nothing() {
     let group = |asked: &str| {
@@ -103,18 +93,14 @@ fn a_call_below_its_caller_only_to_a_question_descends_on_nothing() {
         declared(&mut certifier, SAME);
         let instance = fill!("#{node = InductType} /Same()(h(a), ${asked})", asked);
 
-        checked(&mut certifier, &fill!(ASKED_ARGUMENT, instance))
+        descends(&mut certifier, &fill!(ASKED_ARGUMENT, instance))
     };
 
-    assert_eq!(
+    assert!(
         group("h(a)"),
-        Ok(()),
         "the indices stated alike descend, or the refusal below proves nothing"
     );
-    assert!(matches!(
-        group("h(((x: #NatType) => x)(a))"),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!group("h(((x: #NatType) => x)(a))"));
 }
 
 /// Zero ruled out of a lambda's binder is ruled out of what it stands for only where it stands for it bare: in `((x) => match x | 0 => … | _ => f(n - 1) end)(n + 1)` the default rules zero out of a successor, which says nothing of `n`, so `n - 1` is at most `n`, and at `0` the call hands back what it was handed.
@@ -122,10 +108,7 @@ fn a_call_below_its_caller_only_to_a_question_descends_on_nothing() {
 fn zero_ruled_out_of_a_binder_standing_for_a_successor_is_ruled_out_of_no_parameter() {
     let body = "((x: #NatType) => #{goal = Type} match x | 0 => #NatType | _ => /f(#NatSub(n, 1)) end)(#NatAdd(n, 1))";
 
-    assert!(matches!(
-        checked(&mut certifier(), &group(body)),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier(), &group(body)));
 }
 
 /// What an arm establishes of a lambda's binder, and so of what the binder stands for, leaves with the arm: past a `let` whose value split `x`, standing for `n`, at a default or at `pred + 1`, `n` is neither nonzero nor a successor, so `n - 1` is at most `n`.
@@ -137,54 +120,39 @@ fn what_an_arm_establishes_of_an_applied_lambdas_binder_leaves_with_the_arm() {
             arm
         );
 
-        assert!(
-            matches!(
-                checked(&mut certifier(), &group(&body)),
-                Err(Error::NotDescending { .. }),
-            ),
-            "{body}"
-        );
+        assert!(!descends(&mut certifier(), &group(&body)), "{body}");
     }
 }
 
-/// A curried spine whose head is a lambda applied on the spot binds its later list to the lambda the head's body is, as what that binder stands for: in `((x) => (y) => f(y))(0)(n)` the call is at the caller's own argument and the gate refuses it, and through a split of `y` the call is below `n` and the group is accepted.
+/// A curried spine whose head is a lambda applied on the spot binds its later list to the lambda the head's body is, as what that binder stands for: in `((x) => (y) => f(y))(0)(n)` the call is at the caller's own argument and descends on nothing, and through a split of `y` the call is below `n` and descends.
 #[test]
 fn a_curried_spine_binds_its_later_list_to_the_lambda_its_head_answers() {
-    assert!(matches!(
-        checked(
-            &mut certifier(),
-            &group("((x: #NatType) => (y: #NatType) => /f(y))(0)(n)")
-        ),
-        Err(Error::NotDescending { .. }),
+    assert!(!descends(
+        &mut certifier(),
+        &group("((x: #NatType) => (y: #NatType) => /f(y))(0)(n)")
     ));
 
     let body = fill!(
         "((x: #NatType) => (y: #NatType) => ${split})(0)(n)",
         split = split("y", "/f(pred)")
     );
-    assert!(checked(&mut certifier(), &group(&body)).is_ok());
+    assert!(descends(&mut certifier(), &group(&body)));
 }
 
-/// A member handed in a curried spine's later list is named bare, a call graded unknown, whatever the lambda the head answers does with it: `((x) => (h) => h(x))(n)(f)` applies `f` at the caller's own argument, and the gate refuses it.
+/// A member handed in a curried spine's later list is named bare, a call graded unknown, whatever the lambda the head answers does with it: `((x) => (h) => h(x))(n)(f)` applies `f` at the caller's own argument.
 #[test]
 fn a_member_handed_in_a_later_list_is_a_call_of_unknown_grade() {
     let body = "((x: #NatType) => (h: (k: #NatType) -> Type) => h(x))(n)(/f)";
 
-    assert!(matches!(
-        checked(&mut certifier(), &group(body)),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier(), &group(body)));
 }
 
-/// A member called across two argument lists makes one call of its two leading lambdas: `t(n)(m)` hands `t` both its parameters back, and the gate refuses it.
+/// A member called across two argument lists makes one call of its two leading lambdas: `t(n)(m)` hands `t` both its parameters back.
 #[test]
 fn a_member_called_across_two_lists_is_one_call_of_both_its_parameters() {
     let group = "#{rec = /t}\nlet /t: (n: #NatType) -> (m: #NatType) -> Type = (n: #NatType) => (m: #NatType) => /t(n)(m);";
 
-    assert!(matches!(
-        checked(&mut certifier(), group),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier(), group));
 }
 
 /// An arm's case stands for the scrutinee as a graded call reads it, a variable an index inversion solved standing as written: under `q`'s arm, whose inversion solves `t` to `k`, `match t` takes `t` apart, so the call on `pred` descends.
@@ -197,7 +165,7 @@ fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
     );
     let group = "#{rec = /d}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match t | 0 => #NatType | pred + 1 => /d(pred, #{node = Variant} /Q/c(pred)) end end;";
 
-    assert!(checked(&mut certifier, group).is_ok());
+    assert!(descends(&mut certifier, group));
 }
 
 /// A guard rules zero out of its comparison's operand as a graded call reads it, a variable an index inversion solved standing as written: under `q`'s arm, whose inversion solves `t` to `k`, the `false` arm of `t == 0` rules zero out of `t`, so the call on `t - 1` descends.
@@ -210,17 +178,21 @@ fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
     );
     let group = "#{rec = /d}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => /d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1))) | true => #NatType end end;";
 
-    assert!(checked(&mut certifier, group).is_ok());
+    assert!(descends(&mut certifier, group));
 }
 
 /// A case of an expression takes its value apart as a case of a binder does, so the binders it opens are below the value the expression reads at: a payload of a case on `x.next` is below `x`, and the call on it descends.
 #[test]
 fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
-    let mut certifier = certifier();
-    declared(
-        &mut certifier,
-        "induct /Opt(A: Type): pub Type\n| none()\n| some(a: A)\nend\nstruct /S: pub Type { next: #{node = InductType} /Opt(#{node = StructType} /S()) }",
-    );
+    let declaring = || {
+        let mut certifier = certifier();
+        declared(
+            &mut certifier,
+            "induct /Opt(A: Type): pub Type\n| none()\n| some(a: A)\nend\nstruct /S: pub Type { next: #{node = InductType} /Opt(#{node = StructType} /S()) }",
+        );
+
+        certifier
+    };
     let group = |call: &str| {
         fill!(
             "#{rec = /f}\nlet /f: (x: #{node = StructType} /S()) -> Type = (x: #{node = StructType} /S()) => #{goal = Type, cases = {family = /Opt}} match #{field = Struct(/S, 0)} x.0 | none() => #NatType | some(y) => ${call} end;",
@@ -228,11 +200,8 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
         )
     };
 
-    assert!(checked(&mut certifier, &group("/f(y)")).is_ok());
-    assert!(matches!(
-        checked(&mut certifier, &group("/f(x)")),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(descends(&mut declaring(), &group("/f(y)")));
+    assert!(!descends(&mut declaring(), &group("/f(x)")));
 }
 
 /// A part of a case on an expression stays below the parameter the expression is at most, whichever of the two an arm inside takes apart: `pred`, of a case on `n - 1`, is below `n` under a later match on `n` and under one on `pred`, whose own part is below it in turn. A call at `n` itself descends on nothing under the same arms, and neither does one at the part of a case on `n + 1`, which is `n`.
@@ -255,18 +224,12 @@ fn a_part_of_a_case_on_an_expression_stays_below_past_a_later_arm() {
     ] {
         let group = body("#NatSub(n, 1)", second, call);
 
-        assert!(checked(&mut certifier(), &group).is_ok(), "{group}");
+        assert!(descends(&mut certifier(), &group), "{group}");
     }
     for (first, call) in [("#NatSub(n, 1)", "/f(n)"), ("#NatAdd(n, 1)", "/f(pred)")] {
         let group = body(first, "n", call);
 
-        assert!(
-            matches!(
-                checked(&mut certifier(), &group),
-                Err(Error::NotDescending { .. }),
-            ),
-            "{group}"
-        );
+        assert!(!descends(&mut certifier(), &group), "{group}");
     }
 }
 
@@ -280,17 +243,21 @@ fn a_call_is_read_with_no_equation_an_arm_assumes() {
     );
     let body = "#{goal = Type} match #NatEql(n, 0) | false => #{goal = Type} match #NatSub(n, 1) | 0 => #NatType | pred + 1 => /f(/id(#NatSub(n, 1))) end | true => #NatType end";
 
-    assert!(checked(&mut certifier, &group(body)).is_ok());
+    assert!(descends(&mut certifier, &group(body)));
 }
 
 /// A field read an index inversion equated stands as written where a graded call reads it, as a variable it solved does: under the arm where `n` is not zero, `w(n - 1)`'s inversion equates `p.0` with `n - 1`, and a call on `id(p.0)`, which the size order unfolds, reads a field of `p` and nothing below `n`, so it is refused where the call on `n - 1` descends.
 #[test]
 fn a_field_read_an_inversion_equated_is_no_descent() {
-    let mut certifier = certifier();
-    declared(
-        &mut certifier,
-        "struct /P: pub Type { x: #NatType }\ninduct /B: (i: #NatType, j: #NatType) -> pub Type\n| b(k: #NatType): (k, k)\nend\nlet /id: (x: #NatType) -> #NatType = (x: #NatType) => x;",
-    );
+    let declaring = || {
+        let mut certifier = certifier();
+        declared(
+            &mut certifier,
+            "struct /P: pub Type { x: #NatType }\ninduct /B: (i: #NatType, j: #NatType) -> pub Type\n| b(k: #NatType): (k, k)\nend\nlet /id: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+        );
+
+        certifier
+    };
     let read = "#{field = Struct(/P, 0)} p.0";
     let group = |call: &str| {
         fill!(
@@ -300,13 +267,13 @@ fn a_field_read_an_inversion_equated_is_no_descent() {
         )
     };
 
-    assert!(checked(&mut certifier, &group("/d(#NatSub(n, 1), p, w)")).is_ok());
-    assert!(matches!(
-        checked(
-            &mut certifier,
-            &group(&fill!("/d(/id(${read}), p, w)", read))
-        ),
-        Err(Error::NotDescending { .. }),
+    assert!(descends(
+        &mut declaring(),
+        &group("/d(#NatSub(n, 1), p, w)")
+    ));
+    assert!(!descends(
+        &mut declaring(),
+        &group(&fill!("/d(/id(${read}), p, w)", read))
     ));
 }
 
@@ -321,9 +288,6 @@ fn an_applied_lambdas_argument_is_read_where_a_call_names_its_binder() {
         ))
     };
 
-    assert!(checked(&mut certifier(), &group("#NatSub(n, 1)")).is_ok());
-    assert!(matches!(
-        checked(&mut certifier(), &group("n")),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(descends(&mut certifier(), &group("#NatSub(n, 1)")));
+    assert!(!descends(&mut certifier(), &group("n")));
 }

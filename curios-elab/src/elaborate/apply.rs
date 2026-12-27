@@ -1,12 +1,12 @@
 use {
     super::{Fill, Misaligned, Trivial, align, check_part, method_call, trivially_inhabited},
     crate::{
-        BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, ErasedSite, Error, Expectation,
-        FunctionTyped, HeldFrames, Mode, ParkedWork, TypedUse, attempt_witness_goal,
-        bound_over_a_loop, callee, check_is_sort, contradicted_guard, elaborate, entail,
-        entail_law, exhausted_bound, expect_elaborated, is_prop, overruled_guard, pending,
-        reduce_with, refuted_guard, resolve_witness_goal, resolved_for_display, stuck_on_metavar,
-        transitively_ground, undetermined_type, zonk_solved_term_metas,
+        BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, Error, Expectation, FunctionTyped,
+        HeldFrames, Mode, ParkedWork, TypedUse, attempt_witness_goal, callee, check_is_sort,
+        contradicted_guard, elaborate, entail, entail_law, expect_elaborated, is_prop,
+        overruled_guard, pending, reduce_with, refuted_guard, resolve_witness_goal,
+        resolved_for_display, stuck_on_metavar, transitively_ground, undetermined_type,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -223,9 +223,7 @@ pub fn insert_implicit_argument(
         plicity: Plicity::Implicit,
         position,
     };
-    let reduced = match trivially_inhabited(context, type_)
-        .map_err(|error| bound_exhausted(context, error, type_, &provenance))?
-    {
+    let reduced = match trivially_inhabited(context, type_)? {
         Trivial::Proof(proof) => return Ok(proof),
         Trivial::Reduct(reduced) => reduced,
     };
@@ -236,27 +234,18 @@ pub fn insert_implicit_argument(
     let mut scope_waits = false;
     let mut refusal = None;
     if proposition && !waits_past_its_group(context, &reduced) {
-        match entail(context, type_, &reduced)
-            .map_err(|error| bound_exhausted(context, error, type_, &provenance))?
-        {
+        match entail(context, type_, &reduced)? {
             Entailed::Proved(proof) => return Ok(proof),
             Entailed::Refused(refused) => refusal = Some(refused),
         }
         let frames = context.hold_frames();
         scope_waits = context.any_unsolved(frames.terms());
-        if !waiting
-            && !scope_waits
-            && let Some(refused) =
-                bound_over_a_loop(context, &reduced, bound_site(context, &provenance))
-        {
-            return Err(refused);
-        }
     }
     let reduct = (proposition && says_more(&reduced)).then_some(reduced);
     let (slot, hole) = context.fresh_metavar(
         type_.clone(),
         origin.extent(),
-        provenance.clone(),
+        provenance,
         proposition,
         reduct,
     );
@@ -272,7 +261,7 @@ pub fn insert_implicit_argument(
             ParkedWork::Discharge {
                 slot,
                 bound: type_.clone(),
-                at: BoundAt::Argument(provenance),
+                at: BoundAt::Argument,
             },
             origin.clone(),
         );
@@ -318,7 +307,7 @@ pub fn attempt_discharge(
     context: &mut Context,
     slot: MetavarId,
     bound: &Term,
-    at: &BoundAt,
+    at: BoundAt,
 ) -> Result<bool, Error> {
     if context.metavar_solution(slot).is_some() {
         return Ok(false);
@@ -327,10 +316,7 @@ pub fn attempt_discharge(
         .metavar_entry(slot)
         .map(|entry| entry.frames().clone())
         .expect("a bound's slot has a birth record");
-    let reduced = match context
-        .at_birth(&birth, |context| trivially_inhabited(context, bound))
-        .map_err(|error| exhausted_at(context, error, bound, at))?
-    {
+    let reduced = match context.at_birth(&birth, |context| trivially_inhabited(context, bound))? {
         Trivial::Proof(proof) => {
             context.solve_metavar(slot, proof);
             return Ok(false);
@@ -340,13 +326,10 @@ pub fn attempt_discharge(
     if waits_past_its_group(context, &reduced) {
         return Ok(true);
     }
-    match context
-        .at_birth(&birth, |context| match at {
-            BoundAt::Law => entail_law(context, bound, &reduced),
-            BoundAt::Argument(_) | BoundAt::Case => entail(context, bound, &reduced),
-        })
-        .map_err(|error| exhausted_at(context, error, bound, at))?
-    {
+    match context.at_birth(&birth, |context| match at {
+        BoundAt::Law => entail_law(context, bound, &reduced),
+        BoundAt::Argument | BoundAt::Case => entail(context, bound, &reduced),
+    })? {
         Entailed::Proved(proof) => {
             context.solve_metavar(slot, proof);
             return Ok(false);
@@ -358,13 +341,8 @@ pub fn attempt_discharge(
         return Ok(true);
     }
     let scope_waits = context.any_unsolved(birth.terms());
-    let BoundAt::Argument(provenance) = at else {
+    if !matches!(at, BoundAt::Argument) {
         return Ok(scope_waits);
-    };
-    if !scope_waits
-        && let Some(refused) = bound_over_a_loop(context, &reduced, bound_site(context, provenance))
-    {
-        return Err(refused);
     }
     note_dead_guard(context, slot);
     if says_more(&reduced) {
@@ -420,7 +398,7 @@ pub fn retry_discharge(
     frames: HeldFrames,
 ) -> Result<(), Error> {
     let waiting = context.standing_on(&frames, |context| {
-        attempt_discharge(context, slot, &bound, &at)
+        attempt_discharge(context, slot, &bound, at)
     })?;
     if waiting {
         context.repark(ParkedWork::Discharge { slot, bound, at }, origin, frames);
@@ -444,32 +422,6 @@ fn waits_past_its_group(context: &Context, reduct: &Term) -> bool {
         .metavars()
         .iter()
         .any(|id| context.metavar_solution(*id).is_none() && !context.is_rec_slot(*id))
-}
-
-/// An exhausted discharge of a bound, re-reported by the partial definition it names when it names one ([`exhausted_bound`]).
-fn bound_exhausted(
-    context: &Context,
-    error: Error,
-    bound: &Term,
-    provenance: &ArgumentSite,
-) -> Error {
-    exhausted_bound(context, error, bound, bound_site(context, provenance))
-}
-
-/// An exhausted search for the bound `at` owes: [`bound_exhausted`] where it is an argument's, and as it stands where it is a case's, whose `False` names no partial definition.
-fn exhausted_at(context: &Context, error: Error, bound: &Term, at: &BoundAt) -> Error {
-    match at {
-        BoundAt::Argument(provenance) => bound_exhausted(context, error, bound, provenance),
-        BoundAt::Case | BoundAt::Law => error,
-    }
-}
-
-/// The site a bound's refusal names: the callee and the binder the bound stands for.
-fn bound_site(context: &Context, provenance: &ArgumentSite) -> ErasedSite {
-    ErasedSite::Bound {
-        callee: callee(context, &provenance.callee),
-        binder: provenance.parameter.map(|name| name.as_str().to_string()),
-    }
 }
 
 /// The function type `called`, a term at the type `written`, is called at, `written` read as far as its head. A type that is none is refused as a call's head is: by the type as written, and by its reduct where reducing it took a step.

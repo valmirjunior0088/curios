@@ -20,13 +20,6 @@ let /bad: #{node = InductType} /Absurd() =
 : #{node = InductType} /Absurd()
 "#;
 
-/// Whether `verdicts` refuse the recursion `name` is the first member of, which a type is read off, for not descending.
-fn refuses_undescending(verdicts: &[Refusal], name: &str) -> bool {
-    refuses(verdicts, Some(name), |error| {
-        matches!(error, Error::NotDescending { .. })
-    })
-}
-
 /// Whether `verdicts` refuse `x`, the recursion `bad` is, for not descending.
 fn bad_does_not_descend(verdicts: &[Refusal]) -> bool {
     refuses(verdicts, Some("x"), |error| {
@@ -58,9 +51,9 @@ fn a_recursive_member_is_certified_only_with_its_group() {
     }
 }
 
-/// The control: a recursion that does not end stays accepted where its answer is no proof.
+/// The control: a recursion that does not end is accepted where its answer has a value.
 ///
-/// `f(n) = f(n)` at a number does not descend, and that is legal — a program that loops is a program rather than an unsoundness, and the obligations bite only where erasure deletes. Refusing every recursion that does not end would close the witness above and take this with it.
+/// `f(n) = f(n)` at a number does not descend, and that is legal — a program that loops is a program rather than an unsoundness. Refusing every recursion that does not end would close the witness above and take this with it.
 #[test]
 fn a_member_of_a_legal_group_is_still_accepted() {
     let verdicts = text_refusals(
@@ -174,19 +167,21 @@ let /a: (n: #NatType) -> #{node = InductType} /Opt(#{node = InductType} /Is()(/b
 "#,
         ),
     ] {
-        let names_ahead = |text: &str| {
+        let verdicts = |text: &str| {
             text_refusals(&fill!(
                 "${AN_INDEX_BESIDE_AN_OPTION}${text}",
                 AN_INDEX_BESIDE_AN_OPTION,
                 text
             ))
-            .iter()
-            .any(|refusal| {
-                matches!(&refusal.error, Error::Undeclared(name) if *name == global(early))
-            })
         };
-        assert!(names_ahead(text), "{label}");
-        assert!(!names_ahead(twin), "{label}, its twin");
+        let refused = verdicts(text);
+        assert!(
+            refused.iter().any(|refusal| {
+                matches!(&refusal.error, Error::Undeclared(name) if *name == global(early))
+            }),
+            "{label}: {refused:?}"
+        );
+        assert_eq!(verdicts(twin), Vec::new(), "{label}, its twin");
     }
 }
 
@@ -221,8 +216,8 @@ fn a_projection_past_a_tuples_components_is_refused() {
 
 /// A member whose declared type is a sort cannot both keep its folded spelling under forcing and descend.
 #[test]
-fn a_member_whose_projection_survives_forcing_is_owed_a_descent() {
-    let verdicts = text_refusals(
+fn a_member_whose_projection_survives_forcing_does_not_descend() {
+    assert!(does_not_end(
         r#"
 #{rec = /x}
 let /x: (y: (t: #{level = 1} Type) -> #{level = 1} Type) -> #{level = 1} Type = (y: (t: #{level = 1} Type) -> #{level = 1} Type) => y(/x(y));
@@ -230,19 +225,15 @@ let /held: (y: (t: #{level = 1} Type) -> #{level = 1} Type) -> #{level = 1} Type
 (y: (t: #{level = 1} Type) -> #{level = 1} Type) =>
     /x(y);
 "#,
-    );
-
-    assert!(
-        refuses_undescending(&verdicts, "x"),
-        "a group whose member names itself where erasure deletes it was admitted: {verdicts:?}",
-    );
+        "x"
+    ));
 }
 
 /// A member named at its instance inside its own group is refused as undeclared, never read as the declaration the walk is about to define.
 ///
 /// A group's members are locals while its bodies are checked, and an instance names a declaration ([`curios_core::Instance::name`]) — the two are the one name's two meanings here, and the group's binder captures only the first. So the second must reach no scheme: read as the declaration, the occurrence would be no call the recorder sees, the group would close with no edge, and `rec loop : Absurd = loop` spelled at its instance would certify a closed inhabitant of an empty proposition. `Error::Undeclared` is the refusal that keeps that shut, and it is what makes the spelling unavailable rather than merely unused.
 ///
-/// The control is the same group with its member spelled by the local the group binds, refused for the descent proof totality owes it.
+/// The control is the same group with its member spelled by the local the group binds, refused for the value it is asked for.
 #[test]
 fn a_member_named_at_its_instance_inside_its_group_is_undeclared() {
     let grouped = |body: &str| {
@@ -275,7 +266,7 @@ let /loop: #{node = InductType} /Absurd() =
             error,
             Error::NoValue { .. }
         )),
-        "the control stopped refusing: a group of one at an empty proposition owes a descent: {control:?}",
+        "the control stopped refusing: a group of one at an empty proposition must show a value: {control:?}",
     );
 }
 
@@ -411,25 +402,19 @@ let /g : (n: #NatType) ->
             #{node = Variant}
             /std/Bool/True/qed()
         end;
-/std/Bool/False
 "#;
 
 // A type is typed as written, so the goal's `g(n)` is an application the walk types and records, at an argument nothing is below: a group whose calls were looked for in its arms alone would read none here and descend. `curios`'s `tests::rules::totality_descent` puts the program to the elaborator under this name.
 #[test]
-fn a_member_named_only_in_its_own_goal_is_a_call_its_group_must_descend_on() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_MEMBER_NAMED_IN_ITS_OWN_GOAL}",
-        PROPOSITIONS,
-        A_MEMBER_NAMED_IN_ITS_OWN_GOAL
+fn a_member_named_only_in_its_own_goal_is_a_call_of_it() {
+    assert!(does_not_end(
+        &fill!(
+            "${PROPOSITIONS}\n${A_MEMBER_NAMED_IN_ITS_OWN_GOAL}",
+            PROPOSITIONS,
+            A_MEMBER_NAMED_IN_ITS_OWN_GOAL
+        ),
+        "g"
     ));
-
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("g"))
-                && matches!(verdict.error, Error::NotTotal { .. })),
-        "{verdicts:?}"
-    );
 }
 
 /// A lambda applied on the spot to the caller's own argument, whose binder an arm then splits, and whose call hands that binder back: `again(x)` is `again(n)` wherever its arm is taken.
@@ -451,25 +436,19 @@ let /again : (n: #NatType) ->
             | k + 1 =>
                 /again(x)
             end)(n);
-/std/Bool/False
 "#;
 
 // The binder stands for `n` and the arm's case for the binder, so whichever of the two facts the size order holds, the call's argument is the parameter it stands at and nothing below it. `curios`'s `tests::rules::totality_descent` puts the program to the elaborator under this name.
 #[test]
 fn a_call_handing_back_a_lambdas_binder_does_not_descend() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_CALL_HANDING_BACK_A_LAMBDAS_BINDER}",
-        PROPOSITIONS,
-        A_CALL_HANDING_BACK_A_LAMBDAS_BINDER
+    assert!(does_not_end(
+        &fill!(
+            "${PROPOSITIONS}\n${A_CALL_HANDING_BACK_A_LAMBDAS_BINDER}",
+            PROPOSITIONS,
+            A_CALL_HANDING_BACK_A_LAMBDAS_BINDER
+        ),
+        "again"
     ));
-
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("again"))
-                && matches!(verdict.error, Error::NotTotal { .. })),
-        "{verdicts:?}"
-    );
 }
 
 /// `loop(0)` typed in a sibling's signature, where no body of the group is under check, and again as `loop`'s own body, where it is the one call `loop` makes, at a proposition. `W` holds the call at a parameter of `False`, so `witness`'s written domain and its folded one are one by irrelevance and nothing unfolds `loop`.
@@ -536,30 +515,21 @@ let /loop: (f: (z: {}) -> #NatType, p: {}, q: {}, e: #{node = InductType} /Same(
             let a: #{node = InductType} /Same()(${argument}, k) = #{node = Variant} /Same/refl(k);
             /loop(f, p, q, e, ${argument})
         end;
-/std/Bool/False
 "#;
 
 /// The argument of the call.
 const BELOW_ONLY_TO_A_JUDGMENT: &str = "#{goal = #NatType} match (#{goal = #BoolType, cases = {family = /Same, stated = #{node = InductType} /Same()(f(p), f(q))}} match e | refl(z) => true end) | false => n | true => k end";
 
-// A call is graded by plain reduction, whose local-bearing reducts are filed apart from a judgment's: the reduct the annotation's comparison took is no answer to the grading, the call is unknown, and the member, a type, does not descend.
+// A call is graded by plain reduction, whose local-bearing reducts are filed apart from a judgment's: the reduct the annotation's comparison took is no answer to the grading, the call is of no known size, and the member does not descend.
 #[test]
 fn a_call_below_its_parameter_only_to_a_judgment_does_not_descend() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${group}",
-        PROPOSITIONS,
-        group = fill!(
+    assert!(does_not_end(
+        &fill!(
             A_CALL_BELOW_ITS_PARAMETER_ONLY_TO_A_JUDGMENT,
             argument = BELOW_ONLY_TO_A_JUDGMENT
-        )
+        ),
+        "loop"
     ));
-
-    assert!(
-        refuses(&verdicts, Some("loop"), |error| {
-            matches!(error, Error::NotDescending { .. })
-        }),
-        "{verdicts:?}"
-    );
 }
 
 /// `Flip(b)` is `True` at `false` and `False` at `true`, and `claimed`, beside it in a group a definition's body holds, states `Flip(false)` in its own body; `control` states the same proof as `stated`'s type, which its body is checked at.
@@ -766,19 +736,24 @@ let /c: /b = #List(/b, []);
 let /n: #NatType = 0;
 let /listing : #NatType =
     /n;
-/std/Bool/False
 "#;
 
-// A group that owes descent is named where it does not, rather than refused for its budget: `b` calls itself with nothing below. It is refused before `c`'s body, which reads `b` to check `[]` at it, is typed. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
+// A group that does not descend unfolds to nothing, so `b` is a type nothing is known of, and `c`, asked for a value of it, has none, rather than a list the budget is spent unfolding. The elaborator refuses the program before the certifier reads it, as `curios`'s `tests::rules::group` holds.
 #[test]
-fn a_type_listing_itself_is_refused_for_not_descending() {
-    let verdicts = core_text_refusals(&fill!(
+fn a_value_of_a_type_listing_itself_is_refused_for_having_none() {
+    let verdicts = text_refusals(&fill!(
         "${PROPOSITIONS}\n${GROUP}",
         PROPOSITIONS,
         GROUP = A_GROUP_LISTING_ITSELF
     ));
 
-    assert!(refuses_undescending(&verdicts, "b"), "{verdicts:?}");
+    assert!(
+        refuses(&verdicts, Some("b"), |error| matches!(
+            error,
+            Error::NoValue { member, .. } if *member == global("c")
+        )),
+        "{verdicts:?}"
+    );
 }
 
 /// `g` and `h` each state `h(0)` in a match's goal, a call at an argument nothing is below, so `h`'s own keeps the group from descending.
@@ -821,25 +796,19 @@ let /h : (n: #NatType) ->
             #{node = Variant}
             /std/Bool/True/qed()
         end;
-/std/Bool/False
 "#;
 
-// A group whose members are read by value in its bodies still spells every term it types with its members' locals, so a call two bodies state is typed, and recorded, in each: no remembered typing answers for a term naming a member. `h`'s own call keeps the group from the descent it states, which the group is refused for.
+// A group whose members are read by value in its bodies still spells every term it types with its members' locals, so a call two bodies state is typed, and recorded, in each: no remembered typing answers for a term naming a member. `h`'s own call keeps the group from descending.
 #[test]
 fn a_call_two_goals_state_is_recorded_in_each_body() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_CALL_TWO_GOALS_STATE}",
-        PROPOSITIONS,
-        A_CALL_TWO_GOALS_STATE
+    assert!(does_not_end(
+        &fill!(
+            "${PROPOSITIONS}\n${A_CALL_TWO_GOALS_STATE}",
+            PROPOSITIONS,
+            A_CALL_TWO_GOALS_STATE
+        ),
+        "g"
     ));
-
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("g"))
-                && matches!(verdict.error, Error::NotTotal { .. })),
-        "{verdicts:?}"
-    );
 }
 
 /// `S` is indexed by a proof of `W`, and its one payload is its index, so a match on an `S` proof fires with the proof unreduced and reads `v` off the index, and the size order grades `v` below `s` though it is `i` and no part of `s`. `h`'s `base` arm hands `g` the base again with a proof built of it, so `h(base)` is `h(base)` for ever.
@@ -950,25 +919,19 @@ let /X : (
         | mk(m) =>
             /X(m, /S/mk(m))
         end;
-/std/Bool/True/qed()
 "#;
 
-// The one way a proof reaches a type is the cast, and a recursion graded below the proof it casts along must still descend to pass type totality: `m` is below `p`, `S/mk(m)` is nothing below `p`, and `m` stands for `n` only by the arm's index solution, which refines for typing alone. `curios`'s `tests::rules::totality` puts the program to the elaborator under this name.
+// The one way a proof reaches a type is the cast, and a recursion graded below the proof it casts along does not descend by it: `m` is below `p`, `S/mk(m)` is nothing below `p`, and `m` stands for `n` only by the arm's index solution, which refines for typing alone. `curios`'s `tests::rules::totality` puts the program to the elaborator under this name.
 #[test]
 fn a_type_recursing_through_a_cast_on_the_index_it_reads_does_not_descend() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_TYPE_RECURSING_THROUGH_A_CAST_ON_THE_INDEX_IT_READS}",
-        PROPOSITIONS,
-        A_TYPE_RECURSING_THROUGH_A_CAST_ON_THE_INDEX_IT_READS
+    assert!(does_not_end(
+        &fill!(
+            "${PROPOSITIONS}\n${A_TYPE_RECURSING_THROUGH_A_CAST_ON_THE_INDEX_IT_READS}",
+            PROPOSITIONS,
+            A_TYPE_RECURSING_THROUGH_A_CAST_ON_THE_INDEX_IT_READS
+        ),
+        "X"
     ));
-
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("X"))
-                && matches!(verdict.error, Error::NotDescending { .. })),
-        "{verdicts:?}"
-    );
 }
 
 /// `f` splits `x`, a lambda's binder applied on the spot to `w2`, inside the arm that refined `w2` to `up(u)`: the split refines `w2` again through what `x` stands for, and its `base` case is the dead `base` of a value known to be `up(u)`. `${dead}` is that case's body and `${live}` the `up(j)` case's.
@@ -992,34 +955,23 @@ let /f: (w: #{node = InductType} /W(), b: /std/Bool/Holds(false)) -> /std/Bool/F
             end)(w2);
 "#;
 
-// A dead case of an applied lambda's binder is no descent: what the split makes of `w2` there is a shape of the value the outer arm already knew, so the repeating `/f(w2, b2)` is graded at `w2` itself and refused. The control hands the live case's payload on, `/f(j, b2)`, and its group stands.
+// A dead case of an applied lambda's binder is no descent: what the split makes of `w2` there is a shape of the value the outer arm already knew, so the repeating `/f(w2, b2)` is graded at `w2` itself. The control hands the live case's payload on, `/f(j, b2)`, and its group descends.
 #[test]
 fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
-    let group = |dead: &str, live: &str| {
-        text_refusals(&fill!(
-            "${PROPOSITIONS}\n${GROUP}",
-            PROPOSITIONS,
-            GROUP = fill!(A_GROUP_SPLITTING_AN_APPLIED_LAMBDAS_BINDER, dead, live)
-        ))
+    let loops = |dead: &str, live: &str| {
+        does_not_end(
+            &fill!(
+                "${PROPOSITIONS}\n${GROUP}",
+                PROPOSITIONS,
+                GROUP = fill!(A_GROUP_SPLITTING_AN_APPLIED_LAMBDAS_BINDER, dead, live)
+            ),
+            "f",
+        )
     };
+    let refuted = "#{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end";
 
-    let attack = group(
-        "/f(w2, b2)",
-        "#{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end",
-    );
-    assert!(
-        refuses(&attack, Some("f"), |error| matches!(
-            error,
-            Error::NotTotal { .. }
-        )),
-        "{attack:?}"
-    );
-
-    let control = group(
-        "#{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end",
-        "/f(j, b2)",
-    );
-    assert_eq!(control, Vec::new());
+    assert!(loops("/f(w2, b2)", refuted));
+    assert!(!loops(refuted, "/f(j, b2)"));
 }
 
 /// `q` calls itself at `n` through `g`, which hands back the `n` it was handed and counts its own `m` down.
@@ -1066,16 +1018,22 @@ let /knot : /std/Bool/False =
 /std/Bool/False
 "#;
 
-// A group is graded whole, so a cycle no member closes alone is one it does not descend on: the group is refused before `omega`'s body reads `A`.
+// A group is graded whole, so a cycle no member closes alone is one it does not descend on. Asked for a value of what it answers, `Prop`, `A` has none the certifier builds, so the group is refused and nothing unfolds either.
 #[test]
-fn a_knot_across_members_is_refused_for_not_descending() {
+fn a_knot_across_members_is_refused_for_the_proposition_it_has_no_value_of() {
     let verdicts = core_text_refusals(&fill!(
         "${PROPOSITIONS}\n${KNOT}",
         PROPOSITIONS,
         KNOT = A_KNOT_ACROSS_MEMBERS
     ));
 
-    assert!(refuses_undescending(&verdicts, "A"), "{verdicts:?}");
+    assert!(
+        verdicts.iter().any(|verdict| matches!(
+            &verdict.error,
+            Error::NoValue { member, .. } if *member == global("A")
+        )),
+        "{verdicts:?}"
+    );
 }
 
 /// A call of a member of a group that descends is read as the scope stands where it is made: `m` hands `g` its `c`, and in the `true` arm of its match on `c`, `g(c, 3)` is `7`, so the arm's `Holds(g(c, 3) == 7)` holds by reduction, as the elaborator reads it.
@@ -1136,25 +1094,19 @@ let /f: #{node = StructType} /BoxP() = /f;
 let /read : #{node = InductType} /std/Bool/True() =
     #{field = Struct(/BoxP, 0)}
     (/f).0;
-/std/Bool/True/qed()
 "#;
 
-// What the certifier's own descent gate leaves to proof totality: a group at a type yielding no sort, here a record holding a proof, is classified rather than refused, and the proof read off its member reaches it as reduced, so `/read` is refused for reaching a recursion that does not descend.
+// A recursion at a type yielding no sort, here a record holding a proof, is asked for a value of its type alone, and the record has one, so the proof read off its member is one, whatever the member would answer.
 #[test]
-fn a_proof_read_off_a_group_at_a_record_holding_one_is_refused_for_the_groups_recursion() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD}",
-        PROPOSITIONS,
-        A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD
+fn a_proof_may_be_read_off_a_recursion_at_a_record_holding_one() {
+    assert!(does_not_end(
+        &fill!(
+            "${PROPOSITIONS}\n${A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD}",
+            PROPOSITIONS,
+            A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD
+        ),
+        "f"
     ));
-
-    assert!(
-        refuses(&verdicts, Some("read"), |error| matches!(
-            error,
-            Error::NotTotal { .. }
-        )),
-        "{verdicts:?}"
-    );
 }
 
 /// `/f(n)` answers a type through a call of a recursion of two members, and `/same` binds a value at `/f(n)` under `n`, where the call re-sticks.
@@ -1225,7 +1177,7 @@ let /h: (n: #NatType) -> #NatType =
 fn graded_as_no_descent(name: &str) -> bool {
     let module = READINGS_OF_AN_UNDECIDED_GROUP;
 
-    text_refusals(module).is_empty() && does_not_end(module, name)
+    does_not_end(module, name)
 }
 
 // The reading that grades a group leaves a call of it where it stands: `f`'s scrutinee is no size to read, where unfolding the call spent the budget. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
@@ -1264,36 +1216,27 @@ let /redex : (n: #NatType) ->
         | k + 1 =>
             ${CALL}
         end;
-/std/Bool/False
 "#;
 
-// The scrutinee is read where the match stands, before the arm assumes its case, so it reduces to `n` and the predecessor the case opens is below the parameter: `redex` descends. Read under the case, it would be the case itself, and the predecessor below nothing the call was made at. The refusal hands the parameter itself back. `curios`'s `tests::rules::totality_descent` puts the program to the elaborator under this name.
+// The scrutinee is read where the match stands, before the arm assumes its case, so it reduces to `n` and the predecessor the case opens is below the parameter: `redex` descends. Read under the case, it would be the case itself, and the predecessor below nothing the call was made at. The control hands the parameter itself back. `curios`'s `tests::rules::totality_descent` puts the program to the elaborator under this name.
 #[test]
 fn a_call_below_what_an_expression_scrutinee_reduces_to_descends() {
-    let verdicts = |call: &str| {
-        core_text_refusals(&fill!(
-            "${PROPOSITIONS}\n${MODULE}",
-            PROPOSITIONS,
-            MODULE = fill!(
-                A_CALL_BELOW_WHAT_AN_EXPRESSION_SCRUTINEE_REDUCES_TO,
-                CALL = call
-            )
-        ))
+    let loops = |call: &str| {
+        does_not_end(
+            &fill!(
+                "${PROPOSITIONS}\n${MODULE}",
+                PROPOSITIONS,
+                MODULE = fill!(
+                    A_CALL_BELOW_WHAT_AN_EXPRESSION_SCRUTINEE_REDUCES_TO,
+                    CALL = call
+                )
+            ),
+            "redex",
+        )
     };
 
-    let descending = verdicts("/redex(k)");
-    assert!(
-        !refuses(&descending, Some("redex"), |_| true),
-        "{descending:?}"
-    );
-    let refused = verdicts("/redex(n)");
-    assert!(
-        refuses(&refused, Some("redex"), |error| matches!(
-            error,
-            Error::NotTotal { .. }
-        )),
-        "{refused:?}"
-    );
+    assert!(!loops("/redex(k)"));
+    assert!(loops("/redex(n)"));
 }
 
 /// A group of `x = 5` and `bad = ${bad}`, then `t`, whose type reads `x`: `Nat` where `x` unfolds, and a match stuck on it where `x` stands with no value.
@@ -1351,4 +1294,42 @@ fn a_definition_typed_at_a_member_is_held_to_the_universe_its_siblings_call_come
         )),
         "{verdicts:?}"
     );
+}
+
+/// `T` answers the `answer` it is handed, a type at `${sort}`, and names `val` on the way, which takes and answers a value at `T(n, answer)`: one recursion that does not end, where the type of one member is a call of the other. Each has a value among its own parameters.
+const A_MEMBER_AT_A_SIBLINGS_CALL: &str = r#"
+let /hold: (A: ${sort}, x: A, answer: ${sort}) -> ${sort} =
+    (A: ${sort}, x: A, answer: ${sort}) => answer;
+#{rec = /T}
+let /T: (n: #NatType, answer: ${sort}) -> ${sort} =
+    (n: #NatType, answer: ${sort}) =>
+        /hold(
+            (m: #NatType, a: /T(m, answer)) -> /T(m, answer),
+            (m: #NatType, a: /T(m, answer)) => /val(m, answer, a),
+            answer);
+#{rec = /T}
+let /val: (n: #NatType, answer: ${sort}, a: /T(n, answer)) -> /T(n, answer) =
+    (n: #NatType, answer: ${sort}, a: /T(n, answer)) => /val(n, answer, a);
+"#;
+
+// Whether a member is a proof is asked of its type, which may be a call of a sibling, and of a recursion that does not end the sibling unfolds nowhere: the call is classified by the sibling's signature, a proof where `T` answers a `Prop` and none where it answers a `Type`, and the recursion is accepted at both.
+#[test]
+fn a_member_at_a_siblings_call_is_a_proof_as_the_siblings_signature_says() {
+    for (sort, proof) in [("Type", false), ("Prop", true)] {
+        let module = fill!(A_MEMBER_AT_A_SIBLINGS_CALL, sort);
+        assert!(does_not_end(&module, "T"), "{sort}");
+        assert!(does_not_end(&module, "val"), "{sort}");
+
+        let certified = text_certified(&module);
+        let proofs = certified
+            .definitions()
+            .items
+            .iter()
+            .flat_map(|item| item.definitions())
+            .filter(|definition| definition.proof)
+            .map(|definition| definition.name)
+            .collect::<Vec<_>>();
+        assert_eq!(proofs.contains(&global("val")), proof, "{sort}");
+        assert!(!proofs.contains(&global("T")), "{sort}");
+    }
 }

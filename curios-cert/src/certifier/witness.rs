@@ -1,4 +1,4 @@
-//! Whether a type has a value, shown by one: what a recursion not shown to end answers must have a value, so what a proof concludes of the recursion holds of a function that returns (`documentation/design/soundness/totality-of-the-erased-program.md`).
+//! Whether a type has a value, shown by one: what a recursion not shown to end answers must have a value, so what a proof concludes of the recursion holds of a function that returns (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`).
 //!
 //! **What is built is judged, never trusted.** Each candidate is typed by [`check`] at the type it is built for, in a search whose records are all taken back as it ends ([`Certifier::aside`]), so a value found here is one the certifier's own typing accepts, and a slip in building refuses and admits nothing.
 //!

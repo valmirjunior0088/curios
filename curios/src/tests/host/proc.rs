@@ -149,22 +149,20 @@ fn exit_halts_with_code() {
     assert!(io.output().is_empty());
 }
 
-// A proof that reaches an exit is refused, as one that may not terminate: once it has asked, the exit waits in a recursion that never descends, and a proof reaches none.
+// A description is a value, so a proof may be handed one that exits, as it may be handed any, and nothing performs what a proof holds: the program goes on past it.
 #[test]
-fn a_proof_that_reaches_an_exit_is_refused_as_one_that_may_not_terminate() {
-    let report = error(
-        r#"
+fn a_proof_may_hold_an_exit_and_nothing_exits() {
+    let source = r#"
         use /std/{Byte, Io, Nat, Proc}
         use /std/Bool/{True}
-        pub let leave(code: Byte) -> Io(Nat) => Proc/exit(code);
-        pub let lemma(_: Io(Nat)) -> True => True/qed();
+        let leave(code: Byte) -> Io(Nat) => Proc/exit(code);
+        let lemma(_: Io(Nat)) -> True => True/qed();
         pub let p(code: Byte) -> True => lemma(leave(code));
-        /std/print("unreachable")
-        "#,
-    );
+        pub let went_on(code: Byte) -> Nat => let _: True = p(code); 7;
+        /std/print(Nat/to_str(went_on(3)))
+        "#;
 
-    assert!(report.contains("may not terminate"), "{report}");
-    assert!(report.contains("a proof in `p` reaches"), "{report}");
+    assert_eq!(run(source), b"7");
 }
 
 // An exit code is a `Byte`, so a code no parent would read whole is refused where it is written rather than at run time: POSIX keeps a status's low eight bits, and `256` would reach the parent as the `0` of a success.

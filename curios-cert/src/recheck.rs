@@ -97,9 +97,9 @@ use {
     super::{
         Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Totals, Unvisited,
         check_case_counts, check_definition, check_entrypoint, check_foreign, check_induct_decl,
-        check_positions, check_rec_group, check_struct_decl, complete, define_as_stated,
-        define_member, held_digest, read_digest, recursion_of, stated_entrypoint, stated_marks,
-        universe_verdict, unstated_entry,
+        check_rec_group, check_struct_decl, complete, define_as_stated, define_member, held_digest,
+        read_digest, recursion_of, stated_entrypoint, stated_marks, universe_verdict,
+        unstated_entry,
     },
     curios_analysis::{
         Declarations, PositivityRefusal, definition_applications, group_applications,
@@ -328,7 +328,7 @@ impl Walk {
 ///
 /// What `globals` holds is read where it stands and never judged again, and a module declaring a name it holds is refused before any of it is judged, whatever it declares under the name. On the compile path that environment is the units in scope, and the faith placed in it is in each unit's *construction*, not in any per-compile claim: a unit is certified by construction, and the prelude build that makes an archive runs this same walk over each root, against the roots before it, and fails the build on any refusal, so an archive that exists is one whose items the certifier accepted. Re-judging them per compile would re-answer a settled question at the cost of walking the whole scope.
 ///
-/// Every judgment is a declaration's own: its item's typing, its classification, its erased positions, and, where it declares registry entries, their sizing, their strict positivity and their variance, each read against what the environment and the declarations judged before it hold. The entrypoint is checked last.
+/// Every judgment is a declaration's own: its item's typing, its classification, and, where it declares registry entries, their sizing, their strict positivity and their variance, each read against what the environment and the declarations judged before it hold. The entrypoint is checked last.
 ///
 /// # Over a baseline
 ///
@@ -1538,7 +1538,7 @@ pub fn verdicts_visiting<'s>(
         };
         let item = &item;
 
-        // The item's classification, what it reaches outside itself read before it was judged, so the set its positions are read against below is closed where they are read.
+        // The item's classification, what it reaches outside itself read before it was judged.
         totals.classify(item, &outside, unfounded, false);
 
         // What the item's judgment read, its classification's reading of what it mentions among it.
@@ -1555,15 +1555,7 @@ pub fn verdicts_visiting<'s>(
             applied.push((constructor.name, Applications::default()));
         }
 
-        // Type totality and proof totality over every position the item's judgment recorded, its entries' typings among them, so each is refused under the item that declares it rather than under the next one judged. An entry's positions reach only names declared before it, each classified by now.
-        let mut drained = certifier.take_checked();
-        if let Some(error) = drained.failure.take() {
-            verdicts.push(Refusal {
-                name: item_name,
-                error,
-            });
-        }
-        // A refused judgment stands by its refusal alone, as the elaborator settles obligations only for an item it published: what its walk recorded was taken back where `tried` held it and left half-built where a refusal stopped it.
+        // A refused judgment stands by its refusal alone.
         if verdicts.len() == refusals
             && let Err(error) = {
                 let mut stand = Ok(());
@@ -1574,7 +1566,6 @@ pub fn verdicts_visiting<'s>(
                 });
                 stand
             }
-            .and_then(|()| check_positions(certifier, &drained, &totals, &item.declared_names()))
         {
             verdicts.push(Refusal {
                 name: item_name,
@@ -1585,7 +1576,6 @@ pub fn verdicts_visiting<'s>(
         if verdicts.len() > refusals {
             totals.classify(item, &outside, unfounded, true);
         }
-        // What reading a proof as reduced unfolded is read by the item, as what its judgment unfolded is.
         read.extend(certifier.take_reads());
         // Whether the item's judgment withdrew a refused arm, of a member or of any reading beside it: a reader of the item asks its arms where it did.
         let withdrew = certifier.withdrawn_arms() > withdrawn;
@@ -1646,17 +1636,12 @@ pub fn verdicts_visiting<'s>(
 
     // The entrypoint is no definition, and nothing reads what it read: a later unit never names it.
     certifier.take_reads();
-    let mut drained = certifier.take_checked();
-    if let Some(error) = drained.failure.take() {
-        verdicts.push(Refusal { name: None, error });
-    }
     if verdicts.len() == refusals
         && let Err(error) = entry
             .iter()
             .flat_map(|entry| [Some(&entry.body), entry.type_.as_ref()])
             .flatten()
             .try_for_each(|term| entries_stand(certifier, term))
-            .and_then(|()| check_positions(certifier, &drained, &totals, &[]))
     {
         verdicts.push(Refusal { name: None, error });
     }

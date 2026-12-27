@@ -1,6 +1,6 @@
 //! A call through a record's field, graded as a call of that field: a member whose leading lambdas answer a record — a witness, a structure of handlers — is called where a field of it is applied, against the member's parameters and the field lambda's after them.
 //!
-//! The rule is the totality decision's, *A call is read off a path* (`documentation/design/soundness/totality-of-the-erased-program.md`).
+//! The rule is the totality decision's, *A call is read off a path* (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`).
 
 use super::test_support::*;
 

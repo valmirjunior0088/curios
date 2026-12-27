@@ -3,7 +3,6 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_analysis::Erased,
     curios_common::fill,
     curios_core::{Atom, Quality},
 };
@@ -215,16 +214,6 @@ let /in_a_goal : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qua
 let /in_an_instance : (@A: Sort, a: A) -> A =
     (@A: Sort, a: A) => (#{universes = {qualities = [Param(1)]}} /id)(@A, a);
 /std/Bool/True/qed()
-"#;
-
-/// `/spin`, a recursion that leaves a sort, answers `A`, of which `a` is a value, a proof where the caller states `Prop`, and it does not descend; used at `Prop` at `True`, it is a proof of `True` by a recursion that never ends.
-const A_RECURSION_LEAVING_A_SORT: &str = r#"
-#{rec = /spin, universe_context = {quality_count = 1}}
-let /spin : (@A: Sort, a: A, n: #NatType) -> A =
-    (@A: Sort, a: A, n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(@A, a, n);
-(
-    #{universes = {qualities = [Prop]}}
-    /spin)(@#{node = InductType} /std/Bool/True(), /std/Bool/True/qed(), 0)
 "#;
 
 /// `/F`'s parameter `B` stands behind a match on `h`, an equation between two values of a sort its caller states: as stated the match stands, and where the caller states `Prop` it is its arm, which holds `B` left of an arrow. `/G` holds an `/F` at `Prop` with itself at `B`, and the closing term is Curry's paradox through it.
@@ -512,23 +501,6 @@ fn a_sort_no_declaration_binds_is_refused_at_every_route_before_any_judgment() {
             "{name}: {verdicts:?}"
         );
     }
-}
-
-/// A recursion that leaves a sort is judged at each assignment of it: at `Prop` its member is a proof, which owes the descent it does not make, and is refused though at `Type` it stands.
-#[test]
-fn a_recursion_is_judged_at_every_assignment_of_the_sorts_it_leaves() {
-    let verdicts = refusals(A_RECURSION_LEAVING_A_SORT);
-
-    assert!(
-        refuses(&verdicts, Some("spin"), |error| matches!(
-            error,
-            Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )),
-        "{verdicts:?}"
-    );
 }
 
 /// A parameter's polarity is decided on the entry as stated, where a match on an equation at a sort left to the caller stands and is read through its arm, which holds the parameter left of an arrow: a family that does so at `Prop` alone is never composed through as positive in it. The route to `False` stands but for `/G`. `curios`'s `tests::rules::positivity_computed_type` puts the same declarations to the elaborator under this name. Rename both or neither.

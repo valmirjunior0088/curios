@@ -4,4 +4,4 @@ status = "fixed"
 [[witness]]
 what = "a recursion inside a lambda handed to `make`, whose field lambda runs it, where `outer` applies what `make` answers before it calls that field"
 source = "a_recursion_in_a_lambda_handed_to_a_maker_whose_answer_is_applied.crsc"
-refused = [{ by = "certifier", error = "NotTotal" }]
+refused = [{ by = "certifier", error = "Mismatch", within = "/step" }]

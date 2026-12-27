@@ -8,7 +8,9 @@
 
 use {
     super::Eraser,
-    crate::{Error, advance_assumed, inferred, reduced, registered_family, registered_record},
+    crate::{
+        Error, advance_assumed, erased, inferred, reduced, registered_family, registered_record,
+    },
     curios_cert::Reader,
     curios_common::recurse,
     curios_core::{Bound, Build},
@@ -36,9 +38,10 @@ impl Eraser<'_> {
         let erasable = context.scoped(|context| -> Result<bool, Error> {
             let mut type_ = type_.clone();
             loop {
-                let half = context
-                    .erased(&type_)
-                    .map_err(|refusal| Error::reading(&type_, refusal))?;
+                // Where no run comes, a value is kept as one of any other type is.
+                let Some(half) = erased(context, &type_)? else {
+                    return Ok(false);
+                };
                 passed.push(type_.clone());
                 if half.is_some() {
                     return Ok(true);

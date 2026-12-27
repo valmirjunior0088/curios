@@ -1,6 +1,6 @@
 //! The size-change obligation through a witness handed on inside another's application: a family nested two witnesses deep, one nested through a witness that recurses, and a definition held at a field, by the parts it is called through and the arguments it is handed.
 //!
-//! The rule is the totality decision's, *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/totality-of-the-erased-program.md`). The witnesses are `Spell`'s, a concept with one method and no law, so a loop is derived by editing the method alone.
+//! The rule is the totality decision's, *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`). The witnesses are `Spell`'s, a concept with one method and no law, so a loop is derived by editing the method alone.
 
 use {super::test_support::*, curios_common::fill};
 

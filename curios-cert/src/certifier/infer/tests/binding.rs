@@ -149,32 +149,6 @@ fn a_guard_read_through_a_let_answers_a_split_inside_its_arm_and_nothing_after_i
     assert!(infer(&mut certifier(), &forged(&answered_after)).is_err());
 }
 
-/// A recorded position states what its term stands for: the obligations read a position for what it reaches, and a `let`-bound local's name reaches nothing. `h` stands for the proof `p`, and the position the tail records is `p`.
-#[test]
-fn a_recorded_position_is_stated_by_value() {
-    let mut certifier = certifier();
-    let (locals, [block]) = hypotheses(&mut certifier, "P: Prop, p: P", "(let h: P = p; h),");
-
-    infer(&mut certifier, &block).expect("the `let` is typed");
-    let ItemPositions {
-        positions, failure, ..
-    } = certifier.take_checked();
-
-    assert!(failure.is_none());
-    assert!(!positions.is_empty());
-    for position in &positions {
-        assert!(
-            position
-                .term
-                .mentions()
-                .locals()
-                .all(|name| locals.contains(name)),
-            "a position names a binder the `let` opened: {:?}",
-            position.term
-        );
-    }
-}
-
 /// `/countdown`, descending from its argument, whose step at `pred` is `${step}`.
 const COUNTDOWN: &str = "#{rec = /countdown}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end;";
 
@@ -183,7 +157,7 @@ const COUNTDOWN: &str = "#{rec = /countdown}\nlet /countdown: (n: #NatType) -> #
 fn a_call_through_a_let_bound_argument_is_graded_by_value() {
     let recursion = fill!(COUNTDOWN, step = "(let k: #NatType = pred; /countdown(k))");
 
-    assert_eq!(checked(&mut certifier(), &recursion), Ok(()));
+    assert_eq!(checked(&mut certifier(), &recursion), Ok(true));
 }
 
 /// A member of a recursion that does not descend stands for nothing in its own bodies: `/countdown` calls itself at `3`, nothing below its argument, so it does not descend, and there `/countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it is stuck. The control reads a recursion that descends and is declared before it, whose call computes, so the same type is the one it reduces to.
@@ -211,7 +185,7 @@ fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
 
     let own = reading("/countdown");
     assert!(matches!(own, Err(Error::Mismatch { .. })), "{own:?}");
-    assert_eq!(reading("/down"), Ok(()));
+    assert_eq!(reading("/down"), Ok(true));
 }
 
 /// Reduction reads by value where it is entered: a `let`-bound name gives way to what it stands for.

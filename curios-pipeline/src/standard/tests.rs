@@ -666,7 +666,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             );
                             beside.insert(added, (name, is_proof));
                         }
-                        // A type names only what is known to terminate, so no proposition states that a `let` which is not is its printed form: what is written for one is that it has the printed type.
+                        // A `let` not known to terminate may unfold nowhere, so `Eq/refl()` does not show it to be its printed form: what is written for one is that it has the printed type.
                         let total = std
                             .traces()
                             .classified(&name)

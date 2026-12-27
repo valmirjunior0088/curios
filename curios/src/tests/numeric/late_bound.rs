@@ -317,7 +317,7 @@ fn a_bound_refused_on_a_retry_waits_on_the_rest_of_its_scope() {
     );
 }
 
-/// A bound over a definition not known to terminate is proved by a fact that states it and by nothing else, so its refusal, which names the definition, waits as any other does: the fact is of two metavariables that the arguments after the bound solve, one at a time. The same refusal is given where the fact comes to be of other values, and where there is none.
+/// A bound over a definition not known to terminate, which nothing computes, is proved by a fact that states it and by nothing else, so its refusal waits as any other does: the fact is of two metavariables that the arguments after the bound solve, one at a time. The same refusal is given where the fact comes to be of other values, and where there is none.
 #[test]
 fn a_bound_over_a_loop_is_refused_once_no_fact_can_come_to_state_it() {
     let program = |row: &str| {
@@ -352,8 +352,7 @@ fn a_bound_over_a_loop_is_refused_once_no_fact_can_come_to_state_it() {
     ] {
         let report = typecheck(&program(row)).expect_err("no fact states the bound");
         assert!(
-            report.contains("the bound `ok` of `needs` is a proof position")
-                && report.contains("it reaches `spin`, which is not known to terminate"),
+            report.starts_with("undischarged bound") && report.contains("spin(a, b)"),
             "{report}"
         );
     }

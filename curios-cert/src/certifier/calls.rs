@@ -1,6 +1,6 @@
 //! The recursive calls one walk typed — the call sites a group's descent is decided from.
 //!
-//! Like the erased positions, this is the certifier's *output*, collected during the typing walk because that is the only place the answer is available. A group's members are assumed under fresh locals while its bodies are checked (`check_group`), so a recursive call, as the certifier types it, is an application whose spine head is one of those locals, and every such application the walk types is a call it records. What the walk types is every position it accepts, which is what makes the set fail closed where a separate traversal fails open: a position that traversal never visits contributes no edge, and a group with no edges is accepted. A field that stores a member is the one path whose calls its check records rather than its typing, whatever the typing recorded ([`Certifier::record_stored`]), so it fails closed as the rest does.
+//! This is the certifier's *output*, collected during the typing walk because that is the only place the answer is available. A group's members are assumed under fresh locals while its bodies are checked (`check_group`), so a recursive call, as the certifier types it, is an application whose spine head is one of those locals, and every such application the walk types is a call it records. What the walk types is every position it accepts, which is what makes the set fail closed where a separate traversal fails open: a position that traversal never visits contributes no edge, and a group with no edges is accepted. A field that stores a member is the one path whose calls its check records rather than its typing, whatever the typing recorded ([`Certifier::record_stored`]), so it fails closed as the rest does.
 //!
 //! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the parameters the value it scrutinizes is at most, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, and the nonzero fact a switch's default arm establishes. A binder of a lambda applied on the spot is no part of it: a graded call reads the binder as its argument ([`Certifier::graded`]). The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
@@ -47,6 +47,8 @@ pub struct Calls {
     record: bool,
     /// How many judgments under way type a term no body states, whose calls are none a group makes ([`Certifier::unrecorded`]).
     unrecorded: usize,
+    /// Whether a reader reads ([`Certifier::read`]), whose judgments are no item's check and make no call.
+    reading: bool,
     /// The definition applied at a field of the record a part answers that the next typing of that term types, which answers it held ([`GroupParts`]). Keyed by the term, so no other application's typing takes it.
     held: Option<Term>,
     /// The field that stores a member whose typing is about to run, which records no call of its own path: its check records the calls it makes ([`Certifier::record_stored`]). Keyed by the term, so no other path's typing takes it, and a typing that takes no mark records the path as it records any other, beside them.
@@ -96,6 +98,11 @@ pub struct Recorded {
 }
 
 impl Calls {
+    /// Record no call while `reading`, handing back whether a reader was reading already.
+    pub fn hold_for_reading(&mut self, reading: bool) -> bool {
+        mem::replace(&mut self.reading, reading)
+    }
+
     pub fn mark(&self) -> CallsMark {
         CallsMark {
             context: self.context.depth(),
@@ -477,9 +484,9 @@ impl Certifier<'_> {
 
     /// Record the call a path rooted at `head` makes, its `steps` read as [`part_calls`] reads them, when `head` is a member of a group whose body is being checked: each part the path reaches, with the arguments it hands that part.
     ///
-    /// Not while a reader reads: its judgments are no item's check, deciding a position's erased half among them, which may read a member — `T(n)`, a sibling computing the type — without that being a call any body makes. Nor while a term no body states is typed ([`Certifier::unrecorded`]).
+    /// Not while a reader reads: its judgments are no item's check, and may read a member without that being a call any body makes. Nor while a term no body states is typed ([`Certifier::unrecorded`]).
     pub(super) fn record_call(&mut self, head: &Free, steps: &[Segment]) -> Result<(), Error> {
-        if self.positions.suppressed() || self.calls.unrecorded > 0 {
+        if self.calls.reading || self.calls.unrecorded > 0 {
             return Ok(());
         }
         let Some(frame) = &self.calls.frame else {
@@ -540,7 +547,7 @@ impl Certifier<'_> {
             .frame
             .as_ref()
             .and_then(|frame| frame.caller.clone())
-            .filter(|_| !self.positions.suppressed());
+            .filter(|_| !self.calls.reading);
         let Some((_, params)) = caller else {
             return Ok(vec![None; count]);
         };
@@ -640,7 +647,7 @@ impl Certifier<'_> {
             .calls
             .frame
             .as_ref()
-            .filter(|_| !self.positions.suppressed() && self.calls.unrecorded == 0);
+            .filter(|_| !self.calls.reading && self.calls.unrecorded == 0);
         let Some(frame) = frame else {
             return self.record_call(member, &steps);
         };
@@ -688,7 +695,7 @@ impl Certifier<'_> {
     ///
     /// Asked by the field's check whatever its typing recorded, so no field that stores a member goes unrecorded: its typing leaves out its path's own call only where it takes the mark ([`Calls::take_stored`]), and records it beside these where it does not, a call of each of the member's parts claiming nothing.
     pub(super) fn record_stored(&mut self, place: usize, field: &Term) -> Result<(), Error> {
-        if self.positions.suppressed() || self.calls.unrecorded > 0 {
+        if self.calls.reading || self.calls.unrecorded > 0 {
             return Ok(());
         }
         let frame = self.frame();

@@ -46,8 +46,9 @@ fn a_rollback_forgets_the_terms_settled_inside_it() {
     context.rollback_solutions(mark);
     context.end_solutions(mark);
 
-    assert_eq!(context.checked().len(), 1);
-    assert_eq!(context.checked()[0].0, literal(0));
+    let recorded = context.split_checked(0);
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].0, literal(0));
 }
 
 #[test]

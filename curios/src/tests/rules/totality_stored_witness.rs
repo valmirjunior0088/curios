@@ -1,6 +1,6 @@
 //! A witness read off another that holds it as a superclass: resolution fills the slot with the group's own member, which the witness stores.
 //!
-//! The rule is the totality decision's, *A call is read off a path* (`documentation/design/soundness/totality-of-the-erased-program.md`). `Below` stands beneath `Rank` as a comparison does beneath an order, and `law` states the one is read off the other, an equation of two methods that holds only where their group unfolds.
+//! The rule is the totality decision's, *A call is read off a path* (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`). `Below` stands beneath `Rank` as a comparison does beneath an order, and `law` states the one is read off the other, an equation of two methods that holds only where their group unfolds.
 
 use {super::test_support::*, curios_common::fill};
 

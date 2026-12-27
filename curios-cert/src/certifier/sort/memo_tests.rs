@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
     curios_common::fill,
-    curios_core::{Build, GroundSort, Level, Term, UniverseContext},
+    curios_core::{GroundSort, Level, Term, UniverseContext},
 };
 
 /// A record of two fields at one type, `depth` deep over `base`, written with each level's type named where it is met again: a graph of `depth + 1` nodes whose tree has `2^depth` fields.
@@ -69,40 +69,22 @@ fn a_remembered_sort_does_not_outlive_the_equations_it_was_taken_under() {
     assert_eq!(cached, sequence(&mut Certifier::uncached(100_000)));
 }
 
-/// What a position is recorded as lives as its type's sort does: a term at a type one arm's equation makes a proposition is a proof in that arm and nothing the obligations constrain in the arm that makes its type data, whichever is checked first.
+/// What a type's values are to erasure lives as the type's sort does: a type one arm's equation makes a proposition holds proofs in that arm and data in the arm that makes it a type, whichever is read first.
 #[test]
-fn a_position_is_classified_under_its_own_arm() {
+fn a_types_half_is_read_under_its_own_arm() {
     let mut certifier = certifier();
-    let [universe, hypothesis, inhabitant] = under(
-        &mut certifier,
-        "u: #{level = 1} Type, A: u, a: A",
-        "u, A, a",
-    );
+    let [universe, hypothesis] = under(&mut certifier, "u: #{level = 1} Type, A: u", "u, A");
 
-    let recorded = ["Prop", "Type"].map(|value| {
-        let before = certifier.positions_recorded();
+    let read = ["Prop", "Type"].map(|value| {
         certifier.scoped(|certifier| {
             certifier
                 .refine(universe.clone(), term(value))
                 .expect("the equation records");
-            certifier.record_checked(&inhabitant, &hypothesis);
-        });
-
-        certifier.positions_recorded() > before
+            erased_half(certifier, &hypothesis)
+        })
     });
-    let ItemPositions {
-        positions, failure, ..
-    } = certifier.take_checked();
 
-    assert_eq!(recorded, [true, false]);
-    assert_eq!(
-        positions
-            .iter()
-            .map(|position| position.erased)
-            .collect::<Vec<_>>(),
-        [Erased::Proof],
-    );
-    assert!(failure.is_none());
+    assert_eq!(read, [Ok(Some(Erased::Proof)), Ok(None)]);
 }
 
 /// Nor does it outlive the type a local stands at: an arm re-assumes a local at its specialized type, and a neutral's sort is read off its binder, so the sort remembered before the arm does not answer inside it, nor the arm's after it.
@@ -202,45 +184,29 @@ fn a_local_free_types_sort_does_not_outlive_the_equations_it_was_read_under() {
     }
 }
 
-/// A position at such a type is classified under its own arm as well: a term at it is a proof inside the arm and nothing the obligations constrain outside it, whichever is recorded first.
+/// The half of such a type is read under its own arm as well: its values are proofs inside the arm and data outside it, whichever is read first.
 #[test]
-fn a_position_at_a_local_free_type_is_classified_under_its_own_arm() {
+fn the_half_of_a_local_free_type_is_read_under_its_own_arm() {
     for inside_first in [false, true] {
         let mut certifier = certifier();
         let (family, scrutinee) = family_over_a_proof(&mut certifier);
-        let inhabitant = certifier.fresh(Some("f"));
-        certifier.assume(&inhabitant, &family);
-        let record = |certifier: &mut Certifier| {
-            let before = certifier.positions_recorded();
-            certifier.record_checked(&Term::free_var(&inhabitant), &family);
-
-            certifier.positions_recorded() > before
-        };
-
-        let before = (!inside_first).then(|| record(&mut certifier));
+        let before = (!inside_first).then(|| erased_half(&mut certifier, &family));
         let inside = certifier.scoped(|certifier| {
             certifier
                 .refine(scrutinee, term("true"))
                 .expect("the equation records");
-            record(certifier)
+            erased_half(certifier, &family)
         });
-        let after = record(&mut certifier);
-        let ItemPositions {
-            positions, failure, ..
-        } = certifier.take_checked();
+        let after = erased_half(&mut certifier, &family);
 
         assert_eq!(
             (before, inside, after),
-            ((!inside_first).then_some(false), true, false)
+            (
+                (!inside_first).then_some(Ok(None)),
+                Ok(Some(Erased::Proof)),
+                Ok(None)
+            )
         );
-        assert_eq!(
-            positions
-                .iter()
-                .map(|position| position.erased)
-                .collect::<Vec<_>>(),
-            [Erased::Proof],
-        );
-        assert!(failure.is_none());
     }
 }
 

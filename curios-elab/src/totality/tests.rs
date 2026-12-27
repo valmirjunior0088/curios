@@ -2,7 +2,9 @@ use {
     super::*,
     crate::{test_support::filed, *},
     curios_common::{Qualifier, test_support::*},
-    curios_core::{Build, DefinitionKind, Intrinsic, RecItem, Trace, UniverseContext, Universes},
+    curios_core::{
+        Build, DefinitionKind, Definitions, Intrinsic, RecItem, Trace, UniverseContext, Universes,
+    },
     std::rc::Rc,
 };
 
@@ -46,14 +48,14 @@ fn a_partial_name_from_another_unit_still_taints_what_mentions_it() {
     let mut context = Context::with_default_budget(SYNTAX);
     context.record_definition_totality(&name("prelude_partial"), Totality::Partial);
     let caller = mentioning("caller", "prelude_partial");
-    classify_totality(&mut context, &caller, false).expect("classified");
+    classify_totality(&mut context, &caller).expect("classified");
     assert_eq!(classified(&context, &caller), Totality::Partial);
 
     // And the verdict is read, not assumed: the same item against a total prelude name is total.
     let mut context = Context::with_default_budget(SYNTAX);
     context.record_definition_totality(&name("prelude_partial"), Totality::Total);
     let caller = mentioning("caller", "prelude_partial");
-    classify_totality(&mut context, &caller, false).expect("classified");
+    classify_totality(&mut context, &caller).expect("classified");
     assert_eq!(classified(&context, &caller), Totality::Total);
 }
 
@@ -65,8 +67,8 @@ fn partiality_crosses_a_chain_of_declarations_one_verdict_at_a_time() {
     let second = mentioning("second", "outside");
     let first = mentioning("first", "second");
 
-    classify_totality(&mut context, &second, false).expect("classified");
-    classify_totality(&mut context, &first, false).expect("classified");
+    classify_totality(&mut context, &second).expect("classified");
+    classify_totality(&mut context, &first).expect("classified");
 
     assert_eq!(classified(&context, &second), Totality::Partial);
     assert_eq!(classified(&context, &first), Totality::Partial);
@@ -96,7 +98,7 @@ fn a_definition_that_reads_one_holding_a_goal_waits_with_it() {
             both,
         ]
         .map(|item| {
-            classify_totality(&mut context, &item, false).expect("classified");
+            classify_totality(&mut context, &item).expect("classified");
             verdict(&context, &item)
         })
     };
@@ -143,7 +145,7 @@ fn a_name_nothing_was_filed_of_is_never_read_as_total() {
     let mut context = Context::with_default_budget(SYNTAX);
     let caller = mentioning("caller", "elsewhere");
 
-    let _ = classify_totality(&mut context, &caller, false);
+    let _ = classify_totality(&mut context, &caller);
 }
 
 #[test]
@@ -161,7 +163,7 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
             .totality
     };
 
-    classify_totality(&mut context, &caller, false).expect("classified");
+    classify_totality(&mut context, &caller).expect("classified");
     let classified = vec![(name("caller"), context.classified(&name("caller")))];
     traces.share(
         name("caller"),

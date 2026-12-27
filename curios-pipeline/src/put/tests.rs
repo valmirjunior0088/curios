@@ -2,7 +2,7 @@
 
 use {super::*, curios_common::Source, curios_module::SYNTAX, curios_prelude::with_prelude};
 
-/// A recursion through a callback handed past a member's one parameter to the function the member answers: the program witness of a fixed ticket, which the elaborator refuses by an erasure obligation it reports, and the certifier by its own walk over what the elaborator built.
+/// A recursion through a callback handed past a member's one parameter to the function the member answers, which each checker finds not to end by its own walk: the program witness of a fixed ticket, which the certifier refuses for answering `False`.
 const HANDED_PAST: &str = "use /std/{Nat}
 use /std/Bool/{False}
 
@@ -73,20 +73,19 @@ fn core_text(text: &str) -> Result<Option<Put>, CompileError> {
     })
 }
 
-/// A program both checkers refuse names each refusal by its checker's own error, the elaborator's beside the certifier's over the module it built.
+/// A program the elaborator builds a module of is judged by the certifier over it, and a refusal of the certifier's alone is named by its own error.
 #[test]
-fn a_program_both_checkers_refuse_names_each_refusal() {
+fn a_program_the_certifier_alone_refuses_names_its_refusal() {
     let put = program(HANDED_PAST).expect("the program lowers");
     let said = put.to_string();
 
-    assert_eq!(put.said(Checker::Elaborator), "refused");
+    assert_eq!(put.said(Checker::Elaborator), "admitted");
     assert_eq!(put.said(Checker::Certifier), "refused");
     assert!(
         said.starts_with("refused at `False`\n")
-            && said.contains("└─ [refused] by elaborator `PartialInErasedPosition`"),
+            && said.contains("└─ [refused] by certifier `NoValue` in `/spin`"),
         "{said}"
     );
-    assert!(said.contains("certifier `NoValue` in `/spin`"), "{said}");
 }
 
 /// A program the elaborator refuses while it builds the module reaches no certifier, and says so.

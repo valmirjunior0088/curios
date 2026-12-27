@@ -6,7 +6,7 @@
 //!
 //! **The elaborator's run alone reads them.** The certifier states every mark again by its own reading and reads none this module states, and the module a unit stores holds what it stated, so a unit in scope is read by the certifier's marks in both checkers.
 //!
-//! **A name the item declares is the one binder its terms do not hold.** It is asked here with them, at its declared type, and the answer is kept on its definition ([`curios_core::Definition::proof`]): a proof a declaration wrote is bound, from its publication on, to a body no judgment unfolds it to. That mark does decide a judgment, which a binder's never does, since a name that does not unfold is a constant to conversion. Conversion refuses nothing for it, holding two proofs of one proposition equal before it reduces either; proof totality reads the arguments of a proof's call, which a body unfolded might discard.
+//! **A name the item declares is the one binder its terms do not hold.** It is asked here with them, at its declared type, and the answer is kept on its definition ([`curios_core::Definition::proof`]): a proof a declaration wrote is bound, from its publication on, to a body no judgment unfolds it to. That mark does decide a judgment, which a binder's never does, since a name that does not unfold is a constant to conversion. Conversion refuses nothing for it, holding two proofs of one proposition equal before it reduces either.
 
 use {
     crate::{Context, Error, Opened, Published, is_proof_in, sort_of},

@@ -1948,9 +1948,9 @@ fn a_counterexample_spells_an_atom_as_the_bound_states_it() {
     }
 }
 
-/// A proof found of the statement `prove()` leaves implicit names what the statement names, as a proof of the same statement written does: a `let` standing for a call not shown to end is named, and so is one standing for a part of the sum another stands for, and the proof reaches no such call. A proof reaches no call its statement holds unnamed.
+/// A proof is found of the statement `prove()` leaves implicit as of the same statement written, over a call not shown to end as over any value: through a `let` standing for the call, through one standing for a part of the sum another stands for, and of a statement that writes the call itself.
 #[test]
-fn a_proof_found_of_an_implicit_statement_names_what_the_statement_names() {
+fn a_proof_is_found_of_a_statement_over_a_call_not_shown_to_end() {
     let over = |body: &str| {
         typecheck(&format!(
             "{HEADER}\nlet spin(n: Nat) -> Nat => spin(n);\n{body}\nIo/pure(())"
@@ -1964,13 +1964,15 @@ fn a_proof_found_of_an_implicit_statement_names_what_the_statement_names() {
         assert!(accepted.is_ok(), "{asked}: {accepted:?}");
     }
 
-    // A part of a sum a `let` stands for is named by its own `let`, through a second one, inside a difference and in a field of a tuple, and by the field of a tuple the sum reads it from.
+    // A part of a sum a `let` stands for: by a `let` of its own, through a second one, inside a difference, in a field of a tuple, and by the field of a tuple the sum reads it from. Then the call itself, in the statement and as a part of a tuple's field that no `let` names.
     for body in [
         "let row(n: Nat) -> Nat => let s = spin(n); let r = s + 1; let _p: Holds(r <= r) = prove(); r;",
         "let row(n: Nat) -> Nat => let s = spin(n); let r = s + 1; let t = r + 1; let _p: Holds(r <= t) = prove(); t;",
         "let row(n: Nat) -> Nat => let s = spin(n); let t = s - 1; let r = t + 1; let _p: Holds(r <= r) = prove(); r;",
         "let row(n: Nat) -> Nat => let s = spin(n); let p = (s + 1, 0); let _p: Holds(p.0 <= p.0) = prove(); s;",
         "let row(n: Nat) -> Nat => let p = (spin(n), 0); let r = p.0 + 1; let _p: Holds(r <= r) = prove(); r;",
+        "let row(n: Nat) -> Nat => let _p: Holds(spin(n) <= spin(n) + 1) = prove(); n;",
+        "let row(n: Nat) -> Nat => let p = (spin(n) + 1, 0); let _p: Holds(p.0 <= p.0) = prove(); n;",
     ] {
         let accepted = over(body);
         assert!(accepted.is_ok(), "{body}: {accepted:?}");
@@ -1987,14 +1989,11 @@ fn a_proof_found_of_an_implicit_statement_names_what_the_statement_names() {
         assert!(accepted.is_ok(), "{body}: {accepted:?}");
     }
 
-    // The controls state the call itself, in the statement and as a part of a tuple's field that no `let` names.
-    for body in [
-        "let row(n: Nat) -> Nat => let _p: Holds(spin(n) <= spin(n) + 1) = prove(); n;",
-        "let row(n: Nat) -> Nat => let p = (spin(n) + 1, 0); let _p: Holds(p.0 <= p.0) = prove(); n;",
-    ] {
-        let refused = over(body).expect_err("the proof reaches the call the statement names");
-        assert!(refused.contains("reaches `spin`"), "{body}: {refused}");
-    }
+    // The control states of the call what no value of it need meet.
+    let refused =
+        over("let row(n: Nat) -> Nat => let _p: Holds(spin(n) + 1 <= spin(n)) = prove(); n;")
+            .expect_err("nothing proves the statement");
+    assert!(!refused.contains("may not terminate"), "{refused}");
 }
 
 /// A recursive call the procedure read one unfolding past is named wherever a report shows it, as every other term of a report is, and never spelled as the body it opens to: an atom of a counterexample, under a refused bound and under a goal standing at one, a fact and an atom of a case no arm takes, and the proposition a bound reduces to.

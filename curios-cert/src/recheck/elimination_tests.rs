@@ -623,7 +623,7 @@ fn a_refinements_fit_is_decided_at_the_levels_its_variables_instance_states() {
     );
 }
 
-/// A match states the instance it eliminates over a proposition alone: stated over a family of data, as `forged` states `F(0)`, it is refused, since a match that states one reads nothing of its closed scrutinee, which a proof's totality licenses and a value's does not.
+/// A match states the instance it eliminates over a proposition alone: stated over a family of data, as `forged` states `F(0)`, it is refused, since a match that states one reads nothing of its closed scrutinee, which irrelevance licenses of a proof and nothing licenses of a value.
 #[test]
 fn a_match_stating_an_instance_of_data_is_refused() {
     let verdicts = text_refusals(

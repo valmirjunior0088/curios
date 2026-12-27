@@ -1,6 +1,10 @@
 //! What an arm learns from its scrutinee's payload: the value it carried, kept through arithmetic and a refinement key, and the equations it may not assume.
 
-use {crate::test_support::*, curios_common::fill, curios_native::test_support::*};
+use {
+    crate::{test_support::*, tests::rules::test_support::*},
+    curios_common::fill,
+    curios_native::test_support::*,
+};
 
 // A refinement key is stored at the arm and probed wherever the scrutinee is mentioned again, so the two spellings have to compare equal. A scrutinee carrying an *inferred* metavariable is the hard case: `Pred/test(t, b)` elaborates to `(?w).0(t, b)`, and a second occurrence mints its own `?w'`, so two terms solved to the same witness would key differently and the arm would silently refine nothing. Solved metavariables are materialized into the key, which is what makes the two spellings one.
 //
@@ -505,9 +509,14 @@ fn a_recursion_on_a_second_matchs_name_ends_in_either_order() {
         "match n | 0 => prove() | m + 1 => match k | 0 => prove() | i + 1 => let _: Holds(0 <= AT) = low(AT); prove() end end",
     ] {
         for at in ["k", "m", "i"] {
-            typecheck(&source(arms, at)).unwrap_or_else(|error| panic!("{arms} at {at}: {error}"));
+            control(&source(arms, at), b"").loops(
+                "/low",
+                &[(
+                    &format!("Holds(0 <= {at}) = low({at})"),
+                    "Holds(0 <= n) = low(n)",
+                )],
+            );
         }
-        typecheck(&source(arms, "n")).expect_err("a proof that rests on itself is none");
     }
 }
 
@@ -558,8 +567,15 @@ fn a_recursion_ends_on_a_name_of_a_value_known_otherwise() {
             )
         };
 
-        typecheck(&source(part)).unwrap_or_else(|error| panic!("{proof}: {error}"));
-        typecheck(&source(whole)).expect_err("a proof that rests on itself is none");
+        let called = |at: &str| {
+            let call = proof
+                .split_once("let _: ")
+                .expect("the proof calls itself")
+                .1;
+            let call = call.split_once(';').expect("the call is a binding").0;
+            call.replace("AT", at)
+        };
+        control(&source(part), b"").loops("/f", &[(&called(part), &called(whole))]);
     }
 }
 

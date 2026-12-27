@@ -143,25 +143,6 @@ pub fn hold_prop(context: &mut Context, type_: &Term, site: Option<Extent>) -> R
     })
 }
 
-/// What a term at `type_` is called where it owes what a proof owes, and `None` where it owes nothing: a proof where the type is a proposition, and a value at a sort its declaration leaves to a caller, which is a proof at the use that states `Prop`. What the termination of an erased position is taken by, where [`is_prop`] answers for what is known a proof. `opened` holds each local `type_` may name at its type: the question is asked once the scope that bound them is gone, and a type headed by one is a proposition by its local's type alone.
-pub fn proof_position(
-    context: &mut Context,
-    opened: &mut Opened,
-    type_: &Term,
-) -> Result<Option<&'static str>, Error> {
-    // A type no sort is read of is not known to owe: one headed by a local the declaration's record forgot, a discarded candidate's.
-    let Some(quality) = quality_of_in(context, opened, type_)? else {
-        return Ok(None);
-    };
-    SortReader::ProofPosition.answering(context, quality);
-
-    Ok(match quality {
-        Quality::Prop => Some("a proof"),
-        Quality::Param(_) => Some("a value at a sort left to a caller"),
-        Quality::Type | Quality::Meta(_) => None,
-    })
-}
-
 /// Whether a value of `type_` is a proof, under the binders a surrounding walk has opened, each with its declared type: `type_` is a proposition, or a function that ultimately answers one. A sort is neither, so a type and a family are not.
 ///
 /// It is what a published item's binders are asked, once, as the item is published ([`crate::state_proof_binders`]), and what the closed machine then leaves as written. The question is narrower than erasure's, whether a value is a proof or a type, on purpose. Erasure computes neither a proof nor a type, but a judgment reads a type: conversion compares the reduct it is handed, and two instances of a definition apart in a level are one type or two by whether they reach it as written or as what they unfold to. A proof's value is read by nothing.

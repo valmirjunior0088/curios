@@ -350,7 +350,7 @@ fn a_tuple_type_over_two_sorts_left_to_a_caller_is_refused() {
     assert_eq!(run(one_sort), b"42");
 }
 
-// A value at a sort left to a caller is a proof at one use, so the declaration is checked with it neither: two such values are not one, as two proofs would be, and what computes one terminates, as a proof must.
+// A value at a sort left to a caller is a proof at one use, so the declaration is checked with it neither: two such values are not one, as two proofs would be, and a recursion answering one is asked for a value of it as any is.
 #[test]
 fn a_value_at_a_sort_left_to_a_caller_is_known_neither_proof_nor_data() {
     let not_irrelevant = error(
@@ -369,7 +369,10 @@ fn a_value_at_a_sort_left_to_a_caller_is_known_neither_proof_nor_data() {
         /std/print("")
         "#,
     );
-    assert!(partial.contains("not known to terminate"), "{partial}");
+    assert!(
+        partial.contains("no value of what it answers, `A`, was found"),
+        "{partial}"
+    );
 }
 
 // A declaration is checked once at every way of stating the sorts it leaves, so it leaves a bounded number.

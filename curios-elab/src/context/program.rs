@@ -488,13 +488,6 @@ impl<'s> Program<'s> {
             .or_else(|| self.scope?.definition(name)?.applications)
     }
 
-    /// Why a definition is not total, as this unit or the unit in scope declaring it filed it: `None` where nothing is filed.
-    pub fn definition_cause(&self, name: &Global) -> Option<&Cause> {
-        self.causes
-            .get(name)
-            .or_else(|| self.scope?.definition(name)?.cause)
-    }
-
     /// The totality filed of a definition, or `None` where none is: a member of the group being elaborated, which is judged with its group, or a definition whose verdict waits on a goal ([`Self::waits`]).
     pub fn definition_totality(&self, name: &Global) -> Option<Totality> {
         self.totality

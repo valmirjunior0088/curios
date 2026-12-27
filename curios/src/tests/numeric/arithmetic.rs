@@ -20,9 +20,7 @@ fn a_root_on_no_measure_stays_folded_in_a_type_and_the_library_s_arithmetic_is_a
         "#;
     let refusal = error(refused);
     assert!(
-        refusal.contains("type mismatch")
-            && refusal.contains("is kept folded")
-            && !refusal.contains("not known to terminate"),
+        refusal.contains("type mismatch") && refusal.contains("is kept folded"),
         "{refusal}"
     );
 

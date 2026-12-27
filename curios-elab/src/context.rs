@@ -102,7 +102,6 @@ use {
         Classified, Established, Helping, Published, Witness, ZonkPass, zonk,
         zonk_solved_term_metas,
     },
-    curios_analysis::Erased,
     curios_common::{Qualifier, SyntaxRegistry},
     curios_core::{
         Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
@@ -282,14 +281,14 @@ impl<'s> Context<'s> {
         &self.underway.imports
     }
 
-    /// Record one settled term and the type it settled at — proof totality's seed, and the source of the type each written place settled at that a declaration's record keeps (`Context::keep_settled`) — collected where elaboration already knows the answer.
+    /// Record one settled term and the type it settled at, the source of the type each written place settled at that a declaration's record keeps (`Context::keep_settled`), collected where elaboration already knows the answer.
     ///
-    /// Sort-hood is *not* decided here. The type may still carry unsolved metavariables, and deciding would both reduce on the hot path and risk an answer a later solution invalidates; the gate classifies post-zonk, memoized per distinct type.
+    /// Sort-hood is *not* decided here. The type may still carry unsolved metavariables, and deciding would both reduce on the hot path and risk an answer a later solution invalidates.
     pub(crate) fn record_checked(&mut self, term: &Term, type_: &Term) {
         self.underway.checked.record(term, type_);
     }
 
-    /// Name the definition whose body is elaborating, for proof totality's diagnostics. Returns the previous site so the caller can restore it.
+    /// Name the definition whose body is elaborating, which every place recorded from here on is of. Returns the previous site so the caller can restore it.
     pub(crate) fn set_checked_site(&mut self, site: Global) -> Option<Global> {
         self.underway.checked.set_site(Some(site))
     }
@@ -302,11 +301,6 @@ impl<'s> Context<'s> {
     /// The site being elaborated, as [`Context::set_checked_site`] last set it: `None` is the entry.
     pub(crate) fn checked_site(&self) -> Option<Global> {
         self.underway.checked.site()
-    }
-
-    /// Read the recorded terms without consuming them — type totality reads them first, and proof totality takes them afterwards.
-    pub(crate) fn checked(&self) -> &[(Term, Term, Option<Global>)] {
-        self.underway.checked.terms()
     }
 
     /// How many terms are recorded — where an item begins, so [`Context::truncate_checked`] can forget what a refused item recorded.
@@ -332,22 +326,16 @@ impl<'s> Context<'s> {
         restated
     }
 
-    /// Record what `label`, a binding of a block that is ending, stands for: `by_value` as a type position reads it, and `in_proof` as a proof position does, nothing where the program computes it before the proof, which reads it by its name. A term recorded in the block names a binding by its label, and the erasure obligations read it as that ([`Context::checked_labels`]).
-    pub(crate) fn record_label(&mut self, label: Free, by_value: Term, in_proof: Option<Term>) {
-        self.underway
-            .checked
-            .record_label(label, by_value, in_proof);
+    /// Record that `label`, a binding of a block that is ending, stands for `by_value`: a type recorded in the block names a binding by its label, which its reader has no name for where nobody gave it one ([`Context::unnamed_labels`]).
+    pub(crate) fn record_label(&mut self, label: Free, by_value: Term) {
+        self.underway.checked.record_label(label, by_value);
     }
 
-    /// Each binding recorded since `mark` that a position of the `erased` half reads as a value, with what it stands for there: what a term recorded since `mark` names by a label is read as.
+    /// Each binding recorded since `mark`, with what it stands for: what a type recorded since `mark` names by a label is read as.
     ///
     /// Each value is read through the bindings recorded after it, which are those of the blocks enclosing its own: a value names no binding of its own block, each read where the block ended, but may name one of a block that encloses it and ended after it, as an inner `let` names an outer one. Read so, the values name no binding, and one substitution reads a term through them all.
-    pub(crate) fn checked_labels(&self, mark: usize, erased: Erased) -> Vec<(Free, Term)> {
-        let recorded = self
-            .underway
-            .checked
-            .labels_since(mark, erased)
-            .collect::<Vec<_>>();
+    fn checked_labels(&self, mark: usize) -> Vec<(Free, Term)> {
+        let recorded = self.underway.checked.labels_since(mark).collect::<Vec<_>>();
         let mut read = Vec::<(Free, Term)>::with_capacity(recorded.len());
         for (label, value) in recorded.into_iter().rev() {
             let value = match value.has_local_free() {
@@ -365,13 +353,13 @@ impl<'s> Context<'s> {
         let unnamed = self
             .underway
             .checked
-            .labels_since(mark, Erased::Type)
+            .labels_since(mark)
             .any(|(label, _)| !label.nameable());
         if !unnamed {
             return Vec::new();
         }
 
-        self.checked_labels(mark, Erased::Type)
+        self.checked_labels(mark)
             .into_iter()
             .filter(|(label, _)| !label.nameable())
             .collect()
@@ -780,7 +768,7 @@ impl<'s> Context<'s> {
         self.define_published(name, &published, None, Some(kind), true);
     }
 
-    /// Zonk every term recorded since `mark`, the finished item's, so the erasure obligations read them once the state they were recorded in is gone.
+    /// Zonk every term recorded since `mark`, the finished item's, so they are read once the state they were recorded in is gone.
     ///
     /// One pass across them all, the solutions standing still while it runs: the terms are each other's subterms, a deep expression's recorded once at each of its levels, and zonked apart they would cost the sum of their sizes.
     ///
@@ -794,10 +782,9 @@ impl<'s> Context<'s> {
         self.underway.checked.replace_since(mark, settled);
         let mut labels = mem::take(&mut self.underway.checked);
         let settled = labels.restate_labels(mark, |value| pass.zonk(self, value));
-        let locals = labels.restate_locals(mark, |type_| pass.zonk(self, type_));
         self.underway.checked = labels;
 
-        settled.and(locals)
+        settled
     }
 
     /// The declaration declaring `names` has finished — kept, refused or withheld — and nothing waits on it any more: a witness among them is the table's to answer for, or no one's.
@@ -808,19 +795,9 @@ impl<'s> Context<'s> {
         self.underway.needs.finish(names);
     }
 
-    /// Each local assumed since `mark` with the type it was assumed at, in the order they were assumed, an arm's restatement after its binder's: what a type recorded since is classed under where it is headed by one, once the scope that bound it is gone.
-    pub(crate) fn checked_assumptions(&self, mark: usize) -> Vec<(Free, Term)> {
-        self.underway
-            .checked
-            .locals_since(mark)
-            .map(|(_, local, type_)| (*local, type_.clone()))
-            .collect()
-    }
-
-    /// Take the terms recorded since `mark`: a published declaration's, or the entry's, which proof totality reads last. The bindings recorded since, and the locals assumed since, go with them.
+    /// Take the terms recorded since `mark`: a published declaration's, or the entry's. The bindings recorded since go with them.
     pub(crate) fn split_checked(&mut self, mark: usize) -> Vec<(Term, Term, Option<Global>)> {
         self.underway.checked.drop_labels(mark);
-        self.underway.checked.drop_locals(mark);
         self.underway.checked.split_off(mark)
     }
 

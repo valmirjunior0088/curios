@@ -13,7 +13,7 @@ pub struct Scale(n: Nat): pub Type {
     joined: Eq()(n, Nat/shl(2 * half + 1, count)),
 }
 
--- The guard on `0 < n` is what totality reads the halving's descent from, so a type may mention the result, and on a closed `n` it computes there.
+-- The guard on `0 < n` is what totality reads the halving's descent from, so on a closed `n` the result computes in a type.
 --- A positive `n` taken apart into its factors of two and its odd part, by halving while it is even.
 ---
 --- Zero has no odd part, and the premise excludes it rather than a conventional answer standing in.

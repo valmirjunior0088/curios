@@ -1,8 +1,6 @@
 //! A recursion not shown to end answers a type that has a value: the certifier builds one and types it where it checks the group, and refuses the group, as the program's own fault, where it builds none.
 
-use {
-    super::test_support::*, crate::test_support::*, curios_analysis::Erased, curios_common::fill,
-};
+use {super::test_support::*, crate::test_support::*, curios_common::fill};
 
 /// A program over `Never`, of which no value is built, whose `forged` would cast `5` to a `Str` by a proof the lemmas before it make of what `forged` is handed, written as `proof` over `parameters`.
 fn forging(lemmas: &str, parameters: &str, proof: &str) -> String {
@@ -25,15 +23,6 @@ pub let forged(${parameters}) -> Str => cast(match ${proof} end, 5);
         parameters,
         proof
     )
-}
-
-/// The certifier alone refused the program, at the recursion `at` for building no value of what it answers: the elaborator, which asks no value of a recursion, refused nothing.
-fn refused_for_no_value_alone(refusals: &Refusals, at: &str) {
-    refusals
-        .by_certifier_in(at, |error| {
-            matches!(error, curios_cert::Error::NoValue { .. })
-        })
-        .not_by_elaborator(|_| true);
 }
 
 // Each lemma is true of every function that returns, and proves `False` of one at `Never` that does not: the lemma is accepted, as its control shows, and handing it `never`, a recursion that does not end at a type of which no value is built, is refused at `never`. The lemmas are a proof read out of what a function answers, out of data, out of a part of what a function answers, through an index and through a law: none moves the verdict, which is asked where `never` is declared.
@@ -82,10 +71,9 @@ fn a_recursion_at_a_type_with_no_value_is_refused_whatever_proof_it_is_handed_to
             "let never(k : Nat) -> Never => never(k);\n\n/std/print(forged(${handed}))",
             handed
         );
-        refused_for_no_value_alone(
-            &program.refused(&[("/std/print(\"refuted\")", handing.as_str())]),
-            "/never",
-        );
+        program
+            .refused(&[("/std/print(\"refuted\")", handing.as_str())])
+            .for_no_value_alone("/never");
     }
 }
 
@@ -188,12 +176,7 @@ fn a_function_is_one_recursion_with_a_loop_whose_type_names_it() {
         ("spin(m : Nat, u : (n : Nat) -> E(n), h : (Ap(Tag(m, u(m)))) ", "spin(m : Nat, h : (Ap(Tag(m, f(m)))) "),
         ("spin(m, u, h, k)", "spin(m, h, k)"),
     ])
-    .by_elaborator_in("/f", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/f", |error| {
-        matches!(error, curios_cert::Error::NoValue { member, .. } if *member == global("/f"))
-    });
+    .for_no_value_alone("/f");
 }
 
 // What a recursion answers has a value where one is built of it: a literal of a carrier, a function over its parameters, a tuple or a record of values, a family's constructor whose payload is built, what the scope gives, applied where it is a function, and an effect's carrier, which is stated. Each is the answer of a recursion that does not end, accepted. A proof's own recursion is refused whatever it answers, for reaching itself.
@@ -227,44 +210,6 @@ fn a_recursion_answering_a_type_of_which_a_value_is_built_is_accepted() {
         "#,
         b"built",
     );
-}
-
-// The search for a value types its candidates aside, and what it typed there is typed again where the recursion's body holds it. `held` answers a list whose element's type holds the proof `mk(spin(0))`, so the search types the empty list at it, and the body's own empty list is still asked of that proof, as it is where `held` answers a `Nat` and the search types no list. The refusal makes `spin` a recursion not shown to end.
-#[test]
-fn a_proof_in_a_term_the_search_for_a_value_typed_first_is_asked_to_terminate() {
-    for answers in ["D(spin(0))", "Nat"] {
-        control(
-            &fill!(
-                r#"
-        use /std/{Nat, List}
-        use /std/Bool/{True}
-
-        pub let spin(n : Nat) -> Nat => n;
-        pub let mk(_ : Nat) -> True => True/qed();
-        pub let Q(_ : True) -> Type => Nat;
-        pub let D(n : Nat) -> Type => List({a : Q(mk(n)), b : Nat});
-
-        pub let held(k : Nat) -> ${answers} =>
-            let _here : D(spin(0)) = [];
-            held(k);
-
-        /std/print("ok")
-        "#,
-                answers
-            ),
-            b"ok",
-        )
-        .refused(&[("Nat => n;", "Nat => spin(n);")])
-        .by_certifier_in("/held", |error| {
-            matches!(
-                error,
-                curios_cert::Error::NotTotal {
-                    erased: Erased::Proof,
-                    reached,
-                } if *reached == global("/spin")
-            )
-        });
-    }
 }
 
 // What a recursion is refused for: a type that names no value, a parameter type the scope gives none of, a fold over types that stands unreduced, and a family met again inside itself. Each control spells the same recursion at a type of which a value is built.
@@ -434,5 +379,59 @@ fn a_recursion_with_no_value_is_told_where_it_is_declared() {
         ),
     ] {
         assert_eq!(error(source), words);
+    }
+}
+
+/// A proof by recursion whose descent is not seen is told the call that hands nothing smaller on, and what that call hands on: the value it is asked for is no advice for a proof meant to descend.
+#[test]
+fn a_proof_whose_descent_is_not_seen_is_told_the_call_it_goes_round() {
+    let source = r#"
+        use /std/{Nat}
+        induct Acc: (Nat) -> Prop | intro(x: Nat, below: (y: Nat) -> Acc(y)): (x) end
+        pub let all(x: Nat) -> Acc(x) => Acc/intro(x, (y) => all(y));
+        /std/print("all")
+        "#;
+    let report = error(source);
+
+    assert!(
+        report.starts_with(
+            "no value\n│  `all` is not shown to end, and no value of what it answers, `Acc(x)`, was found\n│  around the calls below no argument comes back smaller: `x` comes back of no known size\n"
+        ),
+        "{report}"
+    );
+    assert!(
+        report.contains("├─ `all` calls `all` here, `x` of no known size; "),
+        "{report}"
+    );
+}
+
+/// A recursion that leaves a sort to its caller is judged at each sort a use can state, and one with no value at one of them is refused as the program's own fault, said with the sort, and never as a disagreement of the two checkers.
+#[test]
+fn a_recursion_with_no_value_at_one_of_its_callers_sorts_is_told_at_which() {
+    for (declared, words) in [
+        (
+            "let last(@A: Sort, n: Nat) -> A => last(n);",
+            "`last` is not shown to end, and no value of what it answers, `A`, was found, with the sorts it leaves to its caller at `Prop`",
+        ),
+        (
+            "let last(@A: Sort, a: A, n: Nat) -> Empty => last(a, n);",
+            "`last` is not shown to end, and no value of what it answers, `Empty`, was found, with the sorts it leaves to its caller at `Prop`",
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat}
+            induct Empty: Type end
+            ${declared}
+            /std/print("last")
+            "#,
+            declared
+        ));
+
+        assert!(
+            report.starts_with(&format!("no value\n│  {words}\n"))
+                && !report.contains("a bug of the compiler's"),
+            "{report}"
+        );
     }
 }

@@ -263,7 +263,7 @@ pub let each(@M: (Type) -> Type, @T: Type, use Monad(M), l: List(T), f: (T) -> M
         each(t, f)
     end;
 
--- The `count` singles from `lo` combined. A span of two or more is its two halves, each half its length rounded down, around the single between them where the halves leave one over. So every call is on a quotient by two, a descent the termination check reads, which is what lets [`balanced`] stand in a type with no count beside it. A span stays within `n`, since its halves and the single between them lie inside it.
+-- The `count` singles from `lo` combined. A span of two or more is its two halves, each half its length rounded down, around the single between them where the halves leave one over. So every call is on a quotient by two, a descent the termination check reads, which is what lets [`balanced`] compute in a type with no count beside it. A span stays within `n`, since its halves and the single between them lie inside it.
 let span(
     @A: Type,
     n: Nat,

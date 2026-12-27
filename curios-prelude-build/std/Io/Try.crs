@@ -61,7 +61,7 @@ pub let both(@E: Type, @A: Type, @B: Type, a: Try(E, A), b: Try(E, B)) -> Try(E,
     let failed: Future(E) = Future/new()!;
     first_failure(failed, Io/both(guarded(failed, a), guarded(failed, b)));
 
--- The guards are mapped as a sized list, whose count carries over: a proof that a list's map keeps its length would name `guarded`, which reaches `Io/drive`, and no proof may reach what is not known to terminate.
+-- The guards are mapped as a sized list, whose count the answers carry over.
 --- Every action of `actions` side by side, and their answers in their order once all have them, one for each action, as `Io/all` answers them; the first to fail answers for all, the rest then cancelled where they wait.
 pub let all(
     @E: Type,

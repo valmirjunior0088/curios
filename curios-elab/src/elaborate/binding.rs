@@ -39,7 +39,6 @@ pub fn elaborate_let(
     context.with_frame(|context| {
         let mut label_terms = Vec::<Lowered>::with_capacity(let_.bindings().len());
         let mut triples = Vec::<(Free, Term, Term)>::with_capacity(let_.bindings().len());
-        let mut computes = Vec::<bool>::with_capacity(let_.bindings().len());
 
         for (index, binding) in let_.bindings().iter().enumerate() {
             let (type_, body) = {
@@ -80,7 +79,6 @@ pub fn elaborate_let(
 
             label_terms.push(Lowered::free_var(&label));
             triples.push((label, type_elaborated, body_elaborated));
-            computes.push(computed);
         }
 
         // Propagate `mode` into the tail: a `Check(expected)` turnaround happens where the bindings are in scope; `expected` comes from the outer scope and does not mention them, so comparing inside the frame is sound.
@@ -92,12 +90,10 @@ pub fn elaborate_let(
             .map(|(label, _, value)| (*label, value.clone()))
             .collect::<Vec<_>>();
         let tail_type = leaving(context, tail_type, &values);
-        // What the block recorded names a binding by its label, which says nothing of what it stands for: the obligations read it as its value while the block stands, a type by value, and a proof as it reads a position, but for a value the program computes before the tail, which stands for one by its name, in the tail and in a later binding's value alike ([`Context::recorded`]).
-        for ((label, ..), computed) in triples.iter().zip(&computes) {
-            let local = Term::free_var(label);
-            let by_value = context.by_value(&local);
-            let in_proof = (!computed).then(|| context.recorded(&local));
-            context.record_label(*label, by_value, in_proof);
+        // What the block recorded names a binding by its label, which says nothing of what it stands for: a type told to its reader reads one nobody named as its value, taken while the block stands ([`Context::unnamed_labels`]).
+        for (label, ..) in &triples {
+            let by_value = context.by_value(&Term::free_var(label));
+            context.record_label(*label, by_value);
         }
 
         // Materialized before the block closes, as a group is: a committed solution substituted here is captured in its own size, where its occurrence would have the capture walk a spine as long as the scope it was born in. Tolerant, so what is not yet committed waits for the final zonk.

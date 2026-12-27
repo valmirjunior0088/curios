@@ -629,10 +629,10 @@ fn a_type_handed_to_an_iteration_is_graded_where_the_iteration_applies_it() {
         "#,
         b"ok",
     )
-    .refused(&[("iterate(higher, 1, m)", "iterate(higher, 1, m + 1)")])
-    .by_elaborator_in("/higher", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    });
+    .loops(
+        "/higher",
+        &[("iterate(higher, 1, m)", "iterate(higher, 1, m + 1)")],
+    );
 }
 
 // What a callee's recursion moves between its own parameters moves what its callback is applied to: `relay` applies `outer` to `p`, which its caller hands below `n`, and with a step that puts `seed` in `p`'s place the second application is at `n` itself. It fails where a summary is read off a callee's first unfolding and never closed over the callee's own calls.
@@ -654,10 +654,10 @@ fn a_type_applied_past_a_step_of_its_callee_is_graded_at_what_the_step_put_there
         "#,
         b"ok",
     )
-    .refused(&[("relay(outer, seed, p, j)", "relay(outer, seed, seed, j)")])
-    .by_elaborator_in("/carried", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    });
+    .loops(
+        "/carried",
+        &[("relay(outer, seed, p, j)", "relay(outer, seed, seed, j)")],
+    );
 }
 
 // A budget spent reading how a definition applies its callback refuses the declaration for the budget where it is spent, and is not read as a callback applied by no known route: `f` applies `g` to `n - 1`, which is below `n` only where the guard around it is false at `0`, and to learn that `count(2000)` is run, a guard being the one thing a size is read by that opens a recursion. So under a budget too small to count, reading `f` stops there, and `walk`, which hands itself to `f`, would be graded by a summary that says nothing. Under one that counts, `f`'s summary grades `walk` below `n`, and the proof that runs it stands.
@@ -665,7 +665,7 @@ fn a_type_applied_past_a_step_of_its_callee_is_graded_at_what_the_step_put_there
 fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() {
     let program = r#"
         use /std/{Nat}
-        use /std/Bool/{True}
+        use /std/Bool/{True, Holds}
 
         pub let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) end;
 
@@ -674,16 +674,13 @@ fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() 
 
         pub let walk(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => f(walk, n) end;
 
-        pub let lemma(n: Nat) -> True =>
-            let _ = walk(n);
-            True/qed();
+        pub let lemma: Holds(walk(1) == 0) = True/qed();
 
         /std/print("counted")
         "#;
 
     let spent = typecheck_within(20_000, program).expect_err("the budget cannot count");
     assert!(spent.contains("budget spent"), "{spent}");
-    assert!(!spent.contains("not known to terminate"), "{spent}");
 
     typecheck_within(300_000, program).expect("the guard is run and `walk` descends");
 }

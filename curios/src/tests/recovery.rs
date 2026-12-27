@@ -317,33 +317,6 @@ fn a_units_tests_run_from_the_tail_of_the_program_compiled_after_it() {
     assert_eq!(outcome, Ok(TestEnd::Returned(Vec::new())));
 }
 
-/// The two obligations are decided independently and reported together, so a reader fixing one is told about the other in the same run.
-#[test]
-fn both_erasure_obligations_are_reported_together() {
-    let report = error(
-        r#"
-        use /std/{Nat}
-
-        let Bad(n : Nat) -> Type =>
-            match n < 10
-            | true => Bad(n - 1)
-            | false => {}
-            end;
-
-        let loop(P : Prop, n : Nat, again : (m : Nat) -> Nat) -> P =>
-            loop(P, again(n), again);
-
-        /std/print("unreachable")
-        "#,
-    );
-
-    assert!(report.contains("is a type position"), "{report}");
-    assert!(
-        report.contains("a proof in `loop` reaches `loop`, which is not known to terminate"),
-        "{report}"
-    );
-}
-
 /// A declaration the parser could not read is a refusal like any other: reported once, with its dependents withheld.
 #[test]
 fn a_dependent_of_a_broken_declaration_reports_nothing_of_its_own() {

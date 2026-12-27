@@ -216,7 +216,7 @@ fn an_equation_two_kept_calls_compute_apart_from_proves_nothing() {
 
 /// A recursion that never ends is unfolded by no step of a chain, so no call it would reach is kept: one step of `flip`, which answers the negation of its own call, would hold a truth value equal to its negation. Its twin that descends is the negation of the call beneath it.
 ///
-/// No truth value is its own negation, so the claim accepted would be a misjudgment, though no proof of `False` is built from it: one splits on the truth value, which names `flip`, and a proof reaching a member not known to terminate is refused.
+/// No truth value is its own negation, so the claim accepted would be one match from a proof of `False`: a proof may name `flip`, and one that splits on the truth value refutes the claim at each. That nothing unfolds `flip` is all that stands between.
 #[test]
 fn a_recursion_that_never_ends_is_unfolded_by_no_step_and_proves_nothing() {
     let module = |step: &str, reached: &str| {

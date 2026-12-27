@@ -84,7 +84,7 @@ let /empty: (h: /Decided(${decision})) -> #NatType =
     ))
 }
 
-// Where the decision is `false` the equation is as empty as a family with no case, though it has a constructor in name: no value of it is built, `refl` is no proof of it, and a match on one owes no arm. Where it is `true` a value is built, so the recursion is refused for the proof it is, which no recursion not known to end may be, and not for having no value; `refl` proves it, and the match owes `refl` its arm. One decided by computing it answers as the value it computes to.
+// Where the decision is `false` the equation is as empty as a family with no case, though it has a constructor in name: no value of it is built, `refl` is no proof of it, and a match on one owes no arm. Where it is `true` a value is built, so the recursion is accepted; `refl` proves it, and the match owes `refl` its arm. One decided by computing it answers as the value it computes to.
 #[test]
 fn a_decided_equation_has_a_value_where_its_decision_is_true_and_nowhere_else() {
     for decision in ["false", "#NatLe(3, 2)"] {
@@ -106,11 +106,7 @@ fn a_decided_equation_has_a_value_where_its_decision_is_true_and_nowhere_else() 
     for decision in ["true", "#NatLe(2, 3)"] {
         let verdicts = asked_of_a_decided_equation(decision);
         assert!(
-            verdicts.len() == 2
-                && refuses(&verdicts, Some("loop"), |error| matches!(
-                    error,
-                    Error::NotTotal { reached, .. } if *reached == global("loop")
-                ))
+            verdicts.len() == 1
                 && refuses(&verdicts, Some("empty"), |error| matches!(
                     error,
                     Error::MissingArm { family, .. } if *family == global("Eq")

@@ -149,12 +149,6 @@ impl<'s> Context<'s> {
         self.typing.program.record_definition_cause(name, cause);
     }
 
-    /// [`Program::definition_cause`](crate::Program::definition_cause): read by a report alone, never by a judgment, so no question is asked. A kept declaration's is read where the context publishes it, as its every part is ([`Needs::reads_kept`](super::Needs::reads_kept)).
-    pub(crate) fn definition_cause(&self, name: &Global) -> Option<&Cause> {
-        self.reads_kept(name);
-        self.typing.program.definition_cause(name)
-    }
-
     /// The totality of the definition `name`, which a term in hand names, for a judgment to conclude by, and `None` where its verdict waits on a goal. A name of which neither is filed is one the attempt under way waits on, or a fault of the order declarations elaborate in, told apart as [`Self::in_hand`] tells them, and is never read as total.
     pub(crate) fn definition_totality(&self, name: &Global) -> Result<Option<Totality>, Error> {
         let filed = self.filed_totality(name);

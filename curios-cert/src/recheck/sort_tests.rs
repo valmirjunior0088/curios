@@ -3,7 +3,6 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::Erased,
     curios_common::{fill, test_support::*},
     curios_core::{Item, Quality, UniverseContext},
     curios_surface::Spelling,
@@ -350,26 +349,29 @@ struct /W(A: Sort): pub Prop {
     );
 }
 
-/// A value at a sort left to a caller is a proof at the use that states `Prop`, so a recursion answering one owes a proof's descent: `rec spin(A: Sort, a: A, n: Nat) -> A = spin(A, a, n)` is a proof's recursion at `Prop`, where it does not descend, and is refused as the proof it is at that assignment alone.
+/// A value at a sort left to a caller is a proof at the use that states `Prop`, and a recursion answering one owes what any other does at each sort it may be stated at: `rec spin(A: Sort, a: A, n: Nat) -> A = spin(A, a, n)` does not descend, and `a` is a value of what it answers. Handed none, it has none, at `Prop` or at `Type`.
 #[test]
-fn a_recursion_into_a_sort_left_to_its_caller_descends_as_a_proof_must() {
-    let verdicts = text_refusals(
-        r#"
+fn a_recursion_into_a_sort_left_to_its_caller_is_asked_for_a_value_as_any_other() {
+    let loops_over = |parameter: &str, argument: &str| {
+        fill!(
+            r#"
 #{rec = /spin, universe_context = {quality_count = 1}}
-let /spin: (A: Sort, a: A, n: #NatType) -> A =
-    (A: Sort, a: A, n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(A, a, n);
+let /spin: (A: Sort, ${parameter}n: #NatType) -> A =
+    (A: Sort, ${parameter}n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(A, ${argument}n);
 "#,
-    );
+            parameter,
+            argument
+        )
+    };
 
+    assert!(does_not_end(&loops_over("a: A, ", "a, "), "spin"));
+    let refused = text_refusals(&loops_over("", ""));
     assert!(
-        refuses(&verdicts, Some("spin"), |error| matches!(
-            error,
-            Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )),
-        "{verdicts:?}",
+        refused
+            .iter()
+            .filter_map(at_sorts)
+            .any(|(_, refusal)| matches!(refusal, Error::NoValue { .. })),
+        "{refused:?}",
     );
 }
 

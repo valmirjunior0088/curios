@@ -126,13 +126,13 @@ fn an_instance_must_satisfy_its_schemes_constraints() {
     ));
 }
 
-/// The equi-recursive route, `let Bad : Type = Bad`: a type-yielding member must descend, since typing reads a type's value, and `Bad = Bad` has a self-call that decreases on nothing.
+/// The equi-recursive route, `let Bad : Type = Bad`: a self-call that decreases on nothing, so the recursion is not shown to end and its member unfolds to nothing, a type nothing is known of.
 #[test]
-fn a_recursive_type_that_does_not_descend_is_refused() {
-    assert!(matches!(
+fn a_recursive_type_that_does_not_descend_is_an_unknown_type() {
+    assert_eq!(
         checked(&mut certifier(), "#{rec = /Bad}\nlet /Bad: Type = /Bad;"),
-        Err(Error::NotDescending { .. }),
-    ));
+        Ok(false)
+    );
 }
 
 /// A *value* recursion that does not descend is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.
@@ -143,6 +143,6 @@ fn a_recursive_value_needs_no_descent() {
             &mut certifier(),
             "#{rec = /f}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => /f(n);"
         ),
-        Ok(())
+        Ok(false)
     );
 }

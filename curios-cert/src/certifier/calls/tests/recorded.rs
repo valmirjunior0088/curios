@@ -22,21 +22,15 @@ fn a_call_in_a_nominal_values_parameter_is_recorded() {
 
     let body = "let k: #NatType = #{field = Struct(/Box, 0)} (/Box(/f(n)) { 3 }).0; #NatType";
 
-    assert!(matches!(
-        checked(&mut certifier, &group(body)),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier, &group(body)));
 }
 
-/// A term naming a member is typed wherever it stands, whatever the certifier remembers of it. `rec a : Prop = b, b : Prop = b` states one body twice, and the call it holds is `a`'s to `b` in the first and `b`'s to itself in the second — the cycle the gate refuses. The members are propositions, so the group owes descent and its bodies read it by value, and nothing there classifies `b`: a body that is a type former over `b`, as `List(b)` is, would read `b` by value at its sort and run the budget out before the gate.
+/// A term naming a member is typed wherever it stands, whatever the certifier remembers of it. `rec a : Prop = b, b : Prop = b` states one body twice, and the call it holds is `a`'s to `b` in the first and `b`'s to itself in the second — the cycle that does not descend. The members are propositions, so the group owes descent and its bodies read it by value, and nothing there classifies `b`: a body that is a type former over `b`, as `List(b)` is, would read `b` by value at its sort and run the budget out before the gate.
 #[test]
 fn a_call_is_recorded_in_every_body_that_states_it() {
-    assert!(matches!(
-        checked(
-            &mut certifier(),
-            "#{rec = /a}\nlet /a: Prop = /b;\n#{rec = /a}\nlet /b: Prop = /b;"
-        ),
-        Err(Error::NotDescending { .. }),
+    assert!(!descends(
+        &mut certifier(),
+        "#{rec = /a}\nlet /a: Prop = /b;\n#{rec = /a}\nlet /b: Prop = /b;"
     ));
 }
 
@@ -121,10 +115,7 @@ fn a_call_in_a_carriers_element_type_is_recorded() {
 
     let body = "#{goal = Type, cases = {carrier = {elem = ((x: Type) => #NatType)(/f(n))}}} match /id(#List(#NatType, [])) | [] => #NatType | [h, ..t] => #NatType end";
 
-    assert!(matches!(
-        checked(&mut certifier, &group(body)),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier, &group(body)));
 }
 
 /// The instance a match states is typed where it is held to the scrutinee's type, so a call standing only there is recorded: `f(n)` sits in the stated instance of a split over `qed()`, which reduction reads the arm's payload off and no arm names.
@@ -135,10 +126,7 @@ fn a_call_in_a_matchs_stated_instance_is_recorded() {
 
     let body = "#{goal = Type, cases = {family = /True, stated = ((y: Type) => #{node = InductType} /True())(/f(n))}} match #{node = Variant} /True/qed() | qed() => #NatType end";
 
-    assert!(matches!(
-        checked(&mut certifier, &group(body)),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier, &group(body)));
 }
 
 /// An argument at a proposition is typed as every argument is, so a call standing only in a proof is recorded: `f(n)` sits in the proof `/keep` takes beside the type it answers, which erasure deletes and `/keep`'s reduct drops.
@@ -155,10 +143,7 @@ fn a_call_in_a_proof_argument_is_recorded() {
 
     let body = "/keep(#NatType, ((y: Type) => #{node = Variant} /True/qed())(/f(n)))";
 
-    assert!(matches!(
-        checked(&mut certifier, &group(body)),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier, &group(body)));
 }
 
 /// An intrinsic's type operand is typed, so a call standing only in a list literal's element type is recorded: `f(n)` sits in the element type of the empty list a split takes apart, and no arm or goal names it.
@@ -166,10 +151,7 @@ fn a_call_in_a_proof_argument_is_recorded() {
 fn a_call_in_a_list_literals_element_type_is_recorded() {
     let body = "#{goal = Type, cases = {carrier = {elem = #NatType}}} match #List(((y: Type) => #NatType)(/f(n)), []) | [] => #NatType | [h, ..t] => #NatType end";
 
-    assert!(matches!(
-        checked(&mut certifier(), &group(body)),
-        Err(Error::NotDescending { .. }),
-    ));
+    assert!(!descends(&mut certifier(), &group(body)));
 }
 
 /// A field that stores a member records the calls it makes whatever its typing recorded: typed under its mark, it records no call of its path, and the group, whose `order` stores `less` and whose `less` calls `order`'s other field, descends. Typed under none, it records its path as any other member named bare is, a call of each of `less`'s parts from `order`'s leading lambdas, beside the calls it makes, and the group does not. So a mark that is missed refuses more, and records nothing less.

@@ -417,7 +417,8 @@ fn what_a_closing_declaration_recorded_is_restated_in_one_pass() {
     .restate_recorded(&mut context, 0, 0)
     .unwrap();
 
-    let [(inner, ..), (outer, ..)] = context.checked() else {
+    let recorded = context.split_checked(0);
+    let [(inner, ..), (outer, ..)] = recorded.as_slice() else {
         panic!("two terms were recorded");
     };
     assert_eq!(*inner, Term::apply(declared, [nat()]));

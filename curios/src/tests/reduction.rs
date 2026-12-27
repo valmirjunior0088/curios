@@ -706,30 +706,41 @@ fn a_claim_over_a_solved_metavariable_costs_what_the_claim_written_out_costs() {
     );
 }
 
-/// An equation costs each checker what the decision of the same fact costs. A claim `Eq()(lhs, rhs)` is typed by a run that evaluates both sides, a family's operands being evaluated as any substituend is, and conversion then asks for each side by itself: what the first run answered is kept by the closed term (`curios_core::ClosedMemo`), so the second asking is a probe. Asked twice, the equation cost twice the decision.
+/// An equation costs each checker what the decision of the same fact costs, as the text it is over grows. A claim `Eq()(lhs, rhs)` is typed by a run that evaluates both sides, a family's operands being evaluated as any substituend is, and conversion then asks for each side by itself: what the first run answered is kept by the closed term (`curios_core::ClosedMemo`), so the second asking is a probe. Asked twice, the equation would grow by twice what the decision does.
+///
+/// Each claim holds its parse as written, which makes it the heaviest declaration of its program, the one whose cost is read. What an equation pays beyond its runs is the same at every length, so the two are compared by what sixteen letters more cost each. The control is an equation of two parses, one a side, which is two runs.
 #[test]
 fn an_equation_costs_what_its_decision_costs() {
-    for letters in [16, 32] {
-        let decided = declaration_cost(&parse_claim(
-            letters,
-            over_read("let _claim: Holds(ok(read)) = True/qed();"),
-        ));
-        let equated = declaration_cost(&parse_claim(
-            letters,
-            over_read("let _claim: Eq()(ok(read), true) = Eq/refl();"),
-        ));
+    let grown = |claim: fn(&str, &str) -> String| {
+        let [short, long] = [16, 32].map(|letters| {
+            declaration_cost(&parse_claim(letters, |parse| {
+                let other = parse.replace(&"a".repeat(letters), &"b".repeat(letters));
 
-        for (checker, decided, equated) in [
-            ("elaborator", decided.0, equated.0),
-            ("certifier", decided.1, equated.1),
-        ] {
-            assert!(
-                equated.units() * 4 <= decided.units() * 5,
-                "at {letters} letters the {checker} spends {} units on the equation and {} on the decision",
-                equated.units(),
-                decided.units()
-            );
-        }
+                claim(parse, &other)
+            }))
+        });
+
+        [
+            long.0.units() - short.0.units(),
+            long.1.units() - short.1.units(),
+        ]
+    };
+
+    let decided = grown(|parse, _| format!("let _claim: Holds(ok({parse})) = True/qed();"));
+    let equated = grown(|parse, _| format!("let _claim: Eq()(ok({parse}), true) = Eq/refl();"));
+    let twice =
+        grown(|parse, other| format!("let _claim: Eq()(ok({parse}), ok({other})) = Eq/refl();"));
+
+    for (at, checker) in ["elaborator", "certifier"].into_iter().enumerate() {
+        let (decided, equated, twice) = (decided[at], equated[at], twice[at]);
+        assert!(
+            equated * 4 <= decided * 5,
+            "from 16 to 32 letters the {checker} spends {equated} units more on the equation and {decided} more on the decision",
+        );
+        assert!(
+            twice * 4 > decided * 5,
+            "from 16 to 32 letters the {checker} spends {twice} units more on an equation of two parses and {decided} more on the decision of one",
+        );
     }
 }
 

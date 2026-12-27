@@ -239,7 +239,7 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
         "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end;
         let val: T(2) = id((x) => x + 1);",
         "val(3)",
-        "is a type position\n│  it is not known to terminate",
+        "`T` is kept folded: its recursion does not descend, so no type unfolds it",
     );
 }
 
@@ -334,7 +334,7 @@ fn a_type_that_calls_a_recursion_in_a_stuck_match_is_compared_at() {
     );
 }
 
-/// A recursive type named as a lambda's domain is the type written there, whether the lambda is settled against a hole or inferred, and the recursion is what is refused: a domain stands outside its lambda, so the type evaluates itself.
+/// A recursive type named as a lambda's domain is the type written there, whether the lambda is settled against a hole or inferred, and the recursion is what is refused: the domain is passed over with its lambda, and the type elaboration writes beside the lambda, as `pick`'s argument or `_f`'s annotation, names `T` outside one.
 #[test]
 fn a_recursive_type_named_as_a_lambdas_domain_is_refused_as_the_recursion_it_is() {
     for body in ["pick((x: T) => x)", "let _f = (x: T) => x; Nat"] {

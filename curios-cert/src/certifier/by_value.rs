@@ -14,8 +14,8 @@ mod test_support;
 use {
     super::{Again, Certifier, Converted, Error, Settled, kept_spelling, proof_parts},
     curios_analysis::{
-        By, Driver, Erased, HeldHeads, ReadsProofs, Reducts, held_pairs, reduce_folded,
-        resolved_spelling, unfold_kept_call,
+        By, Driver, Erased, HeldHeads, ReadsProofs, Reducts, another_case, held_pairs,
+        reduce_folded, resolved_spelling, unfold_kept_call,
     },
     curios_common::recurse,
     curios_core::{
@@ -121,6 +121,38 @@ impl<'s> Certifier<'s> {
 
         Ok(())
     }
+
+    /// Whether the case equations in force contradict, so that no run comes where they all hold: the scrutinee of one, read with that equation alone withheld, computes to another case than the one it assumes.
+    ///
+    /// **No judgment asks it.** An arm whose equations contradict is checked as any other, each equation answering for its own scrutinee, so what is a type outside the arm may read as none within it. A reader of the finished term asks this where it met one ([`Reader::contradicts`](super::Reader::contradicts)).
+    ///
+    /// **An equation an arm set aside is read with every one in view.** Its instance is asked about in its own turn where it was recorded; where the arm's solution left its scrutinee no local none was, and what that scrutinee computes to is the answer.
+    ///
+    /// **Two values are put to each other both ways**, since [`another_case`] asks of the first alone whether it names its case: `n + 1` against `0` is no more than the second against the first.
+    pub(crate) fn contradicts(&mut self) -> Result<bool, Error> {
+        for (index, (scrutinee, case)) in self.scope.assumed() {
+            let computed = self.read_by_value([&scrutinee], |certifier, [scrutinee]| match index {
+                Some(index) => {
+                    let height = certifier.refinement_height();
+                    certifier.settling(index, height, |certifier| {
+                        certifier.reduce_forced(scrutinee)
+                    })
+                }
+                None => certifier.reduce_forced(scrutinee),
+            });
+            let Some(computed) = computed.probed()? else {
+                continue;
+            };
+            let case = self.by_value(&case);
+            if another_case(self, &computed, &case, &[])?
+                || another_case(self, &case, &computed, &[])?
+            {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
 }
 
 /// Whether `this` and `that` are definitionally equal at `type_`, each read by value (`ByValue::convert`).
@@ -185,22 +217,9 @@ pub fn carries_information(certifier: &mut Certifier, type_: &Term) -> Result<bo
     Ok(!sort_of(certifier, type_)?.is_prop())
 }
 
-/// The erased half a term judged at `type_` belongs to, `type_` read by value ([`ByValue::erased_half`]): what a recorded position (`Certifier::record_checked`) and erasure's [`Reader::erased`](super::Reader::erased) ask.
+/// The erased half a term judged at `type_` belongs to, `type_` read by value ([`ByValue::erased_half`]): what erasure's [`Reader::erased`](super::Reader::erased) asks.
 pub fn erased_half(certifier: &mut Certifier, type_: &Term) -> Result<Option<Erased>, Error> {
     certifier.read_by_value([type_], |certifier, [type_]| certifier.erased_half(&type_))
-}
-
-/// Whether a `let` at `type_` binds a value the program computes before its tail, `type_` read by value: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses answers no, and the local is read by value; a budget that runs out refuses the declaration for it.
-pub fn binds_a_value(certifier: &mut Certifier, type_: &Term) -> Result<bool, Error> {
-    certifier.read_by_value([type_], |certifier, [type_]| {
-        if !matches!(certifier.erased_half(&type_).probed()?, Some(None)) {
-            return Ok(false);
-        }
-        Ok(certifier
-            .reduce_forced(type_)
-            .probed()?
-            .is_some_and(|reduced| !matches!(&*reduced, Subterm::FuncType(_))))
-    })
 }
 
 /// The doors to reduction, for typing and for a shared analysis typing started: each term read by value, then reduced in a reading, by [`ByValue`]'s `Reducer`.

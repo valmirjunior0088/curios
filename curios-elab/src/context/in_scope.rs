@@ -4,12 +4,9 @@
 //!
 //! **A scope is read and never written.** Its units are finished, so an answer holds for as long as the context does, and no cache is held against one. What a context writes — the unit's own declarations, a refused one's undoing — is its own stores', above the scope.
 
-use {
-    crate::Cause,
-    curios_core::{
-        Applications, FuncType, ParameterField, Recursion, Sort, Subterm, Term, Totality,
-        UniverseContext, Variance,
-    },
+use curios_core::{
+    Applications, FuncType, ParameterField, Recursion, Sort, Subterm, Term, Totality,
+    UniverseContext, Variance,
 };
 
 /// One definition of a unit in scope, as a declaration reads it, every part a reference: its terms and its scheme into what the scope holds of it, consed in the compile's table as it was first read, and what its elaboration concluded into the unit that declares it.
@@ -25,8 +22,6 @@ pub struct Defined<'a> {
     pub totality: Totality,
     /// How it applies its parameters, where its publication filed that ([`crate::Classified::applications`]).
     pub applications: Option<&'a Applications>,
-    /// Why it is not total, where its publication filed that ([`crate::Classified::cause`]).
-    pub cause: Option<&'a Cause>,
     /// The vector its publication filed, empty where it filed none ([`crate::Vectors::variances`]).
     pub variances: &'a [Variance],
     /// The vector of each field of its value its publication filed, empty where it filed none ([`crate::Vectors::field_variances`]).

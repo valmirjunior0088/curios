@@ -28,8 +28,8 @@ mod tests;
 
 use {
     super::{
-        Certifier, Counted, Error, as_sort, binds_a_value, concluded, convert, infer_sort, sort_of,
-        synth_neutral, typed,
+        Certifier, Counted, Error, as_sort, concluded, convert, infer_sort, sort_of, synth_neutral,
+        typed,
     },
     curios_analysis::{Applied, Segment, call_path},
     curios_common::recurse,
@@ -81,8 +81,6 @@ fn inferred(certifier: &mut Certifier, term: &Term) -> Result<Term, Error> {
             inferred
         }
     };
-    // Seed for the erasure obligations, at an *inferred* position. A term's type is its type however the judgment arrived at it, so a proof reached only by inference — a match scrutinee, most consequentially — is a proof position exactly as a checked one is. Recording only checked positions would leave a diverging proof in a scrutinee unseeded, and the elimination would conjure a relevant value from it.
-    certifier.record_checked(term, &inferred);
 
     Ok(inferred)
 }
@@ -178,10 +176,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                         )
                         .cloned()
                         .collect::<Vec<_>>();
-                    let head_type = infer_lambda(certifier, func, &arguments)?;
-                    certifier.record_checked(&apply.head, &head_type);
-
-                    head_type
+                    infer_lambda(certifier, func, &arguments)?
                 }
                 Subterm::Apply(_) | Subterm::Proj(_) => {
                     let mut steps = vec![Segment::Arguments(apply.params().cloned().collect())];
@@ -604,7 +599,7 @@ fn check_cases(
                     family: family.name,
                 });
             }
-            // The instance a match states is held to the type its scrutinee was inferred at, and typed, so that a call in it is one this check graded: reduction reads the payload of the one arm off it and looks no binder up ([`unread_payload`](super::unread_payload)). It is held to a proposition too, since a match that states one reads nothing of its scrutinee where it is closed, which is the step a proof's totality licenses and a value's does not.
+            // The instance a match states is held to the type its scrutinee was inferred at, and typed, so that a call in it is one this check graded: reduction reads the payload of the one arm off it and looks no binder up ([`unread_payload`](super::unread_payload)). It is held to a proposition too, since a match that states one reads nothing of its scrutinee where it is closed, which is the step irrelevance licenses of a proof, any two being one, and nothing licenses of a value.
             if let Some(stated) = stated {
                 let family_type: Term = Subterm::InductType(family.clone()).into();
                 if !sort_of(certifier, &family_type)?.is_prop() {
@@ -829,15 +824,13 @@ pub fn check(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<
     })
 }
 
-/// [`check`] past its judgment: the position recorded, and the check remembered or its rules dispatched.
+/// [`check`] past its judgment: the check remembered, or its rules dispatched.
 fn checked(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<(), Error> {
     // Whether this check opens a member body's leading lambdas — taken first, so it holds for this term alone and the λ rule is the one reader that carries it on.
     let parameters = certifier.calls.take_parameters();
     // What a lambda checked here is handed where its callee applies it, taken here for the same reason.
     let assumed = certifier.calls.take_assumed();
 
-    // Seed for the erasure obligations, recorded before the rules dispatch so a position counts however it is checked. Classified here rather than afterwards: the expectation routinely mentions binders this item opened, and they are retracted the moment its check returns, so nothing later can ask for their sorts. The answer is remembered beside the certifier's sorts, which keeps that to one question per distinct type.
-    certifier.record_checked(term, expected);
     // A check is remembered as an inferred type is. The three rules that never reach `infer` are why it has a table of its own: a tuple whose two fields are one node is checked against its record once per path unless the check itself is remembered.
     if certifier.check_hit(term, expected) {
         return Ok(());
@@ -871,10 +864,6 @@ fn under_bindings<T>(
             check(certifier, &value, &type_)?;
             let binder = certifier.fresh(tail.hint(index));
             certifier.bind(&binder, &type_, &value);
-            // A value the program computes before the tail is one wherever a proof in the tail reads it, a later binding's value among them. A `let` inside a proof is read with the proof it stands in, whose position holds the binding itself.
-            if binds_a_value(certifier, &type_)? {
-                certifier.compute(&binder);
-            }
             binders.push(Term::free_var(&binder));
         }
 
@@ -883,7 +872,7 @@ fn under_bindings<T>(
     })
 }
 
-/// [`check`]'s rules, past the position it records: `let`'s descent, Π- and Σ-introduction, and inference for the rest.
+/// [`check`]'s rules: `let`'s descent, Π- and Σ-introduction, and inference for the rest.
 fn check_rules(
     certifier: &mut Certifier,
     term: &Term,
@@ -1218,14 +1207,10 @@ fn infer_telescope(
         }
 
         let body = cursor.body().expect("a cursor past every entry");
-        // Arguments past the telescope are what the lambda the body is gets applied to on the spot, its binders standing for them as these do: a curried spine's later lists. Typed as the application's head lambda is, its position recorded here, since the memo the ordinary route would consult cannot hold a size fact.
+        // Arguments past the telescope are what the lambda the body is gets applied to on the spot, its binders standing for them as these do: a curried spine's later lists. Typed as the application's head lambda is, since the memo the ordinary route would consult cannot hold a size fact.
         let rest = arguments.get(entries.len()..).unwrap_or_default();
         let type_ = match &*body {
-            Subterm::Func(func) if !rest.is_empty() => {
-                let type_ = infer_lambda(certifier, func, rest)?;
-                certifier.record_checked(&body, &type_);
-                type_
-            }
+            Subterm::Func(func) if !rest.is_empty() => infer_lambda(certifier, func, rest)?,
             _ => infer(certifier, &body)?,
         };
 

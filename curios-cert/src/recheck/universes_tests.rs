@@ -304,7 +304,7 @@ fn every_position_a_universe_context_is_assumed_from_refuses_a_loop() {
 
 /// A sort whose quality is open: a metavariable elaboration left, and a parameter no context binds. The sort a family or a record is declared into can be neither ([`GroundSort`](curios_core::GroundSort)).
 ///
-/// Every rule that reads a sort reads which of `Prop` and `Type` it is: irrelevance, the large-elimination guard, the totality an erased position owes. One that states neither has no answer any of them may take, so the certifier judges a term only once each of its sorts states one. Neither module is reachable from a surface program, so only these fixtures put the refusal to the test; the control is [`a_ground_level_in_the_same_positions_is_accepted`].
+/// Every rule that reads a sort reads which of `Prop` and `Type` it is: irrelevance, eta, the large-elimination guard. One that states neither has no answer any of them may take, so the certifier judges a term only once each of its sorts states one. Neither module is reachable from a surface program, so only these fixtures put the refusal to the test; the control is [`a_ground_level_in_the_same_positions_is_accepted`].
 #[test]
 fn a_sort_stating_neither_prop_nor_type_is_refused() {
     for (quality, sort) in [

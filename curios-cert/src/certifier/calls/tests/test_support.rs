@@ -3,7 +3,7 @@
 use {
     crate::{test_support::*, *},
     curios_common::fill,
-    curios_core::{Item, RecItem},
+    curios_core::{Build, Item, RecItem, Term},
 };
 
 pub fn certifier() -> Certifier<'static> {
@@ -35,4 +35,33 @@ pub const SPLIT: &str =
 /// [`SPLIT`] of `scrutinee` with `cons` in its successor arm.
 pub fn split(scrutinee: &str, cons: &str) -> String {
     fill!(SPLIT, scrutinee, cons)
+}
+
+/// Whether the calls of the one recursion `text` writes descend, as typing its bodies records them and as the walk before any body is typed finds them, which are held to one answer.
+pub fn descends(certifier: &mut Certifier, text: &str) -> bool {
+    let rec = written(text);
+    let group = rec.group();
+    let members = group
+        .iter()
+        .map(|_| certifier.fresh(None))
+        .collect::<Vec<_>>();
+    let locals = members.iter().map(Term::free_var).collect::<Vec<_>>();
+    let locals = locals.iter().collect::<Vec<_>>();
+    for (member, name) in group.iter().zip(&members) {
+        certifier.assume(name, &member.type_.open(&locals));
+    }
+    certifier.open_group(group, &members);
+    for (index, member) in group.iter().enumerate() {
+        certifier.begin_member(index);
+        check(
+            certifier,
+            &member.body.open(&locals),
+            &member.type_.open(&locals),
+        )
+        .unwrap_or_else(|refused| panic!("{text}: {refused:?}"));
+    }
+    let recorded = certifier.close_group();
+    assert_eq!(checked(certifier, text), Ok(recorded), "{text}");
+
+    recorded
 }

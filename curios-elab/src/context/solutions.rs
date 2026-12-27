@@ -194,10 +194,10 @@ pub enum ParkedWork {
     },
 }
 
-/// Whose bound a parked discharge is: an omitted argument's, or the `False` a leaf no arm reaches is closed over, which waits as an omitted bound at `False` does. The search and its wait are one for both; what the argument's site names, the case's record says of itself ([`MetaEntry::unreached`]).
-#[derive(Debug, Clone)]
+/// Whose bound a parked discharge is: an omitted argument's, or the `False` a leaf no arm reaches is closed over, which waits as an omitted bound at `False` does. The search and its wait are one for both; whose argument it is, or which case, the slot's own record says ([`MetaEntry::unreached`]).
+#[derive(Debug, Clone, Copy)]
 pub enum BoundAt {
-    Argument(ArgumentSite),
+    Argument,
     Case,
     /// A derived law's question, whose refusal is the derivation's ([`MetavarOrigin::Law`]).
     Law,

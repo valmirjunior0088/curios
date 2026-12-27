@@ -685,7 +685,7 @@ impl<'s> Frames<'s> {
         }
     }
 
-    /// What the declaration `name` is written as, here or in a unit in scope, whether or not reduction may unfold it: what a refusal reads to say where a definition not known to terminate reads itself. Nothing unfolds it through here; reduction reads [`Frames::declaration_body`], which withholds it.
+    /// What the declaration `name` is written as, here or in a unit in scope, whether or not reduction may unfold it: what binds the name again with its body withheld. Nothing unfolds it through here; reduction reads [`Frames::declaration_body`], which withholds it.
     pub fn declaration_term(&self, name: &Global) -> Option<&Term> {
         match self.declarations.definitions.get(name) {
             Some(entry) => Some(entry.body()),

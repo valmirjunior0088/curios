@@ -4,7 +4,7 @@ use {crate::test_support::*, curios_common::fill};
 
 /// Every row states its value twice — as a proof both checkers must accept, and as the printed result of the same expression — so a row fails exactly when the compiled program disagrees with a theorem the compiler certified.
 ///
-/// Erasure is the one stage below Core with no semantic check, so this is the ledger for it: a deletion site that drops the wrong thing leaves the proof standing and changes the print. The first six rows are pinned payloads of a `Prop` family, whose constructor is itself deleted, so the value survives only as the scrutinee's index; binding the first two to the unit constant would print `1` and `0` where the checkers prove `42` and `21`. The remaining rows are the other deletion sites `documentation/design/soundness/totality-of-the-erased-program.md` names: an erased parameter, an erased field beside a kept one, and a function answering a proof, whose body is dropped.
+/// Erasure is the one stage below Core with no semantic check, so this is the ledger for it: a deletion site that drops the wrong thing leaves the proof standing and changes the print. The first six rows are pinned payloads of a `Prop` family, whose constructor is itself deleted, so the value survives only as the scrutinee's index; binding the first two to the unit constant would print `1` and `0` where the checkers prove `42` and `21`. The remaining rows are the other deletion sites `documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md` names: an erased parameter, an erased field beside a kept one, and a function answering a proof, whose body is dropped.
 #[test]
 fn every_printed_value_is_the_one_its_proof_states() {
     let source = r#"

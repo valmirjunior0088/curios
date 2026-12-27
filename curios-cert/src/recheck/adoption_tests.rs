@@ -346,56 +346,47 @@ let /loop: #{node = InductType} /Absurd() =
     /loop;
 "#;
 
-/// A forged `Certification` filing a genuinely partial proof as `Total`, mounted as a unit in scope, admits a looping proof of an empty proposition: the mounted record is believed without the walk that would refuse it.
+/// A unit mounted by a `Certification` no walk filed admits a looping proof of an empty proposition: the mounted record is believed, without the walk that would refuse the unit.
 ///
-/// `loop : Absurd = loop` recurses without descending, so a walk refuses it as a proof that may not terminate ([`totality-of-the-erased-program`]). Filed `Total` and mounted, nothing re-judges it: `Globals::mount` stands a scope entry at its type with its body, unjudged, and the reader's totality obligation reads the forged verdict (`Globals::partial`). The control is the same record filing it `Partial`, which refuses.
+/// `loop : Absurd = loop` answers a type of which no value is built, so the walk over its unit refuses it, which the control holds. Mounted by a record that files it `Unfounded`, as a walk files a loop it accepts, nothing judges it again: `Globals::mount` stands a scope entry at its type.
 ///
-/// The input is forged — no walk of this crate produces this record, a walk over the unit refusing it — and answers for every name the unit holds, `Absurd`'s vectors among them, as a walk's record does, so this names what the boundary's ground, that a scope entry was judged by the walk that built it, does not itself check: the mounted `Certification`'s totality is believed, and nothing in the record (no digest, no checksum) is consulted to tell a forged verdict from one a walk filed. A stored unit's slot is guarded by the compiler digest and the verified read-set, which bind the record to this compiler over these inputs, not to a walk having concluded it.
+/// The input is forged, and answers for every name the unit holds, `Absurd`'s vectors among them, as a walk's record does, so this names what the boundary's ground, that a scope entry was judged by the walk that built it, does not itself check: nothing in the record (no digest, no checksum) is consulted to tell a forged one from one a walk filed. A stored unit's slot is guarded by the compiler digest and the verified read-set, which bind the record to this compiler over these inputs, not to a walk having concluded it.
 #[test]
-fn a_forged_total_verdict_mounted_in_scope_admits_a_looping_proof() {
+fn a_unit_mounted_by_a_record_no_walk_filed_admits_a_looping_proof() {
     let mounted = core_text_module(LOOPING);
-    let reader = "/loop\n: #{node = InductType} /Absurd()";
-    let certified = |totality: Totality| {
-        Certification::of(
-            mounted
-                .items
-                .iter()
-                .flat_map(Item::declared_names)
-                .map(|name| {
-                    (
-                        name,
-                        Certified {
-                            totality,
-                            applications: Applications::default(),
-                            withdrew: false,
-                            reads: Reads::default(),
-                        },
-                    )
-                }),
-            [(global("Absurd"), Vec::new())],
-            [(global("Absurd"), Vec::new())],
-            Abroad::default(),
-        )
-    };
-
-    let forged = certified(Totality::Total);
-    let scope = AlreadyJudged::with(&mounted, &forged);
-    let admitted = text_refusals_over(reader, &scope.globals());
-    assert_eq!(
-        admitted,
-        Vec::new(),
-        "a forged Total verdict admitted a looping proof of Absurd: {admitted:?}",
-    );
-
-    // The control: the same record, honest, refuses — so the admission rode on the lie.
-    let honest = certified(Totality::Partial);
-    let honest_scope = AlreadyJudged::with(&mounted, &honest);
-    let refused = text_refusals_over(reader, &honest_scope.globals());
-    assert!(
-        refused
+    let forged = Certification::of(
+        mounted
+            .items
             .iter()
-            .any(|verdict| matches!(verdict.error, Error::NotTotal { .. })),
-        "the control stopped refusing: an honest Partial must refuse the looping proof: {refused:?}",
+            .flat_map(Item::declared_names)
+            .map(|name| {
+                (
+                    name,
+                    Certified {
+                        totality: Totality::Unfounded,
+                        applications: Applications::default(),
+                        withdrew: false,
+                        reads: Reads::default(),
+                    },
+                )
+            }),
+        [(global("Absurd"), Vec::new())],
+        [(global("Absurd"), Vec::new())],
+        Abroad::default(),
+    );
+    let scope = AlreadyJudged::with(&mounted, &forged);
+
+    assert_eq!(
+        text_refusals_over("/loop\n: #{node = InductType} /Absurd()", &scope.globals()),
+        Vec::new(),
+        "the record is believed",
+    );
+    assert!(
+        refuses(&text_refusals(LOOPING), Some("loop"), |error| matches!(
+            error,
+            Error::NoValue { .. }
+        )),
+        "the walk over the unit refuses it",
     );
 }
 

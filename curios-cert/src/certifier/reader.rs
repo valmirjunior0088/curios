@@ -1,8 +1,10 @@
 //! A reader of certified terms: the certifier's own judgments, for a walk that reads a term this certifier accepted — erasure — and decides nothing of it.
 //!
-//! **Every entry is a judgment the certifier already makes.** Reduction to a head, as a judgment that takes a value apart reads it ([`Reader::head`]), a term's type ([`infer`]), which half a value of a type is in (the classification the erasure obligations are seeded by, [`erased_half`]), an arm entered as its check entered it ([`Reader::arm`]), the binders, the frame bracket, the lookups, the budget and what was read. No entry adds a rule, so a reader reads a type by the reduction that accepted the term, in the environment the walk that certified it built.
+//! **Every entry is a judgment the certifier already makes.** Reduction to a head, as a judgment that takes a value apart reads it ([`Reader::head`]), a term's type ([`infer`]), which half a value of a type is in ([`erased_half`]), an arm entered as its check entered it ([`Reader::arm`]), the binders, the frame bracket, the lookups, the budget and what was read. No entry adds a rule, so a reader reads a type by the reduction that accepted the term, in the environment the walk that certified it built.
 //!
-//! **A reader records nothing of the walk that certified.** Inside [`Certifier::read`] no erased position and no call is recorded, so what the obligations read stays the certification's own. What its lookups and reductions read is noted as any judgment's is, for the reader to take ([`Reader::take_reads`]).
+//! **One entry asks what no judgment does, and decides nothing by it**: whether the facts of the arms a reader stands in contradict ([`Reader::contradicts`]). The certifier types a term where it stands and a reader asks the sort of that type there, which in an arm no run enters may be none.
+//!
+//! **A reader records nothing of the walk that certified.** Inside [`Certifier::read`] no call is recorded, so what a group's descent is read off stays the certification's own. What its lookups and reductions read is noted as any judgment's is, for the reader to take ([`Reader::take_reads`]).
 
 #[cfg(test)]
 mod tests;
@@ -26,13 +28,13 @@ pub struct Reader<'k, 's> {
 }
 
 impl<'s> Certifier<'s> {
-    /// Run `read` over a reader of this certifier's terms, recording no erased position and no call while it reads.
+    /// Run `read` over a reader of this certifier's terms, recording no call while it reads.
     ///
-    /// **What it typed is remembered while it reads, and for no walk after it.** A typing made while reading recorded no position and graded no call, and a hit stands for every one its typing records, so a walk answered from one would leave the term's positions unconstrained and its groups' local gate unasked. The typings go where the outermost read ends (`Memos::discard_typings`), as a refused walk's do; inside it the reader keeps the memo that types a shared term once.
+    /// **What it typed is remembered while it reads, and for no walk after it**, the typings going where the outermost read ends (`Memos::discard_typings`), as a refused walk's do; inside it the reader keeps the memo that types a shared term once.
     pub fn read<T>(&mut self, read: impl FnOnce(&mut Reader<'_, 's>) -> T) -> T {
-        let outer = self.positions.hold_for_reading(true);
+        let outer = self.calls.hold_for_reading(true);
         let outcome = read(&mut Reader { certifier: self });
-        self.positions.hold_for_reading(outer);
+        self.calls.hold_for_reading(outer);
         if !outer {
             self.memos.discard_typings();
         }
@@ -89,9 +91,14 @@ impl<'s> Reader<'_, 's> {
         infer(self.certifier, term)
     }
 
-    /// Which half a value of `type_` is in — a proof, a type, or neither, `None` — as the erasure obligations classify a position, off the type's sort (`erased_half`).
+    /// Which half a value of `type_` is in — a proof, a type, or neither, `None` — by what erasure deletes, off the type's sort (`erased_half`).
     pub fn erased(&mut self, type_: &Term) -> Result<Option<Erased>, Error> {
         erased_half(self.certifier, type_)
+    }
+
+    /// Whether the facts of the arms this reader stands in contradict, so that no run comes here (`Certifier::contradicts`): what a reader asks where a type the certifier accepted is refused a sort. Asked on a whole budget of its own, as the walk that certified never asked it.
+    pub fn contradicts(&mut self) -> Result<bool, Error> {
+        self.certifier.on_a_whole_budget(Certifier::contradicts)
     }
 
     /// The formers the weak-head form of `type_` can be, with nothing run, as the analyses both checkers share read them ([`arm_heads`]).

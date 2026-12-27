@@ -18,13 +18,12 @@ use {
 };
 
 /// Every function of the shared layer a judgment of this crate calls, by its crate's path.
-const ROSTER: [&str; 64] = [
+const ROSTER: [&str; 61] = [
     "curios_analysis::another_case",
     "curios_analysis::answers",
     "curios_analysis::arm_heads",
     "curios_analysis::base_part",
     "curios_analysis::binder_bounds",
-    "curios_analysis::blocker",
     "curios_analysis::call_path",
     "curios_analysis::canonical_operands",
     "curios_analysis::case_target_indices",
@@ -47,7 +46,6 @@ const ROSTER: [&str; 64] = [
     "curios_analysis::part_calls",
     "curios_analysis::pinned_instance",
     "curios_analysis::positivity_vectors",
-    "curios_analysis::reached_as_reduced",
     "curios_analysis::reads_as_settled",
     "curios_analysis::recorded_as_written",
     "curios_analysis::recorded_equation",
@@ -68,7 +66,6 @@ const ROSTER: [&str; 64] = [
     "curios_analysis::variance_vectors",
     "curios_analysis::weak_head",
     "curios_analysis::wholly_pinned",
-    "curios_analysis::yields_a_sort_where",
     "curios_core::accelerable",
     "curios_core::free_locals_of",
     "curios_core::goal_at",

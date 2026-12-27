@@ -3,17 +3,9 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_analysis::Erased,
     curios_common::{Qualifier, fill},
     curios_core::{Abroad, Certification, Certified, Definitions, Global, Totality},
 };
-
-/// `Vouched`, a proposition of one case holding a unit, which is not defined.
-const VOUCHED: &str = r#"
-induct /Vouched: pub Prop
-| qed(u: {})
-end
-"#;
 
 /// `sink`, which does not terminate, and `reaches : (Nat) -> Nat`, which calls it: a library one of whose definitions reaches a partial one.
 const LIBRARY: &str = r#"
@@ -24,35 +16,8 @@ let /reaches: (m: #NatType) -> #NatType =
     (m: #NatType) => /sink(m);
 "#;
 
-/// `keep`, a proof of `Vouched` from a function, which no checker unfolds, so a function handed it stays.
-const KEEP: &str = r#"
-let /keep: (g: (n: #NatType) -> #NatType) -> #{node = InductType} /Vouched() =
-    (g: (n: #NatType) -> #NatType) => #{node = Variant} /Vouched/qed(());
-"#;
-
-/// `held : Vouched`, a proof handing `reaches` to [`KEEP`]'s `keep`.
-const HELD: &str = r#"
-let /held: #{node = InductType} /Vouched() = /keep(/reaches);
-"#;
-
-/// [`LIBRARY`], with [`VOUCHED`] and the proof [`HELD`] beside it where `held` is.
-fn reaching_library(held: bool) -> Definitions {
-    match held {
-        true => core_text_module(&fill!(
-            "${VOUCHED}${LIBRARY}${KEEP}${HELD}",
-            VOUCHED,
-            LIBRARY,
-            KEEP,
-            HELD
-        )),
-        false => core_text_module(LIBRARY),
-    }
-}
-
-/// The proof [`HELD`], carried over a library it reads `reaches` of.
-fn carried_proof_definitions() -> Definitions {
-    core_text_module(&fill!("${VOUCHED}${KEEP}${HELD}", VOUCHED, KEEP, HELD))
-}
+/// `held`, a number `reaches` answers.
+const HELD: &str = "\nlet /held: #NatType = /reaches(0);\n";
 
 /// Partiality is a classification: a definition reaching a partial one is accepted, and a rule refusing every mention of a partial definition would break the language.
 #[test]
@@ -64,87 +29,33 @@ fn a_definition_reaching_a_partial_one_is_accepted() {
     );
 }
 
-/// The definition a proof reaches partiality through.
-fn reaches() -> Global {
-    Global::Authored(Qualifier::from(["reaches"]))
-}
-
-/// The definition `reaches` calls, which does not terminate.
-fn sink() -> Global {
-    Global::Authored(Qualifier::from(["sink"]))
-}
-
-/// Whether `verdicts` refuse `held : Vouched` for reaching `sink` — the refusal a walk owes the proof whenever it knows `reaches` is partial: the proof names `reaches`, and reduced, its value calls `sink`, which it keeps.
-fn refuses_the_proof_reaching_partiality(verdicts: &[Refusal]) -> bool {
-    verdicts.iter().any(|verdict| {
-        verdict.name.as_ref() == Some(&Global::Authored(Qualifier::from(["held"])))
-            && matches!(
-                &verdict.error,
-                Error::NotTotal {
-                    erased: Erased::Proof,
-                    reached: name,
-                } if *name == sink()
-            )
-    })
-}
-
-/// The walk over `judged`, the library mounted beneath it as the compile path mounts a unit — with `certification` as the record filed beside it.
-fn carried_beneath(judged: &Definitions, certification: &Certification) -> Vec<Refusal> {
-    fixture_refusals(
-        judged,
-        1_000_000,
-        &AlreadyJudged::with(&reaching_library(false), certification).globals(),
+/// The walk over the module `text` writes, [`LIBRARY`] mounted beneath it as the compile path mounts a unit, with `certification` as the record filed beside it.
+fn carried_beneath(text: &str, certification: &Certification) -> Rechecked<Definitions> {
+    fixture_certified(
+        &core_text_module(text),
+        BUDGET,
+        &AlreadyJudged::with(&core_text_module(LIBRARY), certification).globals(),
     )
 }
 
-/// A later walk reads a carried unit's totality from the certifier's record: the library certified alone leaves `reaches` partial in its record, and the proof reaching it, judged beneath that record, is refused exactly as it is judged fresh in one module with the library.
+/// A later walk reads a carried unit's totality from the certifier's record: the library certified alone leaves `reaches` partial in its record, and what computes by it, judged beneath that record, is filed exactly as it is judged fresh in one module with the library.
 #[test]
 fn a_carried_units_totality_is_read_from_the_certifiers_record() {
     let library = text_certified(LIBRARY);
-    assert_eq!(library.refusals(), Vec::new(), "the library is certified");
     assert_eq!(
-        library.certification().totality(&reaches()),
+        library.certification().totality(&global("reaches")),
         Some(Totality::Partial)
     );
 
-    let carried = carried_beneath(&carried_proof_definitions(), library.certification());
-    assert!(
-        refuses_the_proof_reaching_partiality(&carried),
-        "carried beneath its record, the proof reaching a partial definition must be refused: {carried:?}",
-    );
-
-    let judged = fixture_refusals(&reaching_library(true), BUDGET, &Globals::default());
-    assert!(
-        refuses_the_proof_reaching_partiality(&judged),
-        "judged fresh, the same proof must be refused for reaching a partial definition: {judged:?}",
-    );
-}
-
-/// Proof totality fires at an argument position, where the corpus never reaches it.
-///
-/// [The soundness board](../../../documentation/design/soundness/the-soundness-board.md)'s *Rejected* paragraph says the corpus "passes proof totality inert at argument positions", so a fixture reaching it has to be constructed. This is one: `held : Nat = ((p : Vouched) => 0)(keep(reaches))`, whose only recorded position naming `reaches` is the argument — `held`'s type and body sit at `Nat`, which the classification records nothing for. The control is the same term with `Vouched/qed(())` in the argument's place, which names nothing partial and must stay accepted.
-#[test]
-fn a_proof_at_an_argument_position_reaching_a_partial_definition_is_refused() {
-    let at_an_argument = |proof: &str| {
-        text_refusals(&fill!(
-            "${VOUCHED}${LIBRARY}${KEEP}\nlet /held: #NatType =\n    ((p: #{node = InductType} /Vouched()) => 0)(${proof});",
-            VOUCHED,
-            LIBRARY,
-            KEEP,
-            proof
-        ))
-    };
-
-    let verdicts = at_an_argument("/keep(/reaches)");
-    assert!(
-        refuses_the_proof_reaching_partiality(&verdicts),
-        "a proof at an argument position reaching a partial definition was not refused: {verdicts:?}",
-    );
-    assert_eq!(
-        at_an_argument("#{node = Variant} /Vouched/qed(())"),
-        Vec::new(),
-        "the same argument position holding a total proof was refused",
-    );
+    for walked in [
+        carried_beneath(HELD, library.certification()),
+        text_certified(&fill!("${LIBRARY}${HELD}", LIBRARY, HELD)),
+    ] {
+        assert_eq!(
+            walked.certification().totality(&global("held")),
+            Some(Totality::Partial)
+        );
+    }
 }
 
 /// A record answering for every name the library holds, each classified `Total` though `sink` loops, and `extra` beside them: `held`, which the unit does not declare and the judged module does. Bytes no walk wrote, which a test mounts and nothing else does.
@@ -158,13 +69,10 @@ fn covering_the_library(extra: bool) -> Certification {
             },
         )
     };
-    let mut entries = vec![
-        believed(Global::Authored(Qualifier::from(["sink"]))),
-        believed(reaches()),
-    ];
+    let mut entries = vec![believed(global("sink")), believed(global("reaches"))];
     if extra {
         entries.push((
-            Global::Authored(Qualifier::from(["held"])),
+            global("held"),
             Certified {
                 totality: Totality::Partial,
                 ..Certified::default()
@@ -175,71 +83,21 @@ fn covering_the_library(extra: bool) -> Certification {
     Certification::of(entries, [], [], Abroad::default())
 }
 
-/// [`carried_proof_definitions`] with `again : Vouched = held` beside the proof: a reader of `held` at a proof position, which a walk taking `held` for partial refuses.
-fn carried_proof_and_its_reader() -> Definitions {
-    core_text_module(&fill!(
-        "${VOUCHED}${KEEP}${HELD}\nlet /again: #{node = InductType} /Vouched() = /held;",
-        VOUCHED,
-        KEEP,
-        HELD
-    ))
-}
-
 /// A record answers for the unit it was filed with and for no name beside it: an entry under a name the unit does not declare classifies nothing.
 ///
-/// `Globals::partial` asks the record of the unit in scope that holds the name, and no other, so a record may carry an entry its unit answers for nowhere and classify nothing by it. The record here answers for the library and calls both its definitions total, so the proof beneath it and `again`, which reads the proof, are certified; the same record with `held` added as `Partial` — the judged module's own name, which the library does not declare — must certify them still. Read off any record holding the name, the entry would classify the judged module's `held` partial and refuse `again` for reaching it, a verdict nothing in scope has any standing to raise.
+/// A verdict is asked of the record of the unit in scope that holds the name, and of no other, so a record may carry an entry its unit answers for nowhere and classify nothing by it. The record here answers for the library and calls both its definitions total, so `held` beneath it and `again`, which reads `held`, are filed total; the same record with `held` added as `Partial`, the judged module's own name, which the library does not declare, must file them so still. Read off any record holding the name, the entry would classify the judged module's `held`, a verdict nothing in scope has any standing to give.
 #[test]
 fn a_record_answers_for_no_name_its_unit_does_not_declare() {
-    assert_eq!(
-        carried_beneath(
-            &carried_proof_and_its_reader(),
-            &covering_the_library(false)
-        ),
-        Vec::new(),
-        "a record covering its unit and calling it total is believed",
-    );
-    assert_eq!(
-        carried_beneath(&carried_proof_and_its_reader(), &covering_the_library(true)),
-        Vec::new(),
-        "an entry under a name the unit does not declare classified the judged module's own",
-    );
-}
-
-/// A proof reaching two partial definitions is refused by the one written first, whichever spells first, as the elaborator refuses one. Each is handed to `/keep`, a proof, which no checker unfolds, so reduction keeps both.
-#[test]
-fn a_proof_reaching_two_partial_definitions_names_the_first_written() {
-    for (first, second) in [("zeta", "alpha"), ("alpha", "zeta")] {
-        let verdicts = text_refusals(&fill!(
-            r#"${VOUCHED}
-#{rec = /${first}}
-let /${first}: (n: #NatType) -> #NatType = (n2: #NatType) => /${first}(n2);
-
-#{rec = /${second}}
-let /${second}: (n: #NatType) -> #NatType = (n2: #NatType) => /${second}(n2);
-
-let /keep: (g: (n: #NatType) -> #NatType, h: (n: #NatType) -> #NatType) ->
-    #{node = InductType}
-    /Vouched() =
-    (g: (n: #NatType) -> #NatType, h: (n: #NatType) -> #NatType) =>
-        #{node = Variant} /Vouched/qed(());
-
-let /held: #{node = InductType} /Vouched() = /keep(/${first}, /${second});
-"#,
-            VOUCHED,
-            first,
-            second
-        ));
-
-        assert!(
-            refuses(&verdicts, Some("held"), |error| matches!(
-                error,
-                Error::NotTotal {
-                    erased: Erased::Proof,
-                    reached: name,
-                } if *name == global(first)
-            )),
-            "a proof reaching `{first}` and then `{second}` was not refused by `{first}`: {verdicts:?}",
-        );
+    let module = fill!("${HELD}let /again: #NatType = /held;\n", HELD);
+    for extra in [false, true] {
+        let walked = carried_beneath(&module, &covering_the_library(extra));
+        for name in ["held", "again"] {
+            assert_eq!(
+                walked.certification().totality(&global(name)),
+                Some(Totality::Total),
+                "`{name}`, with an entry for a name the unit does not declare: {extra}",
+            );
+        }
     }
 }
 
@@ -247,16 +105,23 @@ let /held: #{node = InductType} /Vouched() = /keep(/${first}, /${second});
 #[test]
 fn a_carried_units_unfounded_definition_unfolds_to_nothing() {
     let library = text_certified(LIBRARY);
-    let sink = Global::Authored(Qualifier::from(["sink"]));
+    let sink = global("sink");
     assert_eq!(
         library.certification().totality(&sink),
         Some(Totality::Unfounded)
     );
 
-    let carried = AlreadyJudged::with(&reaching_library(false), library.certification());
+    let module = core_text_module(LIBRARY);
+    let carried = AlreadyJudged::with(&module, library.certification());
     let globals = carried.globals();
     assert!(globals.held(&sink).expect("in scope").value.is_none());
-    assert!(globals.held(&reaches()).expect("in scope").value.is_some());
+    assert!(
+        globals
+            .held(&global("reaches"))
+            .expect("in scope")
+            .value
+            .is_some()
+    );
 }
 
 /// `Pick`, a family whose cases a value tells apart, and `early : Nat`, a match on `Pick/l()` whose `r` arm, which no reduction takes and no rule types, holds `${arm}`.
@@ -400,6 +265,13 @@ end
     );
 }
 
+/// `Vouched`, a proposition of one case holding a unit, which is not defined.
+const VOUCHED: &str = r#"
+induct /Vouched: pub Prop
+| qed(u: {})
+end
+"#;
+
 /// A family's former and its constructors are settled by the walk that accepts its entry, and recorded `Total`, being made of that entry, by the walk's own verdict and never by a lookup's answer for a name it holds none for.
 #[test]
 fn a_familys_former_and_constructors_are_recorded_total() {
@@ -432,17 +304,15 @@ let /either: (b: #BoolType) -> (n: #NatType) -> #NatType =
         end;
 "#;
 
-/// A proof whose reduction leaves a name under a binder is asked that name's verdict and has read it: where the name stops being known to terminate and nothing else the proof read moves, a walk over the baseline refuses the proof as a whole walk does.
+/// A definition is filed by what it reaches: where a name stops being known to terminate and nothing else the definition read moves, a walk over the baseline files it as a whole walk does. `held` reaches `other` by way of `either`, whose arm no reduction contracts to it.
 #[test]
-fn a_proof_is_judged_again_where_a_name_its_reduction_leaves_unread_loses_its_verdict() {
+fn a_definition_is_filed_again_where_a_name_it_reaches_loses_its_verdict() {
     let module = |other: &str| {
         core_text_module(&fill!(
-            "${VOUCHED}${LIBRARY}${chosen}${KEEP}${held}",
-            VOUCHED,
+            "${LIBRARY}${chosen}${held}",
             LIBRARY,
             chosen = fill!(A_NAME_LEFT_UNDER_A_BINDER, other),
-            KEEP,
-            held = "\nlet /held: #{node = InductType} /Vouched() = /keep(/either(true));\n"
+            held = "\nlet /held: #NatType = /either(true)(0);\n"
         ))
     };
     let baseline = walked(&module(
@@ -451,21 +321,14 @@ fn a_proof_is_judged_again_where_a_name_its_reduction_leaves_unread_loses_its_ve
     let edited = module(
         "#{rec = /other}\nlet /other: (n: #NatType) -> #NatType = (n: #NatType) => /other(n);",
     );
-    let reaches_other = |verdicts: &[Refusal]| {
-        verdicts.len() == 1
-            && refuses(verdicts, Some("held"), |error| {
-                matches!(
-                    error,
-                    Error::NotTotal {
-                        erased: Erased::Proof,
-                        reached,
-                    } if *reached == global("other")
-                )
-            })
-    };
 
-    assert!(reaches_other(put().module(&edited, None).refusals()));
-    assert!(reaches_other(
-        walked_over(&edited, baseline.definitions(), baseline.certification()).refusals()
-    ));
+    for walked in [
+        put().module(&edited, None),
+        walked_over(&edited, baseline.definitions(), baseline.certification()),
+    ] {
+        assert_eq!(
+            walked.certification().totality(&global("held")),
+            Some(Totality::Partial)
+        );
+    }
 }

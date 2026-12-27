@@ -1,6 +1,6 @@
 //! A field that names a member of its group stores it: the field holds the member's parts, as it would written out by eta, and answering the record calls the member's leading lambdas alone.
 //!
-//! The rule is the totality decision's, *A call is read off a path* (`documentation/design/soundness/totality-of-the-erased-program.md`). Each control's `read`, where it has one, unfolds the group in a type, which neither checker does of a group that does not descend, so a loop leaves `read` out.
+//! The rule is the totality decision's, *A call is read off a path* (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`). Each control's `read`, where it has one, unfolds the group in a type, which neither checker does of a group that does not descend, so a loop leaves `read` out.
 
 use {super::test_support::*, curios_common::fill};
 

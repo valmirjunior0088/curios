@@ -1,6 +1,6 @@
 //! What a holder's summary states of the parts a field makes by storing a member: each attack hands a callback to a holder, or has the group hand an argument to the member it stores, so that a summary or a call left out would hide a recursion through it.
 //!
-//! The rule is the totality decision's, *A call is read off a path* and *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/totality-of-the-erased-program.md`). Each is put at `True`; taken to descend, the same recursion proves `False`.
+//! The rule is the totality decision's, *A call is read off a path* and *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`). Each is put at `True`; taken to descend, the same recursion proves `False`.
 
 use {super::test_support::*, curios_common::fill};
 
@@ -164,18 +164,11 @@ fn an_argument_of_a_stored_member_is_read_where_its_record_is_answered() {
     }
 }
 
-// A holder that takes no parameter and hands itself to the member it stores evaluates itself as it is answered, which the elaborator refuses before its recursion is asked after; the certifier, which evaluates nothing, refuses the recursion, read where the record is answered as any other argument's is. The control hands a record that names nothing of the group.
+// A holder that takes no parameter and hands itself to the member it stores evaluates itself as it is answered, and its recursion is read where the record is answered as any other argument's is, so neither checker finds it to end. The control hands a record that names nothing of the group.
 #[test]
-fn a_holder_handed_to_the_member_it_stores_is_refused_by_both() {
+fn a_holder_handed_to_the_member_it_stores_does_not_descend() {
     let declared = "let less(o: Order) -> Less => Less { lt(n) => let _ = order.ord(n); o.less.lt(n) };\n        let order: Order = Order { less = less(plain), ord = (n) => n };\n\n        let spin(n: Nat) -> True => order.less.lt(n);";
-    control(&attack(declared), b"ok")
-        .refused(&[("less(plain)", "less(order)")])
-        .by_elaborator_in("/spin", |error| {
-            matches!(error, curios_elab::Error::EvaluationCycle { .. })
-        })
-        .by_certifier_in("/spin", |error| {
-            matches!(error, curios_cert::Error::NotTotal { .. })
-        });
+    control(&attack(declared), b"ok").loops("/order", &[("less(plain)", "less(order)")]);
 }
 
 // A field of a member is stored as the parts under it, so a recursion through one is a recursion through the field that names it: `order` stores what `deep` holds two records down, and `less` a field lambda of `order`. Each loop has the part reach itself back, and is `less`'s, which `spin` only reaches.

@@ -103,7 +103,7 @@ pub fn park_bound(context: &mut Context, refused: bool) {
         plicity: Plicity::Implicit,
         position: 0,
     };
-    let (slot, hole) = context.fresh_metavar(nat(), None, provenance.clone(), true, None);
+    let (slot, hole) = context.fresh_metavar(nat(), None, provenance, true, None);
     if refused {
         context.note_refusal(slot, Refusal::default());
     }
@@ -111,7 +111,7 @@ pub fn park_bound(context: &mut Context, refused: bool) {
         ParkedWork::Discharge {
             slot,
             bound: nat(),
-            at: BoundAt::Argument(provenance),
+            at: BoundAt::Argument,
         },
         embed(&hole),
     );

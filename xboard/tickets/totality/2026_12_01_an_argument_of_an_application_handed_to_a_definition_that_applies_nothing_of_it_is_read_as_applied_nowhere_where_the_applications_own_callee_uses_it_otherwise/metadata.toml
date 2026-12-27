@@ -9,7 +9,7 @@ refused = [{ by = "elaborator", error = "TypeMismatch", within = "/step" }]
 [[witness]]
 what = "the same recursion, as a term"
 source = "a_recursion_in_a_lambda_handed_to_a_maker_whose_record_is_only_read.crsc"
-refused = [{ by = "certifier", error = "NotTotal" }]
+refused = [{ by = "certifier", error = "Mismatch", within = "/step" }]
 
 [[witness]]
 what = "the same recursion with the member itself handed to `make`, bare"

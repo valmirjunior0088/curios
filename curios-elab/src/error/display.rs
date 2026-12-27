@@ -7,15 +7,14 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm, ErasedSite,
-        Error, Followed, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
-        RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, Watched,
-        Whose, WrittenLiteral, asked_apart,
+        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm, Error, Given,
+        GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape, RecordKeyword, Reported,
+        ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
+        asked_apart,
     },
     crate::{Answer, Cause, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
-        Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, Erased, MemberLabel,
-        Undescended,
+        Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
     curios_common::{
         Code, DEFECT_LINE, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style,
@@ -684,73 +683,6 @@ fn readable(type_: &Term) -> bool {
     )
 }
 
-/// What a refusal of an erased position calls the term it refuses, and whether that is many.
-struct Subject {
-    said: String,
-    plural: bool,
-}
-
-impl Subject {
-    /// The subject with the verb it takes: `singular` of one, `plural` of many, `it reaches` and `they reach`.
-    fn with(&self, singular: &str, plural: &str) -> String {
-        let verb = match self.plural {
-            true => plural,
-            false => singular,
-        };
-        format!("{} {verb}", self.said)
-    }
-}
-
-/// What a refusal of an erased position calls the term it refuses: a term met within a definition as the term it is there, a type or a proof in it, and every other site as the declaration's part it names, which a fact on `f` says first, a site of more than one member in the plural.
-fn erased_subject(
-    f: &mut Said,
-    site: &ErasedSite,
-    erased: Erased,
-    spelling: &Rc<Spelling>,
-) -> Subject {
-    match site {
-        ErasedSite::Within {
-            definition,
-            settled,
-        } => {
-            let place = match definition {
-                Some(name) => format!("`{}`", spelling.symbol(name)),
-                None => "the entrypoint".to_string(),
-            };
-            let said = match settled {
-                Some(what) => format!("{what} in {place}"),
-                None => format!("a {erased} in {place}"),
-            };
-            Subject {
-                said,
-                plural: false,
-            }
-        }
-        site => match site.members() > 1 {
-            true => {
-                f.stating(format_args!(
-                    "{} are {erased} positions",
-                    site.phrase(spelling)
-                ));
-                Subject {
-                    said: "they".to_string(),
-                    plural: true,
-                }
-            }
-            false => {
-                f.stating(format_args!(
-                    "{} is a {erased} position",
-                    site.phrase(spelling)
-                ));
-                Subject {
-                    said: "it".to_string(),
-                    plural: false,
-                }
-            }
-        },
-    }
-}
-
 /// A declaration a refusal says is reached, as a reader finds it: a definition by its name, and a witness, which has none, by the concept it witnesses and the key it is declared at.
 fn reached(declaration: &Global, spelling: &Rc<Spelling>) -> String {
     match declaration {
@@ -804,31 +736,6 @@ fn round_said(circuit: &Circuit) -> String {
             series(&back, "and")
         ),
     }
-}
-
-/// The places a refusal of a position names on the way to why it may not terminate, each with what stands there: each definition followed reaching the next, then each call of the circuit in the order it goes round.
-pub fn followed_notes(
-    followed: &Followed,
-    spelling: &Rc<Spelling>,
-) -> Vec<(Option<Extent>, String)> {
-    let mut notes = followed
-        .hops
-        .iter()
-        .map(|hop| {
-            (
-                hop.at,
-                format!(
-                    "{} reaches {} here",
-                    reached(&hop.from, spelling),
-                    reached(&hop.to, spelling)
-                ),
-            )
-        })
-        .collect::<Vec<_>>();
-    if let Some(undescended) = &followed.divergence {
-        notes.extend(undescended_notes(undescended));
-    }
-    notes
 }
 
 /// Each call of a recursion that does not descend a refusal names, at its place, with what it hands on, in the order the circuit goes round: none where the closure outgrew its bound.
@@ -931,62 +838,6 @@ fn named(part: &CircuitPart) -> Option<&str> {
 fn witness_never_called(said: &mut Said) {
     said.stating("a witness is never called");
     said.stating("its parameters are filled from the goal it is resolved for");
-}
-
-/// The recursive definitions `quoted` name, as a site of them is named: the recursive definition `f`, and the recursive definitions `f` and `g`.
-fn recursive_definitions(quoted: &[String]) -> String {
-    match quoted.len() > 1 {
-        true => format!("the recursive definitions {}", series(quoted, "and")),
-        false => format!("the recursive definition {}", series(quoted, "and")),
-    }
-}
-
-impl ErasedSite {
-    /// How many members this site names: a group's, where it is one, and one otherwise.
-    fn members(&self) -> usize {
-        match self {
-            ErasedSite::Recursive(names) => names.len(),
-            _ => 1,
-        }
-    }
-
-    /// This site as a refusal's sentence names it, each declaration spelled for the reader.
-    pub fn phrase(&self, spelling: &Rc<Spelling>) -> String {
-        let quoted = |name: &Global| format!("`{}`", spelling.symbol(name));
-        match self {
-            ErasedSite::TypeOf(name) => format!("the type of {}", quoted(name)),
-            ErasedSite::BodyOf(name) => format!("the body of {}", quoted(name)),
-            ErasedSite::Within {
-                definition,
-                settled,
-            } => {
-                let place = match definition {
-                    Some(name) => quoted(name),
-                    None => "the entrypoint".to_string(),
-                };
-                match settled {
-                    Some(what) => format!("{what} in {place}"),
-                    None => place,
-                }
-            }
-            ErasedSite::ParameterOf(name) => format!("a parameter of {}", quoted(name)),
-            ErasedSite::IndexOf(name) => format!("an index of {}", quoted(name)),
-            ErasedSite::PayloadOf {
-                family,
-                constructor,
-            } => format!("the payload of `{}/{constructor}`", spelling.symbol(family)),
-            ErasedSite::FieldOf(name) => format!("a field of {}", quoted(name)),
-            ErasedSite::Recursive(names) => {
-                recursive_definitions(&names.iter().map(quoted).collect::<Vec<_>>())
-            }
-            ErasedSite::Bound { callee, binder } => {
-                callee.slot("bound", binder.as_deref(), spelling)
-            }
-            ErasedSite::OperandBound(operation) => {
-                format!("the bound of `{}`", operation.spelled(spelling))
-            }
-        }
-    }
 }
 
 /// What a pattern of `shape` takes apart, as a report on a column whose patterns disagree says it.
@@ -1980,37 +1831,6 @@ impl Displayed<'_> {
                 ));
                 f.stating(format_args!("through {through}"));
                 f.stating("a record held so has no finite value, or no end to comparing two of it: hold it through a family, as `Option` holds one, or declare it as an `induct`");
-            }
-            Error::PartialInErasedPosition {
-                erased,
-                site,
-                followed,
-            } => {
-                let advice = match erased {
-                    Erased::Type => {
-                        "a type unfolds the recursion its own declaration writes, which must descend, or type formation may not terminate"
-                    }
-                    Erased::Proof => {
-                        "erasure deletes proofs, so a proof that may not terminate proves anything"
-                    }
-                };
-                f.text("may not terminate");
-                let subject = erased_subject(f, site, *erased, spelling);
-                match &followed.offender {
-                    Some(offender) => f.stating(format_args!(
-                        "{} {}, which is not known to terminate",
-                        subject.with("reaches", "reach"),
-                        reached(offender, spelling)
-                    )),
-                    None => f.stating(format_args!(
-                        "{}",
-                        subject.with("is not known to terminate", "are not known to terminate")
-                    )),
-                }
-                if let Some(divergence) = &followed.divergence {
-                    undescended_stated(f, divergence);
-                }
-                f.stating(advice);
             }
             Error::NotAStructType { found } => {
                 f.text("not a struct");

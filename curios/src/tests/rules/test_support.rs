@@ -164,7 +164,7 @@ fn examined(budget: u64, source: &str) -> Refusals {
 
 /// The verdict each checker records of the definition `at` of `source`: the elaborator's, then the certifier's.
 ///
-/// The certifier records an item it refused as one whose recursion does not descend, whatever it refused it for, so a program it refuses for anything but such a recursion shows nothing and fails here. Two refusals are of one: a proof or a type that reaches it, and its answering a type of which no value was found, asked of a recursion the certifier's own walk found not to descend and of no other.
+/// The certifier records an item it refused as one whose recursion does not descend, whatever it refused it for, so a program it refuses for anything but such a recursion shows nothing and fails here. One refusal is of one: its answering a type of which no value was found, asked of a recursion the certifier's own walk found not to descend and of no other.
 fn recorded(source: &str, at: &str) -> [Totality; 2] {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
     let judging = Judging::default();
@@ -175,12 +175,10 @@ fn recorded(source: &str, at: &str) -> [Totality; 2] {
     } = typecheck_with_prelude(&judging, &entrypoint, &RootSource::none())
         .expect("the elaborator builds the program");
     let (refusals, certification) = concluded_with_prelude(&program, &judging);
-    if let Some(refusal) = refusals.iter().find(|refusal| {
-        !matches!(
-            refusal.error,
-            curios_cert::Error::NotTotal { .. } | curios_cert::Error::NoValue { .. }
-        )
-    }) {
+    if let Some(refusal) = refusals
+        .iter()
+        .find(|refusal| !matches!(refusal.error, curios_cert::Error::NoValue { .. }))
+    {
         panic!(
             "the certifier refuses the program for another reason: {} in {}",
             refusal.error.variant_name(),
@@ -324,6 +322,15 @@ impl Refusals {
         );
 
         self
+    }
+
+    /// The certifier alone refused the program, at the recursion `at` for building no value of what it answers: the elaborator, which asks no value of a recursion, refused nothing.
+    pub fn for_no_value_alone(&self, at: &str) -> &Self {
+        self.not_by_elaborator(|_| true);
+
+        self.by_certifier_in(at, |error| {
+            matches!(error, curios_cert::Error::NoValue { .. })
+        })
     }
 
     /// Whether the certifier judged the program, which it does wherever the elaborator built it a module: a refusal is then the certifier's, or an obligation the elaborator reported.

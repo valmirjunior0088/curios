@@ -183,7 +183,7 @@ fn classify_under(
             Some(sort) => sort.map_err(ReduceError::Universe)?.sort(),
             None => return Err(NoSort::Untyped),
         },
-        // A *non-empty* record of propositions is a proposition. The empty tuple `{}` is unit rather than a proposition, so it stays `Type` (the `_` arm): a computation answering it is data, kept and run, where one at a proposition is a proof, erased unevaluated and owing proof totality; and it fits a `Type` parameter, the `A` of the `bind` every `!` calls among them, which no proposition does.
+        // A *non-empty* record of propositions is a proposition. The empty tuple `{}` is unit rather than a proposition, so it stays `Type` (the `_` arm): a computation answering it is data, kept and run, where one at a proposition is a proof, erased unevaluated; and it fits a `Type` parameter, the `A` of the `bind` every `!` calls among them, which no proposition does.
         Subterm::TupleType(TupleType { telescope, .. }) if !telescope.is_empty() => {
             // A later field may mention an earlier one, so each opened binder joins `opened` before the walk descends. See the `FuncType` arm below for what leaving it out costs. Each field is opened once, at every binder before it: opening binder by binder would rewrite every later field, whose metavariable spines name every earlier one.
             let mut levels = Vec::new();

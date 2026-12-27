@@ -224,10 +224,9 @@ impl<'s> Context<'s> {
         self.typing.frames.open_body();
     }
 
-    /// [`Frames::assume`](super::Frames::assume), stamping the write, and filed with the terms recorded, so a type a recorded term settled at is classed where it is headed by the local once its scope is gone ([`Context::checked_assumptions`]).
+    /// [`Frames::assume`](super::Frames::assume), stamping the write.
     pub(crate) fn assume(&mut self, name: &Free, type_: &Term) {
         self.typing.caches.note_write();
-        self.underway.checked.record_local(*name, type_.clone());
         self.typing.frames.assume(name, type_);
     }
 
@@ -243,9 +242,6 @@ impl<'s> Context<'s> {
             return;
         }
         self.typing.caches.invalidate_for_reassumption();
-        for (name, type_) in &bindings {
-            self.underway.checked.record_local(*name, type_.clone());
-        }
         self.typing.frames.assume_all(bindings);
     }
 
@@ -785,18 +781,6 @@ impl<'s> Context<'s> {
         }
 
         body
-    }
-
-    /// [`Frames::declaration_term`](super::Frames::declaration_term), and a need as [`Context::declaration_body`] records one.
-    pub(crate) fn declaration_term(&self, name: &Global) -> Option<&Term> {
-        self.asks(name, Question::Body);
-        let term = self.typing.frames.declaration_term(name);
-        match term {
-            Some(_) => {}
-            None => self.absent(&Mention::Declaration(*name)),
-        }
-
-        term
     }
 
     /// [`Frames::var_reduct`](super::Frames::var_reduct), and a name to unstick as [`Context::definition_body`] records one.

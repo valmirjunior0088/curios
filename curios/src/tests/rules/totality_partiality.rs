@@ -1,8 +1,6 @@
-//! A partial definition's place: usable in a program, kept folded where a checker reads a type, and refused in a proof; a type's own loops diagnosed rather than aborted.
+//! A loop's place: usable in a program, and named in a type or a proof, where it stays folded; a type's own loops diagnosed rather than aborted.
 
-use {
-    super::test_support::*, crate::test_support::*, curios_analysis::Erased, curios_common::fill,
-};
+use {super::test_support::*, crate::test_support::*, curios_common::fill};
 
 // The route no analysis of *value*-level partiality can see. The exploit has no value-level `rec`, no `exit`, and no negative occurrence in any declaration: a lambda, a constructor application, and one application. The knot is tied entirely by `rec Bad : Type`, which `decide_polarities` never looks at, because a `rec` is neither an `induct` nor a `struct`. The control's alias is `Sink({})`, which ties nothing, and `delta` refutes a unit with it.
 #[test]
@@ -39,38 +37,9 @@ fn a_type_level_rec_cannot_tie_the_negative_knot() {
     });
 }
 
-// A term is a type where its type reduces to a sort, written as one or not: `_T`'s recursive call has type `_U(j + 1)`, which is no sort as written and is `Type` once `_U`'s match on a successor reduces, so the call is a type position, and one that does not descend is refused by the elaborator as the certifier refuses it. The control recurses on `j` under an arm that rules zero out, which descends.
+// The knot tied through a value that holds a type, `P.0` being `Sink(P.0)` as `P` would unfold: `P` does not descend, so it unfolds nowhere, and `P.0` is a type nothing is known of, which no match takes apart. The control's projection is `Sink({})`, which ties nothing.
 #[test]
-fn a_term_whose_type_reduces_to_a_sort_is_a_type_position() {
-    control(
-        r#"
-        let _U(k: /std/Nat) -> Type => match k | 0 => Type | _ + 1 => Type end;
-
-        let _T(k: /std/Nat) -> _U(k) =>
-            match k
-            | 0 => /std/Nat
-            | j + 1 => match j | 0 => /std/Nat | _ + 1 => _T(j) end
-            end;
-
-        /std/print("ok")
-        "#,
-        b"ok",
-    )
-    .refused(&[("_T(j)", "_T(j + 1)")])
-    .by_elaborator_in("/_T", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Type,
-                ..
-            }
-        )
-    });
-}
-
-// The control's projection is `Sink({})`, which ties nothing.
-#[test]
-fn a_partial_type_behind_a_projection_is_still_a_type() {
+fn a_type_a_value_holds_of_itself_ties_no_knot() {
     control(
         r#"
         induct Sink(A : Type) : pub Type
@@ -98,9 +67,10 @@ fn a_partial_type_behind_a_projection_is_still_a_type() {
             "let boom : /std/Bool/False = delta(Sink/sink(delta));",
         ),
     ])
-    .by_elaborator_in("/P", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    });
+    .by_elaborator_in("/delta", |error| {
+        matches!(error, curios_elab::Error::NotAInductType { .. })
+    })
+    .folding(|folded| folded.definition == global("/P"));
 }
 
 // A total type-level function applied to a partial value ties no knot. Nothing here is a partial type former: `Shape` is structurally recursive and total, and `inf` an ordinary partial function into an ordinary data type, `Unfounded`, which no checker unfolds. So `Shape(inf(()))` is a stuck application and never `Sink(Shape(inf(())))`, and the match `delta` would take apart finds no family to take it apart as. The control applies `Shape` to a total value.
@@ -150,28 +120,6 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
     .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
 }
 
-// The entrypoint's trailing expression is not a top-level item — lowering leaves it in `Module::body`. An obligation seeded only from `items` sees nothing here. The items below stand, `held` answering a record, which owes no termination; the offending proof lives entirely inside the final term. The control's `held` returns.
-#[test]
-fn the_entrypoint_expression_is_not_a_blind_spot() {
-    control(
-        r#"
-        struct Held : pub Type { p : /std/Bool/True }
-
-        let held(u : {}) -> Held => Held { p = /std/Bool/True/qed() };
-
-        /std/print((() =>
-            let _p : /std/Bool/True = held(()).p;
-            "ok")()
-        )
-        "#,
-        b"ok",
-    )
-    .refused(&[("=> Held { p = /std/Bool/True/qed() };", "=> held(u);")])
-    .by_elaborator_in("entry", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    });
-}
-
 // A shape that would abort the compiler rather than reject the program: reducing `Bad` rebuilds an arrow whose domain is `Bad`, so elaborating the first *use* would overflow the stack long before any whole-module gate could run. This is what the check made where a recursion is elaborated exists for, and the only claim it makes is that the compiler answers instead of dying. The control's arrow is out of the unit.
 #[test]
 fn a_type_level_rec_through_an_arrow_is_diagnosed_not_aborted() {
@@ -218,7 +166,7 @@ fn a_partial_definition_stays_usable_in_a_program() {
     assert_eq!(run(source), b"8");
 }
 
-// A type-level loop that is not productive stays folded and spends nothing. `Shape` is total, descending structurally on `F`, and `inf` an `Unfounded` function no checker unfolds, so `Shape(inf(()))` is a stuck application at once: `here`'s signature forms, and the call that hands it a `Nat` is refused as a mismatch naming `inf`, where an unfolding `inf` would spin until the budget was spent. Type totality is seeded two ways, written type positions and the terms elaboration settled at a sort, and neither has anything to say of it: the declaration writes no recursion of its own. The control applies `Shape` to a total value.
+// A type-level loop that is not productive stays folded and spends nothing. `Shape` is total, descending structurally on `F`, and `inf` an `Unfounded` function no checker unfolds, so `Shape(inf(()))` is a stuck application at once: `here`'s signature forms, and the call that hands it a `Nat` is refused as a mismatch naming `inf`, where an unfolding `inf` would spin until the budget was spent. The control applies `Shape` to a total value.
 #[test]
 fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
     control(
@@ -251,7 +199,7 @@ fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
     .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
 }
 
-// A struct *field* is a written type position elaboration forces, and a type-level loop written there is no fault, the two fixtures below being its two halves. A productive field forms a structure nothing builds a value of, and the program runs, `Shape(inf(()))` with `inf` withheld being a stuck application; it runs with `inf` unfolding too, so the fold is not what this half rests on.
+// A struct *field* is a type elaboration forces, and a type-level loop written there is no fault, the two fixtures below being its two halves. A productive field forms a structure nothing builds a value of, and the program runs, `Shape(inf(()))` with `inf` withheld being a stuck application; it runs with `inf` unfolding too, so the fold is not what this half rests on.
 #[test]
 fn a_productive_type_level_loop_in_a_struct_field_stays_folded() {
     let source = r#"
@@ -328,7 +276,7 @@ fn the_prelude_shapes_a_user_program_leans_on_still_elaborate() {
 
 // The size order at a type-level recursion: `Bad` recurses on `g(0)`, an application of a datum's payload, which general recursion may have built to hand back the `c(g)` it was projected from, `let loop : (Nat) -> F = (n) => F/c(loop)`, so the application is no child of the case and `Bad` is a type-level recursion that does not descend, refused at its own declaration. The control recurses on a payload that is no function, which is a child.
 #[test]
-fn a_type_recursing_through_an_application_of_a_datums_payload_is_refused() {
+fn a_type_recursing_through_an_application_of_a_datums_payload_does_not_descend() {
     control(
         r#"
         use /std/{Nat}
@@ -350,20 +298,14 @@ fn a_type_recursing_through_an_application_of_a_datums_payload_is_refused() {
         "#,
         b"ok",
     )
-    .refused(&[
-        ("| c(g : F)", "| c(g : (Nat) -> F)"),
-        ("Bad(g)", "Bad(g(0))"),
-        ("Bad(F/c(F/z()))", "Bad(F/c((n) => F/z()))"),
-    ])
-    .by_elaborator_in("/Bad", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Type,
-                ..
-            }
-        )
-    });
+    .loops(
+        "/Bad",
+        &[
+            ("| c(g : F)", "| c(g : (Nat) -> F)"),
+            ("Bad(g)", "Bad(g(0))"),
+            ("let held : Bad(F/c(F/z())) = ();", ""),
+        ],
+    );
 }
 
 // The fold across the unit boundary: a definition the prelude's walk filed `Unfounded` is withheld in every unit that mounts it, read off the archived record alone. `Json/decode` reaches such a parser, `/std/Json/decode/value`, so `Bad("1")`, which would be `Nat` were the parser unfolded, since `"1"` parses, stands as written, and `0` is no value of it; a unit that read the archive's parser by its body would accept the call. The refusal names the parser through `Bad`, the name its side stands on as written. The control computes through `Option/to_result`, which the prelude's walk found total.
@@ -395,10 +337,10 @@ fn a_partial_prelude_definition_stays_folded_in_a_user_unit() {
     });
 }
 
-// The positions a program writes a proof or a type at, each reaching a definition not known to terminate: a `let` at a proposition, a structure's field, a case's payload, an implicit argument, a witness's method and the type a definition states. `curios_cert`'s `recheck::proposition_tests` puts the same positions to the certifier under this name, with the ones only Curios/Core writes. The control states each position at `True` through `Claim`, its definitions answering at once.
+// The positions a program writes a proof at, each reading one of `False` off a loop: a `let` at a proposition, a structure's field, a case's payload, an implicit argument and a witness's method. None is refused where it stands: the loop answers a type of which no value is found, and is refused where it is declared. `curios_cert`'s `recheck::proposition_tests` puts the same positions to the certifier under this name, with the ones only Curios/Core writes. The control states each position at `True` through `Claim`, its definition answering at once.
 #[test]
-fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
-    let refusals = control(
+fn a_proof_of_a_falsehood_read_off_a_loop_is_refused_at_the_loop_wherever_it_stands() {
+    control(
         r#"
         use /std/{Nat, Bool}
         use /std/Bool/{True, False, Holds}
@@ -410,7 +352,6 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
         concept Lawful(A: Type): Type { op(A) -> A, law(x: A) -> Claim }
 
         let spin(u: {}) -> Box => Box { p = True/qed() };
-        let decide(u: {}) -> Bool => true;
         let take(@_: Claim) -> Nat => 0;
 
         pub let in_a_let: Nat = let _: Claim = spin(()).p; 0;
@@ -418,9 +359,8 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
         pub let in_a_payload: Wit = Wit/w(spin(()).p);
         pub let in_an_implicit: Nat = take(@spin(()).p);
         satisfy Lawful(Nat) { op(x) => x, law(_) => spin(()).p }
-        pub let in_a_signature(_: Holds(decide(()))) -> Nat => 0;
 
-        /std/print(Nat/to_str(in_a_let + in_an_implicit + in_a_signature(True/qed())))
+        /std/print(Nat/to_str(in_a_let + in_an_implicit))
         "#,
         b"0",
     )
@@ -430,36 +370,8 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
             "let spin(u: {}) -> Box => Box { p = True/qed() };",
             "let spin(u: {}) -> Box => spin(u);",
         ),
-        (
-            "let decide(u: {}) -> Bool => true;",
-            "let decide(u: {}) -> Bool => decide(u);",
-        ),
-    ]);
-
-    for at in [
-        "/in_a_let",
-        "/in_a_field",
-        "/in_a_payload",
-        "/in_an_implicit",
-        "/witness~/Lawful(Nat)",
-    ] {
-        refusals.by_elaborator_in(at, |error| {
-            matches!(
-                error,
-                curios_elab::Error::PartialInErasedPosition {
-                    erased: Erased::Proof,
-                    followed,
-                    ..
-                } if followed.offender == Some(global("/spin"))
-            )
-        });
-    }
-    // A signature naming a loop it never applies forms, `decide` withheld, and the call that hands it `qed` is refused, `Holds(decide(()))` standing as written.
-    refusals
-        .by_elaborator_in("entry", |error| {
-            matches!(error, curios_elab::Error::TypeMismatch { .. })
-        })
-        .folding(|folded| folded.definition == global("/decide") && folded.through.is_none());
+    ])
+    .for_no_value_alone("/spin");
 }
 
 // A match on data is taken by its scrutinee's value, a match reading nothing of its scrutinee being one that states the proposition it eliminates, so an arm its indices rule out, which the certifier types none of, is reached by no reduction over a call that never returns: the type and the proof that would read it are refused, while the elaborator types the arm a reader wrote. `curios_cert`'s `recheck::closed_computation_tests` puts the module to the certifier under this name. The control's call returns the case the arm names.
@@ -496,9 +408,6 @@ fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
             matches!(error, curios_elab::Error::TypeMismatch { .. })
         });
     }
-    refusals.not_by_elaborator(|error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    });
 }
 
 // A family's index type naming a loop forms, the loop withheld: `F`'s index is typed `Eq()(spin(0), 0)` in the refusal, which stands as written, `spin` never descending, so `f`'s target `Eq/refl()` is no proof of it and is refused as a mismatch naming `spin`. The control types the index at `fine(0)`, which answers.
@@ -526,9 +435,9 @@ fn a_family_whose_index_type_names_a_loop_stays_folded() {
     .folding(|folded| folded.definition == global("/spin") && folded.through.is_none());
 }
 
-// A proof standing as a match's scrutinee and naming a loop is refused by proof totality, by the loop's name, in both checkers: `spin` is `Unfounded`, so it is defined with no value, and the index unification the match asks of `Eq()(spin(0), spin(0))` reads `spin(0)` as it stands. The control's lemma stands at a value that terminates.
+// A proof standing as a match's scrutinee may name a loop: `spin` is `Unfounded`, so it is defined with no value, and the index unification the match asks of `Eq()(spin(0), spin(0))` reads `spin(0)` as it stands, spending no budget on it. Nothing computes the proof, so the program answers. The control's lemma stands at a value that terminates.
 #[test]
-fn a_proof_scrutinee_naming_a_loop_is_refused_by_name_and_not_by_the_budget() {
+fn a_proof_scrutinee_naming_a_loop_is_accepted() {
     control(
         r#"
         use /std/{Nat, Eq}
@@ -544,29 +453,10 @@ fn a_proof_scrutinee_naming_a_loop_is_refused_by_name_and_not_by_the_budget() {
         "#,
         b"0",
     )
-    .refused(&[("lemma(@fine(0))", "lemma(@spin(0))")])
-    .by_elaborator_in("/v", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Proof,
-                followed,
-                ..
-            } if followed.offender == Some(global("/spin"))
-        )
-    })
-    .by_certifier_in("/v", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .edited(&[("lemma(@fine(0))", "lemma(@spin(0))")], b"0");
 }
 
-// A type may name a loop it never applies: a finished declaration whose recursion does not descend unfolds to nothing in either checker, so a type naming it reaches nothing that loops, and type totality asks no more of it. `spin` is such a declaration, and so is the witness `Joint` resolves to for a pair of actions, whose method runs `Io/both`: a parameter type counting a list `spin` is mapped over, a pair's answers read through the witness's `Answers`, and a list of actions `spin` is mapped over counted through a function's result type, each formerly refused as a type reaching what may not terminate, are accepted, and run.
+// A type may name a loop it never applies: a finished declaration whose recursion does not descend unfolds to nothing in either checker, so a type naming it reaches nothing that loops. `spin` is such a declaration, and so is the witness `Joint` resolves to for a pair of actions, whose method runs `Io/both`: a parameter type counting a list `spin` is mapped over, a pair's answers read through the witness's `Answers`, and a list of actions `spin` is mapped over counted through a function's result type, each formerly refused as a type reaching what may not terminate, are accepted, and run.
 #[test]
 fn a_type_naming_a_loop_it_never_applies_is_accepted() {
     let preamble = r#"
@@ -654,9 +544,9 @@ fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
     });
 }
 
-// A type may name a loop, and a proof standing in it may not: `T`'s body is a type, and the scrutinee of its match is a proof, `lemma` instantiated at `spin(0)`, which proof totality refuses by name wherever it stands. The control instantiates `lemma` at a value that terminates.
+// A type may name a loop, and so may a proof standing in it: `T`'s body is a type, and the scrutinee of its match is a proof, `lemma` instantiated at `spin(0)`, which fires as any closed proof does, `T` being `True`. The control instantiates `lemma` at a value that terminates.
 #[test]
-fn a_proof_standing_in_a_type_and_naming_a_loop_is_refused() {
+fn a_proof_standing_in_a_type_may_name_a_loop() {
     control(
         r#"
         use /std/{Nat, Eq}
@@ -673,26 +563,7 @@ fn a_proof_standing_in_a_type_and_naming_a_loop_is_refused() {
         "#,
         b"ok",
     )
-    .refused(&[("lemma(@fine(0))", "lemma(@spin(0))")])
-    .by_elaborator_in("/T", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Proof,
-                followed,
-                ..
-            } if followed.offender == Some(global("/spin"))
-        )
-    })
-    .by_certifier_in("/T", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .edited(&[("lemma(@fine(0))", "lemma(@spin(0))")], b"ok");
 }
 
 // A family indexing a payload by a type-level function and instantiated at a loop ties no knot: `Trap(inf(()))`'s payload is `Shape(inf(()))`, a stuck application with `inf` withheld, so the match `delta` would take it apart by finds no family. `curios-cert`'s `recheck::elimination_tests` puts the same family to the certifier under this name, at a value that reads itself, which erasure refuses and Core text can hold. Rename both or neither. The control instantiates `Trap` at a value that terminates, whose payload is `Sink({})`.

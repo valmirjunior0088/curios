@@ -19,16 +19,16 @@ use {
         Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized, refused_entry,
     },
     crate::{
-        Answered, Context, Declared, ErasedSite, Error, Established, GoalReport, GoalSite,
-        Published, Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_is_unfolded_to,
-        body_levels, check, check_concept_registry, check_is_sort, check_proof_totality,
-        check_type_totality, classify_totality, compared_levels, decide_polarities,
-        definition_variances, field_variances, finalize_definition, finalize_signature,
-        goals_written, group_levels, hold_prop, member_variances, parameter_field,
-        premise_answering, record_definition_totalities, record_superclasses, record_variances,
-        reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
-        state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail, zonk_arity,
-        zonk_entry, zonk_published, zonk_solved_term_metas, zonk_sort,
+        Answered, Context, Declared, Error, Established, GoalReport, GoalSite, Published, Readers,
+        RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to, body_levels, check,
+        check_concept_registry, check_is_sort, classify_totality, compared_levels,
+        decide_polarities, definition_variances, field_variances, file_settled_places,
+        finalize_definition, finalize_signature, goals_written, group_levels, hold_prop,
+        member_variances, parameter_field, premise_answering, record_definition_totalities,
+        record_superclasses, record_variances, reduce_with, register_witness, report_goals,
+        result_sort_only_metas, sort_family_levels, state_proof_binders, stuck_on_goal,
+        superclass_targets, test_program_tail, zonk_arity, zonk_entry, zonk_published,
+        zonk_solved_term_metas, zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -565,17 +565,16 @@ fn elaborate_module_let(
                 types: vec![type_.clone()],
                 slots: vec![slot],
             };
-            let site = |_: &[usize]| ErasedSite::Recursive(vec![def.name]);
             context.within_group(vec![(def.name, own)], |context| {
                 let body = check(context, &def.body, type_.clone())?;
-                settling.settle(context, std::slice::from_ref(&body), &site)?;
+                settling.settle(context, std::slice::from_ref(&body))?;
                 context.fill_rec_slot(slot, body.substitute(&[(own, read.clone())]));
                 context.sweep_parked()?;
                 // A witness that reads one of its own methods reads that method's term, so its body names itself only where a method reaches itself.
                 let body =
                     own_methods_read(context, def.name, &zonk_solved_term_metas(context, &body));
                 context.drain_parked()?;
-                settling.close(context, std::slice::from_ref(&body), &site)?;
+                settling.close(context, std::slice::from_ref(&body))?;
                 Ok::<_, Error>(zonk_solved_term_metas(context, &body))
             })
         })?,
@@ -630,7 +629,7 @@ fn elaborate_module_let(
     }
 
     if let Item::Rec(rec) = &item {
-        // Classified as the group it now is, not assumed total the way a `let` may be: a witness that evaluates itself descends on nothing, and the erasure obligations are entitled to know.
+        // Classified as the group it now is, not assumed total the way a `let` may be: a witness that evaluates itself descends on nothing, and is then withheld from everything that reads it.
         let verdict = group_totality(context, rec.group())?;
         context.define_member(rec.member(0), &def.kind, !verdict.is_total());
         context.set_universe_context(&name, universe_context.clone());
@@ -659,7 +658,7 @@ fn elaborate_module_let(
 
     context.restore_checked_site(outer_site);
 
-    // Classify now, so a later item's *written* type can be refused before it is reduced. A `let` is its own group, hence total as far as the group verdict is concerned.
+    // Classify now: a later item reads this verdict for its own. A `let` is its own group, hence total as far as the group verdict is concerned.
     record_definition_totalities(context, &item.definitions(), Totality::Total)?;
     // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
     if let Some(Some(applications)) = definition_applications(context, &body).probed()? {
@@ -1515,15 +1514,6 @@ fn elaborate_members(
         .map(|type_| type_.substitute(&through))
         .collect::<Vec<_>>();
     context.reassume_all(locals.iter().copied().zip(read.iter().cloned()).collect());
-    let site = |members: &[usize]| {
-        ErasedSite::Recursive(
-            members
-                .iter()
-                .filter_map(|member| defs.get(*member))
-                .map(|def| def.name)
-                .collect(),
-        )
-    };
     let settling = Settling {
         declared: defs.iter().map(|def| def.name).collect(),
         names: locals.to_vec(),
@@ -1541,14 +1531,13 @@ fn elaborate_members(
         context.restore_checked_site(outer_site);
         bodies.push(body);
     }
-    settling.settle(context, &bodies, &site)?;
+    settling.settle(context, &bodies)?;
     for (slot, body) in settling.slots.iter().zip(&bodies) {
         context.fill_rec_slot(*slot, body.substitute(&through));
     }
     context.retry_parked()?;
     context.drain_parked()?;
-    // Before the members are defined into the context, because the shape this refuses makes reducing a *use* of one of them unfold without end.
-    settling.close(context, &bodies, &site)?;
+    settling.close(context, &bodies)?;
 
     // Materialized before the group closes: what a solution spells as a member's slot becomes the member's local here, while the group's binder can still close over it.
     let types = types
@@ -1709,67 +1698,37 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
         .settle_checked(recorded)
         .map_err(|error| error.in_declaration(declared.iter().copied()))?;
     // An attempt that read something unfinished is void whatever it concludes, so nothing is decided of what it published.
-    // An obligation the item breaks is the item's as much as a refusal of it is, and is reported under its name.
-    let obligations = match context.needs_nothing() {
-        true => settle_published(context, &mut published, recorded)
-            .map_err(|error| error.in_declaration(declared.iter().copied()))?
-            .into_iter()
-            .map(|error| {
-                error
-                    .settled(context)
-                    .in_declaration(declared.iter().copied())
-            })
-            .collect(),
-        false => Vec::new(),
-    };
+    if context.needs_nothing() {
+        settle_published(context, &mut published, recorded)
+            .map_err(|error| error.in_declaration(declared.iter().copied()))?;
+    }
 
     Ok(Elaborated::Published {
         item: published.item,
-        obligations,
+        obligations: Vec::new(),
     })
 }
 
-/// Decide what a published declaration's cells hold beyond its terms, and hand back the erasure obligations it breaks: the polarity vector of each entry it declares, written on the entry; each definition's totality, recorded for the unit to file; and type totality and proof totality over the item's positions and the terms recorded since `recorded`, which are taken.
+/// Decide what a published declaration's cells hold beyond its terms: the polarity vector of each entry it declares, written on the entry; each definition's totality, recorded for the unit to file; and what each place its text wrote settled at, read off the terms recorded since `recorded`, which are taken.
 ///
 /// **Here, and nowhere after.** Each of these is a cell of the declaration, written once, by it, before any other declaration reads it (`documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md`): every declaration it reads has finished, so what the analyses meet outside it is final, and nothing that finishes later can mention it into a different answer. A pass over the unit would decide them a second time, on a budget every declaration of the unit shares.
 ///
 /// **Each judgment spends a budget restored for it**, as the item's elaboration does, so whether one fits is a fact about this declaration and never about what the others cost.
-///
-/// The obligations are handed back rather than raised, for the reason [`elaborate_and_zonk_program_reporting`] gives.
 fn settle_published(
     context: &mut Context,
     published: &mut Published,
     recorded: usize,
-) -> Result<Vec<Error>, Error> {
+) -> Result<(), Error> {
     if !(published.induct_decls.is_empty() && published.struct_decls.is_empty()) {
         context.restore_budget();
         decide_polarities(context, published)?;
     }
     context.restore_budget();
-    classify_totality(context, &published.item, false)?;
+    classify_totality(context, &published.item)?;
     context.withhold_unfounded(&published.item);
 
     context.restore_budget();
-    let alone = Definitions {
-        items: vec![context.carrying(published.item.clone())].into(),
-    };
-    // One cache across both: they are seeded from the same recorded entries, so a cache each zonks every distinct recorded type twice.
-    let mut zonked = Zonked::default();
-
-    let broken = [
-        check_type_totality(context, &alone, recorded, &mut zonked),
-        check_proof_totality(context, recorded, &mut zonked),
-    ]
-    .into_iter()
-    .filter_map(Result::err)
-    .collect::<Vec<_>>();
-    // A refused item vouches for no proof of its own, so what names one is told of it as of any definition.
-    if !broken.is_empty() {
-        context.restore_budget();
-        classify_totality(context, &published.item, true)?;
-    }
-
-    Ok(broken)
+    file_settled_places(context, recorded)
 }
 
 /// What an item's elaboration came to, ahead of its boundary.
@@ -2246,16 +2205,11 @@ fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<Sett
 
     let entry = entry.map(|entry| zonk_entry(context, &entry)).transpose()?;
     context.restore_budget();
-    let mut zonked = Zonked::default();
-    let obligations = check_proof_totality(context, 0, &mut zonked)
-        .err()
-        .map(|error| error.settled(context))
-        .into_iter()
-        .collect();
+    file_settled_places(context, 0)?;
 
     Ok(SettledEntry {
         entry,
-        obligations,
+        obligations: Vec::new(),
         whole,
     })
 }

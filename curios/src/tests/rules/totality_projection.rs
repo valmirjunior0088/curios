@@ -1,6 +1,6 @@
 //! A projection in size-change: a record is the node of its fields, so a field of one is strictly below it, whatever binds the record — an arm's payload, a parameter, a binder a summary bounds — and a field of a proof record ranks below the record as each premise of its least derivation does.
 //!
-//! The rule is the totality decision's, *A proposition's own case is structure, at a least derivation* (`documentation/design/soundness/totality-of-the-erased-program.md`).
+//! The rule is the totality decision's, *A proposition's own case is structure, at a least derivation* (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`).
 
 use super::test_support::*;
 
@@ -199,10 +199,7 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
         "#,
         b"ok",
     )
-    .refused(&[("| some(y) => F(y) end", "| some(y) => F(x) end")])
-    .by_elaborator_in("/F", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    });
+    .loops("/F", &[("| some(y) => F(y) end", "| some(y) => F(x) end")]);
 }
 
 // The parts of a case on an expression stay below what the expression was read off, whichever an arm inside takes apart: `first` and `rest`, of a case on `n.kids`, are below `n` where a match on `rest` follows, so `visit` and `all` descend together, and a type counts by them. The loop has `all` call itself at the whole list it was handed.

@@ -222,7 +222,7 @@ pub fn hold(certifier: &mut Certifier, recursion: &Recursion) {
 /// # Panics
 ///
 /// Where the text does not read, or writes other than one recursion.
-pub fn checked(certifier: &mut Certifier, text: &str) -> Result<(), Error> {
+pub fn checked(certifier: &mut Certifier, text: &str) -> Result<bool, Error> {
     let definitions = read_module(text);
     let items = definitions.items.iter().collect::<Vec<_>>();
     let [Item::Rec(rec)] = items.as_slice() else {
@@ -234,7 +234,8 @@ pub fn checked(certifier: &mut Certifier, text: &str) -> Result<(), Error> {
         .map(|export| (export.name, &export.kind))
         .collect::<Vec<_>>();
 
-    check_rec_group(certifier, &members, rec.group(), rec.universe_context()).map(|_| ())
+    check_rec_group(certifier, &members, rec.group(), rec.universe_context())
+        .map(|checked| !checked.unfounded)
 }
 
 /// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursion's member as one of a recursion that ends, which a judgment would have to find ([`checked`]), as the module's check defines each (`define_as_stated`). What a suite below the walk reads its declarations from.

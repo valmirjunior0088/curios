@@ -1,22 +1,17 @@
-//! Type totality and proof totality: what the erased half of a program unfolds must be total — a proof reaching, as the checkers reduce it, nothing not known to terminate, a type no recursion of its own declaration that does not descend — decided here from the module alone.
+//! The verdict each definition is filed with, whether it is known to terminate ([`Totals`]), and which half of a program a term at a type belongs to, by what erasure deletes ([`ByValue::erased_half`]).
 //!
-//! Erasure deletes proofs and types. A proof that may not terminate therefore proves anything, and a type that may not terminate reties the negative knot strict positivity exists to forbid — so both halves carry a termination obligation that the halves the machine actually runs do not.
+//! Nothing is asked of a proof or a type for what it reaches. A recursion not shown to end stands for nothing in every judgment and answers a type that has a value, both held where its group is checked (`check_group`), so a proof or a type may name one, or anything that reaches one (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`). What reads a verdict is what outlives the judgment: a later unit, which defines an `Unfounded` definition with no value as this walk did, and the back end, which drops a call nothing uses where the function called is `Total`.
 //!
-//! # Seeded from the certifier's own typing
-//!
-//! `curios-elab` seeds these from a hook its elaborator fires at every check site, on the argument that a later pass can only re-derive which terms are propositions incompletely. That argument is about a *syntactic walk*, and it does not reach this crate: the certifier is itself a typechecker, and it types every term in the module. So both positions come from one record kept during its own walk — a term checked against a `Prop`-sorted type is a proof, and a term checked against a sort is a type — and the coverage is exactly the coverage of the walk that produced it.
-//!
-//! Deciding it here rather than believing the elaborator is the point: taking this obligation on another crate's word would make an elaborator-only analysis the single defense for a whole class of `False`.
+//! Decided here rather than taken from the elaborator, whose word on what terminates would otherwise decide what unfolds in every unit built on this one.
 //!
 //! # What is already in scope
 //!
 //! A compile judges only the unit's own items, so the classification of what is already in scope arrives rather than being recomputed — as the certifier's own record, filed with each unit by the walk that judged it ([`Certification`](curios_core::Certification)). Trusting it is trusting a verdict this crate already reached about those exact terms, the same structure as the rest of the archive-verdict pattern, and the record answers for every name its unit holds ([`Filed`](crate::Filed)). No [`Definition`](curios_core::Definition) carries elaboration's totality, judged or carried, so every verdict here is this crate's own.
 
 use {
-    super::{ByValue, Certifier, Error, Globals, ItemPositions},
-    curios_analysis::{Erased, reached_as_reduced},
+    super::{ByValue, Certifier, Error, Globals},
+    curios_analysis::Erased,
     curios_core::{Global, Item, Reducer, Subterm, Term, Totality},
-    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -24,9 +19,9 @@ use {
 ///
 /// What an environment already answers for is read rather than recomputed: a name of a unit in scope is classified as the certifier's record of that unit classifies it, asked where a judgment reaches the name, and of a module's items only the judged ones are classified — the walk's own answer to which are new, the rest being the environment's own. That is what keeps a compile from re-analyzing the standard library, and from copying its classification.
 ///
-/// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it is closed over is ([`Definition::closed_over`](curios_core::Definition::closed_over)), and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. A user proof reaching it would then be read against a set the name is absent from and pass as total, which is exactly the identification type totality and proof totality exist to prevent.
+/// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it is closed over is ([`Definition::closed_over`](curios_core::Definition::closed_over)), and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. What calls it would then be read against a set the name is absent from and filed as total, and a call of it that never returns dropped as one that would have.
 ///
-/// **No name is read here that nothing answers for.** Every name an item or the entry mentions is read for its verdict before it is judged ([`Totals::outside`]), and one with none refuses it there; an item so refused never enters the environment. So every name a position names or a reduction reaches afterwards is an item's own, settled before its positions are read, one an earlier item settled, or one a unit in scope holds, and a miss is a construction bug, read as one.
+/// **No name is read here that nothing answers for.** Every name an item or the entry mentions is read for its verdict before it is judged ([`Totals::outside`]), and one with none refuses it there; an item so refused never enters the environment. So every name asked for afterwards is one the walk settled or one a unit in scope holds, and a miss is a construction bug, read as one.
 pub struct Totals<'g> {
     /// The units in scope, whose records answer for their own definitions.
     scope: &'g Globals<'g>,
@@ -35,8 +30,7 @@ pub struct Totals<'g> {
 }
 
 /// What a read of [`Totals`] that misses a name is.
-const READ: &str =
-    "every name a position names or a reduction reaches has a verdict by the time it is asked";
+const READ: &str = "every name an item declares has a verdict once the item is classified";
 
 impl<'g> Totals<'g> {
     /// What `globals` holds classified, read where it stands, every unit's record answering for each name it holds, and nothing this walk has settled yet.
@@ -47,16 +41,9 @@ impl<'g> Totals<'g> {
         }
     }
 
-    /// The verdict on `name`, a name a position names or a reduction reaches ([`Totals::verdict`]), which has one by the time it is read: see [`Totals`].
+    /// The verdict on `name` ([`Totals::verdict`]), which has one by the time it is read: see [`Totals`].
     pub fn totality(&self, certifier: &Certifier, name: &Global) -> Totality {
         self.verdict(certifier, name).expect(READ)
-    }
-
-    /// Whether `name` is not known to terminate, a read of its verdict ([`Certifier::read_verdict`]): a name a proof reaches as it reduces may be one the item does not mention and nothing unfolded.
-    pub fn partial(&self, certifier: &Certifier, name: &Global) -> bool {
-        certifier.read_verdict(name);
-
-        !self.totality(certifier, name).is_total()
     }
 
     /// The verdict on `name`, as far as the walk has come: its own, the baseline's record where `certifier` reads `name` as a declaration it does not visit, or the record of the unit in scope that holds it. `None` where none of them answers for it.
@@ -184,47 +171,9 @@ fn close(verdicts: &mut [Totality], siblings: &[Vec<usize>]) {
     }
 }
 
-/// Type totality and proof totality over the positions one item's check recorded: each must reach nothing its obligation holds partial.
-///
-/// A proof reaches the definitions not known to terminate that it reaches as the checkers reduce it ([`reached_as_reduced`]), read so only where it names one, and a type only `own`'s, the names of the item whose check recorded it, where one does not descend: a finished declaration whose recursion does not descend unfolds to nothing ([`define_as_stated`](crate::define_as_stated)), so a type naming it reaches nothing that loops.
-pub fn check_positions(
-    certifier: &mut Certifier,
-    recorded: &ItemPositions,
-    totals: &Totals<'_>,
-    own: &[Global],
-) -> Result<(), Error> {
-    profile!("check_positions");
-    let partial = |certifier: &Certifier, name: &Global| totals.partial(certifier, name);
-    let positions = &recorded.positions;
-    for position in positions {
-        let written = position
-            .term
-            .first_declaration(|name| match position.erased {
-                Erased::Type => {
-                    own.contains(name) && totals.totality(certifier, name).is_unfounded()
-                }
-                Erased::Proof => partial(certifier, name),
-            });
-        // A proof is read as the checkers reduce it, where it names a definition not known to terminate; a budget spent reading it refuses the item for the budget.
-        let reached = match (position.erased, written) {
-            (Erased::Proof, Some(_)) => reached_as_reduced(certifier, &position.term, &partial)?,
-            (_, written) => written,
-        };
-        if let Some(reached) = reached {
-            return Err(Error::NotTotal {
-                erased: position.erased,
-                reached,
-            });
-        }
-    }
-
-    Ok(())
-}
-
 impl ByValue<'_, '_> {
-    /// The erased half a term judged at `type_` belongs to, or `None` when the type is relevant and the obligations have nothing to say about it.
+    /// The erased half a term judged at `type_` belongs to, or `None` when erasure keeps the term.
     ///
-    /// Decided where the position is recorded, while the binders its type mentions are still assumed. A failure propagates rather than reading as "unconstrained": everywhere else in this crate an exhausted budget refuses the item, and this is not the place to make a resource limit read as a pass.
     ///
     /// **Read off the type's sort, which is remembered** ([`ByValue::sort_of`]): a proposition known by its head is answered with nothing run, and a type met again costs what looking its sort up does.
     pub(crate) fn erased_half(&mut self, type_: &Term) -> Result<Option<Erased>, Error> {

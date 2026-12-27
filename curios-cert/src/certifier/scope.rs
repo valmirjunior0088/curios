@@ -150,10 +150,6 @@ struct Value {
     graded: Term,
     /// Whether an arm's index inversion bound it to its solution, which refines for typing alone: the size order reads nothing an inversion concluded, so a graded call reads the local as written.
     solved: bool,
-    /// Whether the program computes it before the `let`'s tail: a value of retained code that is data and no function ([`Scope::compute`]). A recorded position reads it by name, since what it stands for as the program runs is a value ([`Scope::recorded`]).
-    computed: bool,
-    /// The value as a recorded position reads it: every `let`-bound local it names unfolded in turn but one the program computes before it, which stays as its name. What [`Scope::recorded`] puts in the local's place.
-    recorded: Term,
 }
 
 /// A `let`-bound local as an arm reads it, to bind again the ones its solution moves.
@@ -223,10 +219,8 @@ impl Scope {
         let value = Value {
             term: self.by_value(value),
             graded: self.graded(value),
-            recorded: self.recorded(value),
             written: value.clone(),
             solved,
-            computed: false,
         };
 
         self.open(name, type_, Some(value))
@@ -238,14 +232,6 @@ impl Scope {
         let at = self.innermost[name];
         self.locals[at].argument = Some(argument);
         self.bound += 1;
-    }
-
-    /// Mark the innermost local called `name`, a `let` just bound, as one the program computes before the tail ([`Value::computed`]).
-    pub fn compute(&mut self, name: &Free) {
-        let at = self.innermost[name];
-        if let Some(value) = &mut self.locals[at].value {
-            value.computed = true;
-        }
     }
 
     /// The type is held by value, so everything that reads a local's type — a variable's typing, the arm rule's re-typing — reads the type it reads where a `let` is substituted.
@@ -286,7 +272,7 @@ impl Scope {
         self.innermost.get(name).map(|&at| &self.locals[at])
     }
 
-    /// `term` by value: every `let`-bound local it names replaced by what the local stands for, itself by value. This is the term a `let` substituted into its tail leaves in `term`'s place, and it is what every reader of a spelling is handed — reduction and conversion, an elimination's scrutinee and result, an arm's equation, a recorded position, a graded call. Typing alone walks a tail by name, which is what types each value once.
+    /// `term` by value: every `let`-bound local it names replaced by what the local stands for, itself by value. This is the term a `let` substituted into its tail leaves in `term`'s place, and it is what every reader of a spelling is handed — reduction and conversion, an elimination's scrutinee and result, an arm's equation, a graded call. Typing alone walks a tail by name, which is what types each value once.
     pub fn by_value(&self, term: &Term) -> Term {
         if self.bound == 0 || !term.has_local_free() {
             return term.clone();
@@ -316,23 +302,6 @@ impl Scope {
                 };
 
                 Some((*name, read.clone()))
-            })
-            .collect::<Vec<_>>();
-
-        term.substitute(&values)
-    }
-
-    /// `term` as a recorded position reads it: [`Scope::by_value`] but for a local the program computes before the position ([`Value::computed`]), which stays as its name, a value. A `let` bound after one reads it by name too, its own recorded value having kept it.
-    pub fn recorded(&self, term: &Term) -> Term {
-        if self.bound == 0 || !term.has_local_free() {
-            return term.clone();
-        }
-        let values = term
-            .mentions()
-            .locals()
-            .filter_map(|name| {
-                let value = self.local(name)?.value.as_ref()?;
-                (!value.computed).then(|| (*name, value.recorded.clone()))
             })
             .collect::<Vec<_>>();
 
@@ -609,7 +578,7 @@ impl Scope {
     ///
     /// **Reading the view here is also what makes a nest of settlements finite.** An entry whose own spelling is being settled is outside the limit for the whole of its reduction, and one being settled again is the one withheld alone, so a probe reached from inside cannot select either again at the height it is being settled at; and what a probe inside settles is read one height down ([`Scope::height`]), so the heights a nest of settlements asks at only fall.
     ///
-    /// **What the filter admits of them decides whether a reduction happens at all**, and without that test the deferral buys nothing. A settlement is the whole cost the two-tier key exists to avoid, and a probe reached under freshly opened binders — `sort_of` walking a telescope, an arm body's own erasure obligations — presents a stuck form on almost every reduction, so *some* term would trigger a settlement in any arm whatever. What [`could_answer`](curios_analysis::could_answer) tests is the one thing a reduct's spelling cannot lie about: the binders conversion reads of it.
+    /// **What the filter admits of them decides whether a reduction happens at all**, and without that test the deferral buys nothing. A settlement is the whole cost the two-tier key exists to avoid, and a probe reached under freshly opened binders — `sort_of` walking a telescope, for one — presents a stuck form on almost every reduction, so *some* term would trigger a settlement in any arm whatever. What [`could_answer`](curios_analysis::could_answer) tests is the one thing a reduct's spelling cannot lie about: the binders conversion reads of it.
     pub fn keys_in_force(&self) -> Vec<(usize, Term)> {
         self.in_force_innermost_first()
             .map(|(index, entry)| (index, entry.key.clone()))
@@ -811,6 +780,15 @@ impl Scope {
     /// The one equation withheld alone before the limit, where one is ([`Scope::mask_refinement`]).
     fn masked(&self) -> Option<usize> {
         self.hidden.and_then(|withheld| withheld.masked)
+    }
+
+    /// Every equation recorded, as its arm wrote it, beside its position where it answers: none for one an arm set aside, whose instance answers in its place where it was recorded ([`Scope::restate`]). Asked with no equation withheld.
+    pub fn assumed(&self) -> Vec<(Option<usize>, (Term, Term))> {
+        self.refinements
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| ((!entry.aside).then_some(index), entry.written.clone()))
+            .collect()
     }
 
     /// The equations in force that answer, each under its written spelling and the second one where it has one, beside the value it stands for: what a reader of a term naming a key's locals may meet ([`curios_analysis::Driver::refined`]).

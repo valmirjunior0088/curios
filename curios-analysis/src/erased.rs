@@ -1,6 +1,6 @@
 //! Which half of the erased program a position belongs to, and what a proof reaches as the checkers reduce it.
 //!
-//! The classification is shared; the obligations that consume it are not. `curios-cert`'s `Totals` and `check_positions` decide type totality and proof totality from its own typing walk, and `curios-elab` decides them from its elaborator's check sites — two independent answers to one question, deliberately. What both need to name is the same pair of halves, so the pair lives here, and so does the one reading of a proof as reduced that both obligations' proof halves ask ([`reached_as_reduced`]), each over its own driver and its own record of what is not known to terminate.
+//! Both checkers name the same pair of halves, so the pair lives here.
 
 use {
     crate::Driver,

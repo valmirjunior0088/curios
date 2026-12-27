@@ -318,7 +318,7 @@ fn an_equation_of_a_carriers_own_equality_is_crossed_under_another_dictionary() 
     assert_eq!(run(source), b"ok");
 }
 
-/// A term equal to itself is proved by the laws of its equality, and by a law still being proved only where nothing else proves it. `reflexive` is that law at a tree, and two facts about its parts are the proof there, where the law would answer by itself. A law written by its own at the parts descends, and one that hands itself its own argument is refused.
+/// A term equal to itself is proved by the laws of its equality, and by a law still being proved only where nothing else proves it. `reflexive` is that law at a tree, and two facts about its parts are the proof there, where the law would answer by itself. A law written by its own at the parts descends, and one that hands itself its own argument is no proof of a law that has none.
 #[test]
 fn a_law_being_proved_answers_a_term_equal_to_itself_last() {
     let source = |refl: &str| {
@@ -369,7 +369,7 @@ fn a_law_being_proved_answers_a_term_equal_to_itself_last() {
         assert_eq!(run(&source(refl)), b"ok", "{refl}");
     }
     let report = error(&source(by_itself));
-    assert!(report.contains("may not terminate"), "{report}");
+    assert!(report.contains("no value of what it answers"), "{report}");
 }
 
 /// A term equal to itself is proved by the one `==` its own comes to: a law of a type that holds one field is proved by the field's, as one of two fields is by each, and by no law still being proved of the very same value. Where the part is not equal to itself, nothing proves it.

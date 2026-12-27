@@ -41,7 +41,7 @@ fn the_library_recursion_on_a_bound_serves_a_proof() {
     assert_eq!(run(source), b"b");
 }
 
-// The same recursion at a family that is a type depending on its argument: `pick(n)` has type `Shape(n)`, the unit type at zero and `Nat` above it. Written in a type, `pick(5)` puts `Nat/descend` and the recursion it calls under type totality, and the checkers reduce it on the bound to `4` with no proof read; the running program computes the same value with the bound's proofs erased.
+// The same recursion at a family that is a type depending on its argument: `pick(n)` has type `Shape(n)`, the unit type at zero and `Nat` above it. Written in a type, `pick(5)` is reduced by the checkers, through `Nat/descend` and the recursion it calls, on the bound to `4` with no proof read; the running program computes the same value with the bound's proofs erased.
 #[test]
 fn the_library_recursion_on_a_bound_computes_at_a_dependent_family() {
     let source = r#"
@@ -495,7 +495,7 @@ fn a_written_count_costs_the_reading_of_a_size_nothing() {
     }
 }
 
-// A recursion that goes on at what another leaves of a parameter is not shown to end, since the other is not run: `down` takes one off `n` at each step of the count it is handed. It still runs, and a proof that goes on so is refused for a size nobody knows. The control writes the decrease.
+// A recursion that goes on at what another leaves of a parameter is not shown to end, since the other is not run: `down` takes one off `n` at each step of the count it is handed. It still runs. The control writes the decrease.
 #[test]
 fn a_recursion_an_argument_calls_is_not_run_to_learn_its_size() {
     control(
@@ -512,26 +512,6 @@ fn a_recursion_an_argument_calls_is_not_run_to_learn_its_size() {
     )
     .loops("/g", &[("g(n - 2)", "g(down(n, 2))")])
     .edited(&[("g(n - 2)", "g(down(n, 2))")], b"7");
-
-    let refused = error(
-        r#"
-        use /std/{Nat}
-        use /std/Bool/{True}
-
-        let down(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => down(n - 1, j) end;
-
-        pub let proved(n: Nat) -> True =>
-            match n | 0 => True/qed() | _ => proved(down(n, 2)) end;
-
-        /std/print("unreachable")
-        "#,
-    );
-    assert!(
-        refused.contains(
-            "around the calls below no argument comes back smaller: `n` comes back of no known size"
-        ),
-        "{refused}"
-    );
 }
 
 // A recursion a guard calls is run, zero put for what is taken from: `even(0)` answers `true`, so in the arm where `even(n)` is `false` the decrease `n - 1` is one from a number that is not zero. The loop goes on in the other arm, which zero takes.

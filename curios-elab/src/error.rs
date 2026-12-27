@@ -9,7 +9,7 @@ use {
         Answer, Context, Half, HeldFrames, Pending, Refusal, evaluated_for_reader, goal_shown,
         reduce_by_name, written,
     },
-    curios_analysis::{DeclaredPart, Erased, Undescended},
+    curios_analysis::{DeclaredPart, Undescended},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxName, SyntaxRegistry,
         variants,
@@ -484,22 +484,6 @@ impl fmt::Display for RecordKeyword {
 pub struct Folded {
     pub definition: Global,
     pub through: Option<Global>,
-}
-
-/// What a refusal of a position follows to say why the position may not terminate: the definition not known to terminate it reaches, `None` where the position is a type of the recursion that does not descend, whose own members the refusal names; each definition whose record says it reaches the next ([`crate::Cause`]); and what the last writes that may not return, where its record says.
-#[derive(Debug, Default)]
-pub struct Followed {
-    pub offender: Option<Global>,
-    pub hops: Vec<Hop>,
-    pub divergence: Option<Undescended>,
-}
-
-/// A definition not known to terminate reaching the next a refusal follows, at the place its text writes it.
-#[derive(Debug)]
-pub struct Hop {
-    pub from: Global,
-    pub to: Global,
-    pub at: Option<Extent>,
 }
 
 /// One written goal's entry in an [`Error::Goals`] batch: its occurrence extent, the local scope frozen at its birth, its expected type, and the solution unification committed (if any). Scope binders are free `Var` terms (not raw strings) for the same pretty-rename reason as [`Error::Goal`], an unnameable binder's line spelling `_` the way source does where no other term the report shows mentions it; every term is display-ready — tolerantly materialized, so committed substitutions appear while goal-origin and unsolved metavariables stay visible.
@@ -1388,15 +1372,6 @@ macro_rules! parts {
                     $visit(Part::Callee(callee));
                 }
             }
-            Self::PartialInErasedPosition {
-                erased: _,
-                site,
-                followed: _,
-            } => {
-                if let ErasedSite::Bound { callee, binder: _ } = site {
-                    $visit(Part::Callee(callee));
-                }
-            }
             // A joining's names are globals the report spells as symbols, and a shape's and an open key's are keys.
             Self::NoWitness {
                 goal,
@@ -2027,16 +2002,6 @@ pub enum Error {
         part: DeclaredPart,
         site_type: Box<Reported>,
     },
-    /// A position erasure deletes is not known to terminate.
-    ///
-    /// Erasure deletes types and it deletes `Prop`-sorted proofs, and both must be total: a divergent type breaks type formation, and a divergent proof proves anything. General recursion is untouched everywhere erasure keeps it, so this rejects a *position*, never a definition.
-    ///
-    /// `followed` is what the report follows to say why: the definition not known to terminate the position reaches, `None` where the position is partial on its own account, and from either to what may not return.
-    PartialInErasedPosition {
-        erased: Erased,
-        site: ErasedSite,
-        followed: Box<Followed>,
-    },
     /// A struct literal's (or struct type's) head names a binding that is not a struct; `found` is that binding's type.
     NotAStructType {
         found: Box<Reported>,
@@ -2247,7 +2212,7 @@ pub enum Error {
         /// What each needs of the next, from the first member round.
         needs: Vec<CycleNeed>,
     },
-    /// Members of a recursion that evaluate one another as they are initialized, each read outside a lambda, a type or a proof among them (`Settling`); or a value that evaluates itself, reached by a position erasure deletes. It is the evaluation cycle erasure refuses of the values it computes (`curios-erase`'s `EvaluationCycle`), so the refusal says that, in erasure's words and at the read, rather than that a member is not known to terminate.
+    /// Members of a recursion that evaluate one another as they are initialized, each read outside a lambda, a type or a proof among them (`Settling`). It is the evaluation cycle erasure refuses of the values it computes (`curios-erase`'s `EvaluationCycle`), so the refusal says that, in erasure's words and at the read, rather than that a member is not known to terminate.
     EvaluationCycle {
         members: Vec<Global>,
     },
@@ -2471,7 +2436,6 @@ variants!(Error {
     InformativePropStruct,
     NotStrictlyPositive,
     HoldsItself,
-    PartialInErasedPosition,
     NotAStructType,
     StructArityMismatch,
     WrongNumberOfFields,
@@ -3952,10 +3916,6 @@ impl Error {
                 .collect(),
                 _ => Vec::new(),
             },
-            Self::PartialInErasedPosition { followed, .. } => followed_notes(followed, spelling)
-                .into_iter()
-                .filter_map(|(at, message)| note(written(&at), message))
-                .collect(),
             Self::IndexedByItsGroup { member, .. } => note(
                 Anchors::label(anchors, member),
                 format!("`{}` is declared here", spelling.symbol(member)),
@@ -4163,39 +4123,6 @@ fn visit_watched(watched: &Watched, visit: &mut dyn FnMut(&Term)) {
         }
         Watched::Described(_) | Watched::Goal(_) => {}
     }
-}
-
-/// What an erased position is a position of, as a totality refusal names it.
-///
-/// An identity where a sentence stood: a declaration is its [`Global`], spelled for the reader where the refusal is rendered, and what a reader wrote under no global name — a local binder's label — is the text they wrote.
-#[derive(Debug, Clone)]
-pub enum ErasedSite {
-    /// The declared type of a definition.
-    TypeOf(Global),
-    /// The body of a definition whose type ends in a sort.
-    BodyOf(Global),
-    /// A term in a definition, or in the entry where `definition` is `None`: one written in a type position there, or one elaboration settled there, `settled` saying as what.
-    Within {
-        definition: Option<Global>,
-        settled: Option<&'static str>,
-    },
-    /// A parameter of a type former.
-    ParameterOf(Global),
-    /// An index of a family.
-    IndexOf(Global),
-    /// A payload of a constructor of `family`.
-    PayloadOf { family: Global, constructor: Atom },
-    /// A field of a structure.
-    FieldOf(Global),
-    /// Declared definitions of one recursive group that yield a sort.
-    Recursive(Vec<Global>),
-    /// The bound a slot of `callee` states, which a call left to be discharged, by the slot's name where it has one.
-    Bound {
-        callee: Callee,
-        binder: Option<String>,
-    },
-    /// The bound a built-in operation states of an operand, the operation as it was written.
-    OperandBound(Box<Lowered>),
 }
 
 /// What a binder written under the wrong mark was a binder of.

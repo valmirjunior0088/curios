@@ -404,38 +404,6 @@ pub let make(n: Nat) -> Pair => Pair { n = n };
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
-const A_PROOF_REACHING_A_LOOP: &str = "use /std/{Byte, Io, Nat}
-use /std/Bool/{True}
-
-pub let abort(code: Byte) -> Io(Nat) => abort(code);
-
-pub let quit(code: Byte) -> Io(Nat) => abort(code);
-
-pub let leave(code: Byte) -> Io(Nat) => quit(code);
-
-pub let lemma(_: (Byte, Byte) -> Io(Nat)) -> True => True/qed();
-";
-
-/// A refused proof's report follows each step to what does not terminate, through declarations the baseline keeps and the proof's own judgment read nothing of: every step is told, as the whole compile tells it.
-#[test]
-fn a_refused_proofs_steps_through_kept_declarations_are_told_as_the_whole_compile_tells_them() {
-    let baseline = unit_of(A_PROOF_REACHING_A_LOOP);
-
-    for ahead in ["", "pub let also(code: Byte) -> Io(Nat) => quit(code);\n\n"] {
-        let edited = fill!(
-            "${base}\n${ahead}pub let p: True = lemma((code: Byte, _other: Byte) => leave(code));\n",
-            base = A_PROOF_REACHING_A_LOOP,
-            ahead
-        );
-
-        assert!(
-            recompile_over(&edited, &baseline).is_err(),
-            "a proof reaching a loop was compiled"
-        );
-        answers_as_the_whole_compile_does(&edited, &baseline);
-    }
-}
-
 /// A refusal for the budget holds its terms from the start, so only its report reads the structure they name: the structure's hidden parameter is left out, as the whole compile leaves it out.
 #[test]
 fn a_budget_refusal_naming_a_kept_structure_answers_as_the_whole_compile_does() {
@@ -521,21 +489,14 @@ pub let limit: Nat = base + 2;
 /// A declaration whose first attempt a need made void files each place it settled once, as the whole compile files it.
 #[test]
 fn a_declaration_a_need_made_void_files_its_settled_places_once() {
-    let base = "use /std/{Nat}
-use /std/Bool/{True}
+    let base = "use /std/{Nat, prove}
+use /std/Bool/{Holds}
 
-pub let spin(n: Nat) -> Nat => spin(n);
+pub let base: Nat = 5;
 
-pub let quit(n: Nat) -> Nat => spin(n);
-
-pub let first(a: Nat, _: Nat) -> Nat => a;
-
-pub let closed(_: Nat) -> True => True/qed();
+pub let limit: Nat = base + 2;
 ";
-    let edited = fill!(
-        "${base}\npub let p: True = closed(first(0, quit(3)));\n",
-        base
-    );
+    let edited = fill!("${base}\npub let p: Holds(limit <= 9) = prove();\n", base);
     let places = |unit: &Unit| {
         unit.traces()
             .declarations()
@@ -615,4 +576,37 @@ satisfy Named(Key) {
         "a witness whose signature spells no key was registered under the one it had"
     );
     answers_as_the_whole_compile_does(&edited, &baseline);
+}
+
+/// `loop` answers `S`, whose one field is at `F`, of which `base` alone gives a value that ends.
+const VALUED: &str = "use /std/{Nat}
+
+pub induct F: pub Type
+| up(f: F)
+| base()
+end
+
+pub struct S: pub Type { x: F }
+
+pub let loop(n: Nat) -> S => loop(n);
+";
+
+/// The value a loop owes is asked for again where what gave it goes. With `base` taken out nothing is a value of `F`, nor of `S`, whose own text stands, so `loop`, whose text stands too, is refused over the baseline as it is from nothing. The control renames `base`, and `loop` is accepted both ways.
+#[test]
+fn a_loop_whose_type_lost_its_value_is_refused_over_a_baseline() {
+    let baseline = unit_of(VALUED);
+
+    let lost = VALUED.replace("| base()\n", "");
+    let Err(refused) = recompile_over(&lost, &baseline) else {
+        panic!("a loop at a type with no value was kept as the baseline held it");
+    };
+    assert!(
+        refused.contains("no value of what it answers, `S`, was found"),
+        "{refused}"
+    );
+    answers_as_the_whole_compile_does(&lost, &baseline);
+
+    let renamed = VALUED.replace("base()", "ground()");
+    assert!(recompile_over(&renamed, &baseline).is_ok());
+    answers_as_the_whole_compile_does(&renamed, &baseline);
 }

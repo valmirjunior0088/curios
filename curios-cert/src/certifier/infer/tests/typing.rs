@@ -182,7 +182,7 @@ fn a_recursive_group_checks_its_bodies_against_its_declared_types() {
             &mut certifier(),
             "#{rec = /countdown}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;"
         ),
-        Ok(())
+        Ok(true)
     );
 }
 

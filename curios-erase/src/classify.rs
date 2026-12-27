@@ -4,7 +4,7 @@
 
 use {
     crate::{
-        AtSorts, Eraser, Error, Sorts, advance_assumed, reduced, registered_family,
+        AtSorts, Eraser, Error, Sorts, advance_assumed, erased, reduced, registered_family,
         registered_record,
     },
     curios_analysis::Erased,
@@ -60,12 +60,10 @@ pub fn binder_shape(
     context: &mut Reader,
     type_: &curios_core::Term,
 ) -> Result<Option<curios_anf::BinderShape>, Error> {
-    let half = context
-        .erased(type_)
-        .map_err(|refusal| Error::reading(type_, refusal))?;
-    if let Some(Erased::Proof) = half {
+    // Nor does a type where no run comes: no binder there holds a value.
+    let Some(None | Some(Erased::Type)) = erased(context, type_)? else {
         return Ok(None);
-    }
+    };
 
     Ok(
         match shape_walk(

@@ -2,8 +2,9 @@
 
 use {
     crate::Error,
+    curios_analysis::Erased,
     curios_cert::Reader,
-    curios_core::{Advance, Bound},
+    curios_core::{Advance, Bound, Exhaustion},
 };
 
 /// `term` reduced to its head, by the reduction that accepted it.
@@ -18,6 +19,28 @@ pub fn inferred(reader: &mut Reader, term: &curios_core::Term) -> Result<curios_
     reader
         .infer(term)
         .map_err(|refusal| Error::reading(term, refusal))
+}
+
+/// Which half a value of `type_` is in, as the certifier reads it off the type's sort (`Reader::erased`), and `None` where no run comes, the facts of the arms around it contradicting (`Reader::contradicts`).
+///
+/// **The one thing erasure asks of a term that its check did not ask where the term stands.** A variable is typed at what its binder states, wherever the binder stands, so under facts that contradict, `D: Sorted(b)` may be a type where it is bound and none where it is read. Whether they contradict is asked only of a refusal, and one met where they do not is a disagreement of the certifier with itself, a fault as any other is ([`Error::reading`]).
+pub fn erased(
+    reader: &mut Reader,
+    type_: &curios_core::Term,
+) -> Result<Option<Option<Erased>>, Error> {
+    let refusal = match reader.erased(type_) {
+        Ok(half) => return Ok(Some(half)),
+        Err(refusal) => refusal,
+    };
+    let unreached = refusal.refusal().is_none()
+        && reader
+            .contradicts()
+            .map_err(|refusal| Error::reading(type_, refusal))?;
+
+    match unreached {
+        true => Ok(None),
+        false => Err(Error::reading(type_, refusal)),
+    }
 }
 
 /// Open the next entry of `walk` with a fresh binder assumed at `domain`, and hand the binder back.

@@ -243,8 +243,17 @@ pub fn text_certified_over(text: &str, globals: &Globals) -> Rechecked<Definitio
 }
 
 /// Whether the walk of the module `text` writes finds that the recursion `name` is a member of does not end, and files it so ([`Totality::Unfounded`]): what is asked of one at a relevant type, which is a program all the same.
+///
+/// # Panics
+///
+/// Where the walk refuses the module: a recursion refused for any reason is filed so too, so the answer would say nothing of its calls.
+#[track_caller]
 pub fn does_not_end(text: &str, name: &str) -> bool {
-    text_certified(text).certification().totality(&global(name)) == Some(Totality::Unfounded)
+    let certified = text_certified(text);
+    let ends = certified.certification().totality(&global(name));
+    assert_eq!(certified.into_refusals(), Vec::new(), "`{name}`: {text}");
+
+    ends == Some(Totality::Unfounded)
 }
 
 /// The verdicts of [`text_certified`].

@@ -1,6 +1,6 @@
 //! What erasure deletes — type- and proof-valued parameters, fields, payloads and indices — and the runtime arities both sides of the seam agree on once they are gone.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 #[test]
 fn let_bound_unit_effect_survives_erasure() {
@@ -254,4 +254,104 @@ fn a_proof_valued_function_in_a_kept_slot_erases_and_runs() {
         "#),
         b"ok"
     );
+}
+
+/// In an arm whose facts contradict, a type accepted outside it may be none: where `n` is `0`, `g(n)` is both `true` and `false`, so the sort of `D` reads as `Nat`, `F(0)` applies what is no function, and `U`'s own sort is `5`. No run enters the arm, and a value at such a type is kept there as any other is. The control asks `g(1)`, which contradicts nothing.
+#[test]
+fn a_value_whose_type_an_arms_facts_contradict_is_kept() {
+    for (binders, type_, value) in [
+        ("", "D", "d"),
+        ("", "{D, Nat}", "(d.0, d.1)"),
+        ("", "Held(g(n))", "d"),
+        ("", "{Held(g(n)), Nat}", "(d.0, d.1)"),
+        ("", "(Nat) -> Pack(D)", "match d(0) | pack(_) => d end"),
+        (
+            "",
+            "(Nat) -> Pack(Held(g(n)))",
+            "match d(0) | pack(_) => d end",
+        ),
+        ("", "F(0)", "d"),
+        ("", "P.0", "d"),
+        ("", "W(0)", "d"),
+        ("U: Up(g(n)), ", "U", "d"),
+    ] {
+        for asked in ["0", "1"] {
+            let source = fill!(
+                r#"
+                use /std/{Nat, Bool}
+                let Sorted(b: Bool) -> Type => match b | true => Type | false => Nat end;
+                let Held(b: Bool) -> Sorted(b) => match b | true => Nat | false => 5 end;
+                let Up(b: Bool) -> Sorted(b) => match b | true => Type | false => 5 end;
+                let Into(b: Bool) -> Type => match b | true => (Nat) -> Type | false => Nat end;
+                let Two(b: Bool) -> Type => match b | true => {Type, Type} | false => Nat end;
+                let Wide(b: Bool) -> Type => match b | true => (Nat) -> Type | false => (Nat, Nat) -> Nat end;
+                induct Pack(A: Type): Type | pack(a: A) end
+                let read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n)), F: Into(g(n)), P: Two(g(n)), W: Wide(g(n))) -> Nat =>
+                    match g(n)
+                    | false => 0
+                    | true =>
+                        let used(${binders}d: ${type_}) -> ${type_} =>
+                            match g(${asked})
+                            | true => d
+                            | false => match n | 0 => ${value} | _ + 1 => d end
+                            end;
+                        let _used = used;
+                        1
+                    end;
+                /std/print(Nat/to_str(read((_) => true, 5, Nat, (_) => Nat, (Nat, Nat), (_) => Nat)))
+                "#,
+                binders,
+                type_,
+                asked,
+                value
+            );
+
+            assert_eq!(run(&source), b"1", "{source}");
+        }
+    }
+}
+
+/// Facts contradict through what a definition computes, and where an arm's solution leaves a fact no variable, as well as at one scrutinee: `once(g, n)` is `0` in one arm and `n + 1` where another says `g(n)` is `false`, and `n == 3` is `true` in one and computes to `false` where `n` is `0`. Each control takes the case that contradicts nothing.
+#[test]
+fn a_value_whose_type_facts_contradict_through_a_computation_is_kept() {
+    for (assumed, case, sort, asked, cases, at) in [
+        (
+            "once(g, n)",
+            "0",
+            "AtZero(again(g, n))",
+            "g(n)",
+            ["false", "true"],
+            "5",
+        ),
+        ("n == 3", "true", "AtTrue(n == 3)", "n", ["0", "3"], "3"),
+    ] {
+        for inner in cases {
+            let source = fill!(
+                r#"
+                use /std/{Nat, Bool}
+                let once(g: (Nat) -> Bool, x: Nat) -> Nat => match g(x) | true => 0 | false => x + 1 end;
+                let again(g: (Nat) -> Bool, x: Nat) -> Nat => match g(x) | true => 0 | false => x + 1 end;
+                let AtZero(x: Nat) -> Type => match x | 0 => Type | _ + 1 => Nat end;
+                let AtTrue(b: Bool) -> Type => match b | true => Type | false => Nat end;
+                let read(g: (Nat) -> Bool, n: Nat, D: ${sort}) -> Nat =>
+                    match ${assumed}
+                    | ${case} =>
+                        let used(d: D) -> D => match ${asked} | ${inner} => d | _ => d end;
+                        let _used = used;
+                        1
+                    | _ => 0
+                    end;
+                /std/print(Nat/to_str(read((_) => true, ${at}, Nat)))
+                "#,
+                sort,
+                assumed,
+                case,
+                asked,
+                inner,
+                at
+            );
+
+            assert_eq!(run(&source), b"1", "{source}");
+        }
+    }
 }

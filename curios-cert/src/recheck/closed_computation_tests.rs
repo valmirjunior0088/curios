@@ -688,7 +688,7 @@ let /typed : #{goal = Prop, cases = {family = /F}} match /loop(()) | c() => #{no
 /forged
 "#;
 
-// No value of `/F(1)` is `c`, and a match on data is taken by its scrutinee's value, a match reading nothing of its scrutinee being one that states the proposition it eliminates: so no reduction reaches the ruled-out arm, `/loop` unfolding to nothing. `/typed`'s type stands as the match on `/loop(())`, of which `qed` is no value; `/loop` is refused for answering `/F(1)`, of which no value is built, the proof that reaches it by proof totality, and so is the closing term that reaches `/forged`. `curios`'s `tests::rules::totality_partiality` puts the program to the elaborator under this name.
+// No value of `/F(1)` is `c`, and a match on data is taken by its scrutinee's value, a match reading nothing of its scrutinee being one that states the proposition it eliminates: so no reduction reaches the ruled-out arm, `/loop` unfolding to nothing. `/typed`'s type stands as the match on `/loop(())`, of which `qed` is no value; `/loop` is refused for answering `/F(1)`, of which no value is built, and nothing is asked of `/forged` or of the closing term, which rest on it. `curios`'s `tests::rules::totality_partiality` puts the program to the elaborator under this name.
 #[test]
 fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
     let verdicts = core_text_refusals(&fill!(
@@ -702,15 +702,10 @@ fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
             &verdicts[..],
             [
                 Refusal { name: Some(looped), error: Error::NoValue { member, .. } },
-                Refusal { name: Some(forged), error: Error::NotTotal { reached: first, .. } },
                 Refusal { name: Some(typed), error: Error::Mismatch { .. } },
-                Refusal { name: None, error: Error::NotTotal { reached: third, .. } },
             ] if *looped == global("loop")
                 && *member == global("loop")
-                && *forged == global("forged")
-                && *first == global("loop")
                 && *typed == global("typed")
-                && *third == global("forged")
         ),
         "{verdicts:?}"
     );

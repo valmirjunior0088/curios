@@ -3,7 +3,6 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_analysis::Erased,
     curios_common::{Qualifier, fill},
     curios_core::{Cost, Global, ReduceError, Variance},
 };
@@ -44,14 +43,13 @@ induct /Held: (i: #NatType) -> pub #{level = u} Type
 end
 "#;
 
-/// `Vouched`, a proposition, and `bad : Vouched` a group of one that names itself.
-const PROOF_TYPED_NULLARY_GROUP: &str = r#"
-induct /Vouched: pub Prop
-| qed(u: {})
+/// `Absurd`, a proposition with no value, and `bad : Absurd` a group of one that names itself.
+const A_LOOP_WITH_NO_VALUE: &str = r#"
+induct /Absurd: pub Prop
 end
 
 #{rec = /bad}
-let /bad: #{node = InductType} /Vouched() =
+let /bad: #{node = InductType} /Absurd() =
     /bad;
 "#;
 
@@ -131,28 +129,21 @@ fn a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector() {
     assert_eq!(whole.certification().variances(&held()), irrelevant);
 }
 
-/// No budget opens a window on a group that does not descend. Acceptance is upward closed in the budget ([the soundness board](../../../documentation/design/soundness/the-soundness-board.md)'s third boundary), so what has to be held is the other direction: a budget too small to judge the group refuses it for the budget, rather than finding nothing to refuse.
+/// No budget opens a window on a loop of whose type no value is built. Acceptance is upward closed in the budget ([the soundness board](../../../documentation/design/soundness/the-soundness-board.md)'s third boundary), so what has to be held is the other direction: a budget too small to judge the group refuses it for the budget, rather than finding nothing to refuse.
 ///
-/// [`PROOF_TYPED_NULLARY_GROUP`] is `rec bad : Vouched = bad`, which proof totality's obligation owes a refusal: its member is a proof, so erasure deletes it. Every budget from one step up must refuse it, and the largest must refuse it by the rule rather than by the budget.
+/// [`A_LOOP_WITH_NO_VALUE`] is `rec bad : Absurd = bad`, refused for the value it is asked for. Every budget from one step up must refuse it, and the largest must refuse it by the rule rather than by the budget.
 #[test]
-fn no_budget_accepts_a_proof_typed_group_that_does_not_descend() {
-    let owed = |error: &Error| {
-        matches!(
-            error,
-            Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    };
+fn no_budget_accepts_a_loop_at_a_type_with_no_value() {
     let mut by_the_rule = 0;
     for budget in [1, 2, 10, 100, 1_000, 10_000, 1_000_000] {
-        let verdicts = text_certified_within(PROOF_TYPED_NULLARY_GROUP, budget).into_refusals();
+        let verdicts = text_certified_within(A_LOOP_WITH_NO_VALUE, budget).into_refusals();
         assert!(
             !verdicts.is_empty(),
             "at a budget of {budget} the walk found nothing to refuse: {verdicts:?}",
         );
-        if verdicts.iter().any(|verdict| owed(&verdict.error)) {
+        if refuses(&verdicts, Some("bad"), |error| {
+            matches!(error, Error::NoValue { .. })
+        }) {
             by_the_rule += 1;
         }
     }
@@ -208,15 +199,10 @@ fn a_group_accepted_states_its_proofs_as_a_larger_budget_does() {
         );
     }
     for budget in [least, LARGE] {
-        let verdicts = told(THE_PROOF_PAST_A_RECURSION, budget);
-        assert!(
-            verdicts.len() == 1
-                && refuses(&verdicts, Some("past"), |error| matches!(
-                    error,
-                    Error::NotTotal { erased: Erased::Proof, reached }
-                        if *reached == global("spin")
-                )),
-            "{budget}: {verdicts:?}"
+        assert_eq!(
+            told(THE_PROOF_PAST_A_RECURSION, budget),
+            Vec::new(),
+            "{budget}"
         );
     }
 }

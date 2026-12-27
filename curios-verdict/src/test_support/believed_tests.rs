@@ -40,50 +40,6 @@ fn put(history: &History, proof: &str) -> Vec<Refusal> {
         .expect("the history builds")
 }
 
-/// `loop` is a group generic in a sort that answers a `Box` of `(A) -> A`, data at every assignment and a type a value is built of at each, so it may loop and its walk files it partial under its own spelling; read at `Prop`, its value's field is a proof. A `Box` of `A` itself is no such type: at `Prop` it holds a proof of whatever `A` is.
-const PARTIAL_AT_A_SORT_LEFT_TO_A_CALLER: &str = "\
-use /std/{Nat}
-
-pub struct Box(A: Sort): pub Type {
-    a: (A) -> A,
-}
-
-pub let loop(@A: Sort, n: Nat) -> Box(A) => loop(n);
-";
-
-/// A unit whose proof `/app/t` reaches `/lib/loop` at `Prop`, at `True`, Curios/Core the certifier alone judges.
-const PROJECTED_AT_PROP: &str = r"
-let /app/t: (/sys/Bool/True) -> /sys/Bool/True =
-    #{field = Struct(/lib/Box, 0)}
-    (#{universes = {levels = [0], qualities = [Prop]}} /lib/loop)(
-        @/sys/Bool/True,
-        0).0;
-";
-
-/// A group that leaves a sort to its caller is filed under its own spelling with what every assignment reached, so a later unit reading it at `Prop`, where its field is a proof, reads it partial over its unit's record.
-#[test]
-fn a_group_generic_in_a_sort_filed_partial_is_read_partial_at_prop() {
-    let mut history = History::new();
-    history
-        .step(
-            "lib",
-            WrittenIn::Program,
-            PARTIAL_AT_A_SORT_LEFT_TO_A_CALLER,
-        )
-        .expect("the library builds");
-
-    let stepped = history.step("app", WrittenIn::CoreText, PROJECTED_AT_PROP);
-
-    assert!(
-        matches!(
-            &stepped,
-            Err(Stopped { why: Unbuilt::Unmade(Unmade::Certifier(verdict)), .. })
-                if verdict.name == Some(named("app/t")) && matches!(verdict.error, Error::NotTotal { .. })
-        ),
-        "{stepped:?}"
-    );
-}
-
 /// A family holding a type of its own level, which `/down` takes a level lower: `Big` compares invariantly over its record as filed, so the instance is refused.
 #[test]
 fn a_large_familys_instance_is_not_taken_a_level_down() {
@@ -213,95 +169,29 @@ let /app/p :
     );
 }
 
-/// The unit of `t`, which unpacks `w(0)` at `Q`, which is true: `w` total, or `w` looping at the same type, which a value is built of. `t`'s terms are the same in both, and it reads `w` by its signature alone.
+/// The unit of `w`, a number for each number, which ends or loops, and `t`, which computes by it.
 fn verdict_moved(looping: bool) -> String {
     let w = match looping {
-        false => {
-            r"let /lib/w : (n: #NatType) ->
-    #{node = InductType, universes = {levels = [0]}}
-    /lib/Box(/lib/Q) =
-    (n: #NatType) =>
-        (
-            #{universes = {levels = [0]}}
-            /lib/Box/box)(
-            @
-                /sys/Bool/True,
-            /sys/Bool/True/qed()
-        );
-"
-        }
+        false => "let /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => 0;",
         true => {
-            r"#{rec = /lib/w}
-let /lib/w : (n: #NatType) ->
-    #{node = InductType, universes = {levels = [0]}}
-    /lib/Box(/lib/Q) =
-    (n: #NatType) => /lib/w(n);
-"
+            "#{rec = /lib/w}\nlet /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => /lib/w(n);"
         }
     };
 
-    fill!(
-        r"#{universe_context = {parameter_count = 1}}
-induct /lib/Box(
-    P:
-        #{level = u}
-        Prop
-): pub
-    #{level = u}
-    Type
-| box(p: P)
-end
-let /lib/Q : Prop =
-    /sys/Bool/True;
-#{universe_context = {parameter_count = 1}}
-let /lib/unbox : (
-    @P:
-        #{level = u}
-        Prop,
-    b:
-        #{node = InductType, universes = {levels = [u]}}
-        /lib/Box(P)
-) -> P =
-    (
-        @P:
-            #{level = u}
-            Prop,
-        b:
-            #{node = InductType, universes = {levels = [u]}}
-            /lib/Box(P)
-    ) =>
-        #{goal = P, cases = {family = /lib/Box}}
-        match b
-        | box(p) =>
-            p
-        end;
-${w}let /lib/t : /lib/Q =
-    (
-        #{universes = {levels = [0]}}
-        /lib/unbox)(@/lib/Q, /lib/w(0));
-",
-        w,
-    )
+    fill!("${w}\nlet /lib/t : #NatType = /lib/w(0);\n", w)
 }
 
-/// The edit moves `w`'s verdict and nothing else `t` reads, a verdict a signature's digest holds.
+/// The edit moves `w`'s verdict and nothing else `t` reads, a verdict a signature's digest holds. Filed total as before, a call of `t` that never returns would be dropped as one that would have.
 #[test]
-fn a_proof_reaching_a_definition_whose_verdict_alone_moved_is_judged_again() {
+fn a_definition_reaching_one_whose_verdict_alone_moved_is_filed_again() {
     let mut history = History::new();
-    history
-        .step("lib", WrittenIn::CoreText, &verdict_moved(false))
-        .expect("the unit builds");
+    for looping in [false, true] {
+        history
+            .step("lib", WrittenIn::CoreText, &verdict_moved(looping))
+            .expect("the unit builds");
 
-    let stepped = history.step("lib", WrittenIn::CoreText, &verdict_moved(true));
-
-    assert!(
-        matches!(
-            &stepped,
-            Err(Stopped { why: Unbuilt::Unmade(Unmade::Certifier(verdict)), .. })
-                if verdict.name == Some(named("lib/t")) && matches!(verdict.error, Error::NotTotal { .. })
-        ),
-        "{stepped:?}"
-    );
+        assert_eq!(filed_total(&history, &named("lib/t")), !looping);
+    }
 }
 
 /// The unit of `f`, which covers `T` with the arm `a` alone and answers `Q(t)`, whose one case is at `a`: `T` holds `a`, or `a` and `b`. `f`'s terms are the same in both, so only `T`'s registry entry, read where `f` matches, moved.

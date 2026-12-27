@@ -15,7 +15,7 @@ pub use at::*;
 
 mod by_value;
 pub use by_value::{
-    ByValue, as_sort, binds_a_value, carries_information, convert, erased_half, looked_up, sort_of,
+    ByValue, as_sort, carries_information, convert, erased_half, looked_up, sort_of,
     sort_of_intrinsic, synth_neutral,
 };
 
@@ -35,10 +35,6 @@ use memos::*;
 
 mod module;
 pub use module::*;
-
-mod positions;
-pub use positions::ItemPositions;
-use positions::*;
 
 mod calls;
 use calls::*;
@@ -72,7 +68,7 @@ mod test_support;
 
 use {
     crate::{Beside, Filed},
-    curios_analysis::{DeclaredPart, Driver, Erased, Judge, MemberLabel, entails, retyped},
+    curios_analysis::{DeclaredPart, Driver, Judge, MemberLabel, entails, retyped},
     curios_common::{Plicity, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
@@ -201,13 +197,11 @@ pub enum Error {
     UndeclaredCase { family: Global, tag: Atom },
     /// A match naming a family its scrutinee is no value of: what a reading with no types reads the arms' payloads off is the family the match names, so it is held to the one the scrutinee's type states.
     ForeignFamily { named: Global, family: Global },
-    /// A match stating the instance it eliminates over a family that is no proposition: a match that states one reads nothing of its closed scrutinee, which a proof's totality licenses and a value's does not, so a stated instance stands on a proposition alone.
+    /// A match stating the instance it eliminates over a family that is no proposition: a match that states one reads nothing of its closed scrutinee, which irrelevance licenses of a proof, any two being one, and nothing licenses of a value, so a stated instance stands on a proposition alone.
     StatedOverData { family: Global },
     /// A match that takes a proposition into data and is not one arm at a stated instance of the family it eliminates: it would be taken by its scrutinee's value, a proof irrelevance lets another stand in for, so a match into data states the instance it fires on.
     UnstatedOverProposition { family: Global },
-    /// A recursive member whose type yields a sort, in a group whose recursion does not descend: typing reads a type's value, so assuming such a member at its declared type reads an unfolding that may not end, as `let Bad : Type = Bad` would. A non-descending proof is proof totality's, which its obligation refuses as [`Error::NotTotal`], and a non-descending *value* recursion is not an error: recursion is general by design, and a program that loops is only a program that loops.
-    NotDescending { type_: Box<Term> },
-    /// A recursion not shown to end answers a type of which the certifier built no value: what a proof concludes of it would hold of no function that returns. `member` is the member's name.
+    /// A recursion not shown to end answers a type of which the certifier built no value: what a proof concludes of it would hold of nothing. A loop is no error besides: recursion is general by design, and a program that loops is only a program that loops. `member` is the member's name.
     NoValue { member: Global, type_: Box<Term> },
     /// A recursion the walk both checkers share shows to end, and whose calls, as typing found them, do not descend: `type_` is its first member's. Its bodies were typed over members that unfold, so nothing of it stands.
     DescentUnseen { type_: Box<Term> },
@@ -225,8 +219,6 @@ pub enum Error {
     VarianceDenied { name: Global, level: usize },
     /// A constructor payload, uniform parameter, or field whose level exceeds the declaring family's result sort — the size condition that keeps an inductive from containing the universe it lives in.
     Oversized { domain: Level, bound: Level },
-    /// A proof or a type that reaches something not known to terminate. Erasure deletes both halves, so a proof that may not terminate proves anything and a type that may not terminate reties the negative knot positivity forbids. `reached` names the offending definition.
-    NotTotal { erased: Erased, reached: Global },
     /// A field of a `Prop`-sorted structure that is not a proof. Irrelevance identifies every inhabitant of a proposition, while projection reads a field back out without meeting any elimination guard, so an informative field hands two convertible values to the same projection — a type-valued field included.
     Informative { field: Box<Term> },
     /// An entrypoint that states no type to judge it at. Elaboration writes the type it judged the body at, so an entry without one did not come through it; inferring one here would accept a program against a contract nobody checked.
@@ -268,7 +260,6 @@ variants!(Error {
     ReadsItsGroup,
     NeedsItsOwnTyping,
     MissingArm,
-    NotDescending,
     NoValue,
     DescentUnseen,
     NotPositive,
@@ -276,13 +267,36 @@ variants!(Error {
     HoldsItself,
     VarianceDenied,
     Oversized,
-    NotTotal,
     Informative,
     UntypedEntry,
     UnclosedUniverses,
     UnsatisfiableUniverses,
     UniverseInstance,
 });
+
+impl Error {
+    /// The refusal itself, with what is said of the sorts it was reached at, where the declaration leaves any to its caller ([`Error::AtSorts`]).
+    pub fn at_sorts(&self) -> (&Error, Option<String>) {
+        match self {
+            Error::AtSorts { sorts, refusal } => (refusal, Some(assignment_said(sorts))),
+            _ => (self, None),
+        }
+    }
+}
+
+/// The assignment a declaration was judged at, as a report says it.
+fn assignment_said(sorts: &[Quality]) -> String {
+    let stated = sorts
+        .iter()
+        .map(|quality| match quality.is_prop() {
+            true => "`Prop`",
+            false => "`Type`",
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    format!("with the sorts it leaves to its caller at {stated}")
+}
 
 impl Exhaustion for Error {
     fn refusal(&self) -> Option<&ReduceError> {
@@ -372,18 +386,7 @@ impl fmt::Display for Displayed<'_> {
                 write!(formatter, "`{term}` states neither `Prop` nor `Type`")
             }
             Error::AtSorts { sorts, refusal } => {
-                let stated_at = sorts
-                    .iter()
-                    .map(|quality| match quality.is_prop() {
-                        true => "`Prop`",
-                        false => "`Type`",
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                write!(
-                    formatter,
-                    "with the sorts it leaves to its caller at {stated_at}"
-                )?;
+                formatter.write_str(&assignment_said(sorts))?;
                 if let Some(stated) = self.2 {
                     let stated = instantiate_qualities(stated, sorts);
                     let stated = notation.term(&stated);
@@ -509,13 +512,6 @@ impl fmt::Display for Displayed<'_> {
                 "a match takes the proposition `{}` into data and is not one arm at a stated instance of it",
                 family.faithful()
             ),
-            Error::NotDescending { type_ } => {
-                let type_ = notation.term(type_);
-                write!(
-                    formatter,
-                    "a recursive proof or type at `{type_}` does not descend",
-                )
-            }
             Error::NoValue { type_, .. } => {
                 let type_ = notation.term(type_);
                 write!(
@@ -545,11 +541,6 @@ impl fmt::Display for Displayed<'_> {
                 formatter,
                 "a `Prop` structure carries an informative field at `{}`",
                 notation.term(field),
-            ),
-            Error::NotTotal { erased, reached } => write!(
-                formatter,
-                "a {erased} position reaches `{}`, which is not known to terminate",
-                reached.faithful()
             ),
             Error::NotPositive {
                 name,
@@ -688,8 +679,6 @@ pub struct Certifier<'s> {
     spend: Spend,
     /// Remembered answers, handed back rather than re-derived: the certifier asks them of a memo it is right under whatever that remembers ([`Memo`]), and a compile's remembers each for as long as what it read stands ([`Memos`]).
     memos: Box<dyn Memo>,
-    /// The erased positions this walk recorded — an output, not an input.
-    positions: Positions,
     /// The recursive calls this walk typed — an output, not an input.
     calls: Calls,
     /// What the item being judged has read of other items — an output, not an input.
@@ -739,7 +728,6 @@ struct Bracket {
 /// What the recorders held when a walk began, for [`Certifier::withdraw`] to take the walk back to.
 struct Walked {
     calls: Recorded,
-    positions: (usize, bool),
 }
 
 impl<'s> Certifier<'s> {
@@ -749,7 +737,6 @@ impl<'s> Certifier<'s> {
             scope: Scope::default(),
             spend: Spend::new(budget),
             memos: Box::new(Memos::new()),
-            positions: Positions::default(),
             calls: Calls::default(),
             reads: ReadRecorder::default(),
             withdrawn_arms: 0,
@@ -1069,7 +1056,7 @@ impl<'s> Certifier<'s> {
         Some((polarities.to_vec(), variances.to_vec()))
     }
 
-    /// A read of the verdict on `name`: a read of its signature, whose digest holds the verdict. One is asked of every name an item or the entry mentions outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)), the one read of a name in an arm no reduction takes, which no rule types; and of every name a proof reaches as it reduces ([`Totals::partial`](crate::Totals::partial)), the one read of a name the item does not mention and nothing unfolds.
+    /// A read of the verdict on `name`: a read of its signature, whose digest holds the verdict. One is asked of every name an item or the entry mentions outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)), the one read of a name in an arm no reduction takes, which no rule types.
     pub(crate) fn read_verdict(&self, name: &Global) {
         self.reads.signature(name);
     }
@@ -1154,14 +1141,9 @@ impl<'s> Certifier<'s> {
     ///
     /// **Binding over a local that stood for nothing reads it again wherever the scope named it.** An arm binds each variable its case solves over the binder that opened it; what the scope already holds of other locals — a type, a `let`'s value — was taken while the local stood for nothing, and may name it. Every local whose type names it is assumed again at that type with the value substituted, and every `let` whose value names it bound again ([`Certifier::read_again`]), here rather than by a caller, so no binding leaves the scope holding a term that hands reduction a `let`-bound name, which reduction refuses to meet.
     ///
-    /// **A `let` is bound for typing and read by value by everything else.** The tail is typed over the binder, so a value named twice is typed once; a variable is typed by the binder's type. Whatever reads a term for more than its type is handed the term with the name unfolded ([`Certifier::by_value`]), which is the term a substituted `let` leaves, so reduction's tables, an arm's equations, the recorded positions and the graded calls are keyed and read as they are where a `let` is substituted. The local stands for one value for as long as its opening does, so what the typing tables remember of a term naming it stays true while its binder stands — the life they have.
+    /// **A `let` is bound for typing and read by value by everything else.** The tail is typed over the binder, so a value named twice is typed once; a variable is typed by the binder's type. Whatever reads a term for more than its type is handed the term with the name unfolded ([`Certifier::by_value`]), which is the term a substituted `let` leaves, so reduction's tables, an arm's equations and the graded calls are keyed and read as they are where a `let` is substituted. The local stands for one value for as long as its opening does, so what the typing tables remember of a term naming it stays true while its binder stands — the life they have.
     pub(crate) fn bind(&mut self, name: &Free, type_: &Term, value: &Term) {
         self.bind_as(name, type_, value, false);
-    }
-
-    /// Mark `name`, a `let` just bound, as a value the program computes before the tail, which a recorded position reads by name ([`Scope::recorded`]).
-    pub(crate) fn compute(&mut self, name: &Free) {
-        self.scope.compute(name);
     }
 
     /// [`Certifier::bind`] for a variable an arm's index inversion solved, bound to its solution: typing and reduction read it by its solution, and a graded call as written ([`Certifier::graded`]).
@@ -1301,22 +1283,20 @@ impl<'s> Certifier<'s> {
     fn walked(&self) -> Walked {
         Walked {
             calls: self.calls.recorded(),
-            positions: self.positions.recorded(),
         }
     }
 
-    /// Take back what a walk recorded since `walked`, asked once the walk's bracket has closed: the calls it graded and the positions it classified, and with them every remembered typing, since a hit answers for its term without the positions inside it ([`Memos::discard_typings`]). The one statement of what taking a walk back is: [`Certifier::tried`] asks it where its walk is refused, and [`Certifier::aside`] whatever its walk answers.
+    /// Take back what a walk recorded since `walked`, asked once the walk's bracket has closed: the calls it graded, and with them every remembered typing ([`Memos::discard_typings`]). The one statement of what taking a walk back is: [`Certifier::tried`] asks it where its walk is refused, and [`Certifier::aside`] whatever its walk answers.
     fn withdraw(&mut self, walked: Walked) {
         self.calls.take_back(walked.calls);
-        self.positions.take_back(walked.positions);
         self.memos.discard_typings();
     }
 
     /// [`Certifier::scoped`] for a walk whose refusal is not its item's last word: where `walk` is refused, what it recorded is taken back, so the certifier stands as if it had not run.
     ///
-    /// A refusal ordinarily ends the item it is reached in, and what the walk recorded on the way — the calls it graded, the positions it classified — is drained with the item. A rule that accepts another way after a refusal has no such end to rely on: what it accepts must be accepted as though the refused way had never been tried, which is what `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` asks of a rule that does not apply.
+    /// A refusal ordinarily ends the item it is reached in, and the calls it graded on the way go with the item. A rule that accepts another way after a refusal has no such end to rely on: what it accepts must be accepted as though the refused way had never been tried, which is what `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` asks of a rule that does not apply.
     ///
-    /// **What is taken back is one thing**, the calls, the positions and the remembered typings together ([`Certifier::withdraw`]).
+    /// **What is taken back is one thing**, the calls and the remembered typings together ([`Certifier::withdraw`]).
     ///
     /// **What is not taken back is nothing a later judgment reads as the walk's.** Every other memo holds an answer that is true of its terms however the walk around them ended, records nothing, and is cleared where the scope it read moves. The budget spent is spent, which only ever refuses. What was read of the environment is filed for a walk that judged more than it had to, and adoption re-judges on more reads, never fewer.
     pub(crate) fn tried<T>(
@@ -1332,7 +1312,7 @@ impl<'s> Certifier<'s> {
         outcome
     }
 
-    /// [`Certifier::tried`] for terms no item holds: what the walk recorded is taken back whatever it answers ([`Certifier::withdraw`]), so a term typed aside and met again in the item is typed there, and its positions recorded. The search for a value is one such walk: what a candidate in it recorded, accepted or refused, stands until the search ends, a typing beside the positions it answers for, and goes with them.
+    /// [`Certifier::tried`] for terms no item holds: what the walk recorded is taken back whatever it answers ([`Certifier::withdraw`]), so a term typed aside and met again in the item is typed there. The search for a value is one such walk: what a candidate in it recorded, accepted or refused, stands until the search ends, and goes with it.
     pub(crate) fn aside<T>(
         &mut self,
         walk: impl FnOnce(&mut Self) -> Result<T, Error>,
@@ -1439,41 +1419,6 @@ impl<'s> Certifier<'s> {
     ) -> Option<&curios_core::Sort> {
         self.reads.body(name);
         self.globals.value_sort_at(name, universes)
-    }
-
-    /// Record `term` as an erased position if the type it was judged at makes it one: a term at a `Prop`-sorted type is a proof, and one at a sort is a type.
-    ///
-    /// Called from both `check` and `infer`, because a term's type is its type however the judgment reached it. The half is read off the type's sort ([`erased_half`]), in a reading, which records no position of its own; a classification that could not be decided is kept to surface with the drain ([`Positions::settle`]).
-    pub(crate) fn record_checked(&mut self, term: &Term, type_: &Term) {
-        if self.positions.suppressed() {
-            return;
-        }
-
-        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
-        let classified = erased_half(self, type_);
-        let Some(erased) = self.positions.settle(classified) else {
-            return;
-        };
-        let filed = match erased {
-            Erased::Proof => self.scope.recorded(term),
-            Erased::Type => self.scope.by_value(term),
-        };
-        self.positions.push(&filed, erased);
-    }
-
-    /// How many positions this item's check has recorded: where a group's check begins, for [`Certifier::close_over_group`].
-    pub(crate) fn positions_recorded(&self) -> usize {
-        self.positions.recorded().0
-    }
-
-    /// Each position recorded since `since` whose term names one of `members`, a group's, read as it stands outside the group ([`Positions::close_over_group`](positions::Positions::close_over_group)).
-    pub(crate) fn close_over_group(&mut self, since: usize, members: &[Free], outside: &[Term]) {
-        self.positions.close_over_group(since, members, outside);
-    }
-
-    /// Take this item's recorded positions and any classification that could not be decided, leaving both empty for the next item.
-    pub(crate) fn take_checked(&mut self) -> ItemPositions {
-        self.positions.drain()
     }
 
     /// Begin a new declaration: the full budget back, the identities started over, and the term-keyed memos discarded with what was remembered beside them.

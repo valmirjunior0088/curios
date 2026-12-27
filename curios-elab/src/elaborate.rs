@@ -173,7 +173,7 @@ fn elaborated(
         None => rebuilt,
     };
 
-    // Proof totality's seed. Every settled node passes here with the type it settled at, which a walk over the finished term could only re-derive. Taken after the restamp so the recorded term is the one that reaches the module, outside the cache so a hit records too, and independent of `Mode` because `type_` is the term's type whether it was checked or inferred.
+    // Every settled node passes here with the type it settled at, which a walk over the finished term could only re-derive: what a declaration's record says each place its text wrote settled at is read off it. Taken after the restamp so the recorded term is the one that reaches the module, outside the cache so a hit records too, and independent of `Mode` because `type_` is the term's type whether it was checked or inferred.
     context.record_checked(&rebuilt, &type_);
 
     Ok((rebuilt, type_))

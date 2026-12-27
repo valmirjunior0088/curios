@@ -6,7 +6,7 @@
 //!
 //! # This module does not know what a module is
 //!
-//! `Module` is `curios-core`'s, and nothing here names it: what lives here is the *rule* for an item — check, then define — while `recheck.rs` walks the representation and hands each item's parts down. That keeps the rule free of the elaborator's export metadata, islands, and roots, none of which bear on whether a term is well-typed. The totality an item carries does bear on it, but not here — `obligation.rs` is where it is read.
+//! `Module` is `curios-core`'s, and nothing here names it: what lives here is the *rule* for an item — check, then define — while `recheck.rs` walks the representation and hands each item's parts down. That keeps the rule free of the elaborator's export metadata, islands, and roots, none of which bear on whether a term is well-typed. Whether a recursion ends does bear on it, and is found where the recursion is checked (`check_group`); the verdict each definition is filed with is `obligation.rs`'s.
 
 #[cfg(test)]
 mod definition_tests;
@@ -21,18 +21,18 @@ mod walk_tests;
 
 use {
     super::{Certifier, Counted, Error, carries_information, check, infer_type, sort_of, witness},
-    curios_analysis::{blocker, group_totality, yields_a_sort_where},
+    curios_analysis::group_totality,
     curios_core::{
         Bound, Build, DefinitionKind, Entry, Foreign, Free, Global, GroundSort, InductDecl, Level,
-        Probe, Quality, RecGroup, Recursion, RecursionAt, StructDecl, Subterm, Telescope, Term,
-        UniverseContext, Universes, instantiate_qualities,
+        Probe, Quality, RecGroup, Recursion, StructDecl, Subterm, Telescope, Term, UniverseContext,
+        Universes, instantiate_qualities,
     },
     curios_tracing::profile,
 };
 
 /// Judge a declaration at every assignment of the sorts `universes` leaves to its caller, the budget restored and the declaration's constraints assumed for each.
 ///
-/// **A declaration generic in a sort is judged at each sort a use can state, and never at the parameter.** Every rule that reads a sort reads which of `Prop` and `Type` it is — irrelevance, the elimination guard, eta, the obligation an erased position carries — and each has its own safe answer for a sort that states neither. So `judge` is handed the assignment and reads the declaration's terms at it ([`at_sorts`]): what it judges holds no parameter, a store keyed by a term holds each term at one sort, and a use at any instance stands at an assignment that was judged. That is two to the count judgments, which [`UniverseContext::QUALITY_LIMIT`] bounds.
+/// **A declaration generic in a sort is judged at each sort a use can state, and never at the parameter.** Every rule that reads a sort reads which of `Prop` and `Type` it is — irrelevance, the elimination guard, eta — and each has its own safe answer for a sort that states neither. So `judge` is handed the assignment and reads the declaration's terms at it ([`at_sorts`]): what it judges holds no parameter, a store keyed by a term holds each term at one sort, and a use at any instance stands at an assignment that was judged. That is two to the count judgments, which [`UniverseContext::QUALITY_LIMIT`] bounds.
 ///
 /// A refusal names the assignment it was reached at. A declaration that leaves no sort open is judged once, as it stands, and its refusal is its own.
 fn at_every_sort(
@@ -200,26 +200,26 @@ pub struct CheckedGroup {
     pub unfounded: bool,
 }
 
-/// Check every member of `group` against its declared type, answering whether the recursion ends.
+/// Check every member of `group` against its declared type, answering whether the recursion ends, and join to what `proofs` says of each member whether it is a proof, its type a proposition at the assignment `sorts`.
 ///
 /// Each member is assumed under a *fresh binder identity* rather than spelled by its name. A member occurrence inside a body is then an ordinary local, gated by the scope stack like every other binder — which is what stops a body from naming a group nothing ever checked.
 ///
 /// Member *signatures* are checked at that opaque spelling too, each naming the members before it alone, and bodies with the members unfolding, where the recursion ends. See the note in the body for what each phase needs and what goes wrong when either takes the other's.
 ///
-/// **Whether the recursion ends is found here and nowhere stated.** Its calls are graded whole before any body is typed, by the walk both checkers find them by, and again as typing found them (`Certifier::close_group`): both must close to a descent before a member unfolds past this check, and a recursion the first shows to end and the second does not is refused. One the first does not show to end is no fault: recursion is general by design, its members stand for nothing in every judgment, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`. What *is* asked of it here is the local gate: a member whose type yields a sort must be of a recursion that ends, since typing reads a type's value, and each member's type must have a value; a proof's descent is proof totality's, whose obligation refuses `let f : False = f`.
+/// **Whether the recursion ends is found here and nowhere stated.** Its calls are graded whole before any body is typed, by the walk both checkers find them by, and again as typing found them (`Certifier::close_group`): both must close to a descent before a member unfolds past this check, and a recursion the first shows to end and the second does not is refused. One the first does not show to end is no fault: recursion is general by design, its members stand for nothing in every judgment, and each is asked for a value of its type, `let f : False = f` having none — see `documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`.
 fn check_group(
     certifier: &mut Certifier,
     group: &RecGroup,
     recursion: &Recursion,
     universes: &UniverseContext,
     sorts: &[Quality],
+    proofs: &mut [bool],
 ) -> Result<bool, Error> {
-    // The members' names, at the item's own levels: at the sorts it is checked at where a body reads a member by value, and at its sort parameters where a position is recorded, which stands for every assignment.
+    // The members' names, at the item's own levels and at the sorts it is checked at.
     let named = recursion.at(Universes {
         qualities: sorts.to_vec(),
         ..universes.identity_instance()
     });
-    let stated = recursion.at(universes.identity_instance());
     // The group binds its members, so a term of its own that names one as a declaration names what nothing has declared yet. Refused before any is typed: the names stand for the members while the bodies are ([`Certifier::open_recursion`]), and a call made through one, no binder's, would be recorded nowhere, so a proof calling itself so would be one that ends.
     for member in group.iter() {
         for written in [member.type_.body(), member.body.body()] {
@@ -251,8 +251,6 @@ fn check_group(
             .iter()
             .map(|member| member.body.open(&refs))
             .collect::<Vec<_>>();
-        // Where the positions the signatures and bodies record begin, each holding a member as the local it is assumed at.
-        let since = certifier.positions_recorded();
 
         // Each member is assumed once its own signature is typed, in the order the recursion states them, so a type names the members before it and neither its own nor one after. The value a recursion not shown to end is asked for rests on it: chosen member after member, each is a term over those already chosen, where a type that named its own member could be given a value made of the member, and hold of nothing.
         for (index, (name, type_)) in names.iter().zip(&types).enumerate() {
@@ -272,22 +270,7 @@ fn check_group(
             certifier.open_recursion(recursion, universes);
             certifier.read_members((0..named.length()).map(|index| named.name(index)).collect());
         } else {
-            // A group owes descent where a member's type yields a sort: a proof's is proof totality's, the obligation's alone. A type stuck on a member may be a sort once that member's value is, which nothing will read, so it owes descent as well.
-            let names_a_member = |reduced: Option<&Term>| {
-                reduced.is_none_or(|reduced| {
-                    blocker(reduced)
-                        .is_some_and(|leaf| names.iter().any(|name| leaf.mentions_free(name)))
-                })
-            };
-            for (index, type_) in types.iter().enumerate() {
-                if yields_a_sort_where(certifier, type_, &names_a_member)? {
-                    // Named as the rest of the certifier spells the member.
-                    return Err(Error::NotDescending {
-                        type_: Box::new(named.member_type(index)),
-                    });
-                }
-            }
-            // What a proof concludes of a member it concludes of any function of its type, since no reduction opens it: where the type has a value, of one that returns.
+            // A member that unfolds nowhere is an unknown constant of its type, so what a proof concludes of it holds of any value there: of one, wherever one is shown.
             for (index, type_) in types.iter().enumerate() {
                 if witness(certifier, type_)?.is_none() {
                     return Err(Error::NoValue {
@@ -302,18 +285,16 @@ fn check_group(
             certifier.begin_member(index);
             check(certifier, body, type_)?;
         }
+        // Asked before the group closes, while its members stand: the type of one may be a sibling's call, and past here a recursion that does not end is held under no name until its members are defined.
+        for (proof, type_) in proofs.iter_mut().zip(&types) {
+            *proof = *proof && !carries_information(certifier, type_)?;
+        }
         // No program is known to reach this: each call typing records is one a body writes, read where the shared walk reads it and graded alike. It holds the two to one answer all the same.
         if !certifier.close_group() && ends {
             return Err(Error::DescentUnseen {
                 type_: Box::new(named.member_type(0)),
             });
         }
-        // A member stands in its recursion's own signatures and bodies as a local, which names nothing, so a position there is read as it stands outside the recursion, as the elaborator's positions spell it: by its declaration, which a proof reaches only where its reduct still names it and whose call it reads by what the item files of it.
-        let outside = (0..stated.length())
-            .map(|index| stated.name(index))
-            .collect::<Vec<_>>();
-        certifier.close_over_group(since, &names, &outside);
-
         Ok(ends)
     })
 }
@@ -327,21 +308,6 @@ fn holding_a_recursion<T>(
     certifier.close_recursion();
 
     judged
-}
-
-/// Whether each member of `recursion` is a proof at the assignment `sorts`, joined to what `proofs` says of the assignments before it. Asked while the members stand under their names, since the type of one may be a sibling's call.
-fn state_proofs(
-    certifier: &mut Certifier,
-    recursion: &RecursionAt,
-    sorts: &[Quality],
-    proofs: &mut [bool],
-) -> Result<(), Error> {
-    for (index, proof) in proofs.iter_mut().enumerate() {
-        *proof = *proof
-            && !carries_information(certifier, &at_sorts(&recursion.member_type(index), sorts))?;
-    }
-
-    Ok(())
 }
 
 /// Check a top-level recursive group, then bring every member into scope under the name it is exported as.
@@ -361,7 +327,6 @@ pub fn check_rec_group(
         .collect::<Vec<_>>();
     let mut unfounded = false;
     let recursion = recursion_of(members, group);
-    let stated = recursion.at(universes.identity_instance());
     at_every_sort(certifier, universes, |certifier, sorts| {
         let at;
         let group = match sorts.is_empty() {
@@ -374,9 +339,9 @@ pub fn check_rec_group(
         };
 
         holding_a_recursion(certifier, |certifier| {
-            unfounded |= !check_group(certifier, group, &recursion, universes, sorts)?;
+            unfounded |= !check_group(certifier, group, &recursion, universes, sorts, &mut proofs)?;
 
-            state_proofs(certifier, &stated, sorts, &mut proofs)
+            Ok(())
         })
     })?;
     // One that does not end is `Unfounded` whole (`Totals::classify`), every member unfolding to nothing from here on.

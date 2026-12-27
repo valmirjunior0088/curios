@@ -1312,7 +1312,7 @@ struct OpenedWitness {
     /// Those of its premises, each with the goal it is to answer.
     premises: Vec<(MetavarId, Term, WitnessOrigin)>,
     /// Those of its bounds, each with what it is to prove.
-    bounds: Vec<(MetavarId, Term, ArgumentSite)>,
+    bounds: Vec<(MetavarId, Term)>,
     /// The concept's application it answers, over those arguments.
     terminal: Term,
 }
@@ -1340,7 +1340,7 @@ fn open_witness(
         Subterm::FuncType(ft) => {
             let mut args: Vec<(Plicity, Term)> = Vec::with_capacity(ft.plicities().len());
             let mut premises: Vec<(MetavarId, Term, WitnessOrigin)> = Vec::new();
-            let mut bounds: Vec<(MetavarId, Term, ArgumentSite)> = Vec::new();
+            let mut bounds: Vec<(MetavarId, Term)> = Vec::new();
             let mut positions = SlotPositions::default();
             let mut cursor = ft.telescope.cursor();
             while let Some(Entry {
@@ -1364,12 +1364,12 @@ fn open_witness(
                         let (slot, hole) = context.fresh_metavar(
                             ty.clone(),
                             extent,
-                            provenance.clone(),
+                            provenance,
                             proposition,
                             None,
                         );
                         if proposition {
-                            bounds.push((slot, ty.clone(), provenance));
+                            bounds.push((slot, ty.clone()));
                         }
                         hole
                     }
@@ -1471,9 +1471,9 @@ fn instantiate(
         recurse(|| resolve_witness_goal(context, id, &type_, provenance, origin))?;
     }
     // A bound in the telescope is decided by the parameters the goal just pinned, so it is tried only now; one still waiting on a metavariable is parked like a premise on a flex key.
-    for (slot, bound, provenance) in bounds {
-        let at = BoundAt::Argument(provenance);
-        if attempt_discharge(context, slot, &bound, &at)? {
+    for (slot, bound) in bounds {
+        let at = BoundAt::Argument;
+        if attempt_discharge(context, slot, &bound, at)? {
             context.park(ParkedWork::Discharge { slot, bound, at }, origin.clone());
         }
     }

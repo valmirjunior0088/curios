@@ -46,10 +46,13 @@ fn a_refused_program_is_answered_with_exit_zero() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(
         said.starts_with("refused at `False`\n")
-            && said.contains("└─ [refused] by elaborator `PartialInErasedPosition`"),
+            && said.contains("└─ [refused] by certifier `NoValue` in `/spin`"),
         "{said}"
     );
-    assert!(said.contains("\n│  elaborator: refused\n"), "{said}");
+    assert!(
+        said.contains("\n│  elaborator: admitted\n│  certifier: refused\n"),
+        "{said}"
+    );
 }
 
 /// A refusal beneath the verdict closes on its place as the answer's reader spells it: a program of a package, read through its manifest, closes on the file as it is named where the reader stands, which is how a check of the same file closes it.

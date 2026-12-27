@@ -66,9 +66,7 @@ fn a_monadic_type_computation_that_does_not_descend_stays_folded() {
     )
     .expect_err("a type over a loop does not reduce");
     assert!(
-        error.contains("type mismatch")
-            && error.contains("`chosen` is kept folded")
-            && !error.contains("not known to terminate"),
+        error.contains("type mismatch") && error.contains("`chosen` is kept folded"),
         "{error}"
     );
 }

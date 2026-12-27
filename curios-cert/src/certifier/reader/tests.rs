@@ -71,9 +71,9 @@ fn a_reader_infers_a_neutrals_type_and_a_types_sort() {
     });
 }
 
-/// A value's half is classified as the erasure obligations classify a position: a proof at a proposition, a type at a sort, and neither at `Nat`.
+/// A value's half is classified as the certifier classifies what erasure deletes: a proof at a proposition, a type at a sort, and neither at `Nat`.
 #[test]
-fn a_reader_classifies_a_types_values_as_the_obligations_do() {
+fn a_reader_classifies_a_types_values_as_the_certifier_does() {
     let mut certifier = certifier();
     let (_, proposition) = opened(&mut certifier, "(P: Prop) => P");
 
@@ -82,24 +82,6 @@ fn a_reader_classifies_a_types_values_as_the_obligations_do() {
         assert_eq!(reader.erased(&term("Prop")), Ok(Some(Erased::Type)));
         assert_eq!(reader.erased(&term("#NatType")), Ok(None));
     });
-}
-
-/// A reader records nothing of the walk that certified: the proof a check records as an erased position, a reader types and leaves unrecorded.
-#[test]
-fn a_reader_records_no_position() {
-    let mut certifier = certifier();
-    let [proposition, proof] = under(&mut certifier, "P: Prop, h: P", "P, h");
-
-    assert!(infer(&mut certifier, &proof).is_ok());
-    assert_eq!(
-        certifier.take_checked().positions.len(),
-        1,
-        "a check records the proof"
-    );
-
-    let typed = certifier.read(|reader| reader.infer(&proof));
-    assert_eq!(typed, Ok(proposition));
-    assert!(certifier.take_checked().positions.is_empty());
 }
 
 /// A case stands for its value inside its arm, as the arm is checked under it, and nowhere after: a variable scrutinee bound to the value, and an expression's equation recorded.
@@ -312,4 +294,44 @@ fn a_question_that_outruns_its_budget_is_refused_and_leaves_the_readers_own() {
             Ok(Some(()))
         );
     });
+}
+
+/// Facts contradict where one scrutinee, read by the others, is another case than it assumes. Two spellings that may be one value contradict nothing, nor do two scrutinees that may differ, nor two proofs, which irrelevance holds one.
+#[test]
+fn a_reader_is_told_whether_the_facts_it_stands_under_contradict() {
+    for (facts, contradict) in [
+        ([("f(n)", "0"), ("f(n)", "#Nat(Succ(1, k))")], true),
+        ([("f(n)", "2"), ("f(n)", "1")], true),
+        ([("f(n)", "1"), ("f(n)", "#Nat(Succ(1, k))")], false),
+        ([("f(n)", "1"), ("f(k)", "0")], false),
+        ([("p(n)", "/Or/left()"), ("p(n)", "/Or/right()")], false),
+    ] {
+        let mut certifier = certifier();
+        declared(
+            &mut certifier,
+            "induct /Or: pub Prop\n| left()\n| right()\nend",
+        );
+        let [(one, its_case), (other, others_case)] = facts;
+        let (_, stated) = opened(
+            &mut certifier,
+            &fill!(
+                "(f: (m: #NatType) -> #NatType, p: (m: #NatType) -> #{node = InductType} /Or(), n: #NatType, k: #NatType) => (${one}, ${its_case}, ${other}, ${others_case})",
+                one,
+                its_case,
+                other,
+                others_case
+            ),
+        );
+        for fact in components(&stated).chunks(2) {
+            certifier
+                .refine(fact[0].clone(), fact[1].clone())
+                .expect("a fact is recorded");
+        }
+
+        assert_eq!(
+            certifier.read(|reader| reader.contradicts()),
+            Ok(contradict),
+            "{facts:?}"
+        );
+    }
 }

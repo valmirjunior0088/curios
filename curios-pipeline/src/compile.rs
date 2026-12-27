@@ -530,7 +530,8 @@ fn reported(
     unnamed: &str,
     made: Made<'_>,
 ) -> CompileError {
-    match &verdict.error {
+    let (refusal, assignment) = verdict.error.at_sorts();
+    match refusal {
         curios_cert::Error::NoValue { member, type_ } => {
             let owner = Some(*member);
             let reader = Reading {
@@ -561,6 +562,7 @@ fn reported(
             no_value(
                 &recursion,
                 type_,
+                assignment,
                 &reader,
                 Declared { anchors, owner },
                 cause,
@@ -599,12 +601,13 @@ fn reported(
     }
 }
 
-/// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, and, where what it answers names a local, one of those parameters or a binder around the recursion, that a parameter at it would give it one. Before that, where elaboration recorded why the recursion is not shown to end, as `cause`: what going round it hands back, with a note at each call, since a proof meant to descend is mended at the call that does not. A type that names none holds nothing a caller chooses, and may be one no caller could hand, so there the line is not said.
+/// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, the sorts it was judged at where it leaves any to its caller, said as `assignment`, and, where what it answers names a local, one of those parameters or a binder around the recursion, that a parameter at it would give it one. Before that, where elaboration recorded why the recursion is not shown to end, as `cause`: what going round it hands back, with a note at each call, since a proof meant to descend is mended at the call that does not. A type that names none holds nothing a caller chooses, and may be one no caller could hand, so there the line is not said.
 ///
 /// **The type is quoted where its author wrote it** ([`Declared::quoted`]): the certifier holds a method where the program wrote an operator, and no reader could write that back.
 fn no_value(
     recursion: &str,
     type_: &Term,
+    assignment: Option<String>,
     reader: &Spelling,
     declared: Declared<'_>,
     cause: Option<&Cause>,
@@ -617,7 +620,8 @@ fn no_value(
     };
     let mut said = Said::line("no value");
     said.stating(format_args!(
-        "{recursion} is not shown to end, and no value of what it answers, `{answer}`, was found"
+        "{recursion} is not shown to end, and no value of what it answers, `{answer}`, was found{}",
+        assignment.map_or(String::new(), |at| format!(", {at}"))
     ));
     if let Some(cause) = cause {
         cause.stated(&mut said);

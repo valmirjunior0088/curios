@@ -1,8 +1,8 @@
-//! A partial definition at an erased position, however it is reached, and what does not count as descent.
+//! A proof read off a loop, however it is reached, and what does not count as descent.
 
-use {super::test_support::*, curios_analysis::Erased, curios_common::fill};
+use {super::test_support::*, curios_common::fill};
 
-/// A proof read off a `Type`-sorted carrier `build` makes, reached four ways: directly, through a witness, through a higher-order argument and through a field. Each refusal has `build` call itself, the box at `False`; the certifier's local gate does not fire there — `Box` is neither a proposition nor a sort — so these are the class the erasure obligations in `curios-cert` exist for.
+/// A proof read off a `Type`-sorted carrier `build` makes, reached four ways: directly, through a witness, through a higher-order argument and through a field. Each refusal has `build` call itself, the box at `False`: `Box` is neither a proposition nor a sort, and has no value.
 const BUILT_DIRECT: &str = r#"
     use /std/{Nat}
     use /std/Bool/{True}
@@ -44,7 +44,7 @@ const BUILT_IN_FIELD: &str = r#"
     /std/print("ok")
     "#;
 
-/// A proof in a position the judgment *infers* rather than checks — a match scrutinee — inside a definition whose own type is relevant, so the body is not a proof position either. Both checkers record every settled node with the type it settled at, checked or inferred alike. In the refusal, `build` calling itself and the box at `False`, nothing is a checked position and the elimination conjures a `Nat` from a proof that never terminates, so a checker seeding only checked positions would accept it.
+/// A proof in a position the judgment *infers* rather than checks — a match scrutinee — inside a definition whose own type is relevant, so the body is no proof either. In the refusal, `build` calling itself and the box at `False`, the elimination conjures a `Nat` from a proof that never terminates.
 const BUILT_AT_AN_INFERRED_POSITION: &str = r#"
     use /std/{Nat}
     use /std/Bool/{True}
@@ -56,16 +56,15 @@ const BUILT_AT_AN_INFERRED_POSITION: &str = r#"
     /std/print(Nat/to_str(conjured))
     "#;
 
-/// A partial definition behind a `Type`-sorted carrier, reached four ways, and a diverging proof at a position the judgment infers rather than checks: each is a proof resting on something that may not terminate, however it is reached. Each control is the same proof read off a `build` that terminates.
+/// A loop that would answer a proof of `False`, reached four ways, and at a position the judgment infers rather than checks: each program is refused at the loop, which answers a type of which no value is found, however the proof reaches it. Each control is the same proof read off a `build` that terminates.
 #[test]
-fn a_proof_resting_on_a_partial_definition_is_refused_however_it_is_reached() {
+fn a_proof_of_a_falsehood_read_off_a_loop_is_refused_at_the_loop_however_it_is_reached() {
     let loops = ("Box { p = True/qed() }", "build(n)");
     let at_false = [("{True}", "{False}"), ("p : True }", "p : False }")];
-    for (source, prints, at, edits) in [
+    for (source, prints, edits) in [
         (
             BUILT_DIRECT,
             b"ok".as_slice(),
-            "/bad",
             vec![
                 at_false[0],
                 at_false[1],
@@ -76,7 +75,6 @@ fn a_proof_resting_on_a_partial_definition_is_refused_however_it_is_reached() {
         (
             BUILT_THROUGH_WITNESS,
             b"ok".as_slice(),
-            "/bad",
             vec![
                 at_false[0],
                 at_false[1],
@@ -87,7 +85,6 @@ fn a_proof_resting_on_a_partial_definition_is_refused_however_it_is_reached() {
         (
             BUILT_HIGHER_ORDER,
             b"ok".as_slice(),
-            "/bad",
             vec![
                 at_false[0],
                 at_false[1],
@@ -98,7 +95,6 @@ fn a_proof_resting_on_a_partial_definition_is_refused_however_it_is_reached() {
         (
             BUILT_IN_FIELD,
             b"ok".as_slice(),
-            "/bad",
             vec![
                 at_false[0],
                 at_false[1],
@@ -109,46 +105,18 @@ fn a_proof_resting_on_a_partial_definition_is_refused_however_it_is_reached() {
         (
             BUILT_AT_AN_INFERRED_POSITION,
             b"7".as_slice(),
-            "/conjured",
             vec![at_false[0], at_false[1], loops, (" | refl() => 7", "")],
         ),
     ] {
         control(source, prints)
             .refused(&edits)
-            .by_elaborator_in(at, |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in(at, |error| {
-                matches!(error, curios_cert::Error::NotTotal { .. })
-            });
+            .for_no_value_alone("/build");
     }
 }
 
-/// A proof at a proposition its own declaration binds is a proof: `build(p, n).held` stands at `P` under `@P : Prop`, a type whose only word on its sort is its binder's, and with `build` calling itself the position rests on what may not terminate, as it would at `False`.
+// A type may name the recursion its own declaration writes, as it may name any other: `spin` stands for nothing while its body is judged and unfolds nowhere after, so a list counted by it is counted by a number nobody knows. The control's type holds the argument alone.
 #[test]
-fn a_proof_at_a_proposition_its_declaration_binds_is_refused_for_a_partial_definition() {
-    control(
-        r#"
-        use /std/{Nat}
-        struct Box(P : Prop) : pub Type { held : P }
-        let build(@P : Prop, p : P, n : Nat) -> Box(P) => Box { held = p };
-        let hand(@P : Prop, p : P, absurd : (q : P) -> Nat, n : Nat) -> Nat => absurd(build(p, n).held);
-        /std/print("ok")
-        "#,
-        b"ok",
-    )
-    .refused(&[("Box { held = p }", "build(p, n)")])
-    .by_elaborator_in("/hand", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/hand", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
-}
-
-// Type totality rather than proof totality: a *type* holding a loop its own declaration writes. A loop a finished declaration holds is withheld from both checkers, so a type naming it reaches nothing that loops; one its own declaration makes has no verdict to be withheld by until that declaration is judged, and a type-level loop reties the negative knot strict positivity exists to forbid. The elaborator seeds this from written type positions; the certifier from its own typing, where the body of a definition whose type is a sort is checked against that sort. The control's type holds the argument alone.
-#[test]
-fn a_type_holding_a_loop_it_writes_is_refused() {
+fn a_type_may_hold_a_loop_its_own_declaration_writes() {
     control(
         r#"
         use /std/{Nat, Option, List}
@@ -157,78 +125,7 @@ fn a_type_holding_a_loop_it_writes_is_refused() {
         "#,
         b"ok",
     )
-    .refused(&[("List/Sized(Nat, k)", "List/Sized(Nat, spin(k))")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
-}
-
-// A proof naming a `let`'s binding reaches what the binding's value reaches: `g` applies `spin`, so a proof read off `g`'s answer reaches the recursion as one applying `spin` does. The control's `spin` descends.
-#[test]
-fn a_proof_reaches_the_recursion_a_bindings_value_applies() {
-    control(
-        r#"
-        use /std/{Nat, Bool, print}
-        use /std/Bool/{True}
-        let spin(k: Nat) -> Bool => match k | 0 => true | m + 1 => spin(m) end;
-        let reach(n: Nat) -> Nat =>
-            let g = (k: Nat) => spin(k);
-            let p: True = match g(n) | true => True/qed() | false => True/qed() end;
-            n;
-        print(Nat/to_str(reach(0)))
-        "#,
-        b"0",
-    )
-    .refused(&[("| m + 1 => spin(m) end", "| m + 1 => spin(k) end")])
-    .by_elaborator_in("/reach", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/reach", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
-}
-
-// A type naming a `let`'s binding reaches the declaration being judged where the binding's value applies it, as a type writing the call does (`a_type_holding_a_loop_it_writes_is_refused`): the value was read by value while the declaration's body was checked, where its own name stood for its group's slot, and is read as the declaration once the declaration has closed. The control calls the predecessor, so `f` descends.
-#[test]
-fn a_type_reaches_its_own_declaration_through_a_bindings_value() {
-    for binding in [
-        "let b = f(m);\n            let T : Type = match b | true => Nat | false => Bool end;",
-        "let h = (k : Nat) => f(m);\n            let T : Type = match h(0) | true => Nat | false => Bool end;",
-    ] {
-        control(
-            &fill!(
-                r#"
-        use /std/{Nat, Bool, print}
-        let f(n : Nat) -> Bool =>
-            match n
-            | 0 => true
-            | m + 1 =>
-            ${binding}
-            true
-            end;
-        print(Bool/to_str(f(1)))
-        "#,
-                binding = binding
-            ),
-            b"true",
-        )
-        .refused(&[("f(m)", "f(n)")])
-        .by_elaborator_in("/f", |error| {
-            matches!(
-                error,
-                curios_elab::Error::PartialInErasedPosition {
-                    followed,
-                    ..
-                } if followed.offender.is_some()
-            )
-        })
-        .by_certifier_in("/f", |error| {
-            matches!(error, curios_cert::Error::NotTotal { .. })
-        });
-    }
+    .edited(&[("List/Sized(Nat, k)", "List/Sized(Nat, spin(k))")], b"ok");
 }
 
 // Saturating subtraction is not a descent: `n - 1` is `0` at `0`, so `bogus(0)` calls itself for ever. An engine crediting `n - 1` as strictly smaller would take a recursion that does not terminate for one that does, which at `False` proves it. The control subtracts in the arm that rules zero out, where `n - 1` is below `n`.
@@ -302,56 +199,6 @@ fn a_field_applied_off_a_structure_is_not_descent() {
     ]);
 }
 
-/// A value whose method a proof may answer by. Its twin has `w` hand itself to `each`, whose answer's method reads `o.inner`, and `r` prove by that method: a value that reads itself outside a lambda, reached by a proof.
-const KNOT: &str = r#"
-        use /std/{List, print}
-        use /std/Bool/{True}
-
-        struct Inner(A: Type): Type {
-            step: (A) -> True,
-        }
-
-        struct Outer(A: Type): Type {
-            inner: Inner(A),
-            more: Inner(List(A)),
-        }
-
-        induct Doc: Type
-        | leaf()
-        end
-
-        let all(@T: Type, i: Inner(T), s: List(T)) -> True =>
-            match s
-            | [] => True/qed()
-            | [x, ..rest] => match i.step(x) | refl() => all(i, rest) end
-            end;
-
-        let each(@T: Type, o: Outer(T)) -> Inner(List(T)) =>
-            Inner { step(s) => all(o.inner, s) };
-
-        let w: Outer(Doc) = Outer { inner = Inner { step(_) => True/qed() }, more = Inner { step(_) => True/qed() } };
-
-        print("ok")
-        "#;
-
-/// A value that reads itself outside a lambda is refused, where a proof reaches it, as the evaluation cycle it is, at the proof and by elaboration, before erasure refuses the value itself. What each stage says of the cycle is a report's claim (`tests::reports`).
-#[test]
-fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
-    let knot = (
-        "more = Inner { step(_) => True/qed() } };",
-        "more = each(w) };",
-    );
-    let proof = (
-        r#"print("ok")"#,
-        r#"let r: True = w.more.step([Doc/leaf()]);
-
-        print("ok")"#,
-    );
-    control(KNOT, b"ok")
-        .refused(&[knot, proof])
-        .by_elaborator_in("/r", |error| matches!(error, curios_elab::Error::EvaluationCycle { members } if members[..] == [global("/w")]));
-}
-
 /// `N`, a proposition whose one case holds a function answering an `N`, and `down`, a proof descending through an application of that payload, which a proof's payload being a finite tree licenses (`curios-analysis`'s `totality`).
 const DOWN: &str = r#"
         use /std/Bool/{False}
@@ -367,19 +214,15 @@ const DOWN: &str = r#"
         /std/print("ok")
         "#;
 
-// An application of a proposition's payload is a child of its constructor, which is true of a proof that is a finite tree, the premise the paradox of trees breaks: `down` descends by it and is admitted, and `x`, whose payload hands back `x` itself, is a tree with no bottom for the descent to reach. A recursive binding is not known to terminate, so the proof that reaches it is refused at `x`, and the descent is never asked of it: the obligation carries this, and `down` is not blamed. The control applies `down` to nothing in particular.
+// An application of a proposition's payload is a child of its constructor, which is true of a proof that is a finite tree, the premise the paradox of trees breaks: `down` descends by it and is admitted, and `x`, whose payload hands back `x` itself, is a tree with no bottom for the descent to reach. A recursion not shown to end is asked for a value of its type, and `N` has none, so the program is refused at `x`, and `down` is not blamed. The control applies `down` to nothing in particular.
 #[test]
-fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
-    let refusals = control(DOWN, b"ok").refused(&[(
-        "let bad = down;",
-        "let x: N = N/s(() => x);\n\n        let bad: False = down(x);",
-    )]);
-    refusals
-        .by_elaborator_in("/bad", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/x"))))
-        .by_certifier_in("/bad", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
-    refusals.not_by_elaborator(|error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/down")))
-    });
+fn a_value_that_is_its_own_child_is_refused_for_having_none() {
+    control(DOWN, b"ok")
+        .refused(&[(
+            "let bad = down;",
+            "let x: N = N/s(() => x);\n\n        let bad: False = down(x);",
+        )])
+        .for_no_value_alone("/x");
 }
 
 // A datum's payload may be a function general recursion built under a lambda, `let x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` does not terminate on `x`, so it does not descend. The control is `N` at `Prop`.
@@ -397,18 +240,19 @@ fn a_walk_through_an_application_of_a_datums_payload_does_not_descend() {
     );
 }
 
-// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: the control binds it where erasure keeps it. A proof reaching it is refused, where descending through the payload's application it would be known to terminate, and a proof would read what it answers of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`.
+// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: descending through the payload's application, it would be known to terminate and unfold, over what it answers of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`. The control's payload is the child itself.
 #[test]
-fn a_proof_reaching_a_retained_walk_through_an_application_of_a_datums_payload_is_refused() {
+fn a_retained_walk_through_an_application_of_a_datums_payload_does_not_descend() {
     control(
         r#"
         use /std/{Nat}
 
         induct W: Type
-        | node(next: (Nat) -> W)
+        | node(next: W)
+        | leaf()
         end
 
-        let walk(w: W) -> Nat => match w | node(f) => walk(f(0)) end;
+        let walk(w: W) -> Nat => match w | node(f) => walk(f) | leaf() => 0 end;
 
         let refute = walk;
 
@@ -416,12 +260,13 @@ fn a_proof_reaching_a_retained_walk_through_an_application_of_a_datums_payload_i
         "#,
         b"ok",
     )
-    .refused(&[(
-        "let refute = walk;",
-        "let refute(w: W) -> /std/Bool/True => match walk(w) | 0 => /std/Bool/True/qed() | _ => /std/Bool/True/qed() end;",
-    )])
-    .by_elaborator_in("/refute", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/walk"))))
-    .by_certifier_in("/refute", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
+    .loops(
+        "/walk",
+        &[
+            ("| node(next: W)", "| node(next: (Nat) -> W)"),
+            ("walk(f)", "walk(f(0))"),
+        ],
+    );
 }
 
 // The size order reads an arm's case for a `Prop`-sorted scrutinee as for any other (`refined_by_arm`), so a recursion descends on an inductive proposition's constructors, and a proof irrelevance holds equal to the scrutinee is then graded below it. What stands between that reading and a closed inhabitant of `False` is coverage, and this is the shape that asks for it: `Q`'s index is a proof, so irrelevance makes `Q(v)` and `Q(Wit/s(v))` one type and the recursive call on the payload is well typed, and `Q/nil()` inhabits `Q(Wit/s(Wit/triv()))` for the same reason — a proof of `Q` at the scrutinee's own type whose payload the descent reads as smaller.
@@ -678,7 +523,7 @@ fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
     );
 }
 
-// The one way a proof reaches a type is the cast, and a recursion graded below the proof it casts along must still descend to pass type totality: `m` is below `p`, `S/mk(m)` is nothing below `p`, and `m` stands for `n` only by the arm's index solution, which refines for typing alone. `curios-cert`'s `recheck::recursion_tests` puts the module to the certifier under this name. The control recurses on `n` itself.
+// The one way a proof reaches a type is the cast, and a recursion graded below the proof it casts along does not descend by it: `m` is below `p`, `S/mk(m)` is nothing below `p`, and `m` stands for `n` only by the arm's index solution, which refines for typing alone. `curios-cert`'s `recheck::recursion_tests` puts the module to the certifier under this name. The control recurses on `n` itself.
 #[test]
 fn a_type_recursing_through_a_cast_on_the_index_it_reads_does_not_descend() {
     control(
@@ -699,23 +544,16 @@ fn a_type_recursing_through_a_cast_on_the_index_it_reads_does_not_descend() {
         "#,
         b"ok",
     )
-    .refused(&[(
-        "match n\n            | 0 => Nat\n            | k + 1 => X(k, S/mk(k))",
-        "match p\n            | mk(m) => X(m, S/mk(m))",
-    )])
-    .by_elaborator_in("/X", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Type,
-                followed,
-                ..
-            } if followed.offender.is_none()
-        )
-    });
+    .loops(
+        "/X",
+        &[(
+            "match n\n            | 0 => Nat\n            | k + 1 => X(k, S/mk(k))",
+            "match p\n            | mk(m) => X(m, S/mk(m))",
+        )],
+    );
 }
 
-// The field's accessibility routes all need a proof of accessibility where none exists, and `spin` is that recursion's honest half: over a reflexive relation nothing is accessible, `spin` descends through `below(w, qed)`, an application of `intro`'s payload, and so proves accessibility empty there. The proof it is handed is built by a recursion that hands itself back, which descends on nothing and is refused at the proof it stands at, by the elaborator for reaching itself and by the certifier for answering a type of which it builds no value. The control's proof is honest, over the relation that relates nothing.
+// The field's accessibility routes all need a proof of accessibility where none exists, and `spin` is that recursion's honest half: over a reflexive relation nothing is accessible, `spin` descends through `below(w, qed)`, an application of `intro`'s payload, and so proves accessibility empty there. The proof it is handed is built by a recursion that hands itself back, which descends on nothing and is refused where it is declared, for answering a type of which no value is found. The control's proof is honest, over the relation that relates nothing.
 #[test]
 fn an_accessibility_proof_built_by_self_reference_is_refused() {
     control(
@@ -750,21 +588,10 @@ fn an_accessibility_proof_built_by_self_reference_is_refused() {
             "let _bad: False = spin((), forever(()));",
         ),
     ])
-    .by_elaborator_in("/forever", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    })
-    .by_certifier_in("/forever", |error| {
-        matches!(error, curios_cert::Error::NoValue { .. })
-    });
+    .for_no_value_alone("/forever");
 }
 
-/// A proof standing on a partial term its elimination reads nothing of is refused too. `Pin(n + 1)` is a case every constructor's target clashes with, so the elimination enumerates no arm and reduction never takes the scrutinee apart — the shape where "a term left stuck admits nothing" has to be carried by proof totality, since `spin(n + 1)` is a closed term of an uninhabited type no rule reduces. The certifier refuses `spin` itself besides, as a recursion not shown to end of whose type it builds no value. The control eliminates an argument of that type instead, the ex falso it is.
+/// A loop at a type no value has is refused where it is declared, though what stands on it is a match with no arm. `Pin(n + 1)` is a case every constructor's target clashes with, so the elimination enumerates no arm and reduction never takes the scrutinee apart: `spin(n + 1)` is a closed term of an uninhabited type no rule reduces, and nothing but the value asked of `spin` stands in its way. The control eliminates an argument of that type instead, the ex falso it is.
 #[test]
 fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
     control(
@@ -788,15 +615,7 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
         ),
         ("match pin", "match spin(n + 1)"),
     ])
-    .by_elaborator_in("/bad", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/bad", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NoValue { .. })
-    });
+    .for_no_value_alone("/spin");
 }
 
 /// A recursion not shown to end stands on a value of what it answers, which may apply a function it is handed where its own text never does, so it states nothing of how it applies one, and a caller that hands it itself is no descent. The value beside `wait` is `make(k)`, which is `down` again: each would stand on the other. The control's `down` has a value of its own.
@@ -974,7 +793,7 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
     print(Show/show(Same/same(r, r)))
     "#;
 
-/// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Each refusal reads the method and the law through the witness at the values they were handed, the certifier's being that no value of the law's equation is built for a witness that does not descend.
+/// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Each refusal reads the method and the law through the witness at the values they were handed, so the witness does not descend, and no value of the law's equation is built for it.
 #[test]
 fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     for (source, at, edits) in [
@@ -1018,12 +837,7 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     ] {
         control(source, b"true")
             .refused(&edits)
-            .by_elaborator_in(at, |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in(at, |error| {
-                matches!(error, curios_cert::Error::NoValue { .. })
-            });
+            .for_no_value_alone(at);
     }
 }
 

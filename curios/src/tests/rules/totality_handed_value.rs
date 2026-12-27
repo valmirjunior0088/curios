@@ -1,116 +1,8 @@
-//! What a proof reads of what it is handed: a local the program computes before the proof is read by its name, and a binding the proof holds by its value; and what a function the program hands it answers may be taken apart, since a recursion not shown to end answers a type that has a value.
+//! What a function the program hands a proof answers may be taken apart, since a recursion not shown to end answers a type that has a value, and a program that hands it a loop of which no value is found is refused at the loop.
 
-use {super::test_support::*, curios_analysis::Erased, curios_common::fill};
+use {super::test_support::*, curios_common::fill};
 
-/// A program whose `forged` computes `e` in retained code before a proof takes it apart: the branch that would loop is never taken, so the control prints.
-const COMPUTED_FIRST: &str = r#"
-    use /std/{Nat, Str, Eq, print}
-
-    let loop(k : Nat) -> Nat => loop(k);
-
-    let same(e : Nat) -> Eq()(Str, Str) => match e | 0 => Eq/refl() | _ => Eq/refl() end;
-
-    let cast(@A : Type, @B : Type, p : Eq()(A, B), a : A) -> B => match p | refl() => a end;
-
-    let forged(n : Nat) -> Str =>
-        match n
-        | 0 => "computed first"
-        | _ =>
-            let e = loop(n);
-            cast(same(e), "looped")
-        end;
-
-    print(forged(0))
-    "#;
-
-fn refused_as_reaching_loop(refusals: &Refusals, at: &str) {
-    refusals
-        .by_elaborator_in(at, |error| {
-            matches!(
-                error,
-                curios_elab::Error::PartialInErasedPosition {
-                    erased: Erased::Proof,
-                    ..
-                }
-            )
-        })
-        .by_certifier_in(at, |error| {
-            matches!(
-                error,
-                curios_cert::Error::NotTotal {
-                    erased: Erased::Proof,
-                    ..
-                }
-            )
-        });
-}
-
-// A `let` of retained code binds what the program computes before its tail, so the proof reads the local by name, a value, and the program loops where `e` is computed. Written in the proof, the application is computed by nothing.
-#[test]
-fn a_local_a_retained_let_computes_is_a_value() {
-    let program = control(COMPUTED_FIRST, b"computed first");
-    refused_as_reaching_loop(
-        &program.refused(&[(
-            "let e = loop(n);\n            cast(same(e), \"looped\")",
-            "cast(same(loop(n)), \"looped\")",
-        )]),
-        "/forged",
-    );
-}
-
-// A `let` written inside the proof is erased with it, so nothing computes it: the proof's position holds the binding, and reads its value.
-#[test]
-fn a_let_inside_a_proof_is_read_by_value() {
-    let program = control(COMPUTED_FIRST, b"computed first");
-    refused_as_reaching_loop(
-        &program.refused(&[(
-            "let e = loop(n);\n            cast(same(e), \"looped\")",
-            "cast(match n | _ => let e = loop(n); same(e) end, \"looped\")",
-        )]),
-        "/forged",
-    );
-}
-
-// A function a `let` binds is a value, but its applications are not: the proof applies it, so the local is read as written.
-#[test]
-fn a_function_a_retained_let_binds_is_read_as_written() {
-    let program = control(COMPUTED_FIRST, b"computed first");
-    refused_as_reaching_loop(
-        &program.refused(&[
-            ("let e = loop(n);", "let g = (k : Nat) => loop(k);"),
-            ("same(e)", "same(g(n))"),
-        ]),
-        "/forged",
-    );
-}
-
-/// [`COMPUTED_FIRST`] with `forged`'s retained branch written as `branch`: what it computes, then its proof.
-fn retained_branch(branch: &str) -> String {
-    let written = "let e = loop(n);\n            cast(same(e), \"looped\")";
-    assert_eq!(
-        COMPUTED_FIRST.matches(written).count(),
-        1,
-        "the branch stands once"
-    );
-    COMPUTED_FIRST.replacen(written, branch, 1)
-}
-
-// A function a `let` binds after a computed local reads that local by name: `g` answers `e`, which the program computed before `g` was bound, so the proof applying `g` reaches nothing, in each checker's reading of the proof and of `g`'s value alike. Answering `loop(n)` itself, `g` reaches it.
-#[test]
-fn a_function_a_retained_let_binds_reads_a_computed_local_by_name() {
-    let program = control(
-        &retained_branch(
-            "let e = loop(n);\n            let g = (k : Nat) => e;\n            cast(same(g(0)), \"looped\")",
-        ),
-        b"computed first",
-    );
-    refused_as_reaching_loop(
-        &program.refused(&[("let g = (k : Nat) => e;", "let g = (k : Nat) => loop(n);")]),
-        "/forged",
-    );
-}
-
-// What a match stands over is computed before its guards are asked, whether or not an arm names it, so a call no guard holds back never ends. Written in the arm the guard lets through, it does. A proof that takes what the call answers apart is what tells the two: it reaches a recursion not known to terminate in the first and none in the second.
+// What a match stands over is computed before its guards are asked, whether or not an arm names it, so a call no guard holds back never ends. Written in the arm the guard lets through, it does, and the recursion descends.
 #[test]
 fn a_call_matched_beside_a_guard_runs_whether_or_not_the_guard_holds() {
     let program = control(
@@ -126,62 +18,12 @@ fn a_call_matched_beside_a_guard_runs_whether_or_not_the_guard_holds() {
     "#,
         b"1",
     );
-    refused_as_reaching_loop(
-        &program.refused(&[(
+    program.loops(
+        "/down",
+        &[(
             "match | 0 < n => down(n - 1) * 0 + 1 | _ => 0 end",
             "match down(n - 1) | _, 0 < n => 1 | _ => 0 end",
-        )]),
-        "/counted",
-    );
-}
-
-// A proof an arm takes of a scrutinee that computes is a field of a value computed ahead of the arm, so it reaches nothing, as through a `let`. Read off the call where the proof stands, it reaches the recursion.
-#[test]
-fn a_proof_an_arm_takes_of_a_computed_scrutinee_is_read_by_name() {
-    let program = control(
-        r#"
-    use /std/{Nat, Str, print}
-    use /std/Bool/{Holds}
-
-    let low(k : Nat) -> {e : Nat, Holds(e < 10)} => low(k);
-
-    let shown(e : Nat, p : Holds(e < 10)) -> Str => Nat/to_str(e);
-
-    let read(n : Nat) -> Str =>
-        match n
-        | 0 => "computed first"
-        | _ => match low(n) | (e, p) => shown(e, p) end
-        end;
-
-    print(read(0))
-    "#,
-        b"computed first",
-    );
-    refused_as_reaching_loop(
-        &program.refused(&[(
-            "match low(n) | (e, p) => shown(e, p) end",
-            "shown(low(n).e, low(n).1)",
-        )]),
-        "/read",
-    );
-}
-
-// A lemma is erased whole, so nothing computes a `let` in its body: the lemma reads the binding by value, and reaches `loop`.
-#[test]
-fn a_let_in_a_lemmas_body_is_read_by_value() {
-    let program = control(COMPUTED_FIRST, b"computed first");
-    refused_as_reaching_loop(
-        &program.refused(&[
-            (
-                "let same(e : Nat) -> Eq()(Str, Str) => match e | 0 => Eq/refl() | _ => Eq/refl() end;",
-                "let same(e : Nat) -> Eq()(Str, Str) => match e | 0 => Eq/refl() | _ => Eq/refl() end;\n\n    let lemma(n : Nat) -> Eq()(Str, Str) =>\n        let e = loop(n);\n        same(e);",
-            ),
-            (
-                "let e = loop(n);\n            cast(same(e), \"looped\")",
-                "cast(lemma(n), \"looped\")",
-            ),
-        ]),
-        "/lemma",
+        )],
     );
 }
 
@@ -266,13 +108,12 @@ fn a_proof_may_take_apart_what_a_function_it_was_handed_answers() {
     ] {
         program.edited(&edits, b"computed first");
     }
-    refused_for_no_value_alone(
-        &program.refused(&[(
+    program
+        .refused(&[(
             "print(\"computed first\")",
             "let spin(k : Nat) -> Empty => spin(k);\n\n    print(forged(spin, 1))",
-        )]),
-        "/spin",
-    );
+        )])
+        .for_no_value_alone("/spin");
 }
 
 // A law may be handed what a function it was handed answers wherever it may be handed a variable: under `f : (A) -> A` and `x : A`, `law(f(x))` is accepted as `law(x)` is, and a theorem over a concept at `Prop` cites its law at what an operation of a handed `Add` answers, `add_zero(x + y)`.
@@ -296,24 +137,13 @@ fn a_law_may_be_handed_what_a_handed_function_answers() {
     );
 }
 
-/// The certifier alone refused the program, at the recursion `at` for building no value of what it answers: the elaborator, which asks no value of a recursion, refused nothing.
-fn refused_for_no_value_alone(refusals: &Refusals, at: &str) {
-    refusals
-        .by_certifier_in(at, |error| {
-            matches!(error, curios_cert::Error::NoValue { .. })
-        })
-        .not_by_elaborator(|_| true);
-}
-
 /// [`HANDED`] made by `edits` into a program whose `forged` refutes a function it is handed, accepted whatever function the program hands; and with `looped` declared, a recursion answering what such a function does, refused at `at` for building no value of what it answers.
 fn refuted_of_any_function_handed(edits: &[(&str, &str)], looped: &str, at: &str) {
     let declared = fill!("${looped}\n\n    pub let forged(", looped);
-    refused_for_no_value_alone(
-        &control(HANDED, b"computed first")
-            .edited(edits, b"computed first")
-            .refused(&[("pub let forged(", declared.as_str())]),
-        at,
-    );
+    control(HANDED, b"computed first")
+        .edited(edits, b"computed first")
+        .refused(&[("pub let forged(", declared.as_str())])
+        .for_no_value_alone(at);
 }
 
 /// `Never`'s declaration, a structure holding a proof no value builds.
@@ -737,37 +567,5 @@ fn a_transport_under_a_binder_may_carry_what_a_definition_handed_a_function_answ
             "match Eq/subst((b : Bool) => Kind(b), carried, kept(xs, f, kind)) end;",
         )],
         b"a proof under a binder hands nothing on",
-    );
-}
-
-// A goal in the tail of a `let` is typed as the tail is, over the local, so a proof it states reads what the program computed by its name: `r`'s type is the match's goal, and nothing reads the match before `e` is computed. Stating the proof of `loop(n)` itself, the type reaches `loop`.
-#[test]
-fn a_proof_a_goal_states_reads_a_computed_local_by_name() {
-    let program = control(
-        r#"
-    use /std/{Nat, Bool, Eq, print}
-
-    let loop(k : Nat) -> Nat => loop(k);
-
-    let same(e : Nat) -> Eq()(e, e) => match e | 0 => Eq/refl() | _ => Eq/refl() end;
-
-    struct Held(n : Nat, p : Eq()(n, n)) : pub Type { x : Nat }
-
-    let kept(n : Nat, b : Bool) -> Nat =>
-        match n
-        | 0 => 1
-        | _ =>
-            let e = loop(n);
-            let r : Held(e, same(e)) = match b | true => Held { x = 2 } | false => Held { x = 3 } end;
-            r.x
-        end;
-
-    print(Nat/to_str(kept(0, true)))
-    "#,
-        b"1",
-    );
-    refused_as_reaching_loop(
-        &program.refused(&[("Held(e, same(e))", "Held(e, same(loop(n)))")]),
-        "/kept",
     );
 }
