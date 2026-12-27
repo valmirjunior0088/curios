@@ -1,0 +1,214 @@
+//! A statement rewritten by the equations assumed beside it: where one side of an equation stands in the statement, the other is put in its place, and the proof of one form is carried to the other by the match a reader would write.
+//!
+//! ```text
+//! ((side: Option(Nat), equal: Eq()(g(y), side), held: Holds(fits(g(y)))) -> Holds(fits(side)) => match equal | refl() => held end)(some(x), e, h)
+//! ```
+//!
+//! **An equation is read one way, from the term it is recorded under to what it says that term is**, and a statement is rewritten until none applies or [`REWRITES`] have been made of it: an equation whose case holds what it matched would never end.
+//!
+//! **A rewrite that does not check is not made.** A place whose type holds the term rewritten is stated of it alone, as the type of an argument after it may be, so the function that carries the proof is checked here and the statement left as it was where it is refused.
+
+use {
+    super::{converted, equation_of, global, stated},
+    crate::{Context, Error, abstract_occurrences, children, reduce_with, zonk_solved_term_metas},
+    curios_common::Plicity,
+    curios_core::{Apply, Atom, Bound, Build, Free, Global, Subterm, Term, value_former},
+    curios_surface::{Lowered, embed},
+    std::collections::HashSet,
+};
+
+/// How many rewrites are made of one statement, over all it comes to.
+pub const REWRITES: usize = 32;
+
+/// An equation a statement is rewritten by: `side` is `case`, two terms of `carrier`, as `proof` shows.
+pub struct Equation {
+    /// The fact it is, or that was rewritten to it.
+    pub of: usize,
+    pub carrier: Term,
+    pub side: Term,
+    pub case: Term,
+    pub proof: Term,
+}
+
+impl Equation {
+    /// Whether `other` puts the same term for the same one.
+    pub fn states(&self, other: &Equation) -> bool {
+        self.side.hash_up_to_universes() == other.side.hash_up_to_universes()
+            && self.case.hash_up_to_universes() == other.case.hash_up_to_universes()
+    }
+}
+
+/// A fact as it reads so far: what `proof` proves, and how many rewrites it has left.
+pub struct Stated {
+    pub of: usize,
+    pub statement: Term,
+    pub proof: Term,
+    pub left: usize,
+}
+
+impl Stated {
+    /// The equation the fact has come to, its side as it reduces, or `None` where that side is a value or closed: a value put for another says nothing a statement is rewritten by.
+    pub fn equation(&self, context: &mut Context) -> Result<Option<Equation>, Error> {
+        let reduced = reduce_with(context, &self.statement)?;
+        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let Some([carrier, side, case]) = equation_of(family, &reduced) else {
+            return Ok(None);
+        };
+        let side = reduce_with(context, side)?;
+        if value_former(&side) || !side.has_local_free() {
+            return Ok(None);
+        }
+
+        Ok(Some(Equation {
+            of: self.of,
+            carrier: carrier.clone(),
+            side,
+            case: case.clone(),
+            proof: self.proof.clone(),
+        }))
+    }
+}
+
+/// One rewrite: `met`, standing in a statement, put for `place` there, and the function that carries a proof along the equation, taking the case, the equation's proof and the proof carried.
+pub struct Rewrite {
+    pub by: usize,
+    pub carry: Term,
+}
+
+impl Rewrite {
+    /// `proof`, of the statement this rewrite carries a proof from, as one of the statement it carries it to.
+    pub fn carried(&self, equations: &[Equation], proof: Term) -> Term {
+        let by = &equations[self.by];
+
+        Term::apply(
+            self.carry.clone(),
+            [by.case.clone(), by.proof.clone(), proof],
+        )
+    }
+}
+
+/// Which form of a statement a proof is carried from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Carried {
+    /// From the statement as it stood to the one rewritten: a hypothesis's proof.
+    Onward,
+    /// From the one rewritten to the statement as it stood: a bound's.
+    Back,
+}
+
+/// `statement` rewritten by `equations`, but for those of the fact `own`, which it states, until none applies or none of `left` are, beside the rewrites made, in order. An equation whose rewrite did not check is not tried of the statement again.
+pub fn rewritten(
+    context: &mut Context,
+    equations: &[Equation],
+    own: Option<usize>,
+    statement: &Term,
+    carried: Carried,
+    left: &mut usize,
+) -> Result<(Term, Vec<Rewrite>), Error> {
+    let mut statement = statement.clone();
+    let mut made = Vec::new();
+    let mut refused = HashSet::new();
+    'made: while *left > 0 {
+        for (by, equation) in equations.iter().enumerate() {
+            if own == Some(equation.of) || refused.contains(&by) {
+                continue;
+            }
+            let Some(met) = met_in(context, &statement, &equation.side)? else {
+                continue;
+            };
+            let place = context.fresh(None);
+            let motive = abstract_occurrences(&statement, &[(met.clone(), place)]);
+            let Some(carry) = carry(context, equation, &met, place, &motive, carried)? else {
+                refused.insert(by);
+                continue;
+            };
+            statement = motive.substitute(&[(place, equation.case.clone())]);
+            made.push(Rewrite { by, carry });
+            *left -= 1;
+            continue 'made;
+        }
+        break;
+    }
+
+    Ok((statement, made))
+}
+
+/// A term standing in `statement`, under no binder of its own, that `side` is: as it is written, universe levels apart, or a call of the same function that converts with it.
+fn met_in(context: &mut Context, statement: &Term, side: &Term) -> Result<Option<Term>, Error> {
+    let written = side.hash_up_to_universes();
+    let called = called(side);
+    let mut read = HashSet::new();
+    let mut pending = vec![statement.clone()];
+    while let Some(term) = pending.pop() {
+        if !read.insert(term.identity()) {
+            continue;
+        }
+        if term.reach() == 0
+            && (term.hash_up_to_universes() == written
+                || called.is_some()
+                    && self::called(&term) == called
+                    && converted(context, &term, side, statement)?)
+        {
+            return Ok(Some(term));
+        }
+        pending.extend(children(&term));
+    }
+
+    Ok(None)
+}
+
+/// What `term` calls and with how many arguments, universe levels apart, where it is a call.
+fn called(term: &Term) -> Option<(u64, usize)> {
+    match &**term {
+        Subterm::Apply(Apply { head, arguments }) => {
+            Some((head.hash_up_to_universes(), arguments.len()))
+        }
+        _ => None,
+    }
+}
+
+/// The function that carries a proof of `motive`, a statement over `place`, between `met` and the case of `equation`, or `None` where it does not check.
+fn carry(
+    context: &mut Context,
+    equation: &Equation,
+    met: &Term,
+    place: Free,
+    motive: &Term,
+    carried: Carried,
+) -> Result<Option<Term>, Error> {
+    let [equal, held, answer] = [(); 3].map(|()| context.fresh(None));
+    let family = Lowered::apply_marked(
+        global(context.syntax().equality.family),
+        [(Plicity::Implicit, embed(&equation.carrier))],
+    );
+    let stood = embed(&motive.substitute(&[(place, met.clone())]));
+    let (from, to) = match carried {
+        Carried::Onward => (stood, embed(motive)),
+        Carried::Back => (embed(motive), stood),
+    };
+    let result = Lowered::hole(context.mint_metavar());
+    let matched = Lowered::induct_match_marked(
+        Global::Authored(context.syntax().equality.family.qualifier()),
+        Lowered::free_var(&equal),
+        result,
+        [(
+            Atom::from("refl"),
+            Vec::<(Plicity, Free)>::new(),
+            Lowered::free_var(&held),
+        )],
+        None,
+    );
+    let function = Lowered::func(
+        [
+            (place, embed(&equation.carrier)),
+            (
+                equal,
+                Lowered::apply(family, [embed(met), Lowered::free_var(&place)]),
+            ),
+            (held, from),
+        ],
+        Lowered::let_(&answer, to, matched, Lowered::free_var(&answer)),
+    );
+
+    Ok(stated(context, &function)?.map(|function| zonk_solved_term_metas(context, &function)))
+}

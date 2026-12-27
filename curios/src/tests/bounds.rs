@@ -3706,6 +3706,286 @@ fn asking_a_bound_again_says_where_its_allowance_ran_out() {
     );
 }
 
+/// The bounds of one declaration share one allowance for being asked again, so what a declaration may spend does not grow with how many it has: under a budget each of two bounds is proved in by itself, the declaration of both is refused, and its reader is told the allowance ran out.
+#[test]
+fn the_bounds_of_a_declaration_share_what_asking_them_again_may_spend() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+            let down(n: Nat, k: Nat) -> Nat => match n | 0 => k | m + 1 => down(m, k + 1) end;
+            let f(z: Nat, w: Nat, g: (Nat) -> Option(Nat)) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+    let bound = |counted: &str, at: &str| {
+        format!(
+            "(match down(50, {counted}) | 53 => match g({at}) | none() => 0 | some(x) => match fits(g({at})) | false => 0 | true => told(x < 5) end end | _ => 0 end)"
+        )
+    };
+    let (one, other) = (bound("z", "0"), bound("w", "1"));
+    let both = format!("{one} + {other}");
+
+    for body in [&one, &other] {
+        typecheck_within(800_000, &program(body))
+            .unwrap_or_else(|refusal| panic!("`{body}`: {refusal}"));
+    }
+    let refusal = typecheck_within(800_000, &program(&both)).expect_err("the allowance is one");
+    assert!(
+        refusal.contains("undischarged bound")
+            && refusal.contains("ran out of the 80000 units a declaration has for that"),
+        "{refusal}"
+    );
+    assert_eq!(typecheck(&program(&both)), Ok(()));
+}
+
+/// What one arm matched, standing in another's fact or in the bound, is read by the case it came to: a guard over the value of an `Option`, matched on either side of it, a call of it another match says the value of, and a claim over a call whose value is known. What does not follow is refused.
+#[test]
+fn a_fact_that_stands_in_another_is_read_by_its_case() {
+    let program = |body: &str, asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+            let half(o: Option(Nat)) -> Nat => match o | some(n) => n / 2 | none() => 0 end;
+            let kind(n: Nat) -> Nat => match n | 0 => 7 | _ + 1 => 3 end;
+            ${body};
+            /std/print("")
+            "#,
+            body = body.replace("ASKED", asked)
+        )
+    };
+
+    for (body, holds, fails) in [
+        (
+            "let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat => match g(y) | none() => 0 | some(x) => match fits(g(y)) | false => 0 | true => ASKED end end",
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        (
+            "let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat => match fits(g(y)) | false => 0 | true => match g(y) | none() => 0 | some(x) => ASKED end end",
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        // A field in the call's place, as a program that checks part of a record writes it.
+        (
+            "struct Person: pub Type { age: Option(Nat), id: Nat } let f(p: Person) -> Nat => match p.age | none() => 0 | some(x) => match fits(p.age) | true => ASKED | false => 0 end end",
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        (
+            "struct Person: pub Type { age: Option(Nat), id: Nat } let f(p: Person) -> Nat => match fits(p.age) | false => 0 | true => match p.age | none() => 0 | some(x) => ASKED end end",
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        (
+            "let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat => match g(y) | none() => 0 | some(x) => match x / 2 < 3 | false => 0 | true => match half(g(y)) | 0 => 0 | z + 1 => ASKED end end end",
+            "told(z + 1 < 3)",
+            "told(z + 1 < 2)",
+        ),
+        (
+            "let f(h: (Nat) -> Bool, a: Nat) -> Nat => match kind(a) | 3 => match h(3) | true => ASKED | false => 0 end | _ => 0 end",
+            "told(h(kind(a)))",
+            "told(h(a))",
+        ),
+        // A guard written out, as a match and as a comparison: its proof is carried where no arm's equation computes through it.
+        (
+            "let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat => match (match g(y) | some(n) => n < 5 | none() => false end) | false => 0 | true => match g(y) | none() => 0 | some(x) => ASKED end end",
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        (
+            "let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat => match half(g(y)) < 3 | false => 0 | true => match g(y) | none() => 0 | some(x) => ASKED end end",
+            "told(x / 2 < 4)",
+            "told(x / 2 < 2)",
+        ),
+        // A test that failed is an equation too.
+        (
+            "let f(h: (Nat) -> Bool, a: Nat) -> Nat => match kind(a) | 3 => match h(3) | true => 0 | false => ASKED end | _ => 0 end",
+            "told(Bool/not(h(kind(a))))",
+            "told(Bool/not(h(a)))",
+        ),
+    ] {
+        typecheck(&program(body, holds))
+            .unwrap_or_else(|refusal| panic!("`{holds}` in `{body}`: {refusal}"));
+        let refusal = error(&program(body, fails));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{fails}` in `{body}`: {refusal}"
+        );
+    }
+}
+
+/// A claim that rests on three facts is proved whichever order the three are matched in: where what `e(1)` answers makes the third's call one of `e(0)`, whose answer chooses what the third says; where one is a call over what another matched, as it is written there or at the case that one came to; and where what one guard comes to is what decides the next.
+#[test]
+fn a_claim_under_three_facts_is_proved_in_each_order_they_are_matched_in() {
+    for (parameters, arms, holds, fails) in [
+        (
+            "e: (Nat) -> Bool, s: (Nat) -> Bool",
+            [
+                "match e(0) | false => 0 | true => INSIDE end",
+                "match e(1) | false => 0 | true => INSIDE end",
+                "match pick(e(small(e(1))), s(0), s(1)) | false => 0 | true => INSIDE end",
+            ],
+            "told(s(0))",
+            "told(s(1))",
+        ),
+        (
+            "o: (Nat) -> Option(Nat), a: Nat",
+            [
+                "match kind(a) | 3 => INSIDE | _ => 0 end",
+                "match o(kind(a)) | none() => 0 | some(x) => INSIDE end",
+                "match fits(o(kind(a))) | false => 0 | true => INSIDE end",
+            ],
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        (
+            "o: (Nat) -> Option(Nat), a: Nat",
+            [
+                "match kind(a) | 3 => INSIDE | _ => 0 end",
+                "match o(kind(a)) | none() => 0 | some(x) => INSIDE end",
+                "match fits(o(3)) | false => 0 | true => INSIDE end",
+            ],
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        (
+            "e: (Nat) -> Bool, s: (Nat) -> Bool, t: (Nat) -> Bool",
+            [
+                "match e(1) | false => 0 | true => INSIDE end",
+                "match pick(e(1), s(0), s(1)) | false => 0 | true => INSIDE end",
+                "match pick(s(0), t(0), t(1)) | false => 0 | true => INSIDE end",
+            ],
+            "told(t(0))",
+            "told(t(1))",
+        ),
+    ] {
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let program = |asked: &str| {
+                let body = order.iter().rev().fold(asked.to_string(), |body, &at| {
+                    arms[at].replace("INSIDE", &body)
+                });
+                fill!(
+                    r#"
+                    use /std/{Nat, Bool, Option}
+                    use /std/Bool/{Holds}
+                    let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+                    let pick(b: Bool, x: Bool, y: Bool) -> Bool => match b | true => x | false => y end;
+                    let small(b: Bool) -> Nat => match b | true => 0 | false => 1 end;
+                    let kind(n: Nat) -> Nat => match n | 0 => 7 | _ + 1 => 3 end;
+                    let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+                    let f(${parameters}) -> Nat => ${body};
+                    /std/print("")
+                    "#,
+                    parameters,
+                    body
+                )
+            };
+
+            typecheck(&program(holds))
+                .unwrap_or_else(|refusal| panic!("`{holds}`, {order:?}: {refusal}"));
+            let refusal = error(&program(fails));
+            assert!(
+                refusal.contains("undischarged bound"),
+                "`{fails}`, {order:?}: {refusal}"
+            );
+        }
+    }
+}
+
+/// A bound that follows from what a match says of a function not shown to end is proved, as it is of a function a parameter stands for: a proof may name what never returns. One short of it is refused as the bound it is.
+#[test]
+fn a_bound_over_a_function_not_shown_to_end_is_proved_through_it() {
+    let program = |items: &str, parameters: &str, most: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+            ${items}
+            let f(${parameters}) -> Nat => match spin(y) | none() => 0 | some(x) => match fits(spin(y)) | false => 0 | true => told(x < ${most}) end end;
+            /std/print("")
+            "#,
+            items,
+            parameters,
+            most
+        )
+    };
+
+    for (items, parameters) in [
+        ("", "spin: (Nat) -> Option(Nat), y: Nat"),
+        ("let spin(n: Nat) -> Option(Nat) => spin(n + 1);", "y: Nat"),
+    ] {
+        assert_eq!(
+            typecheck(&program(items, parameters, "5")),
+            Ok(()),
+            "`{items}`"
+        );
+        let refusal = error(&program(items, parameters, "4"));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains("terminate"),
+            "`{items}`: {refusal}"
+        );
+    }
+}
+
+/// What was tried on the way to a bound's proof is held to nothing: matches around it on a function not shown to end, which the proof names nowhere, leave the bound proved, whether the facts are read as they stand or rewritten by one another.
+#[test]
+fn what_a_bound_was_asked_with_is_no_part_of_its_declaration() {
+    let program = |inside: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+            let kind(n: Nat) -> Nat => match n | 0 => 7 | _ + 1 => 3 end;
+            let spin(n: Nat) -> Option(Nat) => spin(n + 1);
+            let f(g: (Nat) -> Option(Nat), h: (Nat) -> Bool, a: Nat, y: Nat) -> Nat => match spin(y) | none() => 0 | some(_) => match fits(spin(y)) | false => 0 | true => ${inside} end end;
+            /std/print("")
+            "#,
+            inside
+        )
+    };
+
+    for (arms, holds, fails) in [
+        (
+            "match g(y) | none() => 0 | some(x) => match fits(g(y)) | false => 0 | true => ASKED end end",
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        (
+            "match kind(a) | 3 => match h(3) | true => ASKED | false => 0 end | _ => 0 end",
+            "told(h(kind(a)))",
+            "told(h(a))",
+        ),
+    ] {
+        typecheck(&program(&arms.replace("ASKED", holds)))
+            .unwrap_or_else(|refusal| panic!("`{holds}` in `{arms}`: {refusal}"));
+        let refusal = error(&program(&arms.replace("ASKED", fails)));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains("terminate"),
+            "`{fails}` in `{arms}`: {refusal}"
+        );
+    }
+}
+
 /// Whether a bound is proved says nothing of what its arm asked before it: under a guard over what a match inside it says more of, the bound is proved alone, before another bound and after it, and one past it is refused in each.
 #[test]
 fn a_bound_does_not_follow_what_its_arm_asked_before_it() {

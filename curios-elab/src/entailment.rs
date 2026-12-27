@@ -36,6 +36,9 @@ use facts::*;
 mod hypotheses;
 use hypotheses::*;
 
+mod rewriting;
+use rewriting::*;
+
 mod proof;
 use proof::*;
 
@@ -939,7 +942,7 @@ fn crossing_in_scope(context: &Context) -> bool {
     in_scope(context, &[context.syntax().eql.lawful.eq.concept])
 }
 
-/// `written`, a proposition as a program writes it, elaborated as one under the refinements live now: `None` where it does not elaborate, an `==` at a type with no witness among them. What it solved is kept where it elaborates and undone where it does not, as [`check`] keeps a candidate's.
+/// `written`, a proposition or a proof as a program writes it, elaborated as one under the refinements live now: `None` where it does not elaborate, an `==` at a type with no witness among them. What it solved is kept where it elaborates and undone where it does not, as [`check`] keeps a candidate's.
 fn stated(context: &mut Context, written: &Lowered) -> Result<Option<Term>, Error> {
     let mark = context.solution_mark();
     let result = context.with_oracle(|context| elaborate(context, written, Mode::Infer));

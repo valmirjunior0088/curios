@@ -16,12 +16,14 @@
 //!
 //! **An arm no value reaches keeps its refusal.** Its facts contradict one another and would prove any bound, and what its reader is told is that the arm is never taken. So a proof is given up where every equation in force, those an inner one answers for among them, proves `False`, unless `False` is the bound by its name, as `prove(@False)` and a case no arm takes ask for it.
 //!
+//! **What the facts say of one another is asked last.** Where one fact's scrutinee stands in another, or in the bound, `fits(g(y))` beside `g(y)` at `some(x)`, the search reads two unrelated terms. Refused so, the bound is asked once more with each statement rewritten by the others' equations ([`rewritten`]), a fact's proof carried to what it is rewritten to and the bound's back from it. Both are carried inside the function, which is handed the arm's facts and nothing made of them.
+//!
 //! **It answers a proof or leaves the refusal as it was found.** So does what does not check, and what names a member of the recursion it is asked in. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
-        Again, Entailed, Trivial, case_of, entail, names, reflexivity_of, stated,
-        trivially_inhabited,
+        Again, Carried, Entailed, Equation, REWRITES, Stated, Trivial, case_of, entail,
+        equation_of, names, reflexivity_of, rewritten, stated, trivially_inhabited,
     },
     crate::{
         Context, Error, HeldFrames, Mode, abstract_occurrences, children, elaborate, is_prop,
@@ -34,7 +36,7 @@ use {
     },
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
-    std::collections::HashSet,
+    std::{collections::HashSet, mem},
 };
 
 /// An equation in force, a scrutinee and its case, each as the certifier is handed it.
@@ -143,6 +145,18 @@ struct Hypotheses {
     parameters: Vec<Parameter>,
     /// Each proof met, beside the variable put for it.
     replaced: Vec<(Term, Free)>,
+    /// Each fact taken.
+    taken: Vec<Taken>,
+    /// Each fact rewritten, a local of the function's own: its binder, its statement and its proof over the parameters.
+    rewritten: Vec<(Free, Term, Term)>,
+}
+
+/// A fact taken: its scrutinee and its case, two terms of `carrier`, and the parameter that holds it.
+struct Taken {
+    scrutinee: Term,
+    case: Term,
+    carrier: Term,
+    held: Free,
 }
 
 impl Hypotheses {
@@ -165,6 +179,8 @@ impl Hypotheses {
             recorded,
             parameters,
             replaced: Vec::new(),
+            taken: Vec::new(),
+            rewritten: Vec::new(),
         }
     }
 
@@ -179,8 +195,12 @@ impl Hypotheses {
             self.take(context, fact)?;
         }
         let bound = self.spelled(context, bound)?;
-        let Some(proof) = self.proved(context, &bound)? else {
-            return Ok(None);
+        let proof = match self.proved(context, &bound)? {
+            Some(proof) => proof,
+            None => match self.by_rewriting(context, &bound)? {
+                Some(proof) => proof,
+                None => return Ok(None),
+            },
         };
 
         let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
@@ -229,15 +249,125 @@ impl Hypotheses {
             }
             _ => equation(context, &scrutinee, &case),
         };
-        let Some(type_) = stated(context, &written)? else {
-            return Ok(());
+        if let Some((held, carrier)) = self.hold(context, &written)? {
+            self.taken.push(Taken {
+                scrutinee,
+                case,
+                carrier,
+                held,
+            });
+        }
+
+        Ok(())
+    }
+
+    /// Assume the statement `written`, an equation both of whose sides are one where the bound stands: the parameter that holds it and the type its sides are of, or `None` where it does not elaborate.
+    fn hold(
+        &mut self,
+        context: &mut Context,
+        written: &Lowered,
+    ) -> Result<Option<(Free, Term)>, Error> {
+        let Some(type_) = stated(context, written)? else {
+            return Ok(None);
         };
         let type_ = zonk_solved_term_metas(context, &type_);
         let reduced = reduce_with(context, &type_)?;
+        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let [carrier, ..] = equation_of(family, &reduced).expect("a fact is stated by an equation");
+        let carrier = carrier.clone();
         let argument = self.outside(&reflexivity_of(context, &reduced));
-        self.assume(context, type_, argument);
 
-        Ok(())
+        let held = self.assume(context, type_, argument);
+
+        Ok(Some((held, carrier)))
+    }
+
+    /// A proof of `bound` from the facts rewritten by one another, or `None` where none stands in another nor in the bound, or the search refuses it so. What a fact is rewritten to is an equation as well, so they are read again until none says anything new: whichever of two a third is rewritten by first, the other is met in what it came to.
+    fn by_rewriting(&mut self, context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+        let (mut equations, mut facts) = self.equations(context)?;
+        let mut told = true;
+        while mem::take(&mut told) {
+            for fact in &mut facts {
+                let (statement, made) = rewritten(
+                    context,
+                    &equations,
+                    Some(fact.of),
+                    &fact.statement,
+                    Carried::Onward,
+                    &mut fact.left,
+                )?;
+                if made.is_empty() {
+                    continue;
+                }
+                let proof = made.iter().fold(fact.proof.clone(), |proof, rewrite| {
+                    rewrite.carried(&equations, proof)
+                });
+                let binder = context.fresh(None);
+                context.assume(&binder, &statement);
+                fact.proof = Term::free_var(&binder);
+                fact.statement = statement.clone();
+                self.rewritten.push((binder, statement, proof));
+                if let Some(equation) = fact.equation(context)?
+                    && !equations.iter().any(|known| known.states(&equation))
+                {
+                    equations.push(equation);
+                    told = true;
+                }
+            }
+        }
+        let mut left = REWRITES;
+        let (asked, made) = rewritten(context, &equations, None, bound, Carried::Back, &mut left)?;
+        if self.rewritten.is_empty() && made.is_empty() {
+            return Ok(None);
+        }
+
+        Ok(self.proved(context, &asked)?.map(|proof| {
+            made.iter()
+                .rev()
+                .fold(proof, |proof, rewrite| rewrite.carried(&equations, proof))
+        }))
+    }
+
+    /// The equation each fact taken is, as its arm records it, and the statements to rewrite: the hypothesis, and for a test that failed, which is taken as its negation, the equation it is held again as.
+    fn equations(&mut self, context: &mut Context) -> Result<(Vec<Equation>, Vec<Stated>), Error> {
+        let (mut equations, mut facts) = (Vec::new(), Vec::new());
+        for Taken {
+            scrutinee,
+            case,
+            carrier,
+            held,
+        } in mem::take(&mut self.taken)
+        {
+            let of = equations.len();
+            let failed = matches!(&*case, Subterm::Intrinsic(Intrinsic::Bool(false)));
+            let equal = match failed {
+                true => match self.hold(context, &equation(context, &scrutinee, &case))? {
+                    Some((equal, _)) => equal,
+                    None => continue,
+                },
+                false => held,
+            };
+            facts.extend(
+                self.parameters
+                    .iter()
+                    .filter(|known| known.binder == held || known.binder == equal)
+                    .map(|known| Stated {
+                        of,
+                        statement: known.type_.clone(),
+                        proof: Term::free_var(&known.binder),
+                        left: REWRITES,
+                    }),
+            );
+            equations.push(Equation {
+                of,
+                carrier,
+                side: scrutinee,
+                case,
+                proof: Term::free_var(&equal),
+            });
+        }
+
+        Ok((equations, facts))
     }
 
     /// `term` with each proof it holds put for a variable at the proposition its place states, the ones that proposition holds before it. A proof under a binder of `term`'s is at no proposition a parameter could state, and stays.
@@ -329,12 +459,17 @@ impl Hypotheses {
     ) -> Result<Option<Term>, Error> {
         let proof = zonk_solved_term_metas(context, &proof);
         let ended = context.fresh(None);
-        let body = Term::let_(
+        let mut body = Term::let_(
             &ended,
             bound,
             abstract_occurrences(&proof, &self.replaced),
             Term::free_var(&ended),
         );
+        for (binder, stated, proof) in self.rewritten.into_iter().rev() {
+            if body.mentions_free(&binder) {
+                body = Term::let_(&binder, stated, proof, body);
+            }
+        }
 
         // Of the parameters, those the body names, and those their types do.
         let mut named = body.mentions().locals().copied().collect::<HashSet<_>>();
