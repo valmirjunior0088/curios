@@ -878,6 +878,25 @@ main()
   }
 });
 
+test("an exit ends the run whatever a branch beside it goes on with, a wait already over or a write", async () => {
+  for (const [step, stdout] of [
+    ["Io/sleep(Duration/zero)", ""],
+    ['print("a")', "a"],
+  ]) {
+    const outcome = await execute(`
+use /std/{Io, Proc, print}
+use /std/time/{Duration}
+let on() -> Io({}) => let () = ${step}!; on();
+let main() -> Io({}) =>
+    let _ = Io/both(Proc/exit(@{}, 3), on())!;
+    Io/pure(());
+main()
+`);
+
+    assert.deepEqual([outcome.exitCode, outcome.stdout], [3, stdout], step);
+  }
+});
+
 test("a program that finishes its standard output writes nothing more there, and a print after it ends the program saying why", async () => {
   const { stdout, stderr, exitCode } = await execute(`
 use /std/{Io, Proc, print}

@@ -1119,6 +1119,14 @@ impl OsHost {
         }
     }
 
+    /// What a write or a flush answers that `handed` on what it could: as one still held where the run is asked to end ([`Releases::ending`]) and its stream took everything, so that its caller comes to wait. A failure is told as it is.
+    fn answered(&self, handed: Result<(), Failure>) -> Result<(), Failure> {
+        match handed {
+            Ok(()) if self.releases.ending() => Err(Failure::WouldBlock),
+            handed => handed,
+        }
+    }
+
     /// Whether `handle` names a stream that moves bytes in `direction` — the answer to a request of nothing, given without I/O. The standard streams are open one way each, and using one the other way is `EBADF`, as it is for a descriptor opened one way; a stream closed is `Closed`, and anything that is not a stream at all is `NotFound`.
     fn stream(&self, handle: &Handle, direction: Direction) -> Result<(), Failure> {
         if self.closed(handle) {
@@ -1289,9 +1297,19 @@ struct Releases {
     scopes: AtomicUsize,
     /// Whether this run has been told of the signal.
     told: AtomicBool,
+    /// Whether the program asked to exit and has not waited since.
+    leaving: AtomicBool,
 }
 
 impl Releases {
+    /// Whether this run is asked to end, by a signal or by itself, and has not waited since, which is where it is told.
+    ///
+    /// **No handle answers meanwhile**: none is ready, no connection is there to accept, a read finds nothing, and a write and a flush hand on what they can and answer as one still held, so each caller has to wait. A driver passes over its branches again after each pass that moved one, and waits once none does, so a program whose peers always have more for it or always take more, a server under load, a copy of a long file, would otherwise be told once they are done and no sooner. What a program computes goes on.
+    fn ending(&self) -> bool {
+        self.leaving.load(Ordering::SeqCst)
+            || (ASKED.get().is_some() && !self.told.load(Ordering::SeqCst))
+    }
+
     /// One more scope has a release pending. The run's first has the signals that ask a program to end met by the thread, and where the system refuses the thread each keeps its default action.
     fn filed(&self) {
         if self.scopes.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -1879,6 +1897,7 @@ impl HostOps for OsHost {
     fn socket_accept(&self, io: Handle) -> Result<Handle, Failure> {
         // The listener is non-blocking, so the accept answers at once under the lock: `WouldBlock` with nothing pending, else the stream. `accept4` hands the stream over blocking whatever the listener's flag, so it is switched here, since its reader suspends on it rather than block.
         let accepted = found(&io, |held| match &held.resource {
+            Some(OsResource::Listener(_)) if self.releases.ending() => Err(Failure::WouldBlock),
             Some(OsResource::Listener(socket)) => Ok(next_connection(|| socket.accept())),
             _ => Err(Failure::NotFound),
         })?;
@@ -1898,6 +1917,10 @@ impl HostOps for OsHost {
     }
 
     fn handle_ready(&self, on: Vec<Handle>) -> Vec<u64> {
+        if self.releases.ending() {
+            return Vec::new();
+        }
+
         let wake = self.looked();
         settle_woken(&on);
         let (waits, mut ready) = self.waits(&on, std::time::Instant::now(), wake);
@@ -1917,6 +1940,9 @@ impl HostOps for OsHost {
     }
 
     fn wait(&self, on: Vec<Handle>) -> Result<Waited, Refusal> {
+        // Past an exit asked, what waits is a release, which hears its peers as it ever did.
+        self.releases.leaving.store(false, Ordering::SeqCst);
+
         // A poll ends at a watch's event, at the soonest deadline, where a reply to come wakes or where a signal asks the run to end; one that ends with nothing of `on` ready looks again.
         loop {
             if let Some(signal) = self.releases.asked() {
@@ -2033,6 +2059,12 @@ impl HostOps for OsHost {
                 .map(|()| Some(Box::default()));
         }
 
+        if self.releases.ending() {
+            return self
+                .stream(&io, Direction::Read)
+                .and(Err(Failure::WouldBlock));
+        }
+
         let mut buffer = vec![0; count.min(READ_MAX) as usize];
 
         let result = match &io {
@@ -2103,13 +2135,13 @@ impl HostOps for OsHost {
                 let mut held = self.outbound(stream);
                 taken_in(&mut held, bytes)?;
 
-                self.standard_handed_on(stream, &mut held)
+                self.answered(self.standard_handed_on(stream, &mut held))
             }
-            None => found(&io, |held| {
+            None => self.answered(found(&io, |held| {
                 taken_in(&mut held.outbound, bytes)?;
 
                 held.handed_on()
-            }),
+            })),
         }
     }
 
@@ -2121,9 +2153,9 @@ impl HostOps for OsHost {
             Some(place) => {
                 let stream = place - 1;
 
-                self.standard_handed_on(stream, &mut self.outbound(stream))
+                self.answered(self.standard_handed_on(stream, &mut self.outbound(stream)))
             }
-            None => found(&io, Held::handed_on),
+            None => self.answered(found(&io, Held::handed_on)),
         }
     }
 
@@ -2230,6 +2262,8 @@ impl HostOps for OsHost {
     }
 
     fn proc_exit(&self, code: u8) -> ExitAsked {
+        self.releases.leaving.store(true, Ordering::SeqCst);
+
         ExitAsked(code)
     }
 

@@ -3,10 +3,12 @@
 use {
     curios::CABINET,
     curios_common::{fill, test_support::*},
+    curios_native::test_support::*,
     std::{
         fs,
-        io::Read,
+        io::{Read, Write},
         net::{Ipv4Addr, TcpListener, TcpStream},
+        os::unix::process::ExitStatusExt,
         path::Path,
         process::{Child, Command, Stdio},
         thread,
@@ -195,4 +197,153 @@ fn a_server_met_by_more_peers_than_it_can_hold_serves_on() {
     while !late() {
         assert!(asked.elapsed() < PATIENCE, "the server serves on");
     }
+}
+
+/// `source` run by the compiler to its end, or killed where it has none within [`PATIENCE`], signalled with `signal` once it has written "ready|": the code it ended with or the signal it ended by, and what it wrote.
+fn ended(source: &str, signal: Option<&str>) -> (Option<i32>, Option<i32>, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .args(["run", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the command starts");
+    child
+        .stdin
+        .take()
+        .expect("standard input is piped")
+        .write_all(source.as_bytes())
+        .expect("the command takes the program");
+    let mut stdout = child.stdout.take().expect("standard output is piped");
+    let mut written = Vec::new();
+    if let Some(signal) = signal {
+        let mut ready = [0; 6];
+        stdout.read_exact(&mut ready).expect("the program is ready");
+        written.extend_from_slice(&ready);
+        let sent = Command::new("kill")
+            .args([format!("-{signal}"), child.id().to_string()])
+            .status()
+            .expect("the signal is sent");
+        assert!(sent.success(), "{sent:?}");
+    }
+    let status = ended_within(&mut child, PATIENCE);
+    stdout
+        .read_to_end(&mut written)
+        .expect("the program writes to its end");
+
+    (
+        status.code(),
+        ExitStatusExt::signal(&status),
+        String::from_utf8(written).expect("the program writes text"),
+    )
+}
+
+/// No handle answers a run asked to end, so one whose peer always has more for it, or always takes more, comes to wait, and what it opened is released: `/dev/zero` is never dry and `/dev/null` never full. It is asked by a signal, and by an exit beside the branch that reads or writes.
+#[test]
+fn a_run_whose_peer_never_pauses_ends_once_it_is_asked() {
+    for (path, mode, step) in [
+        ("/dev/zero", "read", "Io/read(f, 65536)"),
+        ("/dev/null", "write", "Io/write(f, 0x[0x61])"),
+    ] {
+        let source = |body: &str| {
+            fill!(
+                r#"
+                use /std/{Io, File, Path, Proc, print}
+                let on(f: File) -> Io/Try(Io/Error, {}) =>
+                    let _ = ${step}!;
+                    on(f);
+                let entry() -> Io({}) =>
+                    let _ =
+                        Io/Try/run(
+                            Io/Try/scope((s) =>
+                                let _ = Io/defer(s, print("released|"))!;
+                                let f = File/open(s, Path/of_str("${path}"), File/Mode/${mode}())!;
+                                let () = print("ready|")!;
+                                ${body}))!;
+                    Proc/exit(9);
+                entry()
+                "#,
+                path,
+                mode,
+                step,
+                body
+            )
+        };
+
+        assert_eq!(
+            ended(&source("on(f)"), Some("TERM")),
+            (None, Some(15), "ready|released|".to_string()),
+            "{path}"
+        );
+        assert_eq!(
+            ended(
+                &source("let _ = Io/both(Proc/exit(@{}, 3), Io/Try/run(on(f)))!; Io/Try/pure(())"),
+                None
+            ),
+            (Some(3), None, "ready|released|".to_string()),
+            "{path}"
+        );
+    }
+}
+
+/// A write made once the run is asked to end is handed on as it ever was, though its caller is told to wait for it: what a branch beside an exit writes of a file is there when the run has ended.
+#[test]
+fn a_write_beside_an_exit_reaches_its_file() {
+    let root = Temporary::new("cli-peers", "beside-an-exit");
+    fs::create_dir_all(&root).expect("the test's directory is made");
+    let path = root.join("written");
+    let source = fill!(
+        r#"
+        use /std/{Io, File, Path, Proc}
+        let entry() -> Io({}) =>
+            let _ =
+                Io/Try/run(
+                    Io/Try/scope((s) =>
+                        let f = File/open(s, Path/of_str("${path}"), File/Mode/write())!;
+                        let _ = Io/both(Proc/exit(@{}, 3), Io/Try/run(Io/write(f, 0x[0x61])))!;
+                        Io/Try/pure(())))!;
+            Proc/exit(9);
+        entry()
+        "#,
+        path = path.display()
+    );
+
+    assert_eq!(ended(&source, None), (Some(3), None, String::new()));
+    assert_eq!(fs::read(&path).expect("the program made it"), b"a");
+}
+
+/// A read of a connection lets what waits beside it run whether or not bytes are there, so a timeout ends a read whose peer never pauses. The program reads a byte at a time, so its peer is always ahead of it.
+#[test]
+fn a_peer_that_never_pauses_does_not_outlast_a_timeout() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port to listen on");
+    let port = listener.local_addr().expect("its address").port();
+    let peer = thread::spawn(move || {
+        let (mut met, _) = listener.accept().expect("the program connects");
+        while met.write_all(&[b'a'; 1 << 16]).is_ok() {}
+    });
+    let source = fill!(
+        r#"
+        use /std/{Io, print}
+        use /std/tcp/{Port, Socket}
+        use /std/time/{Duration}
+        let drained(c: Socket) -> Io/Try(Io/Error, {}) =>
+            let _ = Io/read(c, 1)!;
+            drained(c);
+        let entry() -> Io({}) =>
+            let ended =
+                Io/timeout(
+                    Duration/of_millis(200),
+                    Io/Try/run(
+                        Io/Try/scope((s) =>
+                            let c = Socket/connect(s, "127.0.0.1", Port/of_nat(${port}))!;
+                            drained(c))))!;
+            print(match ended | none() => "in time" | some(_) => "the peer ended" end);
+        entry()
+        "#,
+        port
+    );
+
+    assert_eq!(ended(&source, None), (Some(0), None, "in time".to_string()));
+    peer.join().expect("the peer ends with its connection");
 }

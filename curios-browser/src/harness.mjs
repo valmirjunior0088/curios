@@ -185,7 +185,7 @@ export async function run(config) {
     }
   };
 
-  // The output streams take every write whole and hand it on as they take it, so nothing is held for a flush. Standard input is not open for writing, as on every host.
+  // The output streams take every write whole and hand it on as they take it, so nothing is held for a flush, whatever one answers while the program is leaving. Standard input is not open for writing, as on every host.
   const write = (handle, ref) => {
     const bytes = decodeBytes(ref);
 
@@ -206,7 +206,7 @@ export async function run(config) {
         return status.NOT_FOUND;
     }
 
-    return status.OK;
+    return leaving ? status.WOULD_BLOCK : status.OK;
   };
 
   const deniedHandle = () => [status.PERMISSION_DENIED, null];
@@ -230,6 +230,8 @@ export async function run(config) {
 
   // The code the program asked to exit with, the first standing: the run ends with it where the program next waits, past the cancel of what it waits in.
   let exitAsked;
+  // Whether the program asked to exit and has not waited since. Until it does no handle is ready, and a write or a flush answers as one still held, its bytes delivered all the same, so that each branch comes to wait and the exit is carried out.
+  let leaving = false;
 
   // What this host answers of the rows the standard library declares, keyed by the host's method name, which is each declaration's own label.
   const host = {
@@ -272,7 +274,9 @@ export async function run(config) {
       const places = [];
 
       for (let i = 0; i < count; i += 1) {
-        if (ready(handled(bridge.list_get(on, i)))) {
+        const there = ready(handled(bridge.list_get(on, i)));
+
+        if (there && !leaving) {
           places.push(BigInt(i));
         }
       }
@@ -302,7 +306,11 @@ export async function run(config) {
         return status.CLOSED;
       }
 
-      return standard.has(handle) ? status.OK : status.NOT_FOUND;
+      if (!standard.has(handle)) {
+        return status.NOT_FOUND;
+      }
+
+      return leaving && handle !== STDIN ? status.WOULD_BLOCK : status.OK;
     },
     // An output stream is ended by being closed, every write having been delivered as it was made. Standard input has no sending half to end, and no other handle names a stream.
     handle_finish: (handle) => {
@@ -394,6 +402,7 @@ export async function run(config) {
       }
 
       exitAsked ??= code;
+      leaving = true;
     },
   };
 
@@ -867,6 +876,8 @@ export async function run(config) {
 
   // Hold out until a handle of `on` is ready, and give the page a turn where it has had none for `TURN_MAX`, since a wait already over, or ended by a promise that settled at once, runs on with no task between. Ready is at once where a handle is, and otherwise at the soonest of its deadlines or at the first of its hooks' promises to settle, the things here that become ready with time — asking again after each, since a timer may fire before the clock has reached the instant, holds less than a long sleep asks, and is ended by a reply this wait is not on. A wait on neither could never end, and is refused.
   const waited = async (on) => {
+    leaving = false;
+
     while (!on.some(ready)) {
       const entries = on
         .map((handle) => Made.entry(handle))
