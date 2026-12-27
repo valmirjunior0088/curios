@@ -1,11 +1,11 @@
-//! What the standard library's suites and the bench's measurements of it compile it over, the library read as `curios_prelude_build::std_source` reads it: the edits measured, a module's declarations, and the library compiled whole, over a baseline, and from a floor of its binder counters.
+//! What the standard library's suites and the bench's measurements of it compile it over, the library read as `curios_prelude_build::std_source` reads it: the edits measured, a module's declarations, the library compiled whole, over a baseline, and from a floor of its binder counters, and what differs of a declaration elaborated again.
 
 use {
     crate::*,
     curios_common::Candidates,
-    curios_core::{Build, DEFAULT_BUDGET, Definitions, Global},
+    curios_core::{Build, DEFAULT_BUDGET, Definitions, Global, Item},
     curios_elab::{
-        Context, ElaboratedUnit, Error, Established, Recompile, elaborate_and_zonk_unit,
+        Context, ElaboratedUnit, Error, Established, Recompile, Traces, elaborate_and_zonk_unit,
     },
     curios_module::{PreparedText, SYNTAX, UnitSource, into_core_unit},
     curios_surface::{Minted, Mints},
@@ -133,8 +133,28 @@ pub fn elaborated_above(
     .expect("the unit elaborates")
 }
 
-/// `lowered`, the library's sources lowered over the archived unit `std`, elaborated over it: every name of `relowered` is offered to the walk as one the lowering made anew, and the walk keeps each declaration whose reads stand.
+/// How long the elaborator's tables keep an answer while a unit is elaborated ([`elaborated_over`]).
+#[derive(Debug, Clone, Copy)]
+pub enum Tables {
+    /// For as long as what it read stands, as the compiler keeps it.
+    Kept,
+    /// Past no boundary, so it is asked again ([`Context::wholesale`]).
+    Cleared,
+}
+
+impl Tables {
+    /// A context whose tables keep an answer so, each declaration at the default budget.
+    fn context<'s>(self) -> Context<'s> {
+        match self {
+            Self::Kept => Context::new(DEFAULT_BUDGET, SYNTAX),
+            Self::Cleared => Context::wholesale(DEFAULT_BUDGET, SYNTAX),
+        }
+    }
+}
+
+/// `lowered`, the library's sources lowered over the archived unit `std`, elaborated over it with its `tables` kept so: every name of `relowered` is offered to the walk as one the lowering made anew, and the walk keeps each declaration whose reads stand.
 pub fn elaborated_over(
+    tables: Tables,
     predecessors: Predecessors<'_>,
     std: &Unit,
     lowered: &PreparedText,
@@ -146,7 +166,7 @@ pub fn elaborated_over(
         std.classifications(),
         &vec![false; predecessors.units().len()],
     );
-    let mut context = Context::new(DEFAULT_BUDGET, SYNTAX);
+    let mut context = tables.context();
     context.set_imports(lowered.imports().clone());
     context.set_broken(lowered.broken().names(), lowered.broken().witnesses());
     // A unit lowered whole drops what the archived unit's lowering declares and it does not.
@@ -184,4 +204,69 @@ pub fn elaborated_over(
         lowered.mounts(),
         lowered.minted(),
     )
+}
+
+/// What differs between the items of `whole` declaring `names` and `replayed`'s, each beside the traces its elaboration filed, each as the name and the part that differs.
+pub fn differences(
+    (whole, whole_traces): (&Definitions, &Traces),
+    (replayed, replayed_traces): (&Definitions, &Traces),
+    names: &BTreeSet<Global>,
+) -> Vec<String> {
+    let first = |item: &Item| item.declared_names().first().copied();
+    let mut differences = Vec::new();
+    for item in &whole.items {
+        if !item
+            .declared_names()
+            .iter()
+            .all(|name| names.contains(name))
+        {
+            continue;
+        }
+        let Some(other) = replayed
+            .items
+            .iter()
+            .find(|other| first(other) == first(item))
+        else {
+            differences.push(format!("{}: no item", item.describe()));
+            continue;
+        };
+        for ((name, scheme, stated), (_, other_scheme, other_stated)) in
+            item.schemes().into_iter().zip(other.schemes())
+        {
+            let mut parts = Vec::new();
+            if scheme != other_scheme {
+                parts.push(format!(
+                    "{} universe parameters for {}",
+                    other_scheme.parameter_count, scheme.parameter_count
+                ));
+            }
+            // A definition states a type and a body, and a `foreign` a type alone.
+            for (place, part) in ["its type", "its body"].into_iter().enumerate() {
+                if stated.get(place) != other_stated.get(place) {
+                    parts.push(part.to_string());
+                }
+            }
+            let totality = |traces: &Traces| {
+                traces
+                    .classified(&name)
+                    .and_then(|classified| classified.totality)
+            };
+            if totality(whole_traces) != totality(replayed_traces) {
+                parts.push("its totality".to_string());
+            }
+            if !parts.is_empty() {
+                differences.push(format!("{}: {}", name.faithful(), parts.join(", ")));
+            }
+        }
+    }
+    for name in names {
+        if whole.induct_decls().get(name) != replayed.induct_decls().get(name)
+            || whole.struct_decls().get(name) != replayed.struct_decls().get(name)
+            || whole.concepts().get(name) != replayed.concepts().get(name)
+        {
+            differences.push(format!("{}: its registry entry", name.faithful()));
+        }
+    }
+
+    differences
 }

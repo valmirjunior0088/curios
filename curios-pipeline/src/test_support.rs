@@ -4,7 +4,8 @@
 
 mod standard;
 pub use standard::{
-    Edit, compiled_whole, declarations, edits, elaborated_above, elaborated_over, recompiled_over,
+    Edit, Tables, compiled_whole, declarations, differences, edits, elaborated_above,
+    elaborated_over, recompiled_over,
 };
 
 mod stored;

@@ -1,4 +1,4 @@
-//! Which unit takes an archived root's place, what it is granted, and what it is offered; the library compiled from its own terms as a report prints them; and what a test program's tail is judged at and calls.
+//! Which unit takes an archived root's place, what it is granted, and what it is offered; the library compiled from its own terms as a report prints them, and elaborated again with every table cleared; and what a test program's tail is judged at and calls.
 
 use {
     super::*,
@@ -6,7 +6,9 @@ use {
     curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
     curios_cert::{Alongside, certify_definitions},
     curios_common::{Qualifier, RootKind, test_support::*},
-    curios_core::{Build, Definition, Free, Global, Intrinsic, Item, ItemRun, Places, Term},
+    curios_core::{
+        Build, Definition, Exhaustion, Free, Global, Intrinsic, Item, ItemRun, Places, Term,
+    },
     curios_elab::{Error, Established, Reading, test_support::*},
     curios_module::{
         Overlay, PreparedText, RootSource, SYNTAX, UnitSource, into_core_unit,
@@ -713,6 +715,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                 )
             });
             let elaborated = elaborated_over(
+                Tables::Kept,
                 predecessors,
                 std,
                 &lowered,
@@ -892,6 +895,94 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             ),
         }
         assert!(found.is_empty(), "{}", found.join("\n\n"));
+    });
+}
+
+/// One `#[test]` per part the library is elaborated again in, and the number of parts its declarations are dealt to, declared from one list so the two cannot disagree.
+macro_rules! cleared_in_parts {
+    ($($part:ident),* $(,)?) => {
+        const CLEARED_PARTS: &[&str] = &[$(stringify!($part)),*];
+
+        $(
+            #[test]
+            fn $part() {
+                let part = CLEARED_PARTS
+                    .iter()
+                    .position(|name| *name == stringify!($part))
+                    .expect("a part is one of the list it is declared in");
+
+                a_declaration_elaborates_alike_with_no_answer_kept(part);
+            }
+        )*
+    };
+}
+
+cleared_in_parts! {
+    the_first_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_second_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_third_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_fourth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_fifth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_sixth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_seventh_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_eighth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_ninth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_tenth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_eleventh_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_twelfth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_thirteenth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_fourteenth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_fifteenth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+    the_sixteenth_part_of_the_library_elaborates_alike_with_no_answer_kept,
+}
+
+/// **How long the elaborator keeps an answer moves no module.** Each declaration of the library is elaborated again, alone, with every table cleared at every boundary ([`Tables::Cleared`]), where the rest stands on the archive, whose build kept each answer for as long as what it read stands; and it comes out as the archive holds it. One that comes out another way rests on an answer kept past something it read (`documentation/design/soundness/a-reduction-step-costs-what-it-builds.md`).
+///
+/// A hit spends nothing, so clearing spends no less and may spend a budget keeping does not. What it does so on is set aside, as `curios-prelude`'s `memo_parity_in` sets aside what the certifier without its memos exhausts on, and named on standard error, since nothing of it is held here.
+///
+/// **In parts**, a `#[test]` each, which run side by side: a part is every declaration so many on from its first, so that a module's dear ones, which stand together, are dealt to different parts.
+fn a_declaration_elaborates_alike_with_no_answer_kept(part: usize) {
+    with_prelude(|prelude| {
+        let [sys, std] = prelude else {
+            panic!("the prelude has two roots")
+        };
+        let roots = [*sys];
+        let predecessors = Predecessors::over(&roots);
+        let source = std_source();
+        let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
+        let lowered =
+            into_core_unit(&unit, &predecessors.text(), &SYNTAX, None).expect("the library lowers");
+
+        let mut alike = 0usize;
+        let mut set_aside = Vec::new();
+        let mut found = Vec::new();
+        let declared = declarations(lowered.core());
+        for names in declared.iter().skip(part).step_by(CLEARED_PARTS.len()) {
+            match elaborated_over(Tables::Cleared, predecessors, std, &lowered, names) {
+                Ok(again) => {
+                    let apart = differences(
+                        (std.core(), std.traces()),
+                        (&again.definitions, &again.traces),
+                        names,
+                    );
+                    alike += usize::from(apart.is_empty());
+                    found.extend(apart);
+                }
+                Err(error) if error.each().all(Exhaustion::is_exhausted) => set_aside.push(names),
+                Err(error) => found.push(clipped(&error.faithful(&SYNTAX).to_string())),
+            }
+        }
+
+        eprintln!("{alike} alike, {} set aside", set_aside.len());
+        for name in set_aside.iter().flat_map(|names| names.iter()) {
+            eprintln!("  set aside: {}", name.faithful());
+        }
+        assert!(found.is_empty(), "{}", found.join("\n"));
+        assert!(
+            alike > 0,
+            "all {} declarations of the part spent their budget, so none is held to the archive",
+            set_aside.len()
+        );
     });
 }
 

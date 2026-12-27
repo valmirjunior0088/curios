@@ -9,9 +9,10 @@ description = "The pure Curios compile driver, from surface text to a WebAssembl
 workspace = true
 
 [features]
-# `test_support`: the puts, a program handed to the checkers with the fixed prelude in scope, for `curios`'s suites that judge what the checkers judge, and a unit read from Curios/Core compiled over a baseline, for the soundness board's histories, with the library's edits and what a unit stores, for the suites and the bench. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+# `test_support`: the puts, a program handed to the checkers with the fixed prelude in scope, for `curios`'s suites that judge what the checkers judge, and a unit read from Curios/Core compiled over a baseline, for the soundness board's histories, with the library's edits, the library elaborated with every table of the elaborator cleared, and what a unit stores, for the suites and the bench. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
 test-support = [
     "curios-cert/test-support",
+    "curios-elab/test-support",
     "dep:curios-archive",
     "dep:curios-prelude-build",
 ]

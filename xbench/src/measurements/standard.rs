@@ -5,9 +5,7 @@ use {
     crate::{Measure, phase, read},
     curios_anf::FieldShape,
     curios_common::{Qualifier, digest},
-    curios_core::{
-        Certification, DEFAULT_BUDGET, DefinitionKind, Definitions, Global, Item, Sharing,
-    },
+    curios_core::{Certification, DEFAULT_BUDGET, DefinitionKind, Definitions, Item, Sharing},
     curios_elab::{Context, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
     curios_module::{Overlay, PreparedText, SYNTAX, UnitSource, into_core_unit},
@@ -16,7 +14,7 @@ use {
     curios_prelude_build::{std_directory, std_source},
     curios_unit::{Pack, Predecessors, Unit, apart_parts, halves, packed, test_support::*},
     std::{
-        collections::{BTreeMap, BTreeSet},
+        collections::BTreeMap,
         fs,
         num::NonZero,
         sync::atomic::{AtomicUsize, Ordering},
@@ -60,9 +58,10 @@ pub fn std_recompile_census() {
                 .expect("lowered over a baseline")
                 .clone();
             let elaboration = phase(&[], || {
-                elaborated_over(predecessors, std, &lowered, &relowered).unwrap_or_else(|error| {
-                    panic!("the edited library elaborates: {}", error.faithful(&SYNTAX))
-                })
+                elaborated_over(Tables::Kept, predecessors, std, &lowered, &relowered)
+                    .unwrap_or_else(|error| {
+                        panic!("the edited library elaborates: {}", error.faithful(&SYNTAX))
+                    })
             });
             elaboration.read(&format!("{label}/elaborate"), None);
             let elaborated = elaboration.answer;
@@ -384,71 +383,6 @@ pub fn std_image_division() {
     });
 }
 
-/// What differs between the items of `whole` declaring `names` and `replayed`'s, each beside the traces its elaboration filed, each as the name and the part that differs.
-fn differences(
-    (whole, whole_traces): (&Definitions, &Traces),
-    (replayed, replayed_traces): (&Definitions, &Traces),
-    names: &BTreeSet<Global>,
-) -> Vec<String> {
-    let first = |item: &Item| item.declared_names().first().copied();
-    let mut differences = Vec::new();
-    for item in &whole.items {
-        if !item
-            .declared_names()
-            .iter()
-            .all(|name| names.contains(name))
-        {
-            continue;
-        }
-        let Some(other) = replayed
-            .items
-            .iter()
-            .find(|other| first(other) == first(item))
-        else {
-            differences.push(format!("{}: no item", item.describe()));
-            continue;
-        };
-        for ((name, scheme, stated), (_, other_scheme, other_stated)) in
-            item.schemes().into_iter().zip(other.schemes())
-        {
-            let mut parts = Vec::new();
-            if scheme != other_scheme {
-                parts.push(format!(
-                    "{} universe parameters for {}",
-                    other_scheme.parameter_count, scheme.parameter_count
-                ));
-            }
-            // A definition states a type and a body, and a `foreign` a type alone.
-            for (place, part) in ["its type", "its body"].into_iter().enumerate() {
-                if stated.get(place) != other_stated.get(place) {
-                    parts.push(part.to_string());
-                }
-            }
-            let totality = |traces: &Traces| {
-                traces
-                    .classified(&name)
-                    .and_then(|classified| classified.totality)
-            };
-            if totality(whole_traces) != totality(replayed_traces) {
-                parts.push("its totality".to_string());
-            }
-            if !parts.is_empty() {
-                differences.push(format!("{}: {}", name.faithful(), parts.join(", ")));
-            }
-        }
-    }
-    for name in names {
-        if whole.induct_decls().get(name) != replayed.induct_decls().get(name)
-            || whole.struct_decls().get(name) != replayed.struct_decls().get(name)
-            || whole.concepts().get(name) != replayed.concepts().get(name)
-        {
-            differences.push(format!("{}: its registry entry", name.faithful()));
-        }
-    }
-
-    differences
-}
-
 /// How many unrelated definitions the replay elaborates ahead of a declaration, one pass each.
 const PADDINGS: [usize; 2] = [0, 1];
 
@@ -581,7 +515,7 @@ fn replays(next: &AtomicUsize) -> Share {
                 figures: Vec::new(),
                 said: Vec::new(),
             };
-            match elaborated_over(predecessors, std, &lowered, &again) {
+            match elaborated_over(Tables::Kept, predecessors, std, &lowered, &again) {
                 Err(error) => {
                     replay
                         .figures
