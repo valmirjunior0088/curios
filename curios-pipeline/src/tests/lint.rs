@@ -313,6 +313,45 @@ pub let greet() -> Io({}) =>
     );
 }
 
+/// A structure over an `Io` is an action where a `Monad` is declared of it, whose `bind` is what would run it. With none it is a value like another, and is deleted.
+#[test]
+fn a_structure_over_an_action_is_one_where_a_monad_is_declared_of_it() {
+    let monad = "use /std/ops/{Monad}
+
+satisfy Monad(Job) {
+    pure(@_, a) => Job { run = Io/pure(a) },
+    bind(@_, @_, m, f) => Job { run = Io/bind(m.run, (a) => f(a).run) },
+}
+";
+    for (witness, told) in [
+        (
+            "",
+            "`said` is never used, and its value runs no action\n  delete it",
+        ),
+        (monad, "`said` is an action this program never runs"),
+    ] {
+        let lints = lints_of(&unit_of(&fill!(
+            "use /std/{Io, print}
+
+pub struct Job(A: Type): pub Type { run: Io(A) }
+
+pub let job() -> Job({}) => Job { run = print(\"never printed\\n\") };
+
+pub let kept() -> Io({}) =>
+    let said = job();
+    print(\"ran\\n\");
+
+${witness}",
+            witness
+        )));
+
+        assert!(
+            matches!(lints.as_slice(), [lint] if lint.contains(told)),
+            "{lints:?}"
+        );
+    }
+}
+
 /// Whether a region's monad is one asks whether a witness is declared at its head, which is answered alike whichever witnesses have elaborated: a description of the unit's own monad, bound in a function written before its witness and elaborated before it, is an action.
 #[test]
 fn a_description_of_the_units_own_monad_bound_before_its_witness_is_an_action() {

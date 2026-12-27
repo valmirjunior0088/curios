@@ -432,12 +432,19 @@ pub let weigh(n: Nat, _x: Slow(n, Box(Nat))) -> Nat => n;
 #[test]
 fn a_lint_reading_a_kept_structure_alone_is_the_whole_compiles() {
     let base = "use /std/{Io}
+use /std/ops/{Monad}
 
-pub struct Inner: pub Type { run: Io({}) }
+pub struct Inner(A: Type): pub Type { run: Io(A) }
 
-pub struct Outer: pub Type { inner: Inner }
+pub struct Outer(A: Type): pub Type { inner: Inner(A) }
 
-pub let make() -> Outer => Outer { inner = Inner { run = Io/pure(()) } };
+satisfy Monad(Outer) {
+    pure(@_, a) => Outer { inner = Inner { run = Io/pure(a) } },
+    bind(@_, @_, m, f) =>
+        Outer { inner = Inner { run = Io/bind(m.inner.run, (a) => f(a).inner.run) } },
+}
+
+pub let make() -> Outer({}) => Outer { inner = Inner { run = Io/pure(()) } };
 ";
     let edited = fill!(
         "${base}\npub let quiet() -> Io({}) =>\n    let dropped = make();\n    Io/pure(());\n",

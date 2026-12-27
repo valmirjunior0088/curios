@@ -497,7 +497,7 @@ impl Context<'_> {
             let mark = context.solution_mark();
             let type_ = zonk_solved_term_metas(context, type_);
             let region = region.map(|region| zonk_solved_term_metas(context, region));
-            let class = context.classify(&type_, region.as_ref(), STRUCT_DEPTH);
+            let class = context.classify(&type_, region.as_ref());
             context.rollback_solutions(mark);
             context.end_solutions(mark);
             sample!(SITES_CLASSIFY, context.typing.spend.consumed().units());
@@ -506,7 +506,7 @@ impl Context<'_> {
         })
     }
 
-    /// Whether `type_` is an `Io`, or a structure of one field that holds one: an action wherever it stands, no region having to say so, which nothing but a `!` takes an answer from.
+    /// Whether `type_` is an `Io`, or a structure that wraps one in its one field and has a `Monad` of its own: an action wherever it stands, no region having to say so, which nothing but a `!` takes an answer from.
     pub(crate) fn holds_an_io(&mut self, type_: &Term) -> bool {
         self.class_of(type_, None) == Some(SiteClass::Action)
     }
@@ -517,8 +517,8 @@ impl Context<'_> {
             .then_some(SiteClass::Unit)
     }
 
-    /// What `type_` is to a lint: `{}`, an action, or neither. An action is an `Io`, a struct of one field holding an action, or an application of the monad of `region` — the type a `!` reads its region off, a monad where a `Monad` witness is declared at its head.
-    fn classify(&mut self, type_: &Term, region: Option<&Term>, depth: usize) -> Option<SiteClass> {
+    /// What `type_` is to a lint: `{}`, an action, or neither. An action is an `Io`, a struct that wraps one in its one field, or an application of the monad of `region` — the type a `!` reads its region off — and each of the last two is a monad's, one a `Monad` witness is declared at the head of: a struct over an `Io` with none is a value like another, which no `!` runs.
+    fn classify(&mut self, type_: &Term, region: Option<&Term>) -> Option<SiteClass> {
         let reduced = reduce_with(self, type_).ok()?;
         if let Subterm::TupleType(tuple) = &*reduced
             && tuple.telescope.is_empty()
@@ -529,32 +529,44 @@ impl Context<'_> {
         if head == Some(HeadKey::Io) {
             return Some(SiteClass::Action);
         }
-        if let (Some(head), Some(region)) = (&head, region)
-            && self.is_monad_head(head)
+        let head = head.filter(|head| self.is_monad_head(head))?;
+        if let Some(region) = region
             && reduce_with(self, region)
                 .ok()
                 .and_then(|region| HeadKey::of_whnf(&region))
-                .as_ref()
                 == Some(head)
         {
             return Some(SiteClass::Action);
         }
-        let Subterm::StructType(structure) = &*reduced else {
-            return None;
-        };
-        let declaration = self.struct_decl(&structure.name)?.clone();
-        if depth == 0 || declaration.field_count() != 1 {
-            return None;
-        }
-        let field = declaration
-            .at(&structure.universes)
-            .fields_at(&structure.params)
-            .ok()?
-            .entry_type(0)?
-            .clone();
 
-        (self.classify(&field, None, depth - 1) == Some(SiteClass::Action))
+        self.wraps_an_io(&reduced, STRUCT_DEPTH)
             .then_some(SiteClass::Action)
+    }
+
+    /// Whether `type_` is an `Io`, or a struct whose one field is of a type that wraps one, through no more than `depth` structs.
+    fn wraps_an_io(&mut self, type_: &Term, depth: usize) -> bool {
+        let Ok(reduced) = reduce_with(self, type_) else {
+            return false;
+        };
+        if HeadKey::of_whnf(&reduced) == Some(HeadKey::Io) {
+            return true;
+        }
+        let Subterm::StructType(structure) = &*reduced else {
+            return false;
+        };
+        let field = self
+            .struct_decl(&structure.name)
+            .filter(|declaration| depth > 0 && declaration.field_count() == 1)
+            .and_then(|declaration| {
+                let fields = declaration
+                    .at(&structure.universes)
+                    .fields_at(&structure.params)
+                    .ok()?;
+
+                Some(fields.entry_type(0)?.clone())
+            });
+
+        field.is_some_and(|field| self.wraps_an_io(&field, depth - 1))
     }
 
     /// Whether a `Monad` witness is declared at `head`: what makes a region headed by it one a `!` sequences in.

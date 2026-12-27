@@ -13,7 +13,7 @@ use {
 pub enum SiteClass {
     /// `{}`, which `()` names and checks.
     Unit,
-    /// An action: a value a `!` would run where the site stands — one whose type reduces to `Io`, to a struct of one field holding an action, or to an application of the monad of the region a `let` stands in.
+    /// An action: a value a `!` would run where the site stands — one whose type reduces to `Io`, to a struct that wraps one in one field and has a `Monad` of its own, or to an application of the monad of the region a `let` stands in.
     Action,
 }
 
