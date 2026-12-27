@@ -439,6 +439,112 @@ fn only_a_droppable_call_moves_into_the_arm_that_reads_it() {
     }
 }
 
+/// `main(a, n)`: `r = h(n)` and `s = g(a)`, then `a` chooses between returning `0` and returning `(r, s)`. Where both calls may be dropped the second moves into the arm, and the first, whose reader then stands past that call, moves into the arm ahead of it. Where the second may not be dropped it stands before the choice, and the first stays before it.
+#[test]
+fn a_call_read_past_another_moves_into_the_arm_that_holds_both() {
+    for (droppable, moves) in [(Droppable::ALWAYS, true), (Droppable::Never, false)] {
+        let mut module = Module::new();
+        let h = identity(&mut module, "h", Droppable::ALWAYS);
+        let g = identity(&mut module, "g", droppable);
+        let return_cont = module.reserve_continuation();
+        let [a, n, r, s, t] = ["a", "n", "r", "s", "t"].map(|name| value(&mut module, name));
+        let zero = jump(&mut module, return_cont, vec![nat(0)]);
+        let returns_zero = continuation(&mut module, "arm", vec![], zero);
+        let result = jump(&mut module, return_cont, vec![Atom::Value(t)]);
+        let pair = module.add_node(Node::LetValue {
+            result: t,
+            value: ValueExpr::Tuple(vec![Atom::Value(r), Atom::Value(s)]),
+            next: result,
+        });
+        let returns_both = continuation(&mut module, "arm", vec![], pair);
+        let choice = switch(
+            &mut module,
+            Atom::Value(a),
+            vec![
+                (0, edge(returns_zero, vec![])),
+                (1, edge(returns_both, vec![])),
+            ],
+        );
+        let arms = holding(&mut module, vec![returns_zero, returns_both], choice);
+        let mut calls = Vec::new();
+        let mut body = arms;
+        for (callee, arg, taken) in [(g, a, s), (h, n, r)] {
+            let resume = continuation(&mut module, "resume", vec![taken], body);
+            let call = module.add_node(Node::ApplyFun {
+                callee: Callee::Known(callee),
+                args: vec![Atom::Value(arg)],
+                return_to: resume,
+            });
+            calls.push(call);
+            body = holding(&mut module, vec![resume], call);
+        }
+        main(&mut module, vec![a, n], return_cont, vec![h, g], body);
+
+        sunk(&mut module);
+        assert_eq!(
+            holder_of(&module, calls[1]) == Some(returns_both),
+            moves,
+            "moves: {moves}"
+        );
+        module.verify().unwrap();
+    }
+}
+
+/// `main(a)`: `t = (a, a)`, then `a` chooses between returning `0` and a loop over `i` from `a` whose step builds `(t, t)` on every turn. The tuple moves into the arm that holds the loop, and not into the loop.
+#[test]
+fn work_a_loop_in_one_arm_reads_moves_into_that_arm_and_not_into_the_loop() {
+    let mut module = Module::new();
+    let return_cont = module.reserve_continuation();
+    let [a, t, i, w] = ["a", "t", "i", "w"].map(|name| value(&mut module, name));
+    let lap = module.reserve_continuation();
+    let stop_body = jump(&mut module, return_cont, vec![nat(0)]);
+    let stop = continuation(&mut module, "stop", vec![], stop_body);
+    let again_jump = jump(&mut module, lap, vec![Atom::Value(w)]);
+    let rebuild = module.add_node(Node::LetValue {
+        result: w,
+        value: ValueExpr::Tuple(vec![Atom::Value(t), Atom::Value(t)]),
+        next: again_jump,
+    });
+    let again = continuation(&mut module, "again", vec![], rebuild);
+    let turn = switch(
+        &mut module,
+        Atom::Value(i),
+        vec![(0, edge(stop, vec![])), (1, edge(again, vec![]))],
+    );
+    let lap_body = holding(&mut module, vec![stop, again], turn);
+    module.define_continuation(
+        lap,
+        Continuation {
+            lineage: None,
+            debug_name: Some("loop".into()),
+            params: vec![i],
+            body: lap_body,
+            terminates: false,
+        },
+    );
+    let enter = jump(&mut module, lap, vec![Atom::Value(a)]);
+    let loops_body = holding(&mut module, vec![lap], enter);
+    let loops = continuation(&mut module, "arm", vec![], loops_body);
+    let zero = jump(&mut module, return_cont, vec![nat(0)]);
+    let returns_zero = continuation(&mut module, "arm", vec![], zero);
+    let choice = switch(
+        &mut module,
+        Atom::Value(a),
+        vec![(0, edge(returns_zero, vec![])), (1, edge(loops, vec![]))],
+    );
+    let arms = holding(&mut module, vec![returns_zero, loops], choice);
+    let build = module.add_node(Node::LetValue {
+        result: t,
+        value: ValueExpr::Tuple(vec![Atom::Value(a), Atom::Value(a)]),
+        next: arms,
+    });
+    main(&mut module, vec![a], return_cont, vec![], build);
+
+    assert!(sunk(&mut module));
+    assert_eq!(holder_of(&module, build), Some(loops));
+    module.verify().unwrap();
+}
+
 /// `main(a, n)`: `r = g(n)`, then `v = not(r)` as the switch an inlined `Bool/not` is, then `a` chooses between returning `0` and returning `v`. The switch observes nothing and goes nowhere but where `v` is taken, so it moves onto a landing on the edge that reads `v`, and the call it alone reads follows it there. Where one of its arms calls a function that may not be dropped, it stays, and so does the call.
 #[test]
 fn the_branches_an_inlined_call_becomes_move_onto_the_edge_that_reads_them() {

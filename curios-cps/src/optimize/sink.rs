@@ -12,6 +12,8 @@
 //!
 //! **A read moves past nothing that may be written into what it reads.** A construction of a row may be made into a value of that row which nothing reads afterwards, and an update of a list into the list ([the decision](../../README.md#a-construction-beside-a-dying-value-of-its-row-is-rebuilt-in-place)). Moved below one, a read of a field, of an element or of a length would keep the old value for the arm that reads it, and every path would pay a copy to spare some of them a load. A length cannot fail and crosses no call all the same, which may be handed the list to write into. The branches an inlined call becomes are held to it for the reads they make, unless they hold a call or a loop. Those are let past, as a call is, though one handed the old value whole costs the same copy: what a path skips with it may be more.
 //!
+//! **Work that may not enter that point goes as far towards it as it may.** A call or a write it may not cross, or a loop it would run in once a turn, may stand between an arm and the readers inside it, and the arm is one that some run never enters all the same. So the work moves to the innermost continuation on the way that none of them closes to it.
+//!
 //! **A moved call returns where its result went on.** Moved to a continuation whose body only hands the call's results on, the call returns to where they are handed, so a call into a branch that returns its answer is a tail call, and a recursion closed by a conjunction a loop that ends at the first operand that decides it.
 //!
 //! **A reader's place is read off the census, never climbed.** The census files each node's owning function and its chain, and each chain's continuation or function, kept exact through every move — a node moved or added takes the chain it joins, and a landing that takes a whole body hands that chain to the landing. A reader's site then climbs only the functions it is defined in, a node's container is a lookup, and the innermost continuation holding a computation's readers is read off the continuations between them, each once: the first reader's climbed to the computation's chain, every other's until it meets one already climbed, as [Every stage but reduction costs the graph it is handed](../../../documentation/design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) has a read visit a node once. The pass's tests hold the index to the chains where a placement ends.
@@ -697,37 +699,33 @@ impl<'m> Sink<'m> {
         false
     }
 
-    /// Whether every continuation from `innermost` up to the chain `region` stands in is entered only by switch edges and jumps from the chain holding it, so that work moved along them crosses no call, and past nothing that may be written into what one of `reads` reads.
-    fn pure_path(&self, region: Holder, innermost: ContinuationId, reads: &[Read]) -> bool {
-        let Some(stop) = self.stop(region) else {
-            return false;
-        };
+    /// The innermost continuation, from `innermost` up to the chain `region` stands in, that work of `origin` may move to: one it would not repeat in ([`Sink::repeats`]) and that none of its `bars` stands before. Work that may trap crosses no call, so it is reached from that chain along switch edges and jumps alone; and a read passes nothing that may be written into what it reads.
+    fn admitted(
+        &self,
+        region: Holder,
+        innermost: ContinuationId,
+        origin: Holder,
+        bars: &Bars,
+    ) -> Option<ContinuationId> {
+        let stop = self.stop(region)?;
+        // Those nothing closes, the innermost first: a bar closes the continuation it stands before and all inside it.
+        let mut open = Vec::new();
         let mut at = Holder::Continuation(innermost);
         while at != stop {
             let Holder::Continuation(continuation) = at else {
-                return false;
+                return None;
             };
-            let Some(&binder) = self.held.get(&continuation) else {
-                return false;
-            };
-            let holding = self.container(binder);
-            let pure = self.transfers.get(&continuation).is_some_and(|sources| {
-                sources.iter().all(|source| {
-                    matches!(
-                        self.module.node(*source),
-                        Some(Node::Switch { .. } | Node::ApplyCont(_))
-                    ) && self.container(*source) == holding
-                })
-            });
-            let Some(above) = holding else {
-                return false;
-            };
-            if !pure || self.writes_over(reads, self.past(region, above)) {
-                return false;
+            let holding = self.container(*self.held.get(&continuation)?)?;
+            let called = bars.trapping && !self.entered_along(continuation, holding);
+            match called || self.writes_over(&bars.reads, self.past(region, holding)) {
+                true => open.clear(),
+                false => open.push(continuation),
             }
-            at = above;
+            at = holding;
         }
-        true
+
+        open.into_iter()
+            .find(|continuation| !self.repeats(*continuation, origin))
     }
 
     /// The first node that work of `region` passes in the chain of `holding`: what follows it where it stands in that chain, and the head of the body where it comes from further out.
@@ -749,6 +747,18 @@ impl<'m> Sink<'m> {
             && iter::successors(first, |node| self.successor(*node))
                 .filter_map(|node| self.module.node(node))
                 .any(|node| reads.iter().any(|read| read.written_over_by(node)))
+    }
+
+    /// Whether `continuation` is entered, and only by switch edges and jumps from the chain of `holding`, which holds it.
+    fn entered_along(&self, continuation: ContinuationId, holding: Holder) -> bool {
+        self.transfers.get(&continuation).is_some_and(|sources| {
+            sources.iter().all(|source| {
+                matches!(
+                    self.module.node(*source),
+                    Some(Node::Switch { .. } | Node::ApplyCont(_))
+                ) && self.container(*source) == Some(holding)
+            })
+        })
     }
 
     /// The work the node at `id` computes, where it may move.
@@ -917,7 +927,7 @@ impl<'m> Sink<'m> {
         self.innermost_holding(stop, &sites).map(Destination::Into)
     }
 
-    /// Move `work` to where its readers place it, where that is allowed.
+    /// Move `work` to where its readers place it, or as far towards it as it may go ([`Sink::admitted`]), where some run does not reach that.
     fn place(&mut self, function: FunctionId, work: Work) {
         let (region, at) = match &work {
             Work::Binding { node, .. } => (Holder::Node(*node), *node),
@@ -934,7 +944,10 @@ impl<'m> Sink<'m> {
             Destination::Into(target) => Some(*target),
             Destination::Edge(_, _, innermost) => *innermost,
         };
-        if innermost.is_some_and(|target| self.repeats(target, origin)) {
+        if innermost.is_some_and(|innermost| {
+            self.admitted(region, innermost, origin, &Bars::default())
+                .is_none()
+        }) {
             return;
         }
         let bars = match &work {
@@ -956,12 +969,14 @@ impl<'m> Sink<'m> {
                 None => return,
             },
         };
-        if bars.trapping
-            && let Some(innermost) = innermost
-            && !self.pure_path(region, innermost, &bars.reads)
-        {
-            return;
-        }
+        let destination = match innermost {
+            None => destination,
+            Some(innermost) => match self.admitted(region, innermost, origin, &bars) {
+                None => return,
+                Some(target) if target == innermost => destination,
+                Some(target) => Destination::Into(target),
+            },
+        };
         // A landing stands past the whole of the chain its switch ends.
         let destination = match destination {
             Destination::Edge(switch, case, innermost) => {
