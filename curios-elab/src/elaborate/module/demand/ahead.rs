@@ -9,17 +9,17 @@
 //! **Over a baseline the walk alone decides what is kept.** It puts each on the shelf in the bytes the baseline holds it in, finished as one it made is, and asks for each it is to make as it finds that out. So a helper knows nothing of a baseline, and makes no declaration the walk may yet keep.
 
 use {
-    super::{Cycle, Demand, Held, ItemStamp, Outcome, Standing, Void, registers},
+    super::{Cycle, Demand, Held, ItemStamp, Outcome, Recursions, Standing, Void, registers},
     crate::{
         Answered, Claim, Claimed, Concluded, Context, HeldTrace, Prospect, Question, Shelf,
         TraceRecord, TraceTable, Traced,
     },
-    curios_common::{Blob, strongly_connected},
-    curios_core::{Declarations, Definitions, Global, Item, Trace},
+    curios_common::Blob,
+    curios_core::{Definitions, Global, Item, Trace},
     curios_surface::Lowered,
     curios_tracing::{profile, sample},
     std::{
-        collections::{BTreeMap, BTreeSet, HashMap},
+        collections::{BTreeSet, HashMap},
         fmt,
         rc::Rc,
         sync::{
@@ -72,28 +72,10 @@ impl Ahead {
     /// The declarations `definitions`' items make, each task known to need the ones its lowered items reach: over a baseline, of those `undecided` holds, since the walk makes no other.
     pub(super) fn of(
         definitions: &Definitions<Lowered>,
-        declarations: &Declarations,
+        recursions: &Recursions<'_>,
         undecided: Option<&BTreeSet<usize>>,
     ) -> Self {
-        let reached = definitions
-            .items
-            .places()
-            .map(|place| {
-                let reached = match undecided {
-                    Some(undecided) if !undecided.contains(&place) => BTreeSet::new(),
-                    _ => definitions.items[place]
-                        .reaches()
-                        .into_iter()
-                        .filter_map(|name| declarations.declaration(&name))
-                        .collect(),
-                };
-
-                (place, reached)
-            })
-            .collect::<BTreeMap<_, _>>();
-        let mut components = strongly_connected(reached.keys().copied(), |place| {
-            reached[&place].iter().copied()
-        });
+        let mut components = recursions.components(undecided);
         // A helper is handed the first task that waits for nothing, and so the one written first.
         components.sort_unstable();
         let task_of = components
@@ -107,8 +89,9 @@ impl Ahead {
             .map(|(task, members)| {
                 members
                     .iter()
-                    .flat_map(|member| &reached[member])
-                    .map(|place| task_of[place])
+                    .filter(|member| undecided.is_none_or(|undecided| undecided.contains(*member)))
+                    .flat_map(|member| recursions.named(*member).to_vec())
+                    .map(|place| task_of[&place])
                     .filter(|needed| *needed != task)
                     .collect()
             })
@@ -230,13 +213,7 @@ impl<'a> Demand<'a> {
         if self.over.is_some() && !context.offers_lemmas() {
             return None;
         }
-        let undecided = self.over.map(|_| {
-            self.held
-                .iter()
-                .filter(|(_, held)| held.standing != Standing::Finished)
-                .flat_map(|(leader, _)| self.recursions.members(*leader))
-                .collect::<BTreeSet<_>>()
-        });
+        let undecided = self.undecided();
         // Over a baseline what the walk holds is what the edit could reach, most of which it may keep.
         let (made, of) = match self.over {
             None => (self.done, self.holds),
@@ -249,7 +226,7 @@ impl<'a> Demand<'a> {
             }
         };
         let ahead = (helping.joining)(made, of, &|| {
-            Ahead::of(self.definitions, self.declarations, undecided.as_ref())
+            Ahead::of(self.definitions, &self.recursions, undecided.as_ref())
         })?;
 
         profile!("demand::joined");

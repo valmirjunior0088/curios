@@ -1,6 +1,6 @@
 //! Which of a unit's declarations are one recursion.
 //!
-//! **Found, never written.** The lowering hands on each declaration alone, and a declaration names any other wherever either is written, so which of them need one another is what the walk that elaborates them finds: a declaration asked for while it is itself being asked for closes a cycle, and the declarations on it are one recursion from then on ([`Recursions::tie`]), which grows where asking for it closes another.
+//! **Found, never written.** The lowering hands on each declaration alone, and a declaration names any other wherever either is written, so which of them need one another is what the walk that elaborates them finds: a declaration asked for while it is itself being asked for closes a cycle, and the declarations on it, with every other the texts show to be of it ([`Recursions::shown`]), are one recursion from then on ([`Recursions::tie`]), which grows where asking for it closes another.
 //!
 //! **A recursion's members stand in the order of their names**, a member after each its own signature names ([`in_canonical_order`]), so moving a declaration in its file changes nothing it compiles to.
 //!
@@ -11,7 +11,7 @@
 use {
     super::Over,
     crate::Context,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, strongly_connected},
     curios_core::{Build, Declarations, Definitions, Global, Item, Nominals, RecItem, Shaped},
     curios_surface::Lowered,
     std::{
@@ -38,6 +38,8 @@ pub struct Recursions<'a> {
     over: Option<Over<'a>>,
     /// The recursion each declaration asked about stands in, `None` where it stands alone: what the walk tied or took apart, and otherwise what the baseline holds.
     standing: RefCell<HashMap<usize, Option<Rc<Recursion>>>>,
+    /// The unit's declarations each declaration asked about names, in the order they are written ([`Recursions::named`]).
+    named: RefCell<HashMap<usize, Rc<[usize]>>>,
 }
 
 impl<'a> Recursions<'a> {
@@ -51,6 +53,7 @@ impl<'a> Recursions<'a> {
             declarations,
             over,
             standing: RefCell::default(),
+            named: RefCell::default(),
         }
     }
 
@@ -158,6 +161,59 @@ impl<'a> Recursions<'a> {
     /// Every name the lowered forms of [`Recursions::members`] reach.
     pub fn reaches(&self, declaration: usize) -> BTreeSet<Global> {
         self.items(declaration).flat_map(Item::reaches).collect()
+    }
+
+    /// The unit's declarations the lowered form of `declaration` alone reaches, in the order they are written, read off it once.
+    pub fn named(&self, declaration: usize) -> Rc<[usize]> {
+        if let Some(named) = self.named.borrow().get(&declaration) {
+            return Rc::clone(named);
+        }
+
+        let named = self.definitions.items[declaration]
+            .reaches()
+            .iter()
+            .filter_map(|name| self.declarations.declaration(name))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Rc<[usize]>>();
+        self.named
+            .borrow_mut()
+            .insert(declaration, Rc::clone(&named));
+
+        named
+    }
+
+    /// Every declaration of the unit the lowered forms of [`Recursions::members`] reach, in the order they are written.
+    pub fn reached(&self, declaration: usize) -> BTreeSet<usize> {
+        self.members(declaration)
+            .into_iter()
+            .flat_map(|member| self.named(member).to_vec())
+            .collect()
+    }
+
+    /// The unit's declarations by what their texts show to be one recursion: those whose lowered forms reach one another beside each other, and each that stands so alone by itself. One `among` leaves out is not read, and reaches nothing here.
+    pub fn components(&self, among: Option<&BTreeSet<usize>>) -> Vec<Vec<usize>> {
+        strongly_connected(self.definitions.items.places(), |declaration| {
+            match among.is_none_or(|among| among.contains(&declaration)) {
+                true => self.named(declaration).to_vec(),
+                false => Vec::new(),
+            }
+        })
+    }
+
+    /// Each declaration of a recursion the texts show ([`Recursions::components`]), beside all of it.
+    pub fn shown(&self, among: Option<&BTreeSet<usize>>) -> HashMap<usize, Rc<[usize]>> {
+        self.components(among)
+            .into_iter()
+            .filter(|members| members.len() > 1)
+            .flat_map(|members| {
+                let shown = Rc::<[usize]>::from(members.as_slice());
+
+                members
+                    .into_iter()
+                    .map(move |member| (member, Rc::clone(&shown)))
+            })
+            .collect()
     }
 
     /// Whether `declaration` stands in a recursion of the baseline's.

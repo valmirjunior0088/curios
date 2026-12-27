@@ -10,7 +10,7 @@
 //!
 //! **A declaration to be made is first looked for in a cabinet.** Where the walk is handed what a cabinet holds of declarations elaborated before ([`Over::candidates`]), a declaration it would elaborate is taken from a record filed for what it was lowered to, where every answer the record's elaboration was given is the walk's now and every part it read digests as it did ([`found`]); it is elaborated otherwise.
 //!
-//! **A cycle is a recursion.** A declaration asked for while it is being asked for closes a cycle, through a name it wrote or a witness a goal of its resolves to alike. Every declaration on it stands back, and they are asked for again as one ([`Recursions::tie`]); one the baseline holds that a cycle meets is taken apart first and its members asked for alone, so what is found is what the text now makes and never what an earlier text made ([`Recursions::take_apart`]).
+//! **A cycle is a recursion.** A declaration asked for while it is being asked for closes a cycle, through a name it wrote or a witness a goal of its resolves to alike. Every declaration on it stands back, and they are asked for again as one ([`Recursions::tie`]), with every other their texts show to be of the recursion, so one of hundreds is tied once and not a member at a time; one the baseline holds that a cycle meets is taken apart first and its members asked for alone, so what is found is what the text now makes and never what an earlier text made ([`Recursions::take_apart`]).
 //!
 //! **A cycle that can be no recursion is refused by its members.** Types of two kinds, and a type with a function, are no one item Core holds. Every member is refused, the report is raised once, at the first member in source order, naming them all and saying what each needs of the next, and what reaches a member is withheld as a dependent of any refusal is.
 //!
@@ -39,7 +39,7 @@ use {
     curios_surface::{Lowered, Minted},
     curios_tracing::{profile, sample},
     std::{
-        cell::RefCell,
+        cell::{OnceCell, RefCell},
         collections::{BTreeMap, BTreeSet, HashMap},
         rc::Rc,
         sync::Arc,
@@ -63,6 +63,8 @@ enum Standing {
 struct Cycle {
     /// By their leaders.
     members: Vec<usize>,
+    /// The others the texts show to be of the recursion, by their leaders, none of which is being asked for ([`Demand::shown_around`]).
+    beside: Vec<usize>,
     /// What each member needs of the next, and the last of the first, where it is a cycle Core holds no recursion for, whose every member is refused; `None` where it is a recursion.
     refused: Option<Vec<CycleNeed>>,
 }
@@ -251,6 +253,8 @@ pub struct Demand<'a> {
     declarations: &'a Declarations,
     /// Which of them are one recursion, by which a name is asked for.
     recursions: Recursions<'a>,
+    /// Each declaration of a recursion the texts show, beside all of it ([`Recursions::shown`]): found where the first cycle closes, over a baseline among the declarations then undecided. One held later is in none, and is tied as a cycle meets it.
+    shown: OnceCell<HashMap<usize, Rc<[usize]>>>,
     /// The declarations the walk holds, by the leaders of the recursions they stand in ([`Recursions::leader`]), which is a declaration's own place where it stands alone: every one for a unit compiled whole, and for one compiled over a baseline whose edit reached the prover's vocabulary; over a baseline otherwise, the ones the edit could reach. A declaration of the unit the walk does not hold is kept as the baseline holds it, and stands finished from the start.
     held: BTreeMap<usize, Held>,
     /// The declarations being asked for, outermost first.
@@ -365,6 +369,7 @@ impl<'a> Demand<'a> {
             witnesses: definitions.witnesses().into_iter().collect(),
             declarations,
             recursions: Recursions::new(definitions, declarations, over),
+            shown: OnceCell::new(),
             holds: held.len(),
             held,
             demanded: Vec::new(),
@@ -632,6 +637,17 @@ impl<'a> Demand<'a> {
             .filter(|(_, held)| held.standing == Standing::Finished)
             .map(|(declaration, _)| self.recursions.names(*declaration)[0])
             .collect()
+    }
+
+    /// The declarations the walk has yet to decide, over a baseline, each member of a recursion among them: `None` where the unit is compiled whole, and the walk makes every one.
+    fn undecided(&self) -> Option<BTreeSet<usize>> {
+        self.over.map(|_| {
+            self.held
+                .iter()
+                .filter(|(_, held)| held.standing != Standing::Finished)
+                .flat_map(|(leader, _)| self.recursions.members(*leader))
+                .collect()
+        })
     }
 
     /// Where the declaration led by `leader` stands: one the walk does not hold is kept as the baseline holds it, and finished.
@@ -1052,11 +1068,11 @@ impl<'a> Demand<'a> {
             return leader;
         }
 
-        let led = self.recursions.tie(&cycle.members);
+        let tied = [cycle.members.as_slice(), &cycle.beside].concat();
+        let led = self.recursions.tie(&tied);
         sample!("demand::tied", self.recursions.members(led).len());
         // What a member waited on is asked for as the recursion is made, and it is to be made: none of it stood as one before.
-        let marked = cycle
-            .members
+        let marked = tied
             .iter()
             .filter_map(|member| self.held.remove(member))
             .any(|held| held.marked);
@@ -1172,6 +1188,16 @@ impl<'a> Demand<'a> {
     ///
     /// **One that meets a recursion of the baseline's is refused for nothing**, since what that recursion's members need now is not known: it is taken apart, and what its members make is judged when it is met again.
     fn cycle_through(&self, context: &mut Context, leader: usize) -> Cycle {
+        if let Some((from, whole)) = self.shown_around(leader) {
+            let members = self.demanded[from..].to_vec();
+            let asked = members.iter().copied().collect::<BTreeSet<_>>();
+
+            return Cycle {
+                members,
+                beside: whole.difference(&asked).copied().collect(),
+                refused: None,
+            };
+        }
         let from = self
             .demanded
             .iter()
@@ -1190,7 +1216,59 @@ impl<'a> Demand<'a> {
                 .collect()
         });
 
-        Cycle { members, refused }
+        Cycle {
+            members,
+            beside: Vec::new(),
+            refused,
+        }
+    }
+
+    /// The recursion around the declaration led by `leader`, whose second demand closes a cycle, by its leaders, with where the outermost of them stands among the declarations being asked for. It is every declaration on the cycle, every one the text of any of them shows to be of one recursion with it, and what those bring in turn, a witness joining what no text does.
+    ///
+    /// **Tied whole, it is asked for again once.** Every declaration its texts reach is asked for before any of it is made, so each of these would close a cycle in its turn; tied so, a recursion of hundreds has the whole of it asked for again at each member.
+    ///
+    /// **`None` leaves the cycle as it was met**: where one of them is finished, which the texts alone hold to be of it; where one stands in a recursion of the baseline's, which is taken apart first; and where together they can be no recursion, since what is refused is told by the cycle the walk met.
+    fn shown_around(&self, leader: usize) -> Option<(usize, BTreeSet<usize>)> {
+        let shown = self
+            .shown
+            .get_or_init(|| self.recursions.shown(self.undecided().as_ref()));
+        let (mut whole, mut read) = (BTreeSet::new(), BTreeSet::new());
+        let mut pending = vec![leader];
+        loop {
+            while let Some(next) = pending.pop() {
+                if self.standing(next) == Standing::Finished
+                    || self.recursions.stands_inherited(next)
+                {
+                    return None;
+                }
+                if !whole.insert(next) {
+                    continue;
+                }
+                for member in self.recursions.members(next) {
+                    // Each recursion the texts show is read once, by whichever of it is met first.
+                    if let Some(shown) = shown.get(&member)
+                        && read.insert(shown[0])
+                    {
+                        pending.extend(shown.iter().map(|other| self.recursions.leader(*other)));
+                    }
+                }
+            }
+            let from = self
+                .demanded
+                .iter()
+                .position(|demanded| whole.contains(demanded))
+                .expect("a declaration being asked for is among those asked for");
+            pending.extend(
+                self.demanded[from..]
+                    .iter()
+                    .filter(|demanded| !whole.contains(*demanded)),
+            );
+            if pending.is_empty() {
+                let leaders = whole.iter().copied().collect::<Vec<_>>();
+
+                return self.recursions.joinable(&leaders).then_some((from, whole));
+            }
+        }
     }
 
     /// What `member` of a cycle needs of `next`, the declaration it asked for: its name where `member` writes it, and otherwise what an attempt at `member` reads of it.
@@ -1285,7 +1363,7 @@ impl<'a> Demand<'a> {
         let dependencies = {
             profile!("demand::reached");
 
-            self.declaring(&self.recursions.reaches(leader))
+            self.recursions.reached(leader)
         };
         for dependency in dependencies {
             self.finished_with(context, dependency, Some(leader))?;
