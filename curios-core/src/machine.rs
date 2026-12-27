@@ -81,6 +81,8 @@ pub struct ClosedMemo {
     lasting: Answers,
     /// The answers that go with the host's scope.
     scoped: Answers,
+    /// How many answers runs have filed ([`ClosedMemo::filed`]).
+    filed: u64,
 }
 
 /// A host's scoped answers, set aside while a bracket of its scope runs and handed back where the bracket closes ([`ClosedMemo::set_aside`]).
@@ -129,6 +131,11 @@ impl Answers {
 }
 
 impl ClosedMemo {
+    /// How many answers runs have filed, whatever has become of them: what a host that takes back something a run may have read asks before and after, to learn whether any run filed one between.
+    pub fn filed(&self) -> u64 {
+        self.filed
+    }
+
     /// Forget every answer.
     pub fn clear(&mut self) {
         self.lasting.clear();
@@ -171,6 +178,7 @@ impl ClosedMemo {
 
     /// File `value` as what `key` evaluates to at `demand`, in the life the two give the answer ([`remember`]).
     fn file(&mut self, key: Term, value: Term, demand: Demand) {
+        self.filed += 1;
         let answers = match lasting(&key) && lasting(&value) {
             true => &mut self.lasting,
             false => &mut self.scoped,

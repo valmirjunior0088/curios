@@ -8,7 +8,7 @@
 //!
 //! **A reduct has one of two lives within it**, as the certifier's memos have them (`curios-cert`'s `memos` module). One whose term and reduct are both [`lasting`] reads nothing a scope holds: no equation is recorded under a spelling that names no local, reduction puts no question to conversion about a term that names none, and such a term names no local definition and no level a rewrite moves. It stands for the declaration, and only a change to what it may have read clears it: a redefinition, and a rollback of a solution it read, which a definition still being elaborated may hold. Every other reduct goes at each boundary of the scope as well.
 //!
-//! **A reduct is filed with when it was filed** ([`Filed`]), of either life, so a rollback keeps every reduct filed before its mark ([`Caches::invalidate_for_rollback`]): the rollback unwinds what was committed after the mark — solutions, links among metavariables, level constraints — and undefines nothing, so a reduct filed before it read nothing it unwinds. One taken across a question declined for a commit is filed with its [`Footing`] besides, and answers only until either solver moves. Whether a binder is a proof is read off its type under the solutions in force, and is filed and kept the same way.
+//! **A reduct is filed with when it was filed** ([`Filed`]), of either life, so a rollback keeps every reduct filed before its mark ([`Caches::invalidate_for_rollback`]): the rollback unwinds what was committed after the mark — solutions, links among metavariables, level constraints — and undefines nothing, so a reduct filed before it read nothing it unwinds. One taken across a question declined for a commit is filed with its [`Footing`] besides, and answers only until either solver moves. Whether a binder is a proof is read off its type under the solutions in force, and is filed and kept the same way. What the closed machine's runs answered is filed with no such count of its own, so a rollback keeps it whole where no run filed anything since the mark, and none of it where one did.
 //!
 //! **A bracket of the scope is no boundary of the window around it.** A settlement withholds the frames from its entry's inwards and restores them, and a judgment standing on held frames sets the live ones aside and takes them back; what the live window remembered is what asking again gives once either closes, so each sets it aside at its entry and hands it back at its exit ([`Caches::enter_window`]). What a settlement remembered is kept for the next settlement made under the same refinements, and what the filter in front of the entries remembered for its next reading under the same refined variables, for as long as the deepest frame it read still stands and what else it rests on does (`Frames::begin_reads`, `Frame::settled_windows`, `Frame::filter_windows`, [`Footing`]).
 //!
@@ -459,6 +459,11 @@ impl Caches {
     /// How many reducts, forced values and proof binders' answers have been filed: what a rollback's mark records, to keep at the rollback what was filed before it ([`Caches::invalidate_for_rollback`]).
     pub fn filings(&self) -> u64 {
         self.filings
+    }
+
+    /// How many answers the closed machine's runs have filed, for both reductions ([`ClosedMemo::filed`]): what a rollback's mark records beside [`Caches::filings`].
+    pub fn closed_filings(&self) -> u64 {
+        self.closed.iter().map(ClosedMemo::filed).sum()
     }
 
     /// What `term` was forced to, as plain reduction forced it where `plain` and as a judgment's did otherwise ([`Caches::forced`]).
@@ -937,8 +942,8 @@ impl Caches {
         self.clear_elaborations();
     }
 
-    /// Solutions were rolled back to a mark taken when `filings` answers had been filed — the one *un*-monotonic store transition — and both stamps tick. A reduct or forced value filed since may have read what the rollback unwound, a solution, a link or a level constraint, a lasting one through a definition still being elaborated, and goes, with everything read through reducts: the closed runs' answers, the classifications the elaborator's conversion classed, the sorts, the verdicts and the spellings. One filed before the mark read nothing the rollback unwound, which undefines nothing, and stays ([`Filed`]).
-    pub fn invalidate_for_rollback(&mut self, filings: u64) {
+    /// Solutions were rolled back to a mark taken when `filings` answers had been filed, and `closed` of the closed machine's — the one *un*-monotonic store transition — and both stamps tick. A reduct or forced value filed since may have read what the rollback unwound, a solution, a link or a level constraint, a lasting one through a definition still being elaborated, and goes, with everything read through reducts: the closed runs' answers, where one was filed since, the classifications the elaborator's conversion classed, the sorts, the verdicts and the spellings. One filed before the mark read nothing the rollback unwound, which undefines nothing, and stays ([`Filed`]).
+    pub fn invalidate_for_rollback(&mut self, filings: u64, closed: u64) {
         // Whether a binder is a proof was read off its type under the solutions the rollback unwinds, a metavariable in it solved since the mark among them, so an answer filed since is asked again.
         self.proofs.retain(|_, proof| proof.filed <= filings);
         if self.wholesale {
@@ -972,8 +977,10 @@ impl Caches {
             self.reduction_door[plain].retain(|_, key| reduction.contains_key(key));
             self.lasting_door[plain].retain(|_, key| lasting.contains_key(key));
         }
-        for closed in &mut self.closed {
-            closed.clear();
+        if self.closed_filings() != closed {
+            for closed in &mut self.closed {
+                closed.clear();
+            }
         }
         self.classified.clear();
         self.clear_sorts();

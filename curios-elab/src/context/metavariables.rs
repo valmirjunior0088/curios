@@ -773,6 +773,7 @@ impl<'s> Context<'s> {
             checked_len: self.underway.checked.mark(),
             questions: self.typing.asking.questions(),
             filed: self.typing.caches.filings(),
+            closed: self.typing.caches.closed_filings(),
         }
     }
 
@@ -826,7 +827,9 @@ impl<'s> Context<'s> {
         let universes_moved =
             self.underway.attempt.universe_solver.state_token() != universes_before;
         if unwinds_terms {
-            self.typing.caches.invalidate_for_rollback(mark.filed);
+            self.typing
+                .caches
+                .invalidate_for_rollback(mark.filed, mark.closed);
         } else if universes_moved {
             self.typing.caches.note_universe_write();
             self.typing.caches.invalidate_for_universe_transaction();

@@ -355,6 +355,45 @@ fn a_rollback_keeps_the_reducts_filed_before_its_mark() {
     assert_eq!(context.cached_reduced(&since), None);
 }
 
+/// What the closed machine answered before a mark is kept by a rollback to it, as a reduct is: a doubling run again after one spends nothing on what it was worth. A run between the two takes the machine's answers with it, that one's own and all.
+#[test]
+fn a_rollback_keeps_what_closed_runs_answered_before_its_mark() {
+    let literal = |n: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(n)));
+    let sum = |of: usize| {
+        (0..64).fold(literal(of), |sum, _| {
+            Term::intrinsic(Intrinsic::nat_add(sum, literal(1)))
+        })
+    };
+    let answered = |context: &mut Context, inside: bool| {
+        let first = sum(0);
+        reduce(context, first.clone()).expect("reduces");
+        let filed = context.closed_memo_mut().filed();
+        assert!(filed > 0, "a closed sum is the machine's");
+
+        let mark = context.solution_mark();
+        context.birth_metavar(MetavarId(0), Vec::new(), nat());
+        context.solve_metavar(MetavarId(0), literal(0));
+        if inside {
+            reduce(context, sum(1)).expect("reduces");
+        }
+        context.rollback_solutions(mark);
+        context.end_solutions(mark);
+
+        // Asked over a term nothing remembers whole, so what is spent is what the machine has forgotten of its operand.
+        let before = context.consumed().units();
+        let over = Term::intrinsic(Intrinsic::nat_add(first, literal(5)));
+        reduce(context, over).expect("reduces");
+        context.consumed().units() - before
+    };
+
+    let kept = answered(&mut context(), false);
+    let forgotten = answered(&mut context(), true);
+    assert!(
+        kept * 4 < forgotten,
+        "a rollback nothing ran in costs {kept} units after it, and one a run stood in {forgotten}"
+    );
+}
+
 /// A reduct is remembered for the declaration that computed it and no longer. A hit on it is free, so an entry that outlived its declaration would let the declarations compiled first decide what a later one can afford.
 #[test]
 fn a_closed_reduct_does_not_outlive_its_declaration() {
