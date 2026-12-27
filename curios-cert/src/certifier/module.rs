@@ -359,7 +359,7 @@ pub fn check_rec_group(
 /// # The clauses
 ///
 /// 1. Its universe context is closed and satisfiable — `universe_verdict`, run before anything is assumed.
-/// 2. It carries no elaboration residue: no `Metavar` node, no level holding an unsolved universe metavariable — `induct_residue`.
+/// 2. It carries no elaboration residue: no `Metavar` node, which `unfinished_of` finds of the whole module before anything is judged, and no level holding an unsolved universe metavariable — `induct_residue`.
 /// 4. Every domain of its arity is a type — `check_arity`, which reaches the parameters as well as the indices, and so covers a family with no constructors at all.
 /// 6. Every constructor domain is well-sorted and sits at or below the family's declared level, with one rung of slack for the parameters — `check_signature`. This is the clause that keeps an inductive from containing the universe it lives in.
 /// 7. Every constructor states as many index targets as the family declares indices — `check_case_counts`.

@@ -95,7 +95,7 @@ pub enum Binding {
     Bound(usize),
 }
 
-/// A locally-nameless variable: free (a [`Free`] identity naming a Γ assumption) or bound (a de Bruijn index into enclosing [`Scope`]s). Outside code builds free variables and lets the scope machinery convert them; the bound form is constructible all the same, so that a term may be built at the depth it will stand at and an adversarial one put to a checker, and what holds a term closed is the boundary that reads a position's reach (`curios_core::open_positions_of`) rather than who may spell an index.
+/// A locally-nameless variable: free (a [`Free`] identity naming a Γ assumption) or bound (a de Bruijn index into enclosing [`Scope`]s). Outside code builds free variables and lets the scope machinery convert them; the bound form is constructible all the same, so that a term may be built at the depth it will stand at and an adversarial one put to a checker, and what holds a term closed is the boundary that reads a position's reach (`curios_core::unfinished_of`) rather than who may spell an index.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct Var {

@@ -1128,7 +1128,7 @@ impl<'s> Certifier<'s> {
     ///
     /// Locals are a stack, and closing them is `Certifier::scoped`'s job rather than the caller's — it is the only bracket there is, so a binder opened here is closed on every path out of the walk that opened it.
     ///
-    /// **Nothing the certifier mints afterwards can be `name`.** A local a caller hands in was minted by a counter the certifier never saw, so the certifier's own is raised past it here, where it enters the context, rather than to a floor the caller computes. A binder the certifier minted itself is already below its counter, so raising it for one changes nothing. A local that is never assumed is refused before any judgment meets it (`curios_core::free_locals_of`).
+    /// **Nothing the certifier mints afterwards can be `name`.** A local a caller hands in was minted by a counter the certifier never saw, so the certifier's own is raised past it here, where it enters the context, rather than to a floor the caller computes. A binder the certifier minted itself is already below its counter, so raising it for one changes nothing. A local that is never assumed is refused before any judgment meets it (`curios_core::unfinished_of`).
     pub fn assume(&mut self, name: &Free, type_: &Term) {
         self.spend.reserve(name.index());
         // A re-typed local is what a remembered sort of a type naming it was read off, and what a comparison that looked its type up was decided by.

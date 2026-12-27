@@ -679,7 +679,7 @@ impl Verdicts {
             contents(&reach(source, before), before).ok_or_else(|| skipped(AFTER_UNPLACED))?
         };
 
-        // The rule a stored unit is checked against, at the second seam a unit is written — the first being the program that makes the prelude's images. An identity meaningful only in the compilation that made it has no safe direction to degrade in: restored beside a unit whose own counters hand out the same index, it aliases silently rather than failing, which admits. Storing nothing is always safe, so a unit that would carry one is skipped rather than refused: the compilation it came from is correct, and only the record is withheld.
+        // The rule a witness's name is held to, at the second seam a unit is written — the first being the program that makes the prelude's images. A name another compilation could give to another declaration aliases silently rather than failing, which admits. What the unit's terms hold the certifier refused already, a unit being made of what it accepted. Storing nothing is always safe, so a unit that would carry such a name is skipped rather than refused: the compilation it came from is correct, and only the record is withheld.
         curios_core::validate_stored_identities(unit.core(), unit.mounts()).map_err(|carried| {
             skipped(format_args!(
                 "no other compilation could read it: {carried}"

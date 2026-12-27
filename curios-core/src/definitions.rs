@@ -10,10 +10,11 @@ use {
     super::{
         Abroad, Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, ForeignAt,
         Free, Func, FuncType, Global, GroupAt, InductDecl, InductParam, Intrinsic, Items, LetAt,
-        Level, Lexicon, Marks, MemberDefinition, Members, Mentions, Place, Places, Polarity,
-        Quality, ReadEntry, ReadTable, ReadersOf, RecGroup, RecMember, Recursion, Shaped, Sharing,
-        Sort, Storable, StructDecl, StructType, Subterm, Symbols, Task, TaskRecord, Telescope,
-        Term, Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor, WitnessId,
+        Level, Lexicon, Marks, MemberDefinition, Members, Mentions, MetavarId, Place, Places,
+        Polarity, Quality, ReadEntry, ReadTable, ReadersOf, RecGroup, RecMember, Recursion, Shaped,
+        Sharing, Sort, Storable, StructDecl, StructType, Subterm, Symbols, Task, TaskRecord,
+        Telescope, Term, Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor,
+        WitnessId,
     },
     curios_common::{
         Blob, Class, Digest, Facet, InKeyOrder, Mount, Plicity, Qualifier, Recorded, Records,
@@ -1957,26 +1958,24 @@ impl Term {
     }
 }
 
+impl Entrypoint {
+    /// What the entry's body and stated type hold that no finished one does, as [`unfinished_of`] finds it of a module's items.
+    pub fn unfinished(&self) -> BTreeSet<Unfinished> {
+        let mut found = BTreeSet::new();
+        Unfinished::of(&self.body, |held| {
+            found.insert(held);
+        });
+        if let Some(type_) = &self.type_ {
+            Unfinished::of(type_, |held| {
+                found.insert(held);
+            });
+        }
+
+        found
+    }
+}
+
 impl<T: Shaped> Entrypoint<T> {
-    /// Every free local the entry's body or stated type mentions — what a walk judging the entry beside its module refuses, as [`free_locals_of`] is for the module.
-    pub fn free_locals(&self) -> BTreeSet<Free> {
-        let (body, type_) = (
-            self.body.mentions(),
-            self.type_.as_ref().map(Bound::mentions),
-        );
-        body.locals()
-            .chain(type_.iter().flat_map(Mentions::locals))
-            .copied()
-            .collect()
-    }
-
-    /// How far the entry's body or stated type reaches past the binders above them — none, as a position has none — so zero for a finished entry and the reach of its open position otherwise. The sibling of [`Entrypoint::free_locals`], as [`open_positions_of`] is of [`free_locals_of`].
-    pub fn reach(&self) -> usize {
-        let stated = self.type_.as_ref().map_or(0, Bound::reach);
-
-        Bound::reach(&self.body).max(stated)
-    }
-
     /// The top-level names the entry reaches, through its body and the type it states.
     pub fn reaches(&self) -> BTreeSet<Global> {
         let mut names = self.body.reaches();
@@ -2184,7 +2183,7 @@ impl<T: Shaped, B: Bound<T>> Carried<T> for B {
 
 /// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it: each definition's type and body, a recursive group's opened against its members' names, a `foreign`'s operands and answer, then what the entry of each former it declares carries.
 ///
-/// One list, read by every walk that asks what a module or one item of it carries — the certifier's free-local refusal below it, the storage refusal beside that, and the read of an item's terms as they were written ([`Item::each_term`]). A second copy is how a position quietly stops being covered, which is the failure the enumeration exists to prevent, so a new question about an item's contents is a new `visit` and never a new walk.
+/// One list, read by every walk that asks what a module or one item of it carries — the certifier's refusal of what no finished module holds below it ([`unfinished_of`]), and the read of an item's terms as they were written ([`Item::each_term`]). A second copy is how a position quietly stops being covered, which is the failure the enumeration exists to prevent, so a new question about an item's contents is a new `visit` and never a new walk.
 fn item_positions<T: Build>(
     item: &Item<T>,
     visit: &mut impl FnMut(Option<&Global>, &dyn Carried<T>),
@@ -2211,26 +2210,9 @@ fn item_positions<T: Build>(
     }
 }
 
-/// Every position that can hold a bound value in the items of `definitions` it holds as other than a blob a cabinet holds, item by item — see [`item_positions`]: an item read out of the blob it was stored as was walked where it was filed, by the compiler that files this one, since a cabinet's address names its compiler.
-fn made_positions(
-    definitions: &Definitions,
-    mut visit: impl FnMut(Option<&Global>, &dyn Carried<Term>),
-) {
-    let items = &definitions.items;
-    for place in items.places().filter(|place| items.part(*place).is_none()) {
-        item_positions(&items[place], &mut visit);
-    }
-}
-
-/// What a stored unit may not carry at a position: an identity meaningful only in the compilation that assigned it, and, carrying none, a bound variable no scope in the unit binds, which is no identity at all and is read at whatever depth a later splice gives it.
+/// What a witness a stored unit declares may not be named by: what another compilation could name another declaration by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Positional {
-    /// A free local binder. Its index came from one compilation's binder counter, and every walk mints from a counter of its own that starts at zero — so a local surviving into stored output is an index two compilations can both hand out.
-    FreeLocal { owner: Option<Global>, index: u64 },
-    /// A term metavariable. Zonking is contracted to substitute every solution and to refuse an unsolved hole, so one reaching here is that contract broken rather than a hole still to be solved.
-    Metavar { owner: Option<Global> },
-    /// A bound variable no scope in the position binds, `reach` binders out. Not an identity a counter assigned but an index with no binder, which [`Mentions`] answers nothing for and the free local above therefore misses: stored, it is read at whatever depth the term it is spliced under gives it, which is a different term with an error nowhere.
-    LooseIndex { owner: Option<Global>, reach: usize },
     /// A witness this module declares, scoped to a mount it does not own. Its name holds the module that declares it, so one carrying somebody else's is a name two units can both declare — the aliasing that would silently rebind a coherence-table entry.
     UnscopedWitness { witness: Global },
     /// A witness this module declares under its place among its module's witnesses ([`WitnessId::Unspelled`]): its signature spelled no key, which registration refuses, so one reaching a cabinet is a name the same text written in another order gives to another declaration.
@@ -2239,82 +2221,34 @@ pub enum Positional {
 
 impl fmt::Display for Positional {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (owner, carried) = match self {
-            Positional::FreeLocal { owner, index } => (owner, format!("free local binder {index}")),
-            Positional::Metavar { owner } => (owner, "an unsolved metavariable".to_string()),
-            Positional::LooseIndex { owner, reach } => (
-                owner,
-                format!("a bound variable no scope binds, reaching {reach} binders out"),
-            ),
+        match self {
             Positional::UnscopedWitness { witness } => {
-                return write!(
+                write!(
                     formatter,
                     "{} is declared here and scoped to a mount this module does not own",
                     witness.faithful()
-                );
+                )
             }
             Positional::PlacedWitness { witness } => {
-                return write!(
+                write!(
                     formatter,
                     "{} is declared here under its place in its module, its signature spelling no key",
                     witness.faithful()
-                );
+                )
             }
-        };
-
-        match owner {
-            Some(name) => write!(formatter, "{} carries {carried}", name.faithful()),
-            None => write!(formatter, "the entrypoint carries {carried}"),
         }
     }
 }
 
-/// Refuse `definitions` if it carries an identity meaningful only in the compilation that produced it.
+/// Refuse `definitions` where a witness it declares is named by what another compilation could name another declaration by.
 ///
-/// **A unit may be stored only if it carries no positional identity, and only if every position it carries is closed.** Storing an identity is how rustc came to need `cnum_map` — an index another compilation reads and then has to remap — and it is the property deciding whether a stored unit is portable at all. A bound variable no scope binds is the other half of the same question asked of a position, and it has no remapping even in principle: it denotes the binder at its depth wherever it is read, so a unit carrying one stores a term that is not the term it was written from.
+/// **What its terms hold is not asked here.** A unit is made of a module the certifier accepted and of nothing else, and the certifier refuses a metavariable, a local and a bound variable no scope binds wherever a term of one holds them ([`unfinished_of`]), and an unsolved level beside them: asked again where a unit is stored, each would be one rule written twice.
 ///
-/// Five of the classes are refused here. The remaining one, an unsolved universe metavariable, is refused by the certifier, whose `universe_residue` names it in as many words and whose acceptance every stored unit has; restating it would be a second implementation of one predicate rather than a second opinion about it, which is the standing [`UniverseContext::is_closed`] holds for the same reason.
-///
-/// The two witness classes are asked differently from the other three, and deliberately. Those are read off the module's *terms*, because a metavariable, a free local or an index no scope binds is disqualifying anywhere in one. A witness reference is not: a stored unit legitimately mentions witnesses its predecessors declared, scoped to *their* mounts. What must hold is that every witness this module **declares** is scoped to a mount it owns and named by what it witnesses, which are questions about `Definitions::witnesses` rather than about any position — so they are asked over the declarations and not through the walk.
-///
-/// The terms are those of the items the module holds as other than a blob a cabinet holds, made by the compilation filing it: an item read out of the blob it was stored as was refused or admitted by the filing that wrote it, the prelude's by its build, so a filing walks what its edit made and not the unit (`made_positions`).
-///
-/// It refuses what [`free_locals_of`] and [`open_positions_of`] report, over the same positions, at the other seam: the certifier refuses one where it walks a module, and this refuses one where a module is stored. Neither has a safe direction to degrade in — a local reaching either aliases silently with a binder some later walk mints, which admits rather than crashes. It still *describes* rather than judges by this module's rule — whether a node is a metavariable, and whether a variable is local, are properties of the representation, taking no reduction, no conversion and no `Driver`.
+/// A witness is asked of its declaration and not of the terms, since a stored unit legitimately mentions the witnesses its predecessors declared, scoped to *their* mounts. What must hold is that every witness this module **declares** is scoped to a mount it owns and named by what it witnesses.
 pub fn validate_stored_identities(
     definitions: &Definitions,
     mounts: &[Mount],
 ) -> Result<(), Positional> {
-    let mut found: Option<Positional> = None;
-
-    made_positions(definitions, |owner, carried| {
-        if found.is_some() {
-            return;
-        }
-
-        if carried.has_metavar() {
-            found = Some(Positional::Metavar {
-                owner: owner.cloned(),
-            });
-            return;
-        }
-
-        if let Some(index) = carried.mentions().locals().next().map(Free::index) {
-            found = Some(Positional::FreeLocal {
-                owner: owner.cloned(),
-                index,
-            });
-            return;
-        }
-
-        let reach = carried.reach();
-        if reach != 0 {
-            found = Some(Positional::LooseIndex {
-                owner: owner.cloned(),
-                reach,
-            });
-        }
-    });
-
     let witnesses = definitions.witnesses();
     if let Some(witness) = witnesses.iter().find(|witness| match witness {
         // Containment rather than equality: the identity names the *module* that declares it, which lies within one of this unit's mounts rather than being one.
@@ -2330,49 +2264,58 @@ pub fn validate_stored_identities(
         return Err(Positional::PlacedWitness { witness: *witness });
     }
 
-    found.map_or(Ok(()), Err)
+    Ok(())
 }
 
-/// Every free local the terms of `items` mention, each with the top-level name owning the position it was found in.
-///
-/// **What a checker refuses before it mints a binder of its own.** Both checkers mint from a counter no predecessor raised — the certifier's from zero, the elaborator's from its own unit's lowering count — because no term a walk is handed from elsewhere carries a local ([`validate_stored_identities`]). A free local reaching a walk is therefore one its counter could hand out again, and the binder it mints while comparing under a telescope or eta-contracting would silently identify two terms that differ. The judgment could not see it: by the time it looks the local up, the local is bound. So the refusal is taken at the boundary, over every position a term can sit in, rather than where a judgment meets it.
-///
-/// It lives here by this module's own rule, the one stated at the top: it *describes* rather than judges. Whether a variable is local asks nothing of a certifier — no reduction, no conversion, no `Driver` — so it is a property of the data, and a second implementation would be a second run of the same function rather than a second opinion. That is the standing `UniverseContext::is_closed` has for the same reason.
-///
-/// A walk hands in the items it judges the terms of: over a baseline, the ones whose terms are not the baseline's, the walk that filed the baseline having refused a local of its own in each of the others.
-pub fn free_locals_of<'a>(
-    items: impl IntoIterator<Item = &'a Item>,
-) -> BTreeSet<(Option<Global>, Free)> {
-    let mut found = BTreeSet::new();
-    let mut visit = |owner: Option<&Global>, carried: &dyn Carried<Term>| {
-        found.extend(
-            carried
-                .mentions()
-                .locals()
-                .map(|local| (owner.copied(), *local)),
-        );
-    };
-    for item in items {
-        item_positions(item, &mut visit);
-    }
-
-    found
+/// What no term of a finished module holds, met at a position of one ([`unfinished_of`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Unfinished {
+    /// A metavariable, which elaboration owes a solution or a refusal.
+    Metavar(MetavarId),
+    /// A local no binder of the position binds. Its index came from the counter of the compilation that minted it, and every walk mints from a counter of its own, so the next binder one mints may be this one.
+    FreeLocal(Free),
+    /// A bound variable no scope in the position binds, `reach` binders out. It is not an identity a counter assigned: [`Mentions`] is built from `var.as_free()` and answers nothing for it, and it denotes the binder at its depth wherever it is read.
+    LooseIndex { reach: usize },
 }
 
-/// Every position of `items` whose term is not closed, each with how far it reaches past the binders above it — which are none, a position being where a term starts — and the top-level name owning it.
-///
-/// **A bound variable no scope binds is refused where the free locals are, and for a reason of its own.** It is not an identity a counter assigned: [`Mentions`] is built from `var.as_free()` and answers nothing for a bound occurrence, so [`free_locals_of`]'s question misses it entirely. What meets one instead is a rule, where one reads the position at all: `infer`'s refuses it by its depth, a reader past that rule asks it for the identity it has not got ([`Var::as_free`](crate::Var::as_free)) and reads it as no variable. Nor could a judgment answer where the boundary does not: an index with no binder denotes whatever the depth it is read at gives it, so the term a rule sees is not the term the module carries. The refusal is therefore taken here, over the same positions, where it costs each position's memoized [`Bound::reach`].
-///
-/// A scope body legitimately carries the indices its own binders bind, and every term of every module holds some, so what is read is a *position* — a definition's type or body, a registry entry's telescopes, a group's members opened over their own names — where no binder stands above the term and `reach` is therefore zero for everything well formed.
-pub fn open_positions_of<'a>(
-    items: impl IntoIterator<Item = &'a Item>,
-) -> BTreeSet<(Option<Global>, usize)> {
-    let mut found = BTreeSet::new();
-    let mut visit = |owner: Option<&Global>, carried: &dyn Carried<Term>| {
+impl Unfinished {
+    /// Each such thing `carried`, a term as it stands at a position, holds: read off what its node remembers of the whole of it, and walked for a metavariable's identity alone, where it holds one.
+    fn of(carried: &dyn Carried<Term>, mut note: impl FnMut(Self)) {
+        if carried.has_metavar() {
+            carried.terms(&mut |term| {
+                term.any_metavar(&mut |id| {
+                    note(Self::Metavar(id));
+                    true
+                });
+            });
+        }
+        for local in carried.mentions().locals() {
+            note(Self::FreeLocal(*local));
+        }
         let reach = carried.reach();
         if reach != 0 {
-            found.insert((owner.copied(), reach));
+            note(Self::LooseIndex { reach });
         }
+    }
+}
+
+/// What the terms of `items` hold that no finished module does, each with the top-level name owning the position it was found in.
+///
+/// **What a checker refuses before it judges anything.** No judgment is the right reader of any of the three. A metavariable may stand where no rule reads, in an arm no reduction takes. A local reaching a walk is one its counter could hand out again, and the binder it mints while comparing under a telescope or eta-contracting would silently identify two terms that differ: by the time the judgment looks the local up, it is bound. An index is read as the variable it is not. So each is refused at the boundary, over every position a term can sit in, rather than where a judgment meets it.
+///
+/// A scope body legitimately carries the indices its own binders bind, and every term of every module holds some, so what is read is a *position* — a definition's type or body, a registry entry's telescopes, a group's members opened over their own names — and nothing under one.
+///
+/// It lives here by this module's own rule, the one stated at the top: it *describes* rather than judges. It takes no reduction, no conversion and no `Driver`, so it is a property of the data, and a second implementation would be a second run of the same function rather than a second opinion. That is the standing `UniverseContext::is_closed` has for the same reason.
+///
+/// A walk hands in the items it judges the terms of: over a baseline, the ones whose terms are not the baseline's, the walk that filed the baseline having refused its own in each of the others.
+pub fn unfinished_of<'a>(
+    items: impl IntoIterator<Item = &'a Item>,
+) -> BTreeSet<(Option<Global>, Unfinished)> {
+    let mut found = BTreeSet::new();
+    let mut visit = |owner: Option<&Global>, carried: &dyn Carried<Term>| {
+        Unfinished::of(carried, |held| {
+            found.insert((owner.copied(), held));
+        });
     };
     for item in items {
         item_positions(item, &mut visit);

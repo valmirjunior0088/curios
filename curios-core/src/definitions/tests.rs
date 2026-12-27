@@ -73,33 +73,6 @@ fn recursive_members_cannot_silently_discard_different_universe_contexts() {
     );
 }
 
-/// Every local the terms of the items handed in mention is found, with the name owning the position — and nothing of an item not handed in.
-///
-/// What the certifier refuses before it mints a binder of its own, since a binder aliasing a free local silently identifies two terms that differ. Leaving an item out is the control: a walk over a baseline hands in the items whose terms are not the baseline's, and the walk that filed the baseline refused a local of its own in the others.
-#[test]
-fn every_local_a_term_mentions_is_found() {
-    let mentioned = Free::local(4_242, Some("y"));
-    let definition = Definition {
-        name: Global::Authored(Qualifier::from(["held"])),
-        kind: DefinitionKind::Authored,
-        universe_context: UniverseContext::empty(),
-        proof: false,
-        value_sort: None,
-        type_: Term::intrinsic(crate::Intrinsic::NatType),
-        body: Term::free_var(&mentioned),
-    };
-
-    let definitions = Definitions {
-        items: vec![Item::Let(Box::new(definition))].into(),
-    };
-
-    assert_eq!(
-        free_locals_of(definitions.items.iter()),
-        BTreeSet::from([(Some(Global::Authored(Qualifier::from(["held"]))), mentioned)])
-    );
-    assert_eq!(free_locals_of([]), BTreeSet::new());
-}
-
 /// A module carrying `body` in its one definition.
 fn stored(body: Term) -> Definitions {
     Definitions {
@@ -132,60 +105,53 @@ fn mine() -> Vec<Mount> {
     vec![Mount::new(Qualifier::from(["mine"]), RootKind::Ordinary)]
 }
 
-/// The refusals are the whole of the check's value: one that only ever meets conforming input asserts nothing about what it would do with the other kind.
+/// Each of the three things no finished module holds is found, with the name owning its position, and nothing of an item that is not handed in, which a walk over a baseline leaves out.
 ///
-/// Each of these is an identity minted by one compilation's counter. Stored, it is read by a compilation that mints from its own counter and would hand the same index out again — which aliases silently rather than crashing, and is why the seam that writes a unit refuses rather than reports.
+/// A metavariable is found beneath a term as at its head, and beside a local of its position.
 #[test]
-fn a_stored_unit_may_not_carry_a_free_local() {
-    let definitions = stored(Term::free_var(&Free::local(7, Some("y"))));
+fn what_no_finished_module_holds_is_found_where_it_stands() {
+    let owner = Some(Global::Authored(Qualifier::from(["held"])));
+    let local = Free::local(7, Some("y"));
+    let hole = MetavarId::from(3);
 
-    assert_eq!(
-        validate_stored_identities(&definitions, &[]),
-        Err(Positional::FreeLocal {
-            owner: Some(Global::Authored(Qualifier::from(["held"]))),
-            index: 7,
-        })
-    );
+    for (body, held) in [
+        (Term::free_var(&local), vec![Unfinished::FreeLocal(local)]),
+        (Term::hole(hole), vec![Unfinished::Metavar(hole)]),
+        (
+            Term::var(Var::bound(2)),
+            vec![Unfinished::LooseIndex { reach: 3 }],
+        ),
+        (
+            Term::apply(Term::free_var(&local), [Term::hole(hole)]),
+            vec![Unfinished::Metavar(hole), Unfinished::FreeLocal(local)],
+        ),
+    ] {
+        let definitions = stored(body);
+
+        assert_eq!(
+            unfinished_of(definitions.items.iter()),
+            held.into_iter().map(|held| (owner, held)).collect(),
+        );
+    }
+    assert_eq!(unfinished_of([]), BTreeSet::new());
 }
 
+/// The control. A scope's body legitimately carries the indices its own binders bind, and a free *global* is how one definition names another: every term of every module holds some of either.
 #[test]
-fn a_stored_unit_may_not_carry_a_metavariable() {
-    let definitions = stored(Term::hole(crate::MetavarId::from(3)));
-
-    assert_eq!(
-        validate_stored_identities(&definitions, &[]),
-        Err(Positional::Metavar {
-            owner: Some(Global::Authored(Qualifier::from(["held"]))),
-        })
-    );
-}
-
-/// A bound variable no scope in the unit binds is refused at the same seam, for a reason of its own.
-///
-/// A loose index is not an identity a counter handed out — it is an index with no binder, which `Mentions` answers nothing for, so the free-local clause above sees none of it. Stored, it is read at whatever depth the term it is spliced under happens to give it, which is a different term with no error anywhere; and handed to a walk, it is what the certifier refuses by `Error::NotClosed`.
-#[test]
-fn a_stored_unit_may_not_carry_a_loose_bound_variable() {
-    let definitions = stored(Term::var(Var::bound(2)));
-
-    assert_eq!(
-        validate_stored_identities(&definitions, &[]),
-        Err(Positional::LooseIndex {
-            owner: Some(Global::Authored(Qualifier::from(["held"]))),
-            reach: 3,
-        })
-    );
-}
-
-/// The control. A scope's body legitimately carries the indices its own binders bind, and every term in every stored unit holds some, so the clause reads a position's reach against the binders above it — which is none, a position being where a term starts.
-#[test]
-fn a_stored_unit_may_carry_a_scope_whose_body_names_its_binders() {
+fn a_finished_term_names_its_own_binders_and_other_definitions() {
     let binder = Free::local(11, Some("x"));
-    let definitions = stored(Term::func(
-        [(binder, Term::intrinsic(crate::Intrinsic::NatType))],
-        Term::free_var(&binder),
-    ));
-
-    assert_eq!(validate_stored_identities(&definitions, &[]), Ok(()));
+    for body in [
+        Term::func(
+            [(binder, Term::intrinsic(crate::Intrinsic::NatType))],
+            Term::free_var(&binder),
+        ),
+        Term::instance(
+            Global::Authored(Qualifier::from(["elsewhere"])),
+            Universes::default(),
+        ),
+    ] {
+        assert_eq!(unfinished_of(stored(body).items.iter()), BTreeSet::new());
+    }
 }
 
 /// A witness declared here, scoped to a mount this module does not own.
@@ -247,17 +213,6 @@ fn a_stored_unit_may_name_a_witness_another_mount_declared() {
     ));
 
     assert_eq!(validate_stored_identities(&definitions, &mine()), Ok(()));
-}
-
-/// The control. A free *global* is how one definition names another and is in every stored unit there has ever been, so a check that refused it would refuse the prelude — which is what makes this the test that the refusals above are aimed at something narrower than "a free variable".
-#[test]
-fn a_stored_unit_may_carry_a_global_it_names() {
-    let definitions = stored(Term::instance(
-        Global::Authored(Qualifier::from(["elsewhere"])),
-        Universes::default(),
-    ));
-
-    assert_eq!(validate_stored_identities(&definitions, &[]), Ok(()));
 }
 
 /// A module with no registry and no entry, over `items`.

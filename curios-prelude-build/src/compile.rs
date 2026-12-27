@@ -216,10 +216,9 @@ fn unit(
             )
         )
     });
-    // This is the seam a unit is stored at, so it is where the rule about what a stored unit may carry is enforced: no identity meaningful only in the compilation that assigned it. The universe half of that rule, an unsolved universe metavariable, is no part of it: elaboration holds every module it hands out to its universes' schemes, and a rule stated twice is a copy rather than a second opinion. Nor is either asked again of what a compilation restores, which is exactly the bytes written from this value, a constant of the same build whose structure bytecheck confirms.
-    validate_stored_identities(&core, prepared.mounts()).unwrap_or_else(|found| {
-        panic!("elaborated /{root} carries a positional identity: {found}")
-    });
+    // Each witness the root declares is named by what it witnesses, under a mount the root owns. What its terms may not hold is the certifier's to refuse, below. Neither is asked again of what a compilation restores, which is exactly the bytes written from this value, a constant of the same build whose structure bytecheck confirms.
+    validate_stored_identities(&core, prepared.mounts())
+        .unwrap_or_else(|found| panic!("elaborated /{root}: {found}"));
 
     // Hash-cons the elaborated module, so each structure it spells is one allocation in the walks after this one. Elaboration builds the same types, telescopes, and proof spines independently in definition after definition and nothing deduplicates them, because `Rc` sharing only ever arises from cloning: two definitions that build the same type build it twice. The image owes this nothing: the items it stores are consed as they are written, in a table of their own (`ItemRun::of`).
     //

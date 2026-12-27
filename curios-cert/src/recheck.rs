@@ -109,9 +109,9 @@ use {
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
         Definition, Definitions, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads,
-        InductDecl, Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Probe, Program,
-        Proj, ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Variance, Visited,
-        free_locals_of, open_positions_of, open_quality, rewrite_universe_levels, universe_metas,
+        InductDecl, Item, ItemRun, Level, Made, Match, Notation, Places, Probe, Program, Proj,
+        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Unfinished, Variance,
+        Visited, open_quality, rewrite_universe_levels, unfinished_of, universe_metas,
     },
     curios_tracing::profile,
     std::{
@@ -397,37 +397,6 @@ pub fn certify_program<'s>(
     .program();
 
     (rechecked, certifier)
-}
-
-fn induct_metavar(declaration: &InductDecl) -> Option<MetavarId> {
-    let mut found = None;
-    let mut note = |id: MetavarId| {
-        found = Some(id);
-        true
-    };
-
-    if !declaration.arity().any_metavar(&mut note) {
-        for constructor in declaration.signatures() {
-            if constructor.payload().body().any_metavar(&mut note) {
-                break;
-            }
-        }
-    }
-
-    found
-}
-
-/// [`induct_metavar`] for a `struct` registry entry.
-fn struct_metavar(declaration: &StructDecl) -> Option<MetavarId> {
-    let mut found = None;
-    let mut note = |id: MetavarId| {
-        found = Some(id);
-        true
-    };
-
-    declaration.arity.any_metavar(&mut note);
-
-    found
 }
 
 /// The first unsolved *universe* metavariable one of `value`'s levels holds.
@@ -765,9 +734,7 @@ fn induct_residue(declaration: &InductDecl) -> Option<Error> {
     let sorts = declaration.universe_context().quality_count;
     // As a term, whose level the readers below reach.
     let landing = declaration.result_sort().clone().term();
-    induct_metavar(declaration)
-        .map(|id| Error::NotCore(Term::hole(id)))
-        .or_else(|| universe_residue(declaration.arity(), sorts))
+    universe_residue(declaration.arity(), sorts)
         .or_else(|| universe_residue(&landing, sorts))
         .or_else(|| {
             declaration
@@ -790,9 +757,7 @@ fn induct_residue(declaration: &InductDecl) -> Option<Error> {
 fn struct_residue(declaration: &StructDecl) -> Option<Error> {
     let sorts = declaration.universe_context.quality_count;
     let landing = declaration.result_sort.clone().term();
-    struct_metavar(declaration)
-        .map(|id| Error::NotCore(Term::hole(id)))
-        .or_else(|| universe_residue(&declaration.arity, sorts))
+    universe_residue(&declaration.arity, sorts)
         .or_else(|| universe_residue(&landing, sorts))
         .or_else(|| {
             let count = declaration.universe_context.parameter_count;
@@ -1031,34 +996,20 @@ pub fn verdicts_visiting<'s>(
         certifier.over(over.baseline, Unvisited::new(over.places, visited));
     }
 
-    // The certifier mints its binders from zero, so a free local in a term it judges is one it could mint again while comparing under a telescope or eta-contracting — a capture, after which the judgment sees a bound variable and never an unbound one. So a local is refused here, at the boundary, over every position a term can sit in but those of the declarations the baseline holds term for term, which the walk that filed the baseline held to this rule.
-    for (owner, local) in free_locals_of(judged_items()) {
+    // What no finished module holds is refused here, at the boundary, over every position a term can sit in and ahead of every judgment: a rule meets a metavariable only in a term it reads, and an arm no reduction takes is read by none; a local is captured by the next binder a comparison mints, the certifier minting its own from zero; and an index no scope binds denotes whatever depth a reader meets it at.
+    let of_entry = entry.into_iter().flat_map(Entrypoint::unfinished);
+    for (name, held) in unfinished_of(judged_items())
+        .into_iter()
+        .chain(of_entry.map(|held| (None, held)))
+    {
         verdicts.push(Refusal {
-            name: owner,
-            error: Error::Unbound(local),
+            name,
+            error: match held {
+                Unfinished::Metavar(id) => Error::NotCore(Term::hole(id)),
+                Unfinished::FreeLocal(local) => Error::Unbound(local),
+                Unfinished::LooseIndex { reach } => Error::NotClosed { reach },
+            },
         });
-    }
-    // A bound variable no scope binds is refused over the same positions, and no judgment could take the refusal instead: `Mentions` answers nothing for one, so a rule could read it only as the variable it is not — `infer`'s refuses it, and every reader past it answers as for a term it cannot type — and the index denotes whatever the depth it is read at gives it, so what a rule would judge is not what the module carries.
-    for (owner, reach) in open_positions_of(judged_items()) {
-        verdicts.push(Refusal {
-            name: owner,
-            error: Error::NotClosed { reach },
-        });
-    }
-    if let Some(entry) = entry {
-        for local in entry.free_locals() {
-            verdicts.push(Refusal {
-                name: None,
-                error: Error::Unbound(local),
-            });
-        }
-        let reach = entry.reach();
-        if reach != 0 {
-            verdicts.push(Refusal {
-                name: None,
-                error: Error::NotClosed { reach },
-            });
-        }
     }
 
     // Every universe context this walk will assume, decided before any of it is assumed. An unsatisfiable set makes `entails` answer anything, so a later refusal would be reported against whichever item happened to ask a level question first rather than against the declaration that carries the contradiction.
@@ -1090,7 +1041,7 @@ pub fn verdicts_visiting<'s>(
 
     // The declarations refused below for residue or for a universe nothing binds, which the walk judges no further: statement and judgment read a declaration at each assignment of its own sorts and at its own levels, which only one that names none past them can be read at (`instantiate_qualities`).
     let mut residual = BTreeSet::<Global>::new();
-    // A registry entry is data; what it declares — sized constructors, and each index target typed against the arity at the constructor's own parameters — is `check_induct_decl`'s to check, below. `infer` and `convert` refuse an elaboration-only node wherever a judgment meets one; this is the boundary pass that decides the same thing for the positions no judgment visits, so that "no unsolved metavariable survives" is this walk's own verdict rather than the elaborator's word.
+    // A registry entry is data; what it declares — sized constructors, and each index target typed against the arity at the constructor's own parameters — is `check_induct_decl`'s to check, below. An unsolved level in one is refused here, since no judgment objects to one, so that none survives is this walk's own verdict rather than the elaborator's word.
     for (name, declaration) in entries_among(&inducts, &checked) {
         if let Some(error) = induct_residue(declaration) {
             verdicts.push(Refusal {
@@ -1128,7 +1079,7 @@ pub fn verdicts_visiting<'s>(
             });
         }
     }
-    // An item's own terms are walked, so a `Metavar` node in one is refused where a judgment meets it. A level is not: the walk types `Type(?u)` without objecting, so the same boundary decides it here.
+    // An unsolved level in an item's own terms is refused here too, for the same reason: the walk types `Type(?u)` without objecting.
     for item in judged_items() {
         for (name, scheme, stated) in item.schemes() {
             let residue = stated

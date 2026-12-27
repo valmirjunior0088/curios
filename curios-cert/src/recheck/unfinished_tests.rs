@@ -20,6 +20,11 @@ const PLACES: &[(&str, Option<&str>, &str)] = &[
         "let /d : #NatType = ${residue};\n0",
     ),
     (
+        "an arm no reduction takes",
+        Some("d"),
+        "let /d : #NatType = #{goal = #NatType} match false | false => 0 | true => ${residue} end;\n0",
+    ),
+    (
         "a group member's type",
         Some("f"),
         "#{rec = /f}
@@ -40,6 +45,21 @@ let /f : #NatType = ${residue};\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
         "a case's payload",
         Some("F"),
         "induct /F: pub Type\n| c(x: ${residue})\nend\n0",
+    ),
+    (
+        "a family's index",
+        Some("F"),
+        "induct /F: (i: ${residue}) -> pub Type\nend\n0",
+    ),
+    (
+        "a case's target",
+        Some("F"),
+        "induct /F: (i: #NatType) -> pub Type\n| c(): (${residue})\nend\n0",
+    ),
+    (
+        "a structure's field",
+        Some("S"),
+        "struct /S: pub Type { m: ${residue} }\n0",
     ),
     (
         "a structure's parameter",
