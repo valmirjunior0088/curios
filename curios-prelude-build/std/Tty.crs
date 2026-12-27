@@ -34,7 +34,7 @@ satisfy Io/Write(Tty) {
 --- Take this terminal with the bytes that undo what the program will set on it, and put it in raw mode: `ok`, or the status of the failure.
 foreign tty_take(Handle, Bytes) -> Nat;
 
---- Give this terminal back, what the host holds of its writes handed on, its leave bytes written and its settings restored: `ok`, or the status of the failure, its settings restored all the same.
+--- Give this terminal back, what the host holds of its writes handed on, its leave bytes written and, where no other handle of the program's still holds it taken, its settings restored: `ok`, or the status of the failure, its settings restored all the same.
 foreign tty_give(Handle) -> Nat;
 
 let give_back(t: Tty) -> Io({}) =>
@@ -46,14 +46,14 @@ let taken(t: Tty, leave: Bytes) -> Io/Try(Io/Error, {}) =>
     let status = tty_take(t.handle, leave)!;
     Status/succeeded(status);
 
---- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, or `t` is closed before it, `leave` is written, what the terminal sent and nobody read is dropped, and the settings `t` had are restored. The keys that interrupt and quit, Ctrl-C and Ctrl-\ where the terminal's user set no others, stay the system's: they end the program as they end any, and no read answers them. The one that suspends, Ctrl-Z, is a key the program reads, since a program suspended would leave the terminal as it set it. The host holds both, so a trap, or a signal that ends the program at once, undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell.
+--- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, or `t` is closed before it, `leave` is written and, once the program holds the terminal by no other `Tty`, what it sent and nobody read is dropped and the settings it had as the program first took it are restored, whatever a program it was lent to left on it. The keys that interrupt and quit, Ctrl-C and Ctrl-\ where the terminal's user set no others, stay the system's: they end the program as they end any, and no read answers them. The one that suspends, Ctrl-Z, is a key the program reads, since a program suspended would leave the terminal as it set it. The host holds both, so a trap, or a signal that ends the program at once, undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell. One `Tty` holds one raw mode: a second on `t` replaces `leave`, and the first of the two scopes to end gives the terminal back for both, so a question asked over a drawn screen opens a `Tty` of its own.
 pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Io/Try(Io/Error, {}) =>
     let () = taken(t, leave)!;
     let _ = Io/defer(s, give_back(t))!;
     Io/Try/pure(());
 
 -- The terminal is taken again by a release, so a cut where `action` waits leaves nothing half made: what cuts it goes on with the terminal as it was. How the release ended is left in a future, since a release answers nobody, and it is there once the scope has answered.
---- `action` run with `t` given back — its leave bytes written and its settings restored — and `t` taken again once `action` has ended, cancelled where it waits among the ways it may: raw once more, `leave` the bytes that undo what the program sets on it, and then set up by `again`. How a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. What cancels `action` waits for `again` too, so a wait of its own is given a `timeout`. A failure to give the terminal, to take it again or of `again` is raised, and is heard by nobody where `action` was cancelled.
+--- `action` run with `t` given back — its leave bytes written and its settings restored, unless the program holds the terminal by another `Tty` too — and `t` taken again once `action` has ended, cancelled where it waits among the ways it may: raw once more, `leave` the bytes that undo what the program sets on it, and then set up by `again`. How a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. What cancels `action` waits for `again` too, so a wait of its own is given a `timeout`. A failure to give the terminal, to take it again or of `again` is raised, and is heard by nobody where `action` was cancelled.
 pub let released(
     @A: Type,
     t: Tty,

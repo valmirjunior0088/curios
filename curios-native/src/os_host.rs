@@ -15,6 +15,7 @@ use {
             FdSetElement, FdSetIter, PollFd, PollFlags, Timespec, fd_set_insert,
             fd_set_num_elements, poll, select,
         },
+        fs::{Dev, fstat},
         pipe::PIPE_BUF,
         stdio::{dup2_stderr, dup2_stdin, dup2_stdout, stderr, stdin, stdout},
         termios::{
@@ -34,7 +35,7 @@ use {
     },
     socket2::{Domain, SockAddr, Socket, Type},
     std::{
-        collections::{HashMap, VecDeque},
+        collections::{BTreeMap, HashMap, VecDeque},
         env, future,
         io::{BufRead, Read, Write},
         mem,
@@ -789,8 +790,8 @@ pub struct OsHost {
     streams: Streams,
     /// The pipe the replies it holds for later wake it through, opened by the first `later` that files one, so a program that never waits on a reply holds none; or what the system refused it with. One wait reads it at a time, as a run makes one: a second on another thread would read the byte that was to wake the first.
     wake: OnceLock<Result<WakePipe, rustix::io::Errno>>,
-    /// Every terminal `tty_take` took and nothing has given back, so `tty_give` and [`Drop`] undo exactly what the program set and restore what it found. Host state with an exit obligation: a terminal left raw, or on the alternate screen, outlives the process that switched it.
-    taken: Arc<Mutex<Vec<Taken>>>,
+    /// Every terminal `tty_take` took and nothing has given back, with what the run first found each as, so `tty_give` and [`Drop`] undo exactly what the program set and restore that. Host state with an exit obligation: a terminal left raw, or on the alternate screen, outlives the process that switched it.
+    terminals: Arc<Mutex<Terminals>>,
     /// Whether the thread that gives every terminal back at a terminating signal has been handed the terminals this host takes, at the first take.
     signals: OnceLock<()>,
     /// What the run over this host has to release, while which a terminating signal asks it to end.
@@ -833,7 +834,7 @@ impl OsHost {
             args,
             streams,
             wake: OnceLock::new(),
-            taken: Arc::new(Mutex::new(Vec::new())),
+            terminals: Arc::default(),
             signals: OnceLock::new(),
             releases: Releases::default(),
             listening: Arc::new(Listening::default()),
@@ -967,10 +968,15 @@ impl OsHost {
 
     /// Give back the terminal `io` names, what is `held` of its writes handed on ahead of its leave bytes, so none of it reaches a terminal already given back. Its record is held for as long, so a signal that ends the process meanwhile waits for it.
     fn give(&self, io: &Handle, held: &mut VecDeque<u8>) -> Result<(), Failure> {
-        let mut records = records(&self.taken);
+        let mut terminals = terminals(&self.terminals);
 
-        match records.iter().position(|taken| taken.handle == *io) {
-            Some(index) => give_back(&records.remove(index), mem::take(held).make_contiguous()),
+        match terminals
+            .values_mut()
+            .find_map(|terminal| terminal.let_go(io))
+        {
+            Some((terminal, taken)) => {
+                terminal.give_back(&taken, mem::take(held).make_contiguous())
+            }
             // Never taken: there is nothing to give back, and what is held is still the program's to hand on.
             None => Ok(()),
         }
@@ -980,9 +986,12 @@ impl OsHost {
     fn close_standard(&self, io: &Handle, place: usize) {
         self.closed[place].store(true, Ordering::Release);
 
-        let mut records = records(&self.taken);
-        if let Some(index) = records.iter().position(|taken| taken.handle == *io) {
-            let _ = give_back(&records.remove(index), &[]);
+        let mut terminals = terminals(&self.terminals);
+        if let Some((terminal, taken)) = terminals
+            .values_mut()
+            .find_map(|terminal| terminal.let_go(io))
+        {
+            let _ = terminal.give_back(&taken, &[]);
         }
     }
 
@@ -1085,8 +1094,8 @@ impl OsHost {
             ENDINGS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .taken
-                .push(Arc::downgrade(&self.taken));
+                .terminals
+                .push(Arc::downgrade(&self.terminals));
         });
     }
 
@@ -1199,17 +1208,27 @@ impl Drop for OsHost {
         self.releases.abandoned();
         self.listen(&[]);
         self.hand_on_standard_at_end();
-        give_back_all(&self.taken);
+        give_back_all(&self.terminals);
     }
 }
 
-/// A terminal `tty_take` took: its handle, which keeps it open until it is given back, a descriptor of its own on the terminal, the termios it had, and the bytes that undo what the program set on it. The descriptor is the record's, so a terminal is given back however its handle went and from a thread that holds no host.
+/// A terminal `tty_take` took: its handle, which keeps it open until it is given back, a descriptor of its own on the terminal, and the bytes that undo what the program set on it. The descriptor is the record's, so a terminal is given back however its handle went and from a thread that holds no host.
 struct Taken {
     handle: Handle,
     fd: OwnedFd,
-    saved: Termios,
     leave: Vec<u8>,
 }
+
+/// A terminal of a run: what its first take found it as, and the takes nothing has given back, the last of them last.
+///
+/// **It is given back as the run first found it**, by the give that leaves it no take. What a later take finds is what another take set, or what a program the terminal was lent to left behind, an editor killed before it put its settings back among them, and neither is how its user had it. So what the first take found is kept for as long as the run lasts, and nothing read since stands for it; a setting its user changes meanwhile, through a shell the program lent the terminal to, ends with the program, as it does under Vim.
+struct Terminal {
+    found: Termios,
+    taken: Vec<Taken>,
+}
+
+/// The terminals of a run by their devices. The name the library opens one by, `/dev/tty`, has a device of its own, so a terminal taken by it and by its path would be two here, which nothing the library offers does.
+type Terminals = BTreeMap<Dev, Terminal>;
 
 /// The signals whose default action ends the process, and which a terminal it took would outlive as the program left it.
 const ENDING: [i32; 4] = [SIGTERM, SIGHUP, SIGQUIT, SIGINT];
@@ -1252,7 +1271,7 @@ fn in_foreground() -> bool {
 struct Endings {
     pending: usize,
     listening: Vec<Weak<Listening>>,
-    taken: Vec<Weak<Mutex<Vec<Taken>>>>,
+    terminals: Vec<Weak<Mutex<Terminals>>>,
     farewell: Vec<u8>,
 }
 
@@ -1263,11 +1282,11 @@ impl Endings {
     fn leave_to_children(&self, signal: i32) -> bool {
         let theirs = KEYS.contains(&signal)
             && ASKED.get().is_none()
-            && self
-                .taken
-                .iter()
-                .filter_map(Weak::upgrade)
-                .all(|taken| records(&taken).is_empty());
+            && self.terminals.iter().filter_map(Weak::upgrade).all(|held| {
+                terminals(&held)
+                    .values()
+                    .all(|terminal| terminal.taken.is_empty())
+            });
         if !theirs {
             return false;
         }
@@ -1301,7 +1320,7 @@ impl Endings {
 static ENDINGS: Mutex<Endings> = Mutex::new(Endings {
     pending: 0,
     listening: Vec::new(),
-    taken: Vec::new(),
+    terminals: Vec::new(),
     farewell: Vec::new(),
 });
 
@@ -1453,8 +1472,8 @@ pub fn end_as_signalled() {
 
 /// Give back every terminal a host still holds, write the farewell, and let `signal` end the process, so its parent sees it end by that signal. The first process of a container has no default action to die by, so it exits with the code a shell reports for one the signal ended.
 fn end_by(endings: &Endings, signal: i32) {
-    for taken in endings.taken.iter().filter_map(Weak::upgrade) {
-        give_back_all(&taken);
+    for held in endings.terminals.iter().filter_map(Weak::upgrade) {
+        give_back_all(&held);
     }
     let _ = std::io::stderr().write_all(&endings.farewell);
     if rustix::process::getpid().is_init() {
@@ -1614,17 +1633,19 @@ fn handle(signal: i32, write: std::io::PipeWriter, unwatched: &Arc<AtomicBool>) 
     }
 }
 
-/// The terminals a host took and has not given back, held past a poison: the host's drop, which a panic's unwinding runs, and the thread that meets a terminating signal each give every one back whatever struck, and a record is pushed or removed in one step, so the list is whole wherever a panic strikes.
-fn records(taken: &Mutex<Vec<Taken>>) -> MutexGuard<'_, Vec<Taken>> {
-    taken.lock().unwrap_or_else(PoisonError::into_inner)
+/// The terminals of a host, held past a poison: the host's drop, which a panic's unwinding runs, and the thread that meets a terminating signal each give every one back whatever struck, and a record is pushed or removed in one step, so the list is whole wherever a panic strikes.
+fn terminals(held: &Mutex<Terminals>) -> MutexGuard<'_, Terminals> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Give back every terminal `taken` holds, the last taken first, emptying it: one taken again through another handle was found by that take as the first had set it, so what the first found is restored last.
-fn give_back_all(taken: &Mutex<Vec<Taken>>) {
-    let records = mem::take(&mut *records(taken));
+/// Give back every terminal still taken, the last taken first, so each take's leave bytes undo what was set over the one before it.
+fn give_back_all(held: &Mutex<Terminals>) {
+    let mut terminals = terminals(held);
 
-    for record in records.into_iter().rev() {
-        let _ = give_back(&record, &[]);
+    for terminal in terminals.values_mut() {
+        while let Some(taken) = terminal.taken.pop() {
+            let _ = terminal.give_back(&taken, &[]);
+        }
     }
 }
 
@@ -1634,18 +1655,32 @@ const NO_KEY: u8 = if cfg!(target_os = "linux") { 0 } else { 0xFF };
 /// How long a give waits, in all, for a terminal to take what is written to it: a give runs where nothing may suspend, at a scope's release or as the process ends.
 const LEAVE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
-/// Write `held`, what the host still holds of the program's writes, and then `taken`'s leave bytes to its terminal, drop what the terminal sent and nobody read, then restore the termios it recorded: the bytes go out while output processing is still off, so they reach the terminal as written. What is left unread was typed to the program, or pasted behind the key that interrupted it, and whoever reads the terminal next would take it for what its user types there, a shell for commands. A terminal that will not take them within [`LEAVE_WAIT`] keeps what it took, and its settings are restored all the same: the first thing that failed is the answer.
-fn give_back(taken: &Taken, held: &[u8]) -> Result<(), Failure> {
-    let fd = taken.fd.as_fd();
-    let deadline = std::time::Instant::now() + LEAVE_WAIT;
+impl Terminal {
+    /// Take the take `io` names off this terminal, where it is one of its own.
+    fn let_go(&mut self, io: &Handle) -> Option<(&Self, Taken)> {
+        let index = self.taken.iter().position(|taken| taken.handle == *io)?;
+        let taken = self.taken.remove(index);
 
-    let handed_on = written_by(fd, held, deadline);
-    let left = written_by(fd, &taken.leave, deadline);
-    let _ = tcflush(fd, QueueSelector::IFlush);
-    let restored = tcsetattr(fd, OptionalActions::Now, &taken.saved)
-        .map_err(|errno| failure_from_error(std::io::Error::from(errno)));
+        Some((self, taken))
+    }
 
-    handed_on.and(left).and(restored)
+    /// Write `held`, what the host still holds of the program's writes, and then `taken`'s leave bytes to its terminal, then, where no other take still holds that terminal, drop what it sent and nobody read and restore the settings the run found it with: the bytes go out while output processing is still off, so they reach the terminal as written. What is left unread was typed to the program, or pasted behind the key that interrupted it, and whoever reads the terminal next would take it for what its user types there, a shell for commands. A terminal that will not take them within [`LEAVE_WAIT`] keeps what it took, and its settings are restored all the same: the first thing that failed is the answer.
+    fn give_back(&self, taken: &Taken, held: &[u8]) -> Result<(), Failure> {
+        let fd = taken.fd.as_fd();
+        let deadline = std::time::Instant::now() + LEAVE_WAIT;
+
+        let handed_on = written_by(fd, held, deadline);
+        let left = written_by(fd, &taken.leave, deadline);
+        // Every take sets a terminal alike, so what the other needs of it is what it has, and what was typed is still the program's to read.
+        if !self.taken.is_empty() {
+            return handed_on.and(left);
+        }
+        let _ = tcflush(fd, QueueSelector::IFlush);
+        let restored = tcsetattr(fd, OptionalActions::Now, &self.found)
+            .map_err(|errno| failure_from_error(std::io::Error::from(errno)));
+
+        handed_on.and(left).and(restored)
+    }
 }
 
 /// Write the whole of `bytes` to the terminal `fd` is of: `TimedOut` where it takes no more by `deadline`, and its failure otherwise.
@@ -2290,29 +2325,35 @@ impl HostOps for OsHost {
                 Err(errno) => return Err(errno),
             }
             let current = tcgetattr(fd)?;
+            let device = fstat(fd)?.st_rdev;
             // Before the terminal is changed, so no signal finds it raw with nobody to give it back, and before the records are held, which the thread that meets one takes after the lock this takes.
             self.give_back_on_signals();
-            let mut records = records(&self.taken);
-
-            match records.iter_mut().find(|taken| taken.handle == io) {
-                // Taken again: the termios first recorded stays, so raw settings never stand for the ones the program found.
-                Some(taken) => taken.leave = leave,
-                None => records.push(Taken {
-                    handle: io.clone(),
-                    // Closed as a child starts, as every descriptor of the host's is: one held on the terminal would keep it from ending for as long as whatever the child leaves running does.
-                    fd: rustix::io::fcntl_dupfd_cloexec(fd, 0)?,
-                    saved: current.clone(),
-                    leave,
-                }),
-            }
-
-            let mut raw = current;
+            let mut terminals = terminals(&self.terminals);
+            let terminal = terminals.entry(device).or_insert_with(|| Terminal {
+                found: current,
+                taken: Vec::new(),
+            });
+            let mut raw = terminal.found.clone();
             raw.make_raw();
             // The keys that interrupt and quit stay the system's, whichever its user set, and the system discards nothing at one: what it would drop of the program's writes is a part of a sequence or of a screen. A program suspended would leave the terminal set as the program needs it, so that key is a key.
             raw.local_modes |= LocalModes::ISIG | LocalModes::NOFLSH;
             raw.special_codes[SpecialCodeIndex::VSUSP] = NO_KEY;
 
-            tcsetattr(fd, OptionalActions::Now, &raw)
+            // Closed as a child starts, as every descriptor of the host's is: one held on the terminal would keep it from ending for as long as whatever the child leaves running does.
+            let own = rustix::io::fcntl_dupfd_cloexec(fd, 0)?;
+            tcsetattr(fd, OptionalActions::Now, &raw)?;
+
+            // Recorded once nothing of the take can fail, since a record holds the terminal from being given back: one of a refused take would hold it until its handle closed.
+            match terminal.taken.iter_mut().find(|taken| taken.handle == io) {
+                Some(taken) => taken.leave = leave,
+                None => terminal.taken.push(Taken {
+                    handle: io.clone(),
+                    fd: own,
+                    leave,
+                }),
+            }
+
+            Ok(())
         });
 
         outcome?.map_err(terminal_failure)
@@ -2618,14 +2659,14 @@ fn tree_names(path: &std::ffi::OsStr) -> rustix::io::Result<Vec<Box<[u8]>>> {
 
 /// Whether `fd` is a FIFO, named or a pipe: the descriptors [`ready`] waits on with `select(2)`. Asked once of a standard stream ([`OsHost::standard_fifo`]) and of no other descriptor, whose kind the host knows where it opens or makes one. One whose kind cannot be read is taken to be none, and is polled.
 fn fifo(fd: BorrowedFd<'_>) -> bool {
-    rustix::fs::fstat(fd).is_ok_and(|stat| {
+    fstat(fd).is_ok_and(|stat| {
         rustix::fs::FileType::from_raw_mode(stat.st_mode) == rustix::fs::FileType::Fifo
     })
 }
 
 /// Whether `fd` is a pipe or a socket, the descriptors a ready poll promises only `PIPE_BUF` bytes of room on; one whose kind cannot be read is taken to be one, which only bounds its writes.
 fn pipe_or_socket(fd: BorrowedFd<'_>) -> bool {
-    rustix::fs::fstat(fd).map_or(true, |stat| {
+    fstat(fd).map_or(true, |stat| {
         matches!(
             rustix::fs::FileType::from_raw_mode(stat.st_mode),
             rustix::fs::FileType::Fifo | rustix::fs::FileType::Socket

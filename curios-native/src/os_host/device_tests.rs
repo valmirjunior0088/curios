@@ -356,6 +356,84 @@ fn a_dropped_host_gives_back_the_last_take_first() {
     assert!(cooked(held.as_fd()));
 }
 
+/// A terminal two handles take stays the program's until both have given it back, in whichever order, and is then as it stood before either.
+#[test]
+fn a_terminal_taken_twice_is_given_back_by_the_last_give() {
+    for first_given in [0, 1] {
+        let (_near, name) = pseudo_terminal();
+        let held = far_end(&name);
+        let host = OsHost::with_args(vec![]);
+        let mut handles = ["screen", "question"].map(|leave| {
+            let far = host
+                .file_open(name.clone().into(), Mode::ReadWrite)
+                .expect("the terminal opens");
+            assert_eq!(
+                host.tty_take(far.clone(), leave.as_bytes().into()),
+                Ok(()),
+                "taken for {leave}"
+            );
+
+            far
+        });
+        handles.rotate_left(first_given);
+        let [first, last] = handles;
+
+        assert_eq!(host.tty_give(first), Ok(()));
+        assert!(!cooked(held.as_fd()), "given {first_given} first");
+        assert_eq!(host.tty_give(last), Ok(()));
+        assert!(cooked(held.as_fd()), "given {first_given} first");
+    }
+}
+
+/// What was typed and nobody has read stays for the take that still holds the terminal, where the last give drops it.
+#[test]
+fn a_give_that_is_not_the_last_drops_nothing_typed() {
+    let (near, name) = pseudo_terminal();
+    let held = far_end(&name);
+    let host = OsHost::with_args(vec![]);
+    let [_screen, question] = ["screen", "question"].map(|leave| {
+        let far = host
+            .file_open(name.clone().into(), Mode::ReadWrite)
+            .expect("the terminal opens");
+        assert_eq!(host.tty_take(far.clone(), leave.as_bytes().into()), Ok(()));
+
+        far
+    });
+
+    rustix::io::write(&near, b"k").expect("a key is typed");
+    let wait = Timespec::try_from(std::time::Duration::from_secs(10)).expect("a wait a poll takes");
+    let arrived = poll(&mut [PollFd::new(&held, PollFlags::IN)], Some(&wait));
+    assert_eq!(arrived, Ok(1), "the key arrives");
+
+    assert_eq!(host.tty_give(question), Ok(()));
+    let unread = poll(
+        &mut [PollFd::new(&held, PollFlags::IN)],
+        Some(&Timespec::default()),
+    );
+    assert_eq!(unread, Ok(1), "the key is still there to read");
+}
+
+/// What another program leaves a terminal as, while it is lent to it, is not what the terminal is given back as in the end.
+#[test]
+fn a_terminal_is_given_back_as_the_run_first_found_it() {
+    let (_near, name) = pseudo_terminal();
+    let held = far_end(&name);
+    let host = OsHost::with_args(vec![]);
+    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+
+    assert_eq!(host.tty_take(far.clone(), Box::default()), Ok(()));
+    assert_eq!(host.tty_give(far.clone()), Ok(()));
+    assert!(cooked(held.as_fd()));
+
+    let mut left = tcgetattr(&held).unwrap();
+    left.make_raw();
+    tcsetattr(&held, OptionalActions::Now, &left).unwrap();
+
+    assert_eq!(host.tty_take(far.clone(), Box::default()), Ok(()));
+    assert_eq!(host.tty_give(far), Ok(()));
+    assert!(cooked(held.as_fd()));
+}
+
 /// The descriptor a take keeps on its terminal is the host's own: a child started while the terminal is held inherits none of it.
 #[test]
 fn a_take_keeps_its_terminal_to_itself() {
@@ -364,8 +442,12 @@ fn a_take_keeps_its_terminal_to_itself() {
     let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
     assert_eq!(host.tty_take(far, Box::default()), Ok(()));
 
-    let taken = records(&host.taken);
-    let [record] = &taken[..] else {
+    let terminals = terminals(&host.terminals);
+    let [record] = &terminals
+        .values()
+        .flat_map(|terminal| &terminal.taken)
+        .collect::<Vec<_>>()[..]
+    else {
         panic!("one terminal is taken");
     };
     let flags = rustix::io::fcntl_getfd(&record.fd).expect("its flags");
