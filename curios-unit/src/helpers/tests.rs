@@ -2,7 +2,10 @@ use {
     super::*,
     std::{
         panic::{self, AssertUnwindSafe},
-        sync::mpsc,
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            mpsc,
+        },
     },
 };
 
@@ -37,6 +40,31 @@ fn helpers_join_a_walk_with_enough_left_to_share() {
             joined,
             "{done} of {of} in {elapsed:?}, of a unit of {holds}"
         );
+    }
+}
+
+/// As many helpers begin as the walk was handed, and never more than the declarations left beside the one it makes next.
+#[test]
+fn no_more_helpers_begin_than_there_are_declarations_for() {
+    for (left, begin) in [(2, 1), (4, 3), (8, 7), (1000, 7)] {
+        let begun = OnceCell::new();
+        let ran = AtomicUsize::new(0);
+        joined(
+            (7, 0),
+            &begun,
+            |()| {
+                ran.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            },
+            |()| {},
+            |joining| {
+                while !joining(1, 1 + left, &|| Ok(())) {
+                    thread::sleep(JOINING);
+                }
+            },
+        );
+
+        assert_eq!(ran.into_inner(), begin, "{left} left");
     }
 }
 

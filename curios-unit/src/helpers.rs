@@ -255,7 +255,7 @@ impl<F: Fn()> Drop for Closing<F> {
 /// What a walk asks as it goes, of how many of its tasks it has made, how many it has, and what makes everything a helper begins from: whether helpers are beside it, who are started here where they are worth starting by then.
 type Joining<'a, B> = &'a dyn Fn(usize, usize, &dyn Fn() -> Result<B, String>) -> bool;
 
-/// What `walk`, over a unit of `holds` declarations, answers with up to `helpers` threads beside it, once it has shown that they are worth starting ([`is_worth_joining`]): each runs `help` over what they all begin from, kept in `begun`, and `close` sends them home where the walk ends.
+/// What `walk`, over a unit of `holds` declarations, answers with up to `helpers` threads beside it, once it has shown that they are worth starting ([`is_worth_joining`]): each runs `help` over what they all begin from, kept in `begun`, and `close` sends them home where the walk ends. No more begin than there are declarations left beside the one the walk makes next, since each takes one at a time and any past that number restores the archives to do nothing.
 ///
 /// **A helper that panics finishes nothing more, and its panic is told once the walk has ended**, as the walk's own would be: what it had claimed is the walk's, which stops there itself where it meets the same defect. So one panic is told, whichever threads met it.
 fn joined<B: Sync, T>(
@@ -285,7 +285,7 @@ fn joined<B: Sync, T>(
                         panic!("a unit in hand is written for a helper: {error}")
                     })
                 });
-                for helper in 0..helpers {
+                for helper in 0..helpers.min(of - done - 1) {
                     let help = heard(move || {
                         profile!(HELPER);
                         // On a segment of its own, as each stage's walk is: a spawned thread's stack is smaller than what a walk may go down before it grows one.
