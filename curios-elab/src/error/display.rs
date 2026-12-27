@@ -1673,6 +1673,7 @@ impl Displayed<'_> {
                 expected,
                 got,
                 answers_a_function,
+                missing,
                 callee,
             } => {
                 f.text("argument count mismatch");
@@ -1687,6 +1688,9 @@ impl Displayed<'_> {
                         ));
                     }
                     _ => f.stating(format_args!("expected: {expected}")),
+                }
+                if !missing.is_empty() {
+                    f.stating(format_args!("missing: {}", codes(missing)));
                 }
                 if *answers_a_function {
                     f.stating(

@@ -552,7 +552,17 @@ pub fn elaborate_apply(
     let fills = aligned
         .map_err(|misaligned| match misaligned {
             Misaligned::Missing => {
-                Error::wrong_number_of_arguments(explicit(&marks), explicit(&written))
+                let written = explicit(&written);
+                let left_out = ft
+                    .telescope
+                    .hints()
+                    .into_iter()
+                    .zip(&marks)
+                    .filter(|(_, mark)| matches!(mark, Plicity::Explicit))
+                    .skip(written)
+                    .map(|(name, _)| name.map(str::to_string))
+                    .collect::<Option<Vec<_>>>();
+                Error::arguments_left_out(explicit(&marks), written, left_out.unwrap_or_default())
             }
             Misaligned::Extra { .. } => Error::arguments_past_the_list(
                 explicit(&marks),

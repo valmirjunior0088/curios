@@ -1356,6 +1356,7 @@ macro_rules! parts {
                 expected: _,
                 got: _,
                 answers_a_function: _,
+                missing: _,
                 callee,
             } => {
                 if let Some(callee) = callee {
@@ -1839,6 +1840,8 @@ pub enum Error {
         got: usize,
         /// Whether the arguments past the list are a call's and what that call answers is itself a function, which a call of its own takes them in.
         answers_a_function: bool,
+        /// The parameters a call wrote no argument for, in order, where it wrote too few and each has a name.
+        missing: Vec<String>,
         /// The function called, where a call names one: whose arguments the count counts.
         callee: Option<Callee>,
     },
@@ -2882,6 +2885,18 @@ impl Error {
             expected,
             got,
             answers_a_function: false,
+            missing: Vec::new(),
+            callee: None,
+        }
+    }
+
+    /// [`Error::wrong_number_of_arguments`] for a call written with too few, `missing` naming the parameters it wrote none for, where each has a name.
+    pub fn arguments_left_out(expected: usize, got: usize, missing: Vec<String>) -> Self {
+        Self::WrongNumberOfArguments {
+            expected,
+            got,
+            answers_a_function: false,
+            missing,
             callee: None,
         }
     }
@@ -2893,11 +2908,13 @@ impl Error {
                 expected,
                 got,
                 answers_a_function,
+                missing,
                 ..
             } => Self::WrongNumberOfArguments {
                 expected,
                 got,
                 answers_a_function,
+                missing,
                 callee: Some(callee),
             },
             error => error,
@@ -2910,6 +2927,7 @@ impl Error {
             expected,
             got,
             answers_a_function,
+            missing: Vec::new(),
             callee: None,
         }
     }

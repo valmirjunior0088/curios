@@ -272,6 +272,12 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
             "argument count mismatch\n│  written: 2\n│  `double` takes 1 argument\n",
             "│  3 │ let four: Nat = double(1, 2);\n│    │                 ^^^^^^^^^^^^",
         ),
+        // Argument count mismatch of too few, which says what was left out.
+        (
+            "use /std/{Nat}\nlet area(width: Nat, height: Nat) -> Nat => width * height;\nlet wide: Nat = area(3);\n/std/print(\"\")\n",
+            "argument count mismatch\n│  written: 1\n│  `area` takes 2 arguments\n│  missing: `height`\n",
+            "│  3 │ let wide: Nat = area(3);\n│    │                 ^^^^^^^",
+        ),
         // Surplus member.
         (
             "use /std/{Nat}\nlet double(n: Nat) -> Nat => n + n;\nlet two: Nat = double(@1);\n/std/print(\"\")\n",
