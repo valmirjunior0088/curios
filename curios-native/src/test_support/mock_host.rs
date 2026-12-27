@@ -1415,7 +1415,11 @@ impl HostOps for MockHost {
 
         if matches!(
             let_go(&io),
-            Some(MockResource::Inbound(_) | MockResource::Outbound(_))
+            Some(
+                MockResource::Inbound(_)
+                    | MockResource::Outbound(_)
+                    | MockResource::Connecting { .. }
+            )
         ) {
             self.socket_events
                 .lock()

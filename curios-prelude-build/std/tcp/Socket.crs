@@ -1,4 +1,4 @@
-use /std/{Bytes, Str, Bool, List, Io}
+use /std/{Bytes, Str, Bool, List, Box, Io}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve_each}
 use /std/internal/{Handle, Status, naming}
@@ -21,10 +21,6 @@ satisfy Io/Finish(Socket) {
 satisfy Io/Close(Socket) {
     close(c) => Io/release(c.closing),
 }
-
-let release_raising(@A: Type, r: Io/Release, e: Io/Error) -> Io/Try(Io/Error, A) =>
-    let () = Io/release(r)!;
-    Io/Try/raise(e);
 
 --- Create a socket for the family of this address: `ok` beside its handle, or the status of the failure.
 foreign socket_open(Bytes) -> {status: Nat, handle: Handle};
@@ -71,11 +67,21 @@ let upgrade(h: Handle, host: Str, tls: Bool) -> Io/Try(Io/Error, {}) =>
     | false => Io/Try/pure(())
     end;
 
+-- A connection to `addr`, opened into `s`. It is made in a scope of its own, which lets go of the socket unless the connection was made: a connect that fails and one that is cut where it waits then both leave `s` holding nothing.
 let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Io/Try(Io/Error, Socket) =>
     let h = opened(addr)!;
     let closing = owned(s, h)!;
-    let () = Io/Try/rescue(connected(h, addr), (e) => release_raising(closing, e))!;
-    let () = Io/Try/rescue(upgrade(h, host, tls), (e) => release_raising(closing, e))!;
+    let made = Box/new(false)!;
+    let unmade() -> Io({}) =>
+        let done = Box/get(made)!;
+        match done | true => Io/pure(()) | false => Io/release(closing) end;
+    let () =
+        Io/Try/scope((trying) =>
+            let _ = Io/defer(trying, unmade())!;
+            let () = connected(h, addr)!;
+            let () = upgrade(h, host, tls)!;
+            let () = Box/set(made, true)!;
+            Io/Try/pure(()))!;
     Io/Try/pure(Socket { handle = h, closing = closing });
 
 -- A connection to the first of the addresses a name resolved to that takes one, each tried in its turn: `addr`, and then those of `rest`. Where none takes one, the failure of the first is the answer: the system lists an address this machine cannot reach after those it can, so the last to fail says the least of the peer.
