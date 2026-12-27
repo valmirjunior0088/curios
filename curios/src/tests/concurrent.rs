@@ -337,7 +337,7 @@ fn both_wakes_its_sleepers_in_deadline_order() {
     assert_eq!(io.output(), b"a;b;done");
 }
 
-// The body completes when first advanced, so the timeout answers it through `some`, and the deadline's timer, started beside it, is cancelled.
+// The body completes when first advanced, so the timeout answers it through `some`, and the deadline's timer is never started.
 #[test]
 fn timeout_answers_some_when_the_body_finishes_first() {
     let (system, io) = ticking();
