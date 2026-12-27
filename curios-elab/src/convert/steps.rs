@@ -10,7 +10,7 @@ use {
         argument_converts,
     },
     crate::{Context, applied_head, reduce_forced, stepped},
-    curios_analysis::{Obligation, WeakHeadHost, member_named, step_let, written_congruence},
+    curios_analysis::{By, Obligation, WeakHeadHost, member_named, step_let, written_congruence},
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Cost, Instance, Inward, Match, MetavarOrigin, Proj, ReduceError, Reducer, Subterm,
@@ -26,13 +26,81 @@ pub enum Arguments {
     Agree,
     /// Each does but at a `use` slot still open, which was passed over.
     AgreePastSlot,
-    /// One is refused, or still waits.
+    /// One is refused, or still waits once the rest have been asked.
     Differ,
 }
 
-/// Compare the arguments of two applications, each at the type the left head's telescope gives it, by whatever that solves.
-///
-/// A `use` slot still open is passed over where spines are held: it is resolution's to fill, or reduction's where the definition keeps its dictionary, and held to the other spine's it would take a dictionary the call takes no notice of where its implicit is written.
+/// The arguments of two calls, or the operands of two operations, each beside the one in its place with what the two are compared by.
+#[derive(Default)]
+struct Parts {
+    paired: Vec<(By, Term, Term)>,
+    /// Whether a `use` slot still open was passed over.
+    past_slot: bool,
+}
+
+impl Parts {
+    /// Add the arguments of two applications, each at the type the left head's telescope gives it.
+    ///
+    /// A `use` slot still open is passed over where spines are held: it is resolution's to fill, or reduction's where the definition keeps its dictionary, and held to the other spine's it would take a dictionary the call takes no notice of where its implicit is written.
+    fn add(
+        &mut self,
+        context: &mut Context,
+        binders: &Binders,
+        this: &Apply,
+        that: &Apply,
+    ) -> Result<(), ReduceError> {
+        let types = apply_param_types(context, binders, &this.head, &this.arguments)?;
+        for (index, (this, that)) in this.arguments.iter().zip(&that.arguments).enumerate() {
+            if context.holds_spines()
+                && this.plicity == Plicity::Witness
+                && (open_slot(context, &this.term) || open_slot(context, &that.term))
+            {
+                self.past_slot = true;
+                continue;
+            }
+            self.paired.push((
+                argument_by(types.as_deref(), index),
+                this.term.clone(),
+                that.term.clone(),
+            ));
+        }
+
+        Ok(())
+    }
+
+    /// Whether every pair converts, by whatever that solves. One that waits is asked again once those beside it have solved something, so the order they are written in decides nothing: `?f(?a)` says nothing of `?f`, and holds once `through(?f, ?a)` beside it has said what both are. A round that solves nothing ends it: what waits then waits on something the two calls do not say.
+    fn agree(
+        self,
+        context: &mut Context,
+        binders: &Binders,
+        pairs: &Pairs,
+    ) -> Result<Arguments, ReduceError> {
+        let mut paired = self.paired;
+        loop {
+            let committed = context.solutions_committed();
+            let mut waiting = Vec::new();
+            for (by, this, that) in paired {
+                match argument_converts(context, binders, pairs, &by, &this, &that)? {
+                    Some(true) => {}
+                    Some(false) => return Ok(Arguments::Differ),
+                    None => waiting.push((by, this, that)),
+                }
+            }
+            if waiting.is_empty() {
+                return Ok(match self.past_slot {
+                    true => Arguments::AgreePastSlot,
+                    false => Arguments::Agree,
+                });
+            }
+            if context.solutions_committed() == committed {
+                return Ok(Arguments::Differ);
+            }
+            paired = waiting;
+        }
+    }
+}
+
+/// What the arguments of two applications come to, compared with one another ([`Parts::agree`]).
 pub fn arguments_agree(
     context: &mut Context,
     binders: &Binders,
@@ -40,23 +108,10 @@ pub fn arguments_agree(
     this: &Apply,
     that: &Apply,
 ) -> Result<Arguments, ReduceError> {
-    let types = apply_param_types(context, binders, &this.head, &this.arguments)?;
-    let mut arguments = Arguments::Agree;
-    for (index, (this, that)) in this.arguments.iter().zip(&that.arguments).enumerate() {
-        if context.holds_spines()
-            && this.plicity == Plicity::Witness
-            && (open_slot(context, &this.term) || open_slot(context, &that.term))
-        {
-            arguments = Arguments::AgreePastSlot;
-            continue;
-        }
-        let by = argument_by(types.as_deref(), index);
-        if !argument_converts(context, binders, pairs, &by, &this.term, &that.term)? {
-            return Ok(Arguments::Differ);
-        }
-    }
+    let mut parts = Parts::default();
+    parts.add(context, binders, this, that)?;
 
-    Ok(arguments)
+    parts.agree(context, binders, pairs)
 }
 
 /// Whether `term` is a `use` slot nothing has filled.
@@ -172,13 +227,15 @@ fn forms_agree(
         let Some(operands) = written_congruence(this, that) else {
             return Ok(Arguments::Differ);
         };
-        for Obligation { by, this, that } in operands {
-            if !argument_converts(context, binders, pairs, &by, &this, &that)? {
-                return Ok(Arguments::Differ);
-            }
-        }
+        let parts = Parts {
+            paired: operands
+                .into_iter()
+                .map(|Obligation { by, this, that }| (by, this, that))
+                .collect(),
+            past_slot: false,
+        };
 
-        return Ok(Arguments::Agree);
+        return parts.agree(context, binders, pairs);
     }
     if !one_head(this, that) {
         return Ok(Arguments::Differ);
@@ -222,31 +279,30 @@ fn one_head(mut this: &Term, mut that: &Term) -> bool {
     }
 }
 
-/// [`arguments_agree`] at every step of the path of two calls of [`one_head`], the root's first.
+/// What the arguments of two calls of [`one_head`] come to, those of every step of the path together, the root's first.
 fn path_agrees(
     context: &mut Context,
     binders: &Binders,
     pairs: &Pairs,
-    this: &Term,
-    that: &Term,
+    mut this: &Term,
+    mut that: &Term,
 ) -> Result<Arguments, ReduceError> {
-    let (Some((this_step, this)), Some((that_step, that))) = (this.inward(), that.inward()) else {
-        return Ok(Arguments::Agree);
-    };
-    let inner = recurse(|| path_agrees(context, binders, pairs, this, that))?;
-    let (Inward::Applied(this), Inward::Applied(that)) = (this_step, that_step) else {
-        return Ok(inner);
-    };
-    if inner == Arguments::Differ {
-        return Ok(inner);
+    let mut steps = Vec::new();
+    while let (Some((this_step, this_head)), Some((that_step, that_head))) =
+        (this.inward(), that.inward())
+    {
+        if let (Inward::Applied(this), Inward::Applied(that)) = (this_step, that_step) {
+            steps.push((this, that));
+        }
+        (this, that) = (this_head, that_head);
     }
 
-    Ok(
-        match arguments_agree(context, binders, pairs, this, that)? {
-            Arguments::Agree => inner,
-            arguments => arguments,
-        },
-    )
+    let mut parts = Parts::default();
+    for (this, that) in steps.into_iter().rev() {
+        parts.add(context, binders, this, that)?;
+    }
+
+    parts.agree(context, binders, pairs)
 }
 
 /// The forms `term` passes through as the call at its head is unfolded, the outermost first: each call, and last the operation its unfolding comes to, before any rule rewrites it. They end at a recursive member's call, which is compared as one, since a run of it passes through states nobody wrote; at a type former, whose node keeps its arguments; and where nothing is left to unfold.

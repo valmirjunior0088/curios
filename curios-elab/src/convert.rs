@@ -542,7 +542,7 @@ fn stands(
         && !held(pairs, &converted.unfolded)
 }
 
-/// Whether an argument of one call converts with the argument in its place in another, by whatever that solves. In a question asked with spines held, a pair that did not is not asked again until something in it is solved ([`HeldSpines`](crate::HeldSpines)): an argument is met again inside the body it is handed to, at every step two calls are unfolded.
+/// Whether an argument of one call converts with the argument in its place in another, by whatever that solves. `None` where the pair waits, which one beside it may still answer. In a question asked with spines held, a pair that did not is not asked again until something in it is solved ([`HeldSpines`](crate::HeldSpines)): an argument is met again inside the body it is handed to, at every step two calls are unfolded.
 fn argument_converts(
     context: &mut Context,
     binders: &Binders,
@@ -550,12 +550,11 @@ fn argument_converts(
     by: &By,
     this: &Term,
     that: &Term,
-) -> Result<bool, ReduceError> {
+) -> Result<Option<bool>, ReduceError> {
     if !context.holds_spines() {
-        return Ok(matches!(
-            convert_under(context, binders, pairs, by, this, that)?,
-            Outcome::Converts
-        ));
+        return Ok(answered(&convert_under(
+            context, binders, pairs, by, this, that,
+        )?));
     }
 
     let solved = |term: &Term| zonk_solved_term_metas(context, term);
@@ -571,11 +570,11 @@ fn argument_converts(
     let remembered = context
         .disagreement(&conversion)
         .filter(|converted| stands(converted, &conversion, binders, pairs))
-        .map(|converted| converted.unfolded.clone());
-    if let Some(unfolded) = remembered {
+        .map(|converted| (converted.verdict, converted.unfolded.clone()));
+    if let Some((verdict, unfolded)) = remembered {
         context.rest_on(&unfolded);
         context.spend(Cost::STEP)?;
-        return Ok(false);
+        return Ok(verdict);
     }
 
     let apart = context.left_apart();
@@ -583,11 +582,10 @@ fn argument_converts(
     let Conversion { by, this, that, .. } = conversion.key();
     let outcome = convert_under(context, binders, pairs, by, this, that);
     let unfolded = context.end_unfolded();
-    let verdict = match outcome? {
-        Outcome::Converts => return Ok(true),
-        Outcome::Mismatch(_) => Some(false),
-        Outcome::Blocked(_) => None,
-    };
+    let verdict = answered(&outcome?);
+    if verdict == Some(true) {
+        return Ok(verdict);
+    }
     // A pair left apart inside its own unfolding is a verdict of the path that led there.
     if context.left_apart() == apart {
         let binders = read_binders(binders, conversion.key());
@@ -601,7 +599,16 @@ fn argument_converts(
         );
     }
 
-    Ok(false)
+    Ok(verdict)
+}
+
+/// What `outcome` says of the pair it was asked of, `None` where it waits.
+fn answered(outcome: &Outcome) -> Option<bool> {
+    match outcome {
+        Outcome::Converts => Some(true),
+        Outcome::Mismatch(_) => Some(false),
+        Outcome::Blocked(_) => None,
+    }
 }
 
 /// Whether the two sides of `conversion` are one, where the table of comparisons answers yes or no for it here ([`remembered`]).

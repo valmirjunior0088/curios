@@ -452,3 +452,79 @@ fn a_function_guessed_inside_two_calls_is_taken_after_a_lambda_that_states_it() 
     // Where nothing states it, it is `List`.
     assert_eq!(run(&source("Nat", "(v) => v.0")), b"ok");
 }
+
+// An operand that says nothing until the one beside it is read is asked again once it has been, so a lemma may write the two either way round. `through(?f, ?e)` says what `f` and `e` are, and `?f(?e)`, whose head is open, then holds.
+#[test]
+fn an_operand_that_waits_is_asked_again_after_the_one_beside_it() {
+    for (carrier, call) in [
+        ("Bool", "same(LEFT, RIGHT)"),
+        ("Bool", "LEFT == RIGHT"),
+        ("Bool", "LEFT != RIGHT"),
+        ("Bool", "LEFT && RIGHT"),
+        ("Bool", "LEFT || RIGHT"),
+        ("Bool", "curried(LEFT)(RIGHT)"),
+        ("Bool", "curried(RIGHT)(LEFT)"),
+        ("Nat", "LEFT == RIGHT"),
+        ("Nat", "LEFT < RIGHT"),
+    ] {
+        let stated = |[left, right]: [&str; 2]| call.replace("LEFT", left).replace("RIGHT", right);
+        let source = |lemma: [&str; 2], used: [&str; 2]| {
+            let (lemma, used) = (stated(lemma), stated(used));
+
+            program(&fill!(
+                r#"
+                induct Is: (${carrier}) -> Type | is(e: ${carrier}): (e) end
+                let through(f: (${carrier}) -> ${carrier}, e: ${carrier}) -> ${carrier} => f(f(e));
+                let same(e: Bool, f: Bool) -> Bool => e == f;
+                let curried(e: Bool) -> (Bool) -> Bool => (f) => e == f;
+                let lemma(@e: ${carrier}, @f: (${carrier}) -> ${carrier}, p: Holds(${lemma}), q: Is(e)) -> ${carrier} => f(e);
+                let used(g: (${carrier}) -> ${carrier}, c: ${carrier}, p: Holds(${used}), q: Is(c)) -> ${carrier} => lemma(p, q);
+                print("ok")
+                "#,
+                carrier,
+                lemma,
+                used
+            ))
+        };
+        let (waits, says) = ("f(e)", "through(f, e)");
+        let (waits_here, says_here) = ("g(g(c))", "through((e) => g(g(e)), c)");
+
+        for (lemma, used) in [
+            ([waits, says], [waits_here, says_here]),
+            ([says, waits], [says_here, waits_here]),
+        ] {
+            assert_eq!(
+                run(&source(lemma, used)),
+                b"ok",
+                "{carrier}: {call}, {lemma:?}"
+            );
+        }
+        error(&source([waits, says], ["g(c)", says_here]));
+    }
+}
+
+/// Two premises that give one implicit two answers are told so whichever way round an operand that waits is written. `keep` takes no notice of its function, so either answer would do, and neither is the author's.
+#[test]
+fn two_answers_for_an_implicit_are_told_whichever_operand_waits() {
+    for call in ["same(LEFT, RIGHT)", "same(RIGHT, LEFT)"] {
+        let stated = |left: &str, right: &str| call.replace("LEFT", left).replace("RIGHT", right);
+        let (lemma, used) = (stated("f(e)", "keep(f, e)"), stated("g(c)", "keep(g, c)"));
+        let source = |second: &str| {
+            program(&fill!(
+                r#"
+                let keep(_f: (Bool) -> Bool, e: Bool) -> Bool => e;
+                let same(e: Bool, f: Bool) -> Bool => e == f;
+                let lemma(@e: Bool, @f: (Bool) -> Bool, p: Holds(${lemma}), r: Holds(same(keep(f, e), e))) -> Bool => f(e);
+                let used(g: (Bool) -> Bool, h: (Bool) -> Bool, c: Bool, p: Holds(${used}), r: Holds(same(keep(${second}, c), c))) -> Bool => lemma(p, r);
+                print("ok")
+                "#,
+                lemma,
+                used,
+                second
+            ))
+        };
+
+        assert!(error(&source("h")).contains("ambiguous argument"), "{call}");
+        assert_eq!(run(&source("g")), b"ok", "{call}");
+    }
+}
