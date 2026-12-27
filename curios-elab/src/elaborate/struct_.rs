@@ -77,7 +77,10 @@ pub fn elaborate_struct_type(
     }) else {
         return Err(match context.declared_type(name) {
             Some(found) => Error::not_a_struct_type(found.clone()),
-            None => Error::unknown_declaration(*name),
+            None => {
+                context.withheld_name(*name)?;
+                Error::unknown_declaration(*name)
+            }
         });
     };
     let (parameters, result_sort, universes) = if universes.is_empty() {
@@ -356,7 +359,10 @@ fn literal_head(
     let Some(struct_decl) = context.struct_decl(name).cloned() else {
         return Err(match context.declared_type(name) {
             Some(found) => Error::not_a_struct_type(found.clone()),
-            None => Error::unknown_declaration(*name),
+            None => {
+                context.withheld_name(*name)?;
+                Error::unknown_declaration(*name)
+            }
         });
     };
     let occurrence = Occurrence {

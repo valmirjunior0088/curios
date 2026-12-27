@@ -225,6 +225,54 @@ fn a_mismatch_beside_an_open_character_is_told_where_char_is_refused() {
     );
 }
 
+/// What reads a refused declaration by a name its text does not write says nothing: an operator and a numeral read their concept so, and a character its structure. Each of the three is given a field of a type nothing declares: that is told once, and no reader is told of an operator, a declaration, a type or a witness for it.
+#[test]
+fn what_is_read_by_no_written_name_is_told_once_where_it_is_refused() {
+    for (file, written, broken) in [
+        (
+            "ops.crs",
+            "    add(A, A) -> A,",
+            "    add(A, A) -> Missing,",
+        ),
+        (
+            "ops/Number.crs",
+            "    number(Nat) -> A,",
+            "    number(Nat) -> Missing,",
+        ),
+        ("Char.crs", "    code: Nat,", "    code: Missing,"),
+    ] {
+        let report = refused_with([replaced(file, written, broken)]);
+
+        assert_eq!(
+            report.matches("`Missing` is not in scope").count(),
+            1,
+            "{file}: {report}"
+        );
+        for restated in [
+            "undefined operator",
+            "unknown declaration",
+            "type mismatch",
+            "no witness",
+        ] {
+            assert!(!report.contains(restated), "{file}: {restated}: {report}");
+        }
+    }
+}
+
+/// With nothing refused beneath it, an operator at a type of no witness is told.
+#[test]
+fn an_operator_of_no_witness_is_told_in_the_library() {
+    let report = refused_with([appended(
+        "Byte.crs",
+        "\nlet _no_sum(a: /std/Bool) -> /std/Bool =>\n    a + a;\n",
+    )]);
+
+    assert!(
+        report.contains("no witness") && report.contains("Add(Bool)"),
+        "{report}"
+    );
+}
+
 /// A unit supplied whole under `prefix`, holding one declaration.
 fn supplied(prefix: &str) -> RootSource {
     let mut modules = RootSource::supplied();

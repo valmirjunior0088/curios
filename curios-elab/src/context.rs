@@ -438,6 +438,14 @@ impl<'s> Context<'s> {
         self.unbound_variable(Term::instance(name, Universes::default()))
     }
 
+    /// Refuses what elaboration reads by `name`, a name its item's text does not write, where the declaration is absent and another declaration of the unit declares it: it was refused, and its reader is that refusal's dependent and says nothing ([`Context::unbound_variable`]). `Ok` where nothing declares it, as in an embedding without the prelude.
+    pub(crate) fn withheld_name(&self, name: Global) -> Result<(), Error> {
+        match self.unbound_name(name) {
+            poisoned @ Error::Poisoned => Err(poisoned),
+            _ => Ok(()),
+        }
+    }
+
     /// Elaborate in `state` from here on, and hand back the state the context elaborated in until now.
     fn exchange(&mut self, state: Attempted) -> Attempted {
         let (fresh_names, attempt) = state.into_parts();

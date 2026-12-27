@@ -317,6 +317,7 @@ fn numbered(
     let number = context.syntax().number.number;
     let concept = Global::Authored(number.concept.qualifier());
     if context.concept(&concept).is_none() {
+        context.withheld_name(concept)?;
         return Ok(None);
     }
     let Some(declaration) = context.struct_decl(&concept).cloned() else {
@@ -567,6 +568,7 @@ fn infix_method(
 ) -> Result<Option<InfixMethod>, Error> {
     // A concept's labels and scheme are its record's.
     if context.concept(concept_name).is_none() {
+        context.withheld_name(*concept_name)?;
         return Ok(None);
     }
     let Some(struct_decl) = context.struct_decl(concept_name).cloned() else {
