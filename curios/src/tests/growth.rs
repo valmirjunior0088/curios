@@ -369,6 +369,22 @@ fn derived_laws_are_checked_as_the_equations_they_match_are() {
     }
 }
 
+/// The laws of a structure's derived equality look at fewer than eight times as much each time its fields double, as those of a constructor of as many payloads do: each equation is matched between two variables. Between two field reads each would stand recorded, and be entered again in the arm of every one after it.
+#[test]
+fn derived_laws_are_checked_in_a_power_of_the_fields() {
+    let laws = |size| looks_checking(&wide(size, "satisfy Eql/Lawful(Wide) { .. }\n"));
+    let (fewer, more) = (laws(10), laws(20));
+    for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
+        .into_iter()
+        .zip(fewer.into_iter().zip(more))
+    {
+        assert!(
+            more < fewer * 8,
+            "{checker} looked at {fewer} nodes of the laws of 10 fields and {more} of those of 20"
+        );
+    }
+}
+
 /// `size` values lifted beside the one that gives the monad they are lifted into, which is written last.
 fn lifted_beside_one(size: usize) -> String {
     let lifted = joined((0..size).map(|_| "Monad/lift(r())".to_string()), ", ");

@@ -255,6 +255,49 @@ fn laws_over_a_payload_two_values_read_at_one_type_derive() {
     assert_eq!(run(&source), b"ok");
 }
 
+/// Laws derive for a structure whatever its fields are: a type parameter's under its premise, a hidden proof between two values, a proof beside nothing else, one field, and none.
+#[test]
+fn laws_derive_for_a_structure_whatever_its_fields_are() {
+    let source = fill!(
+        r#"${ORDERED}
+        struct Pair(A: Type, B: Type): pub Type { left: A, right: B }
+        struct Between: pub Type { low: Nat, @above: Holds(low < 10), high: Nat }
+        struct Shown: pub Type { @shown: Holds(1 < 2) }
+        struct One: pub Type { n: Nat }
+        struct Empty: pub Type { }
+
+        satisfy (@A: Type, @B: Type, use Eql(A), use Eql(B)) -> Eql(Pair(A, B)) { .. }
+        satisfy Eql(Between) { .. }
+        satisfy Eql(Shown) { .. }
+        satisfy Eql(One) { .. }
+        satisfy Eql(Empty) { .. }
+        satisfy Cmp(Between) { .. }
+        satisfy Ord(Between) { .. }
+
+        satisfy (@A: Type, @B: Type, use Eql(A), use Eql(B), use Eql/Lawful(A), use Eql/Lawful(B)) -> Eql/Lawful(Pair(A, B)) { .. }
+        satisfy Eql/Lawful(Between) { .. }
+        satisfy Eql/Lawful(Shown) { .. }
+        satisfy Eql/Lawful(One) { .. }
+        satisfy Eql/Lawful(Empty) { .. }
+        satisfy Ord/Lawful(Between) { .. }
+
+        let one(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) =>
+            Eql/Lawful/eq(a, b, h);
+        let _pairs(a: Pair(Str, One), b: Pair(Str, One), h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _between(a: Between, b: Between, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _shown(a: Shown, b: Shown, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _one(a: One, b: One, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _empty(a: Empty, b: Empty, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _tied(a: Between, b: Between, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+
+        print("ok")
+        "#,
+        ORDERED,
+    );
+
+    assert_eq!(run(&source), b"ok");
+}
+
 /// A payload whose type reads an earlier one has two types where two values each bring their own, so derived laws, which compare two values as the operation they are of does, refuse it by name, ahead of what their proofs would ask.
 #[test]
 fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
