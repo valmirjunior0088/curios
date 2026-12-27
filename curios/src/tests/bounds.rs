@@ -4034,6 +4034,62 @@ fn a_bound_in_an_arm_no_value_reaches_is_proved_however_its_guards_are_spelled()
     }
 }
 
+/// A bound is proved in an arm whose guard comes to another constructor by what a match around it says, and refused where the two are one. Where the guard's value stands written, or its guard is one asked already, the match is known to be at its other arm and nothing in this one says its case, so the bound is refused and its reader told that the arm is never taken.
+#[test]
+fn a_bound_is_proved_where_a_guard_comes_to_another_constructor() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let next(o: Option(Nat)) -> Option(Nat) => match o | some(n) => Option/some(n + 1) | none() => Option/none() end;
+            let f(g: (Nat) -> Option(Nat), p: (Nat) -> Bool, y: Nat) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+    let under = |guard: &str, arms: &str| {
+        program(&format!(
+            "match g(y) | none() => 0 | some(x) => match {guard} {arms} end end"
+        ))
+    };
+
+    assert_eq!(
+        typecheck(&under(
+            "next(g(y))",
+            "| none() => told(x < 4) | some(_) => 0"
+        )),
+        Ok(())
+    );
+    let taken = error(&under(
+        "next(g(y))",
+        "| none() => 0 | some(_) => told(x < 4)",
+    ));
+    assert!(
+        taken.contains("undischarged bound") && !taken.contains("this arm is never taken"),
+        "{taken}"
+    );
+
+    for never in [
+        under(
+            "match g(y) | some(n) => Option/some(n + 1) | none() => Option/none() end",
+            "| none() => told(x < 4) | some(_) => 0",
+        ),
+        program("match Option/some(y) | none() => told(y < 4) | some(_) => 0 end"),
+        program(
+            "match p(y) | false => 0 | true => match p(y) | true => 0 | false => told(y < 4) end end",
+        ),
+    ] {
+        let refusal = error(&never);
+        assert!(
+            refusal.contains("undischarged bound") && refusal.contains("this arm is never taken"),
+            "{refusal}"
+        );
+    }
+}
+
 /// What was tried on the way to a bound's proof is held to nothing: matches around it on a function not shown to end, which the proof names nowhere, leave the bound proved, whether the facts are read as they stand or rewritten by one another.
 #[test]
 fn what_a_bound_was_asked_with_is_no_part_of_its_declaration() {

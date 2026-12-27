@@ -16,6 +16,7 @@ use {
         Context, Error, abstract_occurrences, children, reduce_with, unfolded_with,
         zonk_solved_term_metas,
     },
+    curios_analysis::another_case,
     curios_common::Plicity,
     curios_core::{Apply, Atom, Bound, Build, Free, Global, Subterm, Term, value_former},
     curios_surface::{Lowered, embed},
@@ -74,6 +75,28 @@ impl Stated {
             case: case.clone(),
             proof: self.proof.clone(),
         }))
+    }
+
+    /// A proof of `goal` where the fact equates two values of different cases, `none()` and `some(1)`: the match on its proof, which leaves no arm to write.
+    pub fn refuting(&self, context: &mut Context, goal: &Term) -> Result<Option<Term>, Error> {
+        let reduced = reduce_with(context, &self.statement)?;
+        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let Some([_, side, case]) = equation_of(family, &reduced) else {
+            return Ok(None);
+        };
+        let (side, case) = (reduce_with(context, side)?, reduce_with(context, case)?);
+        if !another_case(context, &side, &case, &[])? {
+            return Ok(None);
+        }
+        let absurd = Lowered::induct_match_marked(
+            family,
+            embed(&self.proof),
+            embed(goal),
+            Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),
+            None,
+        );
+
+        stated(context, &absurd)
     }
 }
 

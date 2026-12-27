@@ -51,7 +51,7 @@ The prover's decision states this already of the cases it opens itself: [a split
 - **A test that failed is handed over as its negation holding**, the form the search reads.
 - **No value is chosen and no variable solved** by the asking.
 - **A proof names no function that is not known to end.** A fact over such a function is a hypothesis of no proof, so a bound that needs one is refused as it is today.
-- **A bound in an arm shown to be reached by no value is proved**, whatever its guards are spelled as (decided by the user on 2026-12-27), as one is today where the comparisons are written out. Where the contradiction is one of two constructors, `none()` and `some(1)`, the search does not refute it, and the bound is refused as today, with the report that the arm is never taken.
+- **A bound in an arm shown to be reached by no value is proved**, whatever its guards are spelled as (decided by the user on 2026-12-27), as one is today where the comparisons are written out. Two constructors, `none()` and `some(1)`, contradict one another as two numbers do. A check asked twice is known in the inner arm by its nearer answer alone, so nothing hands over the outer one and the bound is refused as today, with the report that the arm is never taken.
 - **A search that ran out of its cap is not asked again**, which would run out over the same facts.
 - **The facts that bear on a bound are asked first**, those of the variables it names, and every fact only where they do not prove it: over a record of forty checked fields, a tenth of the work.
 - **What one arm matched is looked for in another's fact as it is written, and then in what a call there computes to**, so a check says as much as a function of a whole record as of the field handed over.

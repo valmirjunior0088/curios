@@ -1201,7 +1201,7 @@ fn a_row_whose_condition_holds_already_leaves_nothing_to_take() {
     });
 }
 
-// What a scrutinee computes to is known as well, whatever it is of: a comparison of literals, one over a `let` of a literal, one whose variable the arm around it solved and one an arm around it says of a call, a recursion that runs, a number, a literal, a constructor with a payload or with none, and a row's condition. The name an arm gives a part is the part. The refusals write the arm of a case the value is not at, and one has the value hold what a call computes, whose arms are all written.
+// What a scrutinee computes to is known as well, whatever it is of: a comparison of literals, one over a `let` of a literal, one whose variable the arm around it solved and one an arm around it says of a call, a recursion that runs, a number, a literal, a constructor with a payload or with none, and a row's condition. The name an arm gives a part is the part. So is a value that a call answers and that holds what another call computes. The refusals write the arm of a case the value is not at.
 #[test]
 fn an_arm_a_value_computes_past_is_left_unwritten() {
     let program = control(
@@ -1238,16 +1238,18 @@ fn an_arm_a_value_computes_past_is_left_unwritten() {
 
         let called(n: Nat) -> Nat => match wrap(n) | some(y) => let _: Eq()(y, n) = Eq/refl(); y end;
 
+        let held(n: Nat) -> Nat => match wrap(six(n)) | some(y) => y end;
+
         let empty(n: Nat) -> Nat => match nothing(n) | none() => n end;
 
         let guarded(n: Nat) -> Nat => match n | m, 1 < 2 => m end;
 
         print(Nat/to_str(
             refuted(1) + named(10) + solved(0) + around(3) + run(100) + number(1000)
-                + literal(10000) + called(100000) + empty(1000000) + guarded(10000000)
+                + literal(10000) + called(100000) + held(7) + empty(1000000) + guarded(10000000)
         ))
         "#,
-        b"11111115",
+        b"11111121",
     );
 
     for (at, written, wrong) in [
@@ -1263,7 +1265,6 @@ fn an_arm_a_value_computes_past_is_left_unwritten() {
             "some(y) => let _: Eq()(y, n) = Eq/refl(); y",
             "none() => n",
         ),
-        ("/called", "match wrap(n)", "match wrap(six(n))"),
         ("/empty", "| none() => n", "| some(y) => y"),
     ] {
         program
@@ -1349,7 +1350,7 @@ fn a_computed_case_taken_wrongly_is_refused_by_the_certifier() {
     assert!(refusal.starts_with("certifier refusal"), "{refusal}");
 }
 
-// Where the value holds what a call computes the match stands, and the report of the arm left out does not ask for one it says is never taken: it names the call to bind in place of the match. The controls bind it.
+// Where the value is written in the match, or in the `let` it is on, and holds what a call computes the match stands, and the report of the arm left out does not ask for one it says is never taken: it names the call to bind in place of the match. The controls bind it.
 #[test]
 fn a_missing_arm_over_what_a_call_computes_names_the_let_that_stands_for_the_match() {
     let source = |body: &str| {

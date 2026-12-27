@@ -154,39 +154,32 @@ fn told(binders: &str, body: &str) -> String {
 /// A body wrong in itself, so that what its report says of the arm rests on no guard.
 const WRONG: &str = "let _p: Holds(1 < 0) = True/qed(); 0";
 
-/// An error in an arm whose own guard is always another case says so, whatever the match is on: the guard is asked outside the arm, whose own equation would answer it with the arm's case. A bound there is proved where the guard's contradiction is one of numbers or of truth values, which the search refutes, and is told the same as an error where it is one of two constructors, which it does not.
+/// An error in an arm whose own guard is always another case says so, whatever the match is on: the guard is asked outside the arm, whose own equation would answer it with the arm's case. A bound there is proved by the contradiction, of two numbers, two truth values or two constructors.
 #[test]
 fn an_error_in_an_arm_its_own_guard_rules_out_says_so() {
-    for (guard, arms, proved) in [
-        ("three(n)", "| 0 => ${body} | _ + 1 => 1", true),
-        ("nought(n)", "| 0 => 1 | _ + 1 => ${body}", true),
-        ("off(n)", "| true => ${body} | false => 1", true),
-        ("one_of(n)", "| [] => ${body} | [_, .._] => 1", false),
-        ("none_of(n)", "| [] => 1 | [_, .._] => ${body}", false),
-        ("pick(n)", "| none() => ${body} | some(_) => 1", false),
+    for (guard, arms) in [
+        ("three(n)", "| 0 => ${body} | _ + 1 => 1"),
+        ("nought(n)", "| 0 => 1 | _ + 1 => ${body}"),
+        ("off(n)", "| true => ${body} | false => 1"),
+        ("one_of(n)", "| [] => ${body} | [_, .._] => 1"),
+        ("none_of(n)", "| [] => 1 | [_, .._] => ${body}"),
+        ("pick(n)", "| none() => ${body} | some(_) => 1"),
     ] {
         let under = |body: &str| format!("match {guard} {} end", fill!(arms, body));
-        let says_so = |body: &str, refusal: &str| {
-            let report = told("n: Nat", &under(body));
+        let report = told("n: Nat", &under(WRONG));
 
-            assert!(
-                report.contains(refusal)
-                    && report.contains(&format!(
-                        "this arm is never taken\n│  its guard `{guard}` is always"
-                    )),
-                "expected the report to say the arm of `{guard}` is dead, got: {report}"
-            );
-        };
-
-        says_so(WRONG, "type mismatch");
-        match proved {
-            true => assert_eq!(
-                typecheck(&dead("n: Nat", &under("unproved(n)"))),
-                Ok(()),
-                "{guard}"
-            ),
-            false => says_so("unproved(n)", "undischarged bound"),
-        }
+        assert!(
+            report.contains("type mismatch")
+                && report.contains(&format!(
+                    "this arm is never taken\n│  its guard `{guard}` is always"
+                )),
+            "expected the report to say the arm of `{guard}` is dead, got: {report}"
+        );
+        assert_eq!(
+            typecheck(&dead("n: Nat", &under("unproved(n)"))),
+            Ok(()),
+            "{guard}"
+        );
     }
 }
 

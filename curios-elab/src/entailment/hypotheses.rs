@@ -14,7 +14,7 @@
 //!
 //! **Nothing is asked while anything waits.** A bound refused in a scope that holds an unsolved metavariable, or that holds one itself, is asked again once it is solved, and may be proved then as it would be with no asking of this kind: so the bound is asked here only where its refusal stands.
 //!
-//! **An arm shown to be reached by no value proves any bound**, as one the search refutes does: its facts contradict one another, and what follows from them follows whatever a guard is spelled as.
+//! **An arm shown to be reached by no value proves any bound**, as one the search refutes does: its facts contradict one another, and what follows from them follows whatever a guard is spelled as. Two numbers or two truth values the search tells apart, and two constructors the match on their equation ([`Stated::refuting`]).
 //!
 //! **The facts that bear on the bound are asked first** ([`bearing_on`]), and every fact only where those do not prove it. An arm deep in a record's checks holds two for each field, each taken by elaborating it and read against every other, and a bound of one field rests on two.
 //!
@@ -401,15 +401,22 @@ impl Hypotheses {
         }
         let mut left = REWRITES;
         let (asked, made) = rewritten(context, &equations, None, bound, Carried::Back, &mut left)?;
-        if self.rewritten.is_empty() && made.is_empty() {
-            return Ok(None);
+        if !(self.rewritten.is_empty() && made.is_empty())
+            && let Some(proof) = self.proved(context, &asked)?
+        {
+            return Ok(Some(
+                made.iter()
+                    .rev()
+                    .fold(proof, |proof, rewrite| rewrite.carried(&equations, proof)),
+            ));
+        }
+        for fact in &facts {
+            if let Some(proof) = fact.refuting(context, bound)? {
+                return Ok(Some(proof));
+            }
         }
 
-        Ok(self.proved(context, &asked)?.map(|proof| {
-            made.iter()
-                .rev()
-                .fold(proof, |proof, rewrite| rewrite.carried(&equations, proof))
-        }))
+        Ok(None)
     }
 
     /// The equation each fact taken is, as its arm records it, and the statements to rewrite: the hypothesis, and for a test that failed, which is taken as its negation, the equation it is held again as.
