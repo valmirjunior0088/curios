@@ -159,7 +159,7 @@ let describes_content(f: Field) -> Bool =>
             "Content-Length", "Digest", "Last-Modified"],
         (name) => Field/Name/is(f.name, name));
 
---- The request a redirect with status `code` to `target` asks for, as RFC 9110 §15.4 has a user agent rebuild it: a `303` is a `GET` without content, a `HEAD` staying a `HEAD`, as is a `301` or a `302` answering a `POST`; a `307` and a `308` keep the method and the content. The fields that describe content go where it goes, and where `target` is another origin than the request's, a change of scheme included, the request's credentials (`Authorization`, `Proxy-Authorization`, `Cookie`) are not handed on.
+--- The request a redirect with status `code` to `target` asks for, as RFC 9110 §15.4 has a user agent rebuild it: a `303` is a `GET` without content, a `HEAD` staying a `HEAD`, as is a `301` or a `302` answering a `POST`; a `307` and a `308` keep the method and the content. The fields that describe content go where it goes, and where `target` is another origin than the request's, a change of scheme included, the request's credentials (`Authorization`, `Proxy-Authorization`, `Cookie`) are not handed on; every other field is, a key under a name of the program's own among them.
 let redirected(request: Request, code: Nat, target: Url) -> Request =>
     let to_get =
         code == 303 && request.method != Method/head()
