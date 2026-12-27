@@ -5,33 +5,44 @@ use {
     crate::{Atom, Intrinsic, test_support::*},
 };
 
-/// A function that hands a value to its own recursion and stores it after shares that value among what it builds, and writes into each object it takes apart all the same: which version of it a call reaches is asked of what it takes apart alone, as an insertion's key and value say nothing of the map they go into.
+/// A function that hands a value to its own recursion and stores it after shares that value among what it builds, and writes into each object it takes apart all the same: which version of it a call reaches is asked of what it takes apart alone, as an insertion's key and value say nothing of the map they go into. So it is where the program reads a part of a value stored so: what is read is written into by nobody.
 #[test]
 fn a_value_stored_after_the_recursion_it_was_handed_to_stops_no_write() {
-    let mut m = Forged::new();
-    let push = m.function("push", ["t", "v"], |m, push, [t, v]| {
-        let held = v.clone();
-        m.is(
-            &t,
-            A,
-            |m| {
-                let next = m.slot("next", &t, 1);
-                let rest = m.call("rest", push, vec![next, v.clone()]);
-                let built = m.a("built", v, rest, 1);
-                m.hand_back(built);
-            },
-            |m| {
-                let last = m.b("last", held, 2);
-                m.hand_back(last);
-            },
+    for read in [false, true] {
+        let mut m = Forged::new();
+        let push = m.function("push", ["t", "v"], |m, push, [t, v]| {
+            let held = v.clone();
+            m.is(
+                &t,
+                A,
+                |m| {
+                    let next = m.slot("next", &t, 1);
+                    let rest = m.call("rest", push, vec![next, v.clone()]);
+                    let built = m.a("built", v, rest, 1);
+                    m.hand_back(built);
+                },
+                |m| {
+                    let last = m.b("last", held, 2);
+                    m.hand_back(last);
+                },
+            );
+        });
+        let (one, two) = (m.number(1), m.number(2));
+        let (v, w) = (m.tuple("v", vec![one]), m.tuple("w", vec![two]));
+        let end = m.b("end", w.clone(), 3);
+        let chain = m.a("chain", w, end, 4);
+        let pushed = m.call("pushed", push, vec![chain, v]);
+        if read {
+            let held = m.slot("held", &pushed, 0);
+            m.op("part", Intrinsic::TupleGet(0), vec![held]);
+        }
+        m.end_reading(&pushed);
+        assert_eq!(
+            m.found(),
+            ["built into t", "last into t"],
+            "a part read: {read}"
         );
-    });
-    let (v, w) = (m.tuple("v", vec![]), m.tuple("w", vec![]));
-    let end = m.b("end", w.clone(), 3);
-    let chain = m.a("chain", w, end, 4);
-    let pushed = m.call("pushed", push, vec![chain, v]);
-    m.end_reading(&pushed);
-    assert_eq!(m.found(), ["built into t", "last into t"]);
+    }
 }
 
 /// A constant is kept from a write by its tag and by its row: one of the value's own row, of the constructor a test finds there, may be the value, and one of another row is no value read as this one.

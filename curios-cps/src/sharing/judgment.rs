@@ -443,7 +443,7 @@ impl<'a> Believed<'a> {
         believed
     }
 
-    /// The slots on the way down `steps` that nothing takes apart and that are not stated shared, under each constructor the slot may be of: what is shared through one of them is lost with nothing.
+    /// The payload slots on the way down `steps` that are not stated shared, under each constructor the slot may be of: what is shared through one of them is lost with nothing.
     fn payloads<'s>(
         &'s self,
         stated: &'s Stated,

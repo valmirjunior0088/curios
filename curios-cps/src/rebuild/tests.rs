@@ -870,8 +870,19 @@ fn a_second_read_of_a_slot_names_its_object_alone_once_the_first_part_is_dead() 
     assert_eq!(in_place(&element_read_twice(true)).rows.len(), 0);
 }
 
-/// `main` builds a `Pair` nothing else holds over a `Pair` it reads again afterwards, and hands the first to `bump`, which reads its slot and builds a `Pair` of what it read beside its parameter dying. Where `taken_apart`, `bump` also reads a slot of what it read.
-fn built_over_a_value_read_again(taken_apart: bool) -> Module {
+/// What [`built_over_a_value_read_again`]'s `bump` does with the `Pair` it reads out of its parameter, beside building over it.
+#[derive(Debug, Clone, Copy)]
+enum Inner {
+    /// Nothing.
+    Kept,
+    /// It reads a slot of it.
+    Read,
+    /// It reads a slot of it, and builds a `Pair` of what it read, the inner one dying, for the outer to be built over.
+    Rebuilt,
+}
+
+/// `main` builds a `Pair` nothing else holds over a `Pair` it reads again afterwards, and hands the first to `bump`, which reads its slot and builds a `Pair` of what it read beside its parameter dying. What `bump` does with what it read is `inner`'s to say.
+fn built_over_a_value_read_again(inner: Inner) -> Module {
     let mut module = Module::new();
     let pair = module.add_row(Row {
         debug_name: Some("Pair".into()),
@@ -888,23 +899,33 @@ fn built_over_a_value_read_again(taken_apart: bool) -> Module {
         target: bump_return,
         args: vec![Atom::Value(n)],
     }));
-    let build = module.add_node(Node::LetValue {
+    let mut named = |name: &str| module.add_value(Some(name.into()));
+    // What it reads of `x`, and the `Pair` it builds of that.
+    let (read, built) = match inner {
+        Inner::Kept => (None, None),
+        Inner::Read => (Some(named("w")), None),
+        Inner::Rebuilt => (Some(named("w")), Some(named("y"))),
+    };
+    let mut after_read = module.add_node(Node::LetValue {
         result: n,
-        value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(x)]),
+        value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(built.unwrap_or(x))]),
         next: handed,
     });
-    let after_read = match taken_apart {
-        true => {
-            let result = module.add_value(Some("w".into()));
-            module.add_node(Node::LetIntrinsic {
-                result,
-                op: Intrinsic::RowGet(pair, 1),
-                args: vec![Atom::Value(x)],
-                next: build,
-            })
-        }
-        false => build,
-    };
+    if let (Some(w), Some(y)) = (read, built) {
+        after_read = module.add_node(Node::LetValue {
+            result: y,
+            value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(w)]),
+            next: after_read,
+        });
+    }
+    if let Some(w) = read {
+        after_read = module.add_node(Node::LetIntrinsic {
+            result: w,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(x)],
+            next: after_read,
+        });
+    }
     let read_x = module.add_node(Node::LetIntrinsic {
         result: x,
         op: Intrinsic::RowGet(pair, 1),
@@ -994,14 +1015,16 @@ fn built_over_a_value_read_again(taken_apart: bool) -> Module {
     module
 }
 
-/// A value something else holds, stored in a slot whose reads nothing takes apart, shares that slot and leaves the construction over it one nothing else holds, which is rebuilt where it dies. Stored in a slot some reader takes apart, it is a child, and the construction is shared with it.
+/// A value something else holds, stored in a payload's slot, shares that slot and leaves the construction over it one nothing else holds, which is rebuilt where it dies, whether or not a reader reads a slot of the value. Stored in a slot whose reads hand out a row that may be rebuilt, it is a child, and the construction is shared with it.
 #[test]
 fn a_shared_payload_shares_its_slot_and_a_shared_child_its_construction() {
-    assert_eq!(
-        in_place(&built_over_a_value_read_again(false)).rows.len(),
-        1
-    );
-    assert_eq!(in_place(&built_over_a_value_read_again(true)).rows.len(), 0);
+    for (inner, rebuilt) in [(Inner::Kept, 1), (Inner::Read, 1), (Inner::Rebuilt, 0)] {
+        assert_eq!(
+            in_place(&built_over_a_value_read_again(inner)).rows.len(),
+            rebuilt,
+            "{inner:?}"
+        );
+    }
 }
 
 /// What a switch's edge hands a function's return is handed back as what a jump hands is: a constant a function returns that way is no value to write into where it is answered, and a value nothing else holds is rebuilt there by either route.

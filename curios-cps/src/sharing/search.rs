@@ -9,7 +9,7 @@ use {
         Believed, HandedBack, InPlace, Rebuild, Receiver, SlotKey, Stated, Takes, Versions, World,
         clear_of_constants, guard, settle, written,
     },
-    crate::{Atom, Callee, Copies, FunctionId, Intrinsic, Node, NodeId, RowId, ValueExpr, ValueId},
+    crate::{Callee, Copies, FunctionId, Node, NodeId, ValueExpr, ValueId},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -72,7 +72,7 @@ pub fn generous(believed: &Believed<'_>) -> Stated {
     stated
 }
 
-/// What each construction of a row may be written into, the value it keeps most of first: one read as that row on every path to it, that nothing names from there on, and that a run binds again before it comes back.
+/// What each construction of a row may be written into ([`Shape::into`](super::Shape::into)) and no constant may be, the value it keeps most of first.
 ///
 /// Where a value is one another construction on the same path is written into, it is proposed for neither twice. A construction keeping a slot saves the copy of it as well as the allocation, so those are proposed first: a fresh leaf beside a branch rebuilt around it leaves the branch the value it takes apart.
 fn rows(believed: &Believed<'_>) -> BTreeMap<NodeId, Vec<Rebuild>> {
@@ -82,37 +82,19 @@ fn rows(believed: &Believed<'_>) -> BTreeMap<NodeId, Vec<Rebuild>> {
         tags,
         ..
     } = *believed;
-    let mut by_row = BTreeMap::<(FunctionId, RowId), Vec<ValueId>>::new();
-    for (value, row) in &shape.read_at {
-        if let (Some(row), Some(function)) = (row, shape.home.get(value)) {
-            by_row.entry((*function, *row)).or_default().push(*value);
-        }
-    }
     let mut proposed = BTreeMap::<NodeId, Vec<(usize, Rebuild)>>::new();
-    for (node, (block, _)) in &shape.place {
+    for (node, targets) in &shape.into {
         let Node::LetValue {
-            result,
             value: ValueExpr::Row(row, atoms),
             ..
         } = &module[*node]
         else {
             continue;
         };
-        if shape.constant.contains(result) {
-            continue;
-        }
-        let mut into = by_row
-            .get(&(shape.owner[block], *row))
-            .into_iter()
-            .flatten()
+        let mut into = targets
+            .iter()
             .copied()
-            .filter(|of| {
-                !shape.live_at(*node, *of)
-                    && shape.in_scope(*of, *node)
-                    && shape.read_as_row_before(*of, *row, *node)
-                    && !shape.returns_without_rebinding(*of, *node)
-                    && clear_of_constants(module, shape, tags, *of, Some(*row), *node)
-            })
+            .filter(|of| clear_of_constants(module, shape, tags, *of, Some(*row), *node))
             .map(|of| {
                 let slots = written(
                     module,
@@ -166,24 +148,14 @@ fn rows(believed: &Believed<'_>) -> BTreeMap<NodeId, Vec<Rebuild>> {
     rows
 }
 
-/// The updates of a list nothing names past them, that a run binds again before it comes back. One of a list some constant may be is proposed with the rest and refused by the judgment, so its copy says why.
+/// The updates that may be written into the list they are handed. One of a list some constant may be is proposed with the rest and refused by the judgment, so its copy says why.
 fn lists(believed: &Believed<'_>) -> BTreeSet<NodeId> {
     let Believed { module, shape, .. } = *believed;
-    let updates = shape.place.keys().copied();
-    updates
-        .filter(|node| {
-            let Node::LetIntrinsic {
-                op: Intrinsic::ListSet,
-                args,
-                ..
-            } = &module[*node]
-            else {
-                return false;
-            };
-            matches!(&args[0], Atom::Value(list)
-                if !shape.live_past(*node, *list)
-                    && !shape.returns_without_rebinding(*list, *node))
-        })
+    shape
+        .into
+        .keys()
+        .copied()
+        .filter(|node| matches!(module[*node], Node::LetIntrinsic { .. }))
         .collect()
 }
 

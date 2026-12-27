@@ -96,6 +96,63 @@ fn map_insert_rebuilds_its_node_at_every_level_in_a_loop_using_its_map_once() {
     assert!(rebuilds_of(&module, NODE) >= 8, "{module}");
 }
 
+/// An insert rebuilds its node whatever the program reads of a value it stores: one field of a value found, or of each a fold hands on, a key whose hash reads its fields, and a list found that is then updated. A value and a key go into the insert's own recursion and into the leaf after it, so both are shared there, and no row either holds is ever rebuilt.
+#[test]
+fn a_map_whose_values_and_keys_are_read_a_part_at_a_time_rebuilds_its_node_at_every_level() {
+    let definitions = r#"
+        let walk(n: Nat, x: Nat, m: Map(Nat, {Nat, Nat})) -> Map(Nat, {Nat, Nat}) =>
+            match n
+            | 0 => m
+            | k + 1 =>
+                let y = 75 * x % 65537;
+                walk(k, y, Map/insert(m, y, (y % 256, k)))
+            end;
+        let paired(n: Nat, x: Nat, m: Map({Nat, Nat}, Nat)) -> Map({Nat, Nat}, Nat) =>
+            match n
+            | 0 => m
+            | k + 1 =>
+                let y = 75 * x % 65537;
+                paired(k, y, Map/insert(m, (y % 256, y), k))
+            end;
+        let filled(n: Nat, x: Nat, m: Map(Nat, List(Nat))) -> Map(Nat, List(Nat)) =>
+            match n
+            | 0 => m
+            | k + 1 =>
+                let y = 75 * x % 65537;
+                filled(k, y, Map/insert(m, y, [y, k]))
+            end;
+        let marked(m: Map(Nat, List(Nat)), key: Nat) -> Map(Nat, List(Nat)) =>
+            match Map/try_get(m, key)
+            | some(xs) =>
+                Map/insert(
+                    m,
+                    key,
+                    match 0 < List/length(xs) | true => List/set(xs, 0, 1) | false => [key] end)
+            | none() => m
+            end;
+    "#;
+    for result in [
+        "match Map/try_get(walk(n, (n + 1) % 65537, Map/empty()), 7) | some(v) => v.1 | none() => 0 end",
+        "Map/fold(walk(n, (n + 1) % 65537, Map/empty()), 0, (_, v, acc) => (acc + v.1) % 1000003)",
+        "Map/length(paired(n, (n + 1) % 65537, Map/empty()))",
+        "Map/length(marked(filled(n, (n + 1) % 65537, Map/empty()), 7))",
+    ] {
+        let (lowered, module) = modules(&program(definitions, result));
+        assert_eq!(
+            copies_keeping_a_slot(&module, "/std/Map/internal/Node/insert"),
+            0,
+            "{result}:\n{module}"
+        );
+        assert!(rebuilds_of(&module, NODE) >= 8, "{result}:\n{module}");
+
+        let mut kept = lowered;
+        curios_cps::optimize(&mut kept);
+        for n in ["0", "7", "300"] {
+            assert_eq!(run(&module, n), run(&kept, n), "{result}: {n}");
+        }
+    }
+}
+
 /// A map a read-only walk takes apart before an insert: `Map/update` reads the value at its key through `try_get`'s descent, which the optimizer makes a loop, and `Map/has` asks the same of a key before an insert at it, each arm inserting another value. The loop only reads the map it is handed, so its parameter borrows it, the insert after it holds the one name the map goes by, and it rebuilds its node at every level as an insert alone does.
 #[test]
 fn a_map_a_loop_reads_before_an_insert_rebuilds_its_node_at_every_level() {
@@ -371,7 +428,7 @@ fn a_map_two_keys_of_a_map_hold_is_inserted_into_by_a_copy() {
     }
 }
 
-/// A map whose payloads are constant trees, each read out and inserted into on every round of a loop: a payload is a tree a reader takes apart, so its slot is no payload's and the tree read out is what the map still holds, a constant besides, and every round's size is the one it is when every insert copies.
+/// A map whose payloads are constant trees, each read out and inserted into on every round of a loop: a payload is a tree an insert may write into, so its slot is no payload's and the tree read out is what the map still holds, a constant besides, and every round's size is the one it is when every insert copies.
 #[test]
 fn a_constant_tree_a_map_holds_is_inserted_into_by_a_copy() {
     let source = program(

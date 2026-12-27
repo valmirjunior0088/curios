@@ -2,7 +2,7 @@
 //!
 //! **One half proposes and the other is believed.** [`search`] states the most a module could be stated to do, writes among it; [`judgment`] walks the module and refuses what could write into an object something else holds, and the search gives that up. So a fault of the search costs a copy and never an answer. What stands here is what both read of a module: where each node sits, what is live there, and the flows below.
 //!
-//! **Payloads by slot.** A slot whose reads nothing takes apart, wherever what they hand out flows, is a payload's, and may be stated shared by itself: a shared value stored in it leaves the construction one nothing else holds, so a leaf built over a payload read back out of another map is rebuilt, and every fork over it. A slot some reader takes apart is a child's, and a shared value stored in it shares the construction, so one tree something else holds says nothing of another.
+//! **Payloads by slot.** A slot is a payload's where no write may go into a row its reads hand out, or hold, nor through one, wherever either flows, and may be stated shared by itself: a shared value stored in it leaves the construction one nothing else holds, so a leaf built over a payload read back out of another map is rebuilt, and every fork over it. A slot some such write may go through is a child's, and a shared value stored in it shares the construction, so one tree something else holds says nothing of another.
 //!
 //! **Constants by tag.** A constant is one global every use shares, and it reaches every parameter it is handed to and every read of a slot it is stored in, so the rows and the constructor tags of the constant data that may reach each value flow through slots, calls and returns; a value some constant of its row may be is rebuilt only within the arms of a test of its tag that rule every such tag out. A row's constructors share its slots, a leaf's payload a fork's child, so a slot is followed under the constructor that writes it and read under the one a test around the read decides.
 
@@ -453,21 +453,28 @@ fn slot_read(module: &Module, shape: &Shape, of: ValueId, read: NodeId) -> Optio
     Some((*row, guard(module, shape, *row, of, read), *index))
 }
 
-/// Whether something takes a value apart, wherever the value flows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct Taken(bool);
+/// The most that may be written into a value or into a part of it, wherever either flows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+enum Sought {
+    #[default]
+    Nothing,
+    /// An update of the list it is, or that is an element of it: a slot that hands one out loses that update alone where it is stated shared, and its construction stays one nothing else holds.
+    Update,
+    /// A rebuild of the row it is, or any write into what a slot of it hands out.
+    Rebuild,
+}
 
-impl Lattice for Taken {
+impl Lattice for Sought {
     fn bottom() -> Self {
-        Taken::default()
+        Sought::default()
     }
 
     fn join(&mut self, incoming: Self) {
-        self.0 |= incoming.0;
+        *self = (*self).max(incoming);
     }
 }
 
-/// What is asked whether something takes it apart: a value, a function's result at one position, a row's slot, that slot where the construction writing it states no tag, a tuple's field, or a list's element.
+/// What is asked what may be written into it: a value, a function's result at one position, a row's slot, that slot where the construction writing it states no tag, a tuple's field, or a list's element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Ask {
     Value(ValueId),
@@ -478,7 +485,7 @@ enum Ask {
     Element,
 }
 
-/// The payload slots: each slot a construction writes whose reads nothing takes apart, wherever what they hand out flows — through calls, jumps and returns, and through the slots, the tuples and the lists it is stored in again — a list being taken apart where an element read out of it is, as a holder of children. A slot some reader takes apart is a child's, shared with the construction that holds it, so one tree something else holds says nothing of another; a payload's carries its own fact, so a leaf over a payload something else holds is still a leaf nothing else holds. Which slots are payloads decides what the facts can prove and never whether they hold: a slot's fact covers every store into it.
+/// The payload slots: each slot a construction writes where no write may go into a row its reads hand out, or hold, nor through one, wherever either flows — through calls, jumps and returns, and through the slots, the tuples and the lists it is stored in again. A slot some such write may go through is a child's, shared with the construction that holds it, so one tree something else holds says nothing of another; a payload's carries its own fact, so a leaf over a payload something else holds is still a leaf nothing else holds. **What reads a part without writing asks nothing of the slot**: a value the program reads one field of may be shared in its slot for nothing. Which slots are payloads decides what the facts can prove and never whether they hold: a slot's fact covers every store into it.
 fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
     let arities = module.return_arities();
     let arities = &arities;
@@ -487,31 +494,43 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
         .keys()
         .map(|value| Ask::Value(*value))
         .collect::<Vec<_>>();
-    let taken =
-        |solver: &Solver<Taken, Ask>, key: Ask| solver.fact(&key).copied().unwrap_or_default();
+    let sought =
+        |solver: &Solver<Sought, Ask>, key: Ask| solver.fact(&key).copied().unwrap_or_default();
     let facts = Solver::solve(keys, |rules| {
-        // A row or a tuple read takes its value apart; a list read takes the list apart only where what it hands out is taken apart, below.
+        // What a write may be made into.
         rules.add(move |solver| {
-            let read_as_row_or_tuple = shape.defs.values().filter_map(|def| match def {
-                Def::Field(of) => Some(of),
-                Def::Param(..)
-                | Def::ContParam(..)
-                | Def::Element(_)
-                | Def::Construction
-                | Def::Holding
-                | Def::Other => None,
-            });
-            for value in read_as_row_or_tuple.chain(shape.read_at.keys()) {
-                solver.join(Ask::Value(*value), Taken(true));
+            for (node, targets) in &shape.into {
+                let sought = match module[*node] {
+                    Node::LetIntrinsic { .. } => Sought::Update,
+                    _ => Sought::Rebuild,
+                };
+                for value in targets {
+                    solver.join(Ask::Value(*value), sought);
+                }
             }
         });
-        // What a taken parameter, result, slot, field or element is handed or holds is taken.
-        let hand = move |rules: &mut Rules<'_, Taken, Ask>, atom: &Atom, asked: Vec<Ask>| {
+        // A write into what is read out of a value goes through that value, a list's element as a row's slot.
+        for (value, def) in &shape.defs {
+            let (of, through) = match def {
+                Def::Field(of) => (*of, Sought::Rebuild),
+                Def::Element(of) => (*of, Sought::Nothing),
+                _ => continue,
+            };
+            let value = *value;
+            rules.add(move |solver| {
+                let fact = sought(solver, Ask::Value(value));
+                if fact != Sought::Nothing {
+                    solver.join(Ask::Value(of), fact.max(through));
+                }
+            });
+        }
+        // What is asked of a parameter, a result, a slot, a field or an element is asked of what it is handed or holds.
+        let hand = move |rules: &mut Rules<'_, Sought, Ask>, atom: &Atom, asked: Vec<Ask>| {
             if let Atom::Value(handed) = atom {
                 let handed = *handed;
                 rules.add(move |solver| {
                     for key in &asked {
-                        let fact = taken(solver, *key);
+                        let fact = sought(solver, *key);
                         solver.join(Ask::Value(handed), fact);
                     }
                 });
@@ -579,21 +598,13 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
                     };
                     if !read.is_empty() {
                         rules.add(move |solver| {
-                            let fact = taken(solver, Ask::Value(result));
+                            let fact = sought(solver, Ask::Value(result));
                             for key in &read {
                                 solver.join(*key, fact);
                             }
                         });
                     }
-                    // A list whose element is taken apart is taken apart itself, a child's holder, so the slot it is stored in is judged with its construction.
-                    if let (Intrinsic::ListGet, Some(Atom::Value(list))) = (op, args.first()) {
-                        let list = *list;
-                        rules.add(move |solver| {
-                            let fact = taken(solver, Ask::Value(result));
-                            solver.join(Ask::Value(list), fact);
-                        });
-                    }
-                    // What an operation answers may be its operand's storage, so what takes the answer apart does so to the operand, and the element it writes or adds is a list's.
+                    // What an operation answers may be its operand's storage, so a write into the answer is one into the operand, and the element it writes or adds is a list's.
                     if op.result_repr() == Repr::List {
                         for (index, atom) in args.iter().enumerate() {
                             let asked = match (op, index) {
@@ -631,7 +642,7 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
                     };
                     rules.add(move |solver| {
                         for (index, asked) in &resumed {
-                            let fact = taken(solver, *asked);
+                            let fact = sought(solver, *asked);
                             solver.join(Ask::Returned(callee, *index), fact);
                         }
                     });
@@ -660,7 +671,7 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
             }
         }
     });
-    let taken = |key: Ask| facts.get(&key).copied().unwrap_or_default();
+    let sought = |key: Ask| facts.get(&key).copied().unwrap_or_default();
     let mut payload = BTreeSet::new();
     for node_id in shape.place.keys() {
         if let Some(Node::LetValue {
@@ -676,9 +687,9 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
             };
             for index in 0..atoms.len() {
                 let slot = (*row, tag, index);
-                let mut fact = taken(Ask::Slot(slot));
-                fact.join(taken(Ask::Slot((*row, None, index))));
-                if !fact.0 {
+                let mut fact = sought(Ask::Slot(slot));
+                fact.join(sought(Ask::Slot((*row, None, index))));
+                if fact != Sought::Rebuild {
                     payload.insert(slot);
                 }
             }
@@ -763,7 +774,9 @@ struct Shape {
     constant: BTreeSet<ValueId>,
     /// The constructions of a row in each function, any of which a rebuild may become, writing into a value of that row in place.
     writes: BTreeMap<FunctionId, Vec<NodeId>>,
-    /// The slots whose reads nothing takes apart, each carrying its own sharing.
+    /// What each construction of a row and each update of a list may be written into, as far as names say: each value read as that row on every path to the construction, or the update's list, that nothing names from there on and that a run binds again before it comes back.
+    into: BTreeMap<NodeId, Vec<ValueId>>,
+    /// The payload slots ([`payload_slots`]), each carrying its own sharing.
     payload: BTreeSet<SlotKey>,
     /// What the functions defined at a node capture, those nested in them included.
     captures: BTreeMap<NodeId, BTreeSet<ValueId>>,
@@ -794,6 +807,7 @@ impl Shape {
             open: module.escaping_in_bodies().as_ref().clone(),
             constant: module.constant_data(),
             writes: BTreeMap::new(),
+            into: BTreeMap::new(),
             payload: BTreeSet::new(),
             captures: BTreeMap::new(),
             accessors: BTreeMap::new(),
@@ -1047,8 +1061,58 @@ impl Shape {
         }
         shape.find_accessors(module);
         shape.live_in = live_in(module, &shape, &blocks);
+        shape.into = shape.targets(module);
         shape.payload = payload_slots(module, &shape);
         shape
+    }
+
+    /// What each construction of a row and each update of a list may be written into ([`Shape::into`]).
+    fn targets(&self, module: &Module) -> BTreeMap<NodeId, Vec<ValueId>> {
+        let mut by_row = BTreeMap::<(FunctionId, RowId), Vec<ValueId>>::new();
+        for (value, row) in &self.read_at {
+            if let (Some(row), Some(function)) = (row, self.home.get(value)) {
+                by_row.entry((*function, *row)).or_default().push(*value);
+            }
+        }
+        let mut into = BTreeMap::new();
+        for (node, (block, _)) in &self.place {
+            let targets = match &module[*node] {
+                Node::LetValue {
+                    result,
+                    value: ValueExpr::Row(row, _),
+                    ..
+                } if !self.constant.contains(result) => by_row
+                    .get(&(self.owner[block], *row))
+                    .into_iter()
+                    .flatten()
+                    .copied()
+                    .filter(|of| {
+                        !self.live_at(*node, *of)
+                            && self.in_scope(*of, *node)
+                            && self.read_as_row_before(*of, *row, *node)
+                            && !self.returns_without_rebinding(*of, *node)
+                    })
+                    .collect(),
+                Node::LetIntrinsic {
+                    op: Intrinsic::ListSet,
+                    args,
+                    ..
+                } => match &args[0] {
+                    Atom::Value(list)
+                        if !self.live_past(*node, *list)
+                            && !self.returns_without_rebinding(*list, *node) =>
+                    {
+                        vec![*list]
+                    }
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if !targets.is_empty() {
+                into.insert(*node, targets);
+            }
+        }
+        into
     }
 
     /// Find the accessors: the results a function hands back, at every return, as a read of one parameter's slot. A tail call or an operation hands back what the function reads nothing of.
