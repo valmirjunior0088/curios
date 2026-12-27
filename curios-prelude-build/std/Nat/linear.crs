@@ -45,6 +45,21 @@ pub let lt_of_le_ne(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(Bool/not(a == b))
         end
     end;
 
+--- [`lt_of_le_ne`] the other way about: `b <= a` and `a == b` failing give `b < a`.
+pub let lt_of_ge_ne(a: Nat, b: Nat, p: Holds(b <= a), q: Holds(Bool/not(a == b))) -> Holds(b < a) =>
+    match b
+    | 0 =>
+        match a
+        | 0 => match q end
+        | _ + 1 => True/qed()
+        end
+    | bp + 1 =>
+        match a
+        | 0 => match p end
+        | ap + 1 => lt_of_ge_ne(ap, bp, p, q)
+        end
+    end;
+
 --- A strict bound is a loose one: `a < b` gives `a <= b`.
 pub let le_of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
     match a
@@ -56,9 +71,9 @@ pub let le_of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
         end
     end;
 
---- Adding to a natural gives one no less: `a <= a + k`.
-pub let le_add_r(a: Nat, k: Nat) -> Holds(a <= a + k) =>
-    match a | 0 => True/qed() | ap + 1 => le_add_r(ap, k) end;
+--- Adding to a natural gives one no less: `a <= k + a`.
+pub let le_add_l(a: Nat, k: Nat) -> Holds(a <= k + a) =>
+    match a | 0 => True/qed() | ap + 1 => le_add_l(ap, k) end;
 
 --- Adding on the left keeps a bound: `a <= b` gives `n + a <= n + b`.
 pub let le_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>

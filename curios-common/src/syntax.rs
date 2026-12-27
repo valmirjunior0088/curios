@@ -526,6 +526,8 @@ pub struct BoundLaws {
     pub le_of_not: SyntaxName,
     /// `a <= b` and `a == b` failing give `a < b`: the case of a disequality its loose bound holds in.
     pub lt_of_le_ne: SyntaxName,
+    /// `b <= a` and `a == b` failing give `b < a`: the other case, over the one disequality as its scope states it.
+    pub lt_of_ge_ne: SyntaxName,
 }
 
 impl BoundLaws {
@@ -535,9 +537,10 @@ impl BoundLaws {
             le_of_eq,
             le_of_not,
             lt_of_le_ne,
+            lt_of_ge_ne,
         } = self;
 
-        [le_mul, le_of_eq, le_of_not, lt_of_le_ne].into_iter()
+        [le_mul, le_of_eq, le_of_not, lt_of_le_ne, lt_of_ge_ne].into_iter()
     }
 }
 
@@ -548,8 +551,8 @@ pub struct NaturalSyntax {
     pub bound: BoundLaws,
     /// `a < b` gives `a <= b`: the case of a truncated subtraction that truncates, its guard loosened to the bound its difference's zero is.
     pub le_of_lt: SyntaxName,
-    /// `a <= a + k`: the bound on a minuend that `sub_le` takes to `a - b <= a`, what both cases of a truncated subtraction state of it from above.
-    pub le_add_r: SyntaxName,
+    /// `a <= k + a`: the bound on a minuend that `sub_le` takes to `a - b <= a`, what both cases of a truncated subtraction state of it from above.
+    pub le_add_l: SyntaxName,
     /// `a <= b` gives `a + (b - a) = b`: the case of a truncated subtraction that does not truncate.
     pub add_back: SyntaxName,
     /// `a <= b + (a - b)`: the half of the adjunction both cases of a truncated subtraction state, read beside `a - b <= a` before any case is opened.
@@ -563,7 +566,7 @@ impl NaturalSyntax {
         let Self {
             bound,
             le_of_lt,
-            le_add_r,
+            le_add_l,
             add_back,
             le_add_sub,
             sub_le,
@@ -571,7 +574,7 @@ impl NaturalSyntax {
 
         bound
             .targets()
-            .chain([le_of_lt, le_add_r, add_back, le_add_sub, sub_le])
+            .chain([le_of_lt, le_add_l, add_back, le_add_sub, sub_le])
     }
 }
 

@@ -940,19 +940,27 @@ impl<'a> Reader<'a> {
 
     /// A disequality `a != b`, by what the scope says of the order of its two sides.
     ///
-    /// - **Reduction decides the order**: where `a <= b` reduces to `true` the bound is `a < b`, by `lt_of_le_ne`, as `0 <= n` does and `n != 0` is then `0 < n`; and where it reduces to `false` it is `b < a`, by the law a failed bound is read by ([`Reader::failed`]); and the same of `b <= a`.
+    /// - **Reduction decides the order**: where `a <= b` reduces to `true` the bound is `a < b`, by `lt_of_le_ne`, and where it reduces to `false` it is `b < a`, by the law a failed bound is read by ([`Reader::failed`]); and the same of `b <= a`, by `lt_of_ge_ne`, as `0 <= n` does and `n != 0` is then `0 < n`. Each law is stated over the two sides as the scope states them apart, so the proof it takes is the scope's own.
     /// - **It does not**: the split on `a <= b`, whose case that holds adds `a < b` and whose case that fails adds `b < a`, opened only where the search needs it, as `omega` splits a disjunction ([`Reader::open`]).
     fn distinct(&mut self, context: &mut Context, kept: Kept) -> Result<(), Error> {
         let (carrier, a, b) = (kept.carrier, &kept.left, &kept.right);
-        let Some(lt_of_le_ne) = bound_law(context, carrier, |laws| laws.lt_of_le_ne) else {
+        let (Some(lt_of_le_ne), Some(lt_of_ge_ne)) = (
+            bound_law(context, carrier, |laws| laws.lt_of_le_ne),
+            bound_law(context, carrier, |laws| laws.lt_of_ge_ne),
+        ) else {
             self.read.unread.push((kept.origin, kept.stated));
             return Ok(());
         };
+        let ascending = ([a, b], lt_of_le_ne);
+        let descending = ([b, a], lt_of_ge_ne);
         let loose = |low: &Term, high: &Term| comparison_of(carrier, Operation::AtMost, low, high);
-        // `case` proves `low <= high`: the two apart, so `low < high`.
-        let held = |reader: &mut Self, context: &mut Context, [low, high]: [&Term; 2], case| {
-            let arguments = [embed(low), embed(high), case, kept.proof.clone()];
-            let proof = cited_at(lt_of_le_ne, arguments);
+        // `case` proves `low <= high`: the two apart, so `low < high` by `law`.
+        let held = |reader: &mut Self,
+                    context: &mut Context,
+                    ([low, high], law): ([&Term; 2], SyntaxName),
+                    case| {
+            let arguments = [embed(a), embed(b), case, kept.proof.clone()];
+            let proof = cited_at(law, arguments);
             let bound = comparison_of(carrier, Operation::Less, low, high);
             reader.admit(context, bound, proof, kept.origin.clone())
         };
@@ -960,14 +968,15 @@ impl<'a> Reader<'a> {
         let failed = |reader: &mut Self, context: &mut Context, [low, high]: [&Term; 2], case| {
             reader.failed(context, carrier, low, high, case, kept.origin.clone())
         };
-        for sides in [[a, b], [b, a]] {
+        for order in [ascending, descending] {
+            let ([low, high], _) = order;
             let computed = qed(context);
-            match &*reduce_with(context, &loose(sides[0], sides[1]))? {
+            match &*reduce_with(context, &loose(low, high))? {
                 Subterm::Intrinsic(Intrinsic::Bool(true)) => {
-                    return held(self, context, sides, computed);
+                    return held(self, context, order, computed);
                 }
                 Subterm::Intrinsic(Intrinsic::Bool(false)) => {
-                    return failed(self, context, sides, computed);
+                    return failed(self, context, [low, high], computed);
                 }
                 _ => {}
             }
@@ -975,7 +984,7 @@ impl<'a> Reader<'a> {
         let case = context.fresh(None);
         let proof = Lowered::free_var(&case);
         let mut holds = self.apart(context, |reader, context| {
-            held(reader, context, [a, b], proof.clone())
+            held(reader, context, ascending, proof.clone())
         })?;
         let mut fails = self.apart(context, |reader, context| {
             failed(reader, context, [a, b], proof)
@@ -1216,7 +1225,7 @@ impl<'a> Reader<'a> {
         let names = [
             natural.add_back,
             natural.le_of_lt,
-            natural.le_add_r,
+            natural.le_add_l,
             natural.le_add_sub,
             natural.sub_le,
             context.syntax().equality.sym,
@@ -1257,8 +1266,7 @@ impl<'a> Reader<'a> {
                     ));
                     let operands = [embed(&a), embed(&b)];
                     let lower = cited_at(natural.le_add_sub, operands.clone());
-                    // `a <= a + b`, the sum it is asked of with its summands the other way about.
-                    let reached = cited_at(natural.le_add_r, operands);
+                    let reached = cited_at(natural.le_add_l, operands);
                     let operands = [embed(&a), embed(&b), embed(&a), reached];
                     let upper = cited_at(natural.sub_le, operands);
                     let both = self.apart(context, |reader, context| {
