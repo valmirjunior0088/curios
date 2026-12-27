@@ -5,8 +5,7 @@ use align::*;
 mod apply;
 use apply::*;
 pub use apply::{
-    SlotPositions, attempt_discharge, called_at, insert_witness_argument, ordinal, premise_label,
-    retry_discharge,
+    SlotPositions, attempt_discharge, called_at, insert_witness_argument, retry_discharge,
 };
 
 mod aggregate;
@@ -22,8 +21,8 @@ use binding::*;
 pub use binding::{bang_runs, is_action, monads_differ, numeral_default};
 
 mod metavar;
+pub use metavar::waits_as_reference;
 use metavar::*;
-pub use metavar::{Trivial, reduces_to_false, trivially_inhabited, waits_as_reference};
 
 mod intrinsic;
 use intrinsic::*;
@@ -47,13 +46,13 @@ mod tests;
 
 use {
     super::{
-        Context, Error, Occurrence, check, check_is_sort, elaborate_derive, expect_as,
-        expect_elaborated,
+        Context, Error, Occurrence, check, elaborate_derive, expect_as, expect_elaborated, pending,
+        reduce_with, resolved_for_display,
     },
     curios_common::{ConceptField, Plicity, recurse},
     curios_core::{
-        ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, Subterm, Term, Tuple,
-        Universes, former_spelling, instantiate_universes, method_spelling,
+        ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, Sort, Subterm, Term,
+        Tuple, Universes, former_spelling, instantiate_universes, method_spelling,
     },
     curios_surface::{Ascribed, Lowered, Method, Node, Transient, WrittenTuple, intrinsic_former},
 };
@@ -203,6 +202,45 @@ fn elaborated(
     context.record_checked(&rebuilt, &type_);
 
     Ok((rebuilt, type_))
+}
+
+/// Elaborate `term` as a type/proposition without inventing an arbitrary expected universe upper bound.
+pub fn check_is_sort(context: &mut Context, term: &Lowered) -> Result<(Term, Sort), Error> {
+    let (rebuilt, inferred) = match &**term {
+        Node::Core(Subterm::Metavar(_)) => {
+            let sort = context.universes_mut().fresh_sort();
+            elaborate(context, term, Mode::Check(Expectation::own(sort)))?
+        }
+        // `()` and a function are checked against a type, so the tuple rule refuses the one and the function rule the other, and each says how the type meant is written.
+        _ if tuple_literal(term).is_some_and(|literal| literal.fields.is_empty())
+            || matches!(&**term, Node::Core(Subterm::Func(_))) =>
+        {
+            elaborate(
+                context,
+                term,
+                Mode::Check(Expectation::own(Term::type_ground())),
+            )?
+        }
+        _ => elaborate(context, term, Mode::Infer)?,
+    };
+
+    match &*reduce_with(context, &inferred)? {
+        Subterm::Sort(Sort { quality, level }) => Ok((
+            rebuilt,
+            Sort {
+                quality: context.universes().quality(*quality),
+                level: level.clone(),
+            },
+        )),
+        // The type as inferred is what is reported, and not its reduct: the display form evaluates it where its reader cannot write it ([`resolved_for_display`]). Located here, at the term written where a type is wanted: the refusal is raised once its elaboration has returned, so no frame of that term is left to place it.
+        _ => Err(pending(context, [&inferred], |reporting, [inferred]| {
+            Error::type_mismatch(
+                resolved_for_display(reporting, &inferred),
+                Term::type_ground(),
+            )
+        })
+        .at_opt(term.extent())),
+    }
 }
 
 /// A term stated at a type: the type is elaborated as one, the term is checked against it, and the term is what is left — the node itself never reaches a later stage. Where a type is expected of the whole, the stated one is measured against it first, so the term is checked at a type that already carries what the position knows.

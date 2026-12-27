@@ -1,12 +1,12 @@
 use {
-    super::{Fill, Misaligned, Trivial, align, check_part, method_call, trivially_inhabited},
+    super::{Fill, Misaligned, align, check_part, method_call},
     crate::{
         BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, Error, Expectation, FunctionTyped,
-        HeldFrames, Mode, ParkedWork, TypedUse, attempt_witness_goal, callee, check_is_sort,
-        contradicted_guard, elaborate, entail, entail_law, expect_elaborated, is_prop,
-        overruled_guard, pending, reduce_with, refuted_guard, resolve_witness_goal,
-        resolved_for_display, stuck_on_metavar, transitively_ground, undetermined_type,
-        zonk_solved_term_metas,
+        HeldFrames, Mode, ParkedWork, Trivial, TypedUse, attempt_witness_goal, callee,
+        check_is_sort, contradicted_guard, elaborate, entail, entail_law, expect_elaborated,
+        is_prop, overruled_guard, pending, reduce_with, refuted_guard, resolve_witness_goal,
+        resolved_for_display, stuck_on_metavar, transitively_ground, trivially_inhabited,
+        undetermined_type, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -161,26 +161,6 @@ pub fn check_witness_domain(context: &mut Context, domain: &Term) -> Result<(), 
     let proposition = is_prop(context, domain).unwrap_or(false);
     let found = zonk_solved_term_metas(context, domain);
     Err(Error::use_parameter_not_a_concept(found, proposition).at_opt(domain.extent()))
-}
-
-/// A one-based position as an English ordinal, for naming which slot of a call a goal belongs to.
-pub fn ordinal(index: usize) -> String {
-    let position = index + 1;
-    let suffix = match (position % 10, position % 100) {
-        (_, 11..=13) => "th",
-        (1, _) => "st",
-        (2, _) => "nd",
-        (3, _) => "rd",
-        _ => "th",
-    };
-    format!("{position}{suffix}")
-}
-
-/// How a witness goal names the slot it fills: its position among the head's `use` slots.
-///
-/// A position rather than a name, because a `use` parameter *has* no name — `let` and `satisfy` sugar both declare one anonymously, so a name would read `_` for every premise of user-written code. Only the generated method wrappers write `use w`, and `w` is an implementation detail appearing in no program.
-pub fn premise_label(index: usize) -> String {
-    format!("its {} `use` premise", ordinal(index))
 }
 
 /// Where each slot of a call sits among the slots of its own kind — the position a report names it by, whether it was written or filled: "its 2nd 'use' premise". Every slot a walk visits passes through [`SlotPositions::next`] in telescope order.

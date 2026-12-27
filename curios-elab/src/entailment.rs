@@ -1,6 +1,6 @@
-//! The procedure that proves a bound from the facts in scope, where the fill, `trivially_inhabited`, has no answer.
+//! What proves a bound: the fill, [`trivially_inhabited`], which writes the one inhabitant a decided proposition has, and, where that has no answer, the procedure that proves it from the facts in scope.
 //!
-//! **It writes a proof and elaborates it as written code is.** Both checkers recheck what it wrote, so a wrong proof is a term that does not check and the procedure's mistakes are refusals: nothing it adds is trusted. It changes no conversion rule, no refinement and no solving choice, and assigns only the hole it was asked about, with a term whose type is the hole's.
+//! **The procedure writes a proof and elaborates it as written code is.** Both checkers recheck what it wrote, so a wrong proof is a term that does not check and the procedure's mistakes are refusals: nothing it adds is trusted. It changes no conversion rule, no refinement and no solving choice, and assigns only the hole it was asked about, with a term whose type is the hole's.
 //!
 //! **It runs only where the elaborator would otherwise report the bound, or the case a match leaves to no arm**: at a leaf no arm reaches, with its case's refinements live, as the matrix compiler enters it; at insertion, with the arm's refinements live, and at a parked bound's retry once its statement waits on nothing, and again as what its scope holds is solved, under the refinements its slot was born under — which is what re-validation judges a solution by, so a guard is a fact for a bound born in its arm and not for one born outside it. A bound waiting only on the slot a recursion's member is known by while the group is checked is asked at both, and stays parked if refused: the slot's solution is the body the bound sits in, and a proof from the facts is written over the member's name rather than its slot. It does not run after an item closes, which would lose the guards, since a guard here is a refinement and not a binder.
 //!
@@ -27,8 +27,8 @@
 //! **What it is not.** The fill stays what its documentation says it is, a unique answer and no search. This procedure is a separate, fallible step after it.
 
 mod facts;
+pub use facts::Origin;
 use facts::*;
-pub use facts::{Origin, held_as};
 
 mod proof;
 use proof::*;
@@ -46,15 +46,15 @@ mod tests;
 
 use {
     crate::{
-        Atoms, Context, Error, Expectation, LinearForm, Mode, Monomial, Reported, Trivial, convert,
-        elaborate, is_prop, one_once_joined, reduce_with, resolves, trivially_inhabited,
-        unfolded_to, unfolded_with, zonk_solved_term_metas,
+        Atoms, Context, Error, Expectation, LinearForm, Mode, Monomial, Reported, convert,
+        elaborate, is_prop, one_once_joined, reduce_with, resolves, unfolded_to, unfolded_with,
+        zonk_solved_term_metas,
     },
     curios_analysis::WeakHeadHost,
     curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName},
     curios_core::{
         Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Names, Probe,
-        Proj, Subterm, Term,
+        Proj, Subterm, Term, Universes,
     },
     curios_surface::{Lowered, embed},
     curios_tracing::{profile, sample},
@@ -79,7 +79,7 @@ enum Goal {
 }
 
 /// What a proposition says of a decision, where it is the equation of one with `true`, as `Holds(b)` is.
-pub enum Decision {
+enum Decision {
     /// The decision is `true`.
     Held,
     /// The decision is `false`, so the proposition has no proof.
@@ -89,7 +89,7 @@ pub enum Decision {
 }
 
 /// What `proposition`, in weak head normal form, says of a decision: `None` where it is no equation of one with `true`, which its right side says as it stands ([`stands_for_true`]). The decision alone is computed: an equation is in that form whatever its sides are.
-pub fn read_decision(context: &mut Context, proposition: &Term) -> Result<Option<Decision>, Error> {
+fn read_decision(context: &mut Context, proposition: &Term) -> Result<Option<Decision>, Error> {
     let equality = Global::Authored(context.syntax().equality.family.qualifier());
     let Some([_, left, right]) = equation_of(equality, proposition) else {
         return Ok(None);
@@ -157,6 +157,75 @@ fn is_empty(context: &Context, reduced: &Term) -> bool {
         .constructor_order()
         .next()
         .is_none()
+}
+
+/// What [`trivially_inhabited`] makes of a proposition.
+pub enum Trivial {
+    /// Its proof.
+    Proof(Term),
+    /// No proof, and what the proposition reduced to: what a caller that mints a hole for an undischarged bound records for the report that hole becomes, where it tells a reader more than the bound does. A decision is named as the library names it, `False` where it fails and `Holds(b)` where it is open, and never as the equation either is.
+    Reduct(Term),
+}
+
+/// The canonical inhabitant of `type_`, when it has exactly one and no argument is needed to build it, or the reflexivity it states.
+///
+/// **An equality of a term with itself is proved as written**, a decision by `Eql/Lawful`'s `refl` and an equation by `Eq/refl()` ([`equal_to_itself`]), before the proposition is reduced: `Holds(length(xs) == length(xs))` reads no list, here or in the certifier. Not by a law of the recursion being elaborated, which may be the very proof under way: [`entail`] asks that one, last.
+///
+/// **This is not proof search.** The answer is unique, so there is no choice to make, nothing to backtrack over, and no incompleteness to reason about — it is the introduction-side counterpart of the singleton condition `singleton_eliminable` applies to elimination, and of proof irrelevance, which already holds that every inhabitant of a proposition is interchangeable. This rule only says that where exactly one exists and it takes no arguments, the elaborator may write it down.
+///
+/// Recognised narrowly: the goal must reduce to the equation of a decision with `true`, and the decision to `true` ([`read_decision`]). That covers every *decided* proposition, which is the whole family `/sys`'s preconditions are drawn from, however it is written. Another equation whose sides reduce to one term is the procedure's, asked last, since telling that they do may compute them whole; and a user's own single-nullary-constructor proposition is not discharged.
+///
+/// A *spent* budget is not an answer. A decision failing to reach `true` because it ran out of steps is not evidence that the proposition is untrue, so the failure propagates instead of collapsing into `None`: the caller's fallback mints a hole, and a hole minted here reports as an uninferred implicit against a caller who may well have established the bound. That reads as the user's fault at the argument rather than as the resource limit it is, and it is the one place where an exhausted budget could be mistaken for a judgment.
+///
+/// **A search beside it, not in it.** Where this answers nothing, [`entail`] may still prove the bound from the facts in scope — a separate, fallible step with its own contract, after which this remains a unique answer or none.
+pub fn trivially_inhabited(context: &mut Context, type_: &Term) -> Result<Trivial, Error> {
+    if let Some(proof) = equal_to_itself(context, type_, LawOf::Another)? {
+        return Ok(Trivial::Proof(proof));
+    }
+    let reduced = reduce_with(context, type_)?;
+
+    Ok(match read_decision(context, &reduced)? {
+        Some(Decision::Held) => Trivial::Proof(reflexivity_of(context, &reduced)),
+        Some(Decision::Refuted) => {
+            let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
+
+            Trivial::Reduct(Term::instance(empty, Universes::default()))
+        }
+        // One written as an equation is handed on as it is written.
+        Some(Decision::Open { stated, .. }) if !matches!(&**type_, Subterm::InductType(_)) => {
+            Trivial::Reduct(held_as(context, &stated))
+        }
+        Some(Decision::Open { .. }) | None => Trivial::Reduct(reduced),
+    })
+}
+
+/// `Eq/refl()` of the equation `reduced`, both of whose sides are `true`: at the instance the equation stands at, its two arguments written, so nothing of it is left to solve.
+fn reflexivity_of(context: &Context, reduced: &Term) -> Term {
+    let Subterm::InductType(equation) = &**reduced else {
+        unreachable!("a decision that holds is stated by an equation");
+    };
+    let refl = Global::Authored(context.syntax().equality.refl.qualifier());
+
+    Term::apply_marked(
+        Term::instance(refl, equation.universes.clone()),
+        [
+            (Plicity::Implicit, equation.params[0].clone()),
+            (Plicity::Implicit, equation.indices[1].clone()),
+        ],
+    )
+}
+
+/// Whether `reduct`, what a bound reduced to ([`Trivial::Reduct`]), is a proposition nothing proves: the library's `False`, or a family with no constructors, as `/std/Cli/Refused` names a declaration's problems. A bound no proof discharges, whatever the facts in scope, so its report advises writing none.
+pub fn reduces_to_false(context: &Context, reduct: &Term) -> bool {
+    match &**reduct {
+        Subterm::Instance(named) => {
+            named.name == Global::Authored(context.syntax().proof.false_type.qualifier())
+        }
+        Subterm::InductType(family) => context
+            .induct_decl(&family.name)
+            .is_some_and(|family| family.constructors().is_empty()),
+        _ => false,
+    }
 }
 
 /// The decision `reduced` states is `true`, or `None` where it states none still open.
@@ -577,7 +646,7 @@ fn carrier_of(context: &mut Context, dictionary: &Term) -> Result<Option<Term>, 
 
 /// Whose law [`equal_to_itself`] proves a bound by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LawOf {
+enum LawOf {
     /// A finished declaration's, and `Eq/refl()`, which is no witness's.
     Another,
     /// The recursion's being elaborated, a lone witness's own among them: read through a member, which may be the proof the bound is asked for.
@@ -589,11 +658,7 @@ pub enum LawOf {
 /// The carrier is read off the dictionary `==` was resolved to, so the law's witness is asked for as [`crossed`]'s is, where it is born.
 ///
 /// **Only by the law `of` names**, `None` where the one found is another's. An answer of `None` leaves nothing solved behind, as a refused search leaves nothing ([`entail`]).
-pub fn equal_to_itself(
-    context: &mut Context,
-    bound: &Term,
-    of: LawOf,
-) -> Result<Option<Term>, Error> {
+fn equal_to_itself(context: &mut Context, bound: &Term, of: LawOf) -> Result<Option<Term>, Error> {
     let mark = context.solution_mark();
     let proof = reflexivity(context, bound).map(|proof| {
         proof.filter(|proof| {

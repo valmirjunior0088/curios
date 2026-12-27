@@ -189,45 +189,6 @@ fn proof_end(context: &mut Context, opened: &mut Opened, type_: &Term) -> Result
     }
 }
 
-/// Elaborate `term` as a type/proposition without inventing an arbitrary expected universe upper bound.
-pub fn check_is_sort(context: &mut Context, term: &Lowered) -> Result<(Term, Sort), Error> {
-    let (rebuilt, inferred) = match &**term {
-        Node::Core(Subterm::Metavar(_)) => {
-            let sort = context.universes_mut().fresh_sort();
-            elaborate(context, term, Mode::Check(Expectation::own(sort)))?
-        }
-        // `()` and a function are checked against a type, so the tuple rule refuses the one and the function rule the other, and each says how the type meant is written.
-        _ if tuple_literal(term).is_some_and(|literal| literal.fields.is_empty())
-            || matches!(&**term, Node::Core(Subterm::Func(_))) =>
-        {
-            elaborate(
-                context,
-                term,
-                Mode::Check(Expectation::own(Term::type_ground())),
-            )?
-        }
-        _ => elaborate(context, term, Mode::Infer)?,
-    };
-
-    match &*reduce_with(context, &inferred)? {
-        Subterm::Sort(Sort { quality, level }) => Ok((
-            rebuilt,
-            Sort {
-                quality: context.universes().quality(*quality),
-                level: level.clone(),
-            },
-        )),
-        // The type as inferred is what is reported, and not its reduct: the display form evaluates it where its reader cannot write it ([`resolved_for_display`]). Located here, at the term written where a type is wanted: the refusal is raised once its elaboration has returned, so no frame of that term is left to place it.
-        _ => Err(pending(context, [&inferred], |reporting, [inferred]| {
-            Error::type_mismatch(
-                resolved_for_display(reporting, &inferred),
-                Term::type_ground(),
-            )
-        })
-        .at_opt(term.extent())),
-    }
-}
-
 /// Where a term of the declaration decided the sort `type_` stands at, that sort being a `Sort` the declaration wrote ([`UniverseSolver::written_decision`](crate::UniverseSolver::written_decision)): the term, where its check was recorded. `None` where `type_` stands at no such sort. A refusal that follows from the decision asks before it names a sort its reader did not write.
 ///
 /// A type at a written `Sort` is a variable or an application of one, so the sort is read off the neutral's own type, where the written quality still stands for itself.

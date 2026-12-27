@@ -12,7 +12,7 @@ use {
         ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, UntypedName, Watched, Whose,
         WrittenLiteral, asked_apart,
     },
-    crate::{Answer, Classified, Conclusion, Origin, Refusal, ordinal, premise_label},
+    crate::{Answer, Classified, Conclusion, Origin, Refusal},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
@@ -902,6 +902,26 @@ fn shape_said(shape: &PatternShape) -> String {
         PatternShape::List => "a list".to_string(),
         PatternShape::Bytes => "a byte string".to_string(),
     }
+}
+
+/// A one-based position as an English ordinal, for naming which slot of a call a goal belongs to.
+pub fn ordinal(index: usize) -> String {
+    let position = index + 1;
+    let suffix = match (position % 10, position % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{position}{suffix}")
+}
+
+/// How a witness goal names the slot it fills: its position among the head's `use` slots.
+///
+/// A position rather than a name, because a `use` parameter *has* no name — `let` and `satisfy` sugar both declare one anonymously, so a name would read `_` for every premise of user-written code. Only the generated method wrappers write `use w`, and `w` is an implementation detail appearing in no program.
+fn premise_label(index: usize) -> String {
+    format!("its {} `use` premise", ordinal(index))
 }
 
 /// What a witness slot is to `callee`, as a report says it where its reader stands: `its 2nd 'use' premise`, the superclass a record literal left out by its concept, a derived payload with the premise its witness's telescope lacks.

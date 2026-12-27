@@ -7,8 +7,8 @@ use {
     },
     crate::{
         Context, DeadArm, Error, HeldFrames, KeyHead, Passed, Question, ScrutineeEntry, Whose,
-        at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance,
-        member_applied, never_asked, zonk_solved_term_metas,
+        at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance, never_asked,
+        zonk_solved_term_metas,
     },
     curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
     curios_common::{Plicity, Qualifier},
@@ -1070,6 +1070,23 @@ impl<'s> Context<'s> {
             self.with_refinements_withheld_from(frame, f)
         }
     }
+}
+
+/// The member among `members`, a group's each beside the local it is named by, that `term` is or applies: the one whose local stands at the head of its calls.
+pub fn member_applied<'a>(
+    members: &'a [(Global, Free)],
+    term: &Term,
+) -> Option<&'a (Global, Free)> {
+    let mut head = term;
+    while let Subterm::Apply(apply) = &**head {
+        head = &apply.head;
+    }
+    let Subterm::Var(variable) = &**head else {
+        return None;
+    };
+    let local = variable.as_free()?;
+
+    members.iter().find(|(_, member)| member == local)
 }
 
 /// Where the lowering wrote the binder `label` states among its declaration's written binders, where it wrote one.

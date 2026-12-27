@@ -1,4 +1,5 @@
 mod display;
+pub use display::ordinal;
 use display::*;
 
 #[cfg(test)]

@@ -70,7 +70,7 @@ use underway::*;
 pub use underway::{InModuleOf, ReaderWrites, WalkListener, Walked};
 
 mod scope;
-pub use scope::written_place;
+pub use scope::{member_applied, written_place};
 
 mod universes;
 

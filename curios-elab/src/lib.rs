@@ -48,6 +48,7 @@ mod denoise;
 use denoise::*;
 
 mod error;
+use error::ordinal;
 pub use error::{
     BinderSite, Callee, CycleMember, CycleNeed, CycleReason, DeadArm, Derivable,
     EmbeddingDiagnosis, EnclosingArm, Error, Folded, FunctionTyped, Given, GoalReport, Joining,

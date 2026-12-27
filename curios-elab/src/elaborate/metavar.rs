@@ -4,14 +4,12 @@ use {
         method_type,
     },
     crate::{
-        BoundAt, Context, Decision, Error, LawOf, Mode, ParkedWork, SlotPositions,
-        attempt_witness_goal, equal_to_itself, expect_as, held_as, lowered_mention, read_decision,
-        reduce_with, stuck_on_metavar,
+        BoundAt, Context, Error, Mode, ParkedWork, SlotPositions, attempt_witness_goal, expect_as,
+        lowered_mention, reduce_with, stuck_on_metavar,
     },
     curios_common::Plicity,
     curios_core::{
-        Build, CalleeId, Entry, Free, Global, Metavar, MetavarOrigin, MetavarSpine, Subterm, Term,
-        Universes,
+        Build, CalleeId, Entry, Free, Metavar, MetavarOrigin, MetavarSpine, Subterm, Term,
     },
     curios_surface::{Lowered, Method, Node, Transient},
 };
@@ -278,73 +276,4 @@ pub fn insert_implicits_on_check(
 
     let func_type = Term::func_type(binders.clone(), output);
     Ok((Term::func(binders, body), func_type))
-}
-
-/// Whether `reduct`, what a bound reduced to ([`Trivial::Reduct`]), is a proposition nothing proves: the library's `False`, or a family with no constructors, as `/std/Cli/Refused` names a declaration's problems. A bound no proof discharges, whatever the facts in scope, so its report advises writing none.
-pub fn reduces_to_false(context: &Context, reduct: &Term) -> bool {
-    match &**reduct {
-        Subterm::Instance(named) => {
-            named.name == Global::Authored(context.syntax().proof.false_type.qualifier())
-        }
-        Subterm::InductType(family) => context
-            .induct_decl(&family.name)
-            .is_some_and(|family| family.constructors().is_empty()),
-        _ => false,
-    }
-}
-
-/// What [`trivially_inhabited`] makes of a proposition.
-pub enum Trivial {
-    /// Its proof.
-    Proof(Term),
-    /// No proof, and what the proposition reduced to: what a caller that mints a hole for an undischarged bound records for the report that hole becomes, where it tells a reader more than the bound does. A decision is named as the library names it, `False` where it fails and `Holds(b)` where it is open, and never as the equation either is.
-    Reduct(Term),
-}
-
-/// The canonical inhabitant of `type_`, when it has exactly one and no argument is needed to build it, or the reflexivity it states.
-///
-/// **An equality of a term with itself is proved as written**, a decision by `Eql/Lawful`'s `refl` and an equation by `Eq/refl()` ([`equal_to_itself`]), before the proposition is reduced: `Holds(length(xs) == length(xs))` reads no list, here or in the certifier. Not by a law of the recursion being elaborated, which may be the very proof under way: [`crate::entail`] asks that one, last.
-///
-/// **This is not proof search.** The answer is unique, so there is no choice to make, nothing to backtrack over, and no incompleteness to reason about — it is the introduction-side counterpart of the singleton condition `singleton_eliminable` applies to elimination, and of proof irrelevance, which already holds that every inhabitant of a proposition is interchangeable. This rule only says that where exactly one exists and it takes no arguments, the elaborator may write it down.
-///
-/// Recognised narrowly: the goal must reduce to the equation of a decision with `true`, and the decision to `true` ([`read_decision`]). That covers every *decided* proposition, which is the whole family `/sys`'s preconditions are drawn from, however it is written. Another equation whose sides reduce to one term is the procedure's, asked last, since telling that they do may compute them whole; and a user's own single-nullary-constructor proposition is not discharged.
-///
-/// A *spent* budget is not an answer. A decision failing to reach `true` because it ran out of steps is not evidence that the proposition is untrue, so the failure propagates instead of collapsing into `None`: the caller's fallback mints a hole, and a hole minted here reports as an uninferred implicit against a caller who may well have established the bound. That reads as the user's fault at the argument rather than as the resource limit it is, and it is the one place where an exhausted budget could be mistaken for a judgment.
-///
-/// **A search beside it, not in it.** Where this answers nothing, [`crate::entail`] may still prove the bound from the facts in scope — a separate, fallible step with its own contract, after which this remains a unique answer or none.
-pub fn trivially_inhabited(context: &mut Context, type_: &Term) -> Result<Trivial, Error> {
-    if let Some(proof) = equal_to_itself(context, type_, LawOf::Another)? {
-        return Ok(Trivial::Proof(proof));
-    }
-    let reduced = reduce_with(context, type_)?;
-
-    Ok(match read_decision(context, &reduced)? {
-        Some(Decision::Held) => Trivial::Proof(reflexivity_of(context, &reduced)),
-        Some(Decision::Refuted) => {
-            let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
-
-            Trivial::Reduct(Term::instance(empty, Universes::default()))
-        }
-        // One written as an equation is handed on as it is written.
-        Some(Decision::Open { stated, .. }) if !matches!(&**type_, Subterm::InductType(_)) => {
-            Trivial::Reduct(held_as(context, &stated))
-        }
-        Some(Decision::Open { .. }) | None => Trivial::Reduct(reduced),
-    })
-}
-
-/// `Eq/refl()` of the equation `reduced`, both of whose sides are `true`: at the instance the equation stands at, its two arguments written, so nothing of it is left to solve.
-fn reflexivity_of(context: &Context, reduced: &Term) -> Term {
-    let Subterm::InductType(equation) = &**reduced else {
-        unreachable!("a decision that holds is stated by an equation");
-    };
-    let refl = Global::Authored(context.syntax().equality.refl.qualifier());
-
-    Term::apply_marked(
-        Term::instance(refl, equation.universes.clone()),
-        [
-            (Plicity::Implicit, equation.params[0].clone()),
-            (Plicity::Implicit, equation.indices[1].clone()),
-        ],
-    )
 }

@@ -24,11 +24,11 @@ use {
         check_as, check_concept_registry, check_is_sort, classify_totality, compared_levels,
         decide_polarities, definition_variances, field_variances, file_settled_places,
         finalize_definition, finalize_signature, goals_written, group_levels, hold_prop,
-        member_variances, parameter_field, premise_answering, record_definition_totalities,
-        record_superclasses, record_variances, reduce_with, register_witness, report_goals,
-        result_sort_only_metas, sort_family_levels, state_proof_binders, stuck_on_goal,
-        superclass_targets, test_program_tail, zonk_arity, zonk_entry, zonk_published,
-        zonk_solved_term_metas, zonk_sort,
+        member_applied, member_variances, parameter_field, premise_answering,
+        record_definition_totalities, record_superclasses, record_variances, reduce_with,
+        register_witness, report_goals, result_sort_only_metas, sort_family_levels,
+        state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail, zonk_arity,
+        zonk_entry, zonk_published, zonk_solved_term_metas, zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -956,23 +956,6 @@ fn materialized(
         .collect::<Result<Vec<_>, Error>>()?;
 
     Ok((types, entries))
-}
-
-/// The member among `members`, a group's each beside the local it is named by, that `term` is or applies: the one whose local stands at the head of its calls.
-pub fn member_applied<'a>(
-    members: &'a [(Global, Free)],
-    term: &Term,
-) -> Option<&'a (Global, Free)> {
-    let mut head = term;
-    while let Subterm::Apply(apply) = &**head {
-        head = &apply.head;
-    }
-    let Subterm::Var(variable) = &**head else {
-        return None;
-    };
-    let local = variable.as_free()?;
-
-    members.iter().find(|(_, member)| member == local)
 }
 
 /// The binder of the member of the item being declared, one of `members`, whose cases or fields the refusal `error` found none of: the member the type a match or a projection was refused at applies, the member a construction named, or the member a name met unbound is a case or a method of. `None` for any other refusal.
