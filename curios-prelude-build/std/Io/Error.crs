@@ -19,7 +19,7 @@ pub induct Reason: pub Type
 | certificate_not_current()
 --- The peer's certificate is for another name than the one connected to.
 | certificate_for_another()
---- No authority this system trusts vouches for the peer's certificate, or it is an authority's own, which is no server's.
+--- No authority known to this program vouches for the peer's certificate, or it is an authority's own, which is no server's. The authorities are a list the program carries, so one added to the system is not among them.
 | certificate_untrusted()
 --- The directory still holds entries.
 | not_empty()
@@ -76,7 +76,7 @@ satisfy Show(Reason) {
         | tls() => "TLS failed"
         | certificate_not_current() => "the certificate is not valid at this time"
         | certificate_for_another() => "the certificate is for another name"
-        | certificate_untrusted() => "the certificate is not one this system trusts"
+        | certificate_untrusted() => "no known authority vouches for the certificate"
         | not_empty() => "the directory is not empty"
         | is_directory() => "it is a directory"
         | not_directory() => "it is not a directory"

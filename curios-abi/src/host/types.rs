@@ -148,7 +148,7 @@ impl fmt::Display for Failure {
             Failure::NoTerminal => "there is no terminal",
             Failure::CertificateNotCurrent => "the certificate is not valid at this time",
             Failure::CertificateForAnother => "the certificate is for another name",
-            Failure::CertificateUntrusted => "the certificate is not one this system trusts",
+            Failure::CertificateUntrusted => "no known authority vouches for the certificate",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }
