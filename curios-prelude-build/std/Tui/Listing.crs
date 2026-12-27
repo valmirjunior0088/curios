@@ -1,34 +1,27 @@
-use /std/{Nat, Str, Bool, List, Option}
+use /std/{Nat, Str, List, Option}
 use /std/Tui/{Style, View, Pane, Key}
-use /std/Bool/{Holds}
 
 --- Items of any type, one selected when there are any, and the first one shown: when the selection leaves the visible rows, they scroll just enough to bring it back, and a move within them leaves them still.
 pub struct Listing(A: Type): pub Type {
     --- The items, in the order they are shown.
     items: List(A),
     --- The selected item, none where there are no items.
-    cursor: Option({i: Nat, ok: Holds(i < List/length(items))}),
+    cursor: Option(Nat/Below(List/length(items))),
     --- The first item shown.
     first: Nat,
 }
 
-let at(@A: Type, items: List(A), i: Nat) -> Option({i: Nat, ok: Holds(i < List/length(items))}) =>
-    match Bool/holds(i < List/length(items))
-    | none() => Option/none()
-    | some(ok) => Option/some((i = i, ok = ok))
-    end;
-
 --- `items` with the first selected and shown first.
 pub let new(@A: Type, items: List(A)) -> Listing(A) =>
-    Listing { items = items, cursor = at(items, 0), first = 0 };
+    Listing { items = items, cursor = Nat/Below/try_of(List/length(items), 0), first = 0 };
 
 --- The selected index, or `none`.
 pub let index(@A: Type, l: Listing(A)) -> Option(Nat) =>
-    Option/map(l.cursor, (c) => c.i);
+    Option/map(l.cursor, (c) => c.number);
 
 --- The selected item, or `none`.
 pub let selected(@A: Type, l: Listing(A)) -> Option(A) =>
-    Option/map(l.cursor, (c) => List/get(@A, l.items, c.i, @c.ok));
+    Option/map(l.cursor, (c) => List/get(@A, l.items, c.number, @c.below));
 
 -- The first row shown once `i` is selected among `rows` of them: `first`, moved as little as keeps `i` among them.
 let kept(first: Nat, i: Nat, rows: Nat) -> Nat =>
@@ -45,7 +38,7 @@ pub let handle(@A: Type, l: Listing(A), k: Key, rows: Nat) -> Listing(A) =>
     | some(c) =>
         let last = List/length(l.items) - 1;
         let to(i: Nat) -> Listing(A) =>
-            match at(l.items, i)
+            match Nat/Below/try_of(List/length(l.items), i)
             | none() => l
             | some(next) =>
                 Listing {
@@ -57,10 +50,10 @@ pub let handle(@A: Type, l: Listing(A), k: Key, rows: Nat) -> Listing(A) =>
         | true => l
         | false =>
             match k.code
-            | up() => match c.i | 0 => l | p + 1 => to(p) end
-            | down() => to(c.i + 1)
-            | page_up() => to(c.i - rows)
-            | page_down() => to(Nat/min(c.i + rows, last))
+            | up() => match c.number | 0 => l | p + 1 => to(p) end
+            | down() => to(c.number + 1)
+            | page_up() => to(c.number - rows)
+            | page_down() => to(Nat/min(c.number + rows, last))
             | home() => to(0)
             | end_key() => to(last)
             | _ => l

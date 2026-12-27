@@ -123,8 +123,8 @@ let digits_at(digits: Bytes, radix: Nat, read: Nat) -> Option(Nat) =>
     | 0x[] => Option/some(read)
     | 0x[byte, ..after] =>
         match hex_value(byte)
-        | some(digit), digit.value < radix =>
-            let next = read * radix + digit.value;
+        | some(digit), digit.number < radix =>
+            let next = read * radix + digit.number;
             match next < 0x100000000
             | true => digits_at(after, radix, next)
             | false => Option/none()
@@ -608,8 +608,8 @@ let percent(c: Char) -> Option(Str) =>
 pub let encode(component: Str) -> Str =>
     Str/escape(component, percent);
 
--- The digit `byte` spells, with the evidence that it is below sixteen as `Char/try_to_hex_digit` answers it: `decode_at` and `name_at` combine two of them into a byte, `digits_at` reads a number by them, and `percent_encoded` asks only that both are digits, so an escape a path or a query holds is one `decode` reads.
-let hex_value(byte: Byte) -> Option({value: Nat, below: Holds(value < 16)}) =>
+-- The digit `byte` spells, as `Char/try_to_hex_digit` answers it: `decode_at` and `name_at` combine two of them into a byte, `digits_at` reads a number by them, and `percent_encoded` asks only that both are digits, so an escape a path or a query holds is one `decode` reads.
+let hex_value(byte: Byte) -> Option(Nat/Below(0x10)) =>
     Option/bind(Char/try_of_ascii(byte), Char/try_to_hex_digit);
 
 let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
@@ -618,7 +618,7 @@ let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     | 0x['%', high, low, ..onward] =>
         match (hex_value(high), hex_value(low))
         | (some(hi), some(lo)) =>
-            decode_at(onward, 0x[..acc, Byte/of_nat(hi.value * 16 + lo.value)])
+            decode_at(onward, 0x[..acc, Byte/of_nat(hi.number * 16 + lo.number)])
         | (some(_), none()) | (none(), _) => Option/none()
         end
     | 0x['%', .._] => Option/none()
@@ -632,11 +632,15 @@ let name_at(rest: Bytes, acc: Bytes) -> Option(Str) =>
     | 0x['%', high, low, ..onward] =>
         match (hex_value(high), hex_value(low))
         | (some(hi), some(lo)) =>
-            let spelled = hi.value * 16 + lo.value;
+            let spelled = hi.number * 16 + lo.number;
             match unreserved(spelled)
             | true => name_at(onward, 0x[..acc, Byte/to_ascii_lower(Byte/of_nat(spelled))])
             | false =>
-                name_at(onward, 0x[..acc, '%', hex_octet(hi.value).byte, hex_octet(lo.value).byte])
+                name_at(onward, 0x[
+                    ..acc,
+                    '%',
+                    hex_octet(hi.number).byte,
+                    hex_octet(lo.number).byte])
             end
         | (some(_), none()) | (none(), _) => Option/none()
         end

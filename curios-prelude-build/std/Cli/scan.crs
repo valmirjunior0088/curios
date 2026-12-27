@@ -207,7 +207,9 @@ let step(
                 match Bytes/index_of(long, '=')
                 | none() => (long, Option/none())
                 | some(cut) =>
-                    (Bytes/slice(long, 0, cut.at), Option/some(Bytes/drop(long, cut.at + 1)))
+                    (
+                        Bytes/slice(long, 0, cut.number),
+                        Option/some(Bytes/drop(long, cut.number + 1)))
                 end;
             let unknown(near: Option(Str)) -> Raw =>
                 step(

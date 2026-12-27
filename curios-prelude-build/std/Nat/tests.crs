@@ -1,4 +1,6 @@
--- `/std/Nat` beyond the operators: powers, divisors, logarithms and roots computed, a bound decided by running it, and the proofs of the factors of a product, Euclid's division, the greatest common divisor and the binary scale.
+-- `/std/Nat` beyond the operators: powers, divisors, logarithms and roots computed, a bound decided by running it, and the proofs of the factors of a product, Euclid's division, the greatest common divisor, the binary scale and a number below another.
+mod below
+
 mod euclid
 
 mod gcd

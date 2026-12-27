@@ -72,7 +72,7 @@ test try_to_hex_digit_reads_a_digit_in_either_case =>
     Test/equal(
         List/map(
             ['0', '9', 'a', 'f', 'A', 'F', 'g', 'G', '/', ':'],
-            (c) => Option/map(Char/try_to_hex_digit(c), (digit) => digit.value)),
+            (c) => Option/map(Char/try_to_hex_digit(c), (digit) => digit.number)),
         [
             Option/some(0),
             Option/some(9),

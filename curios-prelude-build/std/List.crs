@@ -93,21 +93,17 @@ pub let find(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(T) =>
         match pred(h) | true => Option/some(h) | false => find(t, pred) end
     end;
 
---- Where the first element `pred` accepts is, with the proof that it lies within `l`, or `none`.
-pub let find_index(
-    @T: Type,
-    l: List(T),
-    pred: (T) -> Bool,
-) -> Option({at: Nat, within: Holds(at < length(l))}) =>
+--- The place in `l` of the first element `pred` accepts, or `none`.
+pub let find_index(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(Nat/Below(length(l))) =>
     Nat/descend(
         (i: Nat) => length(l) - i,
-        (_) => Option({at: Nat, within: Holds(at < length(l))}),
+        (_) => Option(Nat/Below(length(l))),
         (i, ih) =>
             match Bool/holds(i < length(l))
             | none() => Option/none()
             | some(inside) =>
                 match pred(get(l, i, @inside))
-                | true => Option/some((at = i, within = inside))
+                | true => Option/some(Nat/Below/of(i, @inside))
                 | false => ih(i + 1, prove())
                 end
             end,
@@ -124,13 +120,8 @@ pub let any(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
 pub let contains(@T: Type, use Eql(T), l: List(T), x: T) -> Bool =>
     any(l, (y) => y == x);
 
---- Where the first element `==` to `x` is, with the proof that it lies within `l`, or `none`.
-pub let index_of(
-    @T: Type,
-    use Eql(T),
-    l: List(T),
-    x: T,
-) -> Option({at: Nat, within: Holds(at < length(l))}) =>
+--- The place in `l` of the first element `==` to `x`, or `none`.
+pub let index_of(@T: Type, use Eql(T), l: List(T), x: T) -> Option(Nat/Below(length(l))) =>
     find_index(l, (y) => y == x);
 
 --- The first element, or `none` of an empty list.

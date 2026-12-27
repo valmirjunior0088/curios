@@ -27,17 +27,16 @@ let rolls(k: Nat, acc: List(Nat)) -> Io(List(Nat)) =>
     | 0 => Io/pure(acc)
     | j + 1 =>
         let d = rand/below(6)!;
-        rolls(j, [d, ..acc])
+        rolls(j, [d.number, ..acc])
     end;
 
--- `below` answers every number under its bound and none past it: over six hundred draws of a die each face turns up, which misses one with a chance below one in `10^40`.
-test below_answers_every_number_under_its_bound_and_none_past_it =>
+-- `below` answers every number under its bound, and its type that there is none past it: over six hundred draws of a die each face turns up, which misses one with a chance below one in `10^40`.
+test below_answers_every_number_under_its_bound =>
     let faces = rolls(600, [])!;
     let one = rand/below(1)!;
     Test/all([
-        Test/equal(List/filter(faces, (d) => d >= 6), []),
         Test/equal(List/filter(List/range(0, 6), (f) => Bool/not(List/contains(faces, f))), []),
-        Test/equal(one, 0)]);
+        Test/equal(one.number, 0)]);
 
 -- `shuffle` answers a reordering of what it is given, every element kept as often as it was there.
 test shuffle_answers_a_reordering_of_its_list =>

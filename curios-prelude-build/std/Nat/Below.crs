@@ -1,0 +1,79 @@
+use /std/{Nat, Option, Eq, Hash, Show, Spell, Fmt, prove}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/Bool/{Holds}
+
+--- A number below `n`: a place among `n` things, a digit to a base, a draw. What answers a number together with its bound answers one of these, so a call that asks for the bound, as `List/get` does of a place, finds it. Name the answer before its number: after `let i = find(n);`, `i.number` is known to be below, where `let k = find(n).number;` keeps the number and leaves its bound behind.
+---
+--- There is no arithmetic on one. The sum of two numbers below `n` need not be below `n`, and a sum that wrapped round would answer a number nobody asked for: reckon on `number`, and say of what comes out that it is below as well, by [`of`] where the facts in scope prove it and by [`try_of`] where the run decides it.
+---
+--- A structure that keeps one beside other fields keeps the number and its proof as two of its own, `at: Nat, @below: Holds(at < n)`: a bound is proved from the proof fields of what is in scope, and not from the fields of their fields.
+pub struct Below(n: Nat): pub Type {
+    --- The number.
+    number: Nat,
+    --- Why it is below `n`.
+    @below: Holds(number < n),
+}
+
+--- `number`, under the evidence that it is below `n`: a literal's is discharged where it is written, and a computed one's from the facts in scope.
+pub let of(@n: Nat, number: Nat, @below: Holds(number < n)) -> Below(n) =>
+    Below { number, @below };
+
+--- `number`, or `none` where it is not below `n`.
+pub let try_of(n: Nat, number: Nat) -> Option(Below(n)) =>
+    match number < n
+    | true => Option/some(of(number))
+    | false => Option/none()
+    end;
+
+-- Why a number is below `n` is a proof, and proofs do not differ. `Eql/Lawful`'s law and `Ord`'s both read it, each from its own equation of the numbers.
+let eq_of_number(@n: Nat, a: Below(n), b: Below(n), same: Eq()(a.number, b.number)) -> Eq()(a, b) =>
+    let refl() = same;
+    Eq/refl();
+
+--- Two are equal when their numbers are.
+satisfy (@n: Nat) -> Eql(Below(n)) {
+    eql(a, b) => a.number == b.number,
+}
+
+satisfy (@n: Nat) -> Eql/Lawful(Below(n)) {
+    eq(a, b, h) => eq_of_number(a, b, prove()),
+    refl(a) => Eql/Lawful/refl(a.number),
+}
+
+satisfy (@n: Nat) -> Cmp(Below(n)) {
+    lt(a, b) => a.number < b.number,
+    le(a, b) => a.number <= b.number,
+}
+
+--- The order of their numbers.
+satisfy (@n: Nat) -> Ord(Below(n)) {
+    ord(a, b) => Nat/ord(a.number, b.number),
+}
+
+satisfy (@n: Nat) -> Ord/Lawful(Below(n)) {
+    flips(a, b) => Ord/Lawful/flips(a.number, b.number),
+    trans(a, b, c, p, q) => Ord/Lawful/trans(a.number, b.number, c.number, p, q),
+    eq(a, b, h) => eq_of_number(a, b, Ord/Lawful/eq(a.number, b.number, h)),
+    is_lt(a, b) => Ord/Lawful/is_lt(a.number, b.number),
+    is_le(a, b) => Ord/Lawful/is_le(a.number, b.number),
+}
+
+--- The number's encoding.
+satisfy (@n: Nat) -> Hash(Below(n)) {
+    hash(a) => Hash/hash(a.number),
+}
+
+--- The number's encoding, in the order of the numbers.
+satisfy (@n: Nat) -> Hash/Key(Below(n)) {
+    mono(a, b) => Hash/Key/mono(a.number, b.number),
+}
+
+--- The number.
+satisfy (@n: Nat) -> Show(Below(n)) {
+    show(a) => Show/show(a.number),
+}
+
+--- As the call over its number that makes it: `Nat/Below/of(3)`.
+satisfy (@n: Nat) -> Spell(Below(n)) {
+    spell(a) => Fmt/render("Nat/Below/of(#)")(a.number),
+}

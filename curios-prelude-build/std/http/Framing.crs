@@ -67,7 +67,7 @@ let length_digits: Nat =
 let length_of(member: Bytes) -> Result(Refusal, Nat) =>
     let digits =
         match Bytes/find_index(member, (b) => Byte/to_nat(b) != '0')
-        | some(first) => Bytes/drop(member, first.at)
+        | some(first) => Bytes/drop(member, first.number)
         | none() => 0x[]
         end;
     match length_digits < Bytes/length(digits) && Bytes/all(digits, octets/is_digit)

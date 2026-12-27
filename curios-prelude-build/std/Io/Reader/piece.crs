@@ -1,19 +1,14 @@
 use /std/{Nat, Bytes, Byte, Bool, Option}
 use /std/Io/{Error}
 use /std/Io/Reader/{Step}
-use /std/Bool/{Holds}
 
--- Where the first `byte` at or after `i` is in `b`, an index within it.
-let index_from(
-    b: Bytes,
-    byte: Byte,
-    i: Nat,
-) -> Option({at: Nat, within: Holds(at < Bytes/length(b))}) =>
+-- The place in `b` of the first `byte` at or after `i`, or `none`.
+let index_from(b: Bytes, byte: Byte, i: Nat) -> Option(Nat/Below(Bytes/length(b))) =>
     match Bool/holds(i < Bytes/length(b))
     | none() => Option/none()
     | some(inside) =>
         match Bytes/get(b, i, @inside) == byte
-        | true => Option/some((at = i, within = inside))
+        | true => Option/some(Nat/Below/of(i, @inside))
         | false => index_from(b, byte, i + 1)
         end
     end;
@@ -39,8 +34,8 @@ pub let until(
 ) -> Step(held, Nat, Error, Bytes) =>
     match index_from(held, delimiter, searched)
     | some(found) =>
-        match found.at <= limit
-        | true => Step/took(Bytes/slice(held, 0, found.at), found.at + 1)
+        match found.number <= limit
+        | true => Step/took(Bytes/slice(held, 0, found.number), found.number + 1)
         | false => Step/refused(Error/of(Error/too_long()))
         end
     | none() =>

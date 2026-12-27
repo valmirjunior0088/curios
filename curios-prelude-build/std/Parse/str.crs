@@ -146,7 +146,7 @@ pub let hex_digit() -> Parse(Str, Nat) =>
     match Option/bind(next, Char/try_to_hex_digit)
     | some(digit) =>
         let _ = char()!;
-        Parse/pure(digit.value)
+        Parse/pure(digit.number)
     | none() => Parse/fail("expected hex digit")
     end;
 

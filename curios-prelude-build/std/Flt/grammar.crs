@@ -203,7 +203,7 @@ pub let hex_value(s: Str) -> Option(Nat) =>
             (c, acc) =>
                 let a = acc!;
                 let digit = Char/try_to_hex_digit(c)!;
-                Option/some(a * 16 + digit.value))
+                Option/some(a * 16 + digit.number))
     end;
 
 --- The float hex text spells, `0x` and all: an optional sign, `0x`, hex digits with an optional point, and an optional `p` exponent, rounded once — and the infinities and NaNs by the names `to_hex_str` writes for them. `none` for any other text.

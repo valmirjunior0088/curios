@@ -327,27 +327,24 @@ pub let flatten(parts: List(Bytes)) -> Bytes =>
 pub let fold(@A: Type, b: Bytes, init: A, f: (Byte, A) -> A) -> A =>
     match b | 0x[] => init | 0x[h, ..t] => fold(t, f(h, init), f) end;
 
---- Where the first byte `pred` accepts is, with the proof that it lies within `b`, or `none`.
-pub let find_index(
-    b: Bytes,
-    pred: (Byte) -> Bool,
-) -> Option({at: Nat, within: Holds(at < length(b))}) =>
+--- The place in `b` of the first byte `pred` accepts, or `none`.
+pub let find_index(b: Bytes, pred: (Byte) -> Bool) -> Option(Nat/Below(length(b))) =>
     Nat/descend(
         (i: Nat) => length(b) - i,
-        (_) => Option({at: Nat, within: Holds(at < length(b))}),
+        (_) => Option(Nat/Below(length(b))),
         (i, ih) =>
             match Bool/holds(i < length(b))
             | none() => Option/none()
             | some(inside) =>
                 match pred(get(b, i, @inside))
-                | true => Option/some((at = i, within = inside))
+                | true => Option/some(Nat/Below/of(i, @inside))
                 | false => ih(i + 1, prove())
                 end
             end,
         0);
 
---- Where the first `x` is, with the proof that it lies within `b`, or `none`.
-pub let index_of(b: Bytes, x: Byte) -> Option({at: Nat, within: Holds(at < length(b))}) =>
+--- The place in `b` of the first `x`, or `none`.
+pub let index_of(b: Bytes, x: Byte) -> Option(Nat/Below(length(b))) =>
     find_index(b, (y) => y == x);
 
 --- Whether `x` occurs in `b`.
@@ -381,11 +378,11 @@ pub let split(b: Bytes, sep: Byte) -> List(Bytes) =>
             match index_of(c.rest, sep)
             | none() => List/reverse([c.rest, ..c.found])
             | some(cut) =>
-                let left = drop/length(c.rest, cut.at + 1);
+                let left = drop/length(c.rest, cut.number + 1);
                 ih(
                     Cutting {
-                        rest = drop(c.rest, cut.at + 1),
-                        found = [slice(c.rest, 0, cut.at), ..c.found] },
+                        rest = drop(c.rest, cut.number + 1),
+                        found = [slice(c.rest, 0, cut.number), ..c.found] },
                     prove())
             end,
         Cutting { rest = b, found = [] });

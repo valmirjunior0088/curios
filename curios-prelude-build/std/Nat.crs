@@ -96,6 +96,10 @@ pub use descend/{let descend}
 pub mod all_below
 pub use all_below/{let all_below}
 
+--- A number below another, with the proof that it is.
+pub mod Below
+pub use Below/{let Below}
+
 --- Division with remainder, certified: `of` hands back the quotient and remainder `/` and `%` compute, with Euclid's identity and the remainder's bound.
 pub mod DivMod
 pub use DivMod/{let DivMod}

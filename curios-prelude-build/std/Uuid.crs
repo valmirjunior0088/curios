@@ -108,7 +108,7 @@ let try_of_digits(digits: List(Char)) -> Option(Bytes) =>
         let h = Char/try_to_hex_digit(high)!;
         let l = Char/try_to_hex_digit(low)!;
         let after = try_of_digits(rest)!;
-        Option/some(0x[Byte/of_nat(h.value * 16 + l.value), ..after])
+        Option/some(0x[Byte/of_nat(h.number * 16 + l.number), ..after])
     | _ => Option/none()
     end;
 

@@ -86,8 +86,8 @@ let field(line: Bytes) -> Result(Refusal, Field) =>
     | none() => Result/failure(Refusal/malformed("a field line is a name, a colon and a value"))
     | some(colon) =>
         match Option/bind(
-            Result/to_option(Str/try_of_bytes(Bytes/slice(line, 0, colon.at))),
-            (name) => Field/read(name, octets/trim(Bytes/drop(line, colon.at + 1))))
+            Result/to_option(Str/try_of_bytes(Bytes/slice(line, 0, colon.number))),
+            (name) => Field/read(name, octets/trim(Bytes/drop(line, colon.number + 1))))
         | some(read) => Result/success(read)
         | none() =>
             Result/failure(

@@ -1,0 +1,35 @@
+-- A number below another: its bound found by the call that asks for one, said again of a number reckoned from it, decided as the program runs, and what a map and a report make of one.
+use /std/{List, Nat, Option, Map, Show, Spell, Test}
+
+-- The item at `i`: `List/get` asks that the place lies within the list, which `i`'s type says.
+let item(l: List(Nat), i: Nat/Below(List/length(l))) -> Nat =>
+    List/get(l, i.number);
+
+-- The place before `i`, and the first before itself: it is below `n` since `i` is.
+let before(@n: Nat, i: Nat/Below(n)) -> Nat/Below(n) =>
+    Nat/Below/of(i.number - 1);
+
+test a_place_below_a_length_reads_the_list_with_no_proof =>
+    let l = [7, 8, 9];
+    Test/all([
+        Test/equal(item(l, Nat/Below/of(2)), 9),
+        Test/equal(item(l, before(Nat/Below/of(2))), 8),
+        Test/equal(item(l, before(Nat/Below/of(0))), 7)]);
+
+test a_number_is_decided_against_its_bound_as_the_program_runs =>
+    let read = (number: Nat) => Option/map(Nat/Below/try_of(3, number), (found) => found.number);
+    Test/all([Test/equal(read(2), Option/some(2)), Test/equal(read(3), Option/none())]);
+
+-- One compares, orders, shows and keys as its number, and spells as the call over it that makes it.
+test one_stands_for_its_number_as_a_key_and_in_a_report =>
+    let low: Nat/Below(10) = Nat/Below/of(2);
+    let high: Nat/Below(10) = Nat/Below/of(9);
+    let held = Map/of_list([(high, "high"), (low, "low")]);
+    Test/all([
+        Test/assert("one equals itself", low == low),
+        Test/assert("two apart are unequal", low != high),
+        Test/assert("the smaller number comes first", low < high),
+        Test/equal(Map/try_get(held, high), Option/some("high")),
+        Test/equal(Map/values(held), ["low", "high"]),
+        Test/equal(Show/show(low), "2"),
+        Test/equal(Spell/spell(low), "Nat/Below/of(2)")]);

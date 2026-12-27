@@ -2199,6 +2199,23 @@ fn a_port_past_sixteen_bits_is_refused_where_it_is_written() {
     .expect("the last port is one, and the number after it is none");
 }
 
+/// A number at a bound is none below it, and is refused where one below is wanted: `Nat/Below/of(3)` at a number below three names the bound nothing discharged, and the number before it is taken.
+#[test]
+fn a_number_at_its_bound_is_refused_where_one_below_is_wanted() {
+    let below_three = |number: &str| {
+        typecheck(&format!(
+            "{HEADER}\nlet row: Nat/Below(3) = Nat/Below/of({number});\nIo/pure(())"
+        ))
+    };
+
+    let refused = below_three("3").expect_err("three is not below three");
+    assert!(
+        refused.contains("of `Nat/Below/of` was not discharged"),
+        "{refused}"
+    );
+    below_three("2").expect("two is below three");
+}
+
 /// A list hands over what it was asked for or the call is refused where it is written: `List/take` of more than a list holds and `List/zip` of two lengths each name the bound nothing discharged, where one answered the whole list and the other dropped what the longer one held past the shorter; each is taken within its bound.
 #[test]
 fn a_take_past_the_end_and_a_zip_of_two_lengths_are_refused_where_they_are_written() {

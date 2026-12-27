@@ -22,22 +22,16 @@ let number(t: Bytes, at: Nat, @fits: Holds(at + 3 <= Bytes/length(t))) -> Nat =>
     Byte/to_nat(Bytes/get(t, at)) + 256 * Byte/to_nat(Bytes/get(t, at + 1))
         + 65536 * Byte/to_nat(Bytes/get(t, at + 2));
 
--- Which record of `records` a search found.
-struct Found(records: Nat): Type {
-    index: Nat,
-    @inside: Holds(index < records),
-}
-
--- The record holding `key`, or `none` where none does: a search by halves over `records` records that ascend and never meet, reading each one's first and last key by `first` and `last` — a scalar, or a pair of them as one number.
+-- The place of the record holding `key`, or `none` where none does: a search by halves over `records` records that ascend and never meet, reading each one's first and last key by `first` and `last` — a scalar, or a pair of them as one number.
 let find(
     records: Nat,
     first: (i: Nat, Holds(i < records)) -> Nat,
     last: (i: Nat, Holds(i < records)) -> Nat,
     key: Nat,
-) -> Option(Found(records)) =>
+) -> Option(Nat/Below(records)) =>
     Nat/descend(
         (span: Span(records)) => span.hi - span.lo,
-        (_) => Option(Found(records)),
+        (_) => Option(Nat/Below(records)),
         (span, again) =>
             match span.lo < span.hi
             | false => Option/none()
@@ -50,7 +44,7 @@ let find(
                     again(Span(records) { lo = span.lo, hi = mid }, prove())
                 | last(mid, inside) < key =>
                     again(Span(records) { lo = mid + 1, hi = span.hi }, prove())
-                | _ => Option/some(Found(records) { index = mid })
+                | _ => Option/some(Nat/Below/of(mid))
                 end
             end,
         Span(records) { lo = 0, hi = records });
@@ -65,8 +59,8 @@ pub let class(table: Bytes, missing: Nat, c: Char) -> Nat =>
         (i, _) => number(table, 7 * i + 3),
         Char/to_nat(c))
     | some(found) =>
-        let room: Holds(7 * found.index + 7 <= Bytes/length(table)) = prove();
-        Byte/to_nat(Bytes/get(table, 7 * found.index + 6))
+        let room: Holds(7 * found.number + 7 <= Bytes/length(table)) = prove();
+        Byte/to_nat(Bytes/get(table, 7 * found.number + 6))
     | none() => missing
     end;
 
@@ -258,12 +252,12 @@ pub let mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char
             Nat/all_below/at(
                 records,
                 (j) => record_lands(table, j),
-                found.index,
+                found.number,
                 landing,
-                found.inside);
-        match record_at(table, found.index)
+                found.below);
+        match record_at(table, found.number)
         | some(r) => onto(c, r, fact)
-        | none() => match present(table, found.index, prove()) end
+        | none() => match present(table, found.number, prove()) end
         end
     end;
 
@@ -355,17 +349,17 @@ pub let decomposition(
             Nat/all_below/at(
                 count,
                 (j) => entry_within(entries, scalars, j),
-                found.index,
+                found.number,
                 within,
-                found.inside);
-        match 7 * found.index + 7 <= Bytes/length(entries)
+                found.below);
+        match 7 * found.number + 7 <= Bytes/length(entries)
         | true =>
             Option/some(
                 spelled(
                     scalars,
                     landing,
-                    number(entries, 7 * found.index + 3),
-                    Byte/to_nat(Bytes/get(entries, 7 * found.index + 6)),
+                    number(entries, 7 * found.number + 3),
+                    Byte/to_nat(Bytes/get(entries, 7 * found.number + 6)),
                     fact))
         | false => match fact end
         end
@@ -406,11 +400,11 @@ pub let composite(
             Nat/all_below/at(
                 count,
                 (j) => composite_lands(table, j),
-                found.index,
+                found.number,
                 landing,
-                found.inside);
-        match 9 * found.index + 9 <= Bytes/length(table)
-        | true => Option/some(Char { code = number(table, 9 * found.index + 6), @valid = fact })
+                found.below);
+        match 9 * found.number + 9 <= Bytes/length(table)
+        | true => Option/some(Char { code = number(table, 9 * found.number + 6), @valid = fact })
         | false => match fact end
         end
     end;

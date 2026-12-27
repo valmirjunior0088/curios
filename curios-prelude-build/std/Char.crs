@@ -312,12 +312,12 @@ pub let of_hex_digit(nibble: Nat, @ok: Holds(nibble < 0x10)) -> Char =>
             @valid = Valid/below_surrogates(nibble - 10 + 'a', prove()) }
     end;
 
---- The value of a hexadecimal digit in either case, beside the proof that it is below sixteen, or `none`.
-pub let try_to_hex_digit(c: Char) -> Option({value: Nat, below: Holds(value < 0x10)}) =>
+--- The value of a hexadecimal digit in either case, or `none`.
+pub let try_to_hex_digit(c: Char) -> Option(Nat/Below(0x10)) =>
     match
-    | is_ascii_digit(c) => Option/some((value = c.code - '0', below = prove()))
-    | Nat/in_range(c.code, 'a', 'f') => Option/some((value = c.code - 'a' + 10, below = prove()))
-    | Nat/in_range(c.code, 'A', 'F') => Option/some((value = c.code - 'A' + 10, below = prove()))
+    | is_ascii_digit(c) => Option/some(Nat/Below/of(c.code - '0'))
+    | Nat/in_range(c.code, 'a', 'f') => Option/some(Nat/Below/of(c.code - 'a' + 10))
+    | Nat/in_range(c.code, 'A', 'F') => Option/some(Nat/Below/of(c.code - 'A' + 10))
     | _ => Option/none()
     end;
 
