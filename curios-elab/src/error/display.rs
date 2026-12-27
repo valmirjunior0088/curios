@@ -2162,6 +2162,8 @@ impl Displayed<'_> {
             // A case the facts in scope would have closed had they refuted it: what they were is said beneath the value, and nothing where none was read.
             Error::MatrixUncovered {
                 value,
+                beside,
+                more,
                 indexed,
                 refusal,
             } => {
@@ -2171,8 +2173,17 @@ impl Displayed<'_> {
                     f.stating("its indices are not provably impossible at the scrutinee's");
                 }
                 refused(f, refusal, spelling);
+                if !beside.is_empty() {
+                    f.stating(format_args!("no arm matches {} either", codes(beside)));
+                }
+                if *more > 0 {
+                    f.stating(format_args!("no arm names {} more", counted(*more, "case")));
+                }
                 if *indexed {
-                    f.stating("write the arm");
+                    f.stating(match beside.is_empty() && *more == 0 {
+                        true => "write the arm",
+                        false => "write the arms",
+                    });
                 }
             }
             Error::MatrixGuarded {

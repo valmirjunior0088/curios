@@ -832,7 +832,7 @@ Arms have no priority: the order they are written in never changes what a match 
 
 - two arms that match one value, neither a case of the other: `(true, _)` and `(_, true)` meet at `(true, true)`;
 - an arm no value reaches: one written after an arm it is a case of, and a final `_` after arms that cover every case already;
-- a value no arm matches, which neither the facts in scope nor the matched value itself rules out: `(some(_), none())`, beneath it the facts read where it stands.
+- a value no arm matches, which neither the facts in scope nor the matched value itself rules out: `(some(_), none())`, beneath it the facts read where it stands, then up to two more cases no arm matches and how many more no arm names.
 
 Why: [Patterns are compiled where their types are known](design/surface/patterns-are-compiled-where-their-types-are-known.md).
 

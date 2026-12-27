@@ -270,6 +270,8 @@ impl Unreached {
         match self {
             Self::Uncovered { value, indexed } => Error::MatrixUncovered {
                 value: value.clone(),
+                beside: Vec::new(),
+                more: 0,
                 indexed: *indexed,
                 refusal,
             },
@@ -1310,6 +1312,8 @@ macro_rules! parts {
             }
             Self::MatrixUncovered {
                 value: _,
+                beside: _,
+                more: _,
                 indexed: _,
                 refusal,
             }
@@ -1894,9 +1898,11 @@ pub enum Error {
     BindCannotFail {
         pattern: String,
     },
-    /// A value no arm matches, written as the pattern that matches it: the cases read on the way to it, and `_` wherever none was. `indexed` says the case left out is a constructor of an indexed family, which inversion excuses only where its indices clash with the scrutinee's. `refusal` is what the procedure that proves a bound said of the facts in scope where the case stands, which refute nothing there.
+    /// A value no arm matches, written as the pattern that matches it: the cases read on the way to it, and `_` wherever none was. `indexed` says the case left out is a constructor of an indexed family, which inversion excuses only where its indices clash with the scrutinee's. `refusal` is what the procedure that proves a bound said of the facts in scope where the case stands, which refute nothing there. `beside` is each of the next few cases of the same dispatch that no arm matches either, asked as this one was, and `more` how many after them no arm names, which were not asked, so a match is told at once how much it leaves out.
     MatrixUncovered {
         value: String,
+        beside: Vec<String>,
+        more: usize,
         indexed: bool,
         refusal: Box<Refusal>,
     },
@@ -3540,6 +3546,35 @@ impl Error {
         match arms.is_empty() {
             true => *error,
             false => Self::InArms { arms, error },
+        }
+    }
+
+    /// The case this error says no arm matches, where it says so of one.
+    pub fn uncovered(&self) -> Option<&str> {
+        match self.raised() {
+            Self::MatrixUncovered { value, .. } => Some(value),
+            _ => None,
+        }
+    }
+
+    /// This refusal of a case no arm matches, naming `cases` beside it, later ones of its dispatch that no arm matches either, and saying that no arm names `unnamed` after them. Another refusal, as it stands.
+    pub fn beside(mut self, cases: Vec<String>, unnamed: usize) -> Self {
+        if let Some((beside, more)) = self.cases_beside_mut() {
+            *beside = cases;
+            *more = unnamed;
+        }
+
+        self
+    }
+
+    /// The cases a refusal of one names beside it and how many more it counts, under what else was stamped over it.
+    fn cases_beside_mut(&mut self) -> Option<(&mut Vec<String>, &mut usize)> {
+        match self {
+            Self::MatrixUncovered { beside, more, .. } => Some((beside, more)),
+            Self::Located { error, .. }
+            | Self::InScope { error, .. }
+            | Self::InArms { error, .. } => error.cases_beside_mut(),
+            _ => None,
         }
     }
 

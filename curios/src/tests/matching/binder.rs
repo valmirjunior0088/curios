@@ -262,6 +262,65 @@ fn a_value_no_arm_matches_is_reported_as_its_pattern() {
     }
 }
 
+// The cases of one dispatch that no arm matches are told at once, in the order its family declares them, a nested one as the value it is of: three by name, and how many more no arm names. A case its indices rule out is none of them, and neither is one the facts in scope refute, asked after the first was refused as it would have been before it.
+#[test]
+fn every_case_no_arm_matches_is_told_at_once() {
+    for (function, told, untold) in [
+        (
+            "let f(l: Light) -> Nat => match l | red() => 0 end;",
+            &[
+                "no arm matches `amber()`\n",
+                "no arm matches `green()` either",
+            ][..],
+            "`red()`",
+        ),
+        (
+            "let f(o: Option(Light)) -> Nat => match o | some(red()) => 0 | none() => 1 end;",
+            &[
+                "no arm matches `some(amber())`\n",
+                "no arm matches `some(green())` either",
+            ],
+            "`none()`",
+        ),
+        (
+            "let f(l: Light) -> Nat => match l | red() => 0 | amber() => 1 end;",
+            &["no arm matches `green()`\n"],
+            " either",
+        ),
+        (
+            "let f(k: Key) -> Nat => match k | up() => 0 end;",
+            &[
+                "no arm matches `down()`\n",
+                "no arm matches `left()`, `right()` either\n│  no arm names 2 cases more\n",
+            ],
+            "`fire()`",
+        ),
+        (
+            "let f(a: At(0)) -> Nat => match a | zero() => 0 end;",
+            &[
+                "no arm matches `any(_)`\n",
+                "no arm matches `also(_)` either\n│  write the arms",
+            ],
+            "`one()`",
+        ),
+        (
+            "let lit(l: Light) -> Bool => match l | green() => false | _ => true end;\nlet f(l: Light, @q: Holds(lit(l))) -> Nat => match l | red() => 0 end;",
+            &["no arm matches `amber()`\n"],
+            "`green()`",
+        ),
+    ] {
+        let report = error(&fill!(
+            "use /std/{Bool, Nat, Option}\nuse /std/Bool/{Holds}\ninduct Light: pub Type | red() | amber() | green() end\ninduct Key: pub Type | up() | down() | left() | right() | fire() | quit() end\ninduct At: (Nat) -> Type | zero(): (0) | one(): (1) | any(n: Nat): (n) | also(n: Nat): (n) end\n${function}\n/std/print(\"\")\n",
+            function
+        ));
+
+        assert!(
+            told.iter().all(|told| report.contains(told)) && !report.contains(untold),
+            "{report}"
+        );
+    }
+}
+
 // An arm written after one it is a case of is reached by no value, and so is a final `_` after arms that cover every case: each is refused where it is written, with an arm before it that takes its values.
 #[test]
 fn an_arm_no_value_reaches_is_refused() {

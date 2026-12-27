@@ -955,6 +955,9 @@ struct Compiler<'m> {
     misshapen: cell::Cell<bool>,
 }
 
+/// How many cases of a dispatch are asked after beside the first that no arm matches, to be named with it where none matches them either: a family may declare any number, each is asked of the facts in scope, and a reader is served by a few and the count, three in all as a goal's report offers three fits.
+const CASES_BESIDE: usize = 2;
+
 /// The row that cannot fail, while the rows before it are read.
 struct Fallthrough<'m> {
     /// Which row it is.
@@ -2037,7 +2040,7 @@ impl<'m> Compiler<'m> {
             };
             let mut waited = false;
             let mut arms = Vec::with_capacity(cases.len());
-            for tag in &cases {
+            for (place, tag) in cases.iter().enumerate() {
                 // The arm of a named case over the rows that reach it: the ones that name it, and the ones that write a binder where they do. The one row that names a case names a payload it binds by its own binder, as a match written one level deep does; a payload a pattern takes apart, a payload no row writes, and every payload of a case several rows name, is a binder of the compiler's. Each row's patterns meet the payloads by its own marks ([`payload_fills`]), so two rows may write different hidden payloads.
                 if let Some(group) = groups.remove(&tag.as_string()) {
                     let payload = split.payload(context, tag)?;
@@ -2077,7 +2080,31 @@ impl<'m> Compiler<'m> {
                     arms.push(arm?);
                 } else if unnamed.contains(&tag.as_string()) {
                     let waiting = self.waiting;
-                    arms.push(self.unnamed(context, &split, tag, &column, second.as_ref())?);
+                    match self.unnamed(context, &split, tag, &column, second.as_ref()) {
+                        Ok(arm) => arms.push(arm),
+                        // The next few cases no row names are asked as they would have been, so one refusal names those no arm matches either, and the rest are counted and not asked. A named case's arm is not read for it.
+                        Err(refused) => {
+                            let later = cases[place + 1..]
+                                .iter()
+                                .filter(|tag| unnamed.contains(&tag.as_string()))
+                                .collect::<Vec<_>>();
+                            let (asked, more) = later.split_at(later.len().min(CASES_BESIDE));
+                            let mut beside = Vec::new();
+                            for tag in asked {
+                                let other =
+                                    self.unnamed(context, &split, tag, &column, second.as_ref());
+                                let other = other.err();
+                                beside.extend(
+                                    other
+                                        .as_ref()
+                                        .and_then(Error::uncovered)
+                                        .map(str::to_string),
+                                );
+                            }
+
+                            return Err(refused.beside(beside, more.len()));
+                        }
+                    }
                     waited |= self.waiting > waiting;
                 }
             }
