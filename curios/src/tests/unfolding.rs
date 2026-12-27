@@ -108,7 +108,7 @@ fn a_guard_over_a_web_puts_forms_over_other_binders_to_no_equation() {
     );
 }
 
-/// A `&&` web of twenty definitions, each naming the one before it twice, claimed `true`: a graph of a node a definition and a tree of a million paths, which the converters flatten before they peel it against the literal. It is refused for the mismatch it is, inside the default budget, because a connective is flattened once per subterm; flattened once per path, the comparison ran the declaration out of its budget from sixteen definitions on. Not a measurement — a refusal to regress to exhaustion.
+/// A `&&` web of twenty definitions, each naming the one before it twice, claimed `true`: a graph of a node a definition and a tree of a million paths. It is refused for the mismatch it is, inside the default budget, because each conjunction is a match on its first operand, which is read to where it sticks while its arms stay as written: one path of the web is read, as deep as the web is. Not a measurement — a refusal to regress to exhaustion.
 #[test]
 fn a_conjunction_web_of_twenty_definitions_is_refused_as_a_mismatch() {
     let outcome = compile_only(&conjunctions(20));

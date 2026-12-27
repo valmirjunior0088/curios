@@ -2,9 +2,9 @@
 
 use {crate::test_support::*, curios_common::fill};
 
-// A refinement on a boolean connective reaches every spelling of the scrutinee that reduces to it. `x && g(7)` is the scrutinee; the occurrence is spelled `x && h(7)`, with `h` a different function folding to the same `true`, so the written key misses and the two have to meet through their canonical forms — every operand reduced, on both sides. That is the form each checker's `refined_reduct` brings a probed value and an entry's key to, which is what keeps them reaching the same occurrences when `&&` leaves its right operand as written behind a stuck left. The connectives are tagged in `Term::head_key`: untagged, an operator-spelled scrutinee would register a key nothing looks up, and not even `x && g(7)` itself would refine.
+// A refinement on an operator of `Bool` reaches every spelling of the scrutinee that reduces to it. `x && g(7)` is the scrutinee; the occurrence is spelled `x && h(7)`, with `h` a different function folding to the same `true`, so the written key misses. Each is stuck at the match on `x` that `/std`'s `and` is, whose arms are `g(7)` and `h(7)` as written, so the two are one by conversion alone, which each checker's `refined_reduct` asks.
 //
-// Two occurrences, two routes to the same intrinsic. `x && h(7)` arrives at each reducer as the witness projection the scrutinee was written as; `Bool/and(x, h(7))` arrives under the wrapper's own head, which no key is gated on, and becomes the intrinsic only once the wrapper unfolds. In both checkers each is decided at the stuck reduct, brought to operand-canonical form by `refined_reduct`.
+// Two occurrences, two routes to that match. `x && h(7)` arrives at each reducer as the witness projection the scrutinee was written as, and `Bool/and(x, h(7))` as a call of the definition.
 //
 // Both checkers run this.
 #[test]

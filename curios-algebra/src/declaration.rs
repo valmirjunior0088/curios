@@ -7,7 +7,7 @@
 pub enum Carrier {
     /// The whole numbers, ℕ or ℤ.
     Integral(Integral),
-    /// The two-element Boolean algebra.
+    /// The truth values, which a comparison answers.
     Boolean,
     /// The 256 values of a byte.
     Byte,
