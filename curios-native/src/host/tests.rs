@@ -47,7 +47,7 @@ fn a_serial_speed_is_neither_zero_nor_past_a_speed_setting() {
     assert_eq!(serial_speed(u64::from(u32::MAX) + 1), None);
 }
 
-/// What a program's user meets is named whichever number this system gives it. A quota is no full disk, and the number of a missing terminal is one other opens answer, so each stays a number here.
+/// What a program's user meets is named whichever number this system gives it. A quota is no full disk, and the number of a missing terminal is one other opens answer, so each stays a number here, as `EINVAL` does, which a system says of much.
 #[test]
 fn an_errno_a_user_meets_is_named() {
     use rustix::io::Errno;
@@ -66,6 +66,7 @@ fn an_errno_a_user_meets_is_named() {
         (Errno::ROFS, Failure::ReadOnlyDisk),
         (Errno::DQUOT, numbered(Errno::DQUOT)),
         (Errno::NXIO, numbered(Errno::NXIO)),
+        (Errno::INVAL, numbered(Errno::INVAL)),
         (Errno::NOTTY, numbered(Errno::NOTTY)),
     ] {
         assert_eq!(failure_from_error(std::io::Error::from(errno)), failure);
@@ -87,4 +88,50 @@ fn an_error_with_no_errno_is_named_and_never_numbered() {
         failure_from_error(std::io::Error::from_raw_os_error(5)),
         Failure::Other(5)
     );
+}
+
+/// What no system takes is refused by its own name before one is asked, and never by the number a system would give: a zero byte wherever it stands, and a variable with no name. What a system may be asked passes, a value with an `=` in it among them.
+#[test]
+fn what_no_system_takes_is_refused_by_its_own_name() {
+    let boxed = |parts: &[&[u8]]| {
+        parts
+            .iter()
+            .map(|&part| Box::from(part))
+            .collect::<Vec<Box<[u8]>>>()
+    };
+    let program = |argv: &[&[u8]], cwd: Option<&[u8]>, env: &[&[u8]]| {
+        a_program(&boxed(argv), cwd, &boxed(env))
+    };
+
+    assert_eq!(a_path(b"ab"), Ok(()));
+    assert_eq!(a_path(b"a\0b"), Err(Failure::ZeroByte));
+
+    for (name, answer) in [
+        ("A", Ok(())),
+        ("A\0B", Err(Failure::ZeroByte)),
+        ("", Err(Failure::UnnamedVariable)),
+        ("A=B", Err(Failure::UnnamedVariable)),
+    ] {
+        assert_eq!(a_variable(name.as_bytes()), answer, "{name:?}");
+    }
+
+    assert_eq!(program(&[b"cc", b"-c"], Some(b"/src"), &[b"A=b=c"]), Ok(()));
+    assert_eq!(
+        program(&[b"cc", b"a\0b"], None, &[]),
+        Err(Failure::ZeroByte)
+    );
+    assert_eq!(
+        program(&[b"cc"], Some(b"/s\0rc"), &[]),
+        Err(Failure::ZeroByte)
+    );
+    assert_eq!(
+        program(&[b"cc"], None, &[b"A=b\0c"]),
+        Err(Failure::ZeroByte)
+    );
+    for entry in [&b"=b"[..], b""] {
+        assert_eq!(
+            program(&[b"cc"], None, &[entry]),
+            Err(Failure::UnnamedVariable)
+        );
+    }
 }

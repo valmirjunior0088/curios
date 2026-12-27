@@ -248,7 +248,7 @@ fn killing_a_running_child_ends_it_by_its_signal() {
     );
 }
 
-/// An empty `argv` names no program, a NUL fits in no C string, and an environment entry needs a name before its `=`: each is `EINVAL`, as `execve` and `setenv` answer, and none starts anything.
+/// An empty `argv` names no program, a NUL fits in no C string, and an environment entry needs a name before its `=`: each is refused by its own name, the first as `execve` refuses it, and none starts anything.
 #[test]
 fn spawning_refuses_what_no_program_can_be() {
     const EINVAL: u32 = 22;
@@ -264,12 +264,11 @@ fn spawning_refuses_what_no_program_can_be() {
             StdioMode::Null,
         )
     };
-    let refused = Err(Failure::Other(EINVAL));
 
-    assert_eq!(spawn(vec![], None, vec![]), refused);
+    assert_eq!(spawn(vec![], None, vec![]), Err(Failure::Other(EINVAL)));
     assert_eq!(
         spawn(vec![Box::from(*b"/bin/e\0cho")], None, vec![]),
-        refused
+        Err(Failure::ZeroByte)
     );
     assert_eq!(
         spawn(
@@ -277,7 +276,7 @@ fn spawning_refuses_what_no_program_can_be() {
             Some(Box::from(*b"/t\0mp")),
             vec![]
         ),
-        refused
+        Err(Failure::ZeroByte)
     );
     assert_eq!(
         spawn(
@@ -285,11 +284,11 @@ fn spawning_refuses_what_no_program_can_be() {
             None,
             vec![Box::from(*b"=x")]
         ),
-        refused
+        Err(Failure::UnnamedVariable)
     );
     assert_eq!(
         spawn(vec![Box::from(*b"/bin/echo")], None, vec![Box::default()]),
-        refused
+        Err(Failure::UnnamedVariable)
     );
 }
 

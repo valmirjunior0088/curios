@@ -25,9 +25,9 @@ fn read_all_reads_a_seeded_file() {
     assert_eq!(io.output(), b"file contents");
 }
 
-// A path holding a NUL byte can name nothing, so each row that takes a path refuses it as invalid, `EINVAL`, as a child's argument holding one is, never as a failure the system gave no number; the same call at a path that is merely missing answers as the system does.
+// A path holding a zero byte can name nothing, so each row that takes a path refuses it by that name and asks the system nothing; the same call at a path that is merely missing answers as the system does.
 #[test]
-fn a_path_holding_a_nul_byte_is_refused_as_invalid() {
+fn a_path_holding_a_zero_byte_is_told_so() {
     for (call, missing) in [
         ("File/read_all(${path})", "nope: nothing is there"),
         ("File/write_all(${path}, 0x[0x61])", "done"),
@@ -36,7 +36,7 @@ fn a_path_holding_a_nul_byte_is_refused_as_invalid() {
         for (path, answer) in [
             (
                 "Path/of_bytes(0x[0x61, 0x00, 0x62])",
-                "a\0b: the system's error 22",
+                "a\0b: what was handed over holds a zero byte, which no system takes",
             ),
             ("Path/of_str(\"nope\")", missing),
         ] {
@@ -92,6 +92,8 @@ fn read_all_of_a_missing_path_is_not_found() {
                 | read_only_disk() => /std/print("read only disk")
                 | lookup_failed() => /std/print("lookup failed")
                 | no_terminal() => /std/print("no terminal")
+                | zero_byte() => /std/print("zero byte")
+                | unnamed_variable() => /std/print("unnamed variable")
                 | too_long() => /std/print("too long")
                 | not_text(_) => /std/print("not text")
                 | invalid_reply() => /std/print("invalid reply")

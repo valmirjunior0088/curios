@@ -84,12 +84,12 @@ fn a_writing_open_under_a_missing_directory_is_refused_until_the_directory_exist
     assert!(host.file_open(Box::from(*b"a/b.txt"), Mode::Append).is_ok());
 }
 
-/// A path that holds a NUL fits in no C string, so every row that takes a path refuses it as `EINVAL`, as the native host does, before anything is looked for.
+/// A path that holds a NUL fits in no C string, so every row that takes a path refuses it as `ZeroByte`, as the native host does, before anything is looked for.
 #[test]
 fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
     let (host, _io) = MockHost::builder().build();
     let nul = || Box::from(*b"a\0b");
-    let refused = Err(Failure::Other(ErrnoCodes::EINVAL));
+    let refused = Err(Failure::ZeroByte);
 
     for mode in [Mode::Read, Mode::Write] {
         assert_eq!(host.file_open(nul(), mode).map(drop), refused);
@@ -327,7 +327,7 @@ fn a_lookup_and_a_variable_are_refused_as_the_native_host_refuses_them() {
     );
     assert_eq!(
         come(&host, host.dns_lookup(Box::from(*b"local\0host"), 80)),
-        Err(Failure::NotFound)
+        Err(Failure::ZeroByte)
     );
     assert_eq!(
         come(&host, host.dns_lookup(Box::from(*b"example.com"), 65_536)),
@@ -533,9 +533,9 @@ fn a_rename_refuses_what_the_system_refuses() {
     );
 }
 
-/// A spawn that names no program at all is refused as invalid before any script is looked for, as the native host refuses it.
+/// A spawn that names no program, or hands one what no system takes, is refused before any script is looked for, as the native host refuses it.
 #[test]
-fn a_spawn_that_names_no_program_is_refused_as_invalid() {
+fn a_spawn_no_system_takes_is_refused_as_the_native_host_refuses_it() {
     let (host, _io) = MockHost::builder()
         .children([("greet", "hello", "", ChildExit::Code(0))])
         .build();
@@ -550,12 +550,11 @@ fn a_spawn_that_names_no_program_is_refused_as_invalid() {
         )
         .err()
     };
-    let invalid = Some(Failure::Other(ErrnoCodes::EINVAL));
 
-    assert_eq!(spawn(&[], &[]), invalid);
-    assert_eq!(spawn(&[b"greet", b"a\0b"], &[]), invalid);
-    assert_eq!(spawn(&[b"greet"], &[b"=x"]), invalid);
-    assert_eq!(spawn(&[b"greet"], &[b""]), invalid);
+    assert_eq!(spawn(&[], &[]), Some(Failure::Other(ErrnoCodes::EINVAL)));
+    assert_eq!(spawn(&[b"greet", b"a\0b"], &[]), Some(Failure::ZeroByte));
+    assert_eq!(spawn(&[b"greet"], &[b"=x"]), Some(Failure::UnnamedVariable));
+    assert_eq!(spawn(&[b"greet"], &[b""]), Some(Failure::UnnamedVariable));
     assert_eq!(spawn(&[b"greet", b"a"], &[b"NAME=x"]), None);
 }
 

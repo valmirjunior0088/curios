@@ -14,10 +14,6 @@ pub mod low_bytes
 
 use /std/{Bytes, Str, List, Option, Io, Path, Proc, Show, rand}
 
---- An argument refused before any host call, by the errno `/sys/errno` names for it.
-pub let invalid: Io/Error =
-    Io/Error/of(Io/Error/other(/sys/errno/inval));
-
 --- `attempt`, whose failure names `subject`: what an operation handed a path, a program or an address answers, whichever of its steps fails. One on what is open already names nothing.
 pub let naming(
     @A: Type,

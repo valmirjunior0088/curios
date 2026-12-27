@@ -58,12 +58,10 @@ pub struct Lookup {
     pub port: u16,
 }
 
-/// The host and port a lookup asks for, or the failure that refuses it before any lookup starts: a host that is not UTF-8, or holds the NUL that ends a C string, names nothing a resolver can find, which is `NotFound`, and a port past 65535 is no port, which is `EINVAL`. Both hosts ask it, so a lookup the native host refuses is one the scripted host refuses too.
+/// The host and port a lookup asks for, or the failure that refuses it before any lookup starts: a host that holds a NUL is `ZeroByte`, one that is not UTF-8 names nothing a resolver can find, which is `NotFound`, and a port past 65535 is no port, which is `EINVAL`. Both hosts ask it, so a lookup the native host refuses is one the scripted host refuses too.
 pub fn lookup_address(host: &[u8], port: u64) -> Result<Lookup, Failure> {
+    without_zero_byte(host)?;
     let host = str::from_utf8(host).map_err(|_| Failure::NotFound)?;
-    if host.contains('\0') {
-        return Err(Failure::NotFound);
-    }
     let port = u16::try_from(port)
         .map_err(|_| failure_from_error(std::io::Error::from(rustix::io::Errno::INVAL)))?;
 
@@ -73,29 +71,51 @@ pub fn lookup_address(host: &[u8], port: u64) -> Result<Lookup, Failure> {
     })
 }
 
-/// Whether `name` can name an environment variable at all: an empty name cannot, nor one holding the `=` that ends a name in `NAME=VALUE` or the NUL that ends a C string. Both hosts ask it, so such a name is absent from either.
-pub fn names_a_variable(name: &[u8]) -> bool {
-    !name.is_empty() && !name.contains(&b'=') && !name.contains(&0)
+/// That `bytes` hold no NUL, or `ZeroByte`: a system takes what it is handed as a C string, which a NUL ends.
+fn without_zero_byte(bytes: &[u8]) -> Result<(), Failure> {
+    match bytes.contains(&0) {
+        true => Err(Failure::ZeroByte),
+        false => Ok(()),
+    }
 }
 
-/// Whether `path` can name anything at all: a NUL fits in no C string, so a path holding one is refused as invalid before the system is asked, as `rustix` refuses it and [`names_a_program`] refuses a child's. Both hosts ask it, so such a path is refused by either on every row that takes one, the native serial open by `rustix`, which answers the same `EINVAL`.
-pub fn names_a_path(path: &[u8]) -> bool {
-    !path.contains(&0)
+/// That `name` can name an environment variable, or why it cannot: `ZeroByte`, or `UnnamedVariable` for one that is empty or holds the `=` that ends a name in `NAME=VALUE`. Both hosts ask it, so such a name is absent from either.
+pub fn a_variable(name: &[u8]) -> Result<(), Failure> {
+    without_zero_byte(name)?;
+
+    match name.is_empty() || name.contains(&b'=') {
+        true => Err(Failure::UnnamedVariable),
+        false => Ok(()),
+    }
+}
+
+/// That `path` can name something, or `ZeroByte`. Asked before the system is, whose own answer would be `EINVAL` and say nothing of why. Both hosts ask it, so such a path is refused alike by either on every row that takes one.
+pub fn a_path(path: &[u8]) -> Result<(), Failure> {
+    without_zero_byte(path)
 }
 
 /// The path a process opens its controlling terminal by, on every system the native host runs on.
 pub const CONTROLLING_TERMINAL: &[u8] = b"/dev/tty";
 
-/// Whether `argv`, `cwd` and `env` can name a program to start at all: an empty `argv` names none, a NUL fits in no C string, and an environment entry needs a name before its `=`. Both hosts ask it, so such a program is refused as invalid by either.
-pub fn names_a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> bool {
-    let no_nul = |bytes: &[u8]| !bytes.contains(&0);
+/// That `argv`, `cwd` and `env` can be handed to a program, or why the first of them that cannot is not: `ZeroByte`, `UnnamedVariable` for an entry with no name before its `=`, and `EINVAL` for an empty `argv`, which names no program. Both hosts ask it, so such a program is refused alike by either.
+pub fn a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> Result<(), Failure> {
+    if argv.is_empty() {
+        return Err(failure_from_error(std::io::Error::from(
+            rustix::io::Errno::INVAL,
+        )));
+    }
+    for part in argv.iter().map(|arg| &**arg).chain(cwd) {
+        without_zero_byte(part)?;
+    }
+    for entry in env {
+        without_zero_byte(entry)?;
+        a_variable(match entry.iter().position(|&byte| byte == b'=') {
+            Some(end) => &entry[..end],
+            None => &entry[..],
+        })?;
+    }
 
-    !argv.is_empty()
-        && argv.iter().all(|arg| no_nul(arg))
-        && cwd.is_none_or(no_nul)
-        && env
-            .iter()
-            .all(|entry| no_nul(entry) && !entry.is_empty() && entry[0] != b'=')
+    Ok(())
 }
 
 /// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures, and so do the two errnos of too many open files, whose kind is not stable; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`. A failure only its call site can name is mapped there.

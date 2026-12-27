@@ -53,6 +53,10 @@ pub induct Reason: pub Type
 | lookup_failed()
 --- The process has no terminal, or what was given is none.
 | no_terminal()
+--- What was to be handed to the system holds a zero byte, which would end it there: a path, a program's argument, its working directory, the name or the value of a variable, or a host to look up.
+| zero_byte()
+--- The name of a variable in a program's environment is empty or holds `=`, which would end it there.
+| unnamed_variable()
 --- What was read is past the bound its reader states.
 | too_long()
 --- What was read is not text: the length of its longest prefix that is.
@@ -93,6 +97,8 @@ satisfy Show(Reason) {
         | read_only_disk() => "the disk is read-only"
         | lookup_failed() => "the name could not be looked up"
         | no_terminal() => "there is no terminal"
+        | zero_byte() => "what was handed over holds a zero byte, which no system takes"
+        | unnamed_variable() => "an environment variable's name is empty or holds `=`"
         | too_long() => "it is longer than the limit"
         | not_text(valid) => Fmt/render("it is not text from byte offset %")(valid)
         | invalid_reply() => "the answer was one the system cannot give"

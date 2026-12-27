@@ -723,7 +723,7 @@ fn a_finished_tls_stream_still_reads_its_peer_to_the_end() {
     );
 }
 
-/// A lookup is refused before it starts when it names nothing a resolver could find — a host that is not UTF-8, or holds a NUL — or a port past the sixteen bits a port is.
+/// A lookup is refused before it starts for a host that is not UTF-8, which names nothing a resolver could find, one that holds a NUL, or a port past the sixteen bits a port is.
 #[test]
 fn a_lookup_of_no_host_or_no_port_is_refused_before_it_starts() {
     const EINVAL: u32 = 22;
@@ -736,7 +736,7 @@ fn a_lookup_of_no_host_or_no_port_is_refused_before_it_starts() {
     );
     assert_eq!(
         come(&host, host.dns_lookup(Box::from(*b"local\0host"), 80)),
-        Err(Failure::NotFound)
+        Err(Failure::ZeroByte)
     );
     assert_eq!(
         come(&host, host.dns_lookup(Box::from(*b"localhost"), 65_536)),

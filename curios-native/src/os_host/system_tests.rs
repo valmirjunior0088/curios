@@ -2,7 +2,6 @@
 
 use {
     super::*,
-    curios_abi::ErrnoCodes,
     curios_common::test_support::*,
     std::os::unix::{self, fs::PermissionsExt},
 };
@@ -48,12 +47,12 @@ fn a_name_no_variable_can_have_is_absent() {
     assert!(host.proc_env(Box::from(*b"PATH")).is_some());
 }
 
-/// A path that holds a NUL fits in no C string, so every row that takes a path refuses it as `EINVAL` before the system is asked, as a child's argument is refused, and never with an error of no errno.
+/// A path that holds a NUL fits in no C string, so every row that takes a path refuses it as `ZeroByte` before the system is asked, as a child's argument is refused.
 #[test]
 fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
     let host = OsHost::with_args(vec![]);
     let nul = || Box::from(*b"a\0b");
-    let refused = Err(Failure::Other(ErrnoCodes::EINVAL));
+    let refused = Err(Failure::ZeroByte);
 
     for mode in [Mode::Read, Mode::Write] {
         assert_eq!(host.file_open(nul(), mode).map(drop), refused);

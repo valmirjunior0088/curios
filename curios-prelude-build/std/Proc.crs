@@ -30,7 +30,7 @@ pub struct Proc: pub Type {
     args: List(Bytes),
     --- The working directory, or the parent's. One that does not exist fails the start as a program that does not exist does, with `not_found`: the system answers one code for both.
     cwd: Option(Path),
-    --- Entries laid over the inherited environment, each a name and its value as the bytes the child receives.
+    --- Entries laid over the inherited environment, each a name and its value as the bytes the child receives. A name is not empty and holds no `=`, and neither it nor its value holds a zero byte: an entry that is otherwise fails the start, with `unnamed_variable` or `zero_byte`.
     env: List({Bytes, Bytes}),
     --- How the child's standard input is wired.
     stdin: Stdio,
@@ -122,7 +122,7 @@ pub let program() -> Io(Bytes) =>
 --- The environment variable of this name: `ok` beside its value, or another status where it has none.
 foreign proc_env(Bytes) -> {status: Nat, value: Bytes};
 
---- The environment variable `name` of this process, or `none` when it is unset.
+--- The environment variable `name` of this process, or `none` when it is unset, as one no variable can be named always is.
 pub let env(name: Str) -> Io(Option(Bytes)) =>
     let reply = proc_env(Str/to_bytes(name))!;
     Io/pure(

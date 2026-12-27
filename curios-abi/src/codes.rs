@@ -127,8 +127,12 @@ code_sets! {
         CERTIFICATE_FOR_ANOTHER = 25 => certificate_for_another, CertificateForAnother;
         /// No authority the host trusts vouches for the peer's certificate, or it is an authority's own, which is no server's.
         CERTIFICATE_UNTRUSTED = 26 => certificate_untrusted, CertificateUntrusted;
+        /// A name, a path or a value that holds a zero byte, which ends a C string and so fits in none. Mapped where a row refuses it, before the system is asked: no errno is its own, and the one a system would give, `EINVAL`, says it of much else.
+        ZERO_BYTE = 27 => zero_byte, ZeroByte;
+        /// An environment entry whose name is empty or holds the `=` that ends one. Mapped where the entry is refused, as `ZERO_BYTE` is.
+        UNNAMED_VARIABLE = 28 => unnamed_variable, UnnamedVariable;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::CERTIFICATE_UNTRUSTED + 1 => other_base;
+        OTHER_BASE = Self::UNNAMED_VARIABLE + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }
@@ -209,11 +213,11 @@ code_sets! {
         STDERR = 2;
     }
 
-    /// The errnos named here rather than passed through from an operating system, each the value both release targets give it: what a host with no operating system of its own — the mock host, the browser — answers in one's place, and what the standard library raises for an argument it refuses before the call. `/sys/errno` mirrors the one the standard library raises, so that failure is one status whichever side names it.
+    /// The errnos named here rather than passed through from an operating system, each the value both release targets give it: what a host with no operating system of its own — the mock host, the browser — answers in one's place. The guest names none.
     errno as ErrnoCodes: u32 {
         /// A stream used in a direction it is not open for: reading `stdout` or `stderr`, writing `stdin`, or using a file against its open mode.
         EBADF = 9;
-        /// An argument no host could act on: a serial frame outside the row's ranges, or an environment entry with no name.
-        EINVAL = 22 => inval;
+        /// An argument no host could act on: a serial frame outside the row's ranges, a port past sixteen bits, or a child of no arguments at all, its program's name among them.
+        EINVAL = 22;
     }
 }

@@ -9,7 +9,7 @@
 //! Every fallible step of spawning comes before the child exists: the arguments are checked, each piped stream's pipe is made with the parent's end non-blocking, the reaper's pipe is made, and the reaper thread is started, which starts the child. Once the child exists nothing can fail, so there is no half-spawned state to unwind.
 
 use {
-    super::{failure_from_error, names_a_program, recording_an_end},
+    super::{a_program, failure_from_error, recording_an_end},
     curios_abi::{ChildExit, Failure, StdioMode},
     rustix::fd::{AsFd, BorrowedFd},
     signal_hook::{consts::SIGCHLD, flag},
@@ -209,16 +209,14 @@ fn reap(mut child: std::process::Child, known: &Mutex<Known>) {
     });
 }
 
-/// Start the program `argv[0]` with the arguments after it, in `cwd` where there is one and in the parent's directory otherwise, with `env`'s `NAME=VALUE` entries laid over the inherited environment (an entry without `=` names a variable set to the empty string), and each standard stream wired as its mode says. Arguments no program can take are refused with `EINVAL` before anything is made, and a directory the system cannot enter, an empty path among them, fails as the system fails it.
+/// Start the program `argv[0]` with the arguments after it, in `cwd` where there is one and in the parent's directory otherwise, with `env`'s `NAME=VALUE` entries laid over the inherited environment (an entry without `=` names a variable set to the empty string), and each standard stream wired as its mode says. What no program can be handed is refused before anything is made ([`a_program`]), and a directory the system cannot enter, an empty path among them, fails as the system fails it.
 pub fn spawn(
     argv: &[Box<[u8]>],
     cwd: Option<&[u8]>,
     env: &[Box<[u8]>],
     (stdin, stdout, stderr): (StdioMode, StdioMode, StdioMode),
 ) -> Result<Spawned, Failure> {
-    if !names_a_program(argv, cwd, env) {
-        return Err(errno_failure(rustix::io::Errno::INVAL));
-    }
+    a_program(argv, cwd, env)?;
     take_child_signal()?;
 
     let (program, args) = argv

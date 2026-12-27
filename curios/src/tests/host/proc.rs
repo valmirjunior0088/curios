@@ -336,6 +336,37 @@ fn status_reports_a_signal_and_an_unknown_program_is_not_found() {
     );
 }
 
+// What no program can be handed is told by what is wrong with it, and nothing starts: a zero byte wherever it stands, and a variable whose name is empty or holds `=`. An entry a program can be handed starts it, an `=` in its value among them.
+#[test]
+fn what_no_program_can_be_handed_is_told_and_nothing_starts() {
+    const ZERO: &str = "what was handed over holds a zero byte, which no system takes";
+    const UNNAMED: &str = "an environment variable's name is empty or holds `=`";
+
+    for (field, answer) in [
+        ("args = [0x['a', 0x00, 'b']]", ZERO),
+        ("cwd = Option/some(Path/of_bytes(0x['/', 0x00]))", ZERO),
+        ("env = [(0x['A', 0x00], 0x['b'])]", ZERO),
+        ("env = [(0x['A'], 0x['b', 0x00])]", ZERO),
+        ("env = [(0x[], 0x['b'])]", UNNAMED),
+        ("env = [(0x['A', '=', 'B'], 0x['b'])]", UNNAMED),
+        ("env = [(0x['A'], 0x['b', '=', 'c'])]", "exited(0)"),
+    ] {
+        let source = child_program(&fill!(
+            r#"
+            let ended = Io/Try/run(Proc/status(Proc { ..Proc/new("x", []), ${field} }))!;
+            Io/Try/pure(match ended | success(exit) => Show/show(exit) | failure(e) => Show/show(e.why) end)
+            "#,
+            field
+        ));
+        let (system, io) = MockHost::builder()
+            .children([("x", "", "", ChildExit::Code(0))])
+            .build();
+        run_text(&source, system).expect("expected result");
+
+        assert_eq!(String::from_utf8_lossy(&io.output()), answer, "{field}");
+    }
+}
+
 // An exit code is the byte the host hands on, read as the `Byte` that `Proc/exit` takes: the largest a child can return shows whole, and nothing past a byte is a code a program has to answer for.
 #[test]
 fn a_childs_exit_code_is_a_byte() {

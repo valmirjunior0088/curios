@@ -1,8 +1,8 @@
 use {
     super::{Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
     crate::{
-        CONTROLLING_TERMINAL, Direction, blocking, failure_from_error, lookup_address,
-        names_a_path, names_a_variable, serial_frame, serial_speed,
+        CONTROLLING_TERMINAL, Direction, a_path, a_variable, blocking, failure_from_error,
+        lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileKind,
@@ -2262,7 +2262,7 @@ impl HostOps for OsHost {
     }
 
     fn proc_env(&self, name: Box<[u8]>) -> Option<Box<[u8]>> {
-        if !names_a_variable(&name) {
+        if a_variable(&name).is_err() {
             return None;
         }
 
@@ -2346,6 +2346,8 @@ impl HostOps for OsHost {
                 rustix::io::Errno::INVAL,
             )));
         };
+
+        a_path(&path)?;
 
         SerialPort::open(&path, speed, frame)
             .map(|port| mint(OsResource::Serial(Arc::new(port))))
@@ -2692,14 +2694,9 @@ fn tls_read_outcome(
     }
 }
 
-/// The path `bytes` spell, or `EINVAL` where they can name nothing ([`names_a_path`]), which the standard library would answer with an error of no errno.
+/// The path `bytes` spell, or why they spell none ([`a_path`]).
 fn path_of(bytes: &[u8]) -> Result<&std::ffi::OsStr, Failure> {
-    match names_a_path(bytes) {
-        true => Ok(std::ffi::OsStr::from_bytes(bytes)),
-        false => Err(failure_from_error(std::io::Error::from(
-            rustix::io::Errno::INVAL,
-        ))),
-    }
+    a_path(bytes).map(|()| std::ffi::OsStr::from_bytes(bytes))
 }
 
 /// `EBADF`: a stream used in a direction it is not open for.

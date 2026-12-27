@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_abi::{Failure, Handle, HostFront, HostOp, Refusal, Settled, StatusCodes},
+    curios_abi::{ErrnoCodes, Failure, Handle, HostFront, HostOp, Refusal, Settled, StatusCodes},
     curios_native::{ForeignBindings, test_support::*},
 };
 
@@ -64,6 +64,15 @@ fn a_status_no_failure_is_named_by_is_carried_as_its_number() {
             ),
         ),
         format!("a.txt: the system's error {past}").into_bytes()
+    );
+}
+
+/// The system's own `EINVAL` is told as its number: what the library names is what no system was asked.
+#[test]
+fn the_systems_own_refusal_of_an_argument_keeps_its_number() {
+    assert_eq!(
+        written(OPEN, HostOp::FileOpen, Failure::Other(ErrnoCodes::EINVAL)),
+        b"a.txt: the system's error 22"
     );
 }
 

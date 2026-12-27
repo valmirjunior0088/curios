@@ -1,7 +1,7 @@
 use {
     crate::{
-        CONTROLLING_TERMINAL, Direction, lookup_address, names_a_path, names_a_program,
-        names_a_variable, serial_frame, serial_speed,
+        CONTROLLING_TERMINAL, Direction, a_path, a_program, a_variable, lookup_address,
+        serial_frame, serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
@@ -878,14 +878,6 @@ impl<T: Unpin> Future for Looked<T> {
 /// `SIGKILL`, the signal a killed child ends by — `9` on both release targets, Linux and macOS.
 const SIGKILL: NonZeroU32 = NonZeroU32::new(9).expect("9 is not zero");
 
-/// That `path` names a path, or `EINVAL` where it can name nothing, as the native host answers it ([`names_a_path`]).
-fn a_path(path: &[u8]) -> Result<(), Failure> {
-    match names_a_path(path) {
-        true => Ok(()),
-        false => Err(Failure::Other(ErrnoCodes::EINVAL)),
-    }
-}
-
 /// The name a program runs under where its host is told no arguments: a name and nothing after it, so a program that reads its arguments reads none.
 const PROGRAM: &[u8] = b"program";
 
@@ -1635,9 +1627,9 @@ impl HostOps for MockHost {
     }
 
     fn proc_env(&self, name: Box<[u8]>) -> Option<Box<[u8]>> {
-        names_a_variable(&name)
-            .then(|| self.env.get(&name[..]).map(|value| value.as_slice().into()))
-            .flatten()
+        a_variable(&name).ok()?;
+
+        self.env.get(&name[..]).map(|value| value.as_slice().into())
     }
 
     fn proc_exit(&self, code: u8) -> ExitAsked {
@@ -1828,9 +1820,7 @@ impl HostOps for MockHost {
         stdout: StdioMode,
         stderr: StdioMode,
     ) -> Result<ChildHandles, Failure> {
-        if !names_a_program(&argv, cwd.as_deref(), &env) {
-            return Err(Failure::Other(ErrnoCodes::EINVAL));
-        }
+        a_program(&argv, cwd.as_deref(), &env)?;
 
         // An empty path names no directory, which the system fails as one it cannot find; any other is taken as given, a scripted child having no directory to be in.
         if cwd.is_some_and(|directory| directory.is_empty()) {

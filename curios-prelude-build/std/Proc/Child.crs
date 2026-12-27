@@ -1,5 +1,5 @@
 use /std/{Bool, Byte, Bytes, Nat, List, Option, Result, Path, Io, Proc}
-use /std/internal/{Handle, Status, invalid, naming}
+use /std/internal/{Handle, Status, naming}
 use /std/ops/{Monad}
 use /std/Proc/{mod Pipe, asked}
 use /std/Proc/Pipe/{let Pipe}
@@ -73,11 +73,11 @@ let names_a_variable(key: Bytes) -> Bool =>
     | false => Bool/not(Bytes/contains(key, '='))
     end;
 
---- Nothing, or `EINVAL` for an entry whose key names no variable.
+--- Nothing, or `unnamed_variable` for an entry whose key names no variable. Asked here, since a key that holds `=` crosses as a shorter name and a longer value.
 let env_checked(env: List({Bytes, Bytes})) -> Result(Io/Error, {}) =>
     match List/all(env, (entry) => names_a_variable(entry.0))
     | true => Result/success(())
-    | false => Result/failure(invalid)
+    | false => Result/failure(Io/Error/of(Io/Error/unnamed_variable()))
     end;
 
 -- What a stream wired as `s` holds of the handle the host answered for it: the end `over` makes of it where the stream was piped, and nothing where it was not, the answer naming no pipe then.
@@ -108,7 +108,7 @@ foreign proc_spawn(List(Bytes), Option(Bytes), List(Bytes), Nat, Nat, Nat) -> {
     stdout: Handle,
     stderr: Handle};
 
---- Start `p` into `s`: when `s` ends the child is killed if it still runs, and its handle and pipes are closed, so a child outlives the scope it was started in only where this process may not signal it, which the scope's end does not say and `kill` does. The child arrives with a pipe for each stream `p` piped, in the one call that starts it, and its type says which those are. An environment key that is empty or holds `=` names no variable, and is refused with `EINVAL` before anything starts.
+--- Start `p` into `s`: when `s` ends the child is killed if it still runs, and its handle and pipes are closed, so a child outlives the scope it was started in only where this process may not signal it, which the scope's end does not say and `kill` does. The child arrives with a pipe for each stream `p` piped, in the one call that starts it, and its type says which those are. Nothing is started where the program could not be handed what `p` holds: `unnamed_variable` for an environment entry whose name is empty or holds `=`, and `zero_byte` for a zero byte in its path, an argument, its directory or an entry.
 pub let spawn(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
     naming(asked(p), started(s, p));
 

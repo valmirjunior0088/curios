@@ -167,7 +167,6 @@ const SYS_READERS: &[(&str, &[&str])] = &[
     ("Io", &["Io", "internal"]),
     ("Handle", &["internal"]),
     ("status", &["internal"]),
-    ("errno", &["internal"]),
     ("open_mode", &["internal"]),
     ("file_kind", &["fs"]),
     ("stdio_mode", &["Proc"]),

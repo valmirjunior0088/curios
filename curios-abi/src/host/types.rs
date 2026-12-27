@@ -116,6 +116,10 @@ pub enum Failure {
     CertificateForAnother,
     /// No authority the host trusts vouches for the peer's certificate, or it is an authority's own, which is no server's.
     CertificateUntrusted,
+    /// What a row was handed for its system holds a zero byte, which ends a C string: a path, a child's argument, its working directory or an entry of its environment, or a host to look up. Refused before the system is asked.
+    ZeroByte,
+    /// An entry of a child's environment whose name is empty or holds the `=` that ends one. Refused before the system is asked.
+    UnnamedVariable,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }
@@ -149,6 +153,8 @@ impl fmt::Display for Failure {
             Failure::CertificateNotCurrent => "the certificate is not valid at this time",
             Failure::CertificateForAnother => "the certificate is for another name",
             Failure::CertificateUntrusted => "no known authority vouches for the certificate",
+            Failure::ZeroByte => "what was handed over holds a zero byte, which no system takes",
+            Failure::UnnamedVariable => "an environment variable's name is empty or holds `=`",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }
