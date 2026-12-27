@@ -330,6 +330,49 @@ fn guards_with_a_match_between_each_check_in_a_power_of_their_number() {
     }
 }
 
+/// A structure of `size` numbers with its derived `Eql`, and `laws` written over it.
+fn wide(size: usize, laws: &str) -> String {
+    let fields = joined((0..size).map(|k| format!("f{k}: Nat")), ", ");
+    fill!(
+        "use /std/{Eq, Io, Nat}\nuse /std/ops/{Eql}\n\nstruct Wide: pub Type { ${fields} }\n\nsatisfy Eql(Wide) { .. }\n\n${laws}\nIo/pure(())\n",
+        fields,
+        laws
+    )
+}
+
+/// That two values of a structure of `size` numbers are one, as a function of an equation for each field, each matched in turn.
+fn fields_matched(size: usize) -> String {
+    let equations = (0..size)
+        .map(|k| fill!("    e${k}: Eq()(a.f${k}, b.f${k}),\n", k))
+        .collect::<String>();
+    let matches = (0..size)
+        .map(|k| fill!("    let refl() = e${k};\n", k))
+        .collect::<String>();
+    fill!(
+        "let _one(\n    a: Wide,\n    b: Wide,\n${equations}) -> Eq()(a, b) =>\n${matches}    Eq/refl();\n",
+        equations,
+        matches
+    )
+}
+
+/// A derived equality's laws match their fields' equations and not the proofs of them, so deriving them for a structure of eight numbers, and of sixteen, looks at fewer than four times what matching as many equations does. A proof matched as it is written is reduced again at every match inside its own.
+#[test]
+fn derived_laws_are_checked_as_the_equations_they_match_are() {
+    for size in [8, 16] {
+        let matched = looks_checking(&wide(size, &fields_matched(size)));
+        let derived = looks_checking(&wide(size, "satisfy Eql/Lawful(Wide) { .. }\n"));
+        for (checker, (matched, derived)) in ["the elaborator", "the certifier"]
+            .into_iter()
+            .zip(matched.into_iter().zip(derived))
+        {
+            assert!(
+                derived < matched * 4,
+                "{checker} looked at {derived} nodes of the laws of {size} fields and {matched} of their equations matched"
+            );
+        }
+    }
+}
+
 /// `size` values lifted beside the one that gives the monad they are lifted into, which is written last.
 fn lifted_beside_one(size: usize) -> String {
     let lifted = joined((0..size).map(|_| "Monad/lift(r())".to_string()), ", ");

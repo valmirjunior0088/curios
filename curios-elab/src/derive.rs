@@ -28,9 +28,9 @@ use {
     crate::{SortReader, differ, is_prop_in, same_uncommitted},
     curios_analysis::Invert,
     curios_common::{
-        CmpDerivation, ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
-        OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol,
-        SyntaxName, SyntaxRegistry,
+        CmpDerivation, ConceptField, Derivation, EqlSyntax, EqualitySyntax, HashDerivation,
+        InfixOp, KeyDerivation, OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation,
+        StringSyntax, Symbol, SyntaxName, SyntaxRegistry,
     },
     curios_core::{
         Atom, Bound, Build, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
@@ -968,9 +968,7 @@ fn positioned(
         )
     };
     let equality = context.syntax().equality;
-    let equal = |this: Lowered, that: Lowered| {
-        site.at(Lowered::apply(syn_call(equality.family, []), [this, that]))
-    };
+    let equal = |this: Lowered, that: Lowered| equation(site, equality, [this, that]);
     let [i, j, s, u, p, q] = [(); 6].map(|()| context.fresh(None));
     let positions = || [&i, &j].map(Lowered::free_var);
 
@@ -1583,6 +1581,7 @@ fn equal_where_eql(
                             equated(
                                 context,
                                 site,
+                                [&left, &right],
                                 path(name, Some(tag.as_str())),
                                 &Compared::new(row, &parts, &reads),
                             )?
@@ -1644,6 +1643,7 @@ fn equal_where_eql(
             equated(
                 context,
                 site,
+                [&left, &right],
                 path(name, None),
                 &Compared::new(row, &parts, &reads),
             )?
@@ -1690,36 +1690,65 @@ fn refuted(context: &mut Context, site: &Site<'_>, one: String, other: String) -
     ))
 }
 
-/// A proof that the two sides `compared` reads of `of`, a constructor or a structure, are one value, where the hypothesis in scope says that the key's `eql` holds the two equal: each part's equation ([`equations`]) matched in turn ([`matched`]).
+/// A proof that the two sides `compared` reads of `of`, a constructor or a structure, are one value, where the hypothesis in scope says that the key's `eql` holds the two equal: each part's equation ([`equations`]) matched in turn ([`matched_all`]).
 fn equated(
     context: &mut Context,
     site: &Site<'_>,
+    values: [&Free; 2],
     of: String,
     compared: &Compared<'_>,
 ) -> Result<Lowered, Error> {
     let equal = equations(context, site, of, compared)?;
 
-    Ok(matched_all(context, site, equal))
+    Ok(matched_all(context, site, values, equal))
 }
 
-/// That two values are one from an equation for each part, in the parts' order, under the proofs `bound` binds: each matched in turn ([`matched`]), closed by reflexivity.
+/// That two values are one from an equation for each part, in the parts' order, under the proofs `bound` binds: a function of the equations, each matched in turn ([`matched`]) and closed by reflexivity, applied to the proof of each.
+///
+/// **What is matched is a parameter, and never the proof itself.** An arm records its scrutinee, and what reduction stops at inside it is compared with every scrutinee recorded, each reduced again at every match inside its own. A part's proof is the concept's law at every comparison ahead of it, so matched as it is written, that whole call is what is reduced again. A `let` would not do for the parameter: a scrutinee is read by value.
+///
+/// **An equation is stated ahead of every match**, so its two sides stand at one type with no part solved, which [`comparable`] holds each part to.
 fn matched_all(
     context: &mut Context,
     site: &Site<'_>,
+    values: [&Free; 2],
     Equations { bound, equations }: Equations,
 ) -> Lowered {
+    let equality = context.syntax().equality;
     let closing = reflexive(context, site);
-    let proof = matched(context, site, equations, closing);
+    if equations.is_empty() {
+        return bound_around(context, bound, closing);
+    }
 
-    bound_around(context, bound, proof)
+    let mut parameters = Vec::with_capacity(equations.len());
+    let mut proofs = Vec::with_capacity(equations.len());
+    for (sides, proof) in equations {
+        parameters.push((context.fresh(None), equation(site, equality, sides)));
+        proofs.push(proof);
+    }
+    let named = parameters
+        .iter()
+        .map(|(parameter, _)| Lowered::free_var(parameter))
+        .collect();
+    let proof = matched(context, site, named, closing);
+    let one = equation(site, equality, values.map(Lowered::free_var));
+    let function = Lowered::func(parameters, Lowered::ascribed(proof, one));
+    let applied = site.at(Lowered::apply(function, proofs));
+
+    bound_around(context, bound, applied)
+}
+
+/// `Eq()(this, that)`, the type its sides stand at left to inference.
+fn equation(site: &Site<'_>, equality: EqualitySyntax, sides: [Lowered; 2]) -> Lowered {
+    site.at(Lowered::apply(syn_call(equality.family, []), sides))
 }
 
 /// Each part's equation, in the parts' order, beside the proofs bound on the way to them.
 struct Equations {
     /// The proofs taken apart on the way, outermost first, each under the binder the equations name it by.
     bound: Vec<(Free, Lowered)>,
-    /// Each part's equation, in the parts' order.
-    equations: Vec<Lowered>,
+    /// Each part's two sides beside the proof that they are one, in the parts' order.
+    equations: Vec<([Lowered; 2], Lowered)>,
 }
 
 /// Each part's equation, in the parts' order, beside the proofs it binds on the way, outermost first: that every comparison of `compared` holds, asked of the hypothesis in scope ([`law`]), and the concept's own law at a part, which gives that part's equation from its comparison.
@@ -1779,13 +1808,16 @@ fn equations(
                 }
             };
             let (this, that) = compared.pair(index);
-            compared.applied(
+            let sides = [this.clone(), that.clone()];
+            let proof = compared.applied(
                 context,
                 site,
                 row.lawful.eq,
                 index,
                 vec![this, that, evidence],
-            )
+            )?;
+
+            Ok((sides, proof))
         })
         .collect::<Result<_, Error>>()?;
 
@@ -1799,7 +1831,7 @@ fn bound_around(context: &mut Context, bound: Vec<(Free, Lowered)>, body: Lowere
     })
 }
 
-/// **Each equation is matched to `refl()` in turn, and `closing` closes.** Matching a part's equation solves the second side's part to the first's, so the parts after it, whose types may name it, stand at one type, and once every part is solved the two sides are one term, which `closing` is checked at. A proof part needs no equation: two proofs of one proposition are one.
+/// **Each equation is matched to `refl()` in turn, and `closing` closes.** Matching a part's equation solves the second side's part to the first's, and once every part is solved the two sides are one term, which `closing` is checked at. A proof part needs no equation: two proofs of one proposition are one.
 fn matched(
     context: &mut Context,
     site: &Site<'_>,
@@ -2315,12 +2347,11 @@ impl<'c> Pieces<'c> {
                         site.at(syn_call(laws.then_second, [before, own, prefix]))
                     }
                 };
-                let arguments = self
-                    .read(index, sides)
-                    .into_iter()
-                    .chain([evidence])
-                    .collect::<Vec<_>>();
-                self.applied(context, site, laws.eq, index, arguments)
+                let operands = self.read(index, sides);
+                let arguments = operands.iter().cloned().chain([evidence]).collect();
+                let proof = self.applied(context, site, laws.eq, index, arguments)?;
+
+                Ok((operands, proof))
             })
             .collect::<Result<_, Error>>()?;
 
@@ -2692,7 +2723,7 @@ fn carried_across(
 
 /// `eq`: that two values `ord` answers `eq` at are one, as a function of the two and of the proof that it does.
 ///
-/// Each value's equation comes from its answer being `eq` ([`Pieces::equations`]). A struct's are matched in turn at its projections ([`matched_all`]), and an inductive's at one constructor ([`matched`]), under the equation of the two positions `by_tag`'s law reads off the hypothesis ([`facing`]).
+/// Each value's equation comes from its answer being `eq` ([`Pieces::equations`]). A struct's are matched in turn at its projections, and an inductive's at one constructor ([`matched_all`]), under the equation of the two positions `by_tag`'s law reads off the hypothesis ([`facing`]).
 fn equal_where_tied(
     context: &mut Context,
     site: &Site<'_>,
@@ -2708,7 +2739,7 @@ fn equal_where_tied(
             let parts = struct_parts(context, site, name, decl, params, &left)?;
             let sides: [Side<'_>; 2] = [&projected(&left, name), &projected(&right, name)];
             let equal = Pieces::new(row, &parts).equations(context, site, sides, &held)?;
-            matched_all(context, site, equal)
+            matched_all(context, site, [&left, &right], equal)
         }
         Subject::Induct { name, decl, params } => {
             let family = (name, decl, params.as_slice());
@@ -2728,7 +2759,7 @@ fn equal_where_tied(
                 ([&left, &right], &[&tie]),
                 &mut |context, pieces, sides| {
                     let equal = pieces.equations(context, site, sides, &held)?;
-                    Ok(matched_all(context, site, equal))
+                    Ok(matched_all(context, site, [&left, &right], equal))
                 },
             )?;
             Lowered::let_(

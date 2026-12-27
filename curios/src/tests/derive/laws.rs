@@ -217,6 +217,44 @@ fn a_payload_without_laws_is_reported_against_the_payload() {
     );
 }
 
+/// A payload whose type reads an earlier one derives laws where two values read it at one type: an index fixes what it reads, as the payload itself and beneath a successor beside a payload nothing reads, or its type is one by conversion. Each payload's equation is stated ahead of the first match, so none waits for an earlier one to be solved. Where the two need not share what the type reads, the laws are refused (`laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name`).
+#[test]
+fn laws_over_a_payload_two_values_read_at_one_type_derive() {
+    let source = fill!(
+        r#"${ORDERED}
+        induct Fixed: (size: Nat) -> pub Type
+        | fixed(n: Nat, data: List/Sized(Nat, n)): (n)
+        end
+        induct Beside: (size: Nat) -> pub Type
+        | beside(@n: Nat, label: Nat, data: List/Sized(Nat, n)): (n + 1)
+        end
+        let ignoring(_: Nat) -> Type => Nat;
+        struct Named: pub Type { len: Nat, count: ignoring(len) }
+
+        satisfy (@n: Nat) -> Eql(Fixed(n)) { .. }
+        satisfy (@n: Nat) -> Eql(Beside(n)) { .. }
+        satisfy Eql(Named) { .. }
+        satisfy Cmp(Named) { .. }
+        satisfy Ord(Named) { .. }
+
+        satisfy (@n: Nat) -> Eql/Lawful(Fixed(n)) { .. }
+        satisfy (@n: Nat) -> Eql/Lawful(Beside(n)) { .. }
+        satisfy Eql/Lawful(Named) { .. }
+        satisfy Ord/Lawful(Named) { .. }
+
+        let _fixed(@n: Nat, a: Fixed(n), b: Fixed(n), h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
+        let _beside(@n: Nat, a: Beside(n), b: Beside(n), h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
+        let _named(a: Named, b: Named, h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
+        let _tied(a: Named, b: Named, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+
+        print("ok")
+        "#,
+        ORDERED,
+    );
+
+    assert_eq!(run(&source), b"ok");
+}
+
 /// A payload whose type reads an earlier one has two types where two values each bring their own, so derived laws, which compare two values as the operation they are of does, refuse it by name, ahead of what their proofs would ask.
 #[test]
 fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
