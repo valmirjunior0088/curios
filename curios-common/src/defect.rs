@@ -1,6 +1,6 @@
 //! What the compiler says of a defect of its own, wherever it says it: a panic's report, and a refusal of the compiler's own making that stops before it does harm.
 //!
-//! **A panic is told once, in one report** ([`CompilerFault::report`]), which the command line's hook writes, the language server shows at the document whose check it stopped, and the browser build throws to the page. What the panic said and where it stopped are all a hook is handed and all a catch can learn: a catch is handed the payload alone, so the hook keeps the fault for a catch on its thread ([`CompilerFault::hooked`], [`CompilerFault::caught`]).
+//! **A panic is told once, in one report** ([`CompilerFault::report`]), which the command line's hook writes, the language server shows at the document whose check it stopped, and the browser build throws to the page. What the panic said and where it stopped are all a hook is handed, and what was being compiled is what the thread was told of its work ([`CompilerFault::during`]); a catch is handed the payload alone, so the hook keeps the fault for a catch on its thread ([`CompilerFault::hooked`], [`CompilerFault::caught`]).
 //!
 //! **A thread that works for another hands its panic over** ([`CompilerFault::kept`]): nobody is told of it there, and whoever waits for the work raises the fault again, whole, where it is told as its own would be ([`CompilerFault::raise`]).
 
@@ -27,15 +27,27 @@ pub const DEFECT_LINE: &str = concat!(
 thread_local! {
     /// The last panic on this thread, as its hook kept it for a catch on the thread to take.
     static STOPPED: RefCell<Option<CompilerFault>> = const { RefCell::new(None) };
+    /// What this thread is compiling, as a panic's report names it ([`CompilerFault::during`]).
+    static COMPILING: RefCell<Option<String>> = const { RefCell::new(None) };
     /// Whether this thread's panics are handed over, so its hook tells nobody.
     static KEEPS: Cell<bool> = const { Cell::new(false) };
 }
 
-/// A panic of the compiler's, as its report tells it: what it said, where it said something as text, and where it stopped, where that is known, with the frames it stopped in where `RUST_BACKTRACE` asks for them.
+/// What a thread was compiling before the work [`CompilerFault::during`] names, put back as that work ends, by a panic too: a catch's thread goes on.
+struct Outer(Option<String>);
+
+impl Drop for Outer {
+    fn drop(&mut self) {
+        COMPILING.set(self.0.take());
+    }
+}
+
+/// A panic of the compiler's, as its report tells it: what it said, where it said something as text, where it stopped and what it was compiling, each where that is known, with the frames it stopped in where `RUST_BACKTRACE` asks for them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompilerFault {
     pub said: Option<String>,
     pub at: Option<String>,
+    pub compiling: Option<String>,
     pub frames: Option<String>,
 }
 
@@ -52,6 +64,7 @@ impl CompilerFault {
                 Self {
                     said: panicked.payload_as_str().map(str::to_owned),
                     at: panicked.location().map(ToString::to_string),
+                    compiling: COMPILING.with_borrow(Clone::clone),
                     frames: (frames.status() == BacktraceStatus::Captured)
                         .then(|| frames.to_string()),
                 }
@@ -59,6 +72,13 @@ impl CompilerFault {
         STOPPED.with(|kept| kept.replace(Some(fault.clone())));
 
         (!Self::is_kept()).then_some(fault)
+    }
+
+    /// What `work` answers, a panic in it told as met while compiling `what`: a declaration, or the program at the stage whose work takes it whole. Whoever meets a fault can name the declaration in a report, or write their way around it. Of works one within another, the innermost is named.
+    pub fn during<T>(what: impl Into<String>, work: impl FnOnce() -> T) -> T {
+        let _outer = Outer(COMPILING.replace(Some(what.into())));
+
+        work()
     }
 
     /// Whether a panic on this thread is handed over, and so told by no hook.
@@ -77,9 +97,16 @@ impl CompilerFault {
             .downcast_ref::<&str>()
             .map(|said| (*said).to_owned())
             .or_else(|| payload.downcast_ref::<String>().cloned());
-        let (at, frames) = kept.map_or((None, None), |kept| (kept.at, kept.frames));
 
-        Self { said, at, frames }
+        match kept {
+            Some(kept) => Self { said, ..kept },
+            None => Self {
+                said,
+                at: None,
+                compiling: None,
+                frames: None,
+            },
+        }
     }
 
     /// What `work` answers, or the panic it stopped on, which no hook of these tells: for a thread that works for another, which raises it ([`CompilerFault::raise`]).
@@ -101,7 +128,7 @@ impl CompilerFault {
         }
     }
 
-    /// The report a panic is told in, under `compiler fault`, which tags nothing else: what it said, where it stopped, and whose it is.
+    /// The report a panic is told in, under `compiler fault`, which tags nothing else: what it said, where it stopped, what it was compiling, and whose it is.
     pub fn report(&self) -> Report {
         let report = Report::unlocated("compiler fault").stating(match &self.said {
             Some(said) => format!("the compiler stopped on a defect of its own: {said}"),
@@ -110,6 +137,10 @@ impl CompilerFault {
         });
         let report = match &self.at {
             Some(at) => report.stating(format!("it stopped at {at}")),
+            None => report,
+        };
+        let report = match &self.compiling {
+            Some(what) => report.stating(format!("it was compiling {what}")),
             None => report,
         };
 

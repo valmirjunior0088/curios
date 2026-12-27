@@ -54,7 +54,7 @@ pub fn compile(source: &str, names: bool) -> Result<Object, JsValue> {
     Ok(compiled)
 }
 
-/// Set as each instance starts: a panic of the compiler's, which on `wasm32` ends in a trap, is first thrown to the page as `{ panicked, at }`, what the panic said and where it stopped, each `undefined` where the panic handed over none ([`CompilerFault::hooked`]), so the bundle's entry, `curios.mjs`, tells the compiler's own fault from a stop of the engine's by the hook having run, and never by what the engine threw.
+/// Set as each instance starts: a panic of the compiler's, which on `wasm32` ends in a trap, is first thrown to the page as `{ panicked, at, compiling }`, what the panic said, where it stopped and what it was compiling, each `undefined` where that is not known ([`CompilerFault::hooked`]), so the bundle's entry, `curios.mjs`, tells the compiler's own fault from a stop of the engine's by the hook having run, and never by what the engine threw.
 #[wasm_bindgen(start)]
 pub fn start() {
     panic::set_hook(Box::new(|panicked| {
@@ -64,17 +64,19 @@ pub fn start() {
         let thrown = Object::new();
         set(&thrown, "panicked", &JsValue::from(fault.said));
         set(&thrown, "at", &JsValue::from(fault.at));
+        set(&thrown, "compiling", &JsValue::from(fault.compiling));
         wasm_bindgen::throw_val(thrown.into());
     }));
 }
 
-/// The report of a compile the compiler's own panic ended, thrown by the bundle's entry from the fresh instance it starts: [`compile`]'s refusals' runs, the panic's report as the command line writes it ([`CompilerFault::report`]), from `said` and `at`, what the hook threw, and then what became of the program. A fault no program earns, and no verdict on the program.
+/// The report of a compile the compiler's own panic ended, thrown by the bundle's entry from the fresh instance it starts: [`compile`]'s refusals' runs, the panic's report as the command line writes it ([`CompilerFault::report`]), from `said`, `at` and `compiling`, what the hook threw, and then what became of the program. A fault no program earns, and no verdict on the program.
 #[wasm_bindgen]
-pub fn faulted(said: Option<String>, at: Option<String>) -> JsValue {
+pub fn faulted(said: Option<String>, at: Option<String>, compiling: Option<String>) -> JsValue {
     refused(
         &CompilerFault {
             said,
             at,
+            compiling,
             frames: None,
         }
         .report()

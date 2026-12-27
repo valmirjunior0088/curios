@@ -14,10 +14,11 @@
   compiler fault
   │  the compiler stopped on a defect of its own: <what the panic said>
   │  it stopped at <file>:<line>:<column>
+  │  it was compiling <the declaration, or the whole program and the form it was in>
   │  a bug of the compiler's: report it at https://github.com/valmirjunior0088/curios/issues
   ```
 
-  A backtrace follows only where `RUST_BACKTRACE` asks for one, and the command ends with 101, which [the exit codes](../usage.md#exit-codes) state. The executable `compile` writes says it on its one line, in the runtime's own words, since the launcher takes nothing of the compiler's: `compiler fault: the runtime stopped on a defect of its own at <file>:<line>:<column>: <what the panic said>; report it at <the same address>`, and ends with 101. The language server catches a check's panic and answers it at the document, its session going on; `curios serve` catches none of its own, the thread each connection is answered on keeping a panic to that connection.
+  What it was compiling is said so that whoever meets the fault can name the declaration in a report or write their way around it: the declaration while it is elaborated or erased, of a group the first, and the program's form past that, where the optimizers take the program whole. The certifier names none of its own, since it states what a judgment needs and nothing beside it. A backtrace follows only where `RUST_BACKTRACE` asks for one, and the command ends with 101, which [the exit codes](../usage.md#exit-codes) state. The executable `compile` writes says it on its one line, in the runtime's own words, since the launcher takes nothing of the compiler's: `compiler fault: the runtime stopped on a defect of its own at <file>:<line>:<column>: <what the panic said>; report it at <the same address>`, and ends with 101. The language server catches a check's panic and answers it at the document, its session going on; `curios serve` catches none of its own, the thread each connection is answered on keeping a panic to that connection.
 
 - **What comes from outside the compiler is an error of its own.** A module past a limit of the engines is refused as `engine limit`; a machine that refuses Wasmtime an engine stops the command and the executable as `host failure`, naming why; an executable whose payload is not the one the compiler wrote, checked by a digest before it is read back, stops as `corrupt bundle`; a damaged entry of the cabinet is a miss, compiled again.
 

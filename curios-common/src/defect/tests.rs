@@ -4,19 +4,20 @@ use {
     std::{panic, slice, sync::mpsc, thread},
 };
 
-/// A panic is told under `compiler fault` in a line each: what it said, where it stopped, and whose it is.
+/// A panic is told under `compiler fault` in a line each: what it said, where it stopped, what it was compiling, and whose it is.
 #[test]
 fn a_panic_is_told_with_what_it_said_where_it_stopped_and_whose_it_is() {
     let fault = CompilerFault {
         said: Some("an id is read after its deletion".to_owned()),
         at: Some("curios-cps/src/module.rs:12:5".to_owned()),
+        compiling: Some("`/app/read`".to_owned()),
         frames: None,
     };
 
     assert_eq!(
         fault.report().rendered(Kind::Error, &Style::plain()),
         format!(
-            "compiler fault\n│  the compiler stopped on a defect of its own: an id is read after its deletion\n│  it stopped at curios-cps/src/module.rs:12:5\n│  {DEFECT_LINE}\n└─ [error]"
+            "compiler fault\n│  the compiler stopped on a defect of its own: an id is read after its deletion\n│  it stopped at curios-cps/src/module.rs:12:5\n│  it was compiling `/app/read`\n│  {DEFECT_LINE}\n└─ [error]"
         )
     );
 }
@@ -27,6 +28,7 @@ fn what_a_panic_did_not_hand_over_is_told_as_missing() {
     let fault = CompilerFault {
         said: None,
         at: None,
+        compiling: None,
         frames: None,
     };
 
@@ -69,9 +71,37 @@ fn a_catch_learns_where_the_hook_saw_the_panic_stop() {
         CompilerFault {
             said: Some("no hook saw this".to_owned()),
             at: None,
+            compiling: None,
             frames: None,
         }
     );
+}
+
+/// A panic is told as met while compiling what its thread had in hand: the innermost of works one within another, the one around it again once that one has ended, by a panic too, and nothing outside any.
+#[test]
+fn a_panic_is_told_with_what_was_being_compiled() {
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(|panicked| {
+        CompilerFault::hooked(panicked);
+    }));
+    let stopped = |work: fn()| {
+        let payload = panic::catch_unwind(work).expect_err("the work panics");
+        CompilerFault::caught(&*payload).compiling
+    };
+    let told = CompilerFault::during("`/outer`", || {
+        [
+            stopped(|| CompilerFault::during("`/inner`", || panic!("within"))),
+            stopped(|| panic!("after the one within it")),
+        ]
+    });
+    let outside = stopped(|| panic!("outside any"));
+    panic::set_hook(previous);
+
+    assert_eq!(
+        told.each_ref().map(Option::as_deref),
+        [Some("`/inner`"), Some("`/outer`")]
+    );
+    assert_eq!(outside, None);
 }
 
 /// A panic a thread keeps is told by no hook there, and raised by whoever it is handed to it is told once, as it was met: what it said and where it stopped, and nothing of where it was raised.

@@ -47,18 +47,20 @@ fn a_progress_is_ended_where_its_check_stops_on_a_panic() {
     );
 }
 
-/// The document is shown the panic's report as an error about no place in the text, listed by what happened: what the panic said, or that it said nothing, where it stopped, and whose it is.
+/// The document is shown the panic's report as an error about no place in the text, listed by what happened: what the panic said, or that it said nothing, where it stopped, what it was compiling, and whose it is.
 #[test]
 fn a_stopped_check_is_shown_as_the_panic_s_report() {
     let said = Stopped(CompilerFault {
         said: Some("a defect of the compiler's".to_string()),
         at: Some("curios-elab/src/check.rs:12:5".to_string()),
+        compiling: Some("`/app/read`".to_string()),
         frames: None,
     })
     .diagnostic();
     let mute = Stopped(CompilerFault {
         said: None,
         at: None,
+        compiling: None,
         frames: None,
     })
     .diagnostic();
@@ -70,6 +72,7 @@ fn a_stopped_check_is_shown_as_the_panic_s_report() {
         [
             "compiler fault: the compiler stopped on a defect of its own: a defect of the compiler's",
             "  it stopped at curios-elab/src/check.rs:12:5",
+            "  it was compiling `/app/read`",
             &format!("  {DEFECT_LINE}"),
         ]
     );

@@ -11,8 +11,8 @@ use {
         certify_program,
     },
     curios_common::{
-        About, Candidates, DEFECT_LINE, Kind, Location, Qualifier, Report, Said, Style,
-        SyntaxRegistry, recurse,
+        About, Candidates, CompilerFault, DEFECT_LINE, Kind, Location, Qualifier, Report, Said,
+        Style, SyntaxRegistry, recurse,
     },
     curios_core::{
         Build, Entry, Exhaustion, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places,
@@ -1866,7 +1866,7 @@ pub fn examine_entrypoint(
         .collect())
 }
 
-/// The back half of [`compile_entrypoint`]: from a verified erased module through optimization, explication into CPS, CPS optimization and the rebuild in place it settles, and wasm emission, observing every stage in order.
+/// The back half of [`compile_entrypoint`]: from a verified erased module through optimization, explication into CPS, CPS optimization and the rebuild in place it settles, and wasm emission, observing every stage in order. Each works on the program whole, and no declaration is in hand, so a fault in one names the stage.
 pub fn lower_from_anf(
     mut anf_module: curios_anf::Module,
     observe: &mut dyn FnMut(Stage<'_>),
@@ -1875,27 +1875,39 @@ pub fn lower_from_anf(
     observe(Stage::Anf(&anf_module));
 
     // Shrink before lowering: drop the items the program neither reaches nor runs for effect, so CPS's whole-module fixpoint sees only the live slice (see `curios_anf::optimize`). Not verified on entry: the link verified this very module.
-    curios_anf::optimize(&mut anf_module);
+    CompilerFault::during("the whole program, as Curios/ANF", || {
+        curios_anf::optimize(&mut anf_module);
+    });
 
     observe(Stage::AnfOptm(&anf_module));
 
-    let cps_module = explicate_module(&anf_module);
+    let cps_module =
+        CompilerFault::during("the whole program, from Curios/ANF to Curios/CPS", || {
+            explicate_module(&anf_module)
+        });
 
     observe(Stage::Cps(&cps_module));
 
     let mut cps_optm_module = cps_module;
-    curios_cps::optimize(&mut cps_optm_module);
-    curios_cps::rebuild_in_place(&mut cps_optm_module);
-    // One solve of the value flow over the module the rebuild left reads the entry's turns and routes the frame bound's closure calls. After the rebuild, whose proof reads the native code exactly: putting a recursion's frames on the heap moves no read and adds no reader, so every rebuild it copies into a twin keeps the conditions it was proved under, and no value an entry returns changes.
-    cps_optm_module
-        .verify()
-        .expect("invalid high CPS after the rebuild in place");
-    let turns = cps_optm_module.entry_suspension();
-    curios_cps::bound_frames(&mut cps_optm_module);
+    let turns = CompilerFault::during("the whole program, as Curios/CPS", || {
+        curios_cps::optimize(&mut cps_optm_module);
+        curios_cps::rebuild_in_place(&mut cps_optm_module);
+        // One solve of the value flow over the module the rebuild left reads the entry's turns and routes the frame bound's closure calls. After the rebuild, whose proof reads the native code exactly: putting a recursion's frames on the heap moves no read and adds no reader, so every rebuild it copies into a twin keeps the conditions it was proved under, and no value an entry returns changes.
+        cps_optm_module
+            .verify()
+            .expect("invalid high CPS after the rebuild in place");
+        let turns = cps_optm_module.entry_suspension();
+        curios_cps::bound_frames(&mut cps_optm_module);
+
+        turns
+    });
 
     observe(Stage::CpsOptm(&cps_optm_module));
 
-    let (wasm_module, imported) = into_wasm(&cps_optm_module, turns);
+    let (wasm_module, imported) =
+        CompilerFault::during("the whole program, to WebAssembly", || {
+            into_wasm(&cps_optm_module, turns)
+        });
 
     observe(Stage::Wasm {
         module: &wasm_module,

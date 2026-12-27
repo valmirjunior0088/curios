@@ -9,7 +9,7 @@ use {
     },
     curios_abi::ForeignFunction,
     curios_cert::Reader,
-    curios_common::{SyntaxRegistry, grown},
+    curios_common::{CompilerFault, SyntaxRegistry, grown},
     curios_tracing::{profile, sample},
     std::{
         borrow::Cow,
@@ -169,20 +169,26 @@ pub fn erase_program(
                 reader.restore_budget();
                 // The entry stands under no scheme, so it is read under the empty context, as the certifier judged it (`check_entrypoint`), and not under what the item erased last assumed.
                 reader.assume_universes(&curios_core::UniverseContext::empty());
-                seal_entry(
-                    Eraser::over(
-                        &externals,
-                        (&[], Sorts::NONE),
-                        program.entry_withdrew(),
-                        syntax,
-                    ),
-                    reader,
-                    (body, type_),
-                    handed,
-                )?
+                CompilerFault::during("the program's final term", || {
+                    seal_entry(
+                        Eraser::over(
+                            &externals,
+                            (&[], Sorts::NONE),
+                            program.entry_withdrew(),
+                            syntax,
+                        ),
+                        reader,
+                        (body, type_),
+                        handed,
+                    )
+                })?
             };
 
-            Ok(link(scope, &own, &entry))
+            // The linked module is verified whole here.
+            Ok(CompilerFault::during(
+                "the whole program, as it is linked",
+                || link(scope, &own, &entry),
+            ))
         })
     })
 }
@@ -251,8 +257,10 @@ pub fn erase_items(
                 record
             }
             (None, None) => {
-                let (erased, read) =
-                    erase_forms(reader, scope, &unit, certification, item, syntax)?;
+                // What erasing it runs at compile time is its own as well.
+                let (erased, read) = CompilerFault::during(format!("`{}`", item.keyed()), || {
+                    erase_forms(reader, scope, &unit, certification, item, syntax)
+                })?;
                 // One sample for each item erased, with how much its erasure read.
                 sample!("erase::asked", read.len());
                 unit.push(place, item, erased);

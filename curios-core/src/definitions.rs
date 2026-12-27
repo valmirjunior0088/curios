@@ -1465,7 +1465,7 @@ impl<T: Shaped> Item<T> {
         }
     }
 
-    /// How a profile groups this item: by the first name it declares, as the compiler holds it ([`Global::faithful`]), and by nothing where it declares none.
+    /// How a profile groups this item, and a compiler fault names it: by the first name it declares, as the compiler holds it ([`Global::faithful`]), and by nothing where it declares none.
     ///
     /// A span opened once an item states this as its group, so a fold reads a row an item. How a diagnostic names an item ([`Item::describe`]) is no such key: every witness of one module is named alike there, and a fold would sum them as one declaration.
     pub fn keyed(&self) -> String {

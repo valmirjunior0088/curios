@@ -31,7 +31,7 @@ use {
         Traces, Walked, callee, concepts_alike, declaration_input, entries_alike, found,
         inducts_alike, item_of, item_part_digest, lowered_digest, part_digest, structs_alike,
     },
-    curios_common::{Candidates, Facet, part_bytes, recurse},
+    curios_common::{Candidates, CompilerFault, Facet, part_bytes, recurse},
     curios_core::{
         Abroad, CalleeId, Declarations, Definitions, Global, Item, Mention, Nominal, Place, Places,
         ReadItem, Storable, Term, Trace, WitnessOrigin,
@@ -1896,7 +1896,9 @@ impl<'a> Demand<'a> {
         let names = item.declared_names();
         // Heard while the item is judged and no further: what follows settles a report and undoes a void attempt, and judges nothing of it.
         context.open_hearing(&names);
-        let elaborated = elaborate_module_item(context, &item);
+        let elaborated = CompilerFault::during(format!("`{}`", item.keyed()), || {
+            elaborate_module_item(context, &item)
+        });
         context.close_hearing();
 
         match elaborated {
