@@ -98,7 +98,13 @@ fn a_serial_discard_drops_only_what_arrived() {
     );
     assert_eq!(host.handle_read(port.clone(), 16), Err(Failure::WouldBlock));
     assert!(watched(&host, &port, true, false));
-    assert_eq!(host.handle_read(port, 16), Ok(Some(Box::from(*b"ready"))));
+    assert_eq!(
+        host.handle_read(port.clone(), 16),
+        Ok(Some(Box::from(*b"ready")))
+    );
+    // A port that has said all it was scripted to is quiet, and has not ended.
+    assert!(!watched(&host, &port, true, false));
+    assert_eq!(host.handle_read(port, 16), Err(Failure::WouldBlock));
 }
 
 // The scripted devices are what the host has: listed in byte order, whatever order they were scripted in, and a host scripted with none lists none.
@@ -210,4 +216,34 @@ fn giving_back_what_was_never_taken_succeeds() {
         host.tty_give(host.clock_deadline(1, 0)),
         Err(Failure::NotFound)
     );
+}
+
+/// A terminal given back drops the keys it sent that nobody read, as the native host's does, so none typed to the program is read by whoever has the terminal next, and what comes after is read. While another handle holds it taken, nothing is dropped.
+#[test]
+fn a_give_drops_the_keys_nobody_read() {
+    for (takes, read) in [
+        (1, Err(Failure::WouldBlock)),
+        (2, Ok(Some(Box::from(*b"q")))),
+    ] {
+        let (host, _io) = MockHost::builder()
+            .tty_size(20, 5)
+            .stdin_chunks(vec![b"q".to_vec(), b"r".to_vec()])
+            .build();
+        let taken = (0..takes)
+            .map(|_| {
+                let tty = terminal(&host);
+                assert_eq!(host.tty_take(tty.clone(), Box::default()), Ok(()));
+
+                tty
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(host.tty_give(taken[0].clone()), Ok(()));
+        assert_eq!(host.handle_read(taken[0].clone(), 8), read);
+        assert!(watched(&host, &taken[0], true, false));
+        assert_eq!(
+            host.handle_read(taken[0].clone(), 8),
+            Ok(Some(Box::from(*b"r")))
+        );
+    }
 }

@@ -492,3 +492,19 @@ fn a_connect_is_answered_at_its_instant_or_never() {
     assert!(host.wait(vec![watch]).is_err());
     assert_eq!(host.socket_finish_connect(silent), Err(Failure::WouldBlock));
 }
+
+/// A connection whose sending half this side has ended takes no write, as a socket shut down for writing takes none, and is still read.
+#[test]
+fn a_finished_connection_takes_no_write() {
+    let (host, _io) = MockHost::builder().inbound(["ping"]).build();
+    let listener = host.socket_listen(Box::from(*b"0.0.0.0:8080")).unwrap();
+    let conn = host.socket_accept(listener).unwrap();
+
+    assert_eq!(host.handle_write(conn.clone(), Box::from(*b"pong")), Ok(()));
+    assert_eq!(host.handle_finish(conn.clone()), Ok(()));
+    assert_eq!(
+        host.handle_write(conn.clone(), Box::from(*b"late")),
+        Err(Failure::BrokenPipe)
+    );
+    assert_eq!(host.handle_read(conn, 8), Ok(Some(Box::from(*b"ping"))));
+}

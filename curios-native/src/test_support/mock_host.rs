@@ -23,6 +23,8 @@ use {
 };
 
 /// The in-memory disk: files as `path → contents` and the set of directories. Seeding a file implies every directory above it, so a seeded tree can be walked, listed and removed as a real one is. The root is not in the set: it always exists, spelled [`ROOT`] when named and as the empty parent `parent_of` gives an absolute path's first component, so an absolute path is filed and found as a relative one is.
+///
+/// **A path is the bytes it is spelled in.** The system reads `./x`, `a//x` and `x/` as the paths they mean, and this disk finds nothing at them that was not made by that spelling, so a program that writes one is run against the native host.
 #[derive(Default)]
 struct MockDisk {
     files: HashMap<Vec<u8>, Vec<u8>>,
@@ -76,8 +78,11 @@ impl MockDisk {
         }
     }
 
-    /// Refuse a `path` nothing can be made at, as the OS refuses it to a writing `file_open`, a `file_rename` and a `dir_create` alike: `NotDirectory` beneath a file, and `NotFound` under a directory that is not there. A bare name has no parent to miss, and an empty parent is the root, which is always there.
+    /// Refuse a `path` nothing can be made at, as the OS refuses it to a writing `file_open`, a `file_rename` and a `dir_create` alike: `NotDirectory` beneath a file, and `NotFound` under a directory that is not there and at an empty path, which names nothing. A bare name has no parent to miss, and an empty parent is the root, which is always there.
     fn placed(&self, path: &[u8]) -> Result<(), Failure> {
+        if path.is_empty() {
+            return Err(Failure::NotFound);
+        }
         let Some(parent) = parent_of(path).filter(|parent| !parent.is_empty()) else {
             return Ok(());
         };
@@ -194,6 +199,19 @@ impl MockFileSystem {
             .entry(path.to_vec())
             .or_default()
             .extend_from_slice(bytes);
+    }
+
+    /// Write `bytes` over what `path` holds from `position` on, creating it if absent, and leave `position` past them: what a handle opened to write from the start, or to read and to write, does. A gap between the end and `position`, where another handle emptied the file meanwhile, reads as zeros.
+    fn write_at(&self, path: &[u8], position: &mut usize, bytes: &[u8]) {
+        let mut disk = self.inner.lock().expect(UNPOISONED);
+        let contents = disk.files.entry(path.to_vec()).or_default();
+        let end = *position + bytes.len();
+
+        if contents.len() < end {
+            contents.resize(end, 0);
+        }
+        contents[*position..end].copy_from_slice(bytes);
+        *position = end;
     }
 
     /// Borrow `path`'s contents (empty if absent) under the lock, so a read can serve a slice without cloning the whole file. A directory opens to be read and then has nothing to read: `IsDirectory`, as `read(2)` answers.
@@ -372,6 +390,7 @@ impl MockFileSystem {
     }
 }
 
+/// A live file: where it is, how it was opened and where it stands, which its reads and its writes share. It is its path and nothing more, so one renamed or removed while it is open is gone from its handle, where the native host's goes on.
 struct MockFile {
     path: Vec<u8>,
     mode: Mode,
@@ -386,6 +405,8 @@ struct Chunked {
     ending: Ending,
     /// Whether the peer has stopped reading: a write to it fails with a broken pipe, and what it sent is still served.
     deaf: bool,
+    /// Whether this side has ended its sending half: a write fails with a broken pipe from then on.
+    finished: bool,
 }
 
 /// Where scripted standard input pauses: nothing more is ready there until a wait has slept past a deadline, as a person who stops typing hands a program's deadlines their turn.
@@ -457,6 +478,7 @@ impl Chunked {
             due: true,
             ending: script.ending,
             deaf: script.deaf,
+            finished: false,
         }
     }
 
@@ -508,6 +530,7 @@ impl Chunked {
 
     /// This side has ended its sending half: a peer that waited for that closes in answer.
     fn finish(&mut self) {
+        self.finished = true;
         if self.ending == Ending::Waiting {
             self.ending = Ending::Closed;
         }
@@ -749,6 +772,16 @@ fn standard(handle: &Handle) -> Option<usize> {
 }
 
 /// The scripted, in-memory `Host` used by the test suite — the mirror of `OsHost`. Build one with [`MockHost::builder`], move it into the runner, and read what the run produced through the [`MockIo`] handle `build` returns.
+///
+/// **Where it answers otherwise than the native host**, beside what each row's script says, so that no test is read as saying it:
+/// - A run that asked to exit is told nothing until it waits: a read and an accept go on being served, where the native host answers `WouldBlock`.
+/// - A read answers as much as it is asked for of what has come, where the native one stops at 64 KiB.
+/// - An empty write answers `Ok` while a flush is still to wait.
+/// - A reset is answered by every read after it, where a system tells it once.
+/// - A child that has ended takes what is written to it, and so does a connection that was reset.
+/// - An accept past the connections scripted answers `NotFound`, where the native host waits for the next.
+/// - The disk holds no link and no permission, so what is at a path and what a link there leads to are one, and what is made private is made as anything else.
+/// - A listener is refused no address, and a serial port no speed and no frame its row admits.
 pub struct MockHost {
     /// Scripted stdin, served chunk by chunk as the terminal or the pipe behind it delivers: `handle_read(Handle::Stdin, …)` drains the front chunk, answers `Failure::WouldBlock` until a watch of it arms the next one, and reports the end of the stream once the script is spent. A script of lines is one chunk, armed from the start; a multi-chunk script is what puts a reader's wait-and-resume path over standard input under test, which a host that is always ready never could.
     input: Mutex<Chunked>,
@@ -993,11 +1026,7 @@ impl MockHost {
                 Some(MockResource::Terminal) => self.input_ready(),
                 Some(MockResource::Outbound(stream) | MockResource::Piped(stream)) => stream.arm(),
                 Some(MockResource::Inbound(conn)) => conn.bytes.arm(),
-                Some(MockResource::Serial(port)) => {
-                    port.bytes.arm();
-
-                    true
-                }
+                Some(MockResource::Serial(port)) => port.bytes.arm(),
                 // A connect settles as readiness to write, and a socket still connecting has nothing to read.
                 Some(MockResource::Connecting { .. }) => false,
                 // A child is readable once it has ended, which is when `proc_wait` answers.
@@ -1026,7 +1055,7 @@ impl MockHost {
         true
     }
 
-    /// Give back the terminal `io` names where it is still taken: its leave bytes are written where the terminal writes, and the switch is recorded.
+    /// Give back the terminal `io` names where it is still taken: its leave bytes are written where the terminal writes, the switch is recorded, and, where no other handle still holds the terminal taken, what it sent and nobody read is dropped.
     fn give_back(&self, io: &Handle) {
         let mut taken = self.taken.lock().expect(UNPOISONED);
 
@@ -1037,6 +1066,9 @@ impl MockHost {
                 .expect(UNPOISONED)
                 .extend_from_slice(&leave);
             self.raw_modes.lock().expect(UNPOISONED).push(false);
+            if taken.is_empty() {
+                self.input.lock().expect(UNPOISONED).discard();
+            }
         }
     }
 
@@ -1532,12 +1564,17 @@ impl HostOps for MockHost {
         }
 
         found(&io, |resource| match resource {
-            // File-backed handle: append to the in-memory filesystem.
+            // File-backed handle: written at the end where it was opened to append, and where it stands otherwise.
             Some(MockResource::File(open)) => {
-                self.files.append(&open.path, &bytes);
+                match open.mode {
+                    Mode::Append => self.files.append(&open.path, &bytes),
+                    _ => self.files.write_at(&open.path, &mut open.position, &bytes),
+                }
 
                 Ok(())
             }
+            // A connection whose sending half this side has ended takes nothing more.
+            Some(MockResource::Inbound(conn)) if conn.bytes.finished => Err(Failure::BrokenPipe),
             // Inbound (accepted) connection: capture the response bytes so a test can inspect what the server wrote back.
             Some(MockResource::Inbound(conn)) => {
                 self.captures.lock().expect(UNPOISONED)[conn.capture].extend_from_slice(&bytes);
@@ -1545,8 +1582,10 @@ impl HostOps for MockHost {
 
                 Ok(())
             }
-            // A peer that has stopped reading takes nothing, as a connection whose far end is closed.
-            Some(MockResource::Outbound(stream)) if stream.deaf => Err(Failure::BrokenPipe),
+            // Nor does one whose peer has stopped reading, as where its far end is closed.
+            Some(MockResource::Outbound(stream)) if stream.finished || stream.deaf => {
+                Err(Failure::BrokenPipe)
+            }
             // Outbound connection: accept and discard (the in-memory test host does not capture request bytes).
             Some(MockResource::Outbound(_)) => {
                 self.wrote(bytes.len());
@@ -1721,7 +1760,7 @@ impl HostOps for MockHost {
         ));
 
         Ok(self.mint(MockResource::Serial(MockSerial {
-            bytes: Chunked::new(chunks.clone()),
+            bytes: Chunked::scripted(script(chunks.clone(), Ending::Open)),
             path,
         })))
     }
@@ -2276,7 +2315,7 @@ impl MockHostBuilder {
         self
     }
 
-    /// Script the serial devices `serial_list` names and `serial_open` finds: `(path, chunks)`, each port serving its chunks as `net_chunks` serves a response — the first arrived by the open, each later one once a watch arms it. Opening an unscripted path is `NotFound`.
+    /// Script the serial devices `serial_list` names and `serial_open` finds: `(path, chunks)`, each port serving its chunks as `net_open` serves a response — the first arrived by the open, each later one once a watch arms it, and no end after them, since a port ends only where it hangs up. Opening an unscripted path is `NotFound`.
     pub fn serial<P, C, I>(mut self, devices: I) -> Self
     where
         P: AsRef<[u8]>,
@@ -2393,7 +2432,7 @@ impl MockHostBuilder {
         self
     }
 
-    /// Have the run asked to end from outside the program, with `code`, at the wait it makes after `waits` others, as the native host asks it where a terminating signal arrives.
+    /// Have the run asked to end from outside the program, with `code`, at the wait it makes after `waits` others, as the native host asks it where a terminating signal arrives. That one asks only a run with a release pending, and ends the process of any other: this one asks whichever it is, so what a test says of a run with none is what no process shows.
     pub fn asked_to_end(mut self, waits: u64, code: u8) -> Self {
         self.asked = Some((waits, code));
 

@@ -604,3 +604,49 @@ fn a_path_that_leads_through_a_file_is_told_so_by_every_row() {
         }
     }
 }
+
+/// A file is written where its handle stands, which its reads move too, and at its end where it was opened to append.
+#[test]
+fn a_file_is_written_where_its_handle_stands() {
+    let (host, io) = MockHost::builder().files([("f", "abcd")]).build();
+    let open = |mode| {
+        host.file_open(Box::from(*b"f"), mode)
+            .expect("a seeded file opens")
+    };
+
+    let both = open(Mode::ReadWrite);
+    assert_eq!(
+        host.handle_read(both.clone(), 2),
+        Ok(Some(Box::from(*b"ab")))
+    );
+    assert_eq!(host.handle_write(both.clone(), Box::from(*b"X")), Ok(()));
+    assert_eq!(host.handle_read(both, 8), Ok(Some(Box::from(*b"d"))));
+    assert_eq!(
+        host.handle_write(open(Mode::Append), Box::from(*b"e")),
+        Ok(())
+    );
+
+    assert_eq!(io.file(b"f"), Some(b"abXde".to_vec()));
+}
+
+/// An empty path names nothing, so nothing is made at it, as the system makes nothing there.
+#[test]
+fn nothing_is_made_at_an_empty_path() {
+    let (host, _io) = MockHost::builder().files([("f", "x")]).build();
+
+    for mode in [Mode::Write, Mode::Append, Mode::Create] {
+        assert_eq!(
+            host.file_open(Box::default(), mode),
+            Err(Failure::NotFound),
+            "{mode:?}"
+        );
+    }
+    assert_eq!(
+        host.dir_create(Box::default(), false),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        host.file_rename(Box::from(*b"f"), Box::default()),
+        Err(Failure::NotFound)
+    );
+}
