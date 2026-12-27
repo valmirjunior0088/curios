@@ -115,7 +115,7 @@ fn mul_agrees_with_literal_product() {
     }
 }
 
-// `Nat/mul` steps on a successor of its second operand, and where its first shows one: `(x + 1) · 2` and `x · 2 + 2` come to one form, and so do `2 · (x + 1)` and `2 · x + 2`. A product of two operands no successor is read off stands.
+// `Nat/mul` steps on a successor of its first operand, and where its second shows one: `(x + 1) · 2` and `x · 2 + 2` come to one form, and so do `2 · (x + 1)` and `2 · x + 2`. A product of two operands no successor is read off stands.
 #[test]
 fn a_product_steps_on_a_successor_of_either_operand() {
     let mut context = context();

@@ -44,13 +44,13 @@ fn distinct_literals_do_not_convert() {
     );
 }
 
-/// A product by a successor is a sum by its step, `x * 2` and `x + x`, and `2 * x` is a sum by a law, which conversion does not take. A successor against nought clashes.
+/// A product of a successor is a sum by its step, `2 * x` and `x + x`, and `x * 2` is a sum by a law, which conversion does not take. A successor against nought clashes.
 #[test]
-fn a_product_by_a_literal_is_the_sum_it_steps_to_and_a_successor_is_no_nought() {
+fn a_product_of_a_literal_is_the_sum_it_steps_to_and_a_successor_is_no_nought() {
     let mut certifier = certifier();
     let nat = term("#NatType");
     let [sum, scaled, scaling, stuck] =
-        terms("(#NatAdd(x, x), #NatMul(x, 2), #NatMul(2, x), #NatAdd(x, 1))");
+        terms("(#NatAdd(x, x), #NatMul(2, x), #NatMul(x, 2), #NatAdd(x, 1))");
 
     assert_eq!(convert(&mut certifier, &nat, &sum, &scaled), Ok(true));
     assert_eq!(convert(&mut certifier, &nat, &scaled, &sum), Ok(true));

@@ -27,7 +27,7 @@ pub let zero(d: Nat) -> Divides(d, 0) =>
 
 --- One divides every number.
 pub let one(n: Nat) -> Divides(1, n) =>
-    Divides/intro(n, Eq/refl());
+    Divides/intro(n, Eq/sym(Nat/mul/one(n)));
 
 --- A divisor of two numbers divides their sum.
 pub let add(@d: Nat, @a: Nat, @b: Nat, p: Divides(d, a), q: Divides(d, b)) -> Divides(d, a + b) =>

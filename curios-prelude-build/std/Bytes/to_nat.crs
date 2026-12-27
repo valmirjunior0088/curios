@@ -51,8 +51,10 @@ let joined(
 ) -> Eq()(walk(Bytes/slice(b, 0, w)) + Nat/shl(walk(Bytes/drop(b, w)), 8 * w), walk(b)) =>
     Eq/trans(
         Eq/cong(
-            (p: Nat) => walk(Bytes/slice(b, 0, w)) + walk(Bytes/drop(b, w)) * p,
-            Eq/sym(Nat/pow/of_pow(2, 8, w))),
+            (high: Nat) => walk(Bytes/slice(b, 0, w)) + high,
+            Eq/trans(
+                Nat/mul/comm(Nat/pow(2, 8 * w), walk(Bytes/drop(b, w))),
+                Eq/cong((p: Nat) => walk(Bytes/drop(b, w)) * p, Eq/sym(Nat/pow/of_pow(2, 8, w))))),
         Eq/sym(cut(b, w)));
 
 -- However many levels it is halved by, a run is read as the walk reads it.

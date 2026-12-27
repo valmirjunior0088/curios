@@ -79,9 +79,9 @@ pub fn reduce_nat_difference(
     })
 }
 
-/// `Nat/mul`, by its defining equations, a case on its second operand: `n * 0` is `0` and `n * (k + 1)` is `n * k + n`; and `0 * n` is `0`, which the two give at every numeral. Two literals fold.
+/// `Nat/mul`, by its defining equations, a case on its first operand: `0 * n` is `0` and `(k + 1) * n` is `n + k * n`; and `n * 0` is `0`, which the two give at every numeral. Two literals fold.
 ///
-/// **A step is taken where it lays a constructor bare.** Over a first operand with no successor, `n * (k + 1)` steps to `n * k + n`, a sum with none either, so the product stands as it is, one node however large `k` is, and conversion takes the step where it meets the product against a sum (`nat_product_step`). Over `n + f`, `f` above nought, each of the second operand's successors gives `f` of the result's, which come out at once: the count's multiple of `f` over the sum of `n` that many times, itself folded as `n` by the count where nothing is left of the second operand.
+/// **A step is taken where it lays a constructor bare.** Over a second operand with no successor, `(k + 1) * n` steps to `n + k * n`, a sum with none either, so the product stands as it is, one node however large `k` is, and conversion takes the step where it meets the product against a sum ([`nat_product_step`]). Over `n + f`, `f` above nought, each of the first operand's successors gives `f` of the result's, which come out at once: the count's multiple of `f` over the sum of `n` that many times, itself folded as the count by `n` where nothing is left of the first operand.
 ///
 /// A count past what a machine holds, over an open remainder, leaves the product standing, as a power leaves one.
 pub fn reduce_nat_product(
@@ -98,12 +98,12 @@ pub fn reduce_nat_product(
     if Nat::is_zero(&left) || Nat::is_zero(&right) {
         return Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)));
     }
-    let (count, rest) = Nat::decompose(&right);
+    let (count, rest) = Nat::decompose(&left);
     let closed = Nat::is_zero(&rest);
     if closed && count.is_one() {
-        return Ok(Term::unwrap_or_clone(left));
+        return Ok(Term::unwrap_or_clone(right));
     }
-    let (floor, inner) = Nat::decompose(&left);
+    let (floor, inner) = Nat::decompose(&right);
     if count.is_zero() || floor.is_zero() {
         return Ok(Subterm::Intrinsic(Intrinsic::nat_mul(left, right)));
     }
@@ -111,18 +111,18 @@ pub fn reduce_nat_product(
     reducer.spend(operand_bound(floor.bits(), count.bits()))?;
     let whole = floor * count.clone();
     let summed = if closed {
-        Term::intrinsic(Intrinsic::nat_mul(inner, right))
+        Term::intrinsic(Intrinsic::nat_mul(left, inner))
     } else {
-        let before = Term::intrinsic(Intrinsic::nat_mul(left.clone(), rest));
+        let after = Term::intrinsic(Intrinsic::nat_mul(rest, right.clone()));
         match Nat::is_zero(&inner) {
-            true => before,
+            true => after,
             false => {
                 let Ok(copies) = u64::try_from(&count) else {
                     return Ok(Subterm::Intrinsic(Intrinsic::nat_mul(left, right)));
                 };
                 reducer.spend(Cost::term(2).saturating_mul(copies))?;
-                (0..copies).fold(before, |sum, _| {
-                    Term::intrinsic(Intrinsic::nat_add(sum, inner.clone()))
+                (0..copies).fold(after, |sum, _| {
+                    Term::intrinsic(Intrinsic::nat_add(inner.clone(), sum))
                 })
             }
         }
@@ -130,14 +130,14 @@ pub fn reduce_nat_product(
     Ok(Term::unwrap_or_clone(Nat::rebuild(whole, summed)))
 }
 
-/// The two summands a product by a successor steps to, `left * (right - 1)` and `left`: what conversion compares the product by where it meets a sum. `None` where no successor is read off `right`.
+/// The two summands a product of a successor steps to, `right` and `(left - 1) * right`: what conversion compares the product by where it meets a sum. `None` where no successor is read off `left`.
 pub fn nat_product_step(left: &Term, right: &Term) -> Option<[Term; 2]> {
-    let rest = Nat::peel_succ(right)?;
-    let before = match literal(&rest).is_some_and(|rest| rest.is_one()) {
-        true => left.clone(),
-        false => Term::intrinsic(Intrinsic::nat_mul(left.clone(), rest)),
+    let rest = Nat::peel_succ(left)?;
+    let after = match literal(&rest).is_some_and(|rest| rest.is_one()) {
+        true => right.clone(),
+        false => Term::intrinsic(Intrinsic::nat_mul(rest, right.clone())),
     };
-    Some([before, left.clone()])
+    Some([right.clone(), after])
 }
 
 /// `Nat/div` and `Nat/rem` by their defining equations, each a case on whether the divisor fits the dividend: two literals fold, and any other pair takes the steps its test decides ([`nat_division_steps`]). What else holds of the two, Euclid's identity and a remainder's being below its divisor among it, is a lemma of `/std/Nat/DivMod`.
@@ -201,7 +201,7 @@ pub fn reduce_nat_binary(
     }))
 }
 
-/// `Nat/shl` by its definition: `shl(x, k)` is `x * pow(2, k)`. Two literals fold, charged by the width the count gives before the value exists, since a count is a value and `shl(1, 400000000)` three lines of a program. Any other shift is the product, its power by a literal count built under the same charge and any other the power's own to step, so a shift states nothing of its own. A count past what can be built leaves the shift standing.
+/// `Nat/shl` by its definition: `shl(x, k)` is `pow(2, k) * x`, the power first since a product steps on its first operand, so a shift by nought is `x`. Two literals fold, charged by the width the count gives before the value exists, since a count is a value and `shl(1, 400000000)` three lines of a program. Any other shift is the product, its power by a literal count built under the same charge and any other the power's own to step, so a shift states nothing of its own. A count past what can be built leaves the shift standing.
 pub fn reduce_nat_shl(
     reducer: &mut impl Reducer,
     left: &Term,
@@ -223,7 +223,7 @@ pub fn reduce_nat_shl(
     };
 
     reducer
-        .reduce_forced(Term::intrinsic(Intrinsic::nat_mul(left, power)))
+        .reduce_forced(Term::intrinsic(Intrinsic::nat_mul(power, left)))
         .map(Term::unwrap_or_clone)
 }
 

@@ -54,10 +54,10 @@ fn one_operation_at_two_literals_is_two_terms() {
     assert!(may_be_one(&eql(floored, nat(1)), &eql(nat(3), nat(1))));
 }
 
-// A product by a successor is the sum it steps to, the one pair of two operations conversion holds one, so an equation over either is asked of the other.
+// A product of a successor is the sum it steps to, the one pair of two operations conversion holds one, so an equation over either is asked of the other.
 #[test]
 fn a_product_and_a_sum_of_naturals_may_be_one() {
-    let product = Term::intrinsic(Intrinsic::nat_mul(local(0), nat(2)));
+    let product = Term::intrinsic(Intrinsic::nat_mul(nat(2), local(0)));
     let sum = Term::intrinsic(Intrinsic::nat_add(local(0), local(0)));
 
     assert!(may_be_one(&product, &sum));

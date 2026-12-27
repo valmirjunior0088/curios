@@ -133,14 +133,14 @@ fn value_conversion_does_not_identify_distinct_type_payloads() {
     );
 }
 
-/// The elaborator's half of the certifier's fixture: a product by a successor is a sum by its step and `2 * x` is one by a law, which conversion does not take, and a successor against nought clashes.
+/// The elaborator's half of the certifier's fixture: a product of a successor is a sum by its step and `x * 2` is one by a law, which conversion does not take, and a successor against nought clashes.
 #[test]
-fn a_product_by_a_literal_is_the_sum_it_steps_to_and_a_successor_is_no_nought() {
+fn a_product_of_a_literal_is_the_sum_it_steps_to_and_a_successor_is_no_nought() {
     let mut context = context();
     let x = Term::free_var(&context.fresh(Some("x")));
     let sum = Term::intrinsic(Intrinsic::nat_add(x.clone(), x.clone()));
-    let scaled = Term::intrinsic(Intrinsic::nat_mul(x.clone(), nat(2)));
-    let scaling = Term::intrinsic(Intrinsic::nat_mul(nat(2), x.clone()));
+    let scaled = Term::intrinsic(Intrinsic::nat_mul(nat(2), x.clone()));
+    let scaling = Term::intrinsic(Intrinsic::nat_mul(x.clone(), nat(2)));
     let stuck = Term::intrinsic(Intrinsic::nat_add(x, nat(1)));
 
     assert_eq!(conv(&mut context, &sum, &scaled), Ok(true));

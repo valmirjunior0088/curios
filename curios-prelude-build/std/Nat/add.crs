@@ -2,6 +2,10 @@ pub use /sys/Nat/{add}
 
 use /std/{Nat, Eq}
 
+--- Adding nought: `n + 0` is `n`.
+pub let zero(n: Nat) -> Eq()(n + 0, n) =>
+    Eq/refl();
+
 --- Adding a successor: `n + (k + 1)` is `(n + k) + 1`.
 pub let succ(n: Nat, k: Nat) -> Eq()(n + (k + 1), n + k + 1) =>
     Eq/refl();

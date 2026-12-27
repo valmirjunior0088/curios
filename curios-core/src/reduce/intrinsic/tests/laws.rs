@@ -700,8 +700,8 @@ fn every_step_preserves_the_value_at_every_closed_instantiation() {
         ),
         // A product by one and by nought, from either side.
         (
-            "x * 1 = x",
-            mul(x.clone(), lit(1)),
+            "1 * x = x",
+            mul(lit(1), x.clone()),
             x.clone(),
             vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(7))]],
         ),
@@ -833,7 +833,7 @@ fn every_step_preserves_the_value_at_every_closed_instantiation() {
             x.clone(),
             nats(),
         ),
-        // The successors either side of a sum has come out in front, both sides of a difference drop the ones they share, and a product of two sums that hold one takes a step for each its second has.
+        // The successors either side of a sum has come out in front, both sides of a difference drop the ones they share, and a product of two sums that hold one takes a step for each its first has.
         (
             "(x + 3) + (y + 2) = (x + y) + 5",
             plus(plus(x.clone(), lit(3)), plus(y.clone(), lit(2))),
@@ -847,12 +847,12 @@ fn every_step_preserves_the_value_at_every_closed_instantiation() {
             forms(),
         ),
         (
-            "(x + 1) * (y + 2) = ((x + 1) * y + x) + x + 2",
-            mul(plus(x.clone(), lit(1)), plus(y.clone(), lit(2))),
+            "(x + 2) * (y + 1) = (y + (y + x * (y + 1))) + 2",
+            mul(plus(x.clone(), lit(2)), plus(y.clone(), lit(1))),
             plus(
                 plus(
-                    plus(mul(plus(x.clone(), lit(1)), y.clone()), x.clone()),
-                    x.clone(),
+                    y.clone(),
+                    plus(y.clone(), mul(x.clone(), plus(y.clone(), lit(1)))),
                 ),
                 lit(2),
             ),
@@ -1064,12 +1064,12 @@ fn every_step_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(3)), (&nat_z, lit(7))],
             ],
         ),
-        // `pow` by the two steps of its recursion, a floor being so many factors, each outside the next, and a left shift as its value times the power at its count.
+        // `pow` by the two steps of its recursion, a floor being so many factors, each outside the next, and a left shift as the power at its count times its value.
         ("pow(x, 0) = 1", nat_pow(x.clone(), lit(0)), lit(1), nats()),
         (
-            "pow(x, 1) = x",
+            "pow(x, 1) = x * 1",
             nat_pow(x.clone(), lit(1)),
-            x.clone(),
+            mul(x.clone(), lit(1)),
             nats(),
         ),
         (
@@ -1099,9 +1099,9 @@ fn every_step_preserves_the_value_at_every_closed_instantiation() {
             nats(),
         ),
         (
-            "shl(y, x) = y * pow(2, x)",
+            "shl(y, x) = pow(2, x) * y",
             Term::intrinsic(Intrinsic::NatShl(y.clone(), x.clone())),
-            mul(y.clone(), nat_pow(lit(2), x.clone())),
+            mul(nat_pow(lit(2), x.clone()), y.clone()),
             vec![
                 vec![(&nat_x, lit(0)), (&nat_y, lit(3))],
                 vec![(&nat_x, lit(5)), (&nat_y, lit(7))],

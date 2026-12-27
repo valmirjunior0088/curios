@@ -74,8 +74,8 @@ fn a_shift_coefficient_is_refused_before_it_is_built() {
     assert_eq!(
         reducer.reduce(shift(40)),
         Ok(Term::intrinsic(Intrinsic::nat_mul(
-            sym(0, "x"),
             Term::intrinsic(Intrinsic::Nat(Nat::new(1usize << 40_u32))),
+            sym(0, "x"),
         )))
     );
 
@@ -179,14 +179,14 @@ fn a_floor_added_over_a_symbol_is_charged_by_its_width() {
     }
 }
 
-/// A product of two sums with successors takes a step for each its second operand has, and writes the first operand's variable once a step: charged for each before one is written, so a count no program walks is refused at once, and one past a machine word leaves the product standing.
+/// A product of two sums with successors takes a step for each its first operand has, and writes the second operand's variable once a step: charged for each before one is written, so a count no program walks is refused at once, and one past a machine word leaves the product standing.
 #[test]
 fn a_products_steps_are_charged_for_each_copy_they_write() {
     let raised = |index: u32, by: Natural| Nat::rebuild(by, sym(index, "x"));
     let product = |count: Natural| {
         Term::intrinsic(Intrinsic::nat_mul(
-            raised(0, Natural::one()),
             raised(1, count),
+            raised(0, Natural::one()),
         ))
     };
     let copies = 64u32;
@@ -205,10 +205,10 @@ fn a_products_steps_are_charged_for_each_copy_they_write() {
     assert_eq!(fold(past.clone()), past);
 }
 
-/// A product by a literal is one node however large the literal is: `x * 1000000000` takes no step where none lays a successor bare.
+/// A product of a literal is one node however large the literal is: `1000000000 * x` takes no step where none lays a successor bare.
 #[test]
-fn a_product_by_a_literal_costs_nothing_past_its_operands() {
-    let product = |by: u32| Term::intrinsic(Intrinsic::nat_mul(sym(0, "x"), lit(by)));
+fn a_product_of_a_literal_costs_nothing_past_its_operands() {
+    let product = |count: u32| Term::intrinsic(Intrinsic::nat_mul(lit(count), sym(0, "x")));
 
     assert_eq!(fold(product(1_000_000_000)), product(1_000_000_000));
     assert_eq!(charged(product(1_000_000_000)), charged(product(2)));

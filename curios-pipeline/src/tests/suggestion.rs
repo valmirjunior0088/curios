@@ -4,11 +4,11 @@ use {super::test_support::*, curios_common::fill};
 
 #[test]
 fn a_computed_equality_goal_suggests_refl() {
-    // The motivating base case: `? : Eq()(0 + 0, 0 * 2)` — the indices unify through reduction, so the report suggests the complete candidate. The step case gets it too: a sum is a linear combination, so `(p + 1) + (p + 1)` and `(p + 1) * 2` both reduce to `2 · p + 2` — the whole theorem is computation, which makes the fixture a probe of the suggestion rather than of its filtering.
+    // The motivating base case: `? : Eq()(0 + 0, 2 * 0)` — the indices unify through reduction, so the report suggests the complete candidate. The step case gets it too: `(p + 1) + (p + 1)` is `(p + p) + 2`, `2 * (p + 1)` is `2 * p + 2`, and `2 * p` is `p + p` by its step — the whole theorem is computation, which makes the fixture a probe of the suggestion rather than of its filtering.
     let source = r#"
         use /std/{Nat, Eq}
         let double(n : Nat) -> Nat => n + n;
-        let double_correct(n : Nat) -> Eq()(double(n), n * 2) =>
+        let double_correct(n : Nat) -> Eq()(double(n), 2 * n) =>
             match n
             | 0 => ?
             | p + 1 => ?

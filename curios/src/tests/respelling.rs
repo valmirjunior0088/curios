@@ -344,9 +344,9 @@ const GUARDS: &[Guard] = &[
         dual: None,
         refused: &[],
     },
-    // A product by a successor beside the sum it steps to, the one respelling whose two sides are two operations.
+    // A product of a successor beside the sum it steps to, the one respelling whose two sides are two operations.
     Guard {
-        guard: "f(a * 2) < 10",
+        guard: "f(2 * a) < 10",
         respelled: "f(a + a) < 10",
         dual: Some("10 <= f(a + a)"),
         refused: &[],
@@ -781,9 +781,9 @@ const ATOMS: &[Atoms] = &[
         nat: false,
         refused: &[],
     },
-    // A product by a successor and the sum it steps to: a match on either is met at the other by its equation.
+    // A product of a successor and the sum it steps to: a match on either is met at the other by its equation.
     Atoms {
-        left: "a * 2",
+        left: "2 * a",
         right: "a + a",
         zero: "0",
         nat: true,

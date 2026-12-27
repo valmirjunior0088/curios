@@ -4,7 +4,7 @@
 //!
 //! 1. the driver's preparation of each side ([`IntrinsicDriver::prepare`]);
 //! 2. the constructors: two sequences read together from their fronts, two literals, the successors two naturals share, and nought against a successor;
-//! 3. a product by a successor against a sum, stepped once (`nat_product_step`): the one step reduction leaves standing, since it lays no constructor bare, and which `n * (k + 1)` and `n * k + n` are one by;
+//! 3. a product of a successor against a sum, stepped once (`nat_product_step`): the one step reduction leaves standing, since it lays no constructor bare, and which `(k + 1) * n` and `n + k * n` are one by;
 //! 4. the elaborator's solving views ([`IntrinsicDriver::solving_view`]);
 //! 5. the congruence, each operand at the type its operation declares.
 //!
@@ -207,7 +207,7 @@ fn chained(
     ))
 }
 
-/// A product by a successor against a sum, as the two sums they are once the product takes its step: the pairs of summands, each in its place.
+/// A product of a successor against a sum, as the two sums they are once the product takes its step: the pairs of summands, each in its place.
 fn stepped(this: &Intrinsic, that: &Intrinsic) -> Option<Vec<Obligation>> {
     let sum = |intrinsic: &Intrinsic| match intrinsic {
         Intrinsic::NatAdd(left, right) => Some([left.clone(), right.clone()]),

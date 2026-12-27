@@ -7,7 +7,7 @@ pub use /sys/Nat/{succ, div, rem, ge}
 pub mod add
 pub use add/{let add}
 
---- A product, by recursion on its second operand, and its laws.
+--- A product, by recursion on its first operand, and its laws.
 pub mod mul
 pub use mul/{let mul}
 
@@ -48,7 +48,7 @@ pub use pow/{let pow}
 
 --- A left shift, and splitting its count.
 ---
---- A shift is its value times a power of two, so it steps as that product does and by nothing of its own; the lemma here splits a count at a smaller one, which only a hypothesis allows.
+--- A shift is a power of two times its value, so it steps as that product does and by nothing of its own; the lemma here splits a count at a smaller one, which only a hypothesis allows.
 pub mod shl
 pub use shl/{let shl}
 

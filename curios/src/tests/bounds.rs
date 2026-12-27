@@ -788,7 +788,7 @@ const ROWS: &[Row] = &[
         "a: Nat, i: Int, q: Holds(+1 <= i), p: Holds(1 <= a)",
         "Holds(+1 <= Int/of_nat(a) * i)",
     ),
-    // A shift by a symbolic count is its value times a power, an atom, and that the power is positive is a fact in scope, `Nat/pow/positive`'s: beside it a positive value shifted is positive, a value is at most itself shifted, and the same over `Int`, whose power is `Nat`'s widened.
+    // A shift by a symbolic count is a power, an atom, times its value, and that the power is positive is a fact in scope, `Nat/pow/positive`'s: beside it a positive value shifted is positive, a value is at most itself shifted, and the same over `Int`, whose power is `Nat`'s widened.
     claim(
         "d: Nat, k: Nat, p: Holds(0 < d), q: Holds(0 < Nat/pow(2, k))",
         "Holds(0 < Nat/shl(d, k))",

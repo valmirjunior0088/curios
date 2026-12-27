@@ -283,7 +283,7 @@ pub fn reduce_int_abs(reducer: &mut impl Reducer, operand: &Term) -> Result<Subt
     }
 }
 
-/// `Int/shl` by its definition: `shl(i, k)` is `i * of_nat(pow(2, k))`. Two literals fold, charged by the width the count gives before the value exists. A count past what can be built leaves the shift standing.
+/// `Int/shl` by its definition: `shl(i, k)` is `of_nat(pow(2, k)) * i`, as `Nat`'s is. Two literals fold, charged by the width the count gives before the value exists. A count past what can be built leaves the shift standing.
 pub fn reduce_int_shl(
     reducer: &mut impl Reducer,
     left: &Term,
@@ -303,7 +303,7 @@ pub fn reduce_int_shl(
 
     step(
         reducer,
-        Term::intrinsic(Intrinsic::IntMul(value, widened(power))),
+        Term::intrinsic(Intrinsic::IntMul(widened(power), value)),
     )
 }
 

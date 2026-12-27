@@ -92,10 +92,6 @@ pub let le_add_l(a: Nat, k: Nat) -> Holds(a <= k + a) =>
 pub let le_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
     match n | 0 => p | np + 1 => le_add_mono_l(np, @a, @b, p) end;
 
---- Adding on the right keeps a bound: `a <= b` gives `a + n <= b + n`.
-pub let le_add_mono_r(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(a + n <= b + n) =>
-    match n | 0 => p | np + 1 => le_add_mono_r(np, @a, @b, p) end;
-
 --- `a <= b + (a - b)`: adding back what a subtraction took off reaches at least the minuend, whatever `a` and `b` are. It is the half of `a - b <= c` iff `a <= b + c` that needs no hypothesis.
 pub let le_add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
     match b

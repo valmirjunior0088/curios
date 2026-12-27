@@ -14,9 +14,12 @@ pub let succ(x: Nat, n: Nat) -> Eq()(pow(x, n + 1), x * pow(x, n)) =>
 
 --- A power to a sum is the product of the powers.
 pub let of_add(x: Nat, a: Nat, b: Nat) -> Eq()(pow(x, a + b), pow(x, a) * pow(x, b)) =>
-    match b
+    match a
     | 0 => Eq/refl()
-    | bp + 1 => Eq/trans(Eq/cong((t: Nat) => x * t, of_add(x, a, bp)), prove())
+    | ap + 1 =>
+        Eq/trans(
+            Eq/cong((t: Nat) => x * t, of_add(x, ap, b)),
+            Eq/sym(Nat/mul/assoc(x, pow(x, ap), pow(x, b))))
     end;
 
 --- A power to twice an exponent is the power multiplied by itself.
@@ -37,7 +40,9 @@ pub let of_pow(x: Nat, a: Nat, b: Nat) -> Eq()(pow(pow(x, a), b), pow(x, a * b))
     | bp + 1 =>
         Eq/trans(
             Eq/cong((t: Nat) => pow(x, a) * t, of_pow(x, a, bp)),
-            Eq/trans(Nat/mul/comm(pow(x, a), pow(x, a * bp)), Eq/sym(of_add(x, a * bp, a))))
+            Eq/trans(
+                Eq/sym(of_add(x, a, a * bp)),
+                Eq/cong((n: Nat) => pow(x, n), Eq/sym(Nat/mul/succ(a, bp)))))
     end;
 
 --- A power of a product is the product of the powers.

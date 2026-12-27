@@ -2,14 +2,14 @@
 
 use crate::test_support::*;
 
-// A step proved over bare variables holds at an instance whose substitution lets more steps be taken: `x * (y + 1)` at `x := a + 1`, `y := b + 2` is a product three more steps open, `x + 1 - (y + 1)` at `y := 2` a difference with no difference left in it, and two widened naturals at a sum and a literal one widened sum. The instantiated type and the one written meet only through what the substitution made.
+// A step proved over bare variables holds at an instance whose substitution lets more steps be taken: `(x + 1) * y` at `x := a + 2`, `y := b + 1` is a product three more steps open, `x + 1 - (y + 1)` at `y := 2` a difference with no difference left in it, and two widened naturals at a sum and a literal one widened sum. The instantiated type and the one written meet only through what the substitution made.
 #[test]
 fn a_step_holds_at_an_instance_that_opens_more_of_them() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Int, Eq}
-        let step(x: Nat, y: Nat) -> Eq()(x * (y + 1), x * y + x) => Eq/refl();
-        let at_sums(a: Nat, b: Nat) -> Eq()((a + 1) * (b + 3), (a + 1) * b + a + a + a + 3) => step(a + 1, b + 2);
+        let step(x: Nat, y: Nat) -> Eq()((x + 1) * y, y + x * y) => Eq/refl();
+        let at_sums(a: Nat, b: Nat) -> Eq()((a + 3) * (b + 1), b + (b + (b + a * (b + 1))) + 3) => step(a + 2, b + 1);
         let shared(x: Nat, y: Nat) -> Eq()(x + 1 - (y + 1), x - y) => Eq/refl();
         let at_a_literal(a: Nat) -> Eq()(a + 5 - 3, a + 2) => shared(a + 4, 2);
         let widened(x: Nat, y: Nat) -> Eq()(Int/of_nat(x) + Int/of_nat(y), Int/of_nat(x + y)) => Eq/refl();

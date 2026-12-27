@@ -67,7 +67,7 @@ fn a_power_whose_exponent_holds_no_successor_stands_as_written() {
     );
 }
 
-// A left shift is the product by the power of two at its count whatever the count is, at `Nat` and at `Int`, whose power is `Nat`'s widened: at a variable, and at the sum put for it, so the equation is closed under substitution.
+// A left shift is the power of two at its count by its value whatever the count is, at `Nat` and at `Int`, whose power is `Nat`'s widened: at a variable, and at the sum put for it, so the equation is closed under substitution.
 #[test]
 fn a_left_shift_is_its_product_by_a_power_at_a_count_and_at_a_sum_put_for_it() {
     let count = Free::local(0, Some("k"));
@@ -78,13 +78,13 @@ fn a_left_shift_is_its_product_by_a_power_at_a_count_and_at_a_sum_put_for_it() {
     for (shift, product) in [
         (
             Term::intrinsic(Intrinsic::NatShl(x.clone(), k.clone())),
-            mul(x, pow(lit(2), k.clone())),
+            mul(pow(lit(2), k.clone()), x),
         ),
         (
             Term::intrinsic(Intrinsic::IntShl(i.clone(), k.clone())),
             Term::intrinsic(Intrinsic::IntMul(
-                i,
                 Term::intrinsic(Intrinsic::NatToInt(pow(lit(2), k))),
+                i,
             )),
         ),
     ] {

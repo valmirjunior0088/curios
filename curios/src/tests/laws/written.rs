@@ -97,7 +97,7 @@ const OPERANDS_REFUSED: &[&str] = &[
 
 const CARRIERS: &[Carrier] = &[
     Carrier {
-        // The defining equations, taken wherever a literal nought or a successor stands: a sum steps on either operand, a product on its second and at a nought on either side, and a difference takes off the successors both sides have. Every other law of the ring is a lemma of `/std`, by induction.
+        // The defining equations, taken wherever a literal nought or a successor stands: a sum steps on either operand, a product on its first and at a nought on either side, and a difference takes off the successors both sides have. Every other law of the ring is a lemma of `/std`, by induction.
         name: "Nat under +, * and -",
         binders: "x: Nat, y: Nat, z: Nat, f: (Nat) -> Nat, g: (Nat) -> Nat",
         held: &[
@@ -107,17 +107,17 @@ const CARRIERS: &[Carrier] = &[
             "Eq()((x + 1) + y, (x + y) + 1)",
             "Eq()(x + (y + 1), (x + y) + 1)",
             "Eq()((x + 2) + (y + 3), (x + y) + 5)",
-            // A product by a nought is nought, and by a successor one more of its first operand.
+            // A product by a nought is nought, and of a successor one more of its second operand.
             "Eq()(x * 0, 0)",
             "Eq()(0 * x, 0)",
-            "Eq()(x * 1, x)",
-            "Eq()(x * (y + 1), x * y + x)",
-            "Eq()((x + 1) * (y + 1), (x + 1) * y + x + 1)",
+            "Eq()(1 * x, x)",
+            "Eq()((x + 1) * y, y + x * y)",
+            "Eq()((x + 1) * (y + 1), y + x * (y + 1) + 1)",
             "Eq()((x + 1) * 2, x * 2 + 2)",
             "Eq()(3 * (x + 2), 3 * x + 6)",
-            "Eq()(x * 2, x + x)",
-            // By a literal however large: one step tells `x * 1000001` from the product before it, and none writes it out.
-            "Eq()(x * 1000001, x * 1000000 + x)",
+            "Eq()(2 * x, x + x)",
+            // Of a literal however large: one step tells `1000001 * x` from the product before it, and none writes it out.
+            "Eq()(1000001 * x, x + 1000000 * x)",
             // The successors both sides have come off, and what is left is the difference of what is under them.
             "Eq()(x - 0, x)",
             "Eq()((x + 3) - (y + 1), (x + 2) - y)",
@@ -136,7 +136,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x != y, y != x)",
             "Eq()(x + y == y + x, true)",
             // Units and noughts on the side no step reads.
-            "Eq()(1 * x, x)",
+            "Eq()(x * 1, x)",
             "Eq()(0 - x, 0)",
             // Distribution, on either side, and like summands gathered under one factor.
             "Eq()(x * (y + z), x * y + x * z)",
@@ -144,7 +144,8 @@ const CARRIERS: &[Carrier] = &[
             "Eq()((x + 1) * y, x * y + y)",
             "Eq()((x + 1) * (y + 2), x * y + 2 * x + y + 2)",
             "Eq()(x * 2, 2 * x)",
-            "Eq()(x + x, 2 * x)",
+            "Eq()(x + x, x * 2)",
+            "Eq()(x * (y + 1), x + x * y)",
             "Eq()(2 * (3 * x), 6 * x)",
             "Eq()((x * 2) * 3, x * 6)",
             "Eq()(x * 2 + x * 3, x * 5)",
@@ -355,11 +356,13 @@ const CARRIERS: &[Carrier] = &[
         name: "Nat bitwise and shifts",
         binders: "x: Nat, y: Nat, z: Nat, p: Nat/NonZero(Nat/pow(2, x))",
         held: &[
-            // A left shift is its value times the power of two at its count, on the unbounded ℕ the type level folds and at run time alike, since the running program grows a shifted value into a boxed magnitude rather than truncating it. The power at a literal count is charged before it is built.
-            "Eq()(Nat/shl(x, 1), x * 2)",
-            "Eq()(Nat/shl(x, 3), x * 8)",
-            "Eq()(Nat/shl(x, y), x * Nat/pow(2, y))",
-            "Eq()(Nat/shl(x, y + 1), x * (2 * Nat/pow(2, y)))",
+            // A left shift is the power of two at its count times its value, on the unbounded ℕ the type level folds and at run time alike, since the running program grows a shifted value into a boxed magnitude rather than truncating it. The power at a literal count is charged before it is built.
+            "Eq()(Nat/shl(x, 0), x)",
+            "Eq()(Nat/shl(x, 1), x + x)",
+            "Eq()(Nat/shl(x, 3), 8 * x)",
+            "Eq()(Nat/shl(x + 1, 2), 4 * x + 4)",
+            "Eq()(Nat/shl(x, y), Nat/pow(2, y) * x)",
+            "Eq()(Nat/shl(x, y + 1), (2 * Nat/pow(2, y)) * x)",
             // A right shift steps as its defining equation does and by nothing else: by no bits it is the value, and by a count with a successor it is one more than the shift of what is left once the power of two at the count is taken off, for each time that power is seen to fit — twice under a floor that holds two of it.
             "Eq()(Nat/shr(x, 0), x)",
             "Eq()(Nat/shr(37, 3), 4)",
@@ -379,8 +382,8 @@ const CARRIERS: &[Carrier] = &[
         refused: &[
             // A left shift is its product by a power, and what relates two of them is the ring's: a factor moved, distributed or taken in two, and a product in the count written out as a sum.
             "Eq()(Nat/shl(1, x + y + 1), 2 * Nat/shl(1, x + y))",
-            "Eq()(Nat/shl(x, 3), 8 * x)",
-            "Eq()(Nat/shl(x + 1, 2), 4 * x + 4)",
+            "Eq()(Nat/shl(x, 3), x * 8)",
+            "Eq()(Nat/shl(x + 1, 2), x * 4 + 4)",
             "Eq()(Nat/shl(x, 1) + Nat/shl(y, 1), 2 * (x + y))",
             "Eq()(Nat/shl(y, x + 1), 2 * Nat/shl(y, x))",
             "Eq()(Nat/shl(y, x + 3), 8 * Nat/shl(y, x))",
@@ -470,15 +473,15 @@ const CARRIERS: &[Carrier] = &[
         held: &[
             // `<` as `<=` of its successor, as on `Nat`.
             "Eq()(i < j, i + 1 <= j)",
-            // A left shift is its value times the power of two at its count, as on `Nat`, and below zero too.
-            "Eq()(Int/shl(i, 1), i * 2)",
-            "Eq()(Int/shl(i, 3), i * 8)",
+            // A left shift is the power of two at its count times its value, as on `Nat`, and below zero too.
+            "Eq()(Int/shl(i, 1), 2 * i)",
+            "Eq()(Int/shl(i, 3), 8 * i)",
             // A right shift by no bits is the value, whatever its sign.
             "Eq()(Int/shr(i, 0), i)",
         ],
         refused: &[
             // What relates two left shifts is the ring's, as on `Nat`: a factor moved or distributed, and a power's step taken out of its product.
-            "Eq()(Int/shl(i, 3), 8 * i)",
+            "Eq()(Int/shl(i, 3), i * 8)",
             "Eq()(Int/shl(i + j, 1), 2 * i + 2 * j)",
             "Eq()(Int/shl(i, n + 1), 2 * Int/shl(i, n))",
             // Laws of a quotient, a remainder and a right shift, each a lemma over the cases of a sign `i` does not show, and refused at `i := Int/of_nat(n)`, where `Nat` leaves it to its own lemma, as at `i`: Euclid's identity, a multiple beside what is below the divisor, a floor's whole divisors, a divisor of one, a nought shifted, and a count in two steps; and a mask as the remainder by the power past it.
@@ -521,9 +524,9 @@ const CARRIERS: &[Carrier] = &[
             // And across the `<`/`<=` seam, a literal beside a widened natural being a widened natural: `a + 1 <= b` is `a < b` over ℤ.
             "Eq()(Int/of_nat(m) + 1 <= Int/of_nat(n), m < n)",
             "Eq()(Int/of_nat(m) < Int/of_nat(n) + 1, m <= n)",
-            // A left shift is its value times `Nat`'s power of two widened, at a count and at a sum of two alike, so the embedding goes through a shift.
-            "Eq()(Int/shl(i, n), i * Int/of_nat(Nat/pow(2, n)))",
-            "Eq()(Int/shl(i, n + m), i * Int/of_nat(Nat/pow(2, n + m)))",
+            // A left shift is `Nat`'s power of two widened times its value, at a count and at a sum of two alike, so the embedding goes through a shift.
+            "Eq()(Int/shl(i, n), Int/of_nat(Nat/pow(2, n)) * i)",
+            "Eq()(Int/shl(i, n + m), Int/of_nat(Nat/pow(2, n + m)) * i)",
             "Eq()(Int/of_nat(Nat/shl(m, n)), Int/shl(Int/of_nat(m), n))",
             "Eq()(Int/of_nat(Nat/shl(m, n + m)), Int/shl(Int/of_nat(m), n + m))",
             "Eq()(Int/shl(+1, n), Int/of_nat(Nat/shl(1, n)))",
@@ -711,9 +714,8 @@ const CARRIERS: &[Carrier] = &[
         binders: "x: Nat, y: Nat, z: Nat",
         held: &[
             "Eq()(Nat/pow(x, 0), 1)",
-            "Eq()(Nat/pow(x, 1), x)",
-            "Eq()(Nat/pow(x, 2), x * x)",
-            "Eq()(Nat/pow(x, 3), x * (x * x))",
+            "Eq()(Nat/pow(x, 1), x * 1)",
+            "Eq()(Nat/pow(x, 3), x * (x * (x * 1)))",
             "Eq()(Nat/pow(2, y + 3), 2 * (2 * (2 * Nat/pow(2, y))))",
             "Eq()(Nat/pow(2, 10), 1024)",
             "Eq()(Nat/pow(0, 3), 0)",
@@ -723,18 +725,20 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/pow(x, y + 1), x * Nat/pow(x, y))",
             "Eq()(Nat/pow(x, y + z + 1), x * Nat/pow(x, y + z))",
             "Eq()(Nat/pow(0, y + 1), 0)",
-            "Eq()(Nat/shl(x, y), x * Nat/pow(2, y))",
+            "Eq()(Nat/pow(1, y + 1), Nat/pow(1, y))",
+            "Eq()(Nat/shl(x, y), Nat/pow(2, y) * x)",
             // A base is compared by conversion: two spellings of one base that compute to one are one power.
             "Eq()(Nat/pow((x + 1) * (z + 1), y + 1), (x + 1) * (z + 1) * Nat/pow((x + 1) * (z + 1), y))",
         ],
         refused: &[
-            // The ring's, under a power's own steps: a factor moved or a product written out, a base respelled, and a power of one, whose factor is `1 * n`.
+            // The ring's, under a power's own steps: the one its recursion ends on, which a product by it keeps, a factor moved or a product written out, and a base respelled.
+            "Eq()(Nat/pow(x, 1), x)",
+            "Eq()(Nat/pow(x, 2), x * x)",
             "Eq()(Nat/pow(x, 3), x * x * x)",
             "Eq()(Nat/pow(2 * x, 2), 4 * x * x)",
             "Eq()(Nat/pow(x + 1, 2), x * x + 2 * x + 1)",
             "Eq()(Nat/pow(2, y + 3), 8 * Nat/pow(2, y))",
             "Eq()(Nat/pow(x, (y + 1) * (z + 1)), x * Nat/pow(x, y * z + y + z))",
-            "Eq()(Nat/pow(1, y + 1), Nat/pow(1, y))",
             "Eq()(Nat/shl(1, y), Nat/pow(2, y))",
             "Eq()(Nat/pow(x + z, y), Nat/pow(z + x, y))",
             "Eq()(Nat/pow((x + 1) * (z + 1), y), Nat/pow(x * z + x + z + 1, y))",

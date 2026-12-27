@@ -46,8 +46,8 @@ let of_nats_nonneg(
             let raised =
                 Eq/cong2(
                     (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
-                    Nat/mul/succ_l(ap, c),
-                    Nat/mul/succ_l(bp, c));
+                    Nat/add/comm(c, ap * c),
+                    Nat/add/comm(c, bp * c));
             Eq/trans(
                 of_nats_nonneg(ap, bp, c),
                 Eq/sym(Eq/trans(raised, Int/sub/cancel(ap * c, bp * c, c))))
@@ -74,13 +74,24 @@ let of_nats_neg(
             let raised =
                 Eq/cong2(
                     (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
-                    Nat/mul/succ_l(bp, c + 1),
-                    Nat/mul/succ_l(ap, c + 1));
+                    Nat/add/comm(c + 1, bp * (c + 1)),
+                    Nat/add/comm(c + 1, ap * (c + 1)));
             Eq/trans(
                 of_nats_neg(ap, bp, c),
                 Eq/sym(Eq/trans(raised, Int/sub/cancel(bp * (c + 1), ap * (c + 1), c + 1))))
         end
     end;
+
+-- Two products, each by a successor, are the products by what it follows and one more of each first factor.
+let raised(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+) -> Eq()(a * (c + 1) + b * (e + 1), a * c + b * e + (a + b)) =>
+    Eq/trans(
+        Eq/cong2(Nat/add, Nat/mul/succ(a, c), Nat/mul/succ(b, e)),
+        Eq/trans(Nat/add/interchange(a, a * c, b, b * e), Nat/add/comm(a + b, a * c + b * e)));
 
 --- Two differences multiply as binomials: `(a - b) * (c - e)` is `(a * c + b * e) - (a * e + b * c)`, over widened naturals.
 pub let of_nats(
@@ -108,8 +119,8 @@ pub let of_nats(
             let gathered =
                 Eq/cong2(
                     (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
-                    Nat/add/interchange(a * cp, a, b * ep, b),
-                    Nat/add/interchange(a * ep, a, b * cp, b));
+                    raised(a, b, cp, ep),
+                    raised(a, b, ep, cp));
             Eq/trans(
                 of_nats(a, b, cp, ep),
                 Eq/sym(Eq/trans(gathered, Int/sub/cancel(a * cp + b * ep, a * ep + b * cp, a + b))))
