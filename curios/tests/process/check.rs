@@ -27,6 +27,45 @@ fn write(root: &Path, path: &str, contents: &str) {
     fs::write(path, contents).expect("the test's file is written");
 }
 
+/// An executable whose file is not where its row says is refused with what asked for the file and the key that says where it is, by `check` and by `run`. With the key written, both take it.
+#[test]
+fn a_declared_executable_whose_file_is_elsewhere_is_told_of_its_row() {
+    let root = temporary("elsewhere");
+    let manifest = |row: &str| {
+        let head = concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n\n[executables]\n"
+        );
+        write(&root, "curios.toml", &format!("{head}serve = {row}\n"));
+    };
+    write(&root, "tools/serve.crs", "/std/print(\"served\")\n");
+    let commands = [&["check"][..], &["run", "serve"]];
+
+    manifest("{}");
+    for command in commands {
+        let output = curios(&root, command, "");
+        let said = format!(
+            "{}{}",
+            stdout(&output),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(1), "{said}");
+        assert!(
+            said.contains("unreadable file")
+                && said.contains("an executable of `app` is compiled from this file")
+                && said.contains("its row in `[executables]` may state another `path`"),
+            "{said}"
+        );
+    }
+
+    manifest("{ path = \"tools/serve.crs\" }");
+    for command in commands {
+        let output = curios(&root, command, "");
+        assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    }
+}
+
 /// Run the compiler in `root`, with the arguments given and `stdin` on its standard input.
 fn curios(root: &Path, arguments: &[&str], stdin: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))

@@ -407,6 +407,12 @@ pub enum LoadError {
         path: PathBuf,
         error: io::Error,
     },
+    /// The file `package`'s manifest says one of its executables is compiled from, where nothing stands.
+    Executable {
+        path: PathBuf,
+        error: io::Error,
+        package: String,
+    },
     Parse(ParserError),
     /// A program's text that was not read as one, by each failure that kept it from being one.
     Program(Unread),
@@ -422,6 +428,20 @@ impl LoadError {
 
                 Report::about(About::Path(path.clone()), said)
             }
+            LoadError::Executable {
+                path,
+                error,
+                package,
+            } => {
+                let mut said = Said::line("unreadable file");
+                said.stating(OsError(error));
+                said.stating(format_args!(
+                    "an executable of `{package}` is compiled from this file"
+                ));
+                said.stating("its row in `[executables]` may state another `path`");
+
+                Report::about(About::Path(path.clone()), said)
+            }
             LoadError::Parse(error) => error.report(),
             LoadError::Program(unread) => unread.first().report(),
         }
@@ -431,7 +451,9 @@ impl LoadError {
     pub fn reports(&self) -> Vec<Report> {
         match self {
             LoadError::Program(unread) => unread.reports(),
-            LoadError::Read { .. } | LoadError::Parse(_) => vec![self.report()],
+            LoadError::Read { .. } | LoadError::Executable { .. } | LoadError::Parse(_) => {
+                vec![self.report()]
+            }
         }
     }
 }

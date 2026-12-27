@@ -7,7 +7,7 @@ use {
     crate::{Error, LoadError, PackageRoot, RootSource, parsed},
     curios_common::{Qualifier, Source, read_text},
     curios_surface::{Entrypoint, Module, Unread},
-    std::{path::Path, sync::Arc},
+    std::{io, path::Path, sync::Arc},
 };
 
 /// Read and parse a standalone module from the disk, through the thread's parse memo as every file-backed module is read ([`RootSource`]), read for no package.
@@ -20,9 +20,21 @@ fn read_entrypoint(
     path: &Path,
     package: Option<&PackageRoot>,
 ) -> Result<(Entrypoint, Arc<Source>), LoadError> {
-    let text = read_text(path).map_err(|error| LoadError::Read {
-        path: path.into(),
-        error,
+    let text = read_text(path).map_err(|error| match package {
+        // Nothing stands at the path, not a link that leads nowhere either: the package's manifest gives another than the program is at.
+        Some(package)
+            if error.kind() == io::ErrorKind::NotFound && path.symlink_metadata().is_err() =>
+        {
+            LoadError::Executable {
+                path: path.into(),
+                error,
+                package: package.name.clone(),
+            }
+        }
+        _ => LoadError::Read {
+            path: path.into(),
+            error,
+        },
     })?;
     let source = Arc::new(Source::of(
         package.and_then(|package| package.name_of(path)),
