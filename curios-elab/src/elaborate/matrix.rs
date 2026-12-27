@@ -41,6 +41,7 @@ use {
         WrittenPlace, WrittenProj, embed, written_pattern,
     },
     std::{
+        cell,
         collections::{BTreeMap, BTreeSet},
         mem,
         rc::Rc,
@@ -82,7 +83,13 @@ pub fn elaborate_matrix(
         return elaborate(context, &bound, mode);
     }
 
-    Compiler::over(context, matrix, term, mode.clone()).whole(context, mode)
+    let mut compiler = Compiler::over(context, matrix, term, mode.clone());
+    let compiled = compiler.whole(context, mode);
+
+    compiled.map_err(|error| match compiler.misshapen.get() {
+        true => error.outside_ruled_out_arms(),
+        false => error,
+    })
 }
 
 /// The match `term` holds, over its scrutinee computed ahead of it: a `let` of no name for each value that computes, around the match on what they bind. A column is a term, which the dispatch, each name and each field read of it write again, so a scrutinee that computes is bound where an arm names it, takes it apart into its fields, none among them, or has a guard, and each value of a tuple written in place wherever it computes, from the left, whatever the arms read of it. `None` where nothing is bound: where nothing reads the scrutinee a second time, and where it is a read already ([`is_read`]), or a tuple of them.
@@ -944,6 +951,8 @@ struct Compiler<'m> {
     syntax: SyntaxRegistry,
     /// How many leaves no arm reaches wait behind a proof of `False` their facts have not given yet ([`Compiler::unreached`]): a dispatch reads it around an arm it closes to tell whether that arm waits.
     waiting: usize,
+    /// Whether what refused the match is the shape a pattern of it is written in ([`Compiler::misshapen`]).
+    misshapen: cell::Cell<bool>,
 }
 
 /// The row that cannot fail, while the rows before it are read.
@@ -985,11 +994,12 @@ impl<'m> Compiler<'m> {
             texts: BTreeSet::new(),
             syntax: context.syntax(),
             waiting: 0,
+            misshapen: cell::Cell::new(false),
         }
     }
 
     /// The whole matrix: its rows over its scrutinee, every one of them reached.
-    fn whole(mut self, context: &mut Context, mode: Mode) -> Result<(Term, Term), Error> {
+    fn whole(&mut self, context: &mut Context, mode: Mode) -> Result<(Term, Term), Error> {
         let matrix = self.matrix;
         let rows = self.rows.len();
 
@@ -1041,6 +1051,15 @@ impl<'m> Compiler<'m> {
             }
             None => Ok(compiled),
         }
+    }
+
+    /// `error`, which refuses the shape a pattern is written in at its column: a structure's head, a tuple's arity, two shapes in one column, or a literal over a type no literal takes apart.
+    ///
+    /// **It is so whichever case the arm reading the pattern states**, and a row written after an arm joins that arm's case, so a guard that rules out an arm the match entered on its way to the pattern says nothing of it. An arm around the match does: every pattern of it stands in that one. So the refusal leaves the match without the first ([`Error::outside_ruled_out_arms`]) and is told of the second as any other is.
+    fn misshapen(&self, error: Error) -> Error {
+        self.misshapen.set(true);
+
+        error
     }
 
     /// The row at `row`, among every arm's rows.
@@ -1176,7 +1195,9 @@ impl<'m> Compiler<'m> {
             .map(|line| match line.cells[0] {
                 Some((Shape::Apart(apart), place)) => {
                     kind(apart).map(|read| Some((read, place))).ok_or_else(|| {
-                        Error::matrix_inconsistent_shape(Some((first.said(), apart.said())))
+                        let shapes = Some((first.said(), apart.said()));
+
+                        self.misshapen(Error::matrix_inconsistent_shape(shapes))
                     })
                 }
                 _ => Ok(None),
@@ -1409,8 +1430,7 @@ impl<'m> Compiler<'m> {
         instead: Option<String>,
     ) -> Error {
         let pattern = self.written(context, row);
-
-        pending(
+        let refusal = pending(
             context,
             [scrutinee.written(), scrutinee.type_()],
             move |reporting, [written, type_]| Error::MatrixLiteralColumn {
@@ -1420,8 +1440,9 @@ impl<'m> Compiler<'m> {
                 reduced: Box::new(resolved_for_display(reporting, &type_).into()),
                 instead,
             },
-        )
-        .at_opt(self.row(row).at().0)
+        );
+
+        self.misshapen(refusal).at_opt(self.row(row).at().0)
     }
 
     /// The value at `place` as a pattern, with room to recurse: it nests as deep as the patterns it was read by.
@@ -2517,10 +2538,11 @@ impl<'m> Compiler<'m> {
             }
         }
         if byte && let Some(successor) = peels {
-            return Err(Error::MatrixByteSuccessor {
+            let refusal = Error::MatrixByteSuccessor {
                 successor: self.written(context, successor),
-            }
-            .at_opt(place(successor)));
+            };
+
+            return Err(self.misshapen(refusal).at_opt(place(successor)));
         }
         // `0` and a binder are induction's two cases, so `| 0 => … | _ => …` is the term `| 0 => … | _ + 1 => …` is, and takes its successor arm at a successor whose predecessor is unknown, where a dispatch takes an arm only at a literal. A byte has no successor, so its `0` is a literal.
         let literal = |number: Number<'m>| match number {
@@ -2766,9 +2788,14 @@ impl<'m> Compiler<'m> {
                 head, structure, ..
             } => (
                 Some(head.to_string()),
-                held_to_structure(context, &column, head, structure)?,
+                held_to_structure(context, &column, head, structure)
+                    .map_err(|error| self.misshapen(error))?,
             ),
-            Fields::Tuple(fields) => (None, held_to_tuple(context, &column, fields.len())?),
+            Fields::Tuple(fields) => (
+                None,
+                held_to_tuple(context, &column, fields.len())
+                    .map_err(|error| self.misshapen(error))?,
+            ),
         };
         // The fields some row writes, each read and spelled as the first row to write it does, and beside each row what it writes at each.
         let mut fields = BTreeMap::new();

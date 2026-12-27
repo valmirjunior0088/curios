@@ -11,12 +11,12 @@ mod tests;
 
 use {
     super::{
-        Beside, Context, CycleMember, DeadArm, EnclosingArm, Error, Escaping, Expectation, Folded,
-        Given, HeldFrames, Mode, Parted, Problem, Rejected, Relation, Reported, applied_head,
-        callee, circuit_through, contracted_at_head, contracted_redexes, decided_sort_of, differ,
-        elaborate, is_action, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
-        normalize_for, numeral_default, parted, passages, quality_of, read_outside_spines,
-        reduce_forced, settle_qualities, stuck_on_metavar, watched, writes_operation, written,
+        Beside, Context, CycleMember, Error, Escaping, Expectation, Folded, Given, HeldFrames,
+        Mode, Parted, Problem, Rejected, Relation, Reported, applied_head, callee, circuit_through,
+        contracted_at_head, contracted_redexes, decided_sort_of, differ, elaborate, is_action,
+        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
+        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
+        settle_qualities, stuck_on_metavar, watched, writes_operation, written,
         zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
@@ -864,35 +864,18 @@ impl Error {
         };
         error.rebuild_held(&mut |held| held.shown(context));
 
-        match error {
-            // A guard or a scrutinee that is always another case changes no column's type, so it says nothing of a pattern written in a shape its column does not have, which a row written after the arm meets inside it too, where the row joins the arm's case.
-            Self::InArms { mut arms, error } if error.is_a_pattern_shape() => {
-                arms.retain(|arm| {
-                    !matches!(
-                        arm,
-                        EnclosingArm::Dead(DeadArm::Guard { .. } | DeadArm::Written { .. })
-                    )
-                });
-                match arms.is_empty() {
-                    true => *error,
-                    false => Self::InArms { arms, error },
-                }
-            }
-            // A refusal is made ready once, so a type it states that stands on a definition kept folded is named here whatever refused it. What says more of another error states no type of its own.
-            error => {
-                let reporting = Reporting(context);
-                let folded = error
-                    .stated_types()
-                    .into_iter()
-                    .find_map(|stated| kept_folded(&reporting, stated));
-                match folded {
-                    Some(folded) => Self::KeptFolded {
-                        folded,
-                        error: Box::new(error),
-                    },
-                    None => error,
-                }
-            }
+        // A refusal is made ready once, so a type it states that stands on a definition kept folded is named here whatever refused it. What says more of another error states no type of its own.
+        let reporting = Reporting(context);
+        let folded = error
+            .stated_types()
+            .into_iter()
+            .find_map(|stated| kept_folded(&reporting, stated));
+        match folded {
+            Some(folded) => Self::KeptFolded {
+                folded,
+                error: Box::new(error),
+            },
+            None => error,
         }
     }
 }

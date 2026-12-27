@@ -3545,21 +3545,6 @@ impl Error {
         }
     }
 
-    /// Whether this error says a pattern is written in a shape its column's type does not have — a structure's head, a tuple's arity, two shapes in one column, a literal over a type no literal takes apart — which is so whichever case the arm reading the pattern states.
-    pub fn is_a_pattern_shape(&self) -> bool {
-        matches!(
-            self.raised(),
-            Self::UndeterminedType {
-                used: TypedUse::Structure(_) | TypedUse::Tuple(_),
-                ..
-            } | Self::MatrixStructHead { .. }
-                | Self::MatrixTupleArity { .. }
-                | Self::MatrixInconsistentShape { .. }
-                | Self::MatrixLiteralColumn { .. }
-                | Self::MatrixByteSuccessor { .. }
-        )
-    }
-
     /// Say that this refusal found no cases or fields of `member`, the binder of a member of the item it was raised in.
     pub fn being_declared(self, member: Free) -> Self {
         Self::BeingDeclared {
@@ -3585,6 +3570,24 @@ impl Error {
         Self::InArms {
             arms: vec![arm],
             error: Box::new(self),
+        }
+    }
+
+    /// This error with no word of the arms it names so far that a guard or a scrutinee rules out: what refuses a pattern's shape as it leaves the match it stands in, whose own arms those are. One its indices rule out is kept, since a clash solves nothing and the pattern's column may be typed otherwise for it.
+    pub fn outside_ruled_out_arms(self) -> Self {
+        let Self::InArms { mut arms, error } = self else {
+            return self;
+        };
+        arms.retain(|arm| {
+            !matches!(
+                arm,
+                EnclosingArm::Dead(DeadArm::Guard { .. } | DeadArm::Written { .. })
+            )
+        });
+
+        match arms.is_empty() {
+            true => *error,
+            false => Self::InArms { arms, error },
         }
     }
 

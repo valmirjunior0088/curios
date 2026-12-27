@@ -721,6 +721,38 @@ fn a_pattern_of_the_wrong_shape_is_refused_whatever_arm_reads_it() {
     }
 }
 
+// A match that stands in an arm no value takes has every pattern of it there, so a pattern of the wrong shape says that the arm is never taken and may be left out, as whatever else is wrong in it does.
+#[test]
+fn a_pattern_of_the_wrong_shape_in_a_dead_arm_says_the_arm_is_never_taken() {
+    for arms in [
+        "(a, c) => a + c",
+        "B { x } => x",
+        "5 => 1 | _ => 0",
+        "some(a) => a | (_, _) => 0",
+        "success(a) => a | failure(c) => c",
+    ] {
+        let error = error(&fill!(
+            r#"
+            use /std/{Nat, Bool, Option, Result}
+            struct B: Type { x: Nat }
+            let f(b: Bool, x: Option(Nat)) -> Nat =>
+                match b
+                | true => match b | true => 0 | false => match x | ${arms} end end
+                | false => 2
+                end;
+            /std/print(Nat/to_str(f(true, Option/some(3))))
+            "#,
+            arms
+        ));
+        assert!(
+            error.contains(
+                "this arm is never taken\n│  its guard `b` is always `true`\n│  the arm may be left out"
+            ),
+            "{arms}: {error}"
+        );
+    }
+}
+
 // A binder beside `0` and no other literal is under the successor's case, `0` and a binder being induction's two cases: `| 0 => … | _ => …` is the term `| 0 => … | _ + 1 => …` is, and takes its arm at a successor whose predecessor is unknown, where a dispatch takes an arm only at a literal.
 #[test]
 fn a_binder_beside_zero_alone_is_the_successors_arm() {
