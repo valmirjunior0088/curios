@@ -142,6 +142,20 @@ fn a_goal_is_offered_no_call_that_would_be_refused() {
     }
 }
 
+/// One call is offered once, whichever pools find it: the constructor of a goal's family is tried for the family and as a name the module mentions, and an index it states as its payload is spelled as the goal spells it by both.
+#[test]
+fn a_constructor_found_twice_is_offered_once() {
+    for (goal, other) in [
+        ("Gap(x * y)", "other() -> Gap(3) => Gap/gap(3)"),
+        ("Gap(x * y)", "other() -> Nat => 3"),
+        ("Gap(x)", "other() -> Gap(3) => Gap/gap(3)"),
+    ] {
+        let report = error(&answered(other, "x: Nat, y: Nat", goal, "?"));
+        let offered = goal.replace("Gap(", "≈ Gap/gap(");
+        assert_eq!(report.matches(&offered).count(), 1, "{other}: {report}");
+    }
+}
+
 /// A hidden bound nothing proves is offered as a hole of its own, under its mark and at its place: a hidden argument before it in its run holds its place as `@_`.
 #[test]
 fn a_bound_an_offer_leaves_open_stands_at_its_own_place() {

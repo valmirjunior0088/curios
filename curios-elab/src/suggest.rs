@@ -619,12 +619,12 @@ fn constructor_fits(
                 };
                 let mark = context.solution_mark();
                 // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
-                let (labels, inverted) = context.with_frame(|context| {
+                let (labels, targets, inverted) = context.with_frame(|context| {
                     let (labels, targets) = open_payload(context, ctor_telescope);
                     let inverted =
                         invert_indices(context, Some(&telescope), indices, &targets, &labels);
 
-                    (labels, inverted)
+                    (labels, targets, inverted)
                 });
                 let candidate = match inverted {
                     Ok(Invert::Solved {
@@ -632,6 +632,13 @@ fn constructor_fits(
                         ..
                     }) => {
                         let solutions: BTreeMap<Free, Term> = solutions.into_iter().collect();
+                        // An index the constructor states as a payload alone is that payload, as the goal spells it: inversion reads it reduced, and a call of the constructor, which the later pools try, is solved to the goal's spelling.
+                        let spelled = |label: &Free| {
+                            targets
+                                .iter()
+                                .position(|target| *target == Term::free_var(label))
+                                .map(|at| &indices[at])
+                        };
                         // Explicit slots only: a pasted candidate re-infers its implicits, exactly as a written one would. A slot inversion left unsolved becomes a hole.
                         let mut holes = 0usize;
                         let payload: Vec<Lowered> = labels
@@ -639,7 +646,10 @@ fn constructor_fits(
                             .zip(&plicities)
                             .filter(|(_, plicity)| **plicity == Plicity::Explicit)
                             .map(|(label, _)| match solutions.get(label) {
-                                Some(solution) => embed(&zonk_solved_term_metas(context, solution)),
+                                Some(solution) => embed(&zonk_solved_term_metas(
+                                    context,
+                                    spelled(label).unwrap_or(solution),
+                                )),
                                 None => {
                                     holes += 1;
                                     hole.clone()
