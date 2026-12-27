@@ -3446,6 +3446,7 @@ fn unused_imports(sites: Vec<UseSite>, anchoring: &Anchoring) -> Vec<Lint> {
                         kind: LintKind::UnusedImport,
                         said,
                         at,
+                        note: None,
                     }
                 }
                 [] => unreachable!("a declaration's group holds the site it began with"),

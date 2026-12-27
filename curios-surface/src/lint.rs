@@ -42,6 +42,14 @@ impl LintKind {
     }
 }
 
+/// A further place a lint is about, and what stands there.
+#[derive(Debug, Clone, PartialEq)]
+#[curios_archive::archived]
+pub struct LintNote {
+    pub at: Extent,
+    pub message: String,
+}
+
 /// One finding: its kind, what a reader is told of it, and where it stands among the unit's texts.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
@@ -50,6 +58,8 @@ pub struct Lint {
     pub said: Said,
     /// What it underlines, in a text of its unit: `None` for one written nowhere, as a name the compiler spelled is, or one about the package rather than any text of it.
     pub at: Option<Extent>,
+    /// The further place its fact stands at, where the reader would not find it: the call whose proof reads a `_`.
+    pub note: Option<LintNote>,
 }
 
 impl Lint {
@@ -65,15 +75,29 @@ impl Lint {
         said.stating(format_args!("`{name}` is never used"));
         said.stating(way_out);
 
-        Self { kind, said, at }
+        Self {
+            kind,
+            said,
+            at,
+            note: None,
+        }
     }
 
     /// The report a reader sees, placed by `anchors` — the unit's own, which hold every text a lint of it stands in — and unlocated where none holds its text.
     pub fn report(&self, anchors: &[&Anchors]) -> Report {
-        Report::of(
+        let report = Report::of(
             self.at.and_then(|at| Anchors::resolved(anchors, &at)),
             self.said.clone(),
-        )
+        );
+        let noted = self
+            .note
+            .as_ref()
+            .and_then(|note| Some((Anchors::resolved(anchors, &note.at)?, &note.message)));
+
+        match noted {
+            Some((span, message)) => report.noting(span, message),
+            None => report,
+        }
     }
 
     /// `lints` in reading order, as `anchors` place them: by the source they are about, its name and then its file, then by position in it, unlocated ones last. The stages decide in orders of their own — resolution walks a unit's items in dependency order and the modules in discovery order, elaboration files declarations as its walk settles them — none of which is the order a reader opens files in.

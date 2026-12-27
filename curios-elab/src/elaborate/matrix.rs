@@ -38,8 +38,8 @@ use {
     curios_num::{Integer, Natural},
     curios_surface::{
         Arm, Ending, EntryLabel, FieldLabel, Lowered, LoweredElements, LoweredGuard, LoweredNumLit,
-        LoweredPattern, LoweredSlot, Matrix, Node, Numeral, Row, Subpattern, Transient, WrittenAt,
-        WrittenPlace, WrittenProj, embed, written_pattern,
+        LoweredPattern, LoweredSlot, Matrix, Node, Numeral, ProofAsked, Row, Subpattern, Transient,
+        WrittenAt, WrittenPlace, WrittenProj, embed, written_pattern,
     },
     std::{
         cell,
@@ -1390,8 +1390,11 @@ impl<'m> Compiler<'m> {
         let case = case(self.value(0));
         let (bound, reduced) = empty(context)?;
 
+        let credited = context.credited_mark();
         let refusal = match entail(context, &bound, &reduced)? {
             Entailed::Proved(proof) => {
+                let at = self.term.extent();
+                context.place_credited(credited, at.map(|at| ProofAsked { at, case: true }));
                 let proof = asked_for(context, &bound, proof)?;
                 return absurd(context, proof, reduced, mode, self.term);
             }

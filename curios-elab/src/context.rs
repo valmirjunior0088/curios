@@ -107,8 +107,12 @@ use {
         Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
         MetavarSpine, Nominal, Subterm, Term, UniverseContext, Universes, WrittenBinder,
     },
-    curios_surface::{Imports, Mints},
-    std::{collections::BTreeSet, mem, rc::Rc},
+    curios_surface::{Imports, Mints, ProofAsked},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        mem,
+        rc::Rc,
+    },
 };
 
 /// What deciding the class of one written site may spend, apart from its declaration's budget ([`DEFAULT_BUDGET`]), which it leaves as it found it: a class reads a type's weak head, through a few structs of one field, and an allowance run out is no class, never a refusal. See `context/sites.rs`.
@@ -872,8 +876,13 @@ impl<'s> Context<'s> {
             .map(|(_, extent, _)| *extent)
     }
 
+    /// [`Credits::place`].
+    pub(crate) fn place_credited(&mut self, mark: usize, at: Option<ProofAsked>) {
+        self.underway.credits.place(mark, at);
+    }
+
     /// [`Credits::facts`].
-    pub(crate) fn facts_credited(&self) -> BTreeSet<(Option<Global>, u32)> {
+    pub(crate) fn facts_credited(&self) -> BTreeMap<(Option<Global>, u32), Vec<ProofAsked>> {
         self.underway.credits.facts()
     }
 

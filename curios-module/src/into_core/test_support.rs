@@ -92,7 +92,7 @@ fn reported(entrypoint: &Entrypoint, say: impl Fn(&Lint, &Anchors) -> String) ->
         |site| matches!(site, curios_core::Unread::Let { cases, .. } if !cases.is_empty()),
         |_| false,
         |_| None,
-        |_| false,
+        |_| None,
     );
 
     Lint::ordered(

@@ -504,7 +504,11 @@ impl Context<'_> {
                     .is_some_and(|name| credited.contains(&(name, binder.ordinal)))
             },
             |binder| classes.get(&(binder.declaration?, binder.ordinal)).copied(),
-            |binder| facts.contains(&(binder.declaration, binder.ordinal)),
+            |binder| {
+                facts
+                    .get(&(binder.declaration, binder.ordinal))
+                    .map(Vec::as_slice)
+            },
         )
         .into_iter()
         .filter(|_| stands)
@@ -561,7 +565,11 @@ impl Context<'_> {
                     .then(|| classes.get(&binder.ordinal).copied())
                     .flatten()
             },
-            |binder| facts.contains(&(binder.declaration, binder.ordinal)),
+            |binder| {
+                facts
+                    .get(&(binder.declaration, binder.ordinal))
+                    .map(Vec::as_slice)
+            },
         )
     }
 

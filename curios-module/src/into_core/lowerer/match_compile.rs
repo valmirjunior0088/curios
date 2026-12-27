@@ -150,6 +150,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             kind: LintKind::RenamingBinder,
             said,
             at: span.and_then(|span| self.lowerer.context.extent(span)),
+            note: None,
         };
 
         Some((lint, span.cloned()))

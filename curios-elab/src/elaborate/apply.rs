@@ -13,7 +13,7 @@ use {
         Advance, Apply, ArgumentSite, Bound, Build, CalleeId, Cursor, Entry, Free, FuncType, Level,
         MetavarId, One, Probe, Scope, Sort, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
     },
-    curios_surface::{Lowered, Method, Node, Transient},
+    curios_surface::{Lowered, Method, Node, ProofAsked, Transient},
     curios_tracing::profile,
     std::collections::BTreeSet,
 };
@@ -214,8 +214,13 @@ pub fn insert_implicit_argument(
     let mut scope_waits = false;
     let mut refusal = None;
     if proposition && !waits_past_its_group(context, &reduced) {
+        let credited = context.credited_mark();
         match entail(context, type_, &reduced)? {
-            Entailed::Proved(proof) => return Ok(proof),
+            Entailed::Proved(proof) => {
+                let asked = origin.extent().map(|at| ProofAsked { at, case: false });
+                context.place_credited(credited, asked);
+                return Ok(proof);
+            }
             Entailed::Refused(refused) => refusal = Some(refused),
         }
         let frames = context.hold_frames();
@@ -292,9 +297,9 @@ pub fn attempt_discharge(
     if context.metavar_solution(slot).is_some() {
         return Ok(false);
     }
-    let birth = context
+    let (birth, written) = context
         .metavar_entry(slot)
-        .map(|entry| entry.frames().clone())
+        .map(|entry| (entry.frames().clone(), entry.written()))
         .expect("a bound's slot has a birth record");
     let reduced = match context.at_birth(&birth, |context| trivially_inhabited(context, bound))? {
         Trivial::Proof(proof) => {
@@ -306,11 +311,14 @@ pub fn attempt_discharge(
     if waits_past_its_group(context, &reduced) {
         return Ok(true);
     }
+    let credited = context.credited_mark();
     match context.at_birth(&birth, |context| match at {
         BoundAt::Law => entail_law(context, bound, &reduced),
         BoundAt::Argument | BoundAt::Case => entail(context, bound, &reduced),
     })? {
         Entailed::Proved(proof) => {
+            let case = matches!(at, BoundAt::Case);
+            context.place_credited(credited, written.map(|at| ProofAsked { at, case }));
             context.solve_metavar(slot, proof);
             return Ok(false);
         }

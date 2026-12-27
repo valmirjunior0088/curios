@@ -4,15 +4,17 @@
 
 use {
     curios_core::{Free, Global, Term, WrittenBinder},
+    curios_surface::ProofAsked,
     std::collections::{BTreeMap, BTreeSet},
 };
 
-/// One written binder a proof the elaborator wrote names: its declaration, its place among that declaration's written binders, and whether the proof reads a fact through it ([`Context::facts_read`](super::Context::facts_read)) or only mentions it.
+/// One written binder a proof the elaborator wrote names: its declaration, its place among that declaration's written binders, whether the proof reads a fact through it ([`Context::facts_read`](super::Context::facts_read)) or only mentions it, and the term the proof was written for, where that is told ([`Credits::place`]).
 #[derive(Debug, Clone, Copy)]
 struct Credit {
     declaration: Option<Global>,
     place: u32,
     fact: bool,
+    at: Option<ProofAsked>,
 }
 
 /// The binders opened while one item elaborates, and the ones proofs have read.
@@ -59,6 +61,7 @@ impl Credits {
                     declaration,
                     place,
                     fact: facts.contains(local),
+                    at: None,
                 })
             })
             .collect::<Vec<_>>();
@@ -88,13 +91,29 @@ impl Credits {
             .collect()
     }
 
-    /// The written `_`s proofs have read a fact through, each as [`Credits::credited`] holds a binder.
-    pub fn facts(&self) -> BTreeSet<(Option<Global>, u32)> {
-        self.credited
-            .iter()
-            .filter(|credit| credit.fact)
-            .map(|credit| (credit.declaration, credit.place))
-            .collect()
+    /// Say that the proofs credited since `mark` were written for `at`: what asks for a proof knows its own place, and the procedure that writes one does not.
+    pub fn place(&mut self, mark: usize, at: Option<ProofAsked>) {
+        for credit in self.credited.iter_mut().skip(mark) {
+            credit.at = at;
+        }
+    }
+
+    /// The written `_`s proofs have read a fact through, each as [`Credits::credited`] holds a binder, with the terms those proofs were written for, each once and in the order they are written in.
+    pub fn facts(&self) -> BTreeMap<(Option<Global>, u32), Vec<ProofAsked>> {
+        let mut facts = BTreeMap::<_, Vec<ProofAsked>>::new();
+        for credit in self.credited.iter().filter(|credit| credit.fact) {
+            let read = facts.entry((credit.declaration, credit.place)).or_default();
+            if let Some(at) = credit.at
+                && !read.contains(&at)
+            {
+                read.push(at);
+            }
+        }
+        for read in facts.values_mut() {
+            read.sort_by_key(|asked| (asked.at.start, asked.at.end));
+        }
+
+        facts
     }
 
     /// How many binders have been credited: the watermark a rollback takes credits back to.

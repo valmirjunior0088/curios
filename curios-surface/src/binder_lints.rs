@@ -1,7 +1,7 @@
 //! The binder lints: `unused-binder`, `unused-let`, `unit-wildcard` and `used-wildcard`, from the sites the lowering found no written name reads ([`curios_core::Unread`]), worded by what each site binds ([`SiteClass`]). What else reads a binder, and what a site binds, is elaboration's to say, which decides them where it files a declaration's record: the decision is `documentation/design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md`.
 
 use {
-    crate::{Lint, LintKind},
+    crate::{Lint, LintKind, LintNote},
     curios_common::Said,
     curios_core::{Extent, Unread, WrittenBinder},
     std::collections::BTreeSet,
@@ -19,14 +19,22 @@ pub enum SiteClass {
     Stranded,
 }
 
-/// The lints `sites` come to: each reported, a `_` only where it binds `{}` or a proof the elaborator wrote reads a fact through it, as `fact` says, less every named binder `read` holds of — one such a proof reads, which is used though no written name reaches it — and every one of `cases`, the binders of the rows `unused-case` reports whole. A `let` none of whose binders is read either way does nothing, whatever its value, unless `rests` says that something rests on it in a way no binder of it does: it is reported whole, once, and its binders are none of `unused-binder`'s. `class` says what a binder binds where elaboration decided it, which words the way out.
-pub fn binder_lints<'s>(
+/// The term a proof the elaborator wrote was written for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProofAsked {
+    pub at: Extent,
+    /// Whether the proof is that a case the match at `at` leaves out cannot occur, where its reader wrote nothing that asks for one. It is a bound's otherwise.
+    pub case: bool,
+}
+
+/// The lints `sites` come to: each reported, a `_` only where it binds `{}` or a proof the elaborator wrote reads a fact through it, where `fact` says, less every named binder `read` holds of — one such a proof reads, which is used though no written name reaches it — and every one of `cases`, the binders of the rows `unused-case` reports whole. A `let` none of whose binders is read either way does nothing, whatever its value, unless `rests` says that something rests on it in a way no binder of it does: it is reported whole, once, and its binders are none of `unused-binder`'s. `class` says what a binder binds where elaboration decided it, which words the way out.
+pub fn binder_lints<'s, 'f>(
     sites: impl IntoIterator<Item = &'s Unread>,
     cases: &BTreeSet<WrittenBinder>,
     rests: impl Fn(&Unread) -> bool,
     read: impl Fn(&WrittenBinder) -> bool,
     class: impl Fn(&WrittenBinder) -> Option<SiteClass>,
-    fact: impl Fn(&WrittenBinder) -> bool,
+    fact: impl Fn(&WrittenBinder) -> Option<&'f [ProofAsked]>,
 ) -> Vec<Lint> {
     let sites = sites.into_iter().collect::<Vec<_>>();
     let does_nothing = |site: &Unread| {
@@ -48,7 +56,7 @@ pub fn binder_lints<'s>(
             Unread::Binder { binder, .. } => reported(binder),
             // A `_` a proof reads a fact through is asked for a name, and one of `{}` to be `()`, which refuses a value that stops being one; a `_` of anything else is the slot it should be.
             Unread::Wildcard { binder, .. } => {
-                fact(binder) || reported(binder) && class(binder) == Some(SiteClass::Unit)
+                fact(binder).is_some() || reported(binder) && class(binder) == Some(SiteClass::Unit)
             }
             Unread::Let { .. } => does_nothing(site),
         })
@@ -57,14 +65,17 @@ pub fn binder_lints<'s>(
                 at,
                 binder,
                 alternative,
-            } if fact(binder) => used_wildcard(*at, *alternative),
+            } => match fact(binder) {
+                Some(read) => used_wildcard(*at, *alternative, read),
+                None => worded(site, &class),
+            },
             _ => worded(site, &class),
         })
         .collect()
 }
 
-/// A `_` a proof the elaborator wrote reads a fact through, underlined at it: `_` says that nothing reads what it binds, and a name is what tells a reader, and a report of the facts in scope, which fact it is.
-fn used_wildcard(at: Option<Extent>, alternative: bool) -> Lint {
+/// A `_` a proof the elaborator wrote reads a fact through, underlined at it: `_` says that nothing reads what it binds, and a name is what tells a reader, and a report of the facts in scope, which fact it is. The note stands at the first of `read`, the places the proofs were written for: nothing the reader wrote there names the `_`.
+fn used_wildcard(at: Option<Extent>, alternative: bool, read: &[ProofAsked]) -> Lint {
     let mut said = Said::line("used wildcard");
     said.stating("a proof the compiler wrote reads what this `_` binds");
     said.stating("give it a name: `_` says that nothing reads it");
@@ -74,10 +85,26 @@ fn used_wildcard(at: Option<Extent>, alternative: bool) -> Lint {
         );
     }
 
+    let note = read.split_first().map(|(first, others)| {
+        let here = match first.case {
+            true => "read by the proof that a case left out here cannot occur",
+            false => "read by the proof the compiler wrote here",
+        };
+
+        LintNote {
+            at: first.at,
+            message: match others.len() {
+                0 => here.to_string(),
+                others => format!("{here}, and by {others} more"),
+            },
+        }
+    });
+
     Lint {
         kind: LintKind::UsedWildcard,
         said,
         at,
+        note,
     }
 }
 
@@ -116,6 +143,7 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
                 kind: LintKind::UnitWildcard,
                 said,
                 at: *at,
+                note: None,
             }
         }
         // A `let` that does nothing, underlined at its pattern: its value runs no action, so it is deleted with nothing lost — or, where it holds an action, run as was likely meant.
@@ -162,6 +190,7 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
                 kind: LintKind::UnusedLet,
                 said,
                 at: *at,
+                note: None,
             }
         }
     }

@@ -63,10 +63,10 @@ pub use imports::{
 };
 
 mod lint;
-pub use lint::{ArchivedLint, ArchivedLintKind, Lint, LintKind};
+pub use lint::{ArchivedLint, ArchivedLintKind, ArchivedLintNote, Lint, LintKind, LintNote};
 
 mod binder_lints;
-pub use binder_lints::{ArchivedSiteClass, SiteClass, binder_lints};
+pub use binder_lints::{ArchivedSiteClass, ProofAsked, SiteClass, binder_lints};
 
 mod minted;
 pub use minted::{

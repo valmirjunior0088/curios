@@ -326,6 +326,95 @@ pub let pick(n: Nat, s: Small(n)) -> Nat =>
     );
 }
 
+/// A `_` a proof reads is shown with the call that proof was written for, which names it nowhere, the first of them where several proofs read it: a bound's own call, or the `prove()` that asks for one.
+#[test]
+fn a_used_wildcard_shows_the_call_whose_proof_reads_it() {
+    let unit = unit_of(
+        "use /std/{Nat, Byte, prove}
+use /std/Bool/{Holds}
+
+pub let digit(n: Nat) -> Byte =>
+    let _ = Nat/DivMod/of(n, 256);
+    Byte/of_nat(n % 256);
+
+pub let twice(n: Nat) -> {Byte, Byte} =>
+    let _ = Nat/DivMod/of(n, 256);
+    (Byte/of_nat(n % 256), Byte/of_nat(n % 256));
+
+pub let stated(n: Nat, @_: Holds(3 < n)) -> Holds(1 < n) => prove();
+",
+    );
+    let anchors = unit
+        .text()
+        .expect("a program's unit holds its lowering")
+        .anchors();
+    let noted = unit
+        .lints()
+        .iter()
+        .flat_map(|lint| lint.report(&[anchors]).notes)
+        .map(|note| {
+            let span = &note.span;
+            (
+                span.line_column(),
+                span.source.text()[span.start..span.end].to_string(),
+                note.message,
+            )
+        })
+        .collect::<Vec<_>>();
+    let here = "read by the proof the compiler wrote here".to_string();
+
+    assert_eq!(
+        noted,
+        [
+            ((6, 5), "Byte/of_nat(n % 256)".to_string(), here.clone()),
+            (
+                (10, 6),
+                "Byte/of_nat(n % 256)".to_string(),
+                format!("{here}, and by 1 more")
+            ),
+            ((12, 61), "prove()".to_string(), here),
+        ]
+    );
+}
+
+/// A `_` that is why a case may be left out is shown with the match that leaves it out, where no call asks for a proof: with the case written, nothing reads the `_`.
+#[test]
+fn a_used_wildcard_shows_the_match_whose_left_out_case_it_rules_out() {
+    let noted = |zero: &str| {
+        let unit = unit_of(&fill!(
+            "use /std/{Nat}
+use /std/Bool/{Holds}
+
+pub let first(n: Nat, @_: Holds(0 < n)) -> Nat =>
+    match n
+    ${zero}
+    | p + 1 => p
+    end;
+",
+            zero
+        ));
+        let anchors = unit
+            .text()
+            .expect("a program's unit holds its lowering")
+            .anchors();
+
+        unit.lints()
+            .iter()
+            .flat_map(|lint| lint.report(&[anchors]).notes)
+            .map(|note| (note.span.line_column(), note.message))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        noted(""),
+        [(
+            (5, 5),
+            "read by the proof that a case left out here cannot occur".to_string()
+        )]
+    );
+    assert_eq!(noted("| 0 => 0"), []);
+}
+
 /// A `_` is asked for a name where a proof reads a fact through it, whether what it binds is the fact, as `some(_)` of a decision is, or holds it in a field, as what `Nat/DivMod/of` answers does. The parts of a value a proof only writes again are no fact: `leaf(_, _)`, whose arm the proof is of, keeps its `_`s.
 #[test]
 fn a_wildcard_is_told_for_a_fact_and_not_for_a_part_of_a_value() {
