@@ -1244,10 +1244,14 @@ macro_rules! parts {
             Self::UnembeddedAction {
                 action,
                 expected,
+                premise,
                 passages,
             } => {
                 $visit(Part::Term(action));
                 $visit(Part::Term(expected));
+                if let Some(premise) = premise {
+                    $visit(Part::Term(premise));
+                }
                 for Passage {
                     function: _,
                     answer,
@@ -1874,6 +1878,8 @@ pub enum Error {
     UnembeddedAction {
         action: Box<Reported>,
         expected: Box<Reported>,
+        /// The premise that would embed the action, where a `!` runs it and one of the two monads is a variable: no declaration states an edge of a variable, and here nothing stated its monad.
+        premise: Option<Box<Reported>>,
         /// What takes the action to the monad expected, which the report names in place of the lift: none where an edge may carry it there.
         passages: Vec<Passage>,
     },
@@ -2810,11 +2816,13 @@ impl Error {
     pub fn unembedded_action<U: Into<Term>, V: Into<Term>>(
         action: U,
         expected: V,
+        premise: Option<Term>,
         passages: Vec<Passage>,
     ) -> Self {
         Self::UnembeddedAction {
             action: Box::new(Reported::from(action)),
             expected: Box::new(Reported::from(expected)),
+            premise: premise.map(|premise| Box::new(Reported::from(premise))),
             passages,
         }
     }

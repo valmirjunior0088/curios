@@ -12,13 +12,13 @@ mod tests;
 use {
     super::{
         Beside, Context, CycleMember, Error, Escaping, Expectation, Folded, Given, HeldFrames,
-        LINT_ALLOWANCE, Mode, Parted, Passage, Problem, Rejected, Relation, Reported, Sides,
-        applied_head, circuit_through, contracted_at_head, contracted_redexes, decided_sort_of,
-        differ, elaborate, equal_by_law, is_action, is_prop, locals_outside_spines, may_embed,
-        monad_of, monads_differ, normalize, normalize_for, numeral_default, parted, passages,
-        quality_of, read_outside_spines, reduce_forced, settle_qualities, slot_of,
-        stuck_on_metavar, takes_alone, unfolded_with, watched, writes_operation, written,
-        zonk_solved_term_metas,
+        LINT_ALLOWANCE, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation, Reported,
+        Sides, applied_head, circuit_through, contracted_at_head, contracted_redexes,
+        decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
+        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
+        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
+        settle_qualities, slot_of, stuck_on_metavar, takes_alone, unfolded_with, watched,
+        writes_operation, written, written_monad, zonk_solved_term_metas,
     },
     curios_analysis::{By, Undescended, blocker, records_case_equation, stopped_at},
     curios_common::{Plicity, Qualifier},
@@ -1512,8 +1512,8 @@ fn display_mismatch(
     {
         return Error::stranded_sequencing(required_region_type(reporting, &this), that);
     }
-    if term.is_some()
-        && let Some(report) = unembedded_action(reporting, module, &this, &that)
+    if let Some(term) = term
+        && let Some(report) = unembedded_action(reporting, term, module, &this, &that)
     {
         return report;
     }
@@ -1800,6 +1800,7 @@ fn implicit_at_other_sort(context: &mut Context, this: &Term, that: &Term) -> Op
 /// The specialized report for a mismatch between the actions of two monads, which conversion tells apart as a `!` asks it ([`monads_differ`]): an action of one monad where another is expected. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one, so this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy the report names, where an edge may carry it there from `module` ([`may_embed`]). Where none may, the report names what takes the action to the monad expected ([`passages`]). `None` for every other mismatch, which keeps the generic report — two actions nothing takes from the one monad to the other, and two of one family, are told as the types they are — and for one whose monads cannot be read or compared, exhaustion included, since the refusal this decorates is already the verdict.
 fn unembedded_action(
     context: &mut Reporting,
+    term: &Lowered,
     module: Option<&Qualifier>,
     this: &Term,
     that: &Term,
@@ -1825,7 +1826,70 @@ fn unembedded_action(
         }
     }
 
-    Some(Error::unembedded_action(this.clone(), that.clone(), taken))
+    let premise = embedding_premise(context, term, [&action, &expected]);
+
+    Some(Error::unembedded_action(
+        this.clone(),
+        that.clone(),
+        premise,
+        taken,
+    ))
+}
+
+/// The premise that embeds an action of the monad `action` in `expected`, as its reader writes it: where `term` is an action a `!` runs, which the lift around it noted ([`EmbeddingSite`](crate::EmbeddingSite)), and its monad is a variable, whose last argument is read as the value ([`monad_of`]). The region's monad is named as the program wrote it ([`written_monad`]). Nothing of the reading is left behind.
+fn embedding_premise(
+    context: &mut Reporting,
+    term: &Lowered,
+    [action, expected]: [&Term; 2],
+) -> Option<Term> {
+    let region = context.embedding_site(&term.extent()?)?.region.clone();
+    if !matches!(MonadHead::of_whnf(action), Some(MonadHead::Variable(_))) {
+        return None;
+    }
+    let written = written_monad(context, &region, expected);
+    let lift = Global::Authored(context.syntax().lift.lift.concept.qualifier());
+    let monads = [action, written.as_ref().unwrap_or(expected)];
+    let edge = Lowered::apply(Lowered::written(lift), monads.map(embed));
+
+    context
+        .asking(|context| {
+            let (edge, _) = elaborate(context, &edge, Mode::Infer)?;
+
+            Ok(goal_shown(context, &edge))
+        })
+        .ok()
+}
+
+/// The report for a comparison about `term` that nothing decided, `expected` its open side and `frames` those it waited on, where `term` is an action a `!` runs and nothing named its monad: its type and its region's as the program wrote them, with the premise that says both ([`embedding_premise`]). An item takes the region's own monad for one nothing named where that monad embeds in itself, as `Io` does, and the two are then a mismatch ([`unembedded_action`]). Where it does not, as `Parse` does not, the comparison waits to the end, and the way out is the same.
+pub fn unnamed_monad(
+    reporting: &mut Reporting,
+    term: &Lowered,
+    expected: &Term,
+    frames: &HeldFrames,
+) -> Option<Error> {
+    let Subterm::Apply(Apply { head, .. }) = &**expected else {
+        return None;
+    };
+    if !matches!(&**head, Subterm::Metavar(_)) {
+        return None;
+    }
+    let site = reporting.embedding_site(&term.extent()?)?.clone();
+
+    reporting.standing_on(frames, |context| {
+        let mut reporting = Reporting(context);
+        let action = reduce_forced(&mut reporting, site.action.clone()).ok()?;
+        let region = reduce_forced(&mut reporting, site.region.clone()).ok()?;
+        let action = monad_of(&mut reporting, &action, &Term::type_ground()).ok()??;
+        let region = monad_of(&mut reporting, &region, &Term::type_ground()).ok()??;
+        let premise = embedding_premise(&mut reporting, term, [&action, &region])?;
+
+        Some(Error::unembedded_action(
+            resolved_for_display(&mut reporting, &site.action),
+            resolved_for_display(&mut reporting, &site.region),
+            Some(premise),
+            Vec::new(),
+        ))
+    })
 }
 
 /// Whether `term` is a call of `/std/ops/Monad`'s `bind` — what every `!` is elaborated as, and the only shape whose result type is an `M(B)` a stranded sequencing can clash on.

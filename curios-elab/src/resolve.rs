@@ -806,7 +806,7 @@ pub fn may_embed(
 }
 
 /// `monad`, a function of its value ([`monad_of`]), as `written` spells it, a type of it that applies a name: `(A) => Parse(Str, A)` for `Parse(Str, Byte)`, whose reduct names what `Parse` is defined as, and the name itself where the value is all it is applied to, `M` for `M(Nat)`. Which argument of the name is the value is `monad`'s to say: the one the name applied to a value there is `monad` at that value. `None` where `written` applies no name, a nominal type being spelled by its reduct already, and where no one argument is the value.
-fn written_monad(context: &mut Context, written: &Term, monad: &Term) -> Option<Term> {
+pub fn written_monad(context: &mut Context, written: &Term, monad: &Term) -> Option<Term> {
     let Subterm::Apply(apply) = &**written else {
         return None;
     };

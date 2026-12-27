@@ -1390,6 +1390,7 @@ impl Displayed<'_> {
             Error::UnembeddedAction {
                 action,
                 expected,
+                premise,
                 passages,
             } => {
                 f.text("monad mismatch");
@@ -1401,7 +1402,15 @@ impl Displayed<'_> {
                 for passage in passages {
                     f.stating(passage_said(passage, spelling));
                 }
-                if passages.is_empty() {
+                if let Some(premise) = premise {
+                    f.stating("nothing says which argument of the action's type is its value");
+                    f.stating("an embedding of a variable is a premise, taken where the variable is bound");
+                    f.stating(format_args!(
+                        "for the last argument, take `use {}`",
+                        premise.spelled(spelling)
+                    ));
+                }
+                if passages.is_empty() && premise.is_none() {
                     f.stating("an action of another monad is embedded only where a `!` runs it");
                     f.stating("write `Monad/lift(action)` to embed it here");
                     f.stating("which resolves the declared edge, or reports the one to declare");

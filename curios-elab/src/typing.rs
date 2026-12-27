@@ -11,8 +11,8 @@ use {
         equal_in_its_arm, escape_of, escaped, hold_spines, mismatch, mismatch_at, mismatch_waited,
         no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
         reduce_forced, reduces_to_false, resolved_for_display, retry_discharge, retry_witness,
-        slot_of, subsume_outcome, synth_neutral, waits_as_reference, waits_for_its_goal,
-        written_intrinsic_former, zonk_solved_term_metas,
+        slot_of, subsume_outcome, synth_neutral, unnamed_monad, waits_as_reference,
+        waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
         Passed, Reported, SlotPositions, TupleLiteral, TypedUse, UntypedName, answer_withheld,
@@ -1331,10 +1331,19 @@ impl Context<'_> {
                                     let blockers =
                                         watched_blockers(self, &watching, &goal.this, &goal.that);
                                     let refined = frames.refined();
+                                    let written = parked_origin.clone();
+                                    let stood_on = frames.clone();
                                     pending(
                                         self,
                                         [&goal.this, &goal.that],
                                         move |reporting, [this, that]| {
+                                            // An action whose monad nothing named is told the premise that names it, since no hole of the lift around it is its reader's to write.
+                                            if let Some(told) =
+                                                unnamed_monad(reporting, &written, &that, &stood_on)
+                                            {
+                                                return told;
+                                            }
+
                                             Error::postponed_conversion(
                                                 resolved_for_display(reporting, &this),
                                                 resolved_for_display(reporting, &that),

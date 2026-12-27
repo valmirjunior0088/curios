@@ -393,6 +393,41 @@ fn a_missing_edge_of_a_variable_is_told_as_the_premise_to_take() {
     );
 }
 
+/// An action of a variable of two arguments that no premise calls a monad is told the premise to take, and never to write the `!` that stands there; taken, it is the way out.
+#[test]
+fn a_variable_of_two_arguments_no_premise_names_is_told_the_premise_to_take() {
+    let program = |premise: &str, region: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, Io, Parse}
+            use /std/ops/{Monad}
+            pub let entry(@F: (Type, Type) -> Type${premise}, a: F(Nat, Nat)) -> ${region} =>
+                let n = a!;
+                Monad/pure(n);
+            ()
+            "#,
+            premise,
+            region
+        )
+    };
+
+    for (region, told, monad) in [
+        ("Io(Nat)", "Io)`", "Io"),
+        ("Parse(Str, Nat)", "=> Parse(Str, ", "(A) => Parse(Str, A)"),
+    ] {
+        let refused =
+            typecheck(&program("", region)).expect_err("nothing says that `F` is a monad");
+        assert!(
+            refused.contains("take `use Monad/Lift(")
+                && refused.contains(told)
+                && !refused.contains("only where a `!` runs it"),
+            "{refused}"
+        );
+        let premise = fill!(", use Monad/Lift((A) => F(Nat, A), ${monad})", monad);
+        typecheck(&program(&premise, region)).expect("the premise it names is the way out");
+    }
+}
+
 /// Two monads one former makes are two where an argument of it differs, whether the two are variables or constructors: an action of the one lifts in a region of the other through the edge between them. Without the edge each is refused for it, and at one tag nothing is lifted and none is asked for.
 #[test]
 fn an_action_lifts_where_an_argument_of_its_monad_differs() {
