@@ -3598,6 +3598,16 @@ impl Error {
         }
     }
 
+    /// Whether this refusal was raised against the type of the slot `site` names ([`Error::checked_as`]).
+    pub fn is_checked_as(&self, site: &ArgumentSite) -> bool {
+        match self {
+            Self::CheckedAs { site: held, .. } => **held == *site,
+            error => error
+                .context()
+                .is_some_and(|error| error.is_checked_as(site)),
+        }
+    }
+
     /// Say that the alternative `written` of an arm of several raised this error, typed under its own cases. A batch is left as it is, each member carrying its own place.
     pub fn in_alternative(self, written: String) -> Self {
         match self {

@@ -1,6 +1,6 @@
 //! How an infix resolves: against a literal's or a variable's type, to a user type's witness or a local premise, and the refusals that name what is missing.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // A default is a literal's. An operator with no literal operand takes none: its operand type waits for whatever pins it, here the line after, and where nothing does the program is refused at the parameter nothing typed, not read at `Nat`.
 #[test]
@@ -236,22 +236,57 @@ fn infix_literal_against_a_user_type_is_rejected() {
     error(source);
 }
 
-// A literal refused against the operand type names that type, not the placeholder it arrived through: the shared operand type is a metavariable solved to `Str` by the time `1` is checked, and the report renders the solution rather than `?`.
+// A second operand refused at the type the first gave names that type, not the placeholder it arrived through: the shared operand type is a metavariable solved to `Nat` by the time the text is checked, and the report renders the solution rather than `?`.
 #[test]
-fn infix_literal_against_a_solved_operand_type_names_the_type() {
-    let source = r#"
-        use /std/{Nat, Str, Io}
-        let s : Str = "a" + 1;
-        let entry() -> /std/Io({}) =>
-            let _ = /std/print(s)!;
-            /std/Io/pure(());
-        entry()
-    "#;
-    let error = error(source);
-    assert!(
-        error.contains("inferred: `Nat`") && error.contains("expected: `Str`"),
-        "unexpected error: {error}"
+fn an_operand_refused_at_a_solved_operand_type_names_the_type() {
+    let report = error(
+        r#"
+        use /std/{Nat, Str}
+        let f(n: Nat) -> Nat => n + "two";
+        /std/print("")
+        "#,
     );
+
+    assert!(
+        report.contains("inferred: `Str`")
+            && report.contains("expected: `Nat`")
+            && report.contains("checked as the 2nd operand of `+`"),
+        "{report}"
+    );
+}
+
+/// Where the operator has no meaning at the type the first operand gave, no second operand would do, so the missing witness is told and not the operand: of text, with what joins two. A name nothing binds is told as it is anywhere.
+#[test]
+fn an_operator_of_no_meaning_at_its_first_operand_is_told_ahead_of_the_second() {
+    let refused = |expression: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Io, Nat, Option, Str}
+            let f(o: Option(Nat)) -> Io({}) =>
+                let _ = ${expression};
+                /std/print("");
+            f(Option/none())
+            "#,
+            expression
+        ))
+    };
+
+    for (expression, wanted, joins) in [
+        (r#""total: " + 3"#, "Add(Str)", true),
+        ("o + 1", "Add(Option(Nat))", false),
+    ] {
+        let report = refused(expression);
+        assert!(
+            report.contains("no witness")
+                && report.contains(wanted)
+                && report.contains("joins two texts") == joins
+                && !report.contains("operand of `+`"),
+            "{expression}: {report}"
+        );
+    }
+
+    let unbound = refused(r#""total: " + missing"#);
+    assert!(unbound.contains("`missing` is not in scope"), "{unbound}");
 }
 
 // An operator's witness is resolved where it stands, both operands read and no part of an operator naming a dictionary: parked for the operator's completion it is answered under a frame that settles each guard's scrutinee again, and this function costs four times the budget.

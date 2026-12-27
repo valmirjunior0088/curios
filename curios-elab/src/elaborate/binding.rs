@@ -5,12 +5,12 @@ use {
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
-        Occurrence, ParkedWork, Provenance, Restriction, SlotPositions, blocked_on_metavar, callee,
-        check, check_as, check_is_sort, convert, differ, elaborate, equate, expect, expect_as,
-        may_be_lost, metavar_origins, metavar_spines, mismatch_at, monad_of, pending,
-        read_by_value, reduce_with, reference, resolve_witness_goal, resolve_witness_goal_or,
-        resolved_for_display, resolves, states_a_type, stuck_on_metavar, written_place,
-        zonk_solved_term_metas,
+        Occurrence, ParkedWork, Provenance, Resolution, Restriction, SlotPositions,
+        blocked_on_metavar, callee, check, check_as, check_is_sort, convert, differ, elaborate,
+        equate, expect, expect_as, may_be_lost, metavar_origins, metavar_spines, mismatch_at,
+        monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
+        resolve_witness, resolve_witness_goal, resolve_witness_goal_or, resolved_for_display,
+        resolves, states_a_type, stuck_on_metavar, written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
@@ -948,19 +948,22 @@ pub fn elaborate_infix(
     }
 
     // The operands as written, each at `?T`. A literal read while `?T` is open waits for it, the operator being the term that awaits it: the other operand pins it, or the operator's completion gives the literals their default.
-    let operand = |position| {
-        Mode::Check(Expectation::of(
-            operand_type.clone(),
-            ArgumentSite {
-                callee: CalleeId::Operator(infix.op),
-                parameter: None,
-                plicity: Plicity::Explicit,
-                position,
-            },
-        ))
+    let [first, second] = [0, 1].map(|position| ArgumentSite {
+        callee: CalleeId::Operator(infix.op),
+        parameter: None,
+        plicity: Plicity::Explicit,
+        position,
+    });
+    let operand =
+        |site: &ArgumentSite| Mode::Check(Expectation::of(operand_type.clone(), site.clone()));
+    let left = elaborate(context, &infix.left, operand(&first))?.0;
+    let right = match elaborate(context, &infix.right, operand(&second)) {
+        Ok((right, _)) => right,
+        Err(refused) if refused.is_checked_as(&second) => {
+            return Err(operand_refused(context, method.as_ref(), refused, term));
+        }
+        Err(refused) => return Err(refused),
     };
-    let left = elaborate(context, &infix.left, operand(0))?.0;
-    let right = elaborate(context, &infix.right, operand(1))?.0;
 
     // The registry entry was absent — report it now that the operand type has structure to name.
     let Some(method) = method else {
@@ -1007,6 +1010,26 @@ pub fn elaborate_infix(
     }
 
     Ok((rebuilt, result_type))
+}
+
+/// What refuses the operator `term` whose second operand is refused, `refused`, at the type the first one gave: that no witness of the operator's concept is declared at that type, where none is, since no operand would do there, and `refused` otherwise.
+fn operand_refused(
+    context: &mut Context,
+    method: Option<&InfixMethod>,
+    refused: Error,
+    term: &Lowered,
+) -> Error {
+    let Some(method) = method else {
+        return refused;
+    };
+
+    match resolve_witness(context, &method.goal, Some(&method.provenance), term) {
+        Ok(Resolution::NoMatch) => {
+            let site = term.extent();
+            no_witness_error(context, &method.goal, &method.provenance, site.as_ref()).at_opt(site)
+        }
+        Ok(Resolution::Solved(_) | Resolution::Flex | Resolution::Poisoned) | Err(_) => refused,
+    }
 }
 
 /// Check a lambda against an expected function type, matching the lambda's own binders to the expected telescope's slots by the alignment rule ([`align()`]) and inserting every hidden — implicit or witness — slot no binder was written for: the lambda-side counterpart of hidden-argument insertion at a call.
