@@ -490,3 +490,20 @@ fn a_text_read_is_the_source_its_parse_lies_in() {
         "a text read and never parsed evicted the parse before it"
     );
 }
+
+/// A module whose file is not there is refused by the file it is read from: the `mod` line names the module, and where its file is looked for is the layout rule's to say.
+#[test]
+fn a_module_with_no_file_names_the_file_it_is_read_from() {
+    let root = tree("missing-file", &[("lib.crs", "mod utils\n")]);
+    let Err(error) = json(&root).load(&Qualifier::from(["json", "utils"])) else {
+        panic!("no file is there to read");
+    };
+    let said = error.to_string();
+    assert!(
+        said.contains(&format!(
+            "no such file or directory\n  `/json/utils` is read from {}",
+            root.join("utils.crs").display()
+        )),
+        "{said}"
+    );
+}

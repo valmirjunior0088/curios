@@ -358,8 +358,14 @@ impl Error {
                 } = cause.report();
                 f.text(headline);
                 facts.into_iter().for_each(|fact| f.stating(fact));
-                if let Some(fact) = read_as(module) {
-                    f.stating(fact);
+                match (&**cause, read_as(module)) {
+                    (LoadError::Read { path, .. }, Some(_)) => f.stating(format_args!(
+                        "`{}` is read from {}",
+                        module.join(),
+                        path.display()
+                    )),
+                    (_, Some(fact)) => f.stating(fact),
+                    (_, None) => {}
                 }
             }
             Error::SharedDirectory {
