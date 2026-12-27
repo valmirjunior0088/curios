@@ -22,6 +22,6 @@ pub struct Socket: Type {
     closing: Io/Release,
 }
 
--- `h` given to `s` as a connection it owns, the release answered closing it and saying nothing to the peer: what the peer is to hear, `Io/finish` says, last, for whoever wrote the message.
+-- `h` given to `s` as a connection it owns, the release answered closing it and saying nothing to the peer: what the peer is to hear is said by whoever wrote the message, by `Io/finish`.
 let owned(s: Io/Scope, h: Handle) -> Io(Io/Release) =>
     Io/defer(s, Io/close(h));

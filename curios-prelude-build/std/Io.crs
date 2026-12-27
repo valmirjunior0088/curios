@@ -258,7 +258,7 @@ pub struct Release: Type {
     number: Nat,
 }
 
---- `run` as the release of `s`: run when `s` ends, however it ends, after its children are cancelled and before every release deferred to it earlier that has not run; or run before that, where `release` is given what this answers. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as the scope ends, `run` runs at once, and what is answered then finds nothing to run. It is told nothing of how the scope ended, since a body that dealt with a failure of its own ends as one that met none: what a peer is to hear is the last act of whoever wrote the message, `Io/finish`.
+--- `run` as the release of `s`: run when `s` ends, however it ends, after its children are cancelled and before every release deferred to it earlier that has not run; or run before that, where `release` is given what this answers. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as the scope ends, `run` runs at once, and what is answered then finds nothing to run. It is told nothing of how the scope ended, since a body that dealt with a failure of its own ends as one that met none: what a peer is to hear is for whoever wrote the message to say, by `Io/finish`.
 pub let defer(s: Scope, run: Io({})) -> Io(Release) =>
     let (number, first) =
         Box/change(s.releases, (rs: Releases) =>

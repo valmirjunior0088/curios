@@ -12,7 +12,7 @@ satisfy Io/Write(Socket) {
     flush(c) => Io/flush(c.handle),
 }
 
---- `c`'s sending half ended, with `c` still reading: the peer reads the end of the stream — a TLS peer its closure alert first — and whatever it sends after is still `c`'s to read. It is how a connection says it has finished, where `close` says nothing and resets a connection that holds unread bytes.
+--- `c`'s sending half ended, with `c` still reading: the peer reads the end of the stream — a TLS peer its closure alert first — and whatever it sends after is still `c`'s to read. It is how a connection says it has finished, where `close` says nothing. It does not say that the peer has read it all: a close over unread bytes, or bytes that arrive after it, reset the connection, and a reset may drop what the peer has not read yet. So where the peer may still send, `c` is read to its end before its scope closes it: `Io/Reader/rest`, of a reader opened `within` as many bytes as the peer is allowed, under an `Io/timeout`. Past either, what was written may still be lost.
 satisfy Io/Finish(Socket) {
     finish(c) => Io/finish(c.handle),
 }
@@ -104,7 +104,7 @@ let connecting(s: Io/Scope, host: Str, port: Port, tls: Bool) -> Io/Try(Io/Error
             resolve_each(host, port),
             (found) => connect_each(s, host, found.first, found.rest, tls)));
 
---- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the first is the answer where none takes the connection. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, `Io/finish` its last act: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
+--- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the first is the answer where none takes the connection. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, by `Io/finish`, and `Socket`'s own `Io/Finish` says what else a peer that may still send needs: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
 pub let connect(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Socket) =>
     connecting(s, host, port, false);
 

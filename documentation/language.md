@@ -568,7 +568,24 @@ pub let contents() -> Io/Try(Io/Error, Bytes) =>
         Io/Try/pure(text));
 ```
 
-`Io/scope`, and `Io/Try/scope` where the body may fail, run a body with a scope, a value the body hands to whatever it opens or starts. `File/open(s, ..)` opens a file into `s`, `Io/spawn(s, child)` runs `child` beside the body, and `Io/defer(s, release)` leaves `release` for the end, answering it as a value that `Io/release` runs before then, as `Io/close(f)` closes a file early. When the body answers, a child still running is cancelled where it waits and one that has not started never starts; a body that needs its children ends with `Io/join_all(s)`. Then the releases that have not run do, the latest first, which is what closes every file, connection and child opened into `s`, whether the body answered, failed or was cancelled, and is told nothing of which; a run that traps runs no release. A connection is closed so with nothing said to its peer, so a message is ended by whoever wrote it, `Io/finish` its last act. A scope and what it holds are plain values. One used after the scope has ended is over: the file answers `closed`, and the join of a child that never answered `none`. Why: [A wait is a suspension, and only the host waits](design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md).
+`Io/scope`, and `Io/Try/scope` where the body may fail, run a body with a scope, a value the body hands to whatever it opens or starts. `File/open(s, ..)` opens a file into `s`, `Io/spawn(s, child)` runs `child` beside the body, and `Io/defer(s, release)` leaves `release` for the end, answering it as a value that `Io/release` runs before then, as `Io/close(f)` closes a file early. When the body answers, a child still running is cancelled where it waits and one that has not started never starts; a body that needs its children ends with `Io/join_all(s)`. Then the releases that have not run do, the latest first, which is what closes every file, connection and child opened into `s`, whether the body answered, failed or was cancelled, and is told nothing of which; a run that traps runs no release. A connection is closed so with nothing said to its peer, so a message is ended by whoever wrote it, by `Io/finish`. That ends one half alone: a close over bytes nobody read, or bytes that arrive after it, reset the connection, and a reset may drop what the peer has not read yet. So a peer that may still send is read to its end before the scope closes the connection, within as many bytes and as long as it is allowed:
+
+```crs
+use /std/{Bytes, Io}
+use /std/tcp/{Socket}
+use /std/time/{Duration}
+
+pub let answer(c: Socket, message: Bytes) -> Io/Try(Io/Error, {}) =>
+    let () = Io/write(c, message)!;
+    let () = Io/finish(c)!;
+    let r = Io/Reader/within(c, 65536)!;
+    let _ = Io/timeout(Duration/of_secs(5), Io/Try/run(Io/Reader/rest(r)))!;
+    Io/Try/pure(());
+```
+
+Where the peer goes past either, the end of the message may still be lost.
+
+A scope and what it holds are plain values. One used after the scope has ended is over: the file answers `closed`, and the join of a child that never answered `none`. Why: [A wait is a suspension, and only the host waits](design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md).
 
 ### Lifting between monads
 
