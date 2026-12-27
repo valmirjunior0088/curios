@@ -306,14 +306,6 @@ let fold_from(@A: Type, f: (Char, A) -> A, b: Bytes, v: Valid(b), acc: A) -> A =
 pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
     fold_from(f, s.bytes, s.valid, init);
 
---- What a walk over the bytes of `whole` answers: how many it took, which lie within `whole`, that a character may begin past them, and the character it stopped before, or `none` at the end.
-let Leading(whole: Bytes) -> Type =>
-    {
-        taken: Nat,
-        within: Holds(taken <= Bytes/length(whole)),
-        boundary: Holds(At/starts(Bytes/drop(whole, taken, @within))),
-        stop: Option(Char)};
-
 --- A walk over `whole` that stands `taken` bytes in, before `passed` and then `t`, stands before `t` once it passes `passed`.
 let passing(
     @whole: Bytes,
@@ -339,33 +331,32 @@ let passing(
                 | refl() => Eq/trans(Bytes/drop/past(passed, t, 0), Bytes/drop/none(t))
                 end));
 
---- Where a walk over the bytes of `whole` stops, `taken` bytes in, before `b` and the character `stop` begins it with: valid bytes begin where a character may.
+--- Where a walk over `whole` stops, `taken` bytes in, before `b` and the character `stop` begins it with: valid bytes begin where a character may.
 let stopped(
-    @whole: Bytes,
+    @whole: Str,
     @b: Bytes,
     v: Valid(b),
     taken: Nat,
     stop: Option(Char),
-    @w: Holds(taken <= Bytes/length(whole)),
-    @e: Eq()(Bytes/drop(whole, taken, @w), b),
-) -> Leading(whole) =>
+    @w: Holds(taken <= Bytes/length(whole.bytes)),
+    @e: Eq()(Bytes/drop(whole.bytes, taken, @w), b),
+) -> {at: At(whole), stop: Option(Char)} =>
     (
-        taken = taken,
-        within = w,
-        boundary = match Eq/sym(e) | refl() => Valid/begins(v) end,
+        at = At { offset = taken, @boundary =
+            match Eq/sym(e) | refl() => Valid/begins(v) end },
         stop = stop);
 
---- How many bytes at the front of `b` hold characters `pred` accepts, counted on from `taken`, and the first character it refused. It decodes as [`fold`] does. Its place in `whole` is carried as proofs only, so the stop is a position of `whole` without a slice being made.
+--- Where the characters at the front of `b` that `pred` accepts end in `whole`, `b` being what follows its first `taken` bytes, and the first character it refused, or `none` at the end. It decodes as [`fold`] does. Its place in `whole` is carried as proofs only, so the stop is a position of `whole` without a slice being made.
 -- A stop passes the walk's own `b`: filled from the refined type, a hidden argument is `0x[h, ..t]` rebuilt where the walk stands.
 let leading(
     b: Bytes,
     v: Valid(b),
     pred: (Char) -> Bool,
     taken: Nat,
-    @whole: Bytes,
-    @w: Holds(taken <= Bytes/length(whole)),
-    @e: Eq()(Bytes/drop(whole, taken, @w), b),
-) -> Leading(whole) =>
+    @whole: Str,
+    @w: Holds(taken <= Bytes/length(whole.bytes)),
+    @e: Eq()(Bytes/drop(whole.bytes, taken, @w), b),
+) -> {at: At(whole), stop: Option(Char)} =>
     match b
     | 0x[] => stopped(@whole, @b, v, taken, Option/none(), @w, @e)
     | 0x[h, ..t] =>
@@ -374,7 +365,7 @@ let leading(
             let c = Char { code = Byte/to_nat(h), @valid = Char/Valid/of_byte(h) };
             match pred(c)
             | true =>
-                let step = passing(@whole, @0x[h], @t, taken, w, e);
+                let step = passing(@whole.bytes, @0x[h], @t, taken, w, e);
                 leading(t, v, pred, taken + 1, @whole, @step.within, @step.cut)
             | false => stopped(@whole, @b, v, taken, Option/some(c), @w, @e)
             end
@@ -389,7 +380,7 @@ let leading(
                     let c = two(lo, hi, partial, c1, p, first.inside);
                     match pred(c)
                     | true =>
-                        let step = passing(@whole, @0x[h, c1], @t1, taken, w, e);
+                        let step = passing(@whole.bytes, @0x[h, c1], @t1, taken, w, e);
                         leading(t1, first.onward, pred, taken + 2, @whole, @step.within, @step.cut)
                     | false => stopped(@whole, @b, v, taken, Option/some(c), @w, @e)
                     end
@@ -402,7 +393,7 @@ let leading(
                             let c = three(lo, hi, partial, c1, c2, p, first.inside, second.inside);
                             match pred(c)
                             | true =>
-                                let step = passing(@whole, @0x[h, c1, c2], @t2, taken, w, e);
+                                let step = passing(@whole.bytes, @0x[h, c1, c2], @t2, taken, w, e);
                                 leading(
                                     t2,
                                     second.onward,
@@ -433,7 +424,7 @@ let leading(
                                 match pred(c)
                                 | true =>
                                     let step =
-                                        passing(@whole, @0x[h, c1, c2, c3], @t3, taken, w, e);
+                                        passing(@whole.bytes, @0x[h, c1, c2, c3], @t3, taken, w, e);
                                     leading(
                                         t3,
                                         third.onward,
@@ -562,25 +553,9 @@ pub let span(
     pred: (Char) -> Bool,
 ) -> {past: At(s), reach: Holds(from.offset <= past.offset)} =>
     let rest = after(s, from);
-    let left = Bytes/drop/length(s.bytes, from.offset, @from.within);
     let walked =
-        leading(
-            rest.bytes,
-            rest.valid,
-            pred,
-            0,
-            @rest.bytes,
-            @prove(),
-            @Bytes/drop/none(rest.bytes));
-    (
-        past =
-            At {
-                offset = from.offset + walked.taken,
-                @boundary =
-                    match Bytes/drop/again(s.bytes, from.offset, walked.taken)
-                    | refl() => walked.boundary
-                    end },
-        reach = prove());
+        leading(rest.bytes, rest.valid, pred, 0, @rest, @prove(), @Bytes/drop/none(rest.bytes));
+    (past = At/of_after(s, from, walked.at), reach = prove());
 
 --- Without leading and trailing whitespace: what `Char/is_whitespace` accepts, Unicode's `White_Space`.
 pub let trim(s: Str) -> Str =>
@@ -636,14 +611,14 @@ pub let split_once(s: Str, sep: Str) -> Option({Str, Str}) =>
 
 --- The pieces between occurrences of `sep`, the separators dropped; an empty separator splits into characters.
 pub let split(s: Str, sep: Str) -> List(Str) =>
-    match At/try_next(sep, At/start(sep))
+    match Bool/holds(0 < Bytes/length(sep.bytes))
     | none() => List/map(to_list(s), of_char)
-    | some(first) =>
+    | some(filled) =>
         At/forward(
             (_) => (pieces: List(Str)) -> List(Str),
             (at, again) =>
                 (pieces) =>
-                    match occurrence(s, at, sep, first)
+                    match occurrence(s, at, sep, filled)
                     | some(found) =>
                         again(found.past, prove())(
                             [..pieces, between(s, at, found.start, @found.ordered)])
@@ -655,14 +630,14 @@ pub let split(s: Str, sep: Str) -> List(Str) =>
 
 --- Every occurrence of `from` replaced by `to`, left to right; an empty `from` changes nothing.
 pub let replace(s: Str, from: Str, to: Str) -> Str =>
-    match At/try_next(from, At/start(from))
+    match Bool/holds(0 < Bytes/length(from.bytes))
     | none() => s
-    | some(first) =>
+    | some(filled) =>
         At/forward(
             (_) => (written: Str) -> Str,
             (at, again) =>
                 (written) =>
-                    match occurrence(s, at, from, first)
+                    match occurrence(s, at, from, filled)
                     | some(found) =>
                         again(found.past, prove())(
                             concat(
@@ -704,12 +679,11 @@ pub let lines(s: Str) -> List(Str) =>
         | some(bare) => bare
         | none() => line
         end;
-    let newline = At/next("\n", At/start("\n"));
     At/forward(
         (_) => (read: List(Str)) -> List(Str),
         (at, again) =>
             (read) =>
-                match occurrence(s, at, "\n", newline)
+                match occurrence(s, at, "\n", prove())
                 | some(found) =>
                     again(found.past, prove())(
                         [..read, strip(between(s, at, found.start, @found.ordered))])

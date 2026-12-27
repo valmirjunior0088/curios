@@ -121,23 +121,17 @@ let run_starts(rest: Bytes) -> Holds(starts(Bytes/drop(rest, run(rest), @run_wit
         end
     end;
 
---- How many bytes the first character of `b` takes — its lead and the bytes continuing it — with the bound and the boundary past them. The character is not decoded: the one-byte rule is all a step needs.
+--- The position past the first character of `rest`, its lead and the bytes continuing it, and the proof that it lies past. The character is not decoded: the one-byte rule is all a step needs.
 let hop(
-    @b: Bytes,
-    some: Holds(0 < Bytes/length(b)),
-) -> {
-    width: Nat,
-    positive: Holds(0 < width),
-    within: Holds(width <= Bytes/length(b)),
-    boundary: Holds(starts(Bytes/drop(b, width, @within)))} =>
-    match b
+    rest: Str,
+    some: Holds(0 < Bytes/length(rest.bytes)),
+) -> {past: At(rest), progress: Holds(0 < past.offset)} =>
+    match rest.bytes
     | 0x[] => match some end
     | 0x[_, ..t] =>
         (
-            width = 1 + run(t),
-            positive = True/qed(),
-            within = run_within(t),
-            boundary = run_starts(t))
+            past = At { offset = 1 + run(t), @within = run_within(t), @boundary = run_starts(t) },
+            progress = True/qed())
     end;
 
 --- The first character of valid bytes that hold one.
@@ -153,18 +147,9 @@ pub let skip(
     at: At(s),
     @here: Holds(at.offset < Bytes/length(s.bytes)),
 ) -> {past: At(s), progress: Holds(at.offset < past.offset)} =>
-    let rest = Str/after(s, at);
     let left = Bytes/drop/length(s.bytes, at.offset, @at.within);
-    let hopped = hop(@rest.bytes, prove());
-    (
-        past =
-            At {
-                offset = at.offset + hopped.width,
-                @boundary =
-                    match Bytes/drop/again(s.bytes, at.offset, hopped.width)
-                    | refl() => hopped.boundary
-                    end },
-        progress = prove());
+    let hopped = hop(Str/after(s, at), prove());
+    (past = of_after(s, at, hopped.past), progress = prove());
 
 --- The character at `at`, the position past it, and the proof that it lies past.
 pub let next(
@@ -172,19 +157,12 @@ pub let next(
     at: At(s),
     @here: Holds(at.offset < Bytes/length(s.bytes)),
 ) -> {char: Char, past: At(s), progress: Holds(at.offset < past.offset)} =>
-    let rest = Str/after(s, at);
     let left = Bytes/drop/length(s.bytes, at.offset, @at.within);
-    let hopped = hop(@rest.bytes, prove());
+    let stepped = skip(s, at, @here);
     (
-        char = lead(rest.valid, prove()),
-        past =
-            At {
-                offset = at.offset + hopped.width,
-                @boundary =
-                    match Bytes/drop/again(s.bytes, at.offset, hopped.width)
-                    | refl() => hopped.boundary
-                    end },
-        progress = prove());
+        char = lead(Str/after(s, at).valid, prove()),
+        past = stepped.past,
+        progress = stepped.progress);
 
 --- The character at `at`, the position past it and the proof that it lies past, or `none` at the end of `s`.
 pub let try_next(

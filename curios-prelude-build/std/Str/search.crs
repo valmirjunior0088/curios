@@ -5,27 +5,17 @@ use /std/Bool/{Holds}
 --- The first character at or after `from` that `pred` accepts, and where it is, or `none`: one walk over the bytes from `from`, which stops before it.
 pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), char: Char}) =>
     let rest = Str/after(s, from);
-    let left = Bytes/drop/length(s.bytes, from.offset, @from.within);
     let walked =
         Str/leading(
             rest.bytes,
             rest.valid,
             (c) => Bool/not(pred(c)),
             0,
-            @rest.bytes,
+            @rest,
             @prove(),
             @Bytes/drop/none(rest.bytes));
     match walked.stop
-    | some(c) =>
-        Option/some((
-            at =
-                At {
-                    offset = from.offset + walked.taken,
-                    @boundary =
-                        match Bytes/drop/again(s.bytes, from.offset, walked.taken)
-                        | refl() => walked.boundary
-                        end },
-            char = c))
+    | some(c) => Option/some((at = At/of_after(s, from, walked.at), char = c))
     | none() => Option/none()
     end;
 
@@ -161,21 +151,14 @@ let occurrence_from(
         end
     end;
 
---- The first occurrence at or after `from` of the needle whose first character `first` reads, or `none`.
+--- The first occurrence of `needle` at or after `from`, or `none`.
 pub let occurrence(
     s: Str,
     from: At(s),
     needle: Str,
-    first: {char: Char, past: At(needle), progress: Holds(0 < past.offset)},
+    some: Holds(0 < Bytes/length(needle.bytes)),
 ) -> Option(Found(s, from)) =>
     let rest = Str/after(s, from);
-    let some: Holds(0 < Bytes/length(needle.bytes)) =
-        Nat/lt/of_lt_le(
-            0,
-            first.past.offset,
-            Bytes/length(needle.bytes),
-            first.progress,
-            first.past.within);
     occurrence_from(
         s,
         from,
@@ -189,10 +172,10 @@ pub let occurrence(
 
 --- The first occurrence of `needle` in `s`: where it starts and the position past it, or `none`. An empty needle occurs at the start.
 pub let first_occurrence(s: Str, needle: Str) -> Option({start: At(s), past: At(s)}) =>
-    match At/try_next(needle, At/start(needle))
+    match Bool/holds(0 < Bytes/length(needle.bytes))
     | none() => Option/some((start = At/start(s), past = At/start(s)))
-    | some(first) =>
-        match occurrence(s, At/start(s), needle, first)
+    | some(filled) =>
+        match occurrence(s, At/start(s), needle, filled)
         | some(found) => Option/some((start = found.start, past = found.past))
         | none() => Option/none()
         end
