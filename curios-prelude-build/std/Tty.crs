@@ -35,7 +35,7 @@ satisfy Io/Write(Tty) {
 --- Take this terminal with the bytes that undo what the program will set on it, and put it in raw mode: `ok`, or the status of the failure.
 foreign tty_take(Handle, Bytes) -> Nat;
 
---- Give this terminal back, its leave bytes written and its settings restored: `ok`, or the status of the failure.
+--- Give this terminal back, what the host holds of its writes handed on, its leave bytes written and its settings restored: `ok`, or the status of the failure, its settings restored all the same.
 foreign tty_give(Handle) -> Nat;
 
 let give_back(t: Tty) -> Io({}) =>

@@ -947,13 +947,24 @@ impl OsHost {
         *self.fifos[place].get_or_init(|| fifo(fd))
     }
 
+    /// Give back the terminal `io` names, what is `held` of its writes handed on ahead of its leave bytes, so none of it reaches a terminal already given back. Its record is held for as long, so a signal that ends the process meanwhile waits for it.
+    fn give(&self, io: &Handle, held: &mut VecDeque<u8>) -> Result<(), Failure> {
+        let mut records = records(&self.taken);
+
+        match records.iter().position(|taken| taken.handle == *io) {
+            Some(index) => give_back(&records.remove(index), mem::take(held).make_contiguous()),
+            // Never taken: there is nothing to give back, and what is held is still the program's to hand on.
+            None => Ok(()),
+        }
+    }
+
     /// Close the standard stream at `place`, which `io` names, to the program: its handle names nothing from here on, and a terminal the program switched raw is restored, through the descriptor its record holds.
     fn close_standard(&self, io: &Handle, place: usize) {
         self.closed[place].store(true, Ordering::Release);
 
         let mut records = records(&self.taken);
         if let Some(index) = records.iter().position(|taken| taken.handle == *io) {
-            let _ = give_back(&records.remove(index));
+            let _ = give_back(&records.remove(index), &[]);
         }
     }
 
@@ -1577,38 +1588,50 @@ fn give_back_all(taken: &Mutex<Vec<Taken>>) {
     let records = mem::take(&mut *records(taken));
 
     for record in records {
-        let _ = give_back(&record);
+        let _ = give_back(&record, &[]);
     }
 }
 
 /// The special code that makes a key of what a terminal would act on, the platform's `_POSIX_VDISABLE`: zero on Linux, and all ones on macOS and the BSDs, where zero is the byte Ctrl with the space bar sends.
 const NO_KEY: u8 = if cfg!(target_os = "linux") { 0 } else { 0xFF };
 
-/// How long a give waits for a terminal to take its leave bytes: a give runs where nothing may suspend, at a scope's release or as the process ends.
+/// How long a give waits, in all, for a terminal to take what is written to it: a give runs where nothing may suspend, at a scope's release or as the process ends.
 const LEAVE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
-/// Write `taken`'s leave bytes to its terminal, drop what the terminal sent and nobody read, then restore the termios it recorded: the bytes go out while output processing is still off, so they reach the terminal as written. What is left unread was typed to the program, or pasted behind the key that interrupted it, and whoever reads the terminal next would take it for what its user types there, a shell for commands. A terminal that will not take them within [`LEAVE_WAIT`] keeps what it took, and its settings are restored all the same.
-fn give_back(taken: &Taken) -> Result<(), rustix::io::Errno> {
+/// Write `held`, what the host still holds of the program's writes, and then `taken`'s leave bytes to its terminal, drop what the terminal sent and nobody read, then restore the termios it recorded: the bytes go out while output processing is still off, so they reach the terminal as written. What is left unread was typed to the program, or pasted behind the key that interrupted it, and whoever reads the terminal next would take it for what its user types there, a shell for commands. A terminal that will not take them within [`LEAVE_WAIT`] keeps what it took, and its settings are restored all the same: the first thing that failed is the answer.
+fn give_back(taken: &Taken, held: &[u8]) -> Result<(), Failure> {
     let fd = taken.fd.as_fd();
-    let mut leave = taken.leave.as_slice();
+    let deadline = std::time::Instant::now() + LEAVE_WAIT;
 
-    while !leave.is_empty() {
-        match rustix::io::write(fd, leave) {
-            Ok(0) => break,
-            Ok(written) => leave = &leave[written..],
-            Err(rustix::io::Errno::INTR) => {}
-            Err(rustix::io::Errno::AGAIN) if writable_within(fd, LEAVE_WAIT) => {}
-            Err(_) => break,
+    let handed_on = written_by(fd, held, deadline);
+    let left = written_by(fd, &taken.leave, deadline);
+    let _ = tcflush(fd, QueueSelector::IFlush);
+    let restored = tcsetattr(fd, OptionalActions::Now, &taken.saved)
+        .map_err(|errno| failure_from_error(std::io::Error::from(errno)));
+
+    handed_on.and(left).and(restored)
+}
+
+/// Write the whole of `bytes` to the terminal `fd` is of: `TimedOut` where it takes no more by `deadline`, and its failure otherwise.
+fn written_by(
+    fd: BorrowedFd<'_>,
+    mut bytes: &[u8],
+    deadline: std::time::Instant,
+) -> Result<(), Failure> {
+    while !bytes.is_empty() {
+        match write_once(|| rustix::io::write(fd, bytes).map_err(std::io::Error::from)) {
+            Ok(taken) => bytes = &bytes[taken..],
+            Err(Failure::WouldBlock) if writable_by(fd, deadline) => {}
+            Err(Failure::WouldBlock) => return Err(Failure::TimedOut),
+            Err(failure) => return Err(failure),
         }
     }
 
-    let _ = tcflush(fd, QueueSelector::IFlush);
-
-    tcsetattr(fd, OptionalActions::Now, &taken.saved)
+    Ok(())
 }
 
-/// Whether `fd` takes a write within `wait`.
-fn writable_within(fd: BorrowedFd<'_>, wait: std::time::Duration) -> bool {
+/// Whether `fd` takes a write by `deadline`.
+fn writable_by(fd: BorrowedFd<'_>, deadline: std::time::Instant) -> bool {
     // A terminal's descriptor, which is no FIFO.
     let watched = [Watched {
         fd,
@@ -1616,7 +1639,7 @@ fn writable_within(fd: BorrowedFd<'_>, wait: std::time::Duration) -> bool {
         fifo: false,
     }];
 
-    ready(&watched, Some(std::time::Instant::now() + wait)).is_ok_and(|ready| !ready.is_empty())
+    ready(&watched, Some(deadline)).is_ok_and(|ready| !ready.is_empty())
 }
 
 impl HostOps for OsHost {
@@ -1947,7 +1970,8 @@ impl HostOps for OsHost {
                 let _ = self.let_go_standard(place);
             }
             None => {
-                // A terminal still taken is given back while its descriptor still reaches it.
+                // A terminal still taken is given back while its descriptor still reaches it, and what is held of its writes is dropped before, as a close drops any stream's.
+                locked(&io, |held| held.outbound = VecDeque::new());
                 let _ = self.tty_give(io.clone());
                 let_go(&io);
             }
@@ -2241,19 +2265,13 @@ impl HostOps for OsHost {
     }
 
     fn tty_give(&self, io: Handle) -> Result<(), Failure> {
-        let outcome = self.with_fd(&io, |_| {
-            let mut records = records(&self.taken);
+        self.with_fd(&io, |_| ())?;
 
-            match records.iter().position(|taken| taken.handle == io) {
-                Some(index) => give_back(&records.remove(index)),
-                // Never taken: there is nothing to give back.
-                None => Ok(()),
-            }
-        });
-
-        match outcome? {
-            Ok(()) => Ok(()),
-            Err(errno) => Err(failure_from_error(std::io::Error::from(errno))),
+        match standard(&io) {
+            // Nothing is held of input, which no write reaches.
+            Some(0) => self.give(&io, &mut VecDeque::new()),
+            Some(place) => self.give(&io, &mut self.outbound(place - 1)),
+            None => found(&io, |held| self.give(&io, &mut held.outbound)),
         }
     }
 

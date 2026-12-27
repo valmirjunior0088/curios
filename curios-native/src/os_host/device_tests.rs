@@ -4,7 +4,7 @@ use {
     super::{test_support::*, *},
     curios_abi::ErrnoCodes,
     curios_common::test_support::*,
-    rustix::termios::{ControlModes, InputModes},
+    rustix::termios::{Action, ControlModes, InputModes, tcflow},
     std::{io::Read, os::unix},
 };
 
@@ -53,6 +53,71 @@ fn a_taken_terminal_is_given_back_with_its_leave_bytes_and_its_settings() {
     assert!(is_cooked(&host));
     assert_eq!(written_to(&near), b"\x1b[?1049l");
     assert_eq!(host.tty_give(far.clone()), Ok(()));
+
+    host.handle_close(far);
+}
+
+/// Write to `far`, a kilobyte at a time, until the host holds some of it since nobody reads the terminal, and answer all that was written.
+fn filled(host: &OsHost, far: &Handle) -> Vec<u8> {
+    let mut written = Vec::new();
+
+    for piece in (b'a'..=b'z').cycle() {
+        let piece = [piece; 1024];
+        written.extend(piece);
+        match host.handle_write(far.clone(), Box::from(piece)) {
+            Ok(()) => {}
+            Err(Failure::WouldBlock) => break,
+            Err(failure) => panic!("the terminal takes what it has room for: {failure}"),
+        }
+    }
+
+    written
+}
+
+/// What the host still holds of a terminal's writes reaches it ahead of its leave bytes, so nothing of the program's comes after them.
+#[test]
+fn a_terminal_is_given_back_after_what_was_still_held_of_its_writes() {
+    let (near, name) = pseudo_terminal();
+    let host = OsHost::with_args(vec![]);
+    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    assert_eq!(
+        host.tty_take(far.clone(), Box::from(*b"\x1b[?1049l")),
+        Ok(())
+    );
+
+    let written = filled(&host, &far);
+    let mut seen = Vec::new();
+    // Room for what is held, which is of the last piece alone: every other one is read back, since a system frees a terminal's room by the buffer and not by the byte.
+    while seen.len() < written.len() - 1024 {
+        seen.extend(written_to(&near));
+    }
+    assert_eq!(host.tty_give(far.clone()), Ok(()));
+    seen.extend(read_until(&near, b"\x1b[?1049l"));
+
+    assert_eq!(seen, [written, b"\x1b[?1049l".to_vec()].concat());
+    assert_eq!(host.handle_flush(far.clone()), Ok(()));
+    host.handle_close(far);
+}
+
+/// A terminal that takes nothing more is given back with its settings and is not said to have had its leave bytes, and what was held of its writes is dropped, so none of it reaches the terminal once somebody else has it.
+#[test]
+fn a_terminal_that_does_not_take_its_leave_bytes_is_said_not_to_have() {
+    let (_near, name) = pseudo_terminal();
+    let host = OsHost::with_args(vec![]);
+    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    assert_eq!(
+        host.tty_take(far.clone(), Box::from(*b"\x1b[?1049l")),
+        Ok(())
+    );
+
+    // Its output stopped, as `Ctrl-S` stops it: one that is only full may be emptied by the system at any moment.
+    host.with_fd(&far, |fd| tcflow(fd, Action::OOff))
+        .expect("a filed descriptor")
+        .expect("a terminal's output stops");
+    filled(&host, &far);
+    assert_eq!(host.tty_give(far.clone()), Err(Failure::TimedOut));
+    assert!(host.with_fd(&far, cooked).expect("a filed descriptor"));
+    assert_eq!(host.handle_flush(far.clone()), Ok(()));
 
     host.handle_close(far);
 }
