@@ -3675,6 +3675,45 @@ fn a_case_the_facts_rule_out_together_is_left_to_no_arm() {
     assert!(refusal.contains("missing arm"), "{refusal}");
 }
 
+/// A constructor the scrutinee is known not to be is left to no arm, in a match and in a `let`: where it is written, where a function always answers another, and where a match around says so. Under nothing that rules it out the case is missed.
+#[test]
+fn a_constructor_ruled_out_is_left_to_no_arm() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Option}
+            let always(_n: Nat) -> Option(Nat) => Option/some(1);
+            let next(o: Option(Nat)) -> Option(Nat) => match o | some(n) => Option/some(n + 1) | none() => Option/none() end;
+            let f(g: (Nat) -> Option(Nat), y: Nat, z: Nat) -> Nat => ${body};
+            /std/print(Nat/to_str(f((n) => Option/some(n), 4, 7)))
+            "#,
+            body
+        )
+    };
+
+    for (body, prints) in [
+        ("match Option/some(y) | some(x) => x end", "4"),
+        ("let some(x) = always(y); x", "1"),
+        (
+            "match g(y) | none() => 0 | some(_) => match next(g(y)) | some(x) => x end end",
+            "5",
+        ),
+    ] {
+        assert_eq!(
+            String::from_utf8_lossy(&run(&program(body))),
+            prints,
+            "{body}"
+        );
+    }
+    for body in [
+        "match g(y) | some(x) => x end",
+        "match g(y) | none() => 0 | some(_) => match next(g(z)) | some(x) => x end end",
+    ] {
+        let refusal = error(&program(body));
+        assert!(refusal.contains("missing arm"), "`{body}`: {refusal}");
+    }
+}
+
 /// A bound asked again with the facts of its arms as hypotheses is asked on an allowance, a tenth of the budget, since what a guard answered then computes for as long as it likes. One run out is said, and a budget that affords it says nothing of it.
 #[test]
 fn asking_a_bound_again_says_where_its_allowance_ran_out() {
