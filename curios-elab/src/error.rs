@@ -11,13 +11,14 @@ use {
     },
     curios_analysis::{DeclaredPart, Erased, Undescended},
     curios_common::{
-        Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
+        Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxName, SyntaxRegistry,
+        variants,
     },
     curios_core::{
         ArgumentSite, Atom, Build, CalleeId, DefinitionKind, Definitions, Exhaustion, Extent, Free,
-        Global, Item, LawAsked, LawOrigin, Lexicon, Mention, Places, Polarity, ReduceError, Shaped,
-        Subterm, Term, UniverseConstraintOrigin, UniverseError, Unresolved, WitnessKey,
-        WitnessRole, through_a_local_definition,
+        Global, Instance, Item, LawAsked, LawOrigin, Lexicon, Mention, Places, Polarity,
+        ReduceError, Shaped, Subterm, Term, UniverseConstraintOrigin, UniverseError, Universes,
+        Unresolved, WitnessKey, WitnessRole, through_a_local_definition,
     },
     curios_surface::{
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
@@ -55,6 +56,15 @@ pub struct Reported {
 }
 
 impl Reported {
+    /// The declaration `name` fills, as a report names one the reader may call.
+    pub fn declaration(name: SyntaxName) -> Self {
+        Term::from(Subterm::Instance(Instance {
+            name: Global::Authored(name.qualifier()),
+            universes: Universes::levels(Vec::new()),
+        }))
+        .into()
+    }
+
     /// The term as elaboration holds it.
     pub fn held(&self) -> &Term {
         &self.held
@@ -103,17 +113,25 @@ impl PartialEq for Reported {
 pub struct Parted {
     pub pair: [Reported; 2],
     pub unfolded: Vec<Reported>,
+    /// Where the pair is two numbers a law of the ring holds equal, what proves the two equal and what takes a value from one to the other.
+    pub law: Option<[Reported; 2]>,
 }
 
 impl Parted {
     /// The pair and the definitions unfolded, as a report shows them.
     fn terms(&self) -> impl Iterator<Item = &Reported> {
-        self.pair.iter().chain(&self.unfolded)
+        self.pair
+            .iter()
+            .chain(&self.unfolded)
+            .chain(self.law.iter().flatten())
     }
 
     /// [`Parted::terms`], to be written over.
     fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
-        self.pair.iter_mut().chain(&mut self.unfolded)
+        self.pair
+            .iter_mut()
+            .chain(&mut self.unfolded)
+            .chain(self.law.iter_mut().flatten())
     }
 }
 

@@ -35,7 +35,7 @@ use proof::*;
 
 mod report;
 use report::*;
-pub use report::{Answer, Conclusion, Half, Refusal, Valued};
+pub use report::{Answer, Conclusion, EqualCalls, Half, Refusal, Valued, equal_by_law};
 
 mod search;
 pub use search::Rational;
@@ -918,7 +918,7 @@ fn linear(
     sample!("entailment::derived", derived);
     // A counterexample's atoms named in one pass through every spelling the report has, so an outer reduct is replaced before one inside it whichever reading found either: the operands as stated, and the operands written beneath them, which are asked only now the search is over. A reading that runs out leaves its spellings out.
     let refused = |context: &mut Context, atoms: &Atoms, outcome: SearchOutcome| {
-        let outcome = outcome.factored();
+        let outcome = outcome.factored().held_to_laws(context, atoms);
         let confirmed = confirmed(context, atoms, &outcome);
         // The decision a guard would write, as the bound states it, so a guard is written as the claim is and never as its reduct, which unfolds what the claim names.
         let decided = match goal {

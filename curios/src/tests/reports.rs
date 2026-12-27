@@ -516,6 +516,74 @@ fn a_report_names_the_operand_two_conditions_part_at() {
     }
 }
 
+// Two numbers apart by an equation of the ring are equal at every value and compute apart, so a mismatch that parted at them says what proves the two one and what carries a value across, beneath a constructor's index, a product or a call, and at the two sides themselves. Two that no law makes one are told apart by where they part.
+#[test]
+fn a_report_says_of_two_numbers_a_law_makes_one_that_a_law_does() {
+    let report = |left: &str, right: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, Int, Eq}
+            let shown(n: Nat, m: Nat, k: Nat, i: Int, f: (Nat) -> Nat) -> Eq()(${left}, ${right}) => Eq/refl();
+            /std/print("ok")
+            "#,
+            left,
+            right
+        ))
+    };
+    let by_law = |this: &str, that: &str| {
+        format!(
+            "│  `{this}` and `{that}` are equal by a law, and compute apart\n│  `/std/prove()` proves them equal, and `Eq/subst` takes a value from one to the other\n"
+        )
+    };
+    for (left, right, this, that) in [
+        ("n + m", "m + n", "n + m", "m + n"),
+        ("n * (m + 1)", "n * m + n", "n * (m + 1)", "n * m + n"),
+        ("i + +1 + +2", "i + +3", "i + +1 + +2", "i + +3"),
+        ("f(n + m)", "f(m + n)", "n + m", "m + n"),
+    ] {
+        let report = report(left, right);
+        assert!(report.contains(&by_law(this, that)), "{report}");
+    }
+    for (left, right, parted) in [
+        ("n + m", "n + k", "`m` and `k` differ"),
+        ("f(n) + m", "m + f(k)", "`f(n)` and `m` differ"),
+    ] {
+        let report = report(left, right);
+        assert!(
+            report.contains(&format!("│  {parted}\n")) && !report.contains("by a law"),
+            "{report}"
+        );
+    }
+}
+
+// The way out the report names is one: a value at `n * m + n` is taken to `n * (m + 1)` along what `prove()` proves.
+#[test]
+fn a_value_is_taken_from_one_number_to_the_other_as_the_report_says() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, prove}
+            use /std/List/{Sized}
+            let carried(n: Nat, m: Nat, v: Sized(Nat, n * m + n)) -> Sized(Nat, n * (m + 1)) => ${body};
+            /std/print("ok")
+            "#,
+            body
+        )
+    };
+
+    assert_eq!(
+        run(&program(
+            "Eq/subst((length: Nat) => Sized(Nat, length), prove(), v)"
+        )),
+        b"ok"
+    );
+    let refused = error(&program("v"));
+    assert!(
+        refused.contains("`n * m + n` and `n * (m + 1)` are equal by a law, and compute apart"),
+        "{refused}"
+    );
+}
+
 // An operator is written by its sign where the carrier's own witness answers it and by its function's call where a premise answers it first, though both are one node: what was written outside a `use` binder is not read under it.
 #[test]
 fn a_report_writes_an_operator_anew_under_a_premise() {

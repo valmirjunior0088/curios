@@ -433,12 +433,22 @@ pub struct EqualitySyntax {
     pub family: SyntaxName,
     pub refl: SyntaxName,
     pub sym: SyntaxName,
+    /// What takes a value at one side of an equation to the other: the step a report names where two types are apart by an equation a law states.
+    pub subst: SyntaxName,
+    /// What makes two calls of one function equal from its arguments' being: the step a report names where a bound's search holds two calls apart that a law makes equal.
+    pub cong: SyntaxName,
 }
 
 impl EqualitySyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
-        let Self { family, refl, sym } = self;
-        [family, refl, sym].into_iter()
+        let Self {
+            family,
+            refl,
+            sym,
+            subst,
+            cong,
+        } = self;
+        [family, refl, sym, subst, cong].into_iter()
     }
 }
 

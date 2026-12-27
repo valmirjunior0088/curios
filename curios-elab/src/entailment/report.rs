@@ -5,14 +5,15 @@
 use {
     super::{Facts, Origin, Rational, Respelling},
     crate::{
-        Atoms, Binders, Context, Integral, Monomial, Opened, Reported, goal_shown, reduce_with,
-        synth_neutral,
+        Atoms, Binders, Context, Integral, Monomial, Opened, Polynomial, Reported, goal_shown,
+        reduce_with, synth_neutral, zonk_solved_term_metas,
     },
-    curios_common::Said,
+    curios_analysis::{Obligation, written_congruence},
+    curios_common::{Said, recurse},
     curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Proj, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
-    std::rc::Rc,
+    std::{rc::Rc, slice},
 };
 
 /// Why the procedure proved nothing.
@@ -53,6 +54,8 @@ pub enum Conclusion {
     Unsearched,
     /// Every atom a value that satisfies the facts and falsifies the goal, each as its reader writes the two ([`Valued`]): empty where the search read no atom, as a case no fact speaks of.
     Counterexample(Vec<(Reported, Valued)>),
+    /// Two calls the search found values for apart, which a law of the ring holds equal: one function at arguments that are the same or one number by a law. No program takes such values, so none is named.
+    Equal(Box<EqualCalls>),
     /// Values that satisfy the facts and falsify the goal, over a product they do not make of its factors': the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value. So too where the search over no product, which would name the atoms' values, ran out of its cap.
     Undecided,
     /// The search ran out of its cap, a count of derived rows.
@@ -63,6 +66,14 @@ pub enum Conclusion {
     Rejected(Said),
     /// The bound is an equation at a type where no laws of its `==` resolve to prove it by: the laws it wants.
     Lawless(Reported),
+}
+
+/// Two calls a law of the ring holds equal, as a refused bound's report names them ([`Conclusion::Equal`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EqualCalls {
+    pub calls: [Reported; 2],
+    /// What proves the arguments equal, and what makes the calls equal from it.
+    pub law: [Reported; 2],
 }
 
 /// What a counterexample gives an atom.
@@ -98,6 +109,8 @@ impl Valued {
 pub enum SearchOutcome {
     /// Values that satisfy the facts and falsify the goal, or none where the search that would name them ran out of its cap.
     Counterexample(Option<Vec<(Monomial, Rational)>>),
+    /// Two atoms the values found hold apart and a law of the ring holds equal ([`equal_calls`]).
+    Equal([Term; 2]),
     Exhausted(usize),
     Unwritten,
     Rejected(Said),
@@ -191,8 +204,13 @@ impl Refusal {
             _ => &[],
         };
         let wanted = match &self.conclusion {
-            Conclusion::Lawless(wanted) => Some(wanted),
-            _ => None,
+            Conclusion::Lawless(wanted) => slice::from_ref(wanted),
+            Conclusion::Equal(equal) => &equal.calls,
+            _ => &[],
+        };
+        let law: &[Reported] = match &self.conclusion {
+            Conclusion::Equal(equal) => &equal.law,
+            _ => &[],
         };
         self.considered
             .iter()
@@ -200,6 +218,7 @@ impl Refusal {
             .flat_map(|(from, statement)| from.terms().chain([statement]))
             .chain(values.iter().map(|(atom, _)| atom))
             .chain(wanted)
+            .chain(law)
             .chain(self.conjunct.as_deref())
             .chain(self.goal.as_deref())
     }
@@ -214,18 +233,22 @@ impl Refusal {
             goal,
             ..
         } = self;
-        let (values, wanted): (&mut [(Reported, Valued)], Option<&mut Reported>) = match conclusion
-        {
-            Conclusion::Counterexample(assignment) => (assignment.as_mut_slice(), None),
-            Conclusion::Lawless(wanted) => (&mut [], Some(wanted)),
-            _ => (&mut [], None),
-        };
+        let (values, wanted, law): (&mut [(Reported, Valued)], &mut [Reported], &mut [Reported]) =
+            match conclusion {
+                Conclusion::Counterexample(assignment) => {
+                    (assignment.as_mut_slice(), &mut [], &mut [])
+                }
+                Conclusion::Lawless(wanted) => (&mut [], slice::from_mut(wanted), &mut []),
+                Conclusion::Equal(equal) => (&mut [], &mut equal.calls, &mut equal.law),
+                _ => (&mut [], &mut [], &mut []),
+            };
         considered
             .iter_mut()
             .chain(unread)
             .flat_map(|(from, statement)| from.terms_mut().chain([statement]))
             .chain(values.iter_mut().map(|(atom, _)| atom))
             .chain(wanted)
+            .chain(law)
             .chain(conjunct.as_deref_mut())
             .chain(goal.as_deref_mut())
     }
@@ -242,18 +265,26 @@ impl Refusal {
         }
     }
 
-    /// The refusal with its counterexample's atoms written through `spelled`, each reduct as the operand stated beside it, in one pass ([`Respelling`]): an outer reduct is replaced before one inside it, whichever reading found either.
+    /// The refusal with the atoms its search named written through `spelled`, each reduct as the operand stated beside it, in one pass ([`Respelling`]): an outer reduct is replaced before one inside it, whichever reading found either.
     pub(super) fn respelled(self, spelled: &[(Term, Term)]) -> Self {
         let respelling = Respelling::of(spelled);
         self.rewritten(|atom| respelling.write(atom))
     }
 
-    /// The refusal with each of its counterexample's atoms as `write` writes it.
+    /// The refusal with each atom its search named as `write` writes it: a counterexample's, or the two a law holds equal.
     pub(super) fn rewritten(mut self, mut write: impl FnMut(&Term) -> Term) -> Self {
-        if let Conclusion::Counterexample(values) = &mut self.conclusion {
-            for (atom, _) in values {
-                atom.rewrite(&mut write);
+        match &mut self.conclusion {
+            Conclusion::Counterexample(values) => {
+                for (atom, _) in values {
+                    atom.rewrite(&mut write);
+                }
             }
+            Conclusion::Equal(equal) => {
+                for call in &mut equal.calls {
+                    call.rewrite(&mut write);
+                }
+            }
+            _ => {}
         }
         self
     }
@@ -274,6 +305,13 @@ impl Refusal {
                 counterexample(context, atoms, &assignment, confirmed)
             }
             SearchOutcome::Counterexample(None) => Conclusion::Undecided,
+            SearchOutcome::Equal(calls) => {
+                let syntax = context.syntax();
+                Conclusion::Equal(Box::new(EqualCalls {
+                    calls: calls.map(Reported::from),
+                    law: [syntax.entailment.prove, syntax.equality.cong].map(Reported::declaration),
+                }))
+            }
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
             SearchOutcome::Unwritten => Conclusion::Unwritten,
             SearchOutcome::Rejected(checked) => Conclusion::Rejected(checked),
@@ -408,6 +446,81 @@ impl SearchOutcome {
         });
         SearchOutcome::Counterexample(Some(assignment))
     }
+
+    /// The outcome, or the first two of a counterexample's atoms it gives values apart and a law of the ring holds equal, which no program tells apart ([`equal_calls`]): the search reads each call as a number of its own, and applies no law inside one.
+    pub fn held_to_laws(self, context: &mut Context, atoms: &Atoms) -> Self {
+        let SearchOutcome::Counterexample(Some(assignment)) = &self else {
+            return self;
+        };
+        let values = assignment
+            .iter()
+            .filter_map(|(monomial, value)| match monomial.atoms() {
+                [atom] => Some((*atom, value)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        for (index, (this, value)) in values.iter().enumerate() {
+            for (that, other) in &values[index + 1..] {
+                let [first, second] =
+                    [this.min(that), this.max(that)].map(|atom| atoms.term(*atom));
+                if value != other && equal_calls(context, first, second) {
+                    return SearchOutcome::Equal([first.clone(), second.clone()]);
+                }
+            }
+        }
+        self
+    }
+}
+
+/// Whether `this` and `that`, two numbers no computation makes one, are equal at every value by the laws of the ring: both of one carrier, and one polynomial over the atoms they are read at. Asked for a report, so a reading its budget refuses says that nothing is known of the two.
+pub fn equal_by_law(context: &mut Context, this: &Term, that: &Term) -> bool {
+    let Some(carrier) = carrier_at(context, this) else {
+        return false;
+    };
+    if carrier_at(context, that) != Some(carrier) {
+        return false;
+    }
+    let mut atoms = Atoms::default();
+    let [this, that] = [this, that].map(|side| {
+        let reading = atoms.read(context, carrier, side).ok()?;
+        Polynomial::of(context, &reading).ok()
+    });
+
+    this.is_some() && this == that
+}
+
+/// Whether `this` and `that` are one function, or one operation, at arguments each the same or equal by a law of the ring ([`equal_by_law`]), so that the two are equal whatever the function is. Two terms of any other form are not asked about, and two proofs an operation holds of its bound are one.
+fn equal_calls(context: &mut Context, this: &Term, that: &Term) -> bool {
+    let [this, that] = [this, that].map(|side| zonk_solved_term_metas(context, side));
+    let pairs = match (&*this, &*that) {
+        (Subterm::Apply(this), Subterm::Apply(that))
+            if this.head == that.head && this.arguments.len() == that.arguments.len() =>
+        {
+            this.params()
+                .cloned()
+                .zip(that.params().cloned())
+                .collect::<Vec<_>>()
+        }
+        (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
+            let Some(operands) = written_congruence(this, that) else {
+                return false;
+            };
+            let bound = this.bound_slot();
+            operands
+                .into_iter()
+                .enumerate()
+                .filter(|(slot, _)| Some(*slot) != bound)
+                .map(|(_, Obligation { this, that, .. })| (this, that))
+                .collect()
+        }
+        _ => return false,
+    };
+
+    pairs.iter().all(|(this, that)| {
+        this == that
+            || equal_by_law(context, this, that)
+            || recurse(|| equal_calls(context, this, that))
+    })
 }
 
 /// Each atom's term and value, where every unknown is an atom, and [`Conclusion::Undecided`] where one is a product. An atom is the reduct the view read, written as its operands state it once every spelling a report has is known ([`Refusal::respelled`]). `confirmed` says that a program takes the values: where none is known to, every atom is named, to show what the search read. Each is said as its reader writes it ([`given`]).

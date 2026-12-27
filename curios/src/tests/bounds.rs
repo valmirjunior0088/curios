@@ -1807,6 +1807,53 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     assert!(!silent.contains("facts in scope"), "{silent}");
 }
 
+/// Two calls of one function at arguments a law of the ring makes one are equal at every value, and the search, which reads each as a number of its own, finds values that hold them apart: no program takes such values, so the report names the two calls and none of them, whatever stands between the function and the numbers. Where no law makes the arguments one, two literals of one kind among them, the values stand.
+#[test]
+fn a_refused_bound_gives_no_values_apart_to_calls_a_law_makes_equal() {
+    let report = |at: &str, asked: &str| {
+        let program = format!(
+            "{HEADER}\nlet row(f: (Nat) -> Nat, g: (Byte) -> Nat, h: (Nat) -> Byte, j: (Int) -> Nat, x: Nat, y: Nat, held: Holds({at} < 10)) -> Holds({asked} < 10) => prove();\nIo/pure(())"
+        );
+        typecheck(&program).expect_err("the bound is refused")
+    };
+
+    for (at, asked) in [
+        ("f(x + y)", "f(y + x)"),
+        ("f(f(x + y))", "f(f(y + x))"),
+        ("g(h(x * (y + 1)))", "g(h(x * y + x))"),
+        ("f(Nat/and(x + y, x))", "f(Nat/and(y + x, x))"),
+    ] {
+        let equal = report(at, asked);
+        assert!(
+            equal.contains(&format!(
+                "the search finds no proof from the facts in scope:\n│    a hypothesis, `held`: `{at} < 10`\n│  `{asked}` and `{at}` are equal by a law of their arguments\n│  the search reads each as a number of its own, and applies no law inside a call\n│  `Eq/cong` over `prove()` proves them equal, and that proof bound above the call is a fact it reads"
+            )) && !equal.contains(" = "),
+            "{equal}"
+        );
+    }
+
+    // The way out the report names is one.
+    let bound = format!(
+        "{HEADER}\nlet row(f: (Nat) -> Nat, x: Nat, y: Nat, held: Holds(f(x + y) < 10)) -> Holds(f(y + x) < 10) =>\n    let same: Eq()(f(y + x), f(x + y)) = Eq/cong(f, prove());\n    prove();\nIo/pure(())"
+    );
+    assert!(typecheck(&bound).is_ok());
+
+    for (at, asked) in [
+        ("f(x + x)", "f(y + x)"),
+        ("f(3)", "f(2)"),
+        ("g(3)", "g(2)"),
+        ("j(+3)", "j(+2)"),
+        ("f(x + 2)", "f(x + 1)"),
+        ("f(Nat/and(x, y))", "f(Nat/or(x, y))"),
+    ] {
+        let apart = report(at, asked);
+        assert!(
+            apart.contains(" = ") && !apart.contains("by a law"),
+            "{apart}"
+        );
+    }
+}
+
 /// A text and a character are shown whole in what a refused bound says: no line reads the proof either holds of itself, and a code or a byte's number a bound fails at is its literal. A code no character has is no value a program gives one, so it stands as the number the search found. A program's own structure is read by its fields as ever.
 #[test]
 fn a_refused_bound_reads_no_field_of_a_text_or_a_character() {

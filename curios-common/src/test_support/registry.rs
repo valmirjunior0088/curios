@@ -75,6 +75,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         family: name(&["std", "Eq", "Eq"]),
         refl: name(&["std", "Eq", "Eq", "refl"]),
         sym: name(&["std", "Eq", "sym"]),
+        subst: name(&["std", "Eq", "subst"]),
+        cong: name(&["std", "Eq", "cong"]),
     },
     conjunction: ConjunctionSyntax {
         first: name(&["std", "Bool", "and", "first"]),

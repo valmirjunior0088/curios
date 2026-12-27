@@ -13,10 +13,10 @@ use {
     super::{
         Beside, Context, CycleMember, Error, Escaping, Expectation, Folded, Given, HeldFrames,
         Mode, Parted, Problem, Rejected, Relation, Reported, applied_head, callee, circuit_through,
-        contracted_at_head, contracted_redexes, decided_sort_of, differ, elaborate, is_action,
-        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
-        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
-        settle_qualities, stuck_on_metavar, watched, writes_operation, written,
+        contracted_at_head, contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law,
+        is_action, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
+        normalize_for, numeral_default, parted, passages, quality_of, read_outside_spines,
+        reduce_forced, settle_qualities, stuck_on_metavar, watched, writes_operation, written,
         zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
@@ -441,6 +441,21 @@ fn parting(
         above = pair;
         reduced_above = came;
     }
+    // Two numbers a law holds equal are what parted, wherever inside them the comparison stopped: the innermost such pair, since the ones around it are equal by it.
+    let by_law = candidates
+        .iter()
+        .rposition(|([this, that], _)| equal_by_law(reporting, this, that));
+    if let Some(index) = by_law {
+        let (pair, unfolded) = &candidates[index];
+        if let Some(parted) = shown_apart(reporting, pair.each_ref(), unfolded.clone()) {
+            let syntax = reporting.syntax();
+            let law = [syntax.entailment.prove, syntax.equality.subst].map(Reported::declaration);
+            return Some(Parted {
+                law: Some(law),
+                ..parted
+            });
+        }
+    }
     while let Some((pair, unfolded)) = candidates.pop() {
         if let Some(parted) = shown_apart(reporting, pair.each_ref(), unfolded) {
             return Some(parted);
@@ -462,6 +477,7 @@ fn shown_apart(reporting: &mut Reporting, pair: [&Term; 2], unfolded: Vec<Term>)
     writes.then(|| Parted {
         pair: shown.map(Reported::from),
         unfolded: unfolded.into_iter().map(Reported::from).collect(),
+        law: None,
     })
 }
 

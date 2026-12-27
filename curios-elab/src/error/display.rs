@@ -109,13 +109,26 @@ fn parted_line(
                 .each_ref()
                 .map(|side| side.spelled(spelling).to_string());
             let sides = sides.map(|side| side.spelled(spelling).to_string());
-            if pair[0] == pair[1] || pair == sides {
+            if pair[0] == pair[1] || (pair == sides && parted.law.is_none()) {
                 return;
             }
 
             (pair, String::new())
         }
     };
+    if let Some([prove, carry]) = &parted.law {
+        f.stating(format_args!(
+            "{} and {} are equal by a law, and compute apart",
+            Code(&this),
+            Code(&that)
+        ));
+        f.stating(format_args!(
+            "{} proves them equal, and {} takes a value from one to the other",
+            Code(&format!("{}()", prove.spelled(spelling))),
+            Code(&carry.spelled(spelling).to_string())
+        ));
+        return;
+    }
     let names = parted
         .unfolded
         .iter()
@@ -363,7 +376,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
     if !refusal.considered().is_empty() {
         // A counterexample no program is known to take says what the search found, and nothing of the facts themselves.
         let heading = match refusal.conclusion() {
-            Conclusion::Counterexample(_) | Conclusion::Undecided
+            Conclusion::Counterexample(_) | Conclusion::Undecided | Conclusion::Equal(_)
                 if refusal.absurd() && !refusal.confirmed() =>
             {
                 "the search finds no contradiction among the facts in scope:"
@@ -376,6 +389,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             Conclusion::Counterexample(_) | Conclusion::Undecided if !refusal.confirmed() => {
                 "the search finds no proof from the facts in scope:"
             }
+            Conclusion::Equal(_) => "the search finds no proof from the facts in scope:",
             Conclusion::Exhausted(_) => "the facts in scope the search ran over:",
             Conclusion::Unwritten | Conclusion::Rejected(_) => {
                 "it follows from the facts in scope:"
@@ -430,6 +444,19 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 "`==` proves an equation only by its laws, and no witness of them resolves here",
             );
             said.stating(format_args!("wanted: `{}`", wanted.spelled(spelling)));
+        }
+        Conclusion::Equal(equal) => {
+            let [this, that] = equal.calls.each_ref().map(|call| call.spelled(spelling));
+            let [prove, cong] = equal.law.each_ref().map(|name| name.spelled(spelling));
+            said.stating(format_args!(
+                "`{this}` and `{that}` are equal by a law of their arguments"
+            ));
+            said.stating(
+                "the search reads each as a number of its own, and applies no law inside a call",
+            );
+            said.stating(format_args!(
+                "`{cong}` over `{prove}()` proves them equal, and that proof bound above the call is a fact it reads"
+            ));
         }
         // A product of unknowns is an unknown of its own to the search, so it may find no proof and no values that break the bound: what it says is that it could not decide. A search that read no atom at all found nothing to say, and says nothing past the headline.
         Conclusion::Undecided if refusal.considered().is_empty() => {
