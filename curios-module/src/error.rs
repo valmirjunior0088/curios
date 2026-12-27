@@ -78,6 +78,10 @@ pub enum Error {
     /// A `let` in a block whose own type or value writes `name`, which it binds. Only what follows a binding names it, so the name stands for nothing there; and an outer binding of the name is not read in its place, or a function meant to call itself would call another.
     BindingNamesItself {
         name: String,
+        /// Whether another binding of the name is in scope, which the reader may have meant.
+        another: bool,
+        /// Whether what the name is bound to is a function, which the reader may have meant to call itself.
+        function: bool,
     },
     /// A `!` in a match's guard. A guard decides which arm is taken, so it holds no action: one is bound inside the arm that tests it.
     GuardHoldsAction,
@@ -318,17 +322,28 @@ impl Error {
                 ));
                 f.stating("every alternative of an arm binds the same names");
             }
-            Error::BindingNamesItself { name } => {
+            Error::BindingNamesItself {
+                name,
+                another,
+                function,
+            } => {
                 f.text("binding names itself");
                 f.stating(format_args!(
                     "`{name}` is written in what it is bound to, and a `let` in a block is named only by what follows it"
                 ));
-                f.stating(format_args!(
-                    "a function that calls itself is a declaration: write `{name}` beside the one it stands in, and give it what it reads of this block as parameters, facts included"
-                ));
-                f.stating(format_args!(
-                    "if another `{name}` was meant, give this one a name of its own"
-                ));
+                if *another {
+                    f.stating(format_args!(
+                        "another `{name}` is in scope: give this one a name of its own to read it"
+                    ));
+                }
+                if *function {
+                    f.stating(format_args!(
+                        "a function that calls itself is a declaration: write `{name}` beside the one it stands in, and give it what it reads of this block as parameters, facts included"
+                    ));
+                }
+                if !another && !function {
+                    f.stating(format_args!("nothing else in scope is named `{name}`"));
+                }
             }
             Error::GuardHoldsAction => {
                 f.text("action in a guard");

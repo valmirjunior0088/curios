@@ -38,7 +38,10 @@ pub type Binder = (Option<String>, curios_core::Free);
 enum Scoped {
     Binder(curios_core::Free),
     /// Nothing yet: the name a `let` of a block binds, while the type and the value it is bound to are read. It hides what it would name outside, so a value that writes it is refused rather than read as another binding's.
-    Unbound,
+    Unbound {
+        /// Whether what the name is bound to is a function, whose own call the name may have been meant as.
+        function: bool,
+    },
 }
 
 /// The named binders in lexical scope, innermost last, beside the places each written name stands at among them: a name resolves to its innermost binder by one lookup, where a search would read every binder above it — a parameter list reads each annotation under all the parameters before it.
@@ -62,10 +65,10 @@ impl LexicalScope {
         }
     }
 
-    /// Enter the names of `binders` as standing for nothing yet.
-    fn withhold(&mut self, binders: &[Binder]) {
+    /// Enter the names of `binders` as standing for nothing yet, `function` being whether a function is what they are bound to.
+    fn withhold(&mut self, binders: &[Binder], function: bool) {
         for name in binders.iter().filter_map(|(name, _)| name.clone()) {
-            self.enter(name, Scoped::Unbound);
+            self.enter(name, Scoped::Unbound { function });
         }
     }
 
@@ -95,6 +98,15 @@ impl LexicalScope {
     fn innermost(&self, name: &str) -> Option<Scoped> {
         let place = self.places.get(name)?.last()?;
         Some(self.binders[*place].1)
+    }
+
+    /// Whether a binder written `name` is in scope, whatever hides it.
+    fn binds(&self, name: &str) -> bool {
+        self.places.get(name).is_some_and(|places| {
+            places
+                .iter()
+                .any(|place| matches!(self.binders[*place].1, Scoped::Binder(_)))
+        })
     }
 
     /// The names in scope, outermost first.
@@ -557,13 +569,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         self.entered(|scope| scope.extend(binders.iter().cloned()), body)
     }
 
-    /// Lower `body`, the type and the value `binders` are bound to, where their names stand for nothing yet ([`Scoped::Unbound`]), then restore the previous scope.
+    /// Lower `body`, the type and the value `binders` are bound to, where their names stand for nothing yet ([`Scoped::Unbound`]), `function` being whether the value is a function, then restore the previous scope.
     fn binding<T>(
         &self,
         binders: &[Binder],
+        function: bool,
         body: impl FnOnce() -> Result<T, Error>,
     ) -> Result<T, Error> {
-        self.entered(|scope| scope.withhold(binders), body)
+        self.entered(|scope| scope.withhold(binders, function), body)
     }
 
     fn entered<T>(
@@ -709,9 +722,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 self.note_hiding(name, id);
                 return Ok(Err(id));
             }
-            Some(Scoped::Unbound) => {
+            Some(Scoped::Unbound { function }) => {
+                let another =
+                    self.scope.borrow().binds(name.head()) || self.context.hidden(name).is_some();
                 let error = Error::BindingNamesItself {
                     name: name.head().to_string(),
+                    another,
+                    function,
                 };
                 return Err(match name.span() {
                     Some(span) => error.at(span.clone()),
@@ -1033,9 +1050,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         {
             self.unstated(*binder);
         }
+        let function = match &binding.signature {
+            LetSignature::Name { body, .. } => matches!(&**body, Subterm::Func(_)),
+            LetSignature::Func(_) | LetSignature::Lambda(_) => true,
+        };
         let mut frames = Vec::new();
         let (type_, value) = self.context.with_sorts(SortSite::Local, || {
-            self.binding(&binders, || {
+            self.binding(&binders, function, || {
                 let signature = self.signature(&binding.signature);
                 let value =
                     self.signature_value(&signature, |body| lower_value(body, &mut frames))?;

@@ -115,6 +115,50 @@ fn a_local_binding_that_writes_its_own_name_is_refused_where_it_stands() {
     run("(y: Type) => let x: Type = (() => let x: Type = Type; x)(); x");
 }
 
+/// What a binding that writes its own name is told is what its scope and its value make true: that another of the name is there to read, a binder's or a declaration's, that a function which calls itself is a declaration, and that nothing else bears the name where neither holds.
+#[test]
+fn a_local_binding_that_writes_its_own_name_is_told_what_was_there_to_mean() {
+    for (source, name, another, function) in [
+        ("(x: Type) => let x: Type = x; x", "x", true, false),
+        (
+            "let f: Type = Type; let g = f; let f = f; g",
+            "f",
+            true,
+            false,
+        ),
+        (
+            "(y: Type) => let go(z: Type) -> Type => go(z); go",
+            "go",
+            false,
+            true,
+        ),
+        (
+            "(go: Type) => let go(z: Type) -> Type => go(z); go",
+            "go",
+            true,
+            true,
+        ),
+        (
+            "(y: Type) => let go = (z: Type) => go(z); go",
+            "go",
+            false,
+            true,
+        ),
+        ("let x = x; x", "x", false, false),
+    ] {
+        let report = run_err(source);
+        assert_eq!(
+            [
+                report.contains(&format!("another `{name}` is in scope")),
+                report.contains("a function that calls itself is a declaration"),
+                report.contains(&format!("nothing else in scope is named `{name}`")),
+            ],
+            [another, function, !another && !function],
+            "{source}\n{report}"
+        );
+    }
+}
+
 /// A nominal head that resolves to a local names no structure, and is filed under a binder of its own rather than under the root-level global its spelling would name.
 ///
 /// Capture is what the binder is for: `Qualifier::from([head])` is exactly what an entry module's `struct Box` lowers to, so a head lowered to its spelling would read that declaration wherever a binder of the name shadows it — one name meaning the parameter to resolution and the structure to the pattern. The second source below declares the structure the capture would reach and is otherwise the first, so the two differ in nothing but whether the capture has a target.
