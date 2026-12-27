@@ -2289,7 +2289,8 @@ impl HostOps for OsHost {
                 Some(taken) => taken.leave = leave,
                 None => records.push(Taken {
                     handle: io.clone(),
-                    fd: rustix::io::dup(fd)?,
+                    // Closed as a child starts, as every descriptor of the host's is: one held on the terminal would keep it from ending for as long as whatever the child leaves running does.
+                    fd: rustix::io::fcntl_dupfd_cloexec(fd, 0)?,
                     saved: current.clone(),
                     leave,
                 }),

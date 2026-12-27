@@ -356,6 +356,22 @@ fn a_dropped_host_gives_back_the_last_take_first() {
     assert!(cooked(held.as_fd()));
 }
 
+/// The descriptor a take keeps on its terminal is the host's own: a child started while the terminal is held inherits none of it.
+#[test]
+fn a_take_keeps_its_terminal_to_itself() {
+    let (_near, name) = pseudo_terminal();
+    let host = OsHost::with_args(vec![]);
+    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    assert_eq!(host.tty_take(far, Box::default()), Ok(()));
+
+    let taken = records(&host.taken);
+    let [record] = &taken[..] else {
+        panic!("one terminal is taken");
+    };
+    let flags = rustix::io::fcntl_getfd(&record.fd).expect("its flags");
+    assert!(flags.contains(rustix::io::FdFlags::CLOEXEC));
+}
+
 /// A host dropped with a terminal still taken gives it back, as a trap or an `exit` drops it: the leave bytes reach the terminal and its settings are the ones it had.
 #[test]
 fn a_dropped_host_gives_back_every_terminal_still_taken() {
