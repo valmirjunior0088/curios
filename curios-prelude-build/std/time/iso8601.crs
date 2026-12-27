@@ -148,7 +148,7 @@ pub let write_offset(o: Offset) -> Str =>
 
 -- The offset `seconds` east of UTC, or the refusal of one a day or more off.
 let known_offset(seconds: Int) -> Parse(Str, Offset) =>
-    match Offset/try_of_seconds(seconds)
+    match Offset/try_of_secs(seconds)
     | some(o) => Parse/pure(o)
     | none() => Parse/fail("invalid offset")
     end;

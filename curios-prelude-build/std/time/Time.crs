@@ -74,7 +74,7 @@ pub let try_of(hour: Nat, minute: Nat, second: Nat, nanosecond: Nat) -> Option(T
     end;
 
 --- The time of day `seconds` after midnight and `nanosecond` past that second: what a count of seconds reads as on its day. It never names a second of `60`.
-pub let of_seconds(
+pub let of_secs(
     seconds: Nat,
     nanosecond: Nat,
     @in_day: Holds(seconds < 86400),

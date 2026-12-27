@@ -149,7 +149,7 @@ pub let of_timestamp(t: Timestamp, o: Offset) -> OffsetDateTime =>
         date_time =
             DateTime {
                 date = Date/of_days(seconds / 86400),
-                time = Time/of_seconds(Int/rem(seconds, 86400), Int/rem(nanos, 1000000000)) },
+                time = Time/of_secs(Int/rem(seconds, 86400), Int/rem(nanos, 1000000000)) },
         offset = o };
 
 --- The moment as ISO 8601's extended format writes it, at the offset it holds: `2024-02-29T08:49:37+05:30`.
