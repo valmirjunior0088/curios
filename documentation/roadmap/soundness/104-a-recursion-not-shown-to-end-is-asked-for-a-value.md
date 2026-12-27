@@ -144,7 +144,7 @@ By reading, and holding: a loop through a witness, which owes a value of its con
 
 ## What it takes out of the certifier
 
-Code lines, comments, blank lines and tests apart, at `893a4c968`, where a recursion in a block has gone and every mark of a term that enclosed one with it.
+Code lines, comments, blank lines and tests apart, as counted on 2026-12-25, where a recursion in a block had gone and every mark of a term that enclosed one with it.
 
 | Where | What | Lines |
 | --- | --- | --- |
