@@ -146,6 +146,8 @@ pub let to_nat_inj(
         | 0x[k, ..p] =>
             let _ = Byte/below(h);
             let _ = Byte/below(k);
+            let _ = to_nat/cons(h, t);
+            let _ = to_nat/cons(k, p);
             let tails: Eq()(to_nat(t), to_nat(p)) = prove();
             let heads: Eq()(h, k) = Byte/to_nat_inj(h, k, prove());
             let lens: Eq()(length(t), length(p)) = Eq/cong((n: Nat) => n - 1, same);

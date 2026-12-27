@@ -35,7 +35,7 @@ const PROGRAM: &str = r#"
 
 /// The functions written as a recursion on one peel, by the name each is erased under: of `/std`, a run's bytes read as a number, a frame's leading tiles dropped, a field value escaped, and one value's octets put ahead of another's; and of the program, a power of ten, whose answer is a float, which no such recursion of `/std` answers.
 const RECURSIONS: [&str; 5] = [
-    "/std/Bytes/to_nat/to_nat",
+    "/std/Bytes/to_nat/walk",
     "/std/Tui/Frame/drop_upto",
     "/std/http/Url/escaped_bytes",
     "/std/http/Field/Value/prepended",

@@ -144,6 +144,33 @@ let _two_numbers_of_one_encoding_are_one(
 ) -> Eq()(a, b) =>
     Bytes/of_nat_inj(a, b, same);
 
+-- The number of a run a byte at a time, as `Bytes/to_nat` is stated.
+let a_byte_read_at_a_time(b: Bytes) -> Nat =>
+    match b
+    | 0x[] => 0
+    | 0x[h, ..t] => Byte/to_nat(h) + 256 * a_byte_read_at_a_time(t)
+    end;
+
+-- A run is read alike whichever way it is read: about the eight bytes that are read one at a time and about each width a longer run is halved at from there, its bytes all full, all nothing, and one full byte past as many of nothing.
+test a_run_is_read_alike_whichever_way_it_is_read =>
+    let about =
+        (w: Nat) =>
+            [
+                Bytes/replicate(w, 0xFF),
+                Bytes/replicate(w, 0x00),
+                0x[..Bytes/replicate(w, 0x00), 0xFF]];
+    let runs =
+        List/flatten(
+            List/map(
+                [0, 1, 6, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32, 33, 63, 64, 65, 100, 129],
+                about));
+    Test/equal(List/map(runs, Bytes/to_nat), List/map(runs, a_byte_read_at_a_time));
+
+-- A run of 125 001 bytes is read in about its length: a byte at a time the number is written again at each of them.
+test a_long_run_is_read_in_halves =>
+    let number = Nat/shl(1, 1000000) + 0x0123;
+    Test/equal(Bytes/to_nat(Bytes/of_nat(number)), number);
+
 -- A run of bytes read as a number: bounded by its width, and injective at one width.
 let _a_run_denotes_a_number_below_its_width(
     b: Bytes,
