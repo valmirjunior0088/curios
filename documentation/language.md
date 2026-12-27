@@ -469,7 +469,7 @@ pub let symmetric(@A: Type, @x: A, @y: A, p: Eq()(x, y)) -> Eq()(y, x) =>
     Eq/refl();
 ```
 
-A `let` written `let name(…) =` holds its value to the case `name`, and one written `let name(…) => …` defines a function, its body after `=>` as a lambda's and an arm's are: the arrow tells the two apart. A local function's parameter types and its result are optional where a lambda's are, `let increment(n: Nat) => n + 1;`, and one that names itself states them all, `let count(n: Nat) -> Nat => …`, as a top-level function does.
+A `let` written `let name(…) =` holds its value to the case `name`, and one written `let name(…) => …` defines a function, its body after `=>` as a lambda's and an arm's are: the arrow tells the two apart. A local function's parameter types and its result are optional where a lambda's are, `let increment(n: Nat) => n + 1;`, where a top-level function states them all.
 
 A pattern that can fail belongs to `match`.
 
