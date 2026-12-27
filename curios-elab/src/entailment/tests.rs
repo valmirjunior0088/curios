@@ -267,6 +267,38 @@ fn a_split_is_opened_only_where_the_search_without_it_found_an_assignment() {
     ));
 }
 
+/// A split the refutation takes nothing of is left unopened, and costs the one search that found it so: its other case is not searched, and what stands after it is written over the forms without it.
+#[test]
+fn a_split_that_refutes_nothing_is_left_unopened() {
+    let (facts, negated, mut splits) = truncated();
+    let spent = |splits: &[Arms]| {
+        let mut budget = DERIVED_ROWS;
+        let Plan::Certified(certificate) =
+            plan(&facts, slice::from_ref(&negated), &[], splits, &mut budget)
+        else {
+            panic!("each case refutes the negated goal");
+        };
+        (certificate, DERIVED_ROWS - budget)
+    };
+    let (alone, _) = spent(&splits);
+
+    // An order of two unknowns nothing else names, ahead of the split that refutes.
+    let idle = |at: usize| Arms {
+        holds: vec![form(&[(1, at), (-1, at + 1)], 1)],
+        fails: vec![form(&[(-1, at), (1, at + 1)], 0)],
+    };
+    splits.insert(0, idle(3));
+    let (beside_one, once) = spent(&splits);
+    assert_eq!(beside_one, Certificate::Unopened(Box::new(alone)));
+
+    // Twelve would be 4 096 cases, were each opened in both of its own.
+    for at in 0..11 {
+        splits.insert(0, idle(5 + 2 * at));
+    }
+    let (_, twelve) = spent(&splits);
+    assert!(twelve <= 12 * once, "{twelve} rows beside {once}");
+}
+
 #[test]
 fn what_every_case_states_is_asked_after_the_forms_alone_and_before_a_case() {
     let (facts, negated, splits) = truncated();

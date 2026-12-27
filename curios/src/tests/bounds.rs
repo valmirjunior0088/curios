@@ -1536,8 +1536,8 @@ fn guarded(unrelated: usize, innermost: bool, read: &str) -> String {
 }
 
 #[test]
-fn a_split_opens_nearest_guard_first_and_the_cap_bounds_the_rest() {
-    // The split a bound needs is the first opened where its guard is the nearest, so the guards around it cost nothing.
+fn a_split_opens_nearest_guard_first_and_one_a_bound_takes_nothing_of_is_dropped() {
+    // The split a bound needs is the first opened where its guard is the nearest, so the guards around it are not read.
     let read = "List/get(xs, i)";
     assert_eq!(typecheck(&guarded(12, true, read)), Ok(()));
 
@@ -1545,9 +1545,29 @@ fn a_split_opens_nearest_guard_first_and_the_cap_bounds_the_rest() {
     let solving = "match k | 0 => List/get(xs, i) | _ + 1 => 0 end";
     assert_eq!(typecheck(&guarded(12, true, solving)), Ok(()));
 
-    // Where it is the outermost, every guard inside it is opened first, in both its cases: eight are 256 cases and the bound is filled, and ten are refused, for the cap and for nothing else.
-    assert_eq!(typecheck(&guarded(8, false, read)), Ok(()));
-    let refused = typecheck(&guarded(10, false, read)).expect_err("the cap is reached");
+    // Where it is the outermost, every guard inside it is opened first, in one of its cases alone: what refutes that one takes nothing of the guard. In both, twelve would be 4 096 cases.
+    assert_eq!(typecheck(&guarded(12, false, read)), Ok(()));
+}
+
+/// The cap bounds what splits a bound does turn on cost. Each pair's two differences are read by their cases, and the sum over the pairs is a case for each way all their orders fall: one is filled, and seven are refused for the cap and for nothing else.
+#[test]
+fn the_cap_bounds_the_splits_a_bound_turns_on() {
+    let summed = |pairs: usize| {
+        let sum = |term: fn(usize) -> String| (0..pairs).map(term).collect::<Vec<_>>().join(" + ");
+        let binders = (0..pairs)
+            .map(|at| format!("a{at}: Nat, b{at}: Nat"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let least = sum(|at| format!("(b{at} + (a{at} - b{at}))"));
+        let most = sum(|at| format!("(a{at} + (b{at} - a{at}))"));
+
+        typecheck(&format!(
+            "{HEADER}\nlet row({binders}) -> Holds({least} <= {most}) => prove();\nIo/pure(())"
+        ))
+    };
+
+    assert_eq!(summed(1), Ok(()));
+    let refused = summed(7).expect_err("the cap is reached");
     assert!(
         refused.contains("ran out of its bound of 4096 derived rows"),
         "{refused}"

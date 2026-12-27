@@ -182,6 +182,14 @@ impl Case<'_> {
                 let facts = facts.into_iter().chain(self.common.iter().cloned());
                 self.leaf(context, &facts.collect::<Vec<_>>(), multipliers, arms)
             }
+            Certificate::Unopened(certificate) => {
+                let Some((_, later)) = splits.split_first() else {
+                    panic!(
+                        "a certificate leaves unopened a split its path has none left of: {certificate:?}"
+                    );
+                };
+                self.write(context, facts, later, certificate, arms)
+            }
             Certificate::Split { holds, fails } => {
                 // The search opens a split only where its path has one left, so a certificate that opens more is the search's own fault, and no name out of scope.
                 let Some((opened, later)) = splits.split_first() else {

@@ -6,7 +6,7 @@
 //!
 //! **A monomial is an unknown.** A product of atoms is eliminated as one variable, which is what linear arithmetic over products reads and all it reads.
 //!
-//! **A case split is opened only where it is needed.** Where the facts and the negated goal are satisfied, the next split its caller read — `b <= a`, for a truncated `a - b` — is opened and each case searched with its own facts added, as `omega` splits ([`plan`]); a refutation is then one combination per case ([`Certificate`]).
+//! **A case split is opened only where it is needed.** Where the facts and the negated goal are satisfied, the next split its caller read — `b <= a`, for a truncated `a - b` — is opened and each case searched with its own facts added, as `omega` splits ([`plan`]); a refutation is then one combination per case ([`Certificate`]). One whose first case is refuted by nothing the case added refutes without the split, whose other case is then not searched ([`Certificate::Unopened`]): a guard that has no part in a bound costs it one search and not the double of every search after it.
 //!
 //! **Deterministic, and capped in its own units.** The monomial eliminated next is the one whose elimination derives the fewest rows beyond those it removes, ties broken by the order of monomials, and rows keep the order they were derived in — so one program gets one certificate on every machine. The cap counts derived rows across every case ([`DERIVED_ROWS`]); exhausting it refuses, as the reduction budget does, and never selects anything. Which monomial goes first changes what a search costs, not what it can find: elimination is complete over the rationals in any order.
 
@@ -14,7 +14,7 @@ use {
     crate::{LinearForm, Monomial},
     curios_num::{Integer, Natural},
     curios_tracing::profile,
-    std::{cmp::Ordering, fmt},
+    std::{cmp::Ordering, fmt, ops::Range},
 };
 
 /// The rows one stage of a bound's search may derive before it is passed over, or refuses where it is the last: a count in the theory's units, never the host's.
@@ -59,6 +59,41 @@ pub enum Certificate {
         holds: Box<Certificate>,
         fails: Box<Certificate>,
     },
+    /// A refutation that takes nothing of the next split, which it leaves unopened.
+    Unopened(Box<Certificate>),
+}
+
+impl Certificate {
+    /// Whether a combination of this one weighs a form at one of the places `own`.
+    fn weighs(&self, own: &Range<usize>) -> bool {
+        match self {
+            Certificate::Leaf(multipliers) | Certificate::Common(multipliers) => multipliers
+                [own.clone()]
+            .iter()
+            .any(|multiplier| *multiplier != Natural::from(0u32)),
+            Certificate::Split { holds, fails } => holds.weighs(own) || fails.weighs(own),
+            Certificate::Unopened(certificate) => certificate.weighs(own),
+        }
+    }
+
+    /// This one over the forms less those at the places `own`, which none of its combinations weighs.
+    fn without(self, own: &Range<usize>) -> Certificate {
+        let left = |mut multipliers: Vec<Natural>| {
+            multipliers.drain(own.clone());
+            multipliers
+        };
+        match self {
+            Certificate::Leaf(multipliers) => Certificate::Leaf(left(multipliers)),
+            Certificate::Common(multipliers) => Certificate::Common(left(multipliers)),
+            Certificate::Split { holds, fails } => Certificate::Split {
+                holds: Box::new(holds.without(own)),
+                fails: Box::new(fails.without(own)),
+            },
+            Certificate::Unopened(certificate) => {
+                Certificate::Unopened(Box::new(certificate.without(own)))
+            }
+        }
+    }
 }
 
 /// What a search over the facts and their case splits concluded.
@@ -70,6 +105,8 @@ pub enum Plan {
 }
 
 /// Search `forms` with the negated goal's last for a refutation, opening the splits in `splits` in order, each only where the search without it found an assignment: an assignment that leaves a truncated subtraction free may be one its definition excludes. One budget runs across every case.
+///
+/// **A split whose case weighs nothing the case added is dropped.** What refutes that case refutes the forms alone, so the split is left unopened and its other case unsearched.
 ///
 /// **What every case states is asked first.** `common` holds what both cases of each split state, and where the forms alone leave an assignment they are searched with it before a case is opened: a sum of `n` operations that turns on no case is one combination, where its cases are `2ⁿ`. Asked after the forms alone, so a bound they refute is refuted as it was, and not inside a case, whose own forms state it.
 pub fn plan(
@@ -103,17 +140,25 @@ pub fn plan(
     let Some((cases, later)) = splits.split_first() else {
         return Plan::Satisfied(assignment);
     };
-    let case = |extra: &[LinearForm], budget: &mut usize| {
+    // The refutation of the case that adds `extra`, and otherwise what the search comes to: values, a cap run out, or a refutation that needs no case.
+    let mut case = |extra: &[LinearForm]| {
         let with = forms.iter().chain(extra).cloned().collect::<Vec<_>>();
-        plan(&with, negated, &[], later, budget)
+        let own = forms.len()..with.len();
+        match plan(&with, negated, &[], later, budget) {
+            Plan::Certified(certificate) if certificate.weighs(&own) => Ok(certificate),
+            Plan::Certified(certificate) => Err(Plan::Certified(Certificate::Unopened(Box::new(
+                certificate.without(&own),
+            )))),
+            other => Err(other),
+        }
     };
-    let holds = match case(&cases.holds, budget) {
-        Plan::Certified(certificate) => certificate,
-        other => return other,
+    let holds = match case(&cases.holds) {
+        Ok(certificate) => certificate,
+        Err(settled) => return settled,
     };
-    let fails = match case(&cases.fails, budget) {
-        Plan::Certified(certificate) => certificate,
-        other => return other,
+    let fails = match case(&cases.fails) {
+        Ok(certificate) => certificate,
+        Err(settled) => return settled,
     };
     Plan::Certified(Certificate::Split {
         holds: Box::new(holds),
