@@ -12,6 +12,8 @@
 
 **A line blames a definition the type does not wait on.** Seen with the compiler built from `2b3d0a3bf` and erasure's change after it: over `pub concept Held(S: Type): pub Type { On(Type) -> Type, run(S) -> Io(Nat) }`, `let spin(n: Nat) -> Io(Nat) => spin(n);` and `satisfy Held(Nat) { On(A) => A, run(n) => spin(n) }`, a `Str` given where `Held/On(@Nat, Nat)` is wanted is refused, rightly, "`Str` and `Nat` differ", and told that the witness of `Held` reaches `spin`, "which is kept folded", though `On` unfolds and nothing waits on `run`. Control: with `run(n) => Io/pure(n)` the same mismatch carries no such line. Cause: `kept_folded` (`curios-elab/src/report.rs`) searches the names of a side as it is held, and takes a name that stands as written for one the side stands on.
 
+**One fact is told four ways.** A definition is "not shown to end" (`curios-pipeline/src/compile.rs`), "not known to terminate" or "not known to descend", or its recursion "does not descend" (`KeptFolded`), these three in `curios-elab/src/error/display.rs`, and whoever meets two of them may take them for two faults.
+
 ## How peers answer it
 
 - **Idris** names the path, in the words of what its check knows: `` mult is not total, possibly not terminating due to recursive path Main.mult -> Main.mult -> Main.mult `` ([Idris 2's source](https://github.com/idris-lang/Idris2/blob/7727b3047a6fdb14df02b8076e0f264301204afd/src/Core/TT.idr#L295)).
