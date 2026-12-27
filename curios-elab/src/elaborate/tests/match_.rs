@@ -6,8 +6,8 @@ use {
     curios_common::Plicity,
     curios_core::{
         Atom, Build, Carrier, Cases, Free, GroundSort, InductArm, InductDecl, Intrinsic, Level,
-        Many, Match, Scope, Subterm, Telescope, Term, Two, UniverseContext,
-        test_support::BuildMatch,
+        Many, Match, Scope, Subterm, Telescope, Term, Two, UniverseConstraintOrigin,
+        UniverseContext, UniverseRole, test_support::BuildMatch,
     },
     curios_surface::embed,
 };
@@ -80,12 +80,12 @@ fn register_tagged(context: &mut Context) -> Free {
     tagged
 }
 
-// `#{goal = Nat, cases = {family = /Tagged}} match <tagged> | tag(<binders>) => <body> end`, the arm's binders under the marks written.
+// `match <tagged> | tag(<binders>) => <body> end` as lowering writes it, its goal a hole and the arm's binders under the marks written. A match that states its goal is one elaboration built, whose arms bind every payload.
 fn match_tagged(tagged: &Free, binders: &[(Plicity, &Free)], body: Term) -> Term {
     let names = binders.iter().map(|(_, name)| *name).collect::<Vec<_>>();
     Subterm::Match(Match {
         head: Term::free_var(tagged),
-        goal: nat(),
+        goal: Term::hole(0),
         cases: Cases::Induct {
             family: nominal("Tagged"),
             cases: Vec::from([(
@@ -122,7 +122,8 @@ fn an_arm_leaves_a_hidden_payload_out() {
     let x = context.fresh(Some("x"));
     let term = match_tagged(&tagged, &[(Plicity::Explicit, &x)], Term::free_var(&x));
 
-    let (elaborated, type_) = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap();
+    let due = Mode::Check(Expectation::own(nat()));
+    let (elaborated, type_) = elaborate(&mut context, &embed(&term), due).unwrap();
     assert_eq!(type_, nat());
     assert_eq!(
         arm_marks(&elaborated),
@@ -146,7 +147,8 @@ fn an_arm_names_a_hidden_payload_under_its_mark() {
         Term::free_var(&n),
     );
 
-    let (elaborated, type_) = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap();
+    let due = Mode::Check(Expectation::own(nat()));
+    let (elaborated, type_) = elaborate(&mut context, &embed(&term), due).unwrap();
     assert_eq!(type_, nat());
     assert_eq!(
         arm_marks(&elaborated),
@@ -163,7 +165,8 @@ fn an_arm_that_misaligns_is_refused_as_a_lambda_is() {
     let x = context.fresh(Some("x"));
     let mut refusal = |binders: &[(Plicity, &Free)]| {
         let term = match_tagged(&tagged, binders, nat_lit(0));
-        elaborate(&mut context, &embed(&term), Mode::Infer).unwrap_err()
+        let due = Mode::Check(Expectation::own(nat()));
+        elaborate(&mut context, &embed(&term), due).unwrap_err()
     };
 
     assert!(matches!(
@@ -346,6 +349,77 @@ fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
         elaborated(&on_bool(truth(false), Term::hole(0))),
         Err(Error::InDeadArm { .. })
     ));
+}
+
+// A match elaboration built, on a value whose case an arm around it says, is given back as it was built where elaboration built that arm too: outside the arm conversion tells the two apart. Under an arm a program wrote it is the arm it takes, which conversion holds one with it there.
+#[test]
+fn a_built_match_is_the_arm_it_takes_where_an_arm_a_program_wrote_says_its_case() {
+    let mut context = context();
+    let [number, outer, inner] = ["n", "k", "j"].map(|name| context.fresh(Some(name)));
+    context.assume(&number, &nat());
+    let on_number = |goal: Term, predecessor: &Free, successor: Term| {
+        Term::nat_match(
+            Term::free_var(&number),
+            goal,
+            nat_lit(0),
+            predecessor,
+            successor,
+        )
+    };
+    let within = on_number(nat(), &inner, Term::free_var(&inner));
+    let mut elaborated = |term: &Term| {
+        let mode = Mode::Check(Expectation::own(nat()));
+        elaborate(&mut context, &embed(term), mode).unwrap().0
+    };
+
+    let built = on_number(nat(), &outer, within.clone());
+    assert_eq!(elaborated(&built), built);
+
+    let written = on_number(Term::hole(0), &outer, within);
+    let taken = on_number(nat(), &outer, Term::free_var(&outer));
+    assert_eq!(elaborated(&written), taken);
+}
+
+// A match elaboration built stands where a type above its own is asked of it, as any term does: it is the same match, every goal in it as it was typed, and the levels are held to that. A type a call copies fills an argument at a universe of that argument's own. Below its own type it is a term of none, so it is checked there: each goal is restated, and the second match is the arm it takes.
+#[test]
+fn a_built_match_stands_as_it_was_built_at_a_type_above_its_own() {
+    let mut context = context();
+    let [number, outer, inner] = ["n", "k", "j"].map(|name| context.fresh(Some(name)));
+    context.assume(&number, &nat());
+    let on_number = |goal: &Term, predecessor: &Free, successor: Term| {
+        Term::nat_match(
+            Term::free_var(&number),
+            goal.clone(),
+            nat(),
+            predecessor,
+            successor,
+        )
+    };
+    let taken = Term::intrinsic(Intrinsic::BoolType);
+    let built = |goal: &Term| on_number(goal, &outer, on_number(goal, &inner, taken.clone()));
+    let checked = |context: &mut Context, term: &Term, at: &Term| {
+        let mode = Mode::Check(Expectation::own(at.clone()));
+        elaborate(context, &embed(term), mode).unwrap().0
+    };
+    let [low, high] = [Level::zero(), Level::zero().succ().unwrap()].map(Term::type_at);
+
+    for at in [&low, &high] {
+        assert_eq!(checked(&mut context, &built(&low), at), built(&low));
+    }
+    assert_eq!(
+        checked(&mut context, &built(&high), &low),
+        on_number(&low, &outer, taken.clone())
+    );
+
+    let open = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
+    let at = Term::type_at(open.clone());
+    assert_eq!(checked(&mut context, &built(&high), &at), built(&high));
+    assert!(context.universes().consistent());
+    context
+        .universes_mut()
+        .add_leq(open, Level::zero(), UniverseConstraintOrigin::Converted)
+        .unwrap();
+    assert!(!context.universes().consistent());
 }
 
 // Outside an oracle an arm that holds an unsolved metavariable is refused though it is never taken: left unchecked, nothing would solve it.

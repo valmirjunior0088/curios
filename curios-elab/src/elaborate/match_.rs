@@ -8,20 +8,20 @@ use convoy::*;
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
-        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, InductCase, Passed,
-        ScrutineeCase, SolutionMark, SortReader, TypedUse, check_as, check_is_sort,
-        contradicted_guard, decided_sort_of, enter_catch_all, enter_induct_case, expect, hold_prop,
-        is_prop, mismatch, pending, quality_of, read_through_unnamed, reduce_with, refine_case,
-        refuted_guard, resolved_for_display, same_uncommitted, solve_case_indices,
-        stuck_on_metavar, undetermined_type, zonk_solved_term_metas,
+        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, InductCase, Outcome,
+        Passed, ScrutineeCase, SolutionMark, SortReader, TypedUse, check_as, check_is_sort,
+        contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case, expect,
+        hold_prop, is_prop, mismatch, pending, quality_of, read_through_unnamed, reduce_with,
+        refine_case, refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar,
+        subsume_outcome, undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, contracted, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
         InductArm, InductDecl, InductType, Instance, Intrinsic, IntrinsicHead, Keys, Layer, Many,
-        Match, Nat, One, Quality, Scope, StructType, Subterm, Telescope, Term, Traverse, Two,
-        Universes, Visit, goal_at,
+        Match, Nat, One, Probe, Quality, Scope, StructType, Subterm, Telescope, Term, Traverse,
+        Two, Universes, Visit, goal_at,
     },
     curios_num::{Binary, Natural},
     curios_surface::{Lowered, Node, WrittenPlace, embed},
@@ -1062,11 +1062,34 @@ fn elaborate_switch(
     Ok(split.rebuild(keys, default))
 }
 
-/// Whether `this` and `that` are one as far as conversion says with nothing committed: a pair that would need a metavariable solved is none.
-fn converts_uncommitted(context: &mut Context, this: &Term, that: &Term) -> Result<bool, Error> {
-    same_uncommitted(context, this, that).map_err(|error| {
+/// Whether `term`, a match elaboration built at `goal`, stands where `expected` is asked of it: its type held at most to that one, as any term's is ([`expect_as`](crate::expect_as)), and what that requires of the levels required from here on. One that would need a metavariable solved is not held, and one that is not held leaves nothing behind.
+fn stands_at_its_goal(
+    context: &mut Context,
+    term: &Lowered,
+    goal: &Term,
+    expected: &Expectation,
+) -> Result<bool, Error> {
+    let mark = context.solution_mark();
+    let solutions = context.solutions_committed();
+    let stands = subsume_outcome(
+        context,
+        goal,
+        &expected.type_,
+        term.extent(),
+        expected.site.as_ref(),
+    )
+    .probed()
+    .map(|outcome| {
+        matches!(outcome, Some(Outcome::Converts)) && context.solutions_committed() == solutions
+    });
+    if !matches!(stands, Ok(true)) {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    stands.map_err(|error| {
         Error::from_reduce(error, |refusal| {
-            Error::convert_exhausted(this.clone(), that.clone(), refusal)
+            Error::convert_exhausted(goal.clone(), expected.type_.clone(), refusal)
         })
     })
 }
@@ -1077,26 +1100,61 @@ pub fn elaborate_match(
     term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
-    // A rebuilt match coming back through re-elaboration at its goal: the goal *is* the expected type it was elaborated against, so it re-elaborates checked against that goal, where lowering's goal is a hole the mode decides. Checked at another spelling of that type — the one an arm around it specializes now, where its first elaboration met the scrutinee behind a metavariable not yet substituted — it keeps the goal it holds, so elaborating what elaboration built gives it back: conversion compares two goals with no arm's equation, and a rebuilt copy of a recursive member that differed from the member in a goal's spelling would be another term to it.
+    // A rebuilt match coming back through re-elaboration is a term of the goal it holds, where lowering's goal is a hole the mode decides. So it is checked at that goal, and its type is held to the one asked of it as any term's is, at most. Elaborating what elaboration built then gives it back, every goal in it as it was typed: conversion compares two goals, with no arm's equation, so a copy that restated one, at another universe or as an arm around it spells it now, would be another term.
+    //
+    // Where its goal is not held to that type, the match is no term of it: it is checked at that type, and is what the check leaves of it.
     let stated = states_its_goal(&m.goal).then(|| {
         m.goal
             .core()
             .expect("a goal a match states is the type elaboration checked it at")
     });
-    let mode = match (stated, mode) {
-        (Some(goal), Mode::Infer) => Mode::Check(Expectation::own(goal)),
+    let (mode, built) = match (stated, mode) {
+        (Some(goal), Mode::Infer) => (Mode::Check(Expectation::own(goal)), term.core()),
         (Some(goal), Mode::Check(expected))
-            if goal != expected.type_ && converts_uncommitted(context, &goal, &expected.type_)? =>
+            if goal == expected.type_ || stands_at_its_goal(context, term, &goal, &expected)? =>
         {
-            Mode::Check(expected.at(goal))
+            (Mode::Check(expected.at(goal)), term.core())
         }
-        (_, mode) => mode,
+        (_, mode) => (mode, None),
     };
 
     let scrutinee = Scrutinee::read(context, &m.head)?;
 
     // A scrutinee whose type is still open is refused by its eliminator as one of any other type is: the term the scrutinee is has completed what it awaits, so nothing read later gives it a carrier.
-    context.awaiting(|context| eliminate(context, m, term, mode, scrutinee))
+    let (rebuilt, type_) =
+        context.awaiting(|context| eliminate(context, m, term, mode, scrutinee))?;
+
+    Ok((given_back(context, built, rebuilt, &type_)?, type_))
+}
+
+/// What the check of a match at its goal, `type_`, leaves of it: `rebuilt`, and the match as it was `built` where elaboration built it and conversion, asked where the match stands, tells the two apart.
+///
+/// **So what an arm says of the scrutinee is written into the match only where that leaves it the match it was.** Under an arm on `n` a second match on `n` is the arm it takes, and `k + 1` stands for `n` in the element type of a match on a list and in the instance a match on a proof states. The arm says it to nothing outside the arm, and conversion assumes no case equation, so a type copied into the hidden argument of a call and rebuilt there would be another type than every other copy.
+///
+/// **What conversion holds one stays rebuilt.** A proof may be typed by the outer arm's names alone, and two proofs of one proposition are one. And what an arm around the whole match says is in force where the two are compared, so under an arm a program wrote a second match is its arm, which may be all that types it. A pair conversion cannot decide yet is not told apart ([`differ`]).
+///
+/// A lambda in an arm is spelled by the case as well, in the domain it binds, which conversion reads of two lambdas it compares at no type, as it compares two arms.
+///
+/// A match in an arm of another is asked of there, under what that arm says, and the outermost is asked of last, under none of it: whatever they rebuilt between them, the outermost is given back whole.
+fn given_back(
+    context: &mut Context,
+    built: Option<Term>,
+    rebuilt: Term,
+    type_: &Term,
+) -> Result<Term, Error> {
+    let Some(built) = built.filter(|built| *built != rebuilt) else {
+        return Ok(rebuilt);
+    };
+    let apart = differ(context, type_, &built, &rebuilt).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::convert_exhausted(built.clone(), rebuilt.clone(), refusal)
+        })
+    })?;
+
+    Ok(match apart {
+        true => built,
+        false => rebuilt,
+    })
 }
 
 /// Elaborate a match over its elaborated scrutinee, by the eliminator its cases name.

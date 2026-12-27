@@ -297,6 +297,120 @@ fn a_second_match_answers_a_pair_whose_type_nothing_states() {
     assert_eq!(run(source), b"6 7");
 }
 
+/// A match in a type is one match, however often the type is copied. Each call hands the type of the one inside it on in a hidden argument, so the third holds a match on a value inside an arm on the same value, and is elaborated again there. It is given back as it was built: written away for what the arm says, it would leave one type spelled two ways, which conversion, assuming no case equation, holds apart. Two calls hold no such match, and a type that does differ is refused.
+#[test]
+fn a_match_in_a_type_a_call_copies_is_given_back_as_it_was_built() {
+    for (type_, first, second) in [
+        ("Nat", "0", "k + 1"),
+        ("List(Nat)", "[]", "[k, ..r]"),
+        ("Option(Nat)", "none()", "some(k)"),
+    ] {
+        let source = |shown: &str| {
+            fill!(
+                r#"
+                use /std/{Io, Nat, List, Option}
+                let grow(x: ${type_}, @A: Type, a: A) -> match x | ${first} => (A) -> Nat | ${second} => List(A) end =>
+                    match x | ${first} => (_) => 0 | ${second} => [a] end;
+                let shown(x: ${type_}, n: Nat) -> Nat =>
+                    let _ = ${shown};
+                    0;
+                Io/pure(())
+                "#,
+                type_,
+                first,
+                second,
+                shown
+            )
+        };
+
+        for shown in ["grow(x, grow(x, n))", "grow(x, grow(x, grow(x, n)))"] {
+            typecheck(&source(shown)).unwrap_or_else(|error| panic!("{type_}: {error}"));
+        }
+        typecheck(&source("grow(x, grow(x, @Nat, grow(x, n)))"))
+            .expect_err("what a call answers is no `Nat`");
+    }
+}
+
+/// Nor is anything else in such a type spelled by what an arm around it says. The instance a match on a proof states, the element type of a match on a list and the domain of a function each name `n`, stand in an arm on `n` once the call around them is typed, and are left as they were: `k + 1` in their place is `n` in that arm alone. So is a domain that is a match on `n` itself, which that arm would write as the case it takes.
+#[test]
+fn what_an_arm_says_is_spelled_into_no_type_a_call_copies() {
+    for (type_, equal, zero, value) in [
+        ("Nat", "Eq()", "0", "match p | refl() => 5 end"),
+        ("Nat", "Eq()", "0", "match l | [] => 5 | [_, .._] => 6 end"),
+        (
+            "(Tag(x)) -> Nat",
+            "Eq(@((Tag(x)) -> Nat))",
+            "(_) => 0",
+            "(t) => 0",
+        ),
+        (
+            "(match x | 0 => Nat | k + 1 => Tag(k) end) -> Nat",
+            "Eq(@((match x | 0 => Nat | k + 1 => Tag(k) end) -> Nat))",
+            "(_) => 0",
+            "(t) => 0",
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Io, Nat, Eq, List}
+            induct Tag: (Nat) -> Type
+            | tag(n: Nat): (n)
+            end
+            let f(n: Nat, m: Nat, p: Eq()(n, m), l: List(Tag(n)),
+                  wrap: (x: Nat, g: ${type_}) -> ${equal}(match x | 0 => ${zero} | _ + 1 => g end, g)) -> Nat =>
+                let _ = Eq/sym(wrap(n, ${value}));
+                0;
+            Io/pure(())
+            "#,
+            type_,
+            equal,
+            zero,
+            value
+        );
+
+        typecheck(&source).unwrap_or_else(|error| panic!("{value}: {error}"));
+    }
+}
+
+/// A second match in such a type is still its arm where that is the same type to conversion, which may be all that types it. A proof is, whatever it holds: `both` takes an equation between the outer arm's `k` and the inner one's `j`, and `q` says it of `k` alone. So is a match under an arm the program wrote, which is in force around every copy: `Is(k, v)` is a type only where `k` is that arm's `j`.
+#[test]
+fn a_second_match_in_a_type_a_call_copies_is_its_arm_where_conversion_holds_the_two_one() {
+    let proof = r#"
+        use /std/{Io, Nat, Eq, Option}
+        let both(k: Nat, j: Nat, e: Eq()(Option/some(k), Option/some(j)))
+            -> Eq()(Option/some(k), Option/some(j)) => e;
+        let f(n: Option(Nat), q: Eq()(n, n),
+              keep: (x: Option(Nat), y: Option(Nat), e: Eq()(x, y)) -> Nat,
+              said: (x: Option(Nat), y: Option(Nat), e: Eq()(x, y)) ->
+                  Eq()(keep(x, y, match x
+                      | none() => e
+                      | some(k) => match y | none() => e | some(j) => both(k, j, e) end
+                      end), 0)) -> Nat =>
+            let _ = Eq/sym(said(n, n, q));
+            0;
+        Io/pure(())
+        "#;
+    let written = r#"
+        use /std/{Io, Nat, List}
+        induct Vect: (Nat) -> Type
+        | nil(): (0)
+        | cons(k: Nat, r: Vect(k)): (k + 1)
+        end
+        induct Is: (k: Nat, v: Vect(k + 1)) -> Type
+        | is(k: Nat, v: Vect(k + 1)): (k, v)
+        end
+        let at(n: Nat, v: Vect(n)) -> List(match n | 0 => Nat | k + 1 => Is(k, v) end) => [];
+        let same(@A: Type, a: A) -> A => a;
+        let shown(n: Nat, v: Vect(n)) -> Nat =>
+            match v | nil() => 0 | cons(j, r) => let _ = same(at(n, Vect/cons(j, r))); 1 end;
+        Io/pure(())
+        "#;
+
+    for source in [proof, written] {
+        typecheck(source).unwrap_or_else(|error| panic!("{error}"));
+    }
+}
+
 /// A second match on a value runs as the first one's arm does: it answers what the value holds, and a recursion on its names descends as one on the first match's does.
 #[test]
 fn a_value_matched_twice_is_taken_apart_once() {

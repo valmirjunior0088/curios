@@ -1517,11 +1517,71 @@ impl Convert {
         if !this.telescope.same_marks(&that.telescope) {
             return Ok(false);
         }
+        if by.type_().is_none() {
+            return self.compare_bare_func(context, &this.telescope, &that.telescope);
+        }
         let (ys, this_body, output) = self.func_eta_args(context, &this.telescope, &by)?;
         let y_refs = ys.iter().collect::<Vec<_>>();
         self.enqueue(output, this_body, that.telescope.open(&y_refs));
 
         Ok(true)
+    }
+
+    /// Two lambdas a position compares at no type: their bodies under one shared set of binders, where each binder's two annotations may be one type's. The certifier compares the annotations there too, where at a function type neither checker reads them, the binder standing at that type's domain.
+    ///
+    /// **Two annotations are apart where neither is a type below the other**, as a check holds an annotation to its domain, since a check may have raised a universe in one of the two. Two apart in nothing but levels are left to their function type, as two instances of a definition passed bare are, and a pair not decided yet is not told apart: what is asked here solves nothing and joins no level.
+    ///
+    /// What tells two apart is an arm's case, since two lambdas that meet are of one type: `Tag(k + 1)`, as the arm on `n` around one of them spells its domain, beside `Tag(n)`.
+    fn compare_bare_func(
+        &mut self,
+        context: &mut Context,
+        this: &Telescope<Term>,
+        that: &Telescope<Term>,
+    ) -> Result<bool, ReduceError> {
+        let mut walk = Lockstep::new(this, that);
+        loop {
+            match walk.step() {
+                Step::Entries { left, right, .. } => {
+                    if left != right
+                        && left.level_differences(&right, |_| false, &()).is_none()
+                        && !self.may_be_below(context, &left, &right)?
+                        && !self.may_be_below(context, &right, &left)?
+                    {
+                        return Ok(false);
+                    }
+                    walk.advance_fresh(|hint| self.opening(context, hint, Some(left.clone())));
+                }
+                Step::Bodies(left, right) => {
+                    self.enqueue(By::Lookup, left, right);
+                    return Ok(true);
+                }
+                Step::Mismatch => return Ok(false),
+            }
+        }
+    }
+
+    /// Whether nothing tells `lower` from a type below `upper`, asked as a problem of its own under this run's binders and inside its unfoldings, with everything that wrote undone.
+    fn may_be_below(
+        &self,
+        context: &mut Context,
+        lower: &Term,
+        upper: &Term,
+    ) -> Result<bool, ReduceError> {
+        let problem = Problem {
+            by: By::sort(),
+            this: lower.clone(),
+            that: upper.clone(),
+            binders: self.binders.clone(),
+            pairs: self.pairs.clone(),
+            relation: Relation::Below,
+            flow: None,
+        };
+        let mark = context.solution_mark();
+        let outcome = problem_outcome(context, problem, None, None);
+        context.rollback_solutions(mark);
+        context.end_solutions(mark);
+
+        Ok(!matches!(outcome?, Outcome::Mismatch(_)))
     }
 
     /// The relation's own rules, for a problem at below, both sides read forced as the certifier's `subsumes` reads them: two sorts of one quality add `lower ≤ upper`, and two function types of one plicity vector pose each domain as an equation and their codomains at below. Answers whether they decided the problem. A `Prop` against a `Type` is none of them, so it goes on as the equation it is not.

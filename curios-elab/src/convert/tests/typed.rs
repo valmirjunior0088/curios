@@ -722,3 +722,28 @@ fn two_sorts_at_below_are_a_level_bound() {
         Ok(Outcome::Mismatch(_))
     ));
 }
+
+// Where a position hands conversion no type, two lambdas are apart where what they bind is, as the certifier holds them there: a number and a type, and not two sorts one above the other, nor a type and one not known yet, which is left unknown. At their function type neither annotation is read.
+#[test]
+fn two_lambdas_at_no_type_are_apart_where_what_they_bind_is() {
+    let binder = Free::local(7_200, Some("x"));
+    let lambda = |domain: &Term| Term::func([(binder, domain.clone())], nat(3));
+    let at = By::Type(Term::func_type([(binder, nat_type())], nat_type()));
+    let above = Term::type_at(Level::zero().succ().unwrap());
+
+    for (this, that, one) in [
+        (nat_type(), Term::type_ground(), false),
+        (Term::type_ground(), above, true),
+        (nat_type(), Term::hole(0), true),
+    ] {
+        let mut context = context();
+        context.birth_metavar(MetavarId(0), Vec::new(), Term::type_ground());
+        let [this, that] = [lambda(&this), lambda(&that)];
+
+        for (this, that) in [(&this, &that), (&that, &this)] {
+            assert_eq!(convert_by(&mut context, &By::Lookup, this, that), Ok(one));
+            assert_eq!(convert_by(&mut context, &at, this, that), Ok(true));
+        }
+        assert_eq!(context.metavar_solution(MetavarId(0)), None);
+    }
+}
