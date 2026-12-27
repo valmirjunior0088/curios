@@ -648,7 +648,7 @@ fn two_groups(
         let members = names.iter().map(Term::free_var).collect::<Vec<_>>();
         let members = members.iter().collect::<Vec<_>>();
 
-        // Every member is assumed before any type is compared, since one member's type may name any other, and at the left group's types: the right group's are held to them next.
+        // Every member is assumed before any type is compared, since a member's type may name those before it, and at the left group's types: the right group's are held to them next.
         for (name, member) in names.iter().zip(left.iter()) {
             certifier.assume(name, &member.type_.open(&members));
         }

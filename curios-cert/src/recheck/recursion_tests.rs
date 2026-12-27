@@ -90,6 +90,106 @@ fn a_recursion_at_a_datum_that_does_not_descend_is_a_program() {
     );
 }
 
+/// `Is`, a family a number indexes, and `Opt`, whose `none` is a value at every type and holds nothing of it: together what a type can say of a loop's own answer.
+const AN_INDEX_BESIDE_AN_OPTION: &str = r#"
+induct /Is: (#NatType) -> Type
+| is(n: #NatType): (n)
+end
+induct /Opt(A: Type): Type
+| none()
+| some(a: A)
+end
+"#;
+
+/// The type of a member names the members before it, and neither its own nor one after, whether or not the recursion ends. The value a recursion not shown to end is asked for would else be made of the member it stands for: `none` is typed at the first of these types whatever `a` is, the `a` whose type it is a part of among them. Each twin writes a closed index, or its members in the other order.
+#[test]
+fn a_members_type_names_only_the_members_before_it() {
+    for (label, early, text, twin) in [
+        (
+            "a loop whose type holds its own answer",
+            "a",
+            r#"
+#{rec = /a}
+let /a: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(#{goal = #NatType, cases = {family = /Opt}} match /a(()) | none() => 0 | some(x) => 1 end)) =
+    (u: {}) => /a(u);
+"#,
+            r#"
+#{rec = /a}
+let /a: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(5)) =
+    (u: {}) => /a(u);
+"#,
+        ),
+        (
+            "a loop whose type names the member after it",
+            "a",
+            r#"
+#{rec = /b}
+let /b: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(/a(()))) =
+    (u: {}) => let w: #NatType = /a(()); /b(u);
+#{rec = /b}
+let /a: (u: {}) -> #NatType =
+    (u: {}) => let w: #{node = InductType} /Opt(#{node = InductType} /Is()(/a(()))) = /b(()); /a(u);
+"#,
+            r#"
+#{rec = /a}
+let /a: (u: {}) -> #NatType =
+    (u: {}) => let w: #{node = InductType} /Opt(#{node = InductType} /Is()(/a(()))) = /b(()); /a(u);
+#{rec = /a}
+let /b: (u: {}) -> #{node = InductType} /Opt(#{node = InductType} /Is()(/a(()))) =
+    (u: {}) => let w: #NatType = /a(()); /b(u);
+"#,
+        ),
+        (
+            "a recursion that ends, one of whose types names the member after it",
+            "b",
+            r#"
+#{rec = /a}
+let /a: (n: #NatType) -> #{node = InductType} /Opt(#{node = InductType} /Is()(/b(n))) =
+    (n: #NatType) =>
+        let w: #NatType = #{goal = #NatType} match n | 0 => 0 | m + 1 => /b(m) end;
+        (/Opt/none)(@#{node = InductType} /Is()(/b(n)));
+#{rec = /a}
+let /b: (n: #NatType) -> #NatType =
+    (n: #NatType) =>
+        #{goal = #NatType}
+        match n
+        | 0 => 0
+        | m + 1 => let w: #{node = InductType} /Opt(#{node = InductType} /Is()(/b(m))) = /a(m); 0
+        end;
+"#,
+            r#"
+#{rec = /b}
+let /b: (n: #NatType) -> #NatType =
+    (n: #NatType) =>
+        #{goal = #NatType}
+        match n
+        | 0 => 0
+        | m + 1 => let w: #{node = InductType} /Opt(#{node = InductType} /Is()(/b(m))) = /a(m); 0
+        end;
+#{rec = /b}
+let /a: (n: #NatType) -> #{node = InductType} /Opt(#{node = InductType} /Is()(/b(n))) =
+    (n: #NatType) =>
+        let w: #NatType = #{goal = #NatType} match n | 0 => 0 | m + 1 => /b(m) end;
+        (/Opt/none)(@#{node = InductType} /Is()(/b(n)));
+"#,
+        ),
+    ] {
+        let names_ahead = |text: &str| {
+            text_refusals(&fill!(
+                "${AN_INDEX_BESIDE_AN_OPTION}${text}",
+                AN_INDEX_BESIDE_AN_OPTION,
+                text
+            ))
+            .iter()
+            .any(|refusal| {
+                matches!(&refusal.error, Error::Undeclared(name) if *name == global(early))
+            })
+        };
+        assert!(names_ahead(text), "{label}");
+        assert!(!names_ahead(twin), "{label}, its twin");
+    }
+}
+
 /// A member handed bare to an intrinsic operation is a call of it: `f : Absurd = fold([], f, (x, acc) => acc)` is `f` by one reduction, the empty list's fold handing back its initial value, so the group recurs on nothing. The fold applies no argument to the member, and the occurrence is held to descend as any call is.
 #[test]
 fn a_member_handed_bare_to_a_list_fold_does_not_descend() {
