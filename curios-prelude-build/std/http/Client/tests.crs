@@ -45,6 +45,25 @@ test a_redirect_keeps_the_method_and_content_its_status_says =>
             carried(redirected(Request { ..sent, method = Method/head(), body = 0x[] }, 303, next)),
             "HEAD https://a.example/next authorization,cookie,content-type,accept 0")]);
 
+-- A redirect that leaves no content leaves none of what goes with it either: which part of a whole it is, its digests, and the expectation that its peer asks for it.
+test a_redirect_without_content_drops_what_goes_with_it =>
+    let digested =
+        Request {
+            ..sent,
+            headers =
+                [
+                    Field/of("content-range", "bytes 0-1/4"),
+                    Field/of("content-digest", "sha-256=:AA==:"),
+                    Field/of("repr-digest", "sha-256=:AA==:"),
+                    Field/of("expect", "100-continue"),
+                    Field/of("accept", "*/*")] };
+    let next = Url/of_str("https://a.example/next");
+    Test/all([
+        Test/equal(carried(redirected(digested, 303, next)), "GET https://a.example/next accept 0"),
+        Test/equal(
+            carried(redirected(digested, 307, next)),
+            "POST https://a.example/next content-range,content-digest,repr-digest,expect,accept 2")]);
+
 -- An origin is one however its URL spells it, so what speaks for the user to it goes along.
 test a_redirect_to_the_same_origin_spelled_otherwise_keeps_the_credentials =>
     Test/equal(

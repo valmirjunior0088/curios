@@ -152,11 +152,12 @@ let credential(f: Field) -> Bool =>
         ["Authorization", "Proxy-Authorization", "Cookie"],
         (name) => Field/Name/is(f.name, name));
 
--- Whether `f` describes the request's content, as RFC 9110 §15.4 lists the fields that go with it.
+-- Whether `f` goes with the request's content: what describes it, as RFC 9110 §15.4 lists the fields, with the part of it a request states it holds (§14.5), the two digests that replaced `Digest` (RFC 9530), and the expectation a request without content may not state (RFC 9110 §10.1.1).
 let describes_content(f: Field) -> Bool =>
     List/any(
         ["Content-Encoding", "Content-Language", "Content-Location", "Content-Type",
-            "Content-Length", "Digest", "Last-Modified"],
+            "Content-Length", "Content-Range", "Content-Digest", "Repr-Digest", "Digest",
+            "Last-Modified", "Expect"],
         (name) => Field/Name/is(f.name, name));
 
 --- The request a redirect with status `code` to `target` asks for, as RFC 9110 §15.4 has a user agent rebuild it: a `303` is a `GET` without content, a `HEAD` staying a `HEAD`, as is a `301` or a `302` answering a `POST`; a `307` and a `308` keep the method and the content. The fields that describe content go where it goes, and where `target` is another origin than the request's, a change of scheme included, the request's credentials (`Authorization`, `Proxy-Authorization`, `Cookie`) are not handed on; every other field is, a key under a name of the program's own among them.
