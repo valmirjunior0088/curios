@@ -2176,27 +2176,55 @@ fn a_logarithm_of_zero_is_refused_where_it_is_written() {
     .expect("a length in bits is total");
 }
 
-/// A port is a number its sixteen bits hold, and one past them is refused where it is written: `Port/of_nat(70000)` names the bound nothing discharged, where it once reached the host and failed as a name that resolves to nothing. A number met as the program runs is decided by `try_of_nat`, which answers none past the last port.
+/// A port is a number below how many there are, and one past the last is refused where it is written: `Socket/connect` at port 70000 names the bound nothing discharged, where it once reached the host and failed as a name that resolves to nothing. A number met as the program runs is refused as well, and taken under the guard its refusal names.
 #[test]
 fn a_port_past_sixteen_bits_is_refused_where_it_is_written() {
-    let program = |body: &str| {
-        fill!(
-            "use /std/{Option, Io}\nuse /std/tcp/{Port}\nuse /std/Bool/{True, Holds}\n${body}\nIo/pure(())",
+    let dialled = |body: &str| {
+        typecheck(&fill!(
+            r#"
+            use /std/{Nat, Io}
+            use /std/tcp/{Socket, ports}
+            use /std/time/{Duration}
+            let dial(s: Io/Scope, n: Nat) -> Io/Try(Io/Error, Socket) =>
+                ${body};
+            Io/pure(())
+            "#,
             body
-        )
+        ))
     };
 
-    let refused = typecheck(&program("let port: Port = Port/of_nat(70000);"))
-        .expect_err("no port is past sixteen bits");
-    assert!(
-        refused.contains("of `Port/of_nat` was not discharged"),
-        "{refused}"
-    );
+    for (port, asked) in [
+        (
+            "70000",
+            "nothing discharged `/std/Bool/Holds(70000 < ports)`",
+        ),
+        (
+            "65536",
+            "nothing discharged `/std/Bool/Holds(65536 < ports)`",
+        ),
+        ("n", "guard the call with `n < ports`"),
+    ] {
+        let refused = dialled(&fill!(
+            r#"Socket/connect(s, "example.com", ${port}, Duration/zero)"#,
+            port
+        ))
+        .expect_err("nothing says that it is a port");
+        assert!(
+            refused.contains("of `Socket/connect` was not discharged"),
+            "{refused}"
+        );
+        assert!(refused.contains(asked), "{refused}");
+    }
 
-    typecheck(&program(
-        "let last: Port = Port/of_nat(65535);\nlet _past: Holds(Option/is_none(Port/try_of_nat(65536))) = True/qed();\nlet _within: Holds(Option/is_some(Port/try_of_nat(65535))) = True/qed();",
-    ))
-    .expect("the last port is one, and the number after it is none");
+    dialled(r#"Socket/connect(s, "example.com", 65535, Duration/zero)"#)
+        .expect("the last port is one");
+    dialled(
+        r#"match n < ports
+                | true => Socket/connect(s, "example.com", n, Duration/zero)
+                | false => Io/Try/raise(Io/Error/of(Io/Error/not_found()))
+                end"#,
+    )
+    .expect("a guard says that it is a port");
 }
 
 /// A number at a bound is none below it, and is refused where one below is wanted: `Nat/Below/of(3)` at a number below three names the bound nothing discharged, and the number before it is taken.

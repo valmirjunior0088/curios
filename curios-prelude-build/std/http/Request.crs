@@ -1,6 +1,5 @@
 use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Spell, Fmt}
 use /std/ops/{Eql}
-use /std/tcp/{Port}
 use /std/http/{Method, Url, Field, Version, Limits, Refusal, Framing, read, syntax}
 use /std/Bool/{Holds}
 
@@ -54,7 +53,7 @@ pub let header(r: Request, name: Str) -> Option(Field/Value) =>
 let host_header(u: Url) -> Str =>
     match Url/port(u) == Url/Scheme/default_port(Url/scheme(u))
     | true => Url/host(u)
-    | false => Fmt/render("%:%")(Url/host(u))(Port/to_nat(Url/port(u)))
+    | false => Fmt/render("%:%")(Url/host(u))(Url/port(u).number)
     end;
 
 --- The request target: the path, and the query after it when there is one.

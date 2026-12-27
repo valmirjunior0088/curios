@@ -170,7 +170,7 @@ fn a_row_the_host_cannot_answer_stops_the_program_in_the_host_s_words() {
 #[test]
 fn an_answer_the_host_no_longer_holds_is_a_defect_and_no_failure_of_the_machine() {
     let refusal = stopped(
-        r#"let _ = /std/Io/Try/run(/std/Io/Try/scope((s) => let _ = /std/tcp/Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)!; /std/Io/Try/pure(())))!; /std/Io/pure(())"#,
+        r#"let _ = /std/Io/Try/run(/std/Io/Try/scope((s) => let _ = /std/tcp/Socket/connect(s, "example.com", 80, /std/time/Duration/zero)!; /std/Io/Try/pure(())))!; /std/Io/pure(())"#,
     );
 
     assert!(

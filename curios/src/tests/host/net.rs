@@ -26,7 +26,7 @@ const EXCHANGE: &str = r#"
         let () = Io/finish(c)!;
         Io/Try/pure(reply);
     let program() -> Io({}) =>
-        let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80), /std/time/Duration/zero)!; exchange(opened)))!;
+        let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", 80, /std/time/Duration/zero)!; exchange(opened)))!;
         match r
         | success(response) => Io/bind(Io/Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
         | failure(e) => /std/print(Show/show(e))
@@ -109,14 +109,14 @@ fn timed(stagger: &str) -> String {
     fill!(
         r#"
         use /std/{Nat, Int, Show, Io, Proc, print}
-        use /std/tcp/{Socket, Port}
+        use /std/tcp/{Socket}
         use /std/time/{Duration, Instant}
         let program() -> Io({}) =>
             let began = Instant/now()!;
             let read =
                 Io/Try/run(
                     Io/Try/scope((s) =>
-                        let c = Socket/connect(s, "example.com", Port/of_nat(80), ${stagger})!;
+                        let c = Socket/connect(s, "example.com", 80, ${stagger})!;
                         let r = Io/Reader/new(c)!;
                         Io/Reader/rest(r)))!;
             let ended = Instant/now()!;
@@ -386,9 +386,8 @@ fn read_one_chunk(open: &str) -> String {
 // `connect` opens the socket into the scope, which closes it as it ends; `Io/read` pulls the scripted bytes off it inside the scope.
 #[test]
 fn connect_opens_a_connected_socket_into_its_scope() {
-    let source = read_one_chunk(
-        r#"Socket/connect(scope, "db.internal", /std/tcp/Port/of_nat(5432), /std/time/Duration/zero)"#,
-    );
+    let source =
+        read_one_chunk(r#"Socket/connect(scope, "db.internal", 5432, /std/time/Duration/zero)"#);
 
     let (system, io) = MockHost::builder()
         .net([("db.internal:5432", "PONG")])
@@ -401,7 +400,7 @@ fn connect_opens_a_connected_socket_into_its_scope() {
 #[test]
 fn connect_tls_upgrades_and_reads() {
     let source = read_one_chunk(
-        r#"Socket/connect_tls(scope, "secure.example", /std/tcp/Port/of_nat(443), /std/time/Duration/zero)"#,
+        r#"Socket/connect_tls(scope, "secure.example", 443, /std/time/Duration/zero)"#,
     );
 
     let (system, io) = MockHost::builder()
@@ -439,10 +438,7 @@ fn echo_server(listener: &str, prefix: &str) -> String {
 // Server network IO: `serve` binds a listener, pulls the scripted inbound connection, and runs the handler per connection — which reads the request off the socket and writes a response the host captures. The exhausted inbound queue fails each `accept` after it, and the one tried once the connection has ended ends the serving and closes the bracketed listener.
 #[test]
 fn serve_handles_a_scripted_inbound_connection() {
-    let source = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)"#,
-        "echo: ",
-    );
+    let source = echo_server(r#"Listener/serve("0.0.0.0", 8080, 8, handler)"#, "echo: ");
 
     let (system, io) = MockHost::builder().inbound(["ping"]).build();
     run_text(&source, system).expect("expected result");
@@ -452,10 +448,7 @@ fn serve_handles_a_scripted_inbound_connection() {
 // A server stops only where its listener fails with no connection open, and `serve` answers why: the scripted host's accept fails once its connections are spent, and the server that answered the one it had answers that failure.
 #[test]
 fn serve_answers_the_failure_its_accept_stopped_on() {
-    let source = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)"#,
-        "echo: ",
-    );
+    let source = echo_server(r#"Listener/serve("0.0.0.0", 8080, 8, handler)"#, "echo: ");
 
     let (system, io) = MockHost::builder().inbound(["ping"]).build();
     run_text(&source, system).expect("expected result");
@@ -485,7 +478,7 @@ fn serve_holds_as_many_connections_as_it_states() {
             let program() -> Io({}) =>
                 let open = Box/new(0)!;
                 let most = Box/new(0)!;
-                let _ = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), ${connections}, handler(open, most))!;
+                let _ = Listener/serve("0.0.0.0", 8080, ${connections}, handler(open, most))!;
                 let seen = Box/get(most)!;
                 /std/print(Nat/to_str(seen));
             program()
@@ -536,7 +529,7 @@ fn serve_tries_a_failed_accept_again_when_a_connection_ends() {
             let _ = Io/Try/run(Io/write(c, Str/to_bytes("served")))!;
             Io/pure(());
         let program() -> Io({}) =>
-            let why = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)!;
+            let why = Listener/serve("0.0.0.0", 8080, 8, handler)!;
             /std/print(Show/show(why));
         program()
         "#;
@@ -560,10 +553,7 @@ fn serve_tries_a_failed_accept_again_when_a_connection_ends() {
 // A handler ends its own message: one that does leaves its connection finished and then closed, and one that answers without it leaves it closed with nothing said.
 #[test]
 fn serve_closes_a_connection_and_its_handler_finishes_it() {
-    let broken_off = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)"#,
-        "echo: ",
-    );
+    let broken_off = echo_server(r#"Listener/serve("0.0.0.0", 8080, 8, handler)"#, "echo: ");
     let finished = broken_off.replacen(
         "Monad/pure(())",
         "Io/bind(Io/Try/run(Io/finish(c)), (_) => Monad/pure(()))",
@@ -598,7 +588,7 @@ fn a_handler_writes_to_a_file_open_around_its_server() {
         let program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
-                let _ = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) =>
+                let _ = Listener/serve("0.0.0.0", 8080, 8, (_) =>
                     let _ = Io/Try/run(Io/write(log, Str/to_bytes("served;")))!;
                     Monad/pure(()))!;
                 Io/Try/pure(()));
@@ -619,7 +609,7 @@ fn serve_answers_while_a_child_of_its_caller_still_runs() {
         use /std/ops/{Monad}
         Io/scope((s) =>
             let _ = Io/spawn(s, Io/never(@{}))!;
-            let why = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) => Monad/pure(()))!;
+            let why = Listener/serve("0.0.0.0", 8080, 8, (_) => Monad/pure(()))!;
             Monad/lift(/std/print(Show/show(why))))
         "#;
 
@@ -632,7 +622,7 @@ fn serve_answers_while_a_child_of_its_caller_still_runs() {
 #[test]
 fn serve_tls_handles_a_scripted_inbound_connection() {
     let source = echo_server(
-        r#"Listener/serve_tls("0.0.0.0", /std/tcp/Port/of_nat(8443), Str/to_bytes("CERT"), Str/to_bytes("KEY"), 8, handler)"#,
+        r#"Listener/serve_tls("0.0.0.0", 8443, Str/to_bytes("CERT"), Str/to_bytes("KEY"), 8, handler)"#,
         "tls: ",
     );
 
@@ -650,7 +640,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
         use /std/ops/{Monad}
         let session() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
-                let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
+                let l = Listener/listen(s, "0.0.0.0", 8080)!;
                 let c = Listener/accept(s, l)!;
                 let r = Io/read(c, 64)!;
                 let reply =

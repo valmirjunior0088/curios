@@ -1,6 +1,5 @@
 -- A URL read into its parts and written back, and its components encoded and decoded.
 use /std/{Str, List, Option, Result, Eq, Test}
-use /std/tcp/{Port}
 use /std/http/{Url}
 
 -- A URL reads into its parts; the fragment is dropped, the port is the scheme's when unwritten, and the path is `/` when empty.
@@ -11,7 +10,7 @@ test a_url_reads_into_its_parts =>
         Test/all([
             Test/equal(Url/scheme(u), Url/Scheme/https()),
             Test/equal(Url/host(u), "example.com"),
-            Test/equal(Url/port(u), Port/of_nat(8443)),
+            Test/equal(Url/port(u).number, 8443),
             Test/equal(Url/path(u), "/a/b"),
             Test/equal(Url/query(u), Option/some("x=1&y=two+words")),
             Test/equal(Url/segments(u), ["a", "b"]),
@@ -37,14 +36,14 @@ test a_paths_segments_are_kept_as_they_are_written =>
 test a_url_takes_and_omits_its_default_port =>
     Test/all([
         Test/equal(Url/to_str(Url/of_str("http://example.com/")), "http://example.com/"),
-        Test/equal(Url/port(Url/of_str("http://example.com")), Port/of_nat(80)),
-        Test/equal(Url/port(Url/of_str("https://example.com")), Port/of_nat(443)),
+        Test/equal(Url/port(Url/of_str("http://example.com")).number, 80),
+        Test/equal(Url/port(Url/of_str("https://example.com")).number, 443),
         Test/equal(Url/path(Url/of_str("https://example.com")), "/"),
         Test/equal(Url/to_str(Url/of_str("http://h:8080/p?q=1")), "http://h:8080/p?q=1"),
-        Test/equal(Url/port(Url/of_str("http://h:/")), Port/of_nat(80)),
-        Test/equal(Url/port(Url/of_str("https://h:/")), Port/of_nat(443)),
+        Test/equal(Url/port(Url/of_str("http://h:/")).number, 80),
+        Test/equal(Url/port(Url/of_str("https://h:/")).number, 443),
         Test/equal(Url/to_str(Url/of_str("http://h:/p")), "http://h/p"),
-        Test/equal(Url/port(Url/of_str("http://h:65535/")), Port/of_nat(65535))]);
+        Test/equal(Url/port(Url/of_str("http://h:65535/")).number, 65535)]);
 
 -- A literal that does not read is refused where it is written; a string that does not read says why. A space, a control octet and an octet past ASCII have no place in a URL, each being written percent-encoded.
 test a_url_that_does_not_read_says_why =>

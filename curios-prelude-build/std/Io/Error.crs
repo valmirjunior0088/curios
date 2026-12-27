@@ -1,7 +1,8 @@
 mod tests
 
 use /std/{Nat, Str, Option, Path, Show, Fmt}
-use /std/tcp/{Port}
+use /std/Bool/{Holds}
+use /std/tcp/{ports}
 
 --- Why a host operation failed: a named status, or `other` with the errno it carries.
 pub induct Reason: pub Type
@@ -128,7 +129,7 @@ pub induct Subject: pub Type
 --- A program to start, and the directory it was to start in where one is named. The system answers one code whichever of the two it could not use, so a failure names both.
 | program(Path, within: Option(Path))
 --- A host and a port, to connect to or to listen at.
-| address(host: Str, port: Port)
+| address(host: Str, port: Nat, @_: Holds(port < ports))
 end
 
 pub use Subject/*
@@ -148,10 +149,9 @@ satisfy Show(Subject) {
         | paths(from, to) => Fmt/render("% -> %")(named(from))(named(to))
         | program(p, none()) => named(p)
         | program(p, some(directory)) => Fmt/render("% in %")(named(p))(named(directory))
-        | address("", port) => Fmt/render("an empty host:%")(Port/to_nat(port))
-        | address(host, port), Str/contains(host, ":") =>
-            Fmt/render("[%]:%")(host)(Port/to_nat(port))
-        | address(host, port) => Fmt/render("%:%")(host)(Port/to_nat(port))
+        | address("", port) => Fmt/render("an empty host:%")(port)
+        | address(host, port), Str/contains(host, ":") => Fmt/render("[%]:%")(host)(port)
+        | address(host, port) => Fmt/render("%:%")(host)(port)
         end,
 }
 

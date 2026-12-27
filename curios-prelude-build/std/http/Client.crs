@@ -111,8 +111,8 @@ let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
             Io/Try/scope((scope) =>
                 let s =
                     match Url/scheme(u)
-                    | http() => Socket/connect(scope, named, Url/port(u), c.stagger)
-                    | https() => Socket/connect_tls(scope, named, Url/port(u), c.stagger)
+                    | http() => Socket/connect(scope, named, Url/port(u).number, c.stagger)
+                    | https() => Socket/connect_tls(scope, named, Url/port(u).number, c.stagger)
                     end!;
                 let sending = Io/spawn(scope, Io/Try/run(Io/write(s, Request/render(request))))!;
                 -- The request is handed to the stream before its reply is looked for: a child starts only once the body waits, and a peer may have spoken already.
@@ -133,7 +133,7 @@ let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
                 end))!;
     match read
     | failure(e) | success(failure(net(e))) =>
-        Io/Try/raise(Error/net(Io/Error/about(e.why, Io/Error/address(named, Url/port(u)))))
+        Io/Try/raise(Error/net(Io/Error/about(e.why, Io/Error/address(named, Url/port(u).number))))
     | success(answered) => Io/Try/attempt(Io/pure(answered))
     end;
 

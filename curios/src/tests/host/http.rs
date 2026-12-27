@@ -113,7 +113,7 @@ const SERVER: &str = r#"
         end;
     let session() -> Io/Try(Io/Error, {}) =>
         Io/Try/scope((s) =>
-            let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
+            let l = Listener/listen(s, "0.0.0.0", 8080)!;
             let c = Listener/accept(s, l)!;
             let _ = Server/answer(Server/default, Url/Scheme/http(), handler)(c)!;
             Monad/lift(Io/close(c)));
@@ -431,7 +431,7 @@ const HOLDING: &str = r#"
         end;
     let session() -> Io/Try(Io/Error, Nat) =>
         Io/Try/scope((s) =>
-            let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
+            let l = Listener/listen(s, "0.0.0.0", 8080)!;
             let c = Listener/accept(s, l)!;
             let from = Instant/now()!;
             let () = Server/answer(server, Url/Scheme/http(), handler)(c)!;

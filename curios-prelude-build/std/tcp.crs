@@ -1,7 +1,3 @@
---- A port: a number its sixteen bits hold.
-pub mod Port
-pub use Port/{let Port}
-
 -- A host and a port as the address the socket operations take.
 mod resolve
 
@@ -12,8 +8,12 @@ pub mod Socket
 pub mod Listener
 pub use Listener/{let Listener}
 
-use /std/{Io}
+use /std/{Nat, Io}
 use /std/internal/{Handle}
+
+--- How many ports there are: a port is sixteen bits (RFC 9293 §3.1), so it is a number below this.
+pub let ports: Nat =
+    Nat/pow(2, 16);
 
 -- Declared here and not in its module, so that a listener builds one and nothing outside this subtree does.
 --- A connected socket, read and written as a stream.

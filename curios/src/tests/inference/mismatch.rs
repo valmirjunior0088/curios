@@ -96,13 +96,6 @@ fn a_mismatch_names_the_one_function_that_makes_the_type_due() {
             "/std/Path/try_to_str",
             "/std/Result(/std/Nat, /std/Str)",
         ),
-        (
-            "/std/Nat",
-            "held",
-            "/std/tcp/Port",
-            "/std/tcp/Port/try_of_nat",
-            "/std/Option(/std/tcp/Port)",
-        ),
     ] {
         let report = error(&handed(held, given, due));
         assert!(
@@ -116,32 +109,37 @@ fn a_mismatch_names_the_one_function_that_makes_the_type_due() {
     }
 }
 
-/// What a value is told by is read where it stands written and never computed: a number under a name, or a local a guard bounds, meets the bound of the function that asks one, and a call, though it comes to such a number, is told of the function that takes every one.
+/// What a value is told by is read where it stands written and never computed: a text under a name, or a number a guard bounds, meets the claim of the function that asks one, and a call, though it comes to such a text, is told of the function that takes every one.
 #[test]
 fn a_mismatch_computes_no_value_it_is_about() {
-    for (value, function) in [
-        ("port", "of_nat"),
+    for (value, due, function) in [
+        ("address", "Url", "Url/of_str"),
         (
-            "match held < 65536 | true => held | false => Port/of_nat(0) end",
-            "of_nat",
+            "match 100 <= held && held <= 999 | true => held | false => Status/of(404) end",
+            "Status",
+            "Status/of",
         ),
-        ("held", "try_of_nat"),
-        ("climb(3)", "try_of_nat"),
-        ("let held = climb(3); held", "try_of_nat"),
+        ("text", "Url", "Url/try_of_str"),
+        (r#"Str/concat("http://", "h/")"#, "Url", "Url/try_of_str"),
+        (
+            r#"let text = Str/concat("http://", "h/"); text"#,
+            "Url",
+            "Url/try_of_str",
+        ),
     ] {
         let report = error(&fill!(
             r#"
-        use /std/{Nat}
-        use /std/tcp/{Port}
-        let climb(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => climb(k) + 1 end;
-        let port: Nat = 80;
-        let handed(held: Nat) -> Port => ${value};
+        use /std/{Nat, Str}
+        use /std/http/{Status, Url}
+        let address: Str = "http://h/";
+        let handed(held: Nat, text: Str) -> ${due} => ${value};
         /std/print("ok")
         "#,
+            due,
             value
         ));
         assert!(
-            report.contains(&format!("│  `Port/{function}` makes it a")),
+            report.contains(&format!("│  `{function}` makes it a")),
             "{value}: {report}"
         );
     }

@@ -275,9 +275,9 @@ fn a_goal_is_offered_no_unimported_call_with_an_argument_left_open() {
     let unimported = error(&made("Bool", "/std/Nat", "/std/Str", "?"));
     assert!(!unimported.contains("repeat("), "{unimported}");
 
-    let bounded = error(&made("Nat", "Nat", "/std/tcp/Port", "?"));
+    let bounded = error(&made("Nat", "Nat", "/std/http/Status", "?"));
     assert!(
-        bounded.contains("? ≈ /std/tcp/Port/of_nat(held, @?)\n"),
+        bounded.contains("? ≈ /std/http/Status/of(held, @?)\n"),
         "{bounded}"
     );
 

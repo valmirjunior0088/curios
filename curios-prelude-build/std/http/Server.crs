@@ -1,7 +1,7 @@
 use /std/{Bytes, Str, Nat, Int, Bool, List, Option, Result, Box, Io}
 use /std/Bool/{Holds}
 use /std/time/{Duration, Instant, Timestamp}
-use /std/tcp/{Port, Socket, Listener}
+use /std/tcp/{Socket, Listener, ports}
 use /std/http/{Method, Url, Field, Status, Request, Response, Version, Limits, Refusal, Framing,
     read, stream}
 
@@ -308,14 +308,21 @@ pub let answer(s: Server, scheme: Url/Scheme, handler: Handler) -> (Socket) -> I
         end;
 
 --- Every connection to `host` at `port`, bound as `Listener/listen` binds it, answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, `s.connections` of them at once. The answer is why the serving stopped, and when it does, as `Listener/serve` says. A slow request holds up no other connection. Nor does one that fails, which is reported nowhere, as `answer` says.
-pub let serve(s: Server, host: Str, port: Port, handler: Handler) -> Io(Io/Error) =>
+pub let serve(
+    s: Server,
+    host: Str,
+    port: Nat,
+    @_: Holds(port < ports),
+    handler: Handler,
+) -> Io(Io/Error) =>
     Listener/serve(host, port, s.connections, @s.positive, answer(s, Url/Scheme/http(), handler));
 
 --- `serve` under TLS: every connection is upgraded with the certificate chain `cert` and the private key `key` before a request is read from it. A connection whose handshake fails is one of those that fail before their request is read.
 pub let serve_tls(
     s: Server,
     host: Str,
-    port: Port,
+    port: Nat,
+    @_: Holds(port < ports),
     cert: Bytes,
     key: Bytes,
     handler: Handler,
