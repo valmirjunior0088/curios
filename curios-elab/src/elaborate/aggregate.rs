@@ -208,14 +208,23 @@ pub fn elaborate_proj(context: &mut Context, proj: &Proj<Lowered>) -> Result<(Te
     projected(context, head, Sought::Slot(field))
 }
 
-/// A projection as it was written, by a label or a place: resolved against its head's type into the slot it reads.
+/// A projection as it was written at `at`, by a label or a place: resolved against its head's type into the slot it reads, which is recorded where a signature writes it.
 pub fn elaborate_written_proj(
     context: &mut Context,
     proj: &WrittenProj,
+    at: Option<Extent>,
 ) -> Result<(Term, Term), Error> {
     let WrittenProj { head, field } = proj;
+    let (read, type_) = projected(context, head, Sought::Written(field))?;
+    if let Subterm::Proj(Proj {
+        field: Field::Struct(structure, slot),
+        ..
+    }) = &*read
+    {
+        context.exposes(*structure, *slot, at);
+    }
 
-    projected(context, head, Sought::Written(field))
+    Ok((read, type_))
 }
 
 /// `term`, a projection of a value whose elaboration is in hand, elaborated off it: `head` the value elaborated, `written` its type as written and `head_type` that type reduced, which [`elaborate_proj`] and [`elaborate_written_proj`] would infer the value again for. `None` where `term` is no projection.

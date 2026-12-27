@@ -86,8 +86,10 @@ use {
     std::{
         cell::{Cell, OnceCell, RefCell},
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+        iter,
         path::PathBuf,
         rc::Rc,
+        slice,
         sync::Arc,
     },
 };
@@ -1101,6 +1103,21 @@ impl PreparedText {
         self.table
             .get(&name.without_last())?
             .get_binding(name.last())
+    }
+
+    /// The name by which somebody who stands neither in `module` nor beneath it sees `name`, a declaration of this unit: its own, or an alias's that stands for it. `None` where nobody else sees it, a witness among them, which has no path to be named by.
+    pub fn seen_beyond(
+        &self,
+        name: &curios_core::Global,
+        module: &Qualifier,
+    ) -> Option<curios_core::Global> {
+        iter::once(*name)
+            .chain(self.aliases().reaching(name))
+            .find(|by| {
+                by.qualifier().is_some_and(|by| {
+                    !Audiences::covers(&self.audiences().binding(by), slice::from_ref(module))
+                })
+            })
     }
 
     /// The item this unit's lowering declares `name` by, read out of its bytes now where the unit was restored and nothing has read it before. `None` for a name the unit does not declare.

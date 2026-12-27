@@ -65,6 +65,11 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
     }
 }
 
+/// Whose a field of a kept representation is, as each refusal of a read of one says it.
+fn private_to(field: &str, structure: impl fmt::Display) -> String {
+    format!("`{field}` of `{structure}` is private to its declaring module and its descendants")
+}
+
 /// The article a sentence writes before `spelled`, a type or a monad as a report spells it. A name of one letter is read as the letter, `an M` and `a U`.
 fn article(spelled: &str) -> &'static str {
     let mut letters = spelled.trim_start_matches('/').chars();
@@ -2137,10 +2142,36 @@ impl Displayed<'_> {
             }
             Error::PrivateField { name, field } => {
                 f.text("private field");
-                f.stating(format_args!(
-                    "`{field}` of `{}` is private to its declaring module and its descendants",
-                    spelling.symbol(name)
-                ));
+                f.stating(private_to(field, spelling.symbol(name)));
+            }
+            Error::ExposedField {
+                by,
+                seen,
+                representation,
+                structure,
+                field,
+            } => {
+                let stands = seen.is_some();
+                let [by, seen] =
+                    [by, seen.as_deref().unwrap_or(by)].map(|name| spelling.symbol(name));
+                f.text("private field exposed");
+                f.stating(private_to(field, spelling.symbol(structure)));
+                match stands {
+                    true => f.stating(format_args!(
+                        "what `{by}` states reads it, and `{seen}`, which stands for `{by}`, is seen outside them"
+                    )),
+                    false => f.stating(format_args!(
+                        "what `{by}` states reads it, and `{by}` is seen outside them"
+                    )),
+                }
+                match representation {
+                    true => f.stating(format_args!(
+                        "keep the representation of `{by}`, or make `{seen}` private"
+                    )),
+                    false => f.stating(format_args!(
+                        "read it through a function that is seen where `{seen}` is, or make `{seen}` private"
+                    )),
+                }
             }
             Error::PrivateRepresentation { name } => {
                 f.text("private representation");

@@ -88,6 +88,7 @@ pub fn withdraw(context: &mut Context, declared: &[Global]) {
 pub struct ItemMark {
     checked: usize,
     resolved: usize,
+    exposed: usize,
     settled: usize,
     credited: usize,
     lone_arms: usize,
@@ -100,6 +101,7 @@ impl ItemMark {
         Self {
             checked: context.checked_mark(),
             resolved: context.resolved_mark(),
+            exposed: context.exposed_mark(),
             settled: context.settled_mark(),
             credited: context.credited_mark(),
             lone_arms: context.lone_arms_mark(),
@@ -107,10 +109,11 @@ impl ItemMark {
         }
     }
 
-    /// What a refusal and a void attempt alike take back before their declarations: the terms recorded with what each settled at, the words resolved, the places settled, the binders its proofs read, the rows of matches of one arm watched, the written sites opened, and the parked work.
+    /// What a refusal and a void attempt alike take back before their declarations: the terms recorded with what each settled at, the words resolved, the fields its signatures write, the places settled, the binders its proofs read, the rows of matches of one arm watched, the written sites opened, and the parked work.
     fn unwind(self, context: &mut Context) {
         context.truncate_checked(self.checked);
         context.truncate_resolved(self.resolved);
+        context.truncate_exposed(self.exposed);
         context.truncate_settled(self.settled);
         context.truncate_credited(self.credited);
         context.truncate_lone_arms(self.lone_arms);

@@ -59,6 +59,8 @@ pub struct Concluded {
     pub binders: Vec<(WrittenBinder, Term)>,
     /// What each word of its text elaboration resolved names, where it is written, one a place ([`Resolved`]): a pattern's constructor, a field's label. What a question about a place answers such a word with. Placed as `lints` are.
     pub resolved: Vec<(Extent, Resolved)>,
+    /// Each field of a kept representation its signatures write ([`Exposed`]). Placed as `lints` are.
+    pub exposed: Vec<Exposed>,
 }
 
 /// `types` as a declaration's record keeps them ([`Concluded::settled`], [`Concluded::binders`]): their locals numbered in the order they first appear, the types read in turn, each under its hint. A local's number is how many its declaration had minted before it, so the same types read off two elaborations that minted differently are other terms, where a record kept for what it says is one.
@@ -84,6 +86,21 @@ pub fn recorded<'t>(types: impl IntoIterator<Item = &'t Term>) -> Vec<Term> {
         .into_iter()
         .map(|type_| type_.traverse(&mut visit))
         .collect()
+}
+
+/// A field of a kept representation that a declaration states to whoever sees it, as its author wrote it: in the type of `by`, or in a field or a constructor of the representation `by` opens. The compile holds each to who sees `by`.
+///
+/// **What was written, and not what the finished type reads.** A proof the elaborator found, or an implicit solved through a function's body, puts there a read nobody wrote, and nothing in the term tells it from a written one.
+#[derive(Debug, Clone, PartialEq)]
+#[curios_archive::archived]
+pub struct Exposed {
+    pub by: Global,
+    /// Whether it is written in the representation `by` opens, which `by` may keep, and not in its type, which it may not.
+    pub representation: bool,
+    pub structure: Global,
+    pub field: String,
+    /// Where it is written: `None` for a pattern's field that is written with no label.
+    pub at: Option<Extent>,
 }
 
 /// What a word a declaration writes names, where elaboration resolved it rather than the lowering ([`Concluded::resolved`]): a declaration — the constructor a pattern's tag names, the method a concept's field label names — or a structure's field, by its label, which no declaration is.
@@ -641,6 +658,7 @@ struct TabledTrace {
     settled: Vec<SettledPlace>,
     binders: Vec<(WrittenBinder, Term)>,
     resolved: Vec<TabledResolved>,
+    exposed: Vec<Exposed>,
     made: Option<TabledMade>,
 }
 
@@ -697,6 +715,7 @@ impl TabledTrace {
                     Ok((resolved.at, names))
                 })
                 .collect::<Result<_, String>>()?,
+            exposed: self.exposed,
         };
 
         Ok((name(self.name)?, trace, concluded, made))
@@ -863,6 +882,7 @@ impl TraceTable {
                             },
                         })
                         .collect(),
+                    exposed: concluded.exposed.clone(),
                     made,
                 }
             })

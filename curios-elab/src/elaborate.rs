@@ -338,7 +338,9 @@ fn elaborate_subterm(
         }
         Node::Core(Subterm::TupleType(tt)) => elaborate_tuple_type(context, tt, term.extent())?,
         Node::Core(Subterm::Proj(proj)) => elaborate_proj(context, proj)?,
-        Node::Transient(Transient::Proj(proj)) => elaborate_written_proj(context, proj)?,
+        Node::Transient(Transient::Proj(proj)) => {
+            elaborate_written_proj(context, proj, term.extent())?
+        }
         Node::Core(Subterm::Let(let_)) => return elaborate_let(context, let_, mode),
         // A binder, which no instance is chosen for: only a declaration is generalized.
         Node::Core(Subterm::Var(var)) => {

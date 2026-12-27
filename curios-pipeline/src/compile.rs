@@ -1795,6 +1795,33 @@ pub fn compile_unit(
         .map(|(unit, _)| unit)
 }
 
+/// The refusal of each field of a kept representation that a declaration of the unit states to somebody who may not read it: the interface audit's rule, that a consumer sees everything a signature names, asked once elaboration has said what each read reads.
+///
+/// Every record is asked, over a baseline as well: a `pub` written elsewhere moves who sees a declaration and elaborates nothing.
+fn exposed_fields(lowered: &PreparedText, traces: &Traces) -> Option<curios_elab::Error> {
+    let refused = traces
+        .declarations()
+        .flat_map(|(_, record)| &record.concluded().exposed)
+        .filter_map(|read| {
+            let module = lowered.minted().island(&read.structure);
+            let seen = lowered.seen_beyond(&read.by, &module)?;
+
+            Some(
+                curios_elab::Error::exposed_field(
+                    [read.by, seen],
+                    read.representation,
+                    read.structure,
+                    read.field.clone(),
+                )
+                .at_opt(read.at)
+                .in_declaration([read.by]),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    (!refused.is_empty()).then(|| curios_elab::Error::batch(refused))
+}
+
 /// [`compile_unit`] from the unit's lowering on: elaborate, judge, erase. With `closing`, the unit is a program's declarations and the term that closes the program is elaborated in their walk and handed back beside the unit ([`Closing`]). Over a baseline (`over`) the lowering is one made over its baseline's.
 pub fn compile_lowered(
     judging: &Judging,
@@ -1932,6 +1959,17 @@ pub fn compile_lowered(
     ) = walked.map_err(|error| refuse(&lowered, &observed, error))?;
     if let (Some(elaborated), Some(entry)) = (&mut elaborated, &entry) {
         elaborated(&core, entry);
+    }
+    if let Some(error) = exposed_fields(&lowered, &traces) {
+        let refusal = lowering_refusal(
+            &error,
+            &predecessors.lexicons(),
+            &lowered,
+            predecessors,
+            syntax,
+        );
+        observed.elaborated = Some((core, traces));
+        return Err(refuse(&lowered, &observed, refusal));
     }
 
     let revision = match (over, &revised, recompiled) {

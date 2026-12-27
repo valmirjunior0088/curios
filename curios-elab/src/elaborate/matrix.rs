@@ -33,9 +33,9 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
-        Atom, Bound, Build, Exhaustion, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed,
-        Keys, Label, Many, Mention, Nat, Probe, Proj, Quality, ReduceError, Scope, StructType,
-        Subterm, Telescope, Term, TupleType,
+        Atom, Bound, Build, Exhaustion, Extent, Free, Global, InductArm, Intrinsic, IntrinsicHead,
+        Keyed, Keys, Label, Many, Mention, Nat, Probe, Proj, Quality, ReduceError, Scope,
+        StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Integer, Natural},
     curios_surface::{
@@ -3213,6 +3213,9 @@ impl<'m> Compiler<'m> {
                     parts(context, apart)?.into_iter().enumerate()
                 {
                     let at = read.place(index);
+                    if let Read::Slot(structure, slot) = read {
+                        context.exposes(structure, slot, labelled_at(apart, index));
+                    }
                     fields.entry(at).or_insert((read, spelled));
                     cells.insert(at, (Shape::of(pattern), place));
                     place += pattern.binders();
@@ -4235,6 +4238,16 @@ fn parts<'m>(
                 .collect())
         }
     }
+}
+
+/// Where the label of the field at `index` among `fields` is written, where it is written with one.
+fn labelled_at(fields: Fields<'_>, index: usize) -> Option<Extent> {
+    let label = match fields {
+        Fields::Tuple(fields) => fields[index].0.as_ref(),
+        Fields::Struct { fields, .. } => fields[index].1.named(),
+    };
+
+    label.and_then(|label| label.at.0)
 }
 
 /// The field of `value` a pattern reads: by its label where it is written with one, and by its position.

@@ -526,8 +526,12 @@ fn elaborate_module_let(
     def: &Definition<Lowered>,
 ) -> Result<Reached, Error> {
     let name = def.name;
-    let checked = check_is_sort(context, &def.type_);
-    let type_ = witness_head_checked(context, def, checked)?.0;
+    let type_ = context
+        .within_signature(&name, |context| {
+            let checked = check_is_sort(context, &def.type_);
+            witness_head_checked(context, def, checked)
+        })?
+        .0;
 
     // A witness declaration registers into the program-wide table as soon as its signature is known — *before* its body elaborates, so a recursive witness (a `Show(Tree)` whose fields show subtrees) can resolve through its own entry.
     if context.is_witness_declaration(&def.name) {
@@ -906,7 +910,7 @@ fn elaborate_entries(
     let mut signatures = Vec::with_capacity(locals.len());
     for ((name, lowered), local) in nominals.entries().iter().zip(locals) {
         // A member's type is that member's own: a proof written in it credits the member's binders, and it is judged where the member is declared.
-        let (type_, levels) = context.within_member(name, |context| {
+        let (type_, levels) = context.within_signature(name, |context| {
             check_former_type(context, &Made::former(*name, lowered).type_)
         })?;
         // In scope from its own signature on, at the type it elaborated to, as a group's member is.
@@ -917,9 +921,13 @@ fn elaborate_entries(
     // Each entry's constructors or fields, once every member is in scope: a payload or a field may name any of them.
     let mut entries = Vec::with_capacity(locals.len());
     for ((name, lowered), (type_, levels)) in nominals.entries().iter().zip(&signatures) {
-        let entry = context.within_member(name, |context| {
-            elaborate_entry_of(context, name, lowered, type_, levels)
-        })?;
+        let elaborate =
+            |context: &mut Context| elaborate_entry_of(context, name, lowered, type_, levels);
+        // An open representation is stated to whoever sees the type, and a kept one to nobody.
+        let entry = match opens(lowered) {
+            true => context.within_representation(name, elaborate),
+            false => context.within_member(name, elaborate),
+        }?;
         entries.push(entry);
     }
     context.drain_parked()?;
@@ -1476,7 +1484,7 @@ fn elaborate_members(
     for (def, local) in defs.iter().zip(locals) {
         // A member's type is that member's own: a proof written in it credits the member's binders, and it is judged where the member is declared.
         let type_ = context
-            .within_member(&def.name, |context| {
+            .within_signature(&def.name, |context| {
                 let checked = check_is_sort(context, &def.type_);
                 witness_head_checked(context, def, checked)
             })?
@@ -1561,6 +1569,14 @@ fn elaborate_members(
         inhabitants,
         unfolded,
     })
+}
+
+/// Whether `entry` opens its representation to whoever sees the type.
+fn opens(entry: &Nominal<Lowered>) -> bool {
+    match entry {
+        Nominal::Inductive(family) => family.rep_public(),
+        Nominal::Struct(record) | Nominal::Concept { record, .. } => record.rep_public,
+    }
 }
 
 /// The entry of `name`, a member of a nominal item, from what it was lowered to, its former typed `type_` at `levels`.

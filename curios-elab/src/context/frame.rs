@@ -643,11 +643,22 @@ pub struct Refined {
     pub number: u64,
 }
 
-/// The member of a group being elaborated whose frame stands: the declaration, and the module it is declared in.
+/// The declaration whose frame stands, a group's member or one whose signature is elaborated: its name, and the module it is declared in.
 #[derive(Debug, Clone, Copy)]
 pub struct MemberUnderway {
     pub declaration: Global,
     pub island: Qualifier,
+    /// What is elaborated of what the declaration states to whoever sees it, where that is what is.
+    pub stating: Option<Stating>,
+}
+
+/// What a declaration states to whoever sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stating {
+    /// Its type, a former's parameters among it ([`Context::within_signature`](crate::Context::within_signature)).
+    Type,
+    /// The fields or constructors of a representation it opens, and may keep instead ([`Context::within_representation`](crate::Context::within_representation)).
+    Representation,
 }
 
 /// One frame: what the scope it was entered for adds, and the scope through it. See the module documentation.

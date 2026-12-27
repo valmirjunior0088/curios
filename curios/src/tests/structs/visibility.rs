@@ -375,3 +375,146 @@ fn a_public_signature_may_hold_a_string_literal_and_a_written_qed() {
 
     assert_eq!(run(source), b"held");
 }
+
+/// A program whose module `Box` declares a structure of `fields`, its representation `kept` or open, and `written` beside it.
+fn beside_a_box(representation: &str, fields: &str, written: &str) -> String {
+    fill!(
+        "use /std/{Io}
+        mod Box {
+            use /std/{Nat, Eq, Option}
+            use /std/Bool/{Holds}
+            pub struct Box: ${representation} { ${fields} }
+            ${written}
+        }
+        Io/pure(())",
+        representation,
+        fields,
+        written,
+    )
+}
+
+/// A field of a kept representation written in what a declaration states to a reader who may not read it refuses the declaration, however it is read, and is accepted where the representation is open.
+#[test]
+fn a_public_signature_reads_no_field_its_callers_may_not() {
+    const LABELLED: &str = "port: Nat/Below(10)";
+    for (fields, field, written) in [
+        (
+            LABELLED,
+            "port",
+            "pub let need(b: Box, @_: Holds(b.port.number < 10)) -> Nat => 0;",
+        ),
+        (
+            LABELLED,
+            "port",
+            "pub let below(b: Box) -> Holds(b.port.number < 10) => b.port.below;",
+        ),
+        (
+            "Nat/Below(10)",
+            "0",
+            "pub let below(b: Box) -> Holds(b.0.number < 10) => b.0.below;",
+        ),
+        (
+            LABELLED,
+            "port",
+            "pub let need(b: Box, @_: Holds((match b | Box { port } => port.number end) < 10)) -> Nat => 0;",
+        ),
+        (
+            LABELLED,
+            "port",
+            "pub struct Open: pub Type { of: Box, low: Holds(of.port.number < 10) }",
+        ),
+        (
+            LABELLED,
+            "port",
+            "pub induct Low: pub Type | low(of: Box, small: Holds(of.port.number < 10)) end",
+        ),
+        (
+            LABELLED,
+            "port",
+            "pub struct Shut(b: Box, low: Holds(b.port.number < 10)): Type { n: Nat }",
+        ),
+        (
+            LABELLED,
+            "port",
+            "struct Open: pub Type { of: Box, low: Holds(of.port.number < 10) }
+            pub let Shown: Type = Open;",
+        ),
+    ] {
+        let refused = typecheck(&beside_a_box("Type", fields, written)).expect_err(written);
+        assert!(
+            refused.contains("private field exposed"),
+            "{written}: {refused}"
+        );
+        assert!(
+            refused.contains(&format!("`{field}` of")),
+            "{written}: {refused}"
+        );
+        // An open representation may be kept, a type's parameters are seen however it is, and what is seen through an alias is told of by the alias.
+        assert_eq!(
+            refused.contains("keep the representation of"),
+            written.contains(": pub Type"),
+            "{written}: {refused}"
+        );
+        assert_eq!(
+            refused.contains("make `Shown` private"),
+            written.contains("Shown"),
+            "{written}: {refused}"
+        );
+        assert_eq!(
+            typecheck(&beside_a_box("pub Type", fields, written)),
+            Ok(()),
+            "{written}"
+        );
+    }
+}
+
+/// What reads the field where only its readers see it, or reads it through a function, is accepted, and so is a read nobody wrote: a proof the elaborator found, and an implicit solved through a function's body.
+#[test]
+fn a_signature_that_states_no_private_field_is_accepted() {
+    for written in [
+        "mod Pick {
+            use /std/{Nat}
+            use /std/Bool/{Holds}
+            pub concept Pick(A: Type): Type { pick(A) -> Nat/Below(10) }
+            pub let need(A: Type, use /Box/Pick/Pick(A), a: A, @_: Holds(/Box/Pick/Pick/pick(a).number < 10)) -> Nat => 0;
+         }",
+        "mod Pick {
+            use /std/{Nat}
+            use /std/Bool/{Holds}
+            pub concept Pick(A: Type): Type { pick(A) -> Nat/Below(10) }
+            pub let need(A: Type, held: /Box/Pick/Pick(A), a: A, @_: Holds(held.pick(a).number < 10)) -> Nat => 0;
+         }",
+        "let need(b: Box, @_: Holds(b.port.number < 10)) -> Nat => 0;",
+        "mod Beneath { use /std/{Nat} use /std/Bool/{Holds} let need(b: /Box/Box, @_: Holds(b.port.number < 10)) -> Nat => 0; }",
+        "pub struct Shut: Type { of: Box, low: Holds(of.port.number < 10) }",
+        "struct Open: pub Type { of: Box, low: Holds(of.port.number < 10) }",
+        "pub let port(b: Box) -> Nat => b.port.number;
+         pub let need(b: Box, @_: Holds(port(b) < 10)) -> Nat => 0;
+         pub let below(b: Box) -> Holds(port(b) < 10) => b.port.below;",
+        "pub let number(b: Box) -> Nat => b.port.number;
+         pub let ten(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+         pub let same(b: Box) -> Eq()(ten(number(b)), ten(number(b))) => Eq/refl();",
+        "pub let shown(b: Box) -> Option(Nat) => Option/some(b.port.number);
+         pub let inner(@n: Nat, p: Eq()(Option/some(n), Option/some(n))) -> Nat => 0;
+         pub let read(b: Box, p: Eq()(shown(b), shown(b))) -> Eq()(inner(p), 0) => Eq/refl();",
+    ] {
+        let source = beside_a_box("Type", "port: Nat/Below(10)", written);
+        assert_eq!(typecheck(&source), Ok(()), "{written}");
+    }
+}
+
+/// A field read off a declaration is one term wherever it is written, and each signature of a recursion that writes it answers for it: the public member is refused where a private one, elaborated ahead of it, wrote the same read.
+#[test]
+fn a_field_read_off_a_declaration_is_answered_for_by_each_signature_that_writes_it() {
+    const RECURSION: &str = "pub let config: Box = Box { port = Nat/Below/of(3) };
+            let first(n: Nat, low: Holds(config.port.number < 10)) -> Nat =>
+                match n | 0 => 0 | p + 1 => second(p, low) end;
+            pub let second(n: Nat, low: Holds(config.port.number < 10)) -> Nat =>
+                match n | 0 => 0 | p + 1 => first(p, low) end;";
+    let within = |representation| beside_a_box(representation, "port: Nat/Below(10)", RECURSION);
+
+    let refused = typecheck(&within("Type")).expect_err("`second` states a private field");
+    assert!(refused.contains("private field exposed"), "{refused}");
+    assert!(refused.contains("second"), "{refused}");
+    assert_eq!(typecheck(&within("pub Type")), Ok(()));
+}

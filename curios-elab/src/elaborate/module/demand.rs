@@ -1863,6 +1863,7 @@ impl<'a> Demand<'a> {
         let (binders, lints) = decided.expect("an attempt that needed nothing is decided of");
         let settled = context.take_settled();
         let resolved = context.take_resolved();
+        let exposed = context.take_exposed();
         // What the attempt that stands asked of the declarations around it is its declaration's.
         let trace = context.take_trace();
         sample!("demand::asked", trace.len());
@@ -1885,6 +1886,7 @@ impl<'a> Demand<'a> {
                 settled,
                 binders,
                 resolved,
+                exposed,
             },
             mark,
         })

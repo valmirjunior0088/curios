@@ -3331,7 +3331,7 @@ fn a_guard_over_an_item_read_in_bounds_is_met_past_a_match_on_a_field() {
     }
 }
 
-/// A bound is proved from a private field where its author may read it, inside the module and beneath it, and nowhere else, whether the bound names the field or a call unfolds to it. A sealed concept's method is anyone's to call, so what it answers states its bound everywhere.
+/// A bound is proved from a private field where its author may read it, inside the module and beneath it, and nowhere else, whether the call's own bound or the goal unfolds to it. A sealed concept's method is anyone's to call, so what it answers states its bound everywhere.
 #[test]
 fn a_bound_is_proved_from_no_field_its_author_may_not_read() {
     const NEEDED: &str = "let row(b: /Box/Box) -> Nat => /Box/need(b);";
@@ -3349,7 +3349,8 @@ fn a_bound_is_proved_from_no_field_its_author_may_not_read() {
             use /std/{Nat, prove}
             use /std/Bool/{Holds}
             pub struct Box: REPRESENTATION { limit: (Nat) -> Nat/Below(10), port: Nat/Below(10) }
-            pub let need(b: Box, @_: Holds(b.port.number < 10)) -> Nat => 0;
+            pub let port(b: Box) -> Nat => b.port.number;
+            pub let need(b: Box, @_: Holds(port(b) < 10)) -> Nat => 0;
             pub let at(b: Box, n: Nat) -> Nat => b.limit(n).number;
             INSIDE
             mod Beneath {

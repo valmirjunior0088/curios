@@ -703,3 +703,34 @@ pub let row(k: Kind, x: Reply(k)) -> Option(Str) =>
         answers_as_the_whole_compile_does(&edited, &baseline);
     }
 }
+
+/// A field a signature reads is exposed by an edit elsewhere, a `pub` written on the signature's module or one taken from the structure's representation, and is refused over the baseline as it is whole.
+#[test]
+fn a_field_exposed_by_a_pub_elsewhere_is_refused_over_a_baseline() {
+    let edited = "
+mod Box {
+    use /std/{Nat}
+    pub struct Box: Type { port: Nat/Below(10) }
+    pub mod Within {
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+        pub let need(b: /lib/Box/Box, @_: Holds(b.port.number < 10)) -> Nat => 0;
+    }
+}
+";
+    let Err(whole) = compile_modules(&mounted("lib", edited)) else {
+        panic!("the field is exposed");
+    };
+    assert!(whole.contains("private field exposed"), "{whole}");
+
+    for (moved, stood) in [
+        ("pub mod Within", "mod Within"),
+        ("Box: Type", "Box: pub Type"),
+    ] {
+        let baseline = unit_of(&edited.replace(moved, stood));
+        let Err(over) = recompile_over(edited, &baseline) else {
+            panic!("over `{stood}` the field is exposed");
+        };
+        assert_eq!(over, whole, "{stood}");
+    }
+}

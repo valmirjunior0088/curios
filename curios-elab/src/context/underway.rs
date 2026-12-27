@@ -7,7 +7,7 @@ use {
         Attempt, CheckedTerms, Credits, DeclaredWitnesses, EmbeddingSite, LoneArm, Needs, Posture,
         Sites,
     },
-    crate::{Helping, Resolved, SettledPlace, Traces},
+    crate::{Exposed, Helping, Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
     curios_core::{
         ArgumentSite, Declarations, Definitions, Extent, Free, Global, RecGroup, Sharing,
@@ -92,6 +92,8 @@ pub struct Underway<'s> {
     pub settled: Vec<SettledPlace>,
     /// What each word written in the declaration under way that elaboration resolved names, where it is written ([`Resolved`]): taken into its record where it is filed (`Context::take_resolved`), and taken back with what an item that is refused or void wrote (`ItemMark`).
     pub resolved: Vec<(Extent, Resolved)>,
+    /// Each field of a kept representation the signatures of the declaration under way write ([`Exposed`]): taken into its record and taken back as `resolved` is.
+    pub exposed: Vec<Exposed>,
     /// The declarations that elaborated, where the walk refused, with the record of each, taken where it ends (`Context::hold_elaborated`): what `Context::observed` hands out beside the lints.
     pub elaborated: Option<(Definitions, Traces)>,
     // Every term elaboration settled, with the type it settled at; see [`CheckedTerms`].
@@ -149,6 +151,7 @@ impl Default for Underway<'_> {
             entry: Vec::new(),
             settled: Vec::new(),
             resolved: Vec::new(),
+            exposed: Vec::new(),
             elaborated: None,
             checked: CheckedTerms::default(),
             posture: Posture::default(),

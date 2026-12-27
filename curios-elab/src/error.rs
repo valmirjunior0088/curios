@@ -1789,6 +1789,7 @@ macro_rules! parts {
             }
             | Self::UseEntryOutsideConcept { name: _ }
             | Self::PrivateField { name: _, field: _ }
+            | Self::ExposedField { by: _, seen: _, representation: _, structure: _, field: _ }
             | Self::PrivateRepresentation { name: _ }
             | Self::NoDerivation { concept: _ }
             | Self::DeriveOutsideWitness
@@ -2257,6 +2258,16 @@ pub enum Error {
         name: Global,
         field: String,
     },
+    /// A declaration states a field of a structure whose representation is private to a module, and is seen outside it.
+    ExposedField {
+        by: Global,
+        /// The alias it is seen by there, where that is not its own name.
+        seen: Option<Box<Global>>,
+        /// Whether what `by` states is an open representation, which it may keep.
+        representation: bool,
+        structure: Global,
+        field: String,
+    },
     /// Constructing or eliminating a nominal type whose representation is private, from outside the declaring module's subtree.
     PrivateRepresentation {
         name: Global,
@@ -2645,6 +2656,7 @@ variants!(Error {
     UseEntryOutsideConcept,
     SpreadBaseTypeMismatch,
     PrivateField,
+    ExposedField,
     PrivateRepresentation,
     NoDerivation,
     Underivable,
@@ -3327,6 +3339,21 @@ impl Error {
         Self::PrivateField {
             name,
             field: field.into(),
+        }
+    }
+
+    pub fn exposed_field(
+        [by, seen]: [Global; 2],
+        representation: bool,
+        structure: Global,
+        field: String,
+    ) -> Self {
+        Self::ExposedField {
+            by,
+            seen: (seen != by).then(|| Box::new(seen)),
+            representation,
+            structure,
+            field,
         }
     }
 

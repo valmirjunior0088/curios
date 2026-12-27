@@ -5,11 +5,13 @@
 //! **Where a site is opened.** A `let`'s binder where `elaborate_let` binds it, against the region its block is checked at; a lambda's parameter where its type is checked; a match pattern's binder where the matrix compiler binds it, by a `let` of its own, as a slot ([`Context::note_pattern_site`]); and a match pattern's `_` where the matrix compiler reads the column it stands at, at the type the column carries off the one it was taken out of, and otherwise at its type inferred under the allowance as a class is decided ([`Context::open_column_site`]). An arm's whole `_` holds no place and opens nothing.
 
 use {
+    super::Stating,
     crate::{
-        Binders, Context, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead, Resolved, SettledPlace,
-        Traces, bang_runs, elaborate, has_witness_at, is_prop, recorded, reduce_with, site_lints,
-        synth_neutral, zonk_solved_term_metas,
+        Binders, Context, Exposed, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead, Resolved,
+        SettledPlace, Traces, bang_runs, elaborate, has_witness_at, is_prop, recorded, reduce_with,
+        site_lints, synth_neutral, zonk_solved_term_metas,
     },
+    curios_common::Plicity,
     curios_core::{
         Bound, Definitions, Extent, Free, Global, HeadKey, Proj, Subterm, Term, Unread,
         WrittenBinder,
@@ -457,6 +459,68 @@ impl Context<'_> {
             }
         }
         resolved
+    }
+
+    /// Record that the field at `slot` of `structure` is written at `at` in what a declaration states, where the structure keeps its representation. A concept's is no such read: its methods are its interface, called by their paths wherever it is seen.
+    pub(crate) fn exposes(&mut self, structure: Global, slot: usize, at: Option<Extent>) {
+        if self.concept(&structure).is_some() {
+            return;
+        }
+        let declaration = self
+            .struct_decl(&structure)
+            .expect("a field read is a declared structure's");
+        if declaration.rep_public {
+            return;
+        }
+        let Some(member) = self.typing.frames.member().copied() else {
+            return;
+        };
+        let Some(stating) = member.stating else {
+            return;
+        };
+        let fields = declaration.fields();
+        let (_, label) = fields
+            .members()
+            .nth(slot)
+            .expect("a slot read is one of its structure's fields");
+        // A field of no label is written by its place among the plain ones.
+        let field = match label.filter(|label| !label.is_empty()) {
+            Some(label) => label.to_string(),
+            None => fields
+                .members()
+                .take(slot)
+                .filter(|(mark, _)| *mark == Plicity::Explicit)
+                .count()
+                .to_string(),
+        };
+        self.underway.exposed.push(Exposed {
+            by: member.declaration,
+            representation: stating == Stating::Representation,
+            structure,
+            field,
+            at,
+        });
+    }
+
+    /// How many reads are recorded since the last record was filed: what an item that is refused or void takes back to ([`Context::truncate_exposed`]).
+    pub(crate) fn exposed_mark(&self) -> usize {
+        self.underway.exposed.len()
+    }
+
+    /// Take back each read recorded since `mark`.
+    pub(crate) fn truncate_exposed(&mut self, mark: usize) {
+        self.underway.exposed.truncate(mark);
+    }
+
+    /// Take the reads of the declaration filed now, each once: a term elaborated again records it again.
+    pub(crate) fn take_exposed(&mut self) -> Vec<Exposed> {
+        let mut exposed = Vec::new();
+        for read in std::mem::take(&mut self.underway.exposed) {
+            if !exposed.contains(&read) {
+                exposed.push(read);
+            }
+        }
+        exposed
     }
 
     /// The lints of the declaration declaring `names`, its attempt over, `written` being the name it, or each member of a recursion, is written as: those the lowering decided, and where it `stands`, those its elaboration decides. What a written binder is read by rests on every proof the declaration holds having been read, so one refused, withheld or held with a goal is told of no binder: it was not read whole, and a binder nothing reads in it may be one its mended text does, as a `_` that binds `{}` in it may bind another type there.

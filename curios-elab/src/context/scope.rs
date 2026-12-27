@@ -3,7 +3,7 @@
 use {
     super::{
         Bracket, DefEntry, EntryName, Frames, Height, KeptView, KeptWindow, MemberUnderway,
-        Withheld,
+        Stating, Withheld,
     },
     crate::{
         Context, DeadArm, Error, HeldFrames, KeyHead, Passed, Question, ScrutineeEntry, Whose,
@@ -190,9 +190,38 @@ impl<'s> Context<'s> {
         name: &Global,
         f: impl FnOnce(&mut Self) -> Result<R, Error>,
     ) -> Result<R, Error> {
+        self.as_member(name, None, f)
+    }
+
+    /// [`Context::within_member`], where `f` elaborates the type `name` states to whoever sees it. Each field of a kept representation written there is recorded ([`Context::exposes`]).
+    pub(crate) fn within_signature<R>(
+        &mut self,
+        name: &Global,
+        f: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        self.as_member(name, Some(Stating::Type), f)
+    }
+
+    /// [`Context::within_signature`], where `f` elaborates the fields or constructors of a representation `name` opens.
+    pub(crate) fn within_representation<R>(
+        &mut self,
+        name: &Global,
+        f: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        self.as_member(name, Some(Stating::Representation), f)
+    }
+
+    /// Run `f` in a frame of `name`'s, `stating` being what it elaborates of what `name` states.
+    fn as_member<R>(
+        &mut self,
+        name: &Global,
+        stating: Option<Stating>,
+        f: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<R, Error> {
         let member = MemberUnderway {
             declaration: *name,
             island: self.own_island(name),
+            stating,
         };
         let enclosing = self.island().copied();
         let (result, stood) = self.with_frame(|context| {
