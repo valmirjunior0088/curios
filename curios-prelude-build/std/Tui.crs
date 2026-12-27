@@ -79,7 +79,7 @@ pub mod Directive
 pub use Directive/{let Directive}
 
 use /std/{Nat, Bool, List, Option, Result, Io, Tty, Channel}
-use /std/time/{Duration}
+use /std/time/{Duration, Instant}
 
 --- A program the loop drives: a model, how an event changes it, and what it looks like.
 pub struct Tui(M: Type, E: Type): pub Type {
@@ -281,7 +281,9 @@ let deadline(children: Io/Scope, s: Session) -> Io(Option(Io/Task({}))) =>
     match Session/reports_size(s)
     | true => Io/pure(Option/none())
     | false =>
-        let task = Io/spawn(children, Io/sleep(Duration/of_millis(100)))!;
+        let now = Instant/now()!;
+        let due = Instant/add(now, Duration/of_millis(100));
+        let task = Io/spawn(children, Io/sleep_until(due))!;
         Io/pure(Option/some(task))
     end;
 

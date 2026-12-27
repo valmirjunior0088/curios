@@ -257,6 +257,27 @@ fn a_paste_is_told_as_it_arrives() {
     }
 }
 
+// A terminal that answers nothing it is asked has its session opened once it has kept it waiting a second, however long its user types on: with a key every four tenths of a second, the three of that second are the first read's, and each one after them is a read of its own.
+#[test]
+fn a_terminal_that_answers_nothing_is_waited_on_for_a_second_whoever_types() {
+    let (host, io) = MockHost::builder()
+        .tty_size(4, 2)
+        .stdin_chunks(vec![b"a"; 6])
+        // When the session began to wait, and then twice for each arrival it waits for: once for what is left of the second, and once as its wait begins.
+        .mono(
+            [0, 0, 0, 400, 400, 800, 800, 1_200, 1_200]
+                .map(|millis: i64| (millis / 1_000, (millis % 1_000 * 1_000_000).unsigned_abs())),
+        )
+        .build();
+    run_text(READING_PROGRAM, host).expect("the input ends");
+    let output = String::from_utf8_lossy(&io.output()).into_owned();
+
+    assert!(
+        output.contains("reads key,key,key key key key closed"),
+        "{output:?}"
+    );
+}
+
 // What was read and is no input yet is dropped where the terminal is handed over: a paste left open is told as cut, and one cut past its opening marker's second byte, which no wait ends, is not told at all. The key after the session has the terminal back is that key. The control holds nothing.
 #[test]
 fn a_release_drops_what_no_read_has_decoded() {

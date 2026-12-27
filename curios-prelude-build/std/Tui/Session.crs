@@ -85,11 +85,12 @@ let arrival(from: Bool, come: Bool, held: Bytes) -> Io/Reader/Step(held, Bool, {
 let Opening: Type =
     {inputs: List(Input), replies: List(Reply), pasting: Bool};
 
--- What the terminal answers of what it was asked, and the inputs that came with the answers, after `so_far`: read until the device attributes arrive, the input ends, or the terminal keeps the session waiting past `patience`.
-let answered(input: Io/Reader(Tty), so_far: Opening) -> Io/Try(Io/Error, Opening) =>
+-- What the terminal answers of what it was asked, and the inputs that came with the answers, after `so_far`: read until the device attributes arrive, the input ends, or `until` passes. Only an arrival that holds an answer moves `until` on, `patience` from then: a key is its user's and says nothing of the terminal.
+let answered(input: Io/Reader(Tty), until: Instant, so_far: Opening) -> Io/Try(Io/Error, Opening) =>
+    let now = Instant/now()!;
     let next =
         Io/timeout(
-            patience,
+            Instant/diff(until, now),
             Io/Try/run(
                 Io/Reader/take(
                     input,
@@ -110,7 +111,13 @@ let answered(input: Io/Reader(Tty), so_far: Opening) -> Io/Try(Io/Error, Opening
                 pasting = read.pasting);
         match List/contains(read.replies, Reply/attributes())
         | true => Io/Try/pure(all)
-        | false => answered(input, all)
+        | false =>
+            match read.replies
+            | [] => answered(input, until, all)
+            | [_, .._] =>
+                let heard = Instant/now()!;
+                answered(input, Instant/add(heard, patience), all)
+            end
         end
     end;
 
@@ -128,7 +135,12 @@ pub let open(s: Io/Scope) -> Io/Try(Io/Error, Session) =>
     let () = Tty/raw(s, t, leaving)!;
     let input = Io/Reader/new(t)!;
     let () = Io/write(t, 0x[..screen, ..asked])!;
-    let read = answered(input, (inputs = [], replies = [], pasting = false))!;
+    let begun = Instant/now()!;
+    let read =
+        answered(
+            input,
+            Instant/add(begun, patience),
+            (inputs = [], replies = [], pasting = false))!;
     let support = supported(read.replies);
     let () = Io/write(t, entering(support))!;
     let size = Tty/size(t)!;
