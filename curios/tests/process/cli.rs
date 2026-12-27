@@ -88,7 +88,14 @@ fn a_pipe_is_drawn_plain_unless_the_flag_or_the_variable_asks_for_the_tree() {
     assert!(drawn(&[], Some("plain")).starts_with(plain));
     assert!(drawn(&["--progress", "plain"], Some("live")).starts_with(plain));
 
-    let refused = narrated(&[], Some("tree"));
+    // Refused before it reads a program, so it is given none: writing one would race its exit.
+    let refused = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .env(PROGRESS, "tree")
+        .args(["run", "-"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("run the compiler");
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     assert!(
         String::from_utf8_lossy(&refused.stderr).starts_with(
