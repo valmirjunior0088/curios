@@ -577,3 +577,30 @@ fn a_directory_listed_whole_answers_every_path_beneath_it() {
     assert_eq!(listed(b"data/b.txt"), Err(Failure::NotDirectory.into()));
     assert_eq!(listed(b"nowhere"), Err(Failure::NotFound.into()));
 }
+
+/// A path that leads through a file leads nowhere, and every row that looks for something there says so, as the system does, where a path nothing is at is `NotFound`.
+#[test]
+fn a_path_that_leads_through_a_file_is_told_so_by_every_row() {
+    let (host, _io) = MockHost::builder().files([("f", "x")]).build();
+    let path = |name: &str| Box::<[u8]>::from(name.as_bytes());
+
+    for (name, why) in [
+        ("f/x", Failure::NotDirectory),
+        ("f/x/y", Failure::NotDirectory),
+        ("no", Failure::NotFound),
+    ] {
+        assert_eq!(host.file_open(path(name), Mode::Read), Err(why), "{name}");
+        assert_eq!(host.file_stat(path(name)), Err(why), "{name}");
+        assert_eq!(host.file_link_stat(path(name)), Err(why), "{name}");
+        assert_eq!(host.file_remove(path(name)), Err(why), "{name}");
+        assert_eq!(host.file_rename(path(name), path("to")), Err(why), "{name}");
+        for whole in [false, true] {
+            assert_eq!(host.dir_list(path(name), whole), Err(why.into()), "{name}");
+            assert_eq!(
+                host.dir_remove(path(name), whole),
+                Err(why.into()),
+                "{name}"
+            );
+        }
+    }
+}

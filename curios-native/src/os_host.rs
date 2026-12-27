@@ -2493,8 +2493,13 @@ impl HostOps for OsHost {
 
         let metadata = match std::fs::metadata(path) {
             Ok(metadata) => metadata,
-            // Following the link found nothing. `symlink_metadata` tells a dangling link from a path with nothing at all, and it is the one case the `symlink` kind is reported.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // Following the link found nothing, or led through a file. `symlink_metadata` tells a dangling link from a path with nothing at all, and it is the one case the `symlink` kind is reported.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
                 return match std::fs::symlink_metadata(path) {
                     Ok(link) if link.file_type().is_symlink() => stat(FileKind::Symlink, &link),
                     _ => Err(failure_from_error(error)),

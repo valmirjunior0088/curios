@@ -723,3 +723,29 @@ fn removing_a_tree_removes_a_link_in_it_and_not_what_it_names() {
 
     assert_eq!(written, "removed false outside/kept");
 }
+
+/// Nothing is at a path that leads through a file, and asking says so on the system that answers a lookup there with a failure: the removal beside the questions is told of it.
+#[test]
+fn nothing_is_found_beneath_a_real_file() {
+    let written = reported(
+        "os-beneath-a-file",
+        r#"
+        let program() -> Io/Try(Io/Error, {}) =>
+            let () = File/write_all(Path/of_str("${path}.file"), 0x[])!;
+            let beneath = Path/of_str("${path}.file/x");
+            let there = /std/fs/exists(beneath)!;
+            let file = /std/fs/is_file(beneath)!;
+            let directory = /std/fs/is_dir(beneath)!;
+            let removed = Io/Try/run(/std/fs/remove_file(beneath))!;
+            let why =
+                match removed
+                | failure(Io/Error { why = not_directory() }) => "not a directory"
+                | _ => "another answer"
+                end;
+            let told = Str/join([/std/Bool/to_str(there), /std/Bool/to_str(file), /std/Bool/to_str(directory), why], " ");
+            File/write_all(Path/of_str("${path}"), Str/to_bytes(told));
+        "#,
+    );
+
+    assert_eq!(written, b"false false false not a directory");
+}

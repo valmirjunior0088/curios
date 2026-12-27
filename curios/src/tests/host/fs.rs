@@ -264,3 +264,25 @@ fn a_temporary_prefix_holding_a_slash_is_refused_where_it_is_written() {
     assert!(refusal.contains("undischarged bound"), "{refusal}");
     assert!(refusal.contains("`plain`"), "{refusal}");
 }
+
+/// Nothing is at a path that leads through a file, and asking says so: what does something there is told that the file is no directory.
+#[test]
+fn nothing_is_found_beneath_a_file() {
+    let source = program(
+        r#"
+            let beneath = Path/of_str("data/a.txt/x");
+            let there = fs/exists(beneath)!;
+            let file = fs/is_file(beneath)!;
+            let directory = fs/is_dir(beneath)!;
+            let removed = Io/Try/run(fs/remove_file(beneath))!;
+            Io/Try/pure(Str/join([Bool/to_str(there), Bool/to_str(file), Bool/to_str(directory), show_unit(removed)], " "))
+        "#,
+    );
+
+    let (host, io) = seeded();
+    run_text(&source, host).expect("expected result");
+    assert_eq!(
+        io.output(),
+        b"false false false data/a.txt/x: it is not a directory"
+    );
+}

@@ -155,6 +155,26 @@ fn a_private_file_and_directory_are_their_owners_alone() {
     );
 }
 
+/// A link that leads to nothing is there, whether the name it holds is missing or leads through a file, and what stands beneath a file is not.
+#[test]
+fn a_link_that_leads_to_nothing_is_a_link() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-stat", "dangling");
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    std::fs::write(dir.join("file"), b"").expect("a file");
+    unix::fs::symlink(dir.join("missing"), dir.join("dangling")).expect("a link");
+    unix::fs::symlink(dir.join("file/x"), dir.join("through")).expect("a link");
+    let kind = |name: &str| {
+        host.file_stat(dir.join(name).into_os_string().into_vec().into())
+            .map(|stat| stat.kind)
+    };
+
+    assert_eq!(kind("dangling"), Ok(FileKind::Symlink));
+    assert_eq!(kind("through"), Ok(FileKind::Symlink));
+    assert_eq!(kind("missing"), Err(Failure::NotFound));
+    assert_eq!(kind("file/x"), Err(Failure::NotDirectory));
+}
+
 /// `file_link_stat` reads a symbolic link as itself, where `file_stat` reads what it names: a link to a directory is a directory to one and a link to the other, and the directory itself is a directory to both.
 #[test]
 fn a_link_is_read_as_itself_where_stat_follows_it() {

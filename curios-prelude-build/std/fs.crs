@@ -107,11 +107,12 @@ let kind_is(path: Path, want: (Kind) -> Bool) -> Io/Try(Io/Error, Bool) =>
     let r = Io/Try/run(stat(path))!;
     match r
     | success(m) => Io/Try/pure(want(m.kind))
-    | failure(Io/Error { why = not_found() }) => Io/Try/pure(false)
+    | failure(Io/Error { why = not_found() }) | failure(Io/Error { why = not_directory() }) =>
+        Io/Try/pure(false)
     | failure(e) => Io/Try/raise(e)
     end;
 
---- Whether anything is at `path`.
+--- Whether anything is at `path`: nothing is where the path leads through a file.
 pub let exists(path: Path) -> Io/Try(Io/Error, Bool) =>
     kind_is(path, (_) => true);
 

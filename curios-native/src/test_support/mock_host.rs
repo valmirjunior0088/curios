@@ -66,17 +66,26 @@ impl MockDisk {
         path == ROOT || self.dirs.contains(path)
     }
 
+    /// Refuse a `path` that leads through a file, as the system refuses it to every row alike, whatever is asked of it.
+    fn led_to(&self, path: &[u8]) -> Result<(), Failure> {
+        let mut above = std::iter::successors(parent_of(path), |path| parent_of(path));
+
+        match above.any(|path| self.files.contains_key(path)) {
+            true => Err(Failure::NotDirectory),
+            false => Ok(()),
+        }
+    }
+
     /// Refuse a `path` nothing can be made at, as the OS refuses it to a writing `file_open`, a `file_rename` and a `dir_create` alike: `NotDirectory` beneath a file, and `NotFound` under a directory that is not there. A bare name has no parent to miss, and an empty parent is the root, which is always there.
     fn placed(&self, path: &[u8]) -> Result<(), Failure> {
         let Some(parent) = parent_of(path).filter(|parent| !parent.is_empty()) else {
             return Ok(());
         };
-        let mut above = std::iter::successors(Some(parent), |path| parent_of(path));
+        self.led_to(path)?;
 
-        match () {
-            () if above.any(|path| self.files.contains_key(path)) => Err(Failure::NotDirectory),
-            () if !self.dirs.contains(parent) => Err(Failure::NotFound),
-            () => Ok(()),
+        match self.dirs.contains(parent) {
+            true => Ok(()),
+            false => Err(Failure::NotFound),
         }
     }
 
@@ -212,17 +221,20 @@ impl MockFileSystem {
     }
 
     /// `file_stat`: the kind and the size of what is at `path`.
-    fn stat(&self, path: &[u8]) -> Option<(FileKind, usize)> {
+    fn stat(&self, path: &[u8]) -> Result<(FileKind, usize), Failure> {
         let disk = self.inner.lock().expect(UNPOISONED);
+        disk.led_to(path)?;
 
         match disk.files.get(path) {
-            Some(contents) => Some((FileKind::File, contents.len())),
-            None => disk.is_dir(path).then_some((FileKind::Directory, 0)),
+            Some(contents) => Ok((FileKind::File, contents.len())),
+            None if disk.is_dir(path) => Ok((FileKind::Directory, 0)),
+            None => Err(Failure::NotFound),
         }
     }
 
     fn remove_file(&self, path: &[u8]) -> Result<(), Failure> {
         let mut disk = self.inner.lock().expect(UNPOISONED);
+        disk.led_to(path)?;
 
         match disk.files.remove(path) {
             Some(_) => Ok(()),
@@ -239,6 +251,7 @@ impl MockFileSystem {
         if from == ROOT || to == ROOT {
             return Err(Failure::Other(EBUSY));
         }
+        disk.led_to(from)?;
         disk.placed(to)?;
 
         if disk.files.contains_key(from) {
@@ -287,6 +300,7 @@ impl MockFileSystem {
 
     fn list(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
         let disk = self.inner.lock().expect(UNPOISONED);
+        disk.led_to(path)?;
 
         match () {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
@@ -298,6 +312,7 @@ impl MockFileSystem {
     /// Every path beneath the directory at `path` ([`MockDisk::tree`]), refused where [`list`](Self::list) refuses one.
     fn walk(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
         let disk = self.inner.lock().expect(UNPOISONED);
+        disk.led_to(path)?;
 
         match () {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
@@ -320,6 +335,7 @@ impl MockFileSystem {
 
     fn remove_dir(&self, path: &[u8]) -> Result<(), Failure> {
         let mut disk = self.inner.lock().expect(UNPOISONED);
+        disk.led_to(path)?;
 
         match () {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
@@ -338,6 +354,7 @@ impl MockFileSystem {
         let mut disk = self.inner.lock().expect(UNPOISONED);
         let beneath =
             |entry: &[u8]| entry.starts_with(path) && entry.get(path.len()) == Some(&b'/');
+        disk.led_to(path)?;
 
         if disk.files.remove(path).is_some() {
             return Ok(());
@@ -1078,18 +1095,15 @@ impl HostOps for MockHost {
 
         match mode {
             // A directory opens to be read alone.
-            Mode::Read | Mode::ReadWrite => match self.files.stat(&path) {
-                Some((FileKind::Directory, _)) if mode == Mode::ReadWrite => {
-                    Err(Failure::IsDirectory)
-                }
-                Some(_) => Ok(()),
-                None => Err(Failure::NotFound),
+            Mode::Read | Mode::ReadWrite => match self.files.stat(&path)? {
+                (FileKind::Directory, _) if mode == Mode::ReadWrite => Err(Failure::IsDirectory),
+                _ => Ok(()),
             },
             Mode::Write => self.files.truncate(&path),
             Mode::Append => self.files.ensure(&path),
             Mode::Create | Mode::CreatePrivate => match self.files.stat(&path) {
-                Some(_) => Err(Failure::AlreadyExists),
-                None => self.files.ensure(&path),
+                Ok(_) => Err(Failure::AlreadyExists),
+                Err(_) => self.files.ensure(&path),
             },
         }?;
 
@@ -1766,15 +1780,14 @@ impl HostOps for MockHost {
     fn file_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
         a_path(&path)?;
         // The scripted disk keeps no timestamps, so a modification time is the epoch.
-        match self.files.stat(&path) {
-            Some((kind, size)) => Ok(FileStat {
-                kind,
-                size: size as u64,
-                mtime_secs: 0,
-                mtime_nanos: 0,
-            }),
-            None => Err(Failure::NotFound),
-        }
+        let (kind, size) = self.files.stat(&path)?;
+
+        Ok(FileStat {
+            kind,
+            size: size as u64,
+            mtime_secs: 0,
+            mtime_nanos: 0,
+        })
     }
 
     fn file_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
