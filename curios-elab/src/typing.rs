@@ -2247,6 +2247,8 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
 }
 
 /// Refine a match's scrutinee to its case ([`refine_head`]) and the variables the case's index equations solve, as one solution: the local the scrutinee is, read through what a `let` stands for and what an arm around solved, is solved with them, to the case read through what they solve, and every equation in force is restated once ([`Context::solve`]), as the certifier restates it. A scrutinee that is no local is assumed first, so the solution restates its equation with the others.
+///
+/// **A variable is solved once.** One an arm around solved to a constructor or a literal is that value here, as it is to the certifier, so a second match on it solves nothing and re-types nothing: an arm at another case than the value's, which no value takes, is checked in the scope it stands in, wherever a local was bound and whichever way its type names the variable.
 pub fn refine_case(
     context: &mut Context,
     head: &Term,
@@ -2256,11 +2258,12 @@ pub fn refine_case(
     let case = value.substitute(solutions);
     let mut refined = solutions.to_vec();
     let mut moving = solutions.to_vec();
-    moving.extend(scrutinee_solution(&*context, head, &case));
     // A `let` and a variable an arm around this one solved are not solved here, each being read through what it already stands for.
     let scrutinee = matched_on(context, head);
     match solved_local(context, &scrutinee) {
         Some(name) => {
+            // The scrutinee's own name, where that is one an arm around solved to the variable solved here, moves with it.
+            moving.extend(scrutinee_solution(&*context, head, &case));
             refined.push((name, case.clone()));
             if !moving.iter().any(|(moved, _)| *moved == name) {
                 moving.push((name, case));
@@ -2274,7 +2277,7 @@ pub fn refine_case(
 }
 
 /// What the certifier, which reads a match's scrutinee by value, matches on in place of `scrutinee`: a local read through a `let` to what it stands for, and through a variable an arm around solved to its solution. Asked before an arm records its case, past which the local reads as that.
-fn matched_on(context: &Context, scrutinee: &Term) -> Term {
+pub fn matched_on(context: &Context, scrutinee: &Term) -> Term {
     let mut matched = scrutinee.clone();
     while let Subterm::Var(var) = &*matched
         && let Some(name) = var.as_free()
@@ -2345,7 +2348,7 @@ pub enum ScrutineeCase {
     Whole,
     /// That it is the case, its declared type kept: an equation a report writes a match on where elaboration wrote a function of it ([`Func::kept_side`]), whose arm is typed over the function's parameter and leaves the equation as it was declared.
     Value,
-    /// Nothing of it: the parameter of such a function, which nothing an arm is written with names and its scope does not hold.
+    /// Nothing of it: the parameter of such a function, which nothing an arm is written with names and its scope does not hold, or a local that already stands for a value of another case.
     Unbound,
 }
 

@@ -17,7 +17,7 @@ fn a_catch_all_is_checked_at_its_scrutinee() {
 fn an_effectful_scrutinee_is_not_a_value() {
     control(
         r#"
-        use /std/{Box, Eq, Bool, Str}
+        use /std/{Box, Bool, Str}
 
         let entry() -> /std/Io({}) =>
             let c = Box/new(true)!;
@@ -26,11 +26,9 @@ fn an_effectful_scrutinee_is_not_a_value() {
             let forged : Str =
                 match read
                 | true =>
-                    let p : Eq()(read, true) = Eq/refl();
                     let done = Box/change(c, (_: Bool) => (false, ()));
                     match read
                     | true => "second read true"
-                    | false => match p end
                     end
                 | false => "first read false"
                 end;
@@ -42,6 +40,9 @@ fn an_effectful_scrutinee_is_not_a_value() {
     )
     .refused(&[
         ("let read = Box/get(c)!;", "let read = Box/get(c);"),
+        ("{Box, Bool, Str}", "{Box, Eq, Bool, Str}"),
+        ("let done =", "let p : Eq()(read, true) = Eq/refl(); let done ="),
+        (r#"| true => "second read true""#, r#"| true => "second read true" | false => match p end"#),
     ])
     .by_elaborator_in(
         "/entry",

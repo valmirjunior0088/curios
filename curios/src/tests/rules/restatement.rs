@@ -152,9 +152,9 @@ fn a_guard_read_through_a_variable_an_outer_arm_solved_answers_nothing_after_the
     }
 }
 
-// An arm at another case than the one an arm around it solved its variable to is never taken, and still types its locals at its own case, so the guard is set aside there as in any other: solved `false` outside, `c` is `true` in the inner arm and `p` and `q` are units.
+// The same with no pack: the guard names `p` itself, which the split types again, and `q` beside it in the refusal.
 #[test]
-fn a_guard_settled_in_an_arm_of_a_solved_variable_answers_nothing_after_it() {
+fn a_guard_over_locals_a_split_types_again_answers_nothing_after_it() {
     control(
         r#"
         use /std/{Bool, Nat, Eq}
@@ -163,28 +163,22 @@ fn a_guard_settled_in_an_arm_of_a_solved_variable_answers_nothing_after_it() {
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
         let same(b: Bool) -> Bool => b;
 
-        let lemma(c: Bool, k: (Nat) -> Bool) -> Nat =>
-            match c
-            | true => 0
-            | false =>
-                let go(h: (F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
-                    match match h(p) - h(p) == 0 | true => k(0) | false => k(1) end
-                    | false => 0
-                    | true =>
-                        let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
-                        match k(9)
-                        | false => 0
-                        | true =>
-                            let _split: Nat =
-                                match c
-                                | true => let _u: Eq()(same(k(6)), k(6)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
-                                | false => 3
-                                end;
-                            let after: Holds(k(0)) = True/qed();
-                            4
-                        end
-                    end;
-                go((n) => n, 1, 0)
+        let lemma(c: Bool, k: (Nat) -> Bool, h: (F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
+            match match h(p) - h(p) == 0 | true => k(0) | false => k(1) end
+            | false => 0
+            | true =>
+                let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
+                match k(9)
+                | false => 0
+                | true =>
+                    let _split: Nat =
+                        match c
+                        | true => let _u: Eq()(same(k(6)), k(6)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
+                        | false => 3
+                        end;
+                    let after: Holds(k(0)) = True/qed();
+                    4
+                end
             end;
 
         /std/print("ok")
@@ -195,9 +189,9 @@ fn a_guard_settled_in_an_arm_of_a_solved_variable_answers_nothing_after_it() {
     .by_elaborator_in("/lemma", mismatched);
 }
 
-// With no guard at all: in the arm never taken `diff(h(p), h(q))` reduces to `0`, `p` and `q` being units there, and the reduct goes with the arm. The control claims after it what holds of numbers too.
+// With no guard at all: in the arm `true` `diff(h(p), h(q))` reduces to `0`, `p` and `q` being units there, and the reduct goes with the arm. The control claims after it what holds of numbers too.
 #[test]
-fn a_reduct_taken_in_an_arm_of_a_solved_variable_goes_with_it() {
+fn a_reduct_taken_in_an_arm_goes_with_it() {
     control(
         r#"
         use /std/{Bool, Nat}
@@ -207,20 +201,14 @@ fn a_reduct_taken_in_an_arm_of_a_solved_variable_goes_with_it() {
         let diff(a: Nat, b: Nat) -> Nat => a - b;
         let zero(n: Nat, _e: Holds(n == 0)) -> Nat => 1;
 
-        let lemma(c: Bool) -> Nat =>
-            match c
-            | true => 0
-            | false =>
-                let go(h: (F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
-                    let _split: Nat =
-                        match c
-                        | true => zero(diff(h(p), h(q)), True/qed())
-                        | false => 2
-                        end;
-                    let _after: Holds(diff(h(p), h(p)) == 0) = True/qed();
-                    3;
-                go((n) => n, 1, 0)
-            end;
+        let lemma(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
+            let _split: Nat =
+                match c
+                | true => zero(diff(h(p), h(q)), True/qed())
+                | false => 2
+                end;
+            let _after: Holds(diff(h(p), h(p)) == 0) = True/qed();
+            3;
 
         /std/print("ok")
         "#,

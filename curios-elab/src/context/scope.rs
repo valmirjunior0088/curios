@@ -6,7 +6,7 @@ use {
         Withheld,
     },
     crate::{
-        Context, DeadArm, Error, HeldFrames, KeyHead, Passed, Question, ScrutineeEntry,
+        Context, DeadArm, Error, HeldFrames, KeyHead, Passed, Question, ScrutineeEntry, Whose,
         at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance,
         zonk_solved_term_metas,
     },
@@ -188,6 +188,19 @@ impl<'s> Context<'s> {
         let dead = Rc::new(DeadArm::Indices {
             case: case.into(),
             scrutinee: scrutinee.into(),
+        });
+        self.typing.frames.rule_out(Rc::clone(&dead));
+
+        dead
+    }
+
+    /// Say that the arm whose frame is being elaborated is never taken, its scrutinee `guard` being a local that stands for a value of another case: the match is that value's arm, so this one may be left out. What the value is, a number past a name or a list ahead of one, is known where the arm is entered and decided by no reduction, so the arm is told of here and not where a refusal asks.
+    pub(crate) fn known_elsewhere(&mut self, guard: &Term) -> Rc<DeadArm> {
+        let dead = Rc::new(DeadArm::Guard {
+            arm: Whose::Own,
+            guard: guard.clone().into(),
+            case: self.certifier_spelling(guard).into(),
+            called: Vec::new(),
         });
         self.typing.frames.rule_out(Rc::clone(&dead));
 
@@ -455,7 +468,7 @@ impl<'s> Context<'s> {
         self.solve(solutions, solutions);
     }
 
-    /// Enter what a case solves: refine each variable of `refined`, assume again every local whose type names one of `moving`, and restate every equation in force under `refined`. The two lists differ by the scrutinee, where its case is recorded otherwise or was by an arm outside.
+    /// Enter what a case solves: refine each variable of `refined`, assume again every local whose type names one of `moving`, and restate every equation in force under `refined`. The two lists differ by the scrutinee's own name, where an arm outside solved it to the variable solved here.
     ///
     /// **One step, with nothing reduced inside it.** An equation settled between the re-typing and the restating would read the arm's types and outlive the arm.
     pub(crate) fn solve(&mut self, refined: &[(Free, Term)], moving: &[(Free, Term)]) {

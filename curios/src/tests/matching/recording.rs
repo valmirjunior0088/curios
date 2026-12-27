@@ -636,6 +636,50 @@ fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
     }
 }
 
+/// An arm of a second match on a variable, at another case than the variable stands for, is told as never taken where the value is a number past a name or a list ahead of one, which no reduction tells from the arm's case. A bound given up in it is told the same, and so is a match on a proof that the case would have refuted.
+#[test]
+fn an_arm_at_another_case_than_a_solved_variables_value_says_so() {
+    for (binders, arms, said) in [
+        (
+            "n: Nat",
+            "match n | 0 => 0 | k + 1 => match n | 0 => ${body} | _ + 1 => k end end",
+            "its guard `n` is always `k + 1`",
+        ),
+        (
+            "xs: List(Nat)",
+            "match xs | [] => 0 | [h, ..t] => match xs | [] => ${body} | [_, .._] => h + List/length(t) end end",
+            "its guard `xs` is always `[h, ..t]`",
+        ),
+    ] {
+        for (body, refusal) in [
+            (WRONG, "type mismatch"),
+            ("unproved(0)", "undischarged bound"),
+        ] {
+            let report = told(binders, &fill!(arms, body));
+
+            assert!(
+                report.contains(refusal)
+                    && report.contains(&format!(
+                        "this arm is never taken\n│  {said}\n│  the arm may be left out"
+                    )),
+                "{report}"
+            );
+        }
+    }
+
+    let report = told(
+        "n: Nat",
+        "match n | 0 => 0 | k + 1 => let kept(p: Holds(0 < n)) -> Nat => match n | 0 => match p end | _ + 1 => k end; kept(True/qed()) end",
+    );
+    assert!(
+        report.contains("missing arm")
+            && report.contains(
+                "this arm is never taken\n│  its guard `n` is always `k + 1`\n│  the arm may be left out"
+            ),
+        "{report}"
+    );
+}
+
 /// An arm that contradicts a case recorded at another term than its guard still names the guard as it was written. In the second the inner match recorded nothing, `p.0` being `0` there already.
 #[test]
 fn a_contradicted_guard_recorded_at_another_term_is_named_as_written() {

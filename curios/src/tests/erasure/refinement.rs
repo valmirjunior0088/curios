@@ -92,7 +92,7 @@ fn a_dispatchs_last_arm_is_erased_past_its_keys() {
     }
 }
 
-// An arm at a case its scrutinee is already settled against is typed by nobody, so erasure reads nothing in it: the second match on one value, and the mixed arms of a pair of it, at each carrier a match splits.
+// An arm at a case its scrutinee is already settled against is no part of what elaboration hands on, the match being the arm of the scrutinee's value, so erasure reads nothing in it: the second match on one value, and the mixed arms of a pair of it, at each carrier a match splits. Each reads `x` as the arm around it does, and calls `gone`, which the program handed on states and names nowhere else.
 #[test]
 fn an_arm_no_value_takes_is_erased_as_one_nothing_reaches() {
     for (carrier, one, other, value) in [
@@ -107,6 +107,7 @@ fn an_arm_no_value_takes_is_erased_as_one_nothing_reaches() {
                 use /std/{Bool, Nat, List, Option}
                 induct Side: pub Type | left() | right() end
                 let At(b: ${carrier}) -> Type => match b | ${one} => Option(Nat) | ${other} => {Nat, Nat} end;
+                let gone(n: Nat) -> Nat => n;
                 let f(b: ${carrier}, x: At(b)) -> Nat => ${body};
                 /std/print(Nat/to_str(f(${value}, Option/some(3))))
                 "#,
@@ -122,21 +123,23 @@ fn an_arm_no_value_takes_is_erased_as_one_nothing_reaches() {
             "match x | (a, c) => a + c end",
         );
         let twice = fill!(
-            "match b | ${one} => match b | ${one} => ${option} | ${other} => ${pair} end | ${other} => 2 end",
+            "match b | ${one} => match b | ${one} => ${option} | ${other} => gone(${option}) end | ${other} => 2 end",
             one,
             other,
-            option,
-            pair
+            option
         );
         let paired = fill!(
-            "match (b, b) | (${one}, ${one}) => ${option} | (${other}, ${other}) => ${pair} | (${one}, ${other}) => ${pair} | (${other}, ${one}) => ${option} end",
+            "match (b, b) | (${one}, ${one}) => ${option} | (${other}, ${other}) => ${pair} | (${one}, ${other}) => gone(${option}) | (${other}, ${one}) => gone(${pair}) end",
             one,
             other,
             option,
             pair
         );
         for body in [twice, paired] {
-            assert_eq!(run(&source(&body)), b"3", "{carrier}: {body}");
+            let source = source(&body);
+            assert_eq!(run(&source), b"3", "{carrier}: {body}");
+            let handed = core_elab(&source);
+            assert_eq!(handed.matches("/gone").count(), 1, "{handed}");
         }
     }
 }

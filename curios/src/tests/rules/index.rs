@@ -1,6 +1,6 @@
 //! Index inversion and K: what forces a binder, and what may not excuse an omitted arm.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 // The large-elimination guard again, at its *singleton* rung. A one-constructor proposition may eliminate into data only when every payload binder is *pinned* by the constructor's index targets, as `Eq`'s `refl(@z) : (z, z)` recovers `z`; a payload that is a proof is not excused.
 //
@@ -735,6 +735,75 @@ fn a_scrutinee_keeps_its_cases_type_under_a_further_arm() {
     )
     .refused(&[("takes(@f(k), i)", "takes(@g(0), i)")])
     .by_elaborator_in("/held", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A second match on a variable an arm around it solved solves nothing, so its arm at the other case, which no value takes, reads each local as the arm around does: one bound outside both matches or between them, its type naming the variable or a `let` of it. A local answers for itself there, at the goal the match stands at, stated outside both matches or between them. Each refusal reads one, or answers the goal, as the case the arm is written at.
+#[test]
+fn an_arm_no_value_takes_is_typed_in_the_scope_it_stands_in() {
+    for (bound, matched) in [("", "b"), ("let a = b;", "a")] {
+        let program = control(
+            &fill!(
+                r#"
+        use /std/{Bool, Nat, Option}
+        use /std/Bool/{True, Holds}
+
+        let At(b: Bool) -> Type => match b | true => Option(Nat) | false => {Nat, Nat} end;
+
+        let held(x: Option(Nat)) -> Nat => match x | some(n) => n | none() => 0 end;
+        let paired(x: {Nat, Nat}) -> Nat => x.0 + x.1;
+        let pair: {Nat, Nat} = (0, 0);
+
+        let itself(b: Bool, x: At(b)) -> At(b) =>
+            match b
+            | true => ${bound} match ${matched} | true => x | false => x end
+            | false => x
+            end;
+
+        let stated(b: Bool, x: At(b)) -> At(b) =>
+            match b
+            | true =>
+                ${bound}
+                let read(z: At(${matched})) -> At(${matched}) => match ${matched} | true => z | false => z end;
+                read(x)
+            | false => x
+            end;
+
+        let outside(b: Bool, x: At(b)) -> Nat =>
+            match b
+            | true => ${bound} match ${matched} | true => 0 | false => held(x) end
+            | false => paired(x)
+            end;
+
+        let between(b: Bool, x: At(b)) -> Nat =>
+            match b
+            | true =>
+                ${bound}
+                let read(y: At(${matched})) -> Nat => match ${matched} | true => 3 | false => held(y) end;
+                read(x)
+            | false => paired(x)
+            end;
+
+        let proved(b: Bool, p: Holds(b), x: At(b)) -> Nat =>
+            match p | refl() => ${bound} match ${matched} | false => held(x) | true => 4 end end;
+
+        /std/print(Nat/to_str(held(itself(true, Option/some(1))) + between(true, Option/some(3)) + outside(false, (1, 2)) + proved(true, True/qed(), Option/some(9))))
+        "#,
+                bound,
+                matched
+            ),
+            b"11",
+        );
+        for (at, reads, other) in [
+            ("/outside", "held(x) end", "paired(x) end"),
+            ("/between", "held(y) end", "paired(y) end"),
+            ("/stated", "false => z end", "false => pair end"),
+            ("/proved", "held(x) | true", "paired(x) | true"),
+        ] {
+            program
+                .refused(&[(reads, other)])
+                .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+        }
+    }
 }
 
 // Inversion takes an equation only where it is deduced, and a factor both indices share leaves the others' equation unknown: `x * a` against `x * b` holds at `x = 0` whatever `a` and `b` are, so reading `a = b` off it would prove `Eq()(0, 1)`. The control inverts an equation of the operands themselves, which forces it.

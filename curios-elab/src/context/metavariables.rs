@@ -355,7 +355,7 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Whether `inner`'s birth context is contained in `outer`'s: every binder name of `inner`'s birth telescope is a binder name of `outer`'s. Binder names are entropy-fresh, so name identity is context identity. The type at a shared name is the one both frames recorded, but in an arm on a variable an arm around it already solved to a constructor or a literal, which re-types locals and registers no refinement. Where that arm meets `outer` in its goal or in a local's type, the arm's case stands in the variable's place, and the inversion's round trip refuses a candidate that embeds `inner`, whose spine names the variable. `solve`'s embedded-metavariable guard asks this to tell a candidate metavariable that could smuggle a name past `outer`'s scope from one that provably cannot.
+    /// Whether `inner`'s birth context is contained in `outer`'s: every binder name of `inner`'s birth telescope is a binder name of `outer`'s. Binder names are entropy-fresh, so name identity is context identity. The type at a shared name is the one both frames recorded, since an arm that re-types a local refines the variable it solves. `solve`'s embedded-metavariable guard asks this to tell a candidate metavariable that could smuggle a name past `outer`'s scope from one that provably cannot.
     pub(crate) fn metavar_context_contained(&self, inner: MetavarId, outer: MetavarId) -> bool {
         let (Some(inner_entry), Some(outer_entry)) =
             (self.metavar_entry(inner), self.metavar_entry(outer))
