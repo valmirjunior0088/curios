@@ -6,7 +6,7 @@
 
 use {
     crate::test_support::*,
-    curios_common::{Qualifier, Source, fill},
+    curios_common::{DEFECT_LINE, Qualifier, Source, fill},
     curios_core::{Build, Global, Intrinsic, Item, Term},
     curios_module::SYNTAX,
     curios_pipeline::{Judging, read_core_text, test_support::*},
@@ -1918,6 +1918,46 @@ fn a_refused_bound_names_each_proposition_it_could_not_read_that_mentions_it() {
     for report in [&even, &option, &decision, &parameter] {
         assert!(!report.contains("a hypothesis, `x`"), "{report}");
     }
+}
+
+/// A bound that needs what two arms say of one call of the function being defined, a check of it and a match on it, is refused by that call and a way round it, and as no defect to report. The way round is accepted: a function handed the value checks and matches its parameter.
+#[test]
+fn a_bound_two_arms_give_of_the_functions_own_call_is_refused_by_the_call() {
+    let program = |declared: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List}
+            use /std/Bool/{Holds}
+
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            ${declared}
+
+            /std/print(Nat/to_str(size([4, 5])))
+            "#,
+            declared
+        )
+    };
+    let refused = error(&program(
+        "let size(xs: List(Nat)) -> Nat =>\n    match xs\n    | [] => 0\n    | [_, ..t] => match size(t) < 10 | false => 0 | true => match size(t) | 0 => 0 | w + 1 => told(w <= 8) end end\n    end;",
+    ));
+
+    for said in [
+        "undischarged bound",
+        "two arms here say something of `size(t)`, a call of a function still being defined",
+        "a function handed `size(t)` can check it and match it",
+    ] {
+        assert!(refused.contains(said), "{said}: {refused}");
+    }
+    assert!(
+        !refused.contains("did not check") && !refused.contains(DEFECT_LINE),
+        "{refused}"
+    );
+
+    let through = program(
+        "let row(s: Nat) -> Nat => match s < 10 | false => 0 | true => match s | 0 => 0 | w + 1 => told(w <= 8) end end;\nlet size(xs: List(Nat)) -> Nat => match xs | [] => 0 | [_, ..t] => row(size(t)) end;",
+    );
+
+    assert_eq!(run(&through), b"0");
 }
 
 /// An arm assumes again each hypothesis its case re-types, and the facts are read at each local's innermost binding: a refusal names such a hypothesis once, as the arm states it.

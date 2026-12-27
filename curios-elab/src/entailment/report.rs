@@ -64,6 +64,8 @@ pub enum Conclusion {
     Unwritten,
     /// A certificate was found and its proof did not check: the procedure's mistake, reported as the refusal it has to be, with what the check said.
     Rejected(Said),
+    /// A certificate was found and its proof did not check, where two arms say something of this call of the recursion being elaborated: no defect, since the two are put together of a parameter alone, so it is told by the call and the way round it.
+    Recursive(Reported),
     /// The bound is an equation at a type where no laws of its `==` resolve to prove it by: the laws it wants.
     Lawless(Reported),
 }
@@ -74,6 +76,16 @@ pub struct EqualCalls {
     pub calls: [Reported; 2],
     /// What proves the arguments equal, and what makes the calls equal from it.
     pub law: [Reported; 2],
+}
+
+impl Conclusion {
+    /// What a proof written from the facts where the context stands comes to where its check refused it, saying `checked`.
+    fn of_unchecked(context: &Context, checked: Said) -> Self {
+        match context.call_in_two_equations() {
+            Some(call) => Conclusion::Recursive(call.into()),
+            None => Conclusion::Rejected(checked),
+        }
+    }
 }
 
 /// What a counterexample gives an atom.
@@ -181,6 +193,14 @@ impl Refusal {
         }
     }
 
+    /// [`Refusal::rejected`], of a proof written from the facts where the context stands, which may be refused for what no proof there can do yet ([`Conclusion::Recursive`]).
+    pub(super) fn unchecked(context: &Context, checked: Said) -> Self {
+        Refusal {
+            conclusion: Conclusion::of_unchecked(context, checked),
+            ..Refusal::default()
+        }
+    }
+
     /// A refusal of an equation whose decision proves nothing, no witness resolving at `wanted`, the laws of its `==`.
     pub(super) fn lawless(wanted: Term) -> Self {
         Refusal {
@@ -204,7 +224,7 @@ impl Refusal {
             _ => &[],
         };
         let wanted = match &self.conclusion {
-            Conclusion::Lawless(wanted) => slice::from_ref(wanted),
+            Conclusion::Lawless(wanted) | Conclusion::Recursive(wanted) => slice::from_ref(wanted),
             Conclusion::Equal(equal) => &equal.calls,
             _ => &[],
         };
@@ -238,7 +258,9 @@ impl Refusal {
                 Conclusion::Counterexample(assignment) => {
                     (assignment.as_mut_slice(), &mut [], &mut [])
                 }
-                Conclusion::Lawless(wanted) => (&mut [], slice::from_mut(wanted), &mut []),
+                Conclusion::Lawless(wanted) | Conclusion::Recursive(wanted) => {
+                    (&mut [], slice::from_mut(wanted), &mut [])
+                }
                 Conclusion::Equal(equal) => (&mut [], &mut equal.calls, &mut equal.law),
                 _ => (&mut [], &mut [], &mut []),
             };
@@ -314,7 +336,7 @@ impl Refusal {
             }
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
             SearchOutcome::Unwritten => Conclusion::Unwritten,
-            SearchOutcome::Rejected(checked) => Conclusion::Rejected(checked),
+            SearchOutcome::Rejected(checked) => Conclusion::of_unchecked(context, checked),
         };
         Refusal {
             considered,

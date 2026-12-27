@@ -417,7 +417,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             }
             Conclusion::Equal(_) => "the search finds no proof from the facts in scope:",
             Conclusion::Exhausted(_) => "the facts in scope the search ran over:",
-            Conclusion::Unwritten | Conclusion::Rejected(_) => {
+            Conclusion::Unwritten | Conclusion::Rejected(_) | Conclusion::Recursive(_) => {
                 "it follows from the facts in scope:"
             }
             Conclusion::Unsearched
@@ -464,6 +464,18 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             // One fact: what the check said, its own facts beneath its tag.
             said.stating(checked);
             said.stating(DEFECT_LINE);
+        }
+        Conclusion::Recursive(call) => {
+            let call = call.spelled(spelling).to_string();
+            said.stating(format_args!(
+                "two arms here say something of `{call}`, a call of a function still being defined"
+            ));
+            said.stating(
+                "the compiler does not put the two together for such a call, and does for a parameter",
+            );
+            said.stating(format_args!(
+                "a function handed `{call}` can check it and match it"
+            ));
         }
         Conclusion::Lawless(wanted) => {
             said.stating(

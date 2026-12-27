@@ -7,8 +7,8 @@ use {
     },
     crate::{
         Context, DeadArm, Error, HeldFrames, KeyHead, Passed, Question, ScrutineeEntry, Whose,
-        at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance, never_asked,
-        zonk_solved_term_metas,
+        at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance,
+        member_applied, never_asked, zonk_solved_term_metas,
     },
     curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
     curios_common::{Plicity, Qualifier},
@@ -116,6 +116,28 @@ impl<'s> Context<'s> {
 
         self.group_member(name).is_some()
             && underway.is_some_and(|member| member.declaration != *name)
+    }
+
+    /// A call of a member of the group being elaborated that two equations in force say something of: the case it was itself matched at, and another in whose scrutinee it stands, as a guard on it. Told by the equations as they are written, with nothing reduced.
+    pub(crate) fn call_in_two_equations(&self) -> Option<Term> {
+        let equations = self
+            .visible_scrutinee_entries()
+            .map(|(name, entry)| {
+                let equation = (name.depth(), name.equation());
+
+                (equation, zonk_solved_term_metas(self, &entry.original))
+            })
+            .collect::<Vec<_>>();
+
+        equations
+            .iter()
+            .filter(|(_, matched)| member_applied(self.group_members(), matched).is_some())
+            .find(|(own, matched)| {
+                equations
+                    .iter()
+                    .any(|(other, scrutinee)| other != own && scrutinee.mentions_term(matched))
+            })
+            .map(|(_, call)| call.clone())
     }
 
     /// The members of the group being elaborated, each beside the local it is named by ([`Context::within_group`]). Empty outside one.

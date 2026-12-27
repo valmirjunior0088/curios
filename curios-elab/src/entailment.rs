@@ -22,7 +22,7 @@
 //!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
 //!
-//! **What failure is.** The bound's refusal, as the fill leaves it, naming the facts the procedure considered, those it could not read, and — where the search produced one — an assignment of the atoms that satisfies the facts and falsifies the goal, or, where a proof it wrote did not check, what the check said ([`Refusal`]).
+//! **What failure is.** The bound's refusal, as the fill leaves it, naming the facts the procedure considered, those it could not read, and — where the search produced one — an assignment of the atoms that satisfies the facts and falsifies the goal, or, where a proof it wrote did not check, what the check said, or the call of the recursion being elaborated that no proof is checked over yet ([`Refusal`]).
 //!
 //! **What it is not.** The fill stays what its documentation says it is, a unique answer and no search. This procedure is a separate, fallible step after it.
 
@@ -422,7 +422,7 @@ fn stating(
     match converted(context, &statement.stated, bound, bound)? {
         true => Ok(Some(match check(context, &statement.proof, bound)? {
             Ok(proof) => Entailed::Proved(proof),
-            Err(checked) => Entailed::Refused(Refusal::rejected(checked)),
+            Err(checked) => Entailed::Refused(Refusal::unchecked(context, checked)),
         })),
         false => Ok(None),
     }

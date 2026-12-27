@@ -409,7 +409,7 @@ fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
     );
 }
 
-/// A fact that states a bound outright and whose proof its check refuses is the procedure's mistake, answered with what the check said as a certificate's is, and no later fact is asked in its place. Here the fact states `Nat` and its proof is a type.
+/// A fact that states a bound outright and whose proof its check refuses is the procedure's mistake, answered with what the check said as a certificate's is, and no later fact is asked in its place: a defect to report, where no two arms say something of a call of the function being defined. Here the fact states `Nat` and its proof is a type.
 #[test]
 fn a_fact_that_states_a_bound_and_does_not_check_is_answered_rejected() {
     let mut context = Context::with_default_budget(SYNTAX);
@@ -426,12 +426,12 @@ fn a_fact_that_states_a_bound_and_does_not_check_is_answered_rejected() {
         panic!("a type checks as no number");
     };
     let report =
-        Error::undischarged_bound(Callee::Anonymous, None, bound, None, false, Some(refusal));
+        Error::undischarged_bound(Callee::Anonymous, None, bound, None, false, Some(refusal))
+            .faithful(&SYNTAX)
+            .to_string();
 
     assert!(
-        report
-            .faithful(&SYNTAX)
-            .to_string()
-            .contains("a proof was found and did not check")
+        report.contains("a proof was found and did not check") && report.contains(DEFECT_LINE),
+        "{report}"
     );
 }

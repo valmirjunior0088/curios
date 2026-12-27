@@ -282,7 +282,11 @@ impl<'a> Zonk<'a> {
                 let dead = entry.frames().dead_arm().or(entry.dead_arm());
                 // The guards there may contradict each other, and a proof written from them then fails its check for that and by no fault of the compiler's, which is all its refusal would say.
                 let refusal = entry.refusal().filter(|refusal| {
-                    dead.is_none() || !matches!(refusal.conclusion(), Conclusion::Rejected(_))
+                    dead.is_none()
+                        || !matches!(
+                            refusal.conclusion(),
+                            Conclusion::Rejected(_) | Conclusion::Recursive(_)
+                        )
                 });
                 let unsolved = match entry.proposition() {
                     true => Error::undischarged_bound(
