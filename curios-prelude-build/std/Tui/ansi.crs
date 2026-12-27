@@ -14,7 +14,7 @@ pub let clear: Bytes =
 
 -- `m`'s number between `?` and `final`, as a DEC private mode's sequences are written.
 let private(m: Mode, final: Str) -> Bytes =>
-    csi(Str/flatten(["?", Nat/to_str(Mode/number(m)), final]));
+    csi(Str/flatten(["?", Nat/to_str(Mode/to_nat(m)), final]));
 
 --- Set `m`.
 pub let on(m: Mode) -> Bytes =>

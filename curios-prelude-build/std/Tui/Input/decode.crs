@@ -249,7 +249,7 @@ let pasted(bytes: Bytes, i: Nat, @inside: Holds(i <= Bytes/length(bytes))) -> Pa
 let replied(p: Sequence) -> Step =>
     match
     | p.intermediate == '$' && p.final == 'y' =>
-        match Option/bind(parameter(p, 0), Mode/try_of_number)
+        match Option/bind(parameter(p, 0), Mode/try_of_nat)
         | none() => Step/skip(p.next)
         | some(mode) =>
             match parameter(p, 1)
