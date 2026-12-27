@@ -14,6 +14,12 @@ Each is refused by `cargo curios check -` at `880ffa7e3b` on 2026-12-26, and its
 
 - **A bound that needs the guard and the match together.** Under `match List/length(xs) < 10 | true` and `match List/length(xs) | w + 1`, `told(w <= 8)`, by the certifier alone. Control: the same with a variable `n` for `List/length(xs)`; and `w <= 7`, which does not follow, is refused.
 
+**Accepted by the luck of an order**, shown at `880ffa7e3b` and at `5408216af4` on 2026-12-27. The certifier, and in the second the search, answers from what an earlier bound of the arm left settled, so a correct bound is accepted after another and refused before it:
+
+- **A bound that reduction decides.** Under `match h(n) + 1 | w + 1`, `match h(n) + 1 <= 6 | true`, `match n | k + 1` and `match h(n) + 1 < k + 1 | true`, `told(k <= k + n) + told(w < 6)` is accepted. Controls: `told(w < 6)` alone, and the two the other way round, are each a certifier refusal.
+- **A bound the search proves.** Over `half(o)` answering `match o | some(n) => n / 2 | none() => 0 end`, under `match half(o(n)) < 4 | true` and `match o(n) | some(x)`, `told(x <= x + n) + told(half(o(n)) <= 8)` is accepted. Controls: `told(half(o(n)) <= 8)` alone, and the two the other way round, are each an undischarged bound.
+- **A claim that is no bound**, at `880ffa7e3b`. Under the first of these guards, `let _ = told(k <= k + n); let _: Eq()(w < 6, true) = Eq/refl(); 1` is accepted. Control: without its first line it is a type mismatch. No stage here removes this one: it claims by reflexivity, which asks for no bound.
+
 **Met by nobody known**, each claimed by `prove()`:
 
 - **A guard spelled through an outer match.** Over `small(o)` answering `match o | some(n) => n < 5 | none() => false end`, under `match g(y) | some(x)` and `match small(g(y)) | true`, `Holds(x < 5)`. Control: a line before it that says nothing of `x`.
