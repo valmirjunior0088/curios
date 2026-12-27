@@ -95,6 +95,17 @@ pub struct ParserError {
     source: Arc<Source>,
     /// What the failure was about, when an alternative said so with [`tagging`](crate::tagging): the declaration whose head it had read. Read by a caller recovering past the failure, to say what was there; nothing else consults it.
     tag: Option<String>,
+    /// The form whose close is missing, where the failure is of a close ([`closing`](crate::closing)). Boxed, since nearly every failure has none and is dropped.
+    opened: Option<Box<Opened>>,
+}
+
+/// A form a failure wanted the close of.
+#[derive(Debug, Clone)]
+struct Opened {
+    /// The word it opens with.
+    at: Span,
+    /// How its form is closed.
+    rule: &'static str,
 }
 
 /// What a failure is to the parsers around the one that raised it.
@@ -144,6 +155,7 @@ impl ParserError {
             message,
             source: state.source().clone(),
             tag: None,
+            opened: None,
         }
         .weighed(state)
     }
@@ -163,6 +175,7 @@ impl ParserError {
             message: Message::Said(message.into()),
             source: source.clone(),
             tag: None,
+            opened: None,
         }
     }
 
@@ -273,6 +286,10 @@ impl ParserError {
             }
         }
 
+        if let Some(opened) = &self.opened {
+            said.stating(opened.rule);
+        }
+
         if let Some(char) = self.source.text()[self.start..].chars().next()
             && unseen(char)
         {
@@ -309,6 +326,14 @@ impl ParserError {
     /// What the failure was about, when an alternative said so — see [`tagging`](crate::tagging).
     pub fn tagged(&self) -> Option<&str> {
         self.tag.as_deref()
+    }
+
+    /// This failure as one of the close of the form opened at `at`, closed as `rule` says.
+    pub(crate) fn of_close(self, at: Span, rule: &'static str) -> Self {
+        Self {
+            opened: Some(Box::new(Opened { at, rule })),
+            ..self
+        }
     }
 
     pub(crate) fn uncommit(self) -> Self {
@@ -353,10 +378,15 @@ impl ParserError {
             }
         };
 
-        Report::of(
+        let report = Report::of(
             Some(Span::new(self.source.clone(), self.start, end)),
             self.said(),
-        )
+        );
+
+        match &self.opened {
+            Some(opened) => report.noting(opened.at.clone(), "opened here"),
+            None => report,
+        }
     }
 
     /// Renders the error for humans: its report as a block, the facts and then the offending line with marks under it — the form the CLI and pipeline surface to the user. [`report`](Self::report) rendered, so the two cannot disagree about where.

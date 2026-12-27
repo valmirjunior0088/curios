@@ -10,8 +10,8 @@ use {
     },
     curios_common::Keyword,
     curios_parse::{
-        Parsed, Parser, ParserState, commit, fail_from, look_ahead, many0, mark, placed, pure,
-        sep_by0_trailing, take_exact,
+        Parsed, Parser, ParserState, closing, commit, fail_from, look_ahead, many0, mark, placed,
+        pure, sep_by0_trailing, take_exact,
     },
 };
 
@@ -171,34 +171,44 @@ fn parse_headless_default<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
         .parse(state)
 }
 
-// A match with no head, past its keyword, a program's sugar: guarded arms, then the default, then `end`.
+// A match with no head, between its keyword and its `end`, a program's sugar: guarded arms, then the default.
 fn parse_headless_match<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     sugar::<D, _>(
         many0(parse_headless_arm::<D>)
             .and(parse_headless_default::<D>)
-            .and_drop(parse_keyword(Keyword::End))
             .map(|(arms, default)| HeadlessMatch { arms, default }),
     )
     .map(|headless| Subterm::HeadlessMatch(headless).into())
     .parse(state)
 }
 
-// A headed match, past its keyword: the head, the arms, then `end`.
+/// How a match is closed, told where its `end` is not there: the one missing may be an inner match's, whose arms the arms below it are then read as, and it is the outer one that is left open.
+const MATCH_HAS_ITS_END: &str =
+    "each `match` has an `end` of its own, and an `end` closes the last one open";
+
+// A headed match, between its keyword and its `end`: the head, then the arms.
 fn parse_headed_match<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     parse_match_head::<D>
         .and(many0(parse_induct_match_branch::<D>))
-        .and_drop(parse_keyword(Keyword::End))
         .map(|(head, arms)| Subterm::Match(Match { head, arms }).into())
         .parse(state)
 }
 
 // A `match` is the pattern matrix, headed or not. Every headed carrier form — `Bool`, `Nat` (induction *and* literal dispatch), `List`, `Bytes` — is just a matrix whose arm patterns are that carrier's leaves (see `parse_match_pattern`), compiled by `curios-elab`'s matrix compiler, and a match with no head is the matrix of no columns. A bar right after the keyword is what tells the two apart, since no head begins with one. Zero arms are legal under a head: under index inversion every impossible arm is silently omittable, and a scrutinee whose indices clash with *every* constructor's target eliminates with no arms at all.
 pub fn parse_match<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    parse_keyword(Keyword::Match)
-        .and_keep(look_ahead(parse_literal("|")).map(|_| true).or(pure(false)))
-        .flat_map(|headless| match headless {
-            true => parse_headless_match::<D>.boxed(),
-            false => parse_headed_match::<D>.boxed(),
+    placed(parse_keyword(Keyword::Match))
+        .and(look_ahead(parse_literal("|")).map(|_| true).or(pure(false)))
+        .flat_map(|((opened, ()), headless)| {
+            let matched = match headless {
+                true => parse_headless_match::<D>.boxed(),
+                false => parse_headed_match::<D>.boxed(),
+            };
+
+            matched.and_drop(closing(
+                opened,
+                MATCH_HAS_ITS_END,
+                parse_keyword(Keyword::End),
+            ))
         })
         .parse(state)
 }

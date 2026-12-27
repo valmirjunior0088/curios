@@ -10,8 +10,8 @@ pub use error::{ParserError, Stated};
 
 mod parser;
 pub use parser::{
-    Boxed, Built, IntoParser, Parsed, Parser, Ready, commit, contested, expecting, look_ahead,
-    production, tagging, trivia, uncommit,
+    Boxed, Built, IntoParser, Parsed, Parser, Ready, closing, commit, contested, expecting,
+    look_ahead, production, tagging, trivia, uncommit,
 };
 
 mod dropped;

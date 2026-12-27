@@ -1,4 +1,7 @@
-use super::{ParserError, ParserState, Stated};
+use {
+    super::{ParserError, ParserState, Stated},
+    curios_common::Span,
+};
 
 /// What a parser answers at a position: its value and where the input stands past it, or a [`ParserError`].
 pub type Parsed<'a, A> = Result<(A, ParserState<'a>), ParserError>;
@@ -224,6 +227,22 @@ pub fn expecting<'a, T, M>(
             match error.is_committed() || !error.misses_at(&state) {
                 true => error,
                 false => error.with_message(message),
+            }
+        })
+    }
+}
+
+/// `parser`, which reads what closes the form opened at `opened`: where the close is not there, what is told is `rule` as well, how the form is closed, and the report shows where it was opened, since what is missing may be owed lines above. A failure past the close's first token is about what was read there and is told as it is.
+pub fn closing<'a, T, M>(
+    opened: Span,
+    rule: &'static str,
+    parser: impl IntoParser<'a, T, M>,
+) -> impl Parser<'a, T> {
+    move |state: ParserState<'a>| {
+        reworded(parser.into_parser(), state, |error| {
+            match error.misses_at(&state) {
+                true => error.of_close(opened, rule),
+                false => error,
             }
         })
     }

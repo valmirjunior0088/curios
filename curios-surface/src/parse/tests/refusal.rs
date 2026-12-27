@@ -211,6 +211,30 @@ fn a_lambda_leaves_an_equals_past_it_to_its_reader() {
     }
 }
 
+/// A `match` with no `end` is refused where the `end` was wanted, and the report shows the `match` left open and how each is closed: of two with one `end` written, the outer, since the `end` is read as the inner's.
+#[test]
+fn a_match_left_open_shows_where_it_was_opened() {
+    let source = "let f(a: Nat, b: Nat) -> Nat =>\n    match a\n    | 0 => match b | 0 => 1 | _ => 2\n    | _ => 3\n    end;\nf(0, 0)";
+    let error = source.parse::<Entrypoint>().unwrap_err();
+    let report = error.format();
+
+    assert_eq!(
+        error.report().span().expect("located").line_column(),
+        (5, 8),
+        "{report}"
+    );
+    assert!(
+        report.contains(
+            "expected: the keyword `end`\n│  each `match` has an `end` of its own, and an `end` closes the last one open"
+        ),
+        "{report}"
+    );
+    assert!(
+        report.contains("│  2 │     match a\n│    │     ^^^^^\n│\n├─ opened here"),
+        "{report}"
+    );
+}
+
 /// A `;` an item owes is refused where it is missing, just past the item's last character, naming what it ends, and not at the word that stands next: a blank line and a comment between the two leave the caret where the `;` is written. A local `let` owes its `;` alike. A `;` written on a later line, after a comment, is still read.
 #[test]
 fn a_missing_semicolon_is_refused_where_it_is_written() {
