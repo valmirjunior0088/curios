@@ -2,24 +2,29 @@
 
 use {
     super::*,
-    curios_core::{Atom, Size},
+    curios_common::Qualifier,
+    curios_core::{Atom, Free, Global, Size},
 };
 
-/// A tag two families share is one leaf, so what grades a call is the shape and not the family it was declared in.
-///
-/// `Tag::Variant` holds a tag and no family, and a nullary constructor's node has no children, so a closed leaf names no binder the walk minted — the case the tag's own reason does not cover. What makes the grading sound is the order: a shape *is* the measure, so two values of one shape have one measure and a strict containment is a strict decrease whichever family each tag belongs to. The last assertion is the point stated directly — a wrap built from the same atom is the same shape, so there is no "another family's wrap" to tell apart at this level.
+/// Two data over the same parts are of one size, whatever built each, and what holds a datum and more is larger. A proof is told by its constructor: it is no datum over the same parts, and no other family's proof, though one name spells both constructors.
 #[test]
-fn a_constructor_tag_two_families_share_is_graded_by_the_shape_and_not_by_the_family() {
-    let tip = Shape::node(Tag::Variant(Atom::from("tip")), []);
-    let wrapped = Shape::node(Tag::Variant(Atom::from("wrap")), [tip.clone()]);
+fn a_datum_is_told_by_what_it_holds_and_a_proof_by_its_constructor() {
+    let part = Shape::Atom(Free::local(0, Some("part")));
+    let datum = Shape::node(Tag::Datum, [part.clone()]);
+    let wider = Shape::node(Tag::Datum, [part.clone(), datum.clone()]);
+    let proof = |family: &str| {
+        let family = Global::Authored(Qualifier::from([family]));
+        Shape::node(Tag::Proof(family, Atom::from("c")), [part.clone()])
+    };
 
-    assert_eq!(tip.against(&wrapped), Size::Less);
-    assert_eq!(tip.against(&tip), Size::Same);
-    assert_eq!(wrapped.against(&tip), Size::Unknown);
+    assert_eq!(part.against(&datum), Size::Less);
+    assert_eq!(datum.against(&datum), Size::Same);
+    assert_eq!(datum.against(&wider), Size::Less);
+    assert_eq!(wider.against(&datum), Size::Unknown);
 
-    assert_eq!(
-        wrapped,
-        Shape::node(Tag::Variant(Atom::from("wrap")), [tip]),
-        "a shape holds no family, so one tag spells one leaf",
-    );
+    assert_eq!(proof("Held").against(&proof("Held")), Size::Same);
+    assert_eq!(proof("Held").against(&proof("Kept")), Size::Unknown);
+    assert_eq!(proof("Held").against(&datum), Size::Unknown);
+    assert_eq!(proof("Held").against(&wider), Size::Unknown);
+    assert_eq!(datum.against(&proof("Held")), Size::Unknown);
 }

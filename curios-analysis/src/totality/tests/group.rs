@@ -314,7 +314,10 @@ fn an_application_of_a_constructor_payload_grades_below_the_constructor() {
     let y = Free::local(5, Some("y"));
     let r = Free::local(6, Some("r"));
     let intro = Shape::node(
-        Tag::Variant(Atom::from("intro")),
+        Tag::Proof(
+            Global::Authored(Qualifier::from(["Accessible"])),
+            Atom::from("intro"),
+        ),
         [Shape::Atom(w), Shape::Atom(below)],
     );
     let mut context = SizeContext::default();

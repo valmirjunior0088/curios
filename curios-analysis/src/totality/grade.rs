@@ -7,8 +7,8 @@ use {
     crate::{Driver, Reducts, constructed, forceable, relevance},
     curios_common::recurse,
     curios_core::{
-        Bound, Build, CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Mention, Nat, Probe,
-        Proj, Size, Struct, Subterm, Term, Tuple, Variant,
+        Atom, Bound, Build, CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Mention, Nat,
+        Probe, Proj, Size, Struct, Subterm, Term, Tuple, Variant,
     },
     curios_num::Natural,
     curios_tracing::profile,
@@ -38,7 +38,7 @@ pub fn refined_by_arm(scrutinee: &Term) -> Option<Free> {
     }
 }
 
-/// The case the scrutinee `head` already is where it stands. A nominal match reads it as a value of its family as written ([`constructed`]), and only at a family whose constructors a value tells apart: at a proposition, irrelevance makes every case one value, and the certifier types each arm of a proposition's match. A binder an enclosing arm refined is read so by no nominal match, since a shape keeps no family to ask that of. Every other match reads it as the size context does ([`SizeContext::standing_case`]).
+/// The case the scrutinee `head` already is where it stands. A nominal match reads it as a value of its family as written ([`constructed`]), and only at a family whose constructors a value tells apart: at a proposition, irrelevance makes every case one value, and the certifier types each arm of a proposition's match. A binder an enclosing arm refined is read so by no nominal match, which reads a value written where it stands alone. Every other match reads it as the size context does ([`SizeContext::standing_case`]).
 pub fn standing<D: Driver>(
     driver: &D,
     context: &SizeContext,
@@ -50,7 +50,7 @@ pub fn standing<D: Driver>(
     }
     let (family, tag) = constructed(driver, head)?;
 
-    (relevance(driver, &family) == Some(true)).then_some(Case::Tag(Tag::Variant(tag)))
+    (relevance(driver, &family) == Some(true)).then_some(Case::Constructor(family, tag))
 }
 
 /// Whether the arm at `value`, its case's value as the arm states it, is one no reduction takes where the match on `head` stands: `head` already is another case than `value` is (`standing`). Its calls are none the term makes, which both checkers read so: the shared walk leaves the arm unwalked, and the certifier's typed walk types it recording no call.
@@ -58,15 +58,23 @@ pub fn ruled_out<D: Driver>(driver: &D, context: &SizeContext, head: &Term, valu
     let Some(case) = context.standing_case(value) else {
         return false;
     };
-    let nominal = matches!(case, Case::Tag(Tag::Variant(_)));
+    let nominal = matches!(case, Case::Constructor(..));
 
     standing(driver, context, head, nominal).is_some_and(|stands| stands != case)
+}
+
+/// What the size order tells a value that `constructor` of `family` builds by, beside what it holds ([`Tag`]): nothing where the family is declared at `Type`, and the constructor itself where the family is a proposition or nothing answers for it. A family's own sort is `Type` or `Prop` and never its caller's to choose, so one answer holds at every use of it.
+pub fn tag_of<D: Driver>(driver: &D, family: &Global, constructor: &Atom) -> Tag {
+    match relevance(driver, family) {
+        Some(true) => Tag::Datum,
+        Some(false) | None => Tag::Proof(*family, constructor.clone()),
+    }
 }
 
 /// The case a literal of `carrier` is as written: its identity, or a layer over whatever follows, which is not read.
 fn written_layer(carrier: FreeMonoid, carriers: Carriers, term: &Term) -> Option<Case> {
     match carrier.uncons(Term::unwrap_or_clone(term.clone())) {
-        Layer::Empty => Some(Case::Tag(Tag::Empty(carriers))),
+        Layer::Empty => Some(Case::Empty(carriers)),
         Layer::Cons { .. } => Some(Case::Run(carriers)),
         Layer::Stuck(_) => None,
     }
@@ -120,8 +128,10 @@ impl SizeContext {
     pub(super) fn standing_case(&self, term: &Term) -> Option<Case> {
         match &**term {
             Subterm::Var(var) => self.refined.get(var.as_free()?)?.case(),
-            Subterm::Variant(Variant { tag, .. }) => Some(Case::Tag(Tag::Variant(tag.clone()))),
-            Subterm::Intrinsic(Intrinsic::Bool(value)) => Some(Case::Tag(Tag::Bool(*value))),
+            Subterm::Variant(Variant { name, tag, .. }) => {
+                Some(Case::Constructor(*name, tag.clone()))
+            }
+            Subterm::Intrinsic(Intrinsic::Bool(value)) => Some(Case::Bool(*value)),
             Subterm::Intrinsic(Intrinsic::Nat(_)) => {
                 written_layer(FreeMonoid::Unary, Carriers::Unary, term)
             }
@@ -725,9 +735,11 @@ impl<'a, D: Driver> Grader<'a, D> {
     /// [`Grader::shape_of`] for a term that is no binder and has not been read.
     fn shape_read(&mut self, term: &Term) -> Result<Shape, D::Error> {
         Ok(match &**term {
-            Subterm::Variant(Variant { tag, payload, .. }) => {
+            Subterm::Variant(Variant {
+                name, tag, payload, ..
+            }) => {
                 let kids = self.shapes_of(payload)?;
-                Shape::node(Tag::Variant(tag.clone()), kids)
+                Shape::node(tag_of(&*self.driver, name, tag), kids)
             }
 
             Subterm::Struct(Struct { name, fields, .. }) => {

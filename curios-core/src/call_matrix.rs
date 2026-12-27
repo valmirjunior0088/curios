@@ -15,7 +15,7 @@ pub enum Size {
     Unknown,
     /// The argument is no larger than the parameter's expanded value: that value itself, or an arithmetic result that never grows past it.
     Same,
-    /// The argument is a proper subterm of the parameter's expanded value.
+    /// The argument is strictly below the parameter's expanded value: a proper subterm of it, or an arithmetic decrease or a field of what it holds.
     Less,
 }
 

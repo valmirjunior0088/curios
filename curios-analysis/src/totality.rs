@@ -1129,7 +1129,7 @@ impl<D: Driver> Walk<'_, D> {
                 true_case,
             } => {
                 for (taken, body) in [(false, false_case), (true, true_case)] {
-                    if !reached(Case::Tag(Tag::Bool(taken))) {
+                    if !reached(Case::Bool(taken)) {
                         continue;
                     }
                     let shape = Shape::node(Tag::Bool(taken), []);
@@ -1161,12 +1161,12 @@ impl<D: Driver> Walk<'_, D> {
             } => {
                 let proposition = relevance(&*self.driver, family) == Some(false);
                 for (tag, case) in cases {
-                    if !reached(Case::Tag(Tag::Variant(tag.clone()))) {
+                    if !reached(Case::Constructor(*family, tag.clone())) {
                         continue;
                     }
                     let (binders, body) = self.open_many(case.body());
                     let shape = Shape::node(
-                        Tag::Variant(tag.clone()),
+                        tag_of(&*self.driver, family, tag),
                         binders.iter().map(|b| Shape::Atom(*b)),
                     );
                     let payloads = match proposition {
@@ -1190,7 +1190,7 @@ impl<D: Driver> Walk<'_, D> {
                     empty_case,
                     cons_case,
                 } => {
-                    if reached(Case::Tag(Tag::Empty(Carriers::Unary))) {
+                    if reached(Case::Empty(Carriers::Unary)) {
                         self.empty_arm(&scrutinee, Carriers::Unary, empty_case)?;
                     }
                     if reached(Case::Run(Carriers::Unary)) {
@@ -1205,7 +1205,7 @@ impl<D: Driver> Walk<'_, D> {
                     cons_case,
                     ..
                 } => {
-                    if reached(Case::Tag(Tag::Empty(Carriers::Bytes))) {
+                    if reached(Case::Empty(Carriers::Bytes)) {
                         self.empty_arm(&scrutinee, Carriers::Bytes, empty_case)?;
                     }
                     if reached(Case::Run(Carriers::Bytes)) {
@@ -1218,7 +1218,7 @@ impl<D: Driver> Walk<'_, D> {
                     cons_case,
                 } => {
                     self.walk_term(elem)?;
-                    if reached(Case::Tag(Tag::Empty(Carriers::List))) {
+                    if reached(Case::Empty(Carriers::List)) {
                         self.empty_arm(&scrutinee, Carriers::List, empty_case)?;
                     }
                     if reached(Case::Run(Carriers::List)) {

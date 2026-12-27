@@ -1,6 +1,6 @@
 //! A call argument or a parameter read as a constructor tree — the term the size order is a proper-subterm order on.
 //!
-//! Every leaf is either a binder identity minted by the traversal that built it, or a closed literal shape. That is what makes the comparison trustworthy: two trees compare equal only when they name the same binders, so a same-named constructor of a different type would still have to reach the same binders to be mistaken for one.
+//! Every leaf is either a binder identity minted by the traversal that built it, or a closed literal shape. That is what makes the comparison trustworthy: two trees compare equal only when they hold the same binders at the same places, and then the values they are read off are of one size. A datum's node says nothing of what built it, since its size does not turn on it, and a proof's says its constructor ([`Tag`]).
 //!
 //! Free-monoid layers are held as packed **runs** — [`Shape::UnaryRun`], [`Shape::ElemRun`] — mirroring the carriers' own packed representation: `Nat::Succ` carries its spine as a count and `Bytes` its bytes as a value, so a literal's shape costs its representation rather than its value. The subterm order on a run is decided by count arithmetic and suffix agreement; expanding a run into one nested node per layer would make both the construction and every comparison recurse as deep as the literal is large, which for a `Nat` is unbounded by the source that spelled it.
 
@@ -14,15 +14,19 @@ use {
     std::rc::Rc,
 };
 
-/// The constructor a [`Shape`] node stands for.
+/// What a [`Shape`] node is besides what it holds: as much of it as the size order tells two nodes apart by. Which case a value is, a constructor's name included, is [`Case`]'s to say.
 ///
 /// Carriers are kept apart so a `Bytes` layer can never be mistaken for a `List` layer. Well-typed code could not confuse them, but the size order is only as trustworthy as the identities it compares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Tag {
-    /// An inductive constructor, by tag alone.
+    /// A constructor of a family declared at `Type`, whichever one.
     ///
-    /// The owning type is deliberately not part of the identity, because a freshly minted arm binder has no recorded type to read it from. Dropping it manufactures no false decrease, and what carries that is the order rather than the identity: a shape *is* the measure, so two values of one shape have one measure and a strict containment is a strict decrease whichever family a tag was declared in, a [`Shape::Atom`] leaf denoting one value wherever it stands and so holding the containment under every instantiation. The identities alone would not carry it, a closed leaf — a nullary constructor's, a literal's, a free monoid's identity — naming no binder at all.
-    Variant(Atom),
+    /// **A datum is as large as what it holds, whatever built it.** It ranks by its tree, one above the largest of its parts, where a function is a leaf. So two data over the same parts are of one size, and neither the family nor the constructor's name is asked: a list's cell rebuilt as another family's is no larger, and its tail is below both.
+    Datum,
+    /// A constructor of a proposition, by its family and its tag, or of a family no registry answers for.
+    ///
+    /// **A proof is no datum over the same parts.** It ranks by the least derivation of its proposition, where an application of a function it holds is below it, and an application of a function a datum holds is not below the datum. Read as one, the proof `Held/c(f)` would be the datum `W/c(f)` it was built from, and an application of `f`, below the proof, would come out below the datum.
+    Proof(Global, Atom),
     /// A nominal structure literal.
     Struct(Global),
     /// An anonymous tuple.
@@ -44,8 +48,12 @@ pub enum Carriers {
 /// The case a value is at its head: its constructor, its truth value, or whether a native carrier's value is the identity or holds a layer. An arm of another case is never taken at the value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Case {
-    /// A constructor, a truth value or a carrier's identity, as a shape's node names it.
-    Tag(Tag),
+    /// A constructor, by its family and its tag. Read off a value as it is written and off no shape, which keeps no constructor of a datum.
+    Constructor(Global, Atom),
+    /// A truth value.
+    Bool(bool),
+    /// A native carrier's identity.
+    Empty(Carriers),
     /// One layer or more of a native carrier.
     Run(Carriers),
 }
@@ -80,13 +88,18 @@ pub enum Shape {
 }
 
 impl Shape {
-    /// The case the shape shows at its head, where it shows one: a binder, a claim about another shape and an unreadable term show none.
+    /// The case of a truth value or of a native carrier the shape shows at its head, where it shows one. A constructor's node shows none, the case of a nominal match being read off the value as written ([`standing`](super::standing)), and neither do a record, a binder, a claim about another shape and an unreadable term.
     pub fn case(&self) -> Option<Case> {
         match self {
-            Shape::Node(tag, _) => Some(Case::Tag(tag.clone())),
+            Shape::Node(Tag::Bool(value), _) => Some(Case::Bool(*value)),
+            Shape::Node(Tag::Empty(carriers), _) => Some(Case::Empty(*carriers)),
             Shape::UnaryRun { .. } => Some(Case::Run(Carriers::Unary)),
             Shape::ElemRun { carrier, .. } => Some(Case::Run(*carrier)),
-            Shape::Atom(_) | Shape::Smaller(_) | Shape::AtMost(_) | Shape::Opaque => None,
+            Shape::Node(Tag::Datum | Tag::Proof(..) | Tag::Struct(_) | Tag::Tuple, _)
+            | Shape::Atom(_)
+            | Shape::Smaller(_)
+            | Shape::AtMost(_)
+            | Shape::Opaque => None,
         }
     }
 
@@ -149,7 +162,7 @@ impl Shape {
         }
     }
 
-    /// Whether these are the same value. `Opaque` is deliberately unequal to itself: it means "not read", not "read and found identical".
+    /// Whether these are of one size: the same value, or two data over the same parts ([`Tag::Datum`]). `Opaque` is deliberately unequal to itself: it means "not read", not "read and found identical".
     pub fn same_as(&self, other: &Shape) -> bool {
         // With room to recurse, here and in [`Shape::proper_subterm_of`]: a shape is as deep as the value it was read off.
         recurse(|| match (self, other) {

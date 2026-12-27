@@ -1115,3 +1115,143 @@ fn a_member_handed_on_in_a_parameters_type_descends_as_it_is_applied() {
     )
     .loops("/a", &[("each(a, n)", "a(n + 1)")]);
 }
+
+/// A datum is as large as what it holds, so a list's cell rebuilt as another family's is no larger than the cell, whatever the two constructors are called, and the tail taken out of it is below the list. Rebuilt around the whole list, it is larger, and nothing descends.
+#[test]
+fn a_datum_rebuilt_in_another_family_is_no_larger() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct L: Type
+        | nil()
+        | cons(h: Nat, t: L)
+        end
+
+        induct M: Type
+        | link(h: Nat, t: L)
+        end
+
+        let odd(xs: L) -> Nat => match xs | nil() => 0 | cons(h, t) => even(M/link(h, t)) end;
+        let even(ys: M) -> Nat => match ys | link(_, t) => odd(t) + 1 end;
+
+        /std/print(Nat/to_str(odd(L/cons(7, L/cons(7, L/nil())))))
+        "#,
+        b"2",
+    )
+    .loops("/odd", &[("M/link(h, t)", "M/link(h, xs)")])
+    .edited(
+        &[
+            ("| link(h: Nat, t: L)", "| cons(h: Nat, t: L)"),
+            ("M/link(h, t)", "M/cons(h, t)"),
+            ("| link(_, t)", "| cons(_, t)"),
+        ],
+        b"2",
+    )
+    .loops("/odd", &[("M/cons(h, t)", "M/cons(h, xs)")]);
+}
+
+/// A datum rebuilt as another that holds the same function is the size it was, and an application of the function is below neither, so `walk` still does not descend, the payload's sort left to its caller. Rebuilt as a proof it is no value of the datum's size, and `walk` descends no more.
+#[test]
+fn a_datums_function_hands_back_nothing_smaller_through_a_callers_sort() {
+    const DATUM: (&str, &str) = (
+        "induct W: Prop\n        | c(f: (Nat) -> W)\n        end",
+        "induct W: Type\n        | c(f: (Nat) -> W)\n        end\n\n        induct Held(A: Sort): Type\n        | held(g: (Nat) -> A)\n        end",
+    );
+    const PROOF: (&str, &str) = (
+        DATUM.0,
+        "induct W: Type\n        | c(f: (Nat) -> W)\n        end\n\n        induct Held(A: Sort): Prop\n        | held(g: (Nat) -> A)\n        end",
+    );
+    const REBUILT: [(&str, &str); 3] = [
+        ("aux(W/c(f))", "aux(Held/held(f))"),
+        ("aux(h: W)", "aux(h: Held(W))"),
+        ("match h | c(g)", "match h | held(g)"),
+    ];
+    let [built, taken, matched] = REBUILT;
+
+    control(WALK, b"ok")
+        .loops("/walk", &[DATUM, built, taken, matched])
+        .loops("/walk", &[PROOF, built, taken, matched]);
+}
+
+/// `walk` goes round through a value rebuilt from what its argument holds, and descends where that value and `W` are one proposition.
+const WALK: &str = r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+
+        induct W: Prop
+        | c(f: (Nat) -> W)
+        end
+
+        let walk(w: W) -> True => match w | c(f) => aux(W/c(f)) end;
+        let aux(h: W) -> True => match h | c(g) => walk(g(0)) end;
+
+        let _walk = walk;
+
+        /std/print("ok")
+        "#;
+
+// A datum's function hands back values no smaller than the datum, and a proof's hands back proofs below it, so a proof built from a datum's payload is no value of the datum's shape, though its constructor has the datum's name. Read as one, `walk` descends from `w` to `f(0)` through `Held`, which it does not where it calls itself on `f(0)`. The control rebuilds a proof in its own family, where the same calls descend.
+#[test]
+fn a_proof_built_under_the_name_of_a_datums_constructor_is_not_the_datum() {
+    const DATUM: (&str, &str) = (
+        "induct W: Prop\n        | c(f: (Nat) -> W)\n        end",
+        "induct W: Type\n        | c(f: (Nat) -> W)\n        end\n\n        induct Held: Prop\n        | c(g: (Nat) -> W)\n        end",
+    );
+    const NAMED_APART: (&str, &str) = (
+        DATUM.0,
+        "induct W: Type\n        | c(f: (Nat) -> W)\n        end\n\n        induct Held: Prop\n        | d(g: (Nat) -> W)\n        end",
+    );
+
+    control(WALK, b"ok")
+        .loops(
+            "/walk",
+            &[
+                DATUM,
+                ("aux(W/c(f))", "aux(Held/c(f))"),
+                ("aux(h: W)", "aux(h: Held)"),
+            ],
+        )
+        .loops(
+            "/walk",
+            &[
+                NAMED_APART,
+                ("aux(W/c(f))", "aux(Held/d(f))"),
+                ("aux(h: W)", "aux(h: Held)"),
+                ("match h | c(g)", "match h | d(g)"),
+            ],
+        );
+}
+
+/// A function handed over at a match on a proof is called at what the proof holds, and that is below the proof alone: a datum taken apart and rebuilt as a proof hands `walk` nothing smaller than the datum, though one name spells both constructors. The control holds the proof itself, whose own payload is below it, and so below the datum.
+#[test]
+fn a_callback_crosses_from_a_proof_to_no_datum_it_was_built_from() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+
+        induct W: Type
+        | leaf()
+        | node(h: Held)
+        end
+
+        induct Held: Prop
+        | c(g: (Nat) -> W)
+        end
+
+        let each(h: Held, k: (W) -> True) -> True => match h | c(g) => k(g(0)) end;
+        let walk(w: W) -> True => match w | leaf() => True/qed() | node(h) => each(h, (v) => walk(v)) end;
+
+        let _walk = walk;
+
+        /std/print("ok")
+        "#;
+
+    control(source, b"ok").loops(
+        "/walk",
+        &[
+            ("node(h: Held)", "c(f: (Nat) -> W)"),
+            ("node(h) => each(h,", "c(f) => each(Held/c(f),"),
+        ],
+    );
+}
