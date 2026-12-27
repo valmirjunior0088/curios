@@ -4,16 +4,12 @@ use /std/{Nat, List, Eq, Show, Spell, Fmt, Hash, prove}
 use /std/ops/{Eql}
 use /std/Bool/{False, Holds}
 
---- That `l` holds exactly `n` elements.
-pub let Counted(@T: Type, l: List(T), n: Nat) -> Prop =>
-    Holds(List/length(l) == n);
-
 --- A list of exactly `n` elements. The count is a bound: a literal at a stated length, and every operation below, has it discharged by the elaborator.
 pub struct Sized(T: Type, n: Nat): pub Type {
     --- The elements themselves.
     list: List(T),
     --- That there are exactly `n` of them.
-    @counted: Counted(list, n),
+    @counted: Holds(List/length(list) == n),
 }
 
 --- `l` at the length it turns out to have.
@@ -66,7 +62,7 @@ pub let map(@A: Type, @B: Type, @n: Nat, v: Sized(A, n), f: (A) -> B) -> Sized(B
     Sized { list = List/map(v.list, f) };
 
 -- A run of one value is as long as the count it was built from, which the recursion's own shape gives.
-let replicate_length(@T: Type, n: Nat, x: T) -> Counted(List/replicate(n, x), n) =>
+let replicate_length(@T: Type, n: Nat, x: T) -> Holds(List/length(List/replicate(n, x)) == n) =>
     match n
     | 0 => prove()
     | k + 1 =>

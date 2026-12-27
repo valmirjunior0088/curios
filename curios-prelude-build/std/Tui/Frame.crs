@@ -23,7 +23,7 @@ let padded_length(
     @T: Type,
     fill: T,
     m: Nat,
-) -> (l: List(T)) -> List/Sized/Counted(padded(fill, m)(l), m) =>
+) -> (l: List(T)) -> Holds(List/length(padded(fill, m)(l)) == m) =>
     match m
     | 0 => (_) => prove()
     | k + 1 =>
@@ -83,7 +83,7 @@ let owed(waiting: Option(Tile)) -> Nat =>
 let mended_length(
     waiting: Option(Tile),
     row: List(Tile),
-) -> List/Sized/Counted(mended_after(waiting, row), List/length(row) + owed(waiting)) =>
+) -> Holds(List/length(mended_after(waiting, row)) == List/length(row) + owed(waiting)) =>
     match row
     | [] => match waiting | some(_) => prove() | none() => prove() end
     | [tile, ..rest] =>
