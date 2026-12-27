@@ -680,6 +680,47 @@ fn a_constructors_call_in_a_matched_fact_is_read_as_the_value_it_builds() {
     assert!(refused.contains("type mismatch"), "{refused}");
 }
 
+/// What an arm's equations answer a term with does not follow what was claimed before it. Under two matches on `mk(p, n)` and `mk(q, n)`, which are one value, `bare(n)` is the inner match's case, alone and after a claim over `p` that is put to the outer match's equation and to no other. The value at another number is refused in both places.
+#[test]
+fn a_term_is_answered_alike_whatever_was_claimed_before_it() {
+    let program = |before: &str, number: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct T: Type | d() | c(u: {}, n: Nat) end
+            let mk(u: {}, n: Nat) -> T => T/c(u, n);
+            let bare(n: Nat) -> T => T/c((), n);
+            let keep(t: T) -> T => t;
+            let f(p: {}, q: {}, n: Nat) -> Nat =>
+                match mk(p, n)
+                | d() => 0
+                | c(_, _) =>
+                    match mk(q, n)
+                    | d() => 0
+                    | c(b, u) =>
+                        ${before}
+                        let _: Eq()(bare(n), T/c(b, ${number})) = Eq/refl();
+                        1
+                    end
+                end;
+            let _keep = keep;
+            /std/print("")
+            "#,
+            before,
+            number
+        )
+    };
+
+    for before in ["", "let _: Eq()(T/c(p, 5), keep(T/c(p, 5))) = Eq/refl();"] {
+        assert_eq!(typecheck(&program(before, "u")), Ok(()), "after `{before}`");
+        let refusal = error(&program(before, "u + 1"));
+        assert!(
+            refusal.contains("type mismatch"),
+            "after `{before}`: {refusal}"
+        );
+    }
+}
+
 // **A guard answers its own term, not a second fact.** A probe looks up a guard's term and decides no proposition, so a bound the guards do not imply stays stuck — `i < n` and `len(l) == n * k` bound `i * k + k` by `len(l)` and say nothing of `i * k + k + 1`. A bound they do imply through arithmetic is the procedure that proves a bound from the facts in scope, which `tests::bounds` holds: its grid fills `i * k + k <= len(l)` from these two guards by a product.
 #[test]
 fn a_bound_the_guards_do_not_imply_is_still_stuck() {

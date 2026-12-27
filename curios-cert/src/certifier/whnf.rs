@@ -309,7 +309,7 @@ pub const WHNF_REFINED_REDUCT: &str = "whnf::refined_reduct";
 ///
 /// **The local-bearing gate is the guard, not an optimization.** `Scope::refine` records only local-bearing written spellings, but a *reduced* spelling is whatever reduction returned and may well be local-free. Refusing to probe on a local-free term is what keeps every refined term local-bearing, which is the half of the evaluation memos' first invariant this component owns: a local-free term's entry outlives the arm, so a local-free term whose reduct came from a case equation is precisely the entry that could outlive the arm that justified it — where a local-bearing term's entry is cleared with the arm's equations and may. It is also what makes the deferral pay — an arm body of literals reduces to local-free forms and settles nothing at all.
 ///
-/// **A settled spelling answers what this checker's conversion holds equal to it.** Where no settled spelling is the probe's, each is put to `curios_analysis::answers` with it: the rule the elaborator's reducer asks at the same point, so a guard respelled as conversion reads through — a definition unfolded in an operand, a sum stepped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here.
+/// **A settled spelling answers what this checker's conversion holds equal to it.** Each is put to `curios_analysis::answers` with the probe where its turn comes, the one that is the probe's own answering there: the rule the elaborator's reducer asks at the same point, so a guard respelled as conversion reads through — a definition unfolded in an operand, a sum stepped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here.
 ///
 /// **The reduced spellings meet in operand-canonical form.** A settled reduct is the key's weak-head form with each operand weak-head reduced, and the value probed against it is brought to the same form here, so that two sides differ by no fold the escalation exists to see through. An operator of `Bool` is no such form: `x && h(7)` under a `match x && g(7)` is stuck at the match on `x` its definition is, as the key is, and conversion holds the two one arm by arm. It is computed only on a miss under a live equation and only for a tagged intrinsic — a `head_key` — which is the gate the elaborator's `reduct_spelling` canonicalizes behind, and what keeps the two checkers reaching the same occurrences.
 fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, ReduceError> {
@@ -322,36 +322,43 @@ fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>,
     // The binders the form names that are proofs, which the filter in front of every equation passes over.
     let proofs = certifier.proofs_named(&canonical)?;
     let admitted = admitted(certifier, &canonical, &proofs)?;
-    let answer = put_to_reducts(certifier, &canonical, &admitted);
-    // The equations the scan read: the admitted ones settled where it ended. One it left unsettled it never read, and one height up, with what it read standing, it reaches the answer it reached before it.
-    let read = certifier.asked_among(&admitted);
+    let scan = put_to_reducts(certifier, &canonical, &admitted);
+    // The equations the scan read: the admitted ones up to where it ended, each settled as its turn came. One past them it never read, though an earlier scan settled it, and one height up, with what it read standing, it reaches the answer it reached before it.
+    let read = certifier.asked_among(&admitted[..scan.read]);
     certifier.record_stuck(&canonical, &read);
 
-    answer
+    scan.answer
 }
 
-/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `admitted` being the equations the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted equation as it is settled, innermost first, until one answers or none is left.
+/// What a scan over the equations in force came to.
+struct Scan {
+    /// The value the first equation whose spelling is the form's gives it, `None` where none is, or the refusal the scan ended at.
+    answer: Result<Option<Term>, ReduceError>,
+    /// How many of the admitted equations it read, the one it ended at among them.
+    read: usize,
+}
+
+/// The span a scan over the equations in force opens, once a probe.
+pub const WHNF_SCAN: &str = "whnf::scan";
+
+/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `admitted` being the equations the filter admitted for it: each in turn, innermost first, its spelling settled where its turn comes, until one answers or none is left. A term the carriers' readers hold equal to a key is the key's term, and so is one the certifier's own conversion says is; one whose threshold the form does not meet is passed over unread, the rule being silent of it.
 ///
-/// **Each equation is read once, and its spelling where its turn comes.** A settlement settles no other equation's spelling at the height in view but the innermost one's own, which has had its turn wherever the filter admits it.
-fn put_to_reducts(
-    certifier: &mut ByValue,
-    canonical: &Term,
-    admitted: &[usize],
-) -> Result<Option<Term>, ReduceError> {
-    let unsettled = match settled_pass(certifier, canonical, admitted)? {
-        Pass::Answer(answer) => return Ok(Some(answer)),
-        Pass::Unsettled(unsettled) => unsettled,
-    };
-    for index in unsettled {
-        if certifier.settled_refinement(index).is_none() {
-            let key = certifier.scope.equation(index).0.clone();
-            certifier.settle_refinement(index, key)?;
-        }
-        let Some(Some(settled)) = certifier.settled_refinement(index) else {
-            continue;
-        };
-        if answered(certifier, index, canonical, &settled.reduct)? {
-            return Ok(Some(settled.value));
+/// **In one order, whatever was asked before.** A spelling an earlier probe settled is asked where its equation stands among the admitted ones and no sooner, so which are settled decides nothing: a form put to the same equations in the same view has the same answer, the innermost equation's that gives one.
+///
+/// **Each equation is read once.** A settlement settles no other equation's spelling at the height in view but the innermost one's own, which has had its turn wherever the filter admits it.
+///
+/// **Its span is opened once a probe**, so its calls beside [`WHNF_REFINED_REDUCT`]'s tell a scan that passes over the equations again.
+fn put_to_reducts(certifier: &mut ByValue, canonical: &Term, admitted: &[usize]) -> Scan {
+    profile!(WHNF_SCAN);
+    for (at, &index) in admitted.iter().enumerate() {
+        match asked_in_turn(certifier, index, canonical) {
+            Ok(None) => {}
+            answer => {
+                return Scan {
+                    answer,
+                    read: at + 1,
+                };
+            }
         }
     }
 
@@ -359,50 +366,27 @@ fn put_to_reducts(
     if let asked @ 1.. = admitted.len() {
         sample!("whnf::missed_lookup", asked);
     }
-    Ok(None)
+    Scan {
+        answer: Ok(None),
+        read: admitted.len(),
+    }
 }
 
-/// What a scan's pass over the equations in force found for a stuck form.
-enum Pass {
-    /// A settled spelling answers: the value it gives the form.
-    Answer(Term),
-    /// None does, and these are the admitted equations with no spelling at the height in view, innermost first.
-    Unsettled(Vec<usize>),
-}
-
-/// The span a scan's pass over the equations in force opens, once a probe.
-pub const WHNF_SCAN: &str = "whnf::scan";
-
-/// A scan's one pass over the equations `admitted`, before a settlement is paid for: each settled spelling compared with `canonical`, then each put to the rule both reducers share. One the filter kept the form from answers it by no spelling, though it be the form: which are settled is what was asked before, and decides nothing. A term the carriers' readers hold equal to a key is the key's term, and so is one the certifier's own conversion says is; one whose threshold the form does not meet is passed over unread, the rule being silent of it.
-///
-/// **Its span is opened once a probe**, so its calls beside [`WHNF_REFINED_REDUCT`]'s tell a scan that passes over the equations again.
-fn settled_pass(
+/// What the equation at `index` answers the stuck form `canonical` with, its spelling settled first where no probe has asked for it at the height in view: its value where the spelling is the form's, and `None` where it is another's or settling it refused.
+fn asked_in_turn(
     certifier: &mut ByValue,
+    index: usize,
     canonical: &Term,
-    admitted: &[usize],
-) -> Result<Pass, ReduceError> {
-    profile!(WHNF_SCAN);
-    for &index in admitted {
-        if let Some(Some(settled)) = certifier.settled_refinement(index)
-            && settled.reduct == *canonical
-        {
-            return Ok(Pass::Answer(settled.value));
-        }
+) -> Result<Option<Term>, ReduceError> {
+    if certifier.settled_refinement(index).is_none() {
+        let key = certifier.scope.equation(index).0.clone();
+        certifier.settle_refinement(index, key)?;
     }
-    let mut unsettled = Vec::new();
-    for &index in admitted {
-        match certifier.settled_refinement(index) {
-            Some(Some(settled)) => {
-                if answered(certifier, index, canonical, &settled.reduct)? {
-                    return Ok(Pass::Answer(settled.value));
-                }
-            }
-            Some(None) => {}
-            None => unsettled.push(index),
-        }
-    }
+    let Some(Some(settled)) = certifier.settled_refinement(index) else {
+        return Ok(None);
+    };
 
-    Ok(Pass::Unsettled(unsettled))
+    Ok(answered(certifier, index, canonical, &settled.reduct)?.then_some(settled.value))
 }
 
 /// The positions of the equations in force `candidate` could be the term of (`curios_analysis::could_answer`), each asked once a probe: what the probe puts it to, and settles. `proofs` is the binders `candidate` names that are proofs.

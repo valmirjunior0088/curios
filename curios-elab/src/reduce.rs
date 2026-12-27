@@ -826,7 +826,7 @@ pub const REDUCE_REFINED_REDUCT: &str = "reduce::refined_reduct";
 ///
 /// **The certifier's `refined_reduct`, so that the two checkers look in the same places.** Every other lookup here asks a key as it was written, so without this a stuck form reduction reached *through* the guard's definition would never meet it: under `match small(k) | true => …`, with `small(n) = n < 10`, the arm's hypothesis `Holds(k < 10)` is the guard itself one definition down, the certifier answers it `true`, and the elaborator would refuse it. A field checked before its struct's parameter is inferred meets the same miss later, parked already unfolded to `?k < 10` and retried as `k < 10`.
 ///
-/// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). What else conversion holds equal to a reduct is the shared rule's to ask ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, newest first, and only when none answers is the newest entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
+/// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). What else conversion holds equal to a reduct is the shared rule's to ask ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The entries are asked in one order, newest first, each settled where its turn comes, until one answers or none is left ([`put_to_spellings`]): a settlement is the one cost here, paid for an entry where a probe first reaches it, and which entries an earlier probe settled moves no answer.
 ///
 /// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local but its key's and those the entries in view bring in among them, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must bear a local itself, as the certifier's must: a local-free term has nothing an arm's equation could be about that reduction would not already have decided.
 ///
@@ -851,19 +851,27 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     let proofs = proofs_named(context, &probe)?;
     let in_view = entries_in_view(context);
     let admitted = admitted(context, &probe, &proofs, &in_view)?;
-    let answer = put_to_spellings(context, &probe, &in_view, &admitted);
+    let scan = put_to_spellings(context, &probe, &in_view, &admitted);
     if recording {
-        // The entries the scan read: the admitted ones settled where it ended. One it left unsettled it never read, and one height up, with what it read standing, it reaches the answer it reached before it.
-        let read = admitted
-            .into_iter()
-            .map(|at| &in_view[at])
+        // The entries the scan read: the admitted ones up to where it ended, each settled as its turn came. One past them it never read, though an earlier scan settled it, and one height up, with what it read standing, it reaches the answer it reached before it.
+        let read = admitted[..scan.read]
+            .iter()
+            .map(|at| &in_view[*at])
             .filter(|entry| context.settled_key(&entry.name).is_some())
             .map(|entry| entry.name.clone())
             .collect();
         context.record_stuck(Stuck { probe, read });
     }
 
-    answer
+    scan.answer
+}
+
+/// What a scan over the entries in view came to.
+struct Scan {
+    /// The value the first entry whose spelling is the form's gives it, `None` where none is, or the refusal the scan ended at.
+    answer: Result<Option<Term>, ReduceError>,
+    /// How many of the admitted entries it read, the one it ended at among them.
+    read: usize,
 }
 
 /// An entry in view as a probe's scan reads it.
@@ -888,34 +896,39 @@ fn entries_in_view(context: &Context) -> Vec<InView> {
         .collect()
 }
 
-/// The scan [`refined_reduct`] puts the stuck form `probe` to, `in_view` being the entries in view ([`entries_in_view`]) and `admitted` the places among them of those the filter admitted for it: the settled spellings first, newest first, then each unsettled admitted entry as it is settled, newest first, until one answers or none is left.
+/// The span a scan over the entries in view opens, once a probe.
+pub const REDUCE_SCAN: &str = "reduce::scan";
+
+/// The scan [`refined_reduct`] puts the stuck form `probe` to, `in_view` being the entries in view ([`entries_in_view`]) and `admitted` the places among them of those the filter admitted for it: each in turn, newest first, which is the certifier's order, its spelling settled where its turn comes, until one answers or none is left. A settled spelling is compared with the form's by their cached hashes up to their universes, and where the two are one spelling the levels are joined; else the rule both reducers share is asked.
 ///
-/// **Each entry is read once, and its spelling where its turn comes.** A settlement settles no other entry's spelling at the height in view but the newest equation's own, which has had its turn wherever the filter admits it. A comparison that declines is to leave what a spelling rests on as it was ([`hold_at_one_instance`]), and none is known to move it within a pass; an entry's spelling is read again where its turn comes all the same, a lookup, so one that did not stand would be settled there and not passed over.
+/// **In one order, whatever was asked before.** A spelling an earlier probe settled is asked where its entry stands among the admitted ones and no sooner, so which are settled decides nothing: while the solver stands as it does, a form put to the same entries in the same view has the same answer, the newest entry's that gives one.
+///
+/// **Each entry is read once.** A settlement settles no other entry's spelling at the height in view but the newest equation's own, which has had its turn wherever the filter admits it. A comparison that declines is to leave what a spelling rests on as it was ([`hold_at_one_instance`]), and none is known to move it within a scan; an entry's spelling is read where its turn comes all the same, a lookup, so one that did not stand would be settled there and not passed over.
+///
+/// **Its span is opened once a probe**, so its calls beside [`REDUCE_REFINED_REDUCT`]'s tell a scan that passes over the entries again.
 fn put_to_spellings(
     context: &mut Context,
     probe: &Term,
     in_view: &[InView],
     admitted: &[usize],
-) -> Result<Option<Term>, ReduceError> {
+) -> Scan {
     if in_view.is_empty() {
-        return Ok(None);
-    }
-    let unsettled = match settled_pass(context, probe, in_view, admitted)? {
-        Pass::Answer(answer) => return Ok(Some(answer)),
-        Pass::Unsettled(unsettled) => unsettled,
-    };
-    for entry in unsettled {
-        if context.settled_key(&entry.name).is_none() {
-            settle(context, &entry.name, &entry.key)?;
-        }
-        let Some(Some(settled)) = context.settled_key(&entry.name) else {
-            continue;
+        return Scan {
+            answer: Ok(None),
+            read: 0,
         };
-        if settled.reduct.hash_up_to_universes() == probe.hash_up_to_universes()
-            && hold_at_one_instance(context, probe, &settled.reduct)?
-            || answered(context, probe, entry, &settled, true)?
-        {
-            return Ok(Some(entry.value.clone()));
+    }
+    profile!(REDUCE_SCAN);
+    for (at, entry) in admitted.iter().map(|at| &in_view[*at]).enumerate() {
+        match asked_in_turn(context, probe, entry) {
+            Ok(None) => {}
+            // Returned with no note of the open spellings before it. Where this entry's spelling stands as it did one height down, it answered the form while each entry before it was settled, so none of those comes to be the form by its reduced spelling, whatever a solution fills; where it is spelled through one of them, what it answers is asked again once a solution lands.
+            answer => {
+                return Scan {
+                    answer,
+                    read: at + 1,
+                };
+            }
         }
     }
 
@@ -930,7 +943,29 @@ fn put_to_spellings(
     if let asked @ 1.. = admitted.len() {
         sample!("reduce::missed_lookup", asked);
     }
-    Ok(None)
+    Scan {
+        answer: Ok(None),
+        read: admitted.len(),
+    }
+}
+
+/// What `entry` answers the stuck form `probe` with, its spelling settled first where no probe has asked for it at the height in view: its value where the spelling is the form's, found by their hashes up to their universes and held at the probe's instance, or where the shared rule says so, and `None` where it is another's or settling it refused.
+fn asked_in_turn(
+    context: &mut Context,
+    probe: &Term,
+    entry: &InView,
+) -> Result<Option<Term>, ReduceError> {
+    if context.settled_key(&entry.name).is_none() {
+        settle(context, &entry.name, &entry.key)?;
+    }
+    let Some(Some(settled)) = context.settled_key(&entry.name) else {
+        return Ok(None);
+    };
+    let answers = settled.reduct.hash_up_to_universes() == probe.hash_up_to_universes()
+        && hold_at_one_instance(context, probe, &settled.reduct)?
+        || answered(context, probe, entry, &settled, true)?;
+
+    Ok(answers.then(|| entry.value.clone()))
 }
 
 /// Whether the stuck reduct `probe` is the scrutinee of `entry`, an admitted entry settled as `settled`: the shared rule's answer (`curios_analysis::answers`), and where the rule asks conversion, the elaborator's own ([`asked_scrutinee`]) — unless reduction is plain, which asks nothing. The certifier takes the same steps, in the same order, of the same entries.
@@ -1146,51 +1181,6 @@ fn asked_scrutinee(
                 .unwrap_or(false))
         })
     })
-}
-
-/// What a scan's pass over the entries in view found for a stuck form.
-enum Pass<'e> {
-    /// A settled spelling answers: the value it gives the form.
-    Answer(Term),
-    /// None does, and these are the admitted entries with no spelling at the height in view, newest first.
-    Unsettled(Vec<&'e InView>),
-}
-
-/// The span a scan's pass over the entries in view opens, once a probe.
-pub const REDUCE_SCAN: &str = "reduce::scan";
-
-/// A scan's one pass over the entries `admitted`, by their places in `in_view`, before a settlement is paid for, which is the certifier's order: each settled spelling compared with the form's by their cached hashes up to their universes, and where the two are equal held to one instance ([`hold_at_one_instance`]); then each put to the rule both reducers share ([`answered`]). One the filter kept the form from answers it by no spelling, as in the certifier.
-///
-/// **Its span is opened once a probe**, so its calls beside [`REDUCE_REFINED_REDUCT`]'s tell a scan that passes over the entries again.
-fn settled_pass<'e>(
-    context: &mut Context,
-    probe: &Term,
-    in_view: &'e [InView],
-    admitted: &[usize],
-) -> Result<Pass<'e>, ReduceError> {
-    profile!(REDUCE_SCAN);
-    for entry in admitted.iter().map(|at| &in_view[*at]) {
-        if let Some(Some(settled)) = context.settled_key(&entry.name)
-            && settled.reduct.hash_up_to_universes() == probe.hash_up_to_universes()
-            && hold_at_one_instance(context, probe, &settled.reduct)?
-        {
-            return Ok(Pass::Answer(entry.value.clone()));
-        }
-    }
-    let mut unsettled = Vec::new();
-    for entry in admitted.iter().map(|at| &in_view[*at]) {
-        match context.settled_key(&entry.name) {
-            Some(Some(settled)) => {
-                if answered(context, probe, entry, &settled, true)? {
-                    return Ok(Pass::Answer(entry.value.clone()));
-                }
-            }
-            Some(None) => {}
-            None => unsettled.push(entry),
-        }
-    }
-
-    Ok(Pass::Unsettled(unsettled))
 }
 
 /// Settle the reduced spelling of `entry` at the height in view ([`Context::scrutinee_height`]), brought to [`reduct_spelling`]'s form. Its own spelling, up to its own bound ([`Context::own_bound`]), is its key reduced with its frame's equations from its own on, and every frame inside it, withheld; past it, its spelling again is its own reduced on with its equation alone withheld ([`Context::settling`]), its own settled first where no probe has asked for it.

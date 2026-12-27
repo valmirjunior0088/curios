@@ -177,6 +177,51 @@ fn a_form_read_beside_an_open_spelling_is_remembered_until_a_solution_lands() {
     });
 }
 
+/// A form an older equation answered through a newer one still open is asked again once a solution lands. The older, `match n < ?0 | false => false | true => n < 10 end` at `false`, is spelled `n < 10` under the newer, `n < ?0` at `true`, and answers that form while the hole is open. Once the hole is `10` the newer is that form itself and answers first, as it does where the form was not asked before. The two contradict, so the answer tells which of them gave it. `n < 7` is asked first in both rows, so that the older is settled before the form is asked.
+#[test]
+fn a_form_answered_through_an_equation_still_open_is_asked_again_after_a_solution() {
+    for asked_first in [false, true] {
+        let Guarded { mut context, n, .. } = guarded();
+        context.birth_metavar(
+            MetavarId(0),
+            Vec::new(),
+            Term::intrinsic(Intrinsic::NatType),
+        );
+        let under = |bound: Term| Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), bound));
+        let refuted = Term::intrinsic(Intrinsic::Bool(false));
+        let older = Term::bool_match(
+            under(Term::hole(0)),
+            Term::intrinsic(Intrinsic::BoolType),
+            refuted.clone(),
+            under(nat(10)),
+        );
+
+        context.with_frame(|context| {
+            refine_head(context, &older, &refuted).expect("the older equation registers");
+            context.with_frame(|context| {
+                refine_head(context, &under(Term::hole(0)), &truth())
+                    .expect("the newer equation registers");
+                context.plainly(|context| {
+                    super::reduce(context, under(nat(7))).expect("reduces");
+                    if asked_first {
+                        assert_eq!(
+                            super::reduce(context, under(nat(10))),
+                            Ok(refuted.clone()),
+                            "the older answers through the newer"
+                        );
+                    }
+                    context.solve_metavar(MetavarId(0), nat(10));
+                    assert_eq!(
+                        super::reduce(context, under(nat(10))),
+                        Ok(truth()),
+                        "asked first: {asked_first}"
+                    );
+                });
+            });
+        });
+    }
+}
+
 /// A settled spelling is left alone by what cannot change what its key reduces to: a refinement registered in a frame inside its entry's, that frame's exit, a judgment standing on its frame, and a rewrite of levels where it holds no universe metavariable, since reduction reads no level. The first three cleared every spelling while they were kept in a table beside the reducts, and settling again after them was most of what the probe at a stuck reduct cost.
 #[test]
 fn a_settled_spelling_outlives_what_cannot_change_it() {
