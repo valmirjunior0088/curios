@@ -76,16 +76,11 @@ let hold(p: Pipe, arrival: Result(Io/Error, Io/Chunk)) -> Io(Bool) =>
 let full: Nat =
     65536;
 
---- Whatever the pipe delivers taken and held, until it ends: the branch that runs beside a wait for the child, and is cancelled once the child has ended. It lets what waits beside it run after each read, since a child that writes faster than it is read never leaves it waiting.
+--- Whatever the pipe delivers taken and held, until it ends: the branch that runs beside a wait for the child, and is cancelled once the child has ended.
 pub let keep(p: Pipe) -> Io({}) =>
     let arrival = Io/Try/run(Io/read(p.handle, full))!;
     let more = hold(p, arrival)!;
-    match more
-    | true =>
-        let () = Io/yield()!;
-        keep(p)
-    | false => Io/pure(())
-    end;
+    match more | true => keep(p) | false => Io/pure(()) end;
 
 -- As `keep`, in `reads` reads at most and without waiting.
 let keep_ready(p: Pipe, reads: Nat) -> Io({}) =>
@@ -156,6 +151,7 @@ let wait_on(p: Pipe) -> Io(Waiting) =>
     let w = Handle/watching(p.handle, Interest/readable)!;
     Io/pure(Waiting { ..w, tripped = [latch] });
 
---- Up to `n` bytes, of those held first and of the pipe once none is, waiting while neither has any.
+--- Up to `n` bytes, of those held first and of the pipe once none is, waiting while neither has any, once what waits beside this has run.
 pub let read(p: Pipe, n: Nat, @_: Holds(0 < n)) -> Io/Try(Io/Error, Io/Chunk) =>
+    let () = Io/yield()!;
     Io/Try/attempt(until(read_now(p, n), wait_on(p)));

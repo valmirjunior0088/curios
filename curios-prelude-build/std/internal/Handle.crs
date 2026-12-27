@@ -130,8 +130,9 @@ pub let read_now(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Io/Err
         | none() => Option/none()
         end);
 
---- Up to `n` bytes, waiting while the host would block.
+--- Up to `n` bytes, waiting while the host would block, once what waits beside this has run.
 let read_waiting(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Result(Io/Error, Io/Chunk)) =>
+    let () = Io/yield()!;
     until(read_now(h, n), watching(h, Interest/readable));
 
 --- The whole of `b` written to `h`: taken whole into what the host holds of `h`'s writes before anything waits, then handed on, waiting while the host still holds any; the first failure is the answer. Cancelled where it waits, the write leaves its bytes whole in what the host holds, which the next write, flush or finish of `h` hands on first. The host's reply says whether it still holds any of `h`'s writes, and the wait follows only where it does: a write the handle takes whole is one host call.

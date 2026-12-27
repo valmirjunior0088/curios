@@ -313,7 +313,7 @@ fn a_write_beside_an_exit_reaches_its_file() {
     assert_eq!(fs::read(&path).expect("the program made it"), b"a");
 }
 
-/// A read of a connection lets what waits beside it run whether or not bytes are there, so a timeout ends a read whose peer never pauses. The program reads a byte at a time, so its peer is always ahead of it.
+/// A read of a stream lets what waits beside it run whether or not bytes are there, so a timeout ends one whose peer never pauses: a connection's, a child's output and a file's alike. A byte is read at a time, so that the peer is always ahead.
 #[test]
 fn a_peer_that_never_pauses_does_not_outlast_a_timeout() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port to listen on");
@@ -322,28 +322,42 @@ fn a_peer_that_never_pauses_does_not_outlast_a_timeout() {
         let (mut met, _) = listener.accept().expect("the program connects");
         while met.write_all(&[b'a'; 1 << 16]).is_ok() {}
     });
-    let source = fill!(
-        r#"
-        use /std/{Io, print}
-        use /std/tcp/{Port, Socket}
-        use /std/time/{Duration}
-        let drained(c: Socket) -> Io/Try(Io/Error, {}) =>
-            let _ = Io/read(c, 1)!;
-            drained(c);
-        let entry() -> Io({}) =>
-            let ended =
-                Io/timeout(
-                    Duration/of_millis(200),
-                    Io/Try/run(
-                        Io/Try/scope((s) =>
-                            let c = Socket/connect(s, "127.0.0.1", Port/of_nat(${port}))!;
-                            drained(c))))!;
-            print(match ended | none() => "in time" | some(_) => "the peer ended" end);
-        entry()
-        "#,
+    let connected = fill!(
+        r#"/std/tcp/Socket/connect(s, "127.0.0.1", /std/tcp/Port/of_nat(${port}))!"#,
         port
     );
 
-    assert_eq!(ended(&source, None), (Some(0), None, "in time".to_string()));
+    for opened in [
+        connected.as_str(),
+        r#"Proc/Child/stdout(Proc/Child/spawn(s, Proc { ..Proc/new("yes", []), stdout = Proc/Stdio/piped() })!)"#,
+        r#"/std/File/open(s, /std/Path/of_str("/dev/zero"), /std/File/Mode/read())!"#,
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Io, Proc, print}
+            use /std/time/{Duration}
+            let drained(@S: Type, use Io/Read(S), from: S) -> Io/Try(Io/Error, {}) =>
+                let _ = Io/read(from, 1)!;
+                drained(from);
+            let entry() -> Io({}) =>
+                let ended =
+                    Io/timeout(
+                        Duration/of_millis(200),
+                        Io/Try/run(
+                            Io/Try/scope((s) =>
+                                let from = ${opened};
+                                drained(from))))!;
+                print(match ended | none() => "in time" | some(_) => "the peer ended" end);
+            entry()
+            "#,
+            opened
+        );
+
+        assert_eq!(
+            ended(&source, None),
+            (Some(0), None, "in time".to_string()),
+            "{opened}"
+        );
+    }
     peer.join().expect("the peer ends with its connection");
 }

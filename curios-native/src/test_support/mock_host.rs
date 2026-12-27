@@ -391,12 +391,15 @@ impl Pauses {
         true
     }
 
-    /// End the pause that was met before `now`, as a wait begins there: what it held back is ready from this wait on, and was not in the turn the deadline before it woke.
-    fn end(&mut self, now: i128) {
-        if self.met_at.is_some_and(|at| now > at) {
-            self.left.pop_front();
-            self.met_at = None;
+    /// End the pause that was met before `now`, as a wait begins there, and say whether the next of `left` chunks, which it held back, has come with that: ready from this wait on, and not in the turn the deadline before it woke. Behind another pause it has not.
+    fn end(&mut self, now: i128, left: usize) -> bool {
+        if self.met_at.is_none_or(|at| now <= at) {
+            return false;
         }
+        self.left.pop_front();
+        self.met_at = None;
+
+        self.left.front() != Some(&left)
     }
 }
 
@@ -1295,7 +1298,14 @@ impl HostOps for MockHost {
         }
 
         let now = *self.clock.lock().expect(UNPOISONED);
-        self.input_pauses.lock().expect(UNPOISONED).end(now);
+        {
+            // What a pause held back has come once it ends, whether or not this wait watches for it: a read after a wait on something else is served, as a terminal serves what was typed while its program slept.
+            let mut input = self.input.lock().expect(UNPOISONED);
+            let left = input.left();
+            if self.input_pauses.lock().expect(UNPOISONED).end(now, left) {
+                input.arm();
+            }
+        }
 
         loop {
             let seen = *self.wakes.count.lock().expect(UNPOISONED);
@@ -2110,14 +2120,14 @@ impl MockHostBuilder {
         self
     }
 
-    /// Append the chunks standard input delivers, verbatim: nothing is terminated for you, and each chunk is served only once a watch has armed it, so a reader waits between them. This is how a raw-mode program's keystrokes are scripted — one chunk per burst, `0x[0x1b, 0x5b, 0x41]` for an arrow key — and the only way a read of standard input that waits is put under test. Whatever [`stdin_lines`](Self::stdin_lines) wrote precedes these, as the one chunk it is.
+    /// Append the chunks standard input delivers, verbatim: nothing is terminated for you, and each chunk is served only once a watch has armed it, or the pause before it has ended, so a reader waits between them. This is how a raw-mode program's keystrokes are scripted — one chunk per burst, `0x[0x1b, 0x5b, 0x41]` for an arrow key — and the only way a read of standard input that waits is put under test. Whatever [`stdin_lines`](Self::stdin_lines) wrote precedes these, as the one chunk it is.
     pub fn stdin_chunks<C: AsRef<[u8]>>(mut self, chunks: Vec<C>) -> Self {
         self.input_chunks.extend(chunk_list(chunks));
 
         self
     }
 
-    /// Pause standard input before the chunks appended after this: nothing more is ready until a wait has slept past a deadline, so a program that waits on its input and a deadline at once has the deadline come there, whichever it steps first, as it would where a person stops typing. The pause ends where the next wait begins, and two with no chunk between them are two deadlines.
+    /// Pause standard input before the chunks appended after this: nothing more is ready until a wait has slept past a deadline, so a program that waits on its input and a deadline at once has the deadline come there, whichever it steps first, as it would where a person stops typing. The pause ends where the next wait begins, whatever that waits on, and what it held back has come then: a program that slept meanwhile reads it at once. Two with no chunk between them are two deadlines.
     pub fn stdin_pause(mut self) -> Self {
         self.input_pauses.push(self.input_chunks.len());
 

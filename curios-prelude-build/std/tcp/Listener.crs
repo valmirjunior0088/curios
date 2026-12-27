@@ -27,8 +27,9 @@ pub let listen(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Listener)
 --- The next connection on this listener: `ok` beside its handle, or the status of the failure.
 foreign socket_accept(Handle) -> {status: Nat, handle: Handle};
 
---- The next connection on `l`, waiting until a peer arrives; the handle is the library's, so this stays private and `accept` hands out a `Socket`.
+--- The next connection on `l`, waiting until a peer arrives, once what waits beside this has run: before one is taken and not after, where a cancel would lose it. The handle is the library's, so this stays private and `accept` hands out a `Socket`.
 let accepted(l: Listener) -> Io/Try(Io/Error, Handle) =>
+    let () = Io/yield()!;
     let (reply, settled) =
         Handle/retried(
             l.handle,

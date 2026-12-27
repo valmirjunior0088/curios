@@ -112,6 +112,36 @@ fn scripted_stdin_serves_one_chunk_then_would_blocks_until_watched() {
     assert_eq!(host.handle_read(Handle::Stdin, 8), Ok(None));
 }
 
+/// What a pause held back has come once a wait has ended it, whatever the wait was on: a read is served with no watch before it, as a terminal serves what was typed while its program slept. Behind a second pause it has not come yet.
+#[test]
+fn what_a_pause_held_back_is_there_after_a_wait_on_a_deadline_alone() {
+    for (pauses, read) in [
+        (1, Ok(Some(Box::from(*b"q")))),
+        (2, Err(Failure::WouldBlock)),
+    ] {
+        let mut builder = MockHost::builder().stdin_chunks(vec![b"a".as_slice()]);
+        for _ in 0..pauses {
+            builder = builder.stdin_pause();
+        }
+        let (host, _io) = builder.stdin_chunks(vec![b"q".as_slice()]).build();
+        assert_eq!(
+            host.handle_read(Handle::Stdin, 8),
+            Ok(Some(Box::from(*b"a")))
+        );
+
+        // A watch meets the pause, and the deadline that passes in it ends nothing by itself.
+        assert!(!watched(&host, &Handle::Stdin, true, false));
+        let passed = host.clock_deadline(1, 0);
+        assert_eq!(host.wait(vec![passed]), Ok(Waited::Ready));
+        assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::WouldBlock));
+
+        // The wait after it does, though it watches for no input.
+        let ahead = host.clock_deadline(2, 0);
+        assert_eq!(host.wait(vec![ahead]), Ok(Waited::Ready));
+        assert_eq!(host.handle_read(Handle::Stdin, 8), read);
+    }
+}
+
 #[test]
 fn scripted_stdin_lines_are_one_chunk_that_never_waits() {
     let (host, _io) = MockHost::builder().stdin_lines(["one", "two"]).build();
