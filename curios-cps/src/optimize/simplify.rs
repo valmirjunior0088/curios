@@ -162,6 +162,11 @@ impl Chooser {
     }
 }
 
+/// Whether `continuation` only switches on what it is handed, so that its arms stand beside it, where a jump that knows its number goes straight to the arm that takes it ([`forward_continuations`]).
+pub fn only_chooses(module: &Module, continuation: &Continuation) -> bool {
+    Chooser::of(module, continuation).is_some()
+}
+
 /// The continuations that only choose ([`Chooser`]), and that some jump hands the number they ask.
 ///
 /// One is left out where anything but its switch names a parameter of it, since an arm that reads one needs what the jump would skip; and so is a loop the checkers proved total, which is read whole where nothing reads its answer ([`eliminate_dead_loops`]).

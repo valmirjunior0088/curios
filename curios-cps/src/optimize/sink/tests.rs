@@ -164,6 +164,17 @@ fn holder_of(module: &Module, node: NodeId) -> Option<ContinuationId> {
         .map(|(id, _)| id)
 }
 
+/// The continuation whose body binds `continuation`, or none where a function's does.
+fn bound_in(module: &Module, continuation: ContinuationId) -> Option<ContinuationId> {
+    let (binder, _) = module
+        .live_nodes()
+        .find(|(_, node)| {
+            matches!(node, Node::LetCont { continuations, .. } if continuations.contains(&continuation))
+        })
+        .expect("a continuation is bound");
+    holder_of(module, binder)
+}
+
 /// `main(a)`: `t = (a, a)`, then `a` chooses between returning `0` and returning `t`. The tuple moves into the arm that returns it.
 #[test]
 fn a_construction_one_arm_reads_moves_into_that_arm() {
@@ -439,6 +450,228 @@ fn only_a_droppable_call_moves_into_the_arm_that_reads_it() {
     }
 }
 
+/// `main(a, n)`: `r = h(n)`, then `a` chooses between returning `0` and `first`, which returns `0` where `r` is and goes on to `second` otherwise, which returns `r`, as the branches of `a && r != 0 && …` do, each bound beside the others. Entered from `first` alone, `second` is bound in it, and the call moves into the arm that holds both its readers. Where `a` leads to `second` as well, no arm holds them both, and the call stays.
+#[test]
+fn a_value_two_conditions_read_moves_into_the_first_of_them() {
+    for alone in [true, false] {
+        let mut module = Module::new();
+        let h = identity(&mut module, "h", Droppable::ALWAYS);
+        let return_cont = module.reserve_continuation();
+        let a = value(&mut module, "a");
+        let n = value(&mut module, "n");
+        let r = value(&mut module, "r");
+        let zero = jump(&mut module, return_cont, vec![nat(0)]);
+        let fails = continuation(&mut module, "fails", vec![], zero);
+        let result = jump(&mut module, return_cont, vec![Atom::Value(r)]);
+        let second = continuation(&mut module, "second", vec![], result);
+        let asks = switch(
+            &mut module,
+            Atom::Value(r),
+            vec![(0, edge(fails, vec![])), (1, edge(second, vec![]))],
+        );
+        let first = continuation(&mut module, "first", vec![], asks);
+        let mut choices = vec![(0, edge(fails, vec![])), (1, edge(first, vec![]))];
+        if !alone {
+            choices.push((2, edge(second, vec![])));
+        }
+        let choice = switch(&mut module, Atom::Value(a), choices);
+        let arms = holding(&mut module, vec![fails, first, second], choice);
+        let resume = continuation(&mut module, "resume", vec![r], arms);
+        let call = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(h),
+            args: vec![Atom::Value(n)],
+            return_to: resume,
+        });
+        let held = holding(&mut module, vec![resume], call);
+        main(&mut module, vec![a, n], return_cont, vec![h], held);
+
+        assert_eq!(sunk(&mut module), alone);
+        assert_eq!(
+            holder_of(&module, call) == Some(first),
+            alone,
+            "alone: {alone}"
+        );
+        module.verify().unwrap();
+        assert!(!sunk(&mut module), "one sweep settles it");
+    }
+}
+
+/// `main(a) = ask(a)`, where `ask(r)` goes on to `spins` for `0`, which asks `0` again, and returns for `1`. The jump back hands a number, and the arm that takes it leads to that jump again, so forwarding goes round and leaves it as it is; yet it keeps the arms beside `ask` for it, in every round. Bound in `ask` again by every placement, they would never settle.
+#[test]
+fn the_arms_of_a_continuation_that_only_chooses_stay_beside_it() {
+    let mut module = Module::new();
+    let return_cont = module.reserve_continuation();
+    let a = value(&mut module, "a");
+    let r = value(&mut module, "r");
+    let ask = module.reserve_continuation();
+    let again = jump(&mut module, ask, vec![nat(0)]);
+    let spins = continuation(&mut module, "spins", vec![], again);
+    let one = jump(&mut module, return_cont, vec![nat(1)]);
+    let returns = continuation(&mut module, "returns", vec![], one);
+    let asks = switch(
+        &mut module,
+        Atom::Value(r),
+        vec![(0, edge(spins, vec![])), (1, edge(returns, vec![]))],
+    );
+    module.define_continuation(
+        ask,
+        Continuation {
+            lineage: None,
+            debug_name: Some("ask".into()),
+            params: vec![r],
+            body: asks,
+            terminates: false,
+        },
+    );
+    let begin = jump(&mut module, ask, vec![Atom::Value(a)]);
+    let held = holding(&mut module, vec![ask, spins, returns], begin);
+    main(&mut module, vec![a], return_cont, vec![], held);
+
+    assert!(!sunk(&mut module));
+    optimize(&mut module);
+}
+
+/// `main(n)` enters `walk(r)`, which chooses on `r + 1` between `exit`, which returns, and `round`, each bound beside it. Where `round` enters `walk` again, both stay there, since a loop takes in nothing that was bound out of it: `exit` is no part of it. Where `round` returns there is no loop, and `walk` binds both.
+#[test]
+fn the_exit_of_a_loop_stays_beside_it() {
+    for turns in [true, false] {
+        let mut module = Module::new();
+        let return_cont = module.reserve_continuation();
+        let n = value(&mut module, "n");
+        let r = value(&mut module, "r");
+        let asked = value(&mut module, "asked");
+        let walk = module.reserve_continuation();
+        let zero = jump(&mut module, return_cont, vec![nat(0)]);
+        let exit = continuation(&mut module, "exit", vec![], zero);
+        let onward = match turns {
+            true => walk,
+            false => return_cont,
+        };
+        let goes_on = jump(&mut module, onward, vec![Atom::Value(n)]);
+        let round = continuation(&mut module, "round", vec![], goes_on);
+        let choice = switch(
+            &mut module,
+            Atom::Value(asked),
+            vec![(0, edge(exit, vec![])), (1, edge(round, vec![]))],
+        );
+        let asks = module.add_node(Node::LetIntrinsic {
+            result: asked,
+            op: Intrinsic::NatAdd,
+            args: vec![Atom::Value(r), nat(1)],
+            next: choice,
+        });
+        module.define_continuation(
+            walk,
+            Continuation {
+                lineage: None,
+                debug_name: Some("walk".into()),
+                params: vec![r],
+                body: asks,
+                terminates: false,
+            },
+        );
+        let begin = jump(&mut module, walk, vec![Atom::Value(n)]);
+        let held = holding(&mut module, vec![walk, exit, round], begin);
+        main(&mut module, vec![n], return_cont, vec![], held);
+
+        assert_eq!(sunk(&mut module), !turns);
+        let within = (!turns).then_some(walk);
+        assert_eq!(bound_in(&module, exit), within, "turns: {turns}");
+        assert_eq!(bound_in(&module, round), within, "turns: {turns}");
+        module.verify().unwrap();
+        assert!(!sunk(&mut module), "one sweep settles it");
+    }
+}
+
+/// `main(n)` enters `walk(r)`, which binds `exit`, `first` and `second` and chooses on `r + 1` between the first two; `first` chooses on `n` between `exit` and `second`, which enters `walk` again. The arms turn in the loop `walk` turns in, so `second` is bound in `first`, which alone enters it; `exit` is entered from both and stays.
+#[test]
+fn an_arm_of_a_loop_is_bound_in_the_arm_that_enters_it() {
+    let mut module = Module::new();
+    let return_cont = module.reserve_continuation();
+    let n = value(&mut module, "n");
+    let r = value(&mut module, "r");
+    let asked = value(&mut module, "asked");
+    let walk = module.reserve_continuation();
+    let zero = jump(&mut module, return_cont, vec![nat(0)]);
+    let exit = continuation(&mut module, "exit", vec![], zero);
+    let again = jump(&mut module, walk, vec![Atom::Value(r)]);
+    let second = continuation(&mut module, "second", vec![], again);
+    let choice = switch(
+        &mut module,
+        Atom::Value(n),
+        vec![(0, edge(exit, vec![])), (1, edge(second, vec![]))],
+    );
+    let first = continuation(&mut module, "first", vec![], choice);
+    let choice = switch(
+        &mut module,
+        Atom::Value(asked),
+        vec![(0, edge(exit, vec![])), (1, edge(first, vec![]))],
+    );
+    let asks = module.add_node(Node::LetIntrinsic {
+        result: asked,
+        op: Intrinsic::NatAdd,
+        args: vec![Atom::Value(r), nat(1)],
+        next: choice,
+    });
+    let arms = holding(&mut module, vec![exit, first, second], asks);
+    module.define_continuation(
+        walk,
+        Continuation {
+            lineage: None,
+            debug_name: Some("walk".into()),
+            params: vec![r],
+            body: arms,
+            terminates: false,
+        },
+    );
+    let begin = jump(&mut module, walk, vec![Atom::Value(n)]);
+    let held = holding(&mut module, vec![walk], begin);
+    main(&mut module, vec![n], return_cont, vec![], held);
+
+    assert!(sunk(&mut module));
+    assert_eq!(bound_in(&module, second), Some(first));
+    assert_eq!(bound_in(&module, first), Some(walk));
+    assert_eq!(bound_in(&module, exit), Some(walk));
+    module.verify().unwrap();
+    assert!(!sunk(&mut module), "one sweep settles it");
+}
+
+/// `main(a, n)`: `a` chooses between returning `0` and `arm`, which hands `n` to `ask(r)`, which only chooses between returning `0` and `last`, bound beside `arm`. `ask` alone enters `last` and binds no arm of its own, so `arm` does, where a jump that knows its number still finds it.
+#[test]
+fn an_arm_of_what_only_chooses_is_bound_around_it() {
+    let mut module = Module::new();
+    let return_cont = module.reserve_continuation();
+    let a = value(&mut module, "a");
+    let n = value(&mut module, "n");
+    let r = value(&mut module, "r");
+    let zero = jump(&mut module, return_cont, vec![nat(0)]);
+    let fails = continuation(&mut module, "fails", vec![], zero);
+    let returned = jump(&mut module, return_cont, vec![Atom::Value(n)]);
+    let last = continuation(&mut module, "last", vec![], returned);
+    let asks = switch(
+        &mut module,
+        Atom::Value(r),
+        vec![(0, edge(fails, vec![])), (1, edge(last, vec![]))],
+    );
+    let ask = continuation(&mut module, "ask", vec![r], asks);
+    let enter = jump(&mut module, ask, vec![Atom::Value(n)]);
+    let held = holding(&mut module, vec![ask], enter);
+    let arm = continuation(&mut module, "arm", vec![], held);
+    let choice = switch(
+        &mut module,
+        Atom::Value(a),
+        vec![(0, edge(fails, vec![])), (1, edge(arm, vec![]))],
+    );
+    let arms = holding(&mut module, vec![fails, arm, last], choice);
+    main(&mut module, vec![a, n], return_cont, vec![], arms);
+
+    assert!(sunk(&mut module));
+    assert_eq!(bound_in(&module, last), Some(arm));
+    assert_eq!(bound_in(&module, fails), None);
+    module.verify().unwrap();
+    assert!(!sunk(&mut module), "one sweep settles it");
+}
+
 /// `main(a, n)`: `r = h(n)` and `s = g(a)`, then `a` chooses between returning `0` and returning `(r, s)`. Where both calls may be dropped the second moves into the arm, and the first, whose reader then stands past that call, moves into the arm ahead of it. Where the second may not be dropped it stands before the choice, and the first stays before it.
 #[test]
 fn a_call_read_past_another_moves_into_the_arm_that_holds_both() {
@@ -542,6 +775,65 @@ fn work_a_loop_in_one_arm_reads_moves_into_that_arm_and_not_into_the_loop() {
 
     assert!(sunk(&mut module));
     assert_eq!(holder_of(&module, build), Some(loops));
+    module.verify().unwrap();
+}
+
+/// `main(a)` turns in `outer(i)`, which builds `t = (i, i)` and chooses between returning `0` and `arm`. `arm` turns in `inner(j)`: one way out of it goes round `outer` again, and the other builds `(t, t)` and goes round `inner`. The tuple moves into `arm`, which runs at most once a turn of `outer`, and not into the loop inside it, though every one of them can reach every other.
+#[test]
+fn work_of_a_loop_stays_out_of_the_loop_inside_it() {
+    let mut module = Module::new();
+    let return_cont = module.reserve_continuation();
+    let [a, t, i, j, w] = ["a", "t", "i", "j", "w"].map(|name| value(&mut module, name));
+    let outer = module.reserve_continuation();
+    let inner = module.reserve_continuation();
+    let turning = |name: &str, param, body| Continuation {
+        lineage: None,
+        debug_name: Some(name.into()),
+        params: vec![param],
+        body,
+        terminates: false,
+    };
+
+    let goes_round = jump(&mut module, outer, vec![Atom::Value(i)]);
+    let round = continuation(&mut module, "round", vec![], goes_round);
+    let goes_again = jump(&mut module, inner, vec![Atom::Value(w)]);
+    let rebuild = module.add_node(Node::LetValue {
+        result: w,
+        value: ValueExpr::Tuple(vec![Atom::Value(t), Atom::Value(t)]),
+        next: goes_again,
+    });
+    let again = continuation(&mut module, "again", vec![], rebuild);
+    let turn = switch(
+        &mut module,
+        Atom::Value(j),
+        vec![(0, edge(round, vec![])), (1, edge(again, vec![]))],
+    );
+    let inner_body = holding(&mut module, vec![round, again], turn);
+    module.define_continuation(inner, turning("inner", j, inner_body));
+    let enter = jump(&mut module, inner, vec![Atom::Value(i)]);
+    let arm_body = holding(&mut module, vec![inner], enter);
+    let arm = continuation(&mut module, "arm", vec![], arm_body);
+
+    let zero = jump(&mut module, return_cont, vec![nat(0)]);
+    let done = continuation(&mut module, "done", vec![], zero);
+    let choice = switch(
+        &mut module,
+        Atom::Value(i),
+        vec![(0, edge(done, vec![])), (1, edge(arm, vec![]))],
+    );
+    let arms = holding(&mut module, vec![done, arm], choice);
+    let build = module.add_node(Node::LetValue {
+        result: t,
+        value: ValueExpr::Tuple(vec![Atom::Value(i), Atom::Value(i)]),
+        next: arms,
+    });
+    module.define_continuation(outer, turning("outer", i, build));
+    let begin = jump(&mut module, outer, vec![Atom::Value(a)]);
+    let held = holding(&mut module, vec![outer], begin);
+    main(&mut module, vec![a], return_cont, vec![], held);
+
+    assert!(sunk(&mut module));
+    assert_eq!(holder_of(&module, build), Some(arm));
     module.verify().unwrap();
 }
 

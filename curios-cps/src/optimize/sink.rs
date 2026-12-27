@@ -4,6 +4,8 @@
 //!
 //! **A binding's scope is its dominance region** (`cse.rs` states why), so the latest point every reader still follows is the innermost continuation holding them all: no dominator tree is built, and the work moves there, at the head of that continuation's body, where some run that does the work leaves the function without entering it. Where every run enters it, the work is read on every path and stays: moving it would save nothing, and would take a continuation that only hands values on away from the forwarding that threads its jumps through it. A reader inside a function defined below the work reads it where that function is bound, since a closure may run any number of times; and a continuation on a cycle that does not pass through the work's own continuation is never a destination, since the work would run once a turn of a loop it ran once before.
 //!
+//! **A continuation that takes nothing is bound where every jump to it stands**, at the head of the innermost one that holds them all, before anything is placed (`Sink::nest`); the head of a loop alone stays, a jump coming back to it from what it leads to. Binding one runs nothing, and beside the one it is entered from, as an arm is lowered, it would hide that whatever both read has that one in common: the second condition of `a && b && c` is reached from the first alone. None is bound inside a loop it stood out of: what follows a loop would then be part of it, for every pass that asks what the loop observes and how large it is.
+//!
 //! **An edge's argument has a landing of its own.** An argument of one switch edge is read only on that edge, so work it alone reads is moved into a continuation made for the edge, a landing, which is made only where work moves into it.
 //!
 //! **The branches an inlined call becomes move as the call would.** `Bool/not` of a comparison is a call before inlining and a switch after it, every path of which hands one value to one continuation: that code computes what the continuation takes, so where it observes nothing and leaves no other way ([`Unobserved`]) it moves whole, and a second operand of `&&` is run only where the first holds whatever it is made of.
@@ -22,7 +24,7 @@
 mod tests;
 
 use {
-    super::simplify::Unobserved,
+    super::simplify::{Unobserved, only_chooses},
     crate::{
         Atom, Callee, Continuation, ContinuationId, Edge, FunctionId, Intrinsic, KnownCall, Module,
         Node, NodeId, RowId, Switch, ValueExpr, ValueId, atoms, collect_control_targets,
@@ -135,7 +137,98 @@ enum Destination {
     Edge(Switch, Option<u32>, Option<ContinuationId>),
 }
 
-/// The pass: the module, a census it keeps exact through its own moves, and the cycles of the function it is placing in.
+/// What [`Sink::nest`] has bound of a function: its body first, and then each continuation as it is entered, so that whatever holds one stands before it.
+struct Nest {
+    bound: Vec<Bound>,
+    /// Where each continuation stands in `bound`.
+    at: BTreeMap<ContinuationId, usize>,
+}
+
+/// One of a [`Nest`], which names the others by where they stand.
+struct Bound {
+    holder: Holder,
+    /// What binds it.
+    within: usize,
+    /// How many bind it, one inside another.
+    depth: usize,
+    /// One further out, how far decided by its depth alone, so that a climb over any number takes as many steps as that number has digits.
+    far: usize,
+    /// The innermost, itself or around it, that does more than choose ([`only_chooses`]).
+    takes: usize,
+    /// The innermost around it that does not turn in the innermost loop it turns in.
+    outside: usize,
+}
+
+impl Nest {
+    fn of(body: Holder) -> Self {
+        Self {
+            bound: vec![Bound {
+                holder: body,
+                within: 0,
+                depth: 0,
+                far: 0,
+                takes: 0,
+                outside: 0,
+            }],
+            at: BTreeMap::new(),
+        }
+    }
+
+    /// Where `holder` stands, where it is bound already.
+    fn place(&self, holder: Holder) -> Option<usize> {
+        match holder {
+            Holder::Function(_) => Some(0),
+            Holder::Continuation(continuation) => self.at.get(&continuation).copied(),
+            Holder::Node(_) => None,
+        }
+    }
+
+    /// The innermost holding both `one` and `other`.
+    fn holding(&self, mut one: usize, mut other: usize) -> usize {
+        while one != other {
+            let (left, right) = (&self.bound[one], &self.bound[other]);
+            if left.depth < right.depth {
+                (one, other) = (other, one);
+            } else if left.depth > right.depth {
+                one = match self.bound[left.far].depth >= right.depth {
+                    true => left.far,
+                    false => left.within,
+                };
+            } else if left.far != right.far {
+                (one, other) = (left.far, right.far);
+            } else {
+                (one, other) = (left.within, right.within);
+            }
+        }
+        one
+    }
+
+    /// Bind `continuation` in `within`, `outside` being the innermost that does not turn in its loop.
+    fn bind(&mut self, continuation: ContinuationId, within: usize, chooses: bool, outside: usize) {
+        let place = self.bound.len();
+        let holding = &self.bound[within];
+        let far = &self.bound[holding.far];
+        let evenly = holding.depth - far.depth == far.depth - self.bound[far.far].depth;
+        let bound = Bound {
+            holder: Holder::Continuation(continuation),
+            within,
+            depth: holding.depth + 1,
+            far: match evenly {
+                true => far.far,
+                false => within,
+            },
+            takes: match chooses {
+                true => holding.takes,
+                false => place,
+            },
+            outside,
+        };
+        self.bound.push(bound);
+        self.at.insert(continuation, place);
+    }
+}
+
+/// The pass: the module, a census it keeps exact through its own moves, and the loops of the function it is placing in.
 struct Sink<'m> {
     module: &'m mut Module,
     /// What each node follows, or the continuation or function whose body it is.
@@ -162,12 +255,10 @@ struct Sink<'m> {
     references: BTreeMap<FunctionId, BTreeSet<NodeId>>,
     /// The nodes transferring to each continuation.
     transfers: BTreeMap<ContinuationId, BTreeSet<NodeId>>,
-    /// The strongly connected component of each continuation of the function being placed in, over the transfers between them.
-    component: BTreeMap<ContinuationId, usize>,
-    /// The components holding a cycle.
-    cyclic: BTreeSet<usize>,
-    /// The next component a continuation the pass makes outside every cycle takes.
-    fresh: usize,
+    /// The innermost loop each continuation of the function being placed in turns in, where it turns in one.
+    turns: BTreeMap<ContinuationId, usize>,
+    /// The loop each loop stands in, where it stands in one.
+    around: Vec<Option<usize>>,
     /// The `LetFun`s of the function being placed in whose members read a value another computation there binds: the groups whose place is that value's to follow.
     carriers: BTreeSet<NodeId>,
     changed: bool,
@@ -189,9 +280,8 @@ impl<'m> Sink<'m> {
             uses: BTreeMap::new(),
             references: BTreeMap::new(),
             transfers: BTreeMap::new(),
-            component: BTreeMap::new(),
-            cyclic: BTreeSet::new(),
-            fresh: 0,
+            turns: BTreeMap::new(),
+            around: Vec::new(),
             carriers: BTreeSet::new(),
             changed: false,
         };
@@ -529,30 +619,179 @@ impl<'m> Sink<'m> {
         }
     }
 
-    /// The continuations the chain of `continuation`'s body transfers to.
-    fn successors(&self, continuation: ContinuationId) -> BTreeSet<ContinuationId> {
+    /// The continuations the chain that begins at `body` transfers to.
+    fn leads_to(&self, body: NodeId) -> BTreeSet<ContinuationId> {
         let mut targets = BTreeSet::new();
-        if let Some(definition) = self.module.continuation(continuation)
-            && let Some(node) = self.module.node(self.terminator(definition.body))
-        {
+        if let Some(node) = self.module.node(self.terminator(body)) {
             collect_control_targets(node, &mut targets);
         }
         targets
     }
 
+    /// The continuations the chain of `continuation`'s body transfers to.
+    fn successors(&self, continuation: ContinuationId) -> BTreeSet<ContinuationId> {
+        self.module
+            .continuation(continuation)
+            .map(|definition| self.leads_to(definition.body))
+            .unwrap_or_default()
+    }
+
+    /// The continuations the code from `body` may enter, each behind the ones that enter it but where a loop closes: the reverse of the order in which a walk along the transfers leaves them.
+    fn entered(&self, body: NodeId) -> Vec<ContinuationId> {
+        let mut left = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut work = self
+            .leads_to(body)
+            .into_iter()
+            .map(|next| (next, false))
+            .collect::<Vec<_>>();
+        while let Some((continuation, walked)) = work.pop() {
+            if walked {
+                left.push(continuation);
+                continue;
+            }
+            if self.module.continuation(continuation).is_none() || !seen.insert(continuation) {
+                continue;
+            }
+            work.push((continuation, true));
+            work.extend(
+                self.successors(continuation)
+                    .into_iter()
+                    .map(|next| (next, false)),
+            );
+        }
+        left.reverse();
+        left
+    }
+
+    /// Bind each continuation of `function`'s own body that takes nothing at the head of the innermost one holding every jump to it, `entered` naming them in the order they are entered, so that those that enter one are bound before it and one sweep settles them all.
+    ///
+    /// One that takes what it is handed stays beside the code that computes it, which moves whole to where the value is read ([`Work::Region`]). None is bound in one that only chooses ([`only_chooses`]): its arms stay beside it, and the two passes would undo each other for ever. And none is bound inside a loop it stood out of ([`Sink::repeats`]). Where either closes the innermost to it, it goes to the nearest around that one that neither does.
+    ///
+    /// Each is read once and each `LetCont` is written once, whatever leaves it, so a match of many cases, each tested where the one before it fails, costs its cases.
+    fn nest(&mut self, function: FunctionId, entered: &[ContinuationId]) {
+        let mut nest = Nest::of(Holder::Function(function));
+        let mut leaving = BTreeMap::<NodeId, BTreeSet<ContinuationId>>::new();
+        let mut taken = BTreeMap::<ContinuationId, Vec<ContinuationId>>::new();
+        for &continuation in entered {
+            let binder = self.held[&continuation];
+            let held = self
+                .container(binder)
+                .and_then(|holder| nest.place(holder))
+                .expect("what holds a continuation is entered before it");
+            let within = self.bound_within(&nest, continuation, held);
+            if let Holder::Continuation(holding) = nest.bound[within].holder
+                && within != held
+            {
+                leaving.entry(binder).or_default().insert(continuation);
+                taken.entry(holding).or_default().push(continuation);
+            }
+
+            let mut outside = within;
+            while self.turns.contains_key(&continuation)
+                && !self.repeats(continuation, nest.bound[outside].holder)
+            {
+                outside = nest.bound[outside].outside;
+            }
+            let chooses = only_chooses(self.module, &self.module[continuation]);
+            nest.bind(continuation, within, chooses, outside);
+        }
+
+        self.changed |= !leaving.is_empty();
+        for (binder, left) in leaving {
+            self.unbind(binder, &left);
+        }
+        for (holding, continuations) in taken {
+            self.bind_in(continuations, holding);
+        }
+    }
+
+    /// Where [`Sink::nest`] binds `continuation`, which `held` binds now: `held` again where it takes something, where a jump comes back to it from what it leads to, or where nothing further in may hold it.
+    fn bound_within(&self, nest: &Nest, continuation: ContinuationId, held: usize) -> usize {
+        if !self.module[continuation].params.is_empty() {
+            return held;
+        }
+        let jumps = self.transfers.get(&continuation).into_iter().flatten();
+        let innermost = jumps
+            .map(|jump| nest.place(self.container(*jump)?))
+            .reduce(|one, other| Some(nest.holding(one?, other?)));
+        let Some(Some(innermost)) = innermost else {
+            return held;
+        };
+
+        let holds = &nest.bound[held];
+        let mut within = nest.bound[innermost].takes;
+        while let Bound {
+            holder: Holder::Continuation(holding),
+            depth,
+            outside,
+            ..
+        } = &nest.bound[within]
+            && *depth > holds.depth
+        {
+            if !self.repeats(*holding, holds.holder) {
+                return within;
+            }
+            within = nest.bound[*outside].takes;
+        }
+        held
+    }
+
+    /// Take the continuations `left` out of the `LetCont` at `binder`, and it with them where it binds no other.
+    fn unbind(&mut self, binder: NodeId, left: &BTreeSet<ContinuationId>) {
+        let Some(Node::LetCont {
+            continuations,
+            body,
+        }) = self.module.node(binder).cloned()
+        else {
+            panic!("a continuation is bound by a `LetCont`");
+        };
+        let beside = continuations
+            .into_iter()
+            .filter(|continuation| !left.contains(continuation))
+            .collect::<Vec<_>>();
+        if !beside.is_empty() {
+            self.set(
+                binder,
+                Node::LetCont {
+                    continuations: beside,
+                    body,
+                },
+            );
+            return;
+        }
+        let holder = self.parent[&binder];
+        self.link(holder, body);
+        self.unfile(binder);
+        self.module.remove_node(binder);
+        self.parent.remove(&binder);
+        self.chain.remove(&binder);
+        self.owner.remove(&binder);
+    }
+
+    /// Bind `continuations`, which nothing binds, at the head of `holding`'s body.
+    fn bind_in(&mut self, continuations: Vec<ContinuationId>, holding: ContinuationId) {
+        let head = self.module[holding].body;
+        let hold = self.add(Node::LetCont {
+            continuations,
+            body: head,
+        });
+        self.link(Holder::Continuation(holding), hold);
+        let chain = self.chain[&head];
+        self.chain.insert(hold, chain);
+    }
+
     /// Place every computation in `function`'s own body, the last first, so that what a computation feeds has moved before it is placed.
     fn place_in(&mut self, function: FunctionId) {
         self.placing = Some(function);
-        let Some(body) = self
-            .module
-            .function(function)
-            .map(|definition| definition.body)
-        else {
+        let Some(definition) = self.module.function(function) else {
             return;
         };
+        let entered = self.entered(definition.body);
+        self.find_loops(&entered);
+        self.nest(function, &entered);
         let mut order = Vec::new();
-        let mut continuations = Vec::new();
-        let mut work = vec![body];
+        let mut work = vec![self.module[function].body];
         while let Some(id) = work.pop() {
             order.push(id);
             match self.module.node(id) {
@@ -561,21 +800,18 @@ impl<'m> Sink<'m> {
                 }
                 Some(Node::LetFun { body, .. }) => work.push(*body),
                 Some(Node::LetCont {
-                    continuations: members,
+                    continuations,
                     body,
                 }) => {
-                    for member in members {
-                        if let Some(definition) = self.module.continuation(*member) {
-                            continuations.push(*member);
-                            work.push(definition.body);
-                        }
-                    }
+                    let bound = continuations
+                        .iter()
+                        .filter_map(|continuation| self.module.continuation(*continuation));
+                    work.extend(bound.map(|definition| definition.body));
                     work.push(*body);
                 }
                 _ => {}
             }
         }
-        self.components(&continuations);
         // A group's definition emits nothing, a closure being made where a member is named, so a group moves only to carry what its members read: a value a computation of this body binds, which cannot move below the group without it.
         self.carriers.clear();
         for id in &order {
@@ -599,79 +835,68 @@ impl<'m> Sink<'m> {
         }
     }
 
-    /// The strongly connected components of `continuations` over the transfers between them, and which hold a cycle.
-    fn components(&mut self, continuations: &[ContinuationId]) {
-        self.component.clear();
-        self.cyclic.clear();
-        let members = continuations.iter().copied().collect::<BTreeSet<_>>();
-        let graph = continuations
+    /// Read the loops of the continuations `entered`, named in the order they are entered: a loop is a component of the transfers that holds a cycle, and the loops inside it are those of what it holds beside its head, the first of it entered.
+    fn find_loops(&mut self, entered: &[ContinuationId]) {
+        self.turns.clear();
+        self.around.clear();
+        let place = entered
             .iter()
-            .map(|&continuation| {
-                let targets = self
-                    .successors(continuation)
-                    .into_iter()
-                    .filter(|target| members.contains(target))
-                    .collect::<Vec<_>>();
-                (continuation, targets)
-            })
+            .copied()
+            .zip(0..)
+            .collect::<BTreeMap<_, usize>>();
+        let after = entered
+            .iter()
+            .map(|&continuation| (continuation, self.successors(continuation)))
             .collect::<BTreeMap<_, _>>();
-
-        let components = strongly_connected(continuations.iter().copied(), |continuation| {
-            graph[&continuation].iter().copied()
-        });
-        for (id, component) in components.iter().enumerate() {
-            for &member in component {
-                self.component.insert(member, id);
-            }
-            if component.len() > 1 || graph[&component[0]].contains(&component[0]) {
-                self.cyclic.insert(id);
+        let mut work = vec![(entered.to_vec(), None)];
+        while let Some((held, around)) = work.pop() {
+            let within = &held.iter().copied().collect::<BTreeSet<_>>();
+            let components = strongly_connected(held.iter().copied(), |continuation| {
+                after[&continuation]
+                    .iter()
+                    .copied()
+                    .filter(move |next| within.contains(next))
+            });
+            for mut component in components {
+                if component.len() == 1 && !after[&component[0]].contains(&component[0]) {
+                    continue;
+                }
+                let found = self.around.len();
+                self.around.push(around);
+                // What stands in a loop inside this one is told so when that one is read, after it.
+                self.turns
+                    .extend(component.iter().map(|&continuation| (continuation, found)));
+                component.sort_by_key(|continuation| place[continuation]);
+                work.push((component.split_off(1), Some(found)));
             }
         }
-        self.fresh = components.len();
     }
 
-    /// Give a continuation the pass made the component of the continuation or function whose chain it was carved from: it lies on exactly the cycles that one does.
+    /// Have a continuation the pass made turn in the loops of the continuation or function whose chain it was carved from: it lies on no cycle that one does not, so work is at worst kept out of it.
     fn carved(&mut self, continuation: ContinuationId, from: Option<Holder>) {
-        let component = match from {
-            Some(Holder::Continuation(origin)) => self.component.get(&origin).copied(),
-            _ => None,
+        match from.and_then(|from| self.innermost_loop(from)) {
+            Some(turns) => self.turns.insert(continuation, turns),
+            None => self.turns.remove(&continuation),
         };
-        let component = component.unwrap_or_else(|| {
-            self.fresh += 1;
-            self.fresh - 1
-        });
-        self.component.insert(continuation, component);
     }
 
-    /// Whether entering `target` may repeat between two runs of `origin`: whether `target` lies on a cycle that does not pass through it.
+    /// The innermost loop `holder` turns in, a function's body turning in none.
+    fn innermost_loop(&self, holder: Holder) -> Option<usize> {
+        match holder {
+            Holder::Continuation(continuation) => self.turns.get(&continuation).copied(),
+            Holder::Node(_) | Holder::Function(_) => None,
+        }
+    }
+
+    /// Whether entering `target` may repeat between two runs of `origin`, which holds it: whether `target` lies on a cycle that does not pass through it.
+    ///
+    /// It does where `target` turns in a loop `origin` does not, and the innermost speaks for them all, standing in every other. Where `origin` turns in it too, no cycle avoids it: a cycle holds the head of a loop both are in, the first of that loop entered, which `origin` therefore does not hold, and the way from there to `target` passes whatever holds `target`.
     fn repeats(&self, target: ContinuationId, origin: Holder) -> bool {
-        let Some(&component) = self.component.get(&target) else {
-            return true;
-        };
-        if !self.cyclic.contains(&component) {
+        let Some(innermost) = self.turns.get(&target) else {
             return false;
-        }
-        let Holder::Continuation(origin) = origin else {
-            return true;
         };
-        if self.component.get(&origin) != Some(&component) {
-            return true;
-        }
-        let mut seen = BTreeSet::new();
-        let mut work = self.successors(target).into_iter().collect::<Vec<_>>();
-        while let Some(continuation) = work.pop() {
-            if continuation == target {
-                return true;
-            }
-            if continuation == origin
-                || self.component.get(&continuation) != Some(&component)
-                || !seen.insert(continuation)
-            {
-                continue;
-            }
-            work.extend(self.successors(continuation));
-        }
-        false
+        iter::successors(self.innermost_loop(origin), |inner| self.around[*inner])
+            .all(|turned| turned != *innermost)
     }
 
     /// Whether some path from the chain holding `from` leaves the function without entering `target`: a return, a tail call or a halt reached around it. Where none does, every run that does the work enters `target`, and moving the work there saves nothing. An arm the theory proved impossible and a refusal are no way a run goes on, so a path ending in one saves no run anything.
@@ -1270,9 +1495,7 @@ impl<'m> Sink<'m> {
         self.parent.insert(led_to, Holder::Continuation(rest));
         let led = self.chain[&led_to];
         self.contains.insert(led, Holder::Continuation(rest));
-        if let Some(&component) = self.component.get(&result) {
-            self.component.insert(rest, component);
-        }
+        self.carved(rest, Some(Holder::Continuation(result)));
         let enter = self.add(Node::ApplyCont(Edge {
             target: rest,
             args: Vec::new(),
