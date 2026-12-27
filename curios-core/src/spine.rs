@@ -1,4 +1,4 @@
-//! The peels shared by inversion (`invert`) and conversion (`convert`). An intrinsic whose values are a literal run of generators over a symbolic tail — a `Nat` count or sum, a `Bytes` byte run, a `List` element run — reduces two values by stripping what they carry in common; the residual tails go back to the caller's own recursion. `Bool`/`Int` are the degenerate, zero-generator spines. The point of the seam: a new instance that pays for nothing is one entry of `PEELS` and nothing else, and one that is paid for is read apart, as [`peel_sequence`] is — the drivers, the verdict vocabulary (`curios-algebra`'s `Deduction`), and the termination argument are shared. `Bytes` and `List` are read as their constructors alone ([`peel_sequence`]): no law of the free monoid is a peel's.
+//! The peels inversion (`invert`) and conversion (`convert`) read two intrinsics by. Inversion's are its constructors' alone, [`peel_intrinsic`] and [`peel_sequence`]; the rest are conversion's. An intrinsic whose values are a literal run of generators over a symbolic tail — a `Nat` count or sum, a `Bytes` byte run, a `List` element run — reduces two values by stripping what they carry in common; the residual tails go back to the caller's own recursion. `Bool`/`Int` are the degenerate, zero-generator spines. The point of the seam: a new instance that pays for nothing is one entry of `PEELS` and nothing else, and one that is paid for is read apart, as [`peel_sequence`] is — the drivers, the verdict vocabulary (`curios-algebra`'s `Deduction`), and the termination argument are shared. `Bytes` and `List` are read as their constructors alone ([`peel_sequence`]): no law of the free monoid is a peel's.
 //!
 //! `Nat` is the one whose gate is a *shape* rather than a carrier, because it is the one commutative member: its values are also spelled as `NatAdd` spines, which no `Intrinsic::Nat` arm can match. See [`peel_nat_pair`].
 
@@ -8,19 +8,46 @@ use {
         int_cancellation, int_monomial, int_rebuild_cancelled,
     },
     curios_algebra::{Conclusion, Deduction, pair_factors},
+    curios_num::Natural,
 };
 
 /// What a peel concludes, over the pair of residuals it hands back. Every peel here is at [`Deduction`]'s strength — a residual it hands back holds exactly when the pair does, a common prefix or summand peeled off or a side regrouped — except [`peel_monomial`]'s, which is merely sufficient and are therefore [`Conclusion`]s only conversion reads. `Undecided` is a pair the peel reads and makes no progress on, which every reader treats as the refusing direction, so declining can only cost reductions; `None` beside it is a pair the peel does not read at all.
 pub type Verdict = Deduction<(Term, Term)>;
 
-/// Classify a reduced intrinsic pair: the entry inversion reads, and so only ever a `Verdict`. `None` means the pair is not a matched spine-intrinsic, so the caller keeps its own handling.
+/// What inversion reads of a reduced intrinsic pair, by constructors alone: two literals are one or two, and two naturals share the successors both have (`peel_successors`). `None` for any other pair, two operations among them, whose equation no constructor decides: that `m + k` is `n + k` where `m` is `n` and nowhere else is a law, which its author proves.
 pub fn peel_intrinsic(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
     match (left, right) {
         // Finite scalars are the degenerate (zero-generator) spines: no tail.
         (Intrinsic::Bool(actual), Intrinsic::Bool(target)) => Some(decide(actual == target)),
         (Intrinsic::Int(actual), Intrinsic::Int(target)) => Some(decide(actual == target)),
         (Intrinsic::Byte(actual), Intrinsic::Byte(target)) => Some(decide(actual == target)),
-        _ => peel_spine(left, right),
+        (Intrinsic::Nat(actual), Intrinsic::Nat(target)) => Some(peel_successors(actual, target)),
+        _ => None,
+    }
+}
+
+/// Two naturals read by their successors: the ones both have come off both, two numbers with none left are one or two, and a successor is no nought. `Undecided` where nothing is shared and neither side is nought.
+///
+/// Two literals are decided here as two runs of successors over nought. A shared successor taken off is what ends the caller's recursion over the residual.
+fn peel_successors(left: &Nat, right: &Nat) -> Verdict {
+    let [(left_floor, left), (right_floor, right)] =
+        [left, right].map(|side| Nat::decompose(&Term::intrinsic(Intrinsic::Nat(side.clone()))));
+    let shared = (&left_floor).min(&right_floor).clone();
+    let (left_floor, right_floor) = (left_floor - shared.clone(), right_floor - shared.clone());
+    let nought = |floor: &Natural, inner: &Term| floor.is_zero() && Nat::is_zero(inner);
+
+    match (Nat::is_zero(&left), Nat::is_zero(&right)) {
+        (true, true) => decide(left_floor == right_floor),
+        _ if nought(&left_floor, &left) && !right_floor.is_zero()
+            || nought(&right_floor, &right) && !left_floor.is_zero() =>
+        {
+            Deduction::Impossible
+        }
+        _ if shared.is_zero() => Deduction::Undecided,
+        _ => Deduction::Equivalent((
+            Nat::rebuild(left_floor, left),
+            Nat::rebuild(right_floor, right),
+        )),
     }
 }
 
@@ -30,7 +57,7 @@ type Peel = fn(&Intrinsic, &Intrinsic) -> Option<Verdict>;
 /// The peels at [`Deduction`]'s strength that pay for nothing: `Nat` the free commutative monoid on its summands, `Int` the group, and a symmetric operation's two orders. Each answers `None` for a pair that is not its shape, so the three are one set of alternatives. Two values of `Bytes` or of `List` are no shape of theirs and are read apart, by [`peel_sequence`], since that reading is paid for.
 const PEELS: [Peel; 3] = [peel_nat_pair, peel_int_pair, peel_symmetric];
 
-/// What `PEELS` conclude of a pair, or `None` where the pair is no peel's shape: the one statement of the list, which inversion reads through [`peel_intrinsic`] and conversion between its own sufficient pairings.
+/// What `PEELS` conclude of a pair, or `None` where the pair is no peel's shape: the one statement of the list, which conversion reads between its own sufficient pairings. Inversion reads none of them: each is a law.
 ///
 /// **A peel's place in the list decides no verdict.** Every peel is asked of every pair, in every build, and the pair is answered as the strongest concludes (`strongest`), so a pair one peel decides is never left undecided, or handed on as a residual, by where another stands.
 pub fn peel_spine(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {

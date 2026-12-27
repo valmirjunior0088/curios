@@ -10,10 +10,12 @@
 //! - **Injectivity.** Two applications of one constructor of a relevant family, two tuples of one arity, two literals of one structure, a pair the peel reduces to another, and two words that each start with a known element ([`Peeled::Heads`]) become an equation per component.
 //! - **Eta.** A tuple or structure literal the rules above leave undecided, against a side a lookup types at the literal's record ([`Judge::looked_up`]), is one equation per slot: the literal's field against the side's projection, a hidden field among them ([`Unifier::take_apart`]).
 //! - **Conflict.** Two constructors of a relevant family under different tags, and a pair the peel answers `Impossible`, make the case unreachable.
-//! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a layer injectivity takes apart, a struct literal's among them, or as a chunk of a longer word, or a summand of a greater `Nat` — makes the case unreachable too, no finite value being its own proper part ([`Unifier::cycles`]).
+//! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a layer injectivity takes apart, a struct literal's among them, or as a chunk of a longer word, or under a successor — makes the case unreachable too, no finite value being its own proper part ([`Unifier::cycles`]).
 //! - **Anything else is undecided.** It stands aside without taking its siblings with it and is read again after a later solution; what is still undecided at the end specializes nothing, and keeps the arm mandatory.
 //!
 //! Each equation is read at the entry of the telescope it stands at — the family's indices, a constructor's payload, a structure's fields, a tuple type — and names the equations before it that entry's type names ([`components`]): its two sides are at one type only once none of those stands, the condition a solution waits on.
+//!
+//! **Two operations are taken apart by their constructors and by no law.** Two literals are one or two, nought is no successor, two successors share the ones both have, and two words are read by the elements they open with (`curios_core::peel_intrinsic`, `peel_sequence`). `m + k ~ n + k` is undecided, though the two sums are one where `m` and `n` are: a case that needs it is matched at a variable index, beside an equation its author proves.
 //!
 //! Each side is read as the arm's typing reads it, by its checker's judgment reduction ([`Judge::force_asking`]): an index that is a guard in force up to conversion is read as the guard's case value, as the arm's typing reads it. The rules themselves ask conversion nothing: a pair the reading leaves that conversion alone holds equal is undecided, which neither specializes nor excuses anything, and two forms the walk tells apart are never convertible.
 //!
@@ -995,7 +997,7 @@ impl<'f> Unifier<'f> {
 
     /// The cycle rule: whether `value`, which `named` — a flexible variable or a field read — was not solved to, holds `named` as a proper part, so that no value of `named` is `value` and the case is unreachable.
     ///
-    /// The walk goes beneath the layers injectivity takes apart: a constructor of a relevant family, a tuple, a struct literal, and an element a word spells out, each part read as the walk reads a pair, forced and through the solutions. Met beneath one, `name` is a proper part of the value it would have to be, and no finite value is. At the top, a word that spells out an element is longer than a chunk of it, and a `Nat` with a positive floor over a sum holding `name` is greater than `name`. Anything else stops the walk: an application or a projection, whose value is no part of it as written; a proposition's constructor, which irrelevance identifies with any other proof; and a word's chunk beneath nothing, which may be the whole word.
+    /// The walk goes beneath the layers injectivity takes apart: a constructor of a relevant family, a tuple, a struct literal, and an element a word spells out, each part read as the walk reads a pair, forced and through the solutions. Met beneath one, `name` is a proper part of the value it would have to be, and no finite value is. At the top, a word that spells out an element is longer than a chunk of it, and a successor of `name` is greater than `name`, however many it is under. That a sum is no smaller than its summand is a law, and no cycle is read off one. Anything else stops the walk: an application or a projection, whose value is no part of it as written; a proposition's constructor, which irrelevance identifies with any other proof; and a word's chunk beneath nothing, which may be the whole word.
     fn cycles<J: Judge>(
         &self,
         judge: &mut J,
@@ -1021,7 +1023,7 @@ impl<'f> Unifier<'f> {
                 Subterm::Struct(literal) => literal.fields.clone(),
                 Subterm::Intrinsic(_) => {
                     let resolved = self.resolved(&part);
-                    if !beneath && Nat::exceeds(&resolved, named) {
+                    if !beneath && Nat::succeeds(&resolved, named) {
                         return Ok(true);
                     }
                     let Some(contents) = (match &*resolved {

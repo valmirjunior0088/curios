@@ -20,6 +20,20 @@ fn cancelled(left: &Term, right: &Term) -> (Term, Term) {
     Nat::rebuild_cancelled(Nat::cancellation(left, right), left, right)
 }
 
+// What the cycle rule reads: `x + 1` is a successor of `x` and `x + y + 1` of `x + y`, and of neither summand, which it is greater than by a law alone. Nothing is a successor of itself.
+#[test]
+fn a_number_succeeds_what_its_successors_stand_on_and_nothing_else() {
+    let (x, y) = (sym(0, "x"), sym(1, "y"));
+    let raised = |inner: &Term| Nat::rebuild(Natural::from(1u32), inner.clone());
+    let sum = add(x.clone(), y.clone());
+
+    assert!(Nat::succeeds(&raised(&x), &x));
+    assert!(Nat::succeeds(&raised(&sum), &sum));
+    assert!(!Nat::succeeds(&raised(&sum), &x));
+    assert!(!Nat::succeeds(&raised(&sum), &y));
+    assert!(!Nat::succeeds(&x, &x));
+}
+
 // Soundness gate on the cancellation: it is a *multiset* operation. A summand held twice on one side against once on the other must leave one behind, because reading `a + b ⋈ c` off `a + a + b ⋈ a + c` is a false definitional equation, which reaches `False` by congruence.
 #[test]
 fn cancellation_removes_one_occurrence_per_match() {

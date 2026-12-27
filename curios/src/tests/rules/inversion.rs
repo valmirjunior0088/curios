@@ -266,7 +266,50 @@ fn a_solution_does_not_reach_its_variable_through_a_refined_variable() {
     .by_elaborator_in("/g", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// The cycle rule over a successor: `n` is refined to the binder `z`, and the second position is `n + 1 ~ z`, a variable against a positive floor over a sum that holds it, which no natural is. So the match needs no arm. The refusal forces `n` to itself, which is reachable.
+// Two sums are taken apart by the successors both have and by no law. In `low`, `m + 2 ~ n + 2` solves `m`, so the arm's `P(n)` is `P(m)`; in `by_equation` the index is a variable, and that the two sums are one only where `n` is `m` is an equation the author proves beside the match. The refusal puts a variable where the literal stood: `m + k ~ n + k` decides nothing, though no other `n` meets it.
+#[test]
+fn an_equation_of_two_sums_is_decided_by_no_law() {
+    control(
+        r#"
+        use /std/{Nat, Eq, prove}
+
+        induct At(k: Nat): (i: Nat) -> Type
+        | at(n: Nat): (n + k)
+        end
+
+        induct Above: (i: Nat) -> Type
+        | above(n: Nat, k: Nat): (n + 2)
+        end
+
+        let low(k: Nat, m: Nat, P: (Nat) -> Type, v: Above(m + 2), f: (n: Nat) -> P(n)) -> P(m) =>
+            match v | above(n, _) => f(n) end;
+
+        let by_equation(k: Nat, m: Nat, P: (Nat) -> Type, v: At(k)(m + k), f: (n: Nat) -> P(n)) -> P(m) =>
+            at_variable(k, m, P, m + k, v, Eq/refl(), f);
+
+        let at_variable(
+            k: Nat,
+            m: Nat,
+            P: (Nat) -> Type,
+            i: Nat,
+            v: At(k)(i),
+            same: Eq()(i, m + k),
+            f: (n: Nat) -> P(n),
+        ) -> P(m) =>
+            match v | at(n) => Eq/subst(P, prove(@Eq()(n, m)), f(n)) end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        ("| above(n: Nat, k: Nat): (n + 2)", "| above(n: Nat, k: Nat): (n + k)"),
+        ("v: Above(m + 2)", "v: Above(m + k)"),
+    ])
+    .by_elaborator_in("/low", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// The cycle rule over a successor: `n` is refined to the binder `z`, and the second position is `n + 1 ~ z`, a variable against a successor of itself, which no natural is. So the match needs no arm. The refusal forces `n` to itself, which is reachable.
 #[test]
 fn a_natural_met_against_its_own_successor_is_impossible() {
     control(
