@@ -549,17 +549,15 @@ let drive(held: List(Branch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
                 | [] => drive([], intake, settled)
                 | _ =>
                     let rest = drive(next, intake, settled);
+                    -- Built where it is performed, since most suspensions are gone on from.
+                    let cancel = bind(pure(()), (()) => cancel_all(next));
                     match moved
                     | true =>
                         let latch = ready()!;
-                        /sys/Io/suspend([], [latch], cancel_all(next), rest)
+                        /sys/Io/suspend([], [latch], cancel, rest)
                     | false =>
                         let called = intake.called!;
-                        /sys/Io/suspend(
-                            handles(next),
-                            [..called, ..latches(next)],
-                            cancel_all(next),
-                            rest)
+                        /sys/Io/suspend(handles(next), [..called, ..latches(next)], cancel, rest)
                     end
                 end
             end
