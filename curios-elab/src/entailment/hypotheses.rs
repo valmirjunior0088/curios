@@ -24,8 +24,7 @@
 
 use {
     super::{
-        Again, Carried, Entailed, Equation, REWRITES, Stated, Trivial, case_of, entail,
-        equation_of, names, reflexivity_of, rewritten, stated, trivially_inhabited,
+        Again, Carried, Entailed, Equation, REWRITES, Stated, Trivial, case_of, entail, equation_of, names, reflexivity_of, rewritten, stated, trivially_inhabited, unfoldings,
     },
     crate::{
         Context, Error, HeldFrames, Mode, abstract_occurrences, children, elaborate, is_prop,
@@ -48,6 +47,21 @@ struct Fact {
     case: Term,
     /// Whether the equation is what its spelling is answered by: the innermost under it.
     answers: bool,
+    /// What the scrutinee computes to, which is what of it stands in what a call computes to.
+    computed: Term,
+    /// What each call standing in the scrutinee computes to ([`unfoldings`]).
+    unfolded: Vec<Term>,
+}
+
+impl Fact {
+    /// Whether what `other` matched stands in what this fact did, as it is written or in what a call of it computes to: `p.age` in `valid(p)`, whose body matches on it.
+    fn holds(&self, other: &Fact) -> bool {
+        stands_in(&self.scrutinee, &other.scrutinee)
+            || self
+                .unfolded
+                .iter()
+                .any(|term| stands_in(term, &other.scrutinee) || stands_in(term, &other.computed))
+    }
 }
 
 /// A parameter of the function, beside what it is applied to where the bound stands.
@@ -74,7 +88,7 @@ pub fn from_hypotheses(
     let mark = context.solution_mark();
     let recorded = context.checked_mark();
     let asked = context.on_hypotheses(|context| {
-        let facts = in_force(context);
+        let facts = in_force(context)?;
         let locals = locals(context)?;
         let bound = context.certifier_spelling(bound);
         let bearing = bearing_on(&facts, &bound);
@@ -116,27 +130,43 @@ pub fn from_hypotheses(
     asked.map(Some)
 }
 
-/// The equations in force, nearest first.
-fn in_force(context: &Context) -> Vec<Fact> {
+/// The equations in force, nearest first, each scrutinee's calls unfolded with none of them in force.
+fn in_force(context: &mut Context) -> Result<Vec<Fact>, Error> {
     let entries = context
         .visible_scrutinee_entries()
         .map(|(_, entry)| (entry.original.clone(), entry.value.clone()))
-        .collect::<Vec<_>>();
-    let mut met = HashSet::new();
-    entries
+        .collect::<Vec<_>>()
         .into_iter()
         .map(|(scrutinee, case)| {
-            let scrutinee = context.certifier_spelling(&scrutinee);
-            Fact {
-                answers: met.insert(scrutinee.hash_up_to_universes()),
-                case: context.certifier_spelling(&case),
-                scrutinee,
-            }
+            (
+                context.certifier_spelling(&scrutinee),
+                context.certifier_spelling(&case),
+            )
         })
-        .collect()
+        .collect::<Vec<_>>();
+
+    context.standing_alone_on(&HeldFrames::default(), |context| {
+        let mut met = HashSet::new();
+        let mut facts = Vec::with_capacity(entries.len());
+        for (scrutinee, case) in entries {
+            let unfolded = unfoldings(context, &scrutinee)?
+                .into_iter()
+                .map(|(_, unfolded)| unfolded)
+                .collect();
+            facts.push(Fact {
+                answers: met.insert(scrutinee.hash_up_to_universes()),
+                case,
+                computed: reduce_with(context, &scrutinee)?,
+                scrutinee,
+                unfolded,
+            });
+        }
+
+        Ok(facts)
+    })
 }
 
-/// The facts of `facts` that bear on `bound`, in the order they are in: each that names a variable an arm bound which the bound names, or which a fact taken before it does, and each in which the scrutinee of one taken stands. None where the bound names no such variable.
+/// The facts of `facts` that bear on `bound`, in the order they are in: each that names a variable an arm bound which the bound names, or which a fact taken before it does, and each in which the scrutinee of one taken stands ([`Fact::holds`]). None where the bound names no such variable.
 ///
 /// What is asked first, since an arm deep in a record's checks holds a fact for each field and a bound rests on those of one. A choice and no verdict: a bound these do not prove is asked with every fact.
 fn bearing_on(facts: &[Fact], bound: &Term) -> Vec<Fact> {
@@ -152,9 +182,10 @@ fn bearing_on(facts: &[Fact], bound: &Term) -> Vec<Fact> {
             let names = &named(&fact.scrutinee) | &named(&fact.case);
             !taken[at]
                 && (!names.is_disjoint(&reached)
-                    || facts.iter().zip(&taken).any(|(other, &taken)| {
-                        taken && stands_in(&fact.scrutinee, &other.scrutinee)
-                    }))
+                    || facts
+                        .iter()
+                        .zip(&taken)
+                        .any(|(other, &taken)| taken && fact.holds(other)))
         });
         let Some(at) = next else {
             break;
@@ -428,6 +459,7 @@ impl Hypotheses {
             equations.push(Equation {
                 of,
                 carrier,
+                computed: reduce_with(context, &scrutinee)?,
                 side: scrutinee,
                 case,
                 proof: Term::free_var(&equal),

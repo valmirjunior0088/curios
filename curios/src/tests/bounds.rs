@@ -3706,7 +3706,7 @@ fn asking_a_bound_again_says_where_its_allowance_ran_out() {
     );
 }
 
-/// The bounds of one declaration share one allowance for being asked again, so what a declaration may spend does not grow with how many it has: under a budget each of two bounds is proved in by itself, the declaration of both is refused, and its reader is told the allowance ran out.
+/// The bounds of one declaration share one allowance for being asked again, so what a declaration may spend does not grow with how many it has: under a budget each of twelve bounds is proved in by itself, the declaration of all is refused, and its reader is told the allowance ran out.
 #[test]
 fn the_bounds_of_a_declaration_share_what_asking_them_again_may_spend() {
     let program = |body: &str| {
@@ -3729,23 +3729,21 @@ fn the_bounds_of_a_declaration_share_what_asking_them_again_may_spend() {
             "(match g({at}) | none() => 0 | some(x) => match down(50, x) | 0 => 0 | _ + 1 => match fits(g({at})) | false => 0 | true => told(x < 5) end end end)"
         )
     };
-    let (one, other) = (bound("0"), bound("1"));
-    let both = format!("{one} + {other}");
+    let bounds = (0..12).map(|at| bound(&at.to_string())).collect::<Vec<_>>();
+    let all = bounds.join(" + ");
 
-    for body in [&one, &other] {
-        typecheck_within(800_000, &program(body))
-            .unwrap_or_else(|refusal| panic!("`{body}`: {refusal}"));
-    }
-    let refusal = typecheck_within(800_000, &program(&both)).expect_err("the allowance is one");
+    // One stands for the twelve, which differ in a number alone.
+    assert_eq!(typecheck_within(2_000_000, &program(&bounds[0])), Ok(()));
+    let refusal = typecheck_within(2_000_000, &program(&all)).expect_err("the allowance is one");
     assert!(
         refusal.contains("undischarged bound")
-            && refusal.contains("ran out of the 80000 units a declaration has for that"),
+            && refusal.contains("ran out of the 200000 units a declaration has for that"),
         "{refusal}"
     );
-    assert_eq!(typecheck(&program(&both)), Ok(()));
+    assert_eq!(typecheck(&program(&all)), Ok(()));
 }
 
-/// What one arm matched, standing in another's fact or in the bound, is read by the case it came to: a guard over the value of an `Option`, matched on either side of it, a call of it another match says the value of, and a claim over a call whose value is known. What does not follow is refused.
+/// What one arm matched, standing in another's fact or in the bound, as it is written or in what a call there computes to, is read by the case it came to: a guard over the value of an `Option`, matched on either side of it, a call of it another match says the value of, and a claim over a call whose value is known. What does not follow is refused.
 #[test]
 fn a_fact_that_stands_in_another_is_read_by_its_case() {
     let program = |body: &str, asked: &str| {
@@ -3783,6 +3781,17 @@ fn a_fact_that_stands_in_another_is_read_by_its_case() {
         ),
         (
             "struct Person: pub Type { age: Option(Nat), id: Nat } let f(p: Person) -> Nat => match fits(p.age) | false => 0 | true => match p.age | none() => 0 | some(x) => ASKED end end",
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        // A check of the whole record: the field stands in what the check computes to and not in the call.
+        (
+            "struct Person: pub Type { age: Option(Nat), id: Nat } let valid(p: Person) -> Bool => match p.age | some(n) => n < 5 | none() => false end; let f(p: Person) -> Nat => match valid(p) | false => 0 | true => match p.age | none() => 0 | some(x) => ASKED end end",
+            "told(x < 5)",
+            "told(x < 4)",
+        ),
+        (
+            "struct Person: pub Type { age: Option(Nat), id: Nat } let valid(p: Person) -> Bool => match p.age | some(n) => n < 5 | none() => false end; let f(p: Person) -> Nat => match p.age | none() => 0 | some(x) => match valid(p) | false => 0 | true => ASKED end end",
             "told(x < 5)",
             "told(x < 4)",
         ),

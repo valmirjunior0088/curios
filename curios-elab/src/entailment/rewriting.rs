@@ -6,11 +6,16 @@
 //!
 //! **An equation is read one way, from the term it is recorded under to what it says that term is**, and a statement is rewritten until none applies or [`REWRITES`] have been made of it: an equation whose case holds what it matched would never end.
 //!
+//! **What stands nowhere in a statement as it is written is looked for in what each call of it computes to** ([`unfoldings`]): `valid(p)`, whose body matches on `p.age`, says nothing of `p.age` in the call.
+//!
 //! **A rewrite that does not check is not made.** A place whose type holds the term rewritten is stated of it alone, as the type of an argument after it may be, so the function that carries the proof is checked here and the statement left as it was where it is refused.
 
 use {
     super::{converted, equation_of, global, stated},
-    crate::{Context, Error, abstract_occurrences, children, reduce_with, zonk_solved_term_metas},
+    crate::{
+        Context, Error, abstract_occurrences, children, reduce_with, unfolded_with,
+        zonk_solved_term_metas,
+    },
     curios_common::Plicity,
     curios_core::{Apply, Atom, Bound, Build, Free, Global, Subterm, Term, value_former},
     curios_surface::{Lowered, embed},
@@ -26,6 +31,8 @@ pub struct Equation {
     pub of: usize,
     pub carrier: Term,
     pub side: Term,
+    /// What the side computes to, which is what of it stands in what a call computes to.
+    pub computed: Term,
     pub case: Term,
     pub proof: Term,
 }
@@ -62,6 +69,7 @@ impl Stated {
         Ok(Some(Equation {
             of: self.of,
             carrier: carrier.clone(),
+            computed: side.clone(),
             side,
             case: case.clone(),
             proof: self.proof.clone(),
@@ -113,7 +121,7 @@ pub fn rewritten(
             if own == Some(equation.of) || refused.contains(&by) {
                 continue;
             }
-            let Some(met) = met_in(context, &statement, &equation.side)? else {
+            let Some(met) = met_in(context, &statement, equation)? else {
                 continue;
             };
             let place = context.fresh(None);
@@ -127,16 +135,73 @@ pub fn rewritten(
             *left -= 1;
             continue 'made;
         }
-        break;
+        let untried = equations
+            .iter()
+            .enumerate()
+            .filter(|(by, equation)| own != Some(equation.of) && !refused.contains(by))
+            .map(|(_, equation)| equation)
+            .collect::<Vec<_>>();
+        match opened(context, &statement, &untried)? {
+            Some(opened) => statement = opened,
+            None => break,
+        }
     }
 
     Ok((statement, made))
 }
 
-/// A term standing in `statement`, under no binder of its own, that `side` is: as it is written, universe levels apart, or a call of the same function that converts with it.
-fn met_in(context: &mut Context, statement: &Term, side: &Term) -> Result<Option<Term>, Error> {
-    let written = side.hash_up_to_universes();
-    let called = called(side);
+/// `statement` with a call it holds put for what it unfolds to, where the side of one of `equations` stands in that, or `None` where none does: `valid(p)`, whose body matches on `p.age`, says of `p.age` what a program that writes the match out would. The two are one by computing, so a proof of either is one of the other.
+fn opened(
+    context: &mut Context,
+    statement: &Term,
+    equations: &[&Equation],
+) -> Result<Option<Term>, Error> {
+    for (call, unfolded) in unfoldings(context, statement)? {
+        for equation in equations {
+            if met_in(context, &unfolded, equation)?.is_some() {
+                let place = context.fresh(None);
+
+                return Ok(Some(
+                    abstract_occurrences(statement, &[(call, place)])
+                        .substitute(&[(place, unfolded)]),
+                ));
+            }
+        }
+    }
+
+    Ok(None)
+}
+
+/// Each call standing in `term`, under no binder of its own, beside what it computes to, past every call reduction keeps, where that is another term.
+pub fn unfoldings(context: &mut Context, term: &Term) -> Result<Vec<(Term, Term)>, Error> {
+    let mut read = HashSet::new();
+    let mut pending = vec![term.clone()];
+    let mut unfoldings = Vec::new();
+    while let Some(part) = pending.pop() {
+        if !read.insert(part.identity()) {
+            continue;
+        }
+        pending.extend(children(&part));
+        if part.reach() == 0 && called(&part).is_some() {
+            let reduced = reduce_with(context, &part)?;
+            let unfolded = unfolded_with(context, &reduced)?;
+            if unfolded != part {
+                unfoldings.push((part, unfolded));
+            }
+        }
+    }
+
+    Ok(unfoldings)
+}
+
+/// A term standing in `statement`, under no binder of its own, that the side of `equation` is: as it is written or as it computes, universe levels apart, or a call of the same function that converts with it.
+fn met_in(
+    context: &mut Context,
+    statement: &Term,
+    equation: &Equation,
+) -> Result<Option<Term>, Error> {
+    let sides = [&equation.side, &equation.computed].map(Term::hash_up_to_universes);
+    let called = called(&equation.side);
     let mut read = HashSet::new();
     let mut pending = vec![statement.clone()];
     while let Some(term) = pending.pop() {
@@ -144,10 +209,10 @@ fn met_in(context: &mut Context, statement: &Term, side: &Term) -> Result<Option
             continue;
         }
         if term.reach() == 0
-            && (term.hash_up_to_universes() == written
+            && (sides.contains(&term.hash_up_to_universes())
                 || called.is_some()
                     && self::called(&term) == called
-                    && converted(context, &term, side, statement)?)
+                    && converted(context, &term, &equation.side, statement)?)
         {
             return Ok(Some(term));
         }
