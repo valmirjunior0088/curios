@@ -144,6 +144,76 @@ fn a_module_out_of_scope_is_told_how_to_reach_it() {
     );
 }
 
+/// A constructor written without its type's name is offered under it, as it is written where the name was: a family of the program's own, whatever its audience, and one imported. Where the type is not in scope either, its import is what is offered.
+#[test]
+fn a_constructor_written_bare_is_offered_under_its_type() {
+    let written = |body: &str| {
+        refused(&format!(
+            "use /std/{{Nat, Option}}\ninduct Color: Type | red() | green() end\n{body}\n/std/print(\"x\")\n"
+        ))
+    };
+
+    for (body, told) in [
+        (
+            "let _c: Color = red();",
+            "`red` is not in scope\n│  did you mean `Color/red`?",
+        ),
+        (
+            "let _o: Option(Nat) = some(1);",
+            "`some` is not in scope\n│  did you mean `Option/some`?",
+        ),
+        (
+            "let _r: Nat = success(1);",
+            "`success` is `/std/Result/success`\n│  write it absolute, or `use /std/Result/{success}`",
+        ),
+    ] {
+        let error = written(body);
+        assert!(error.contains(told), "{body}: {error}");
+    }
+}
+
+/// A name one module in scope holds and others elsewhere hold too is offered every way: through the module in scope as it is written there, and by its import elsewhere, since the reader may have meant either. The path that comes to what the first does is not said twice.
+#[test]
+fn a_name_held_in_scope_and_elsewhere_is_offered_every_way() {
+    let error = refused(
+        r#"
+        use /std/{Nat, Option}
+
+        let _m: Nat = map([1], (n) => n);
+
+        /std/print("x")
+    "#,
+    );
+
+    assert!(error.contains("did you mean `Option/map`?"), "{error}");
+    assert!(error.contains("`use /std/List/{map}`"), "{error}");
+    assert!(!error.contains("`use /std/Option/{map}`"), "{error}");
+}
+
+/// A name that a module of the program and a mounted unit both hold is offered both ways: through the program's own module, as it is written there, and by the unit's absolute path and its import. The unit stands in the root's scope by its name, which no line of the program brought in, so nothing is offered through it.
+#[test]
+fn a_name_the_program_and_a_unit_both_hold_is_offered_both_ways() {
+    let error = refused(
+        r#"
+        mod Own {
+            pub struct Bool: pub Type { n: /std/Nat }
+        }
+
+        let f(b: Bool) -> /std/Nat => 0;
+
+        /std/print("x")
+    "#,
+    );
+
+    assert!(
+        error.contains(
+            "`Bool` is not in scope\n│  did you mean `Own/Bool`?\n│  `Bool` is `/std/Bool`\n│  write it absolute, or `use /std/{Bool}`"
+        ),
+        "{error}"
+    );
+    assert!(!error.contains("/Own/{Bool}"), "{error}");
+}
+
 #[test]
 fn a_literals_head_that_names_nothing_is_offered_the_structure_it_is_near() {
     let error = refused(

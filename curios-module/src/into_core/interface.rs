@@ -765,7 +765,10 @@ pub fn unresolved(
             true => curios_core::Missing::Private,
             false => curios_core::Missing::Absent,
         },
-        nearest: nearest(label, children.chain(members)).map(str::to_string),
+        meant: nearest(label, children.chain(members))
+            .map(str::to_string)
+            .into_iter()
+            .collect(),
         elsewhere: mounted.into_iter().collect(),
     }
 }
@@ -838,7 +841,7 @@ pub fn out_of_reach(
         sought: curios_core::Sought::Module,
         within: Some(Qualifier::empty()),
         missing,
-        nearest: None,
+        meant: Vec::new(),
         elsewhere: match wanted {
             Some((label, sought)) => carriers(public, table, reach, consumer, label, sought),
             None => Vec::new(),

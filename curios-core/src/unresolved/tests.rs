@@ -11,7 +11,7 @@ fn failed(
         sought,
         within,
         missing,
-        nearest: None,
+        meant: Vec::new(),
         elsewhere: Vec::new(),
     }
 }
@@ -126,9 +126,22 @@ fn a_literals_head_is_said_to_name_no_structure() {
 }
 
 #[test]
+fn what_may_have_been_meant_is_asked_in_one_line() {
+    let unresolved = Unresolved {
+        meant: ["List/length", "Str/length"].map(str::to_string).to_vec(),
+        ..failed("length", Sought::Binding, None, Missing::Absent)
+    };
+
+    assert_eq!(
+        unresolved.to_string(),
+        "unknown name\n  `length` is not in scope\n  did you mean `List/length` or `Str/length`?"
+    );
+}
+
+#[test]
 fn the_nearest_name_and_each_way_to_reach_one_elsewhere_follow_the_refusal() {
     let unresolved = Unresolved {
-        nearest: Some("Bol".to_string()),
+        meant: vec!["Bol".to_string()],
         elsewhere: vec![Qualifier::from(["std", "Bool"])],
         ..failed("Bool", Sought::Binding, None, Missing::Absent)
     };

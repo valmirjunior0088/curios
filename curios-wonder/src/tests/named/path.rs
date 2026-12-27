@@ -621,7 +621,7 @@ fn a_miss_under_a_dependencys_mount_is_told_whichever_unit_is_refused() {
             sought,
             within: Some(within),
             missing: Missing::Absent,
-            nearest: nearest.map(str::to_string),
+            meant: nearest.map(str::to_string).into_iter().collect(),
             elsewhere: Vec::new(),
         }))
     };

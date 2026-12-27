@@ -215,7 +215,7 @@ fn a_refusal_at_the_tail_of_a_let_is_placed_at_the_tail() {
 
 #[test]
 fn an_unbound_name_is_offered_its_reachable_spelling_or_its_import() {
-    // The transcript's two stalls, reported by the text stage, which is the one that can say what was meant: `cong` is a member of `Eq`, so the route through an imported `Eq` is offered beside the direct import; `Bool` is a root's child, so the import is the route. The prelude build elaborates every `/std` module through this same path, so a false report here would fail the workspace build before it reached this test.
+    // The transcript's two stalls, reported by the text stage, which is the one that can say what was meant: `cong` is a member of `Eq`, so the route through the imported `Eq` is offered, and no import; `Bool` is a root's child, so the import is the route. The prelude build elaborates every `/std` module through this same path, so a false report here would fail the workspace build before it reached this test.
     let source = r#"
         use /std/{Nat, Eq, Io}
 
@@ -227,9 +227,8 @@ fn an_unbound_name_is_offered_its_reachable_spelling_or_its_import() {
     let error = compile(source).map(|_| ()).unwrap_err();
     assert!(
         error.contains("`cong` is not in scope")
-            && error.contains(
-                "`cong` is `/std/Eq/cong`\n│  write `Eq/cong` if `Eq` is imported, or `use /std/Eq/{cong}`"
-            ),
+            && error.contains("did you mean `Eq/cong`?")
+            && !error.contains("use /std/Eq"),
         "unexpected report: {error}"
     );
 
@@ -247,12 +246,12 @@ fn an_unbound_name_is_offered_its_reachable_spelling_or_its_import() {
         "unexpected report: {error}"
     );
     assert!(
-        !error.contains("/sys/Bool/Bool"),
-        "a deeper route to the same name is not offered: {error}"
+        !error.contains("sys/Bool"),
+        "a route this program may not write is not offered: {error}"
     );
     assert!(
-        !error.contains("/sys/Bool"),
-        "a route this program may not write is not offered: {error}"
+        !error.contains("did you mean"),
+        "a root's name is no module this program brought in: {error}"
     );
 }
 

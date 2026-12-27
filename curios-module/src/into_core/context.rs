@@ -1,7 +1,7 @@
 use {
     super::{
         Consulted, Found, Held, Lookup, PublicInterface, Reach, Reached, Scoped, Shared, carriers,
-        lost, out_of_reach, unresolved,
+        lost, out_of_reach, unresolved, visible_binding, visible_child,
     },
     crate::{Error, OrderedMap},
     curios_common::{Entropy, Mount, Qualifier, Span, SyntaxRegistry, nearest},
@@ -1363,7 +1363,7 @@ impl<'a> Context<'a> {
         self.unbound(written, failure)
     }
 
-    // Why the bare name `label`, sought as `sought`, resolved to nothing in this module's scope: the nearest name among `locals`, the binders in scope where it was written, and the scope's own bindings, and every public binding elsewhere that carries the label ([`carriers`]).
+    // Why the bare name `label`, sought as `sought`, resolved to nothing in this module's scope: the nearest name among `locals`, the binders in scope where it was written, and the scope's own bindings, and the bindings that carry the label ([`Context::unresolved_here`]).
     fn unresolved_bare<'l>(
         &'l self,
         label: &str,
@@ -1372,39 +1372,78 @@ impl<'a> Context<'a> {
     ) -> curios_core::Unresolved {
         let scope = locals.chain(self.bindings.keys().map(String::as_str));
 
+        self.unresolved_here(label, sought, nearest(label, scope), true)
+    }
+
+    // Why the head `label` of a relative path names no module of this scope: [`Context::unresolved_bare`] for the qualifiers it holds.
+    fn unresolved_head(&self, label: &str) -> curios_core::Unresolved {
+        let scope = self.qualifiers.keys().map(String::as_str);
+
+        self.unresolved_here(
+            label,
+            curios_core::Sought::Module,
+            nearest(label, scope),
+            false,
+        )
+    }
+
+    // Why `label`, sought as `sought` in this scope, resolved to nothing: `near`, the name of the scope nearest to it, and each way to one that carries the label, a binding where `binding` and a module otherwise. The ways through a module declared or imported there are what a reader writes there, and each public one elsewhere ([`carriers`]), which takes an import or the absolute path, is told beside them, save one that comes to what they do.
+    fn unresolved_here(
+        &self,
+        label: &str,
+        sought: curios_core::Sought,
+        near: Option<&str>,
+        binding: bool,
+    ) -> curios_core::Unresolved {
+        let held = |module: &Qualifier| match binding {
+            true => visible_binding(self.public, self.table, &self.prefix, module, label),
+            false => visible_child(self.public, self.table, &self.prefix, module, label),
+        };
+        // The compilation root's own scope holds each mounted unit by its name, which no line of the program brought in: what a unit holds is reached by its absolute path from there as from any module, and one the program may not name is offered nowhere.
+        let mounted = |module: &Qualifier| {
+            self.reach
+                .mounts()
+                .iter()
+                .any(|mount| mount.prefix == *module)
+        };
+        let through = self
+            .qualifiers
+            .iter()
+            .filter(|(_, module)| !mounted(module))
+            .filter_map(|(name, module)| Some((format!("{name}/{label}"), held(module)?)))
+            .collect::<BTreeMap<_, _>>();
+
+        let carried = match binding {
+            true => curios_core::Sought::Binding,
+            false => curios_core::Sought::Module,
+        };
+        let elsewhere = carriers(
+            self.public,
+            self.table,
+            self.reach,
+            &self.prefix,
+            label,
+            carried,
+        )
+        .into_iter()
+        .filter(|path| {
+            let target = held(&path.without_last());
+
+            !through.values().any(|reached| Some(*reached) == target)
+        })
+        .collect();
+
         curios_core::Unresolved {
             segment: label.to_string(),
             sought,
             within: None,
             missing: curios_core::Missing::Absent,
-            nearest: nearest(label, scope).map(str::to_string),
-            elsewhere: carriers(
-                self.public,
-                self.table,
-                self.reach,
-                &self.prefix,
-                label,
-                curios_core::Sought::Binding,
-            ),
-        }
-    }
-
-    // Why the head `label` of a relative path names no module of this scope: [`Context::unresolved_bare`] for the qualifiers it holds.
-    fn unresolved_head(&self, label: &str) -> curios_core::Unresolved {
-        curios_core::Unresolved {
-            segment: label.to_string(),
-            sought: curios_core::Sought::Module,
-            within: None,
-            missing: curios_core::Missing::Absent,
-            nearest: nearest(label, self.qualifiers.keys().map(String::as_str)).map(str::to_string),
-            elsewhere: carriers(
-                self.public,
-                self.table,
-                self.reach,
-                &self.prefix,
-                label,
-                curios_core::Sought::Module,
-            ),
+            meant: near
+                .map(str::to_string)
+                .into_iter()
+                .chain(through.into_keys())
+                .collect(),
+            elsewhere,
         }
     }
 

@@ -276,7 +276,7 @@ fn an_unresolved_qualifier_names_the_modules_it_could_mean() {
     );
 }
 
-/// A structure literal's head that names no global in scope is refused as any name that resolves to nothing is, with the binding it could have meant.
+/// A structure literal's head that names no global in scope is refused as any name that resolves to nothing is, with the binding it could have meant, by the path the scope writes it by where a module in scope holds it.
 #[test]
 fn an_unresolved_struct_name_names_the_binding_it_could_mean() {
     let report = run_err(
@@ -291,9 +291,7 @@ fn an_unresolved_struct_name_names_the_binding_it_could_mean() {
     "#,
     );
     assert!(
-        report.contains(
-            "`Point` is not in scope\n  `Point` is `/Shapes/Point`\n  write it absolute, or `use /Shapes/{Point}`"
-        ),
+        report.contains("`Point` is not in scope\n  did you mean `Shapes/Point`?"),
         "reported {report}"
     );
 }

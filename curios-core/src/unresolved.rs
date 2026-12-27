@@ -6,7 +6,7 @@
 mod tests;
 
 use {
-    curios_common::{Qualifier, Said},
+    curios_common::{Qualifier, Said, series},
     std::fmt,
 };
 
@@ -48,9 +48,9 @@ pub struct Unresolved {
     /// The module the walk had reached where the step failed. `None` where the step was looked up in the scope the name was written in: a bare name, or the head of a relative path.
     pub within: Option<Qualifier>,
     pub missing: Missing,
-    /// The name in scope there that the reader most likely meant, by `curios_common::nearest`.
-    pub nearest: Option<String>,
-    /// The shortest absolute paths the unit may write that carry the name the reader reached for, each a way to what may have been meant: the failed step itself where the scope it was written in holds nothing of that name, and the step after it where the failed step is a root the unit may not name. Found by the name alone, in the namespace it was sought in: a module and a declaration of one name are two things, and nothing here pairs a path with another that happens to export the same declaration.
+    /// What the reader may have meant that the scope there holds, as it is written there: the name nearest to the one written, by `curios_common::nearest`, and after it each path to a declaration of the very name through a module in scope, `Option/some` for `some`.
+    pub meant: Vec<String>,
+    /// The shortest absolute paths the unit may write that carry the name the reader reached for, each a way to what may have been meant: the failed step itself where the scope it was written in holds nothing of that name, save a path to what one of `meant` reaches, and the step after it where the failed step is a root the unit may not name. Found by the name alone, in the namespace it was sought in: a module and a declaration of one name are two things, and nothing here pairs a path with another that happens to export the same declaration.
     pub elsewhere: Vec<Qualifier>,
 }
 
@@ -108,8 +108,13 @@ impl Unresolved {
             said.stating("it is no declared dependency of this unit");
             said.stating("declare it to reach its names");
         }
-        if let Some(nearest) = &self.nearest {
-            said.stating(format_args!("did you mean `{nearest}`?"));
+        if !self.meant.is_empty() {
+            let meant = self
+                .meant
+                .iter()
+                .map(|name| format!("`{name}`"))
+                .collect::<Vec<_>>();
+            said.stating(format_args!("did you mean {}?", series(&meant, "or")));
         }
         // Each by its own last segment: the name a reader reached for is the failed step itself, or, under a root they may not name, the step after it.
         for candidate in &self.elsewhere {
