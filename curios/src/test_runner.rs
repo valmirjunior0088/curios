@@ -14,7 +14,7 @@ use {
     crate::{
         Access, Failure, How, Opened, Piece, Quoted, Relayed, Reporting, Run, Served, Steps,
         Subject, Then, Tree, Wrote, alone, apart, bound, keep, kept, port_of, program_tree, reader,
-        relay, said, serve_run, total, troubled, url,
+        relay, said, serve_run, settle, total, troubled, url,
     },
     curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
@@ -23,6 +23,7 @@ use {
     curios_package::{Refused, Selection},
     curios_pipeline::{CompileError, Judging, ScheduledTest, TestModule},
     curios_verdict::Verdicts,
+    curios_wonder::unwritable_output,
     std::{
         cell::RefCell,
         cmp::Reverse,
@@ -550,18 +551,28 @@ impl Reporting for Printing<'_, '_> {
         self.relayed = Relayed::default();
     }
 
-    /// Relay what a page's test wrote as a native test's own writes fall: the line its node opened on ended ahead of the first byte, then the bytes, each line behind its frame, on this process's stream of the same name.
+    /// Relay what a page's test wrote as a native test's own writes fall: the line its node opened on ended ahead of the first byte, then the bytes, each line behind its frame, on this process's stream of the same name, handed on as they come.
+    ///
+    /// A native test is answered with its own write's failure, and a page's has gone on: so a standard output that takes no more ends the command, as an answer's does ([`unwritable_output`]), and the page says that the command closed the run. What standard error does not take is told to nobody, as a line of the transcript it does not take is.
     fn wrote(&mut self, stream: Stream, bytes: &[u8]) {
         let tree = self.printer.testing();
-        let relayed = match stream {
-            Stream::Stdout => relay(tree, &mut self.relayed, Quoted::Output, bytes, |run| {
-                io::stdout().write_all(run)
-            }),
-            Stream::Stderr => relay(tree, &mut self.relayed, Quoted::Error, bytes, |run| {
-                io::stderr().write_all(run)
-            }),
-        };
-        relayed.expect("failed relaying");
+        match stream {
+            Stream::Stdout => {
+                let relayed = relay(tree, &mut self.relayed, Quoted::Output, bytes, |run| {
+                    let mut stdout = io::stdout();
+                    stdout.write_all(run).and_then(|()| stdout.flush())
+                });
+                if let Err(error) = relayed {
+                    settle();
+                    unwritable_output(&error);
+                }
+            }
+            Stream::Stderr => {
+                let _ = relay(tree, &mut self.relayed, Quoted::Error, bytes, |run| {
+                    io::stderr().write_all(run)
+                });
+            }
+        }
     }
 
     fn took(&mut self, _step: curios_browser::Step, posted: &Posted, taken: Duration) {

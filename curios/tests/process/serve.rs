@@ -68,22 +68,29 @@ struct Serving {
 
 impl Serving {
     fn start(root: &Path, arguments: &[&str]) -> Self {
+        Self::writing_to(Stdio::piped(), root, arguments)
+    }
+
+    /// [`Serving::start`], its standard output at `stdout`: nothing is read back of one that is no pipe opened here.
+    fn writing_to(stdout: Stdio, root: &Path, arguments: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
             .env_remove(CABINET)
             .current_dir(root)
             .args(arguments)
             .args(["--port", "0"])
-            .stdout(Stdio::piped())
+            .stdout(stdout)
             .stderr(Stdio::piped())
             .spawn()
             .expect("the command starts");
-        let out = child.stdout.take().expect("the command's stream is piped");
+        let out = child.stdout.take();
         let err = child.stderr.take().expect("the command's stream is piped");
         let stdout = thread::spawn(move || {
             let mut bytes = Vec::new();
-            BufReader::new(out)
-                .read_to_end(&mut bytes)
-                .expect("the stream is read");
+            if let Some(out) = out {
+                BufReader::new(out)
+                    .read_to_end(&mut bytes)
+                    .expect("the stream is read");
+            }
 
             bytes
         });
@@ -529,6 +536,37 @@ fn test_exits_zero_once_every_selected_test_has_passed() {
         String::from_utf8_lossy(&stderr),
         format!("{opening}{closing}")
     );
+}
+
+/// A run whose standard output nobody reads any more ends at the first write a page's test makes there, with 141 and nothing said, as a query's answer does. The control is a test that writes nothing, whose run ends as any other.
+#[test]
+fn a_run_whose_output_nobody_reads_ends_with_141_at_a_test_s_first_write() {
+    for (writes, ends) in [(true, 141), (false, 0)] {
+        let root = Temporary::new("cli-serve", &format!("test-unread-{ends}"));
+        tested(&root);
+        let (reader, unread) = std::io::pipe().expect("a pipe opens");
+        drop(reader);
+        let serving = Serving::writing_to(
+            unread.into(),
+            &root,
+            &["test", "--target", "browser", "--filter", "/own"],
+        );
+
+        let mut socket = serving.socket();
+        let (_, first) = reply(&mut socket);
+        assert_eq!(first, step(0, 0));
+        if writes {
+            socket.send(wrote("stdout", "ZHJhd24K")).unwrap();
+        } else {
+            socket.send(posted("0", "null", "[]")).unwrap();
+            assert_eq!(reply(&mut socket).1, None);
+        }
+
+        let (code, _, stderr) = serving.ended();
+        let stderr = String::from_utf8_lossy(&stderr);
+        assert_eq!(code, Some(ends), "{stderr}");
+        assert_eq!(stderr.ends_with("Testing `/own`\n"), writes, "{stderr}");
+    }
 }
 
 /// `--port` beside the native target is refused, as `run` refuses it.

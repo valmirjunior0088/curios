@@ -36,27 +36,29 @@ use {
 /// The code a command ends with where the reader of its answer has gone, which is the one a program whose reader has gone ends with (`/std`'s `print`): what a shell reports of a process a broken pipe ended.
 const READER_GONE: i32 = 141;
 
-/// Write `text`, part of an answer, on standard output.
+/// Write `text`, part of an answer, on standard output, or end the command where it takes no more ([`unwritable_output`]).
+pub fn answer(text: impl Display) {
+    if let Err(error) = write!(io::stdout(), "{text}") {
+        unwritable_output(&error);
+    }
+}
+
+/// End the command where standard output takes no more of what the command writes there, `error` being why.
 ///
 /// **A reader that has gone ends the command, with nothing said.** An answer is written for whoever reads it, and `curios wonder --stage wasm | head` is a reader that leaves early: once it has, no line more has anyone to read it, a sentence about the pipe least of all, so the command ends there as a filter does. Any other failure to write is said, and fails the command.
-pub fn answer(text: impl Display) {
-    let written = write!(io::stdout(), "{text}");
-
-    match written {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => process::exit(READER_GONE),
-        Err(error) => {
-            eprintln!(
-                "{}",
-                Refused::of("unwritable output")
-                    .stating("standard output could not be written")
-                    .stating(OsError(&error))
-                    .about_named("<stdout>")
-                    .render()
-            );
-            process::exit(1);
-        }
+pub fn unwritable_output(error: &io::Error) -> ! {
+    if error.kind() == io::ErrorKind::BrokenPipe {
+        process::exit(READER_GONE);
     }
+    eprintln!(
+        "{}",
+        Refused::of("unwritable output")
+            .stating("standard output could not be written")
+            .stating(OsError(error))
+            .about_named("<stdout>")
+            .render()
+    );
+    process::exit(1)
 }
 
 /// Whoever a question tells of its work as it goes, beside the answer it writes on standard output: each subject as it is taken on, each step of the subject's compile, how that compile ended, that an answer is about to be written, and why the cabinet took nothing where it could not. The command line narrates with it; the language server asks in silence (`Silent`).
