@@ -40,7 +40,7 @@ compiler = "0.17.2"
 
 Neither stem is part of a name, and each is its unit's root, loading its modules from the manifest's directory ([Modules](language.md#modules)): `pub mod parse` in `lib.crs` reads `parse.crs`, and `mod util` in `exe.crs` reads `util.crs`.
 
-A package named `std` is the standard library. Compiled first, it takes the archived `/std`'s place, compiled over it, and everything after it is compiled against it; anywhere else it collides with the archived root as any other claim on `/std` does ([`curios-pipeline`'s README](../curios-pipeline/README.md)).
+A package named `std` is the standard library: it takes the archived `/std`'s place, compiled over it, and its own executables and tests are compiled against it, which is how a change to the library is tried ([`curios-pipeline`'s README](../curios-pipeline/README.md)). No package depends on it by a row: every package reaches `/std` without one, and a row would replace the library under every package of the program, whoever asked for it. Nor does it depend on any: what stands in for the library is compiled first.
 
 Everything else is declared, in the tables [the manifest](#the-manifest) states. A declared executable wins over the found file, so `hello = { path = "…" }` in `[executables]` overrides `exe.crs`; with more than one executable and no `default`, a bare `curios run` refuses. A package that holds no library and declares no executable is refused by every command asked of it entire, whatever its other directories hold.
 
@@ -615,7 +615,7 @@ A `curios.toml` declares a package or an umbrella, never both, and one that decl
 | `description` | one line, which opens the landing page [`document`](#document) writes |
 | `default` | which executable a bare `run`, `compile` or `test` means; it may name a key of `[executables]` or the package's own `exe.crs` program |
 | `[format]` | how [`format`](#format) writes the package's files: `line-width`, the columns a line is written within, 50, 80 or 100; `indent-width`, the columns a level of nesting indents a line by, 2 or 4; `flat-match-width` and `flat-match-arms`, the most columns and arms a match keeps on one line; an umbrella member inherits this from its umbrella instead |
-| `[dependencies]` | one row per package this one reaches, keyed by that package's name |
+| `[dependencies]` | one row per package this one reaches, keyed by that package's name, which is never `std`: the standard library is in scope without a row |
 | `[executables]` | one entry per program beyond `exe.crs`, keyed by the name `run` takes: `path` when the file is not `<name>.crs` |
 | `[foreign]` | one row per provider of this package's [`foreign` declarations](language.md#foreign-declarations), keyed by the handle `pin foreign` takes: what each target links, in `[foreign.<handle>.native]` and `[foreign.<handle>.browser]`, and what its exports answer |
 

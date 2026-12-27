@@ -16,11 +16,27 @@ fn built_library(root: &Path, package: &str) -> Result<(), String> {
 
 /// The same, filing into `cabinet`.
 fn built_library_in(root: &Path, package: &str, cabinet: &Cabinet) -> Result<(), String> {
+    built(&[package], root, cabinet)
+}
+
+/// The same, `root`'s package `std` compiled ahead of `package` and its dependencies: a fold no manifest asks for, `std` being refused as a dependency. A user's own puts only programs after it, the package's executables and its tests.
+fn built_after_std(root: &Path, package: &str) -> Result<(), String> {
+    built(&["std", package], root, &own(root))
+}
+
+/// What a build of `packages`, each of `root` and after its own dependencies, was refused with, or nothing, filing into `cabinet`.
+fn built(packages: &[&str], root: &Path, cabinet: &Cabinet) -> Result<(), String> {
     let verdicts = Verdicts::at(cabinet.clone());
-    let governing = Governing::of(&root.join(package), None).expect("a governed package");
-    let library = order(&governing)
-        .expect("a resolvable library")
-        .into_units();
+    let library = packages
+        .iter()
+        .flat_map(|package| {
+            let governing = Governing::of(&root.join(package), None).expect("a governed package");
+
+            order(&governing)
+                .expect("a resolvable library")
+                .into_units()
+        })
+        .collect::<Vec<_>>();
 
     Fold::new(
         &Judging {
@@ -34,10 +50,10 @@ fn built_library_in(root: &Path, package: &str, cabinet: &Cabinet) -> Result<(),
     .map_err(String::from)
 }
 
-/// A package named `std`, first in a fold, takes the archived `/std`'s place, so a unit compiled after it read a `/std` that is not the compiler's own. `p` proves `NonZero(0)` while `q` depends on such a package, under which `NonZero` holds of every number; once `q` depends on nothing, `/std` is the archived root, where `NonZero(0)` is `Bool/Holds(0 != 0)`, and `p`'s object is the one it was filed in. A build over the cabinet answers what a build with nothing stored answers: `d` is refused.
+/// A package named `std`, first in a fold, takes the archived `/std`'s place, so a unit compiled after it read a `/std` that is not the compiler's own. `p` proves `NonZero(0)` after such a package, under which `NonZero` holds of every number; without it, `/std` is the archived root, where `NonZero(0)` is `Bool/Holds(0 != 0)`, and `p`'s object is the one it was filed in. A build over the cabinet answers what a build with nothing stored answers: `d` is refused.
 #[test]
 fn a_unit_compiled_after_the_package_std_is_judged_again_over_the_archived_std() {
-    let project = |name: &str, under: Option<&str>| {
+    let project = |name: &str| {
         let root = temporary(name);
         write(&root, "std/curios.toml", &beside("std", None));
         write(&root, "std/lib.crs", "pub mod Nat\n\npub mod Bool\n");
@@ -47,7 +63,7 @@ fn a_unit_compiled_after_the_package_std_is_judged_again_over_the_archived_std()
             "pub use /sys/{let Nat}\n\npub let NonZero(n: Nat) -> Prop =>\n    /sys/Bool/True;\n",
         );
         write(&root, "std/Bool.crs", "pub use /sys/Bool/{True, False}\n");
-        write(&root, "q/curios.toml", &beside("q", under));
+        write(&root, "q/curios.toml", &beside("q", None));
         write(&root, "q/lib.crs", "pub induct Q: pub Type\n| q()\nend\n");
         write(&root, "p/curios.toml", &beside("p", Some("q")));
         write(
@@ -58,17 +74,16 @@ fn a_unit_compiled_after_the_package_std_is_judged_again_over_the_archived_std()
 
         root
     };
-    let root = project("std-package", Some("std"));
-    built_library(&root, "p").expect("`NonZero(0)` holds where `/std` is the package `std`");
+    let root = project("std-package");
+    built_after_std(&root, "p").expect("`NonZero(0)` holds where `/std` is the package `std`");
 
-    write(&root, "q/curios.toml", &beside("q", None));
     // Each refusal names the file it stands in, under a directory of its own.
     let refused = |root: &Path| {
         built_library(root, "p")
             .expect_err("`NonZero(0)` is `False` over the archived `/std`")
             .replace(&root.display().to_string(), "<root>")
     };
-    let fresh = project("std-package-fresh", None);
+    let fresh = project("std-package-fresh");
     assert_eq!(
         refused(&root),
         refused(&fresh),
@@ -121,7 +136,7 @@ fn a_proof_another_project_filed_over_a_package_of_one_name_is_judged_again_over
 #[test]
 fn a_verdict_filed_over_the_package_std_is_not_taken_over_the_archived_std() {
     const PROVED: &str = "use /std/Nat/{NonZero}\nuse /std/Bool/{True}\n\npub let d: NonZero(0) =\n    True/qed();\n";
-    let project = |name: &str, under: Option<&str>| {
+    let project = |name: &str| {
         let root = temporary(name);
         write(&root, "std/curios.toml", &beside("std", None));
         write(&root, "std/lib.crs", "pub mod Nat\n\npub mod Bool\n");
@@ -131,7 +146,7 @@ fn a_verdict_filed_over_the_package_std_is_not_taken_over_the_archived_std() {
             "pub use /sys/{let Nat}\n\npub let NonZero(n: Nat) -> Prop =>\n    /sys/Bool/True;\n",
         );
         write(&root, "std/Bool.crs", "pub use /sys/Bool/{True, False}\n");
-        write(&root, "q/curios.toml", &beside("q", under));
+        write(&root, "q/curios.toml", &beside("q", None));
         write(&root, "q/lib.crs", "pub induct Q: pub Type\n| q()\nend\n");
         write(&root, "p/curios.toml", &beside("p", Some("q")));
         write(&root, "p/lib.crs", PROVED);
@@ -139,12 +154,11 @@ fn a_verdict_filed_over_the_package_std_is_not_taken_over_the_archived_std() {
         root
     };
 
-    let root = project("std-package-record", Some("std"));
-    built_library(&root, "p").expect("`NonZero(0)` holds where `/std` is the package `std`");
+    let root = project("std-package-record");
+    built_after_std(&root, "p").expect("`NonZero(0)` holds where `/std` is the package `std`");
     write(&root, "p/lib.crs", "pub induct P: pub Type\n| p()\nend\n");
-    built_library(&root, "p").expect("`p` without `d`");
+    built_after_std(&root, "p").expect("`p` without `d`");
 
-    write(&root, "q/curios.toml", &beside("q", None));
     write(&root, "p/lib.crs", PROVED);
     // Each refusal names the file it stands in, under a directory of its own.
     let refused = |root: &Path| {
@@ -152,7 +166,7 @@ fn a_verdict_filed_over_the_package_std_is_not_taken_over_the_archived_std() {
             .expect_err("`NonZero(0)` is `False` over the archived `/std`")
             .replace(&root.display().to_string(), "<root>")
     };
-    let fresh = project("std-package-record-fresh", None);
+    let fresh = project("std-package-record-fresh");
     assert_eq!(
         refused(&root),
         refused(&fresh),

@@ -1098,11 +1098,27 @@ fn table(
             let placed = |refused: Refused| refused.under([key, written.as_str()]);
 
             Ok((
-                canonical(&written).map_err(placed)?,
+                dependency_name(&written).map_err(placed)?,
                 row.dependency().map_err(placed)?,
             ))
         })
         .collect()
+}
+
+/// The name a row of dependencies files its package under by `written`: a [`canonical`] one, and not the standard library's.
+///
+/// Every package reaches the library with no row, so a row of its name could only put another in its place, and not beneath the package that wrote it alone: a program has one library, so the row of a dependency would replace it under whoever depends on that.
+fn dependency_name(written: &str) -> Result<String, Refused> {
+    let name = canonical(written)?;
+    if name == SYNTAX.roots.std {
+        return Err(Refused::of("reserved name")
+            .stating(format_args!(
+                "`{name}` is the standard library, which every package reaches without a row"
+            ))
+            .stating("delete the row"));
+    }
+
+    Ok(name)
 }
 
 /// The canonical name `written` states, refused when it is not one.

@@ -17,6 +17,23 @@ fn a_dependency_named_by_no_path_is_refused() {
     assert!(refusal.contains("no name a path could spell"), "{refusal}");
 }
 
+/// The standard library is in scope with no row, so a row of its name could only replace it, under every package of the program: it is refused wherever a row is written, and whatever it names.
+#[test]
+fn a_dependency_named_as_the_standard_library_is_refused() {
+    for manifest in [
+        "name = \"json\"\n[dependencies]\nstd = { path = \"../std\" }",
+        "name = \"json\"\n[dependencies]\nstd = { member = true }",
+        "name = \"json\"\n[dependencies]\nstd = { git = \"https://e\", rev = \"abc\", hash = \"c1:x\" }",
+        "compiler = \"0.1.0\"\nmembers = [\"json\"]\n[catalog]\nstd = { path = \"../std\" }",
+    ] {
+        let refusal = refuse(manifest);
+        assert!(
+            refusal.contains("reserved name") && refusal.contains("reaches without a row"),
+            "{manifest}: {refusal}"
+        );
+    }
+}
+
 /// There is no string shorthand: a revision is an opaque string, so a bare one could not be told from a source.
 #[test]
 fn a_string_shorthand_row_is_refused() {
