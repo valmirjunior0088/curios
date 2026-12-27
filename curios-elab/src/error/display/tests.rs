@@ -168,8 +168,11 @@ fn a_watched_slot_with_no_name_is_described_rather_than_quoted() {
     };
 
     let implicit = shown(Watched::Implicit {
-        callee: callee(),
-        binder: None,
+        slot: ArgumentSlot {
+            callee: callee(),
+            binder: None,
+            mark: Plicity::Implicit,
+        },
         written: true,
     });
     let witness = shown(Watched::Witness {

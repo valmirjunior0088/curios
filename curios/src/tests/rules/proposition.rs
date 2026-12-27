@@ -144,7 +144,7 @@ fn a_list_of_proofs_is_not_a_proposition() {
         ("let bad : Same()(True/qed(), True/qed()) =\n            all_equal(True/qed(), True/qed());", "let bad : Same()(one, none) =\n            all_equal(one, none);"),
     ])
     .by_elaborator_in("/bad", |error| {
-        matches!(error, Error::ImplicitAtOtherSort { binder: Some(binder), proposition: false, .. } if binder == "P")
+        matches!(error, Error::ImplicitAtOtherSort { slot, proposition: false, .. } if slot.binder.as_deref() == Some("P"))
     });
 }
 

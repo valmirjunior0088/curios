@@ -2,8 +2,8 @@
 
 use {
     super::*,
-    crate::{Atom, Callee, Integral},
-    curios_common::{DEFECT_LINE, test_support::*},
+    crate::{ArgumentSlot, Atom, Callee, Integral},
+    curios_common::{DEFECT_LINE, Plicity, test_support::*},
     curios_core::Intrinsic,
     curios_num::{Integer, Natural},
     std::slice,
@@ -384,6 +384,15 @@ fn the_value_chosen_is_zero_where_it_fits_and_the_nearest_integer_where_one_does
     );
 }
 
+/// A slot of a function no name reaches, itself unnamed.
+fn unnamed_slot() -> ArgumentSlot {
+    ArgumentSlot {
+        callee: Callee::Anonymous,
+        binder: None,
+        mark: Plicity::Implicit,
+    }
+}
+
 /// A proof the procedure wrote that its check refuses is the compiler's fault, and the bound's report says what the check said beneath it: written where the check stood, in Curios/Core proper. Here the proof is a type where the bound wants a number.
 #[test]
 fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
@@ -393,8 +402,7 @@ fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
         panic!("a type checks as no number");
     };
     let report = Error::undischarged_bound(
-        Callee::Anonymous,
-        None,
+        unnamed_slot(),
         bound,
         None,
         false,
@@ -425,10 +433,9 @@ fn a_fact_that_states_a_bound_and_does_not_check_is_answered_rejected() {
     else {
         panic!("a type checks as no number");
     };
-    let report =
-        Error::undischarged_bound(Callee::Anonymous, None, bound, None, false, Some(refusal))
-            .faithful(&SYNTAX)
-            .to_string();
+    let report = Error::undischarged_bound(unnamed_slot(), bound, None, false, Some(refusal))
+        .faithful(&SYNTAX)
+        .to_string();
 
     assert!(
         report.contains("a proof was found and did not check") && report.contains(DEFECT_LINE),

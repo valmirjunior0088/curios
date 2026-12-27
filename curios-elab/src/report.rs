@@ -13,20 +13,20 @@ use {
     super::{
         Beside, Context, CycleMember, Error, Escaping, Expectation, Folded, Given, HeldFrames,
         LINT_ALLOWANCE, Mode, Parted, Passage, Problem, Rejected, Relation, Reported, Sides,
-        applied_head, callee, circuit_through, contracted_at_head, contracted_redexes,
-        decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
-        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
-        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
-        settle_qualities, stuck_on_metavar, takes_alone, unfolded_with, watched, writes_operation,
-        written, zonk_solved_term_metas,
+        applied_head, circuit_through, contracted_at_head, contracted_redexes, decided_sort_of,
+        differ, elaborate, equal_by_law, is_action, is_prop, locals_outside_spines, may_embed,
+        monad_of, monads_differ, normalize, normalize_for, numeral_default, parted, passages,
+        quality_of, read_outside_spines, reduce_forced, settle_qualities, slot_of,
+        stuck_on_metavar, takes_alone, unfolded_with, watched, writes_operation, written,
+        zonk_solved_term_metas,
     },
     curios_analysis::{By, Undescended, blocker, records_case_equation, stopped_at},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Advance, Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Entry, Field, Free,
-        FuncType, Global, HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin,
-        Proj, Quality, RecGroup, ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse,
-        Universes, Var, Variant, Visit, instantiate_universes,
+        Advance, Apply, Atom, Bound, Build, Cases, Enter, Entry, Field, Free, FuncType, Global,
+        HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
+        RecGroup, ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var,
+        Variant, Visit, instantiate_universes,
     },
     curios_surface::{
         Lowered, Method, Node, Spelling, Transient, carrier_former, embed, operation_declared,
@@ -1756,12 +1756,7 @@ fn sort_decided_twice(context: &mut Context, this: &Term, that: &Term) -> Option
 fn implicit_at_other_sort(context: &mut Context, this: &Term, that: &Term) -> Option<Error> {
     let Subterm::Metavar(Metavar {
         id,
-        origin:
-            MetavarOrigin::Implicit(ArgumentSite {
-                callee: func,
-                parameter,
-                ..
-            }),
+        origin: MetavarOrigin::Implicit(site),
         ..
     }) = &**that
     else {
@@ -1796,8 +1791,7 @@ fn implicit_at_other_sort(context: &mut Context, this: &Term, that: &Term) -> Op
     }
 
     Some(Error::implicit_at_other_sort(
-        callee(context, func),
-        parameter.map(|name| name.as_str().to_string()),
+        slot_of(context, site),
         this.clone(),
         proposition,
     ))

@@ -5,8 +5,8 @@ use {
     super::{
         BirthTelescope, Conclusion, Context, Error, GoalReport, Opened, ReaderScope, Suggestions,
         Underivable, callee, goal_shown, is_proof_in, reached_by_name, read_through_unnamed,
-        reduce_with, reduces_to_false, settle_qualities, states_a_told_fact, suggest_candidates,
-        written,
+        reduce_with, reduces_to_false, settle_qualities, slot_of, states_a_told_fact,
+        suggest_candidates, written,
     },
     crate::Reported,
     curios_common::recurse,
@@ -276,8 +276,7 @@ impl<'a> Zonk<'a> {
                     .expect("a hole the elaborator minted has its birth record");
                 let bound = self.displayed(entry.result());
                 // Spelled for the scope the hole was born in, as a goal report's terms are, so a concept method projected off a witness reads as the method's call rather than as the witness's minted name. A member at a proposition is the bound procedure's to fill and any other unification's, and each is refused under the procedure that left it open.
-                let callee = callee(self, &origin.callee);
-                let binder = origin.parameter.map(|name| name.as_str().to_string());
+                let slot = slot_of(self, origin);
                 // Minted in an arm no value reaches — one its scrutinee's indices rule out, or one a guard says is never taken, which was asked where the bound was given up — the hole is one no value reaches, which the report says beside it: the arm closed before this walk.
                 let dead = entry.frames().dead_arm().or(entry.dead_arm());
                 // The guards there may contradict each other, and a proof written from them then fails its check for that and by no fault of the compiler's, which is all its refusal would say.
@@ -290,8 +289,7 @@ impl<'a> Zonk<'a> {
                 });
                 let unsolved = match entry.proposition() {
                     true => Error::undischarged_bound(
-                        callee,
-                        binder,
+                        slot,
                         bound,
                         entry.reduct().cloned(),
                         entry
@@ -299,7 +297,7 @@ impl<'a> Zonk<'a> {
                             .is_some_and(|reduct| reduces_to_false(self.context, reduct)),
                         refusal.cloned(),
                     ),
-                    false => Error::uninferred_implicit(callee, binder, bound),
+                    false => Error::uninferred_implicit(slot, bound),
                 };
                 let unsolved = match dead {
                     Some(dead) => unsolved.in_dead_arm(dead),

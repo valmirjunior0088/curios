@@ -7,10 +7,10 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm, Error, Given,
-        GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape, RecordKeyword, Reported,
-        ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, UntypedName, Watched, Whose,
-        WrittenLiteral, asked_apart,
+        ArgumentSlot, BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm,
+        Error, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
+        RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, UntypedName,
+        Watched, Whose, WrittenLiteral, asked_apart,
     },
     crate::{Answer, Conclusion, Origin, Refusal, Valued},
     curios_analysis::{
@@ -1065,13 +1065,36 @@ impl Callee {
             ),
         }
     }
+}
 
-    /// One of this callee's slots as a report names it, `the bound 'ok' of '/f'`, and `the bound of '/f'` where the slot has no name. An operator's slot is named by the operator alone: its binder is minted, and names nothing a reader can find.
-    pub fn slot(&self, noun: &str, binder: Option<&str>, spelling: &Spelling) -> String {
-        match (self, binder) {
-            (Callee::Operator { .. }, _) | (_, None) => {
-                format!("the {noun} of {}", self.phrase(spelling))
-            }
+impl ArgumentSlot {
+    /// This slot as a report names an argument left out, by the mark its declaration states: `the implicit argument 'A' of 'id'`, and `the argument 'A' of 'Ghost'` for a structure's plain parameter.
+    pub fn said(&self, spelling: &Spelling) -> String {
+        let noun = match self.mark {
+            Plicity::Explicit => "argument",
+            Plicity::Implicit => "implicit argument",
+            Plicity::Witness => "`use` argument",
+        };
+
+        self.named(noun, spelling)
+    }
+
+    /// The call of `func`, this slot's callee, that writes the argument out, under the slot's mark.
+    pub fn call(&self, func: &Mention, spelling: &Spelling) -> String {
+        let argument = match self.mark {
+            Plicity::Explicit => "...",
+            Plicity::Implicit => "@...",
+            Plicity::Witness => "use ...",
+        };
+
+        format!("`{}({argument})`", spelled_mention(func, spelling))
+    }
+
+    /// This slot under `noun`, `the bound 'ok' of '/f'`, and `the bound of '/f'` where it has no name. An operator's slot is named by the operator alone: its binder is minted, and names nothing a reader can find.
+    pub fn named(&self, noun: &str, spelling: &Spelling) -> String {
+        let callee = self.callee.phrase(spelling);
+        match (&self.callee, &self.binder) {
+            (Callee::Operator { .. }, _) | (_, None) => format!("the {noun} of {callee}"),
             (
                 Callee::Function(_)
                 | Callee::Constructor { .. }
@@ -1079,7 +1102,7 @@ impl Callee {
                 | Callee::Structure(_)
                 | Callee::Anonymous,
                 Some(binder),
-            ) => format!("the {noun} `{binder}` of {}", self.phrase(spelling)),
+            ) => format!("the {noun} `{binder}` of {callee}"),
         }
     }
 }
@@ -1149,9 +1172,7 @@ impl Displayed<'_> {
         let anchors = self.2;
         // A watched metavariable by what it is.
         let named = |watched: &Watched| match watched {
-            Watched::Implicit { callee, binder, .. } => {
-                callee.slot("implicit argument", binder.as_deref(), spelling)
-            }
+            Watched::Implicit { slot, .. } => slot.said(spelling),
             Watched::Witness { callee, role } => match role {
                 Some(role) => format!(
                     "the witness argument of {} for {}",
@@ -1164,17 +1185,17 @@ impl Displayed<'_> {
             // Where it was written is the report's note.
             Watched::Goal(_) => "a written goal `?`".to_string(),
         };
-        // The way out of metavariables that never solved: writing an implicit argument a call the program wrote left open, as an uninferred one's report says.
+        // The way out of metavariables that never solved: writing an argument a call the program wrote left open, as an uninferred one's report says.
         let supplied = |f: &mut Said, watching: &[Watched]| {
             let mut calls = Vec::new();
             for watched in watching {
                 if let Watched::Implicit {
-                    callee: Callee::Function(func),
+                    slot,
                     written: true,
-                    ..
                 } = watched
+                    && let Callee::Function(func) = &slot.callee
                 {
-                    let call = format!("`{}(@...)`", spelled_mention(func, spelling));
+                    let call = slot.call(func, spelling);
                     if !calls.contains(&call) {
                         calls.push(call);
                     }
@@ -1287,7 +1308,7 @@ impl Displayed<'_> {
                 error,
             } => {
                 let candidate = candidate.spelled(spelling);
-                let born = match watched {
+                let born = match &**watched {
                     Watched::Implicit { .. } | Watched::Witness { .. } => {
                         "where the argument was left out"
                     }
@@ -1313,9 +1334,13 @@ impl Displayed<'_> {
                 let candidate = candidate.spelled(spelling);
                 let binder = binder.spelled(spelling);
                 // The metavariable once more, by its binder's name where it has one.
-                let outside = match watched {
+                let outside = match &**watched {
                     Watched::Implicit {
-                        binder: Some(name), ..
+                        slot:
+                            ArgumentSlot {
+                                binder: Some(name), ..
+                            },
+                        ..
                     } => format!("`{name}`"),
                     _ => "it".to_string(),
                 };
@@ -1325,7 +1350,7 @@ impl Displayed<'_> {
                     named(watched),
                     Code(&candidate)
                 ));
-                match watched {
+                match &**watched {
                     Watched::Implicit { .. } | Watched::Witness { .. } => {
                         f.stating(format_args!(
                             "{} is bound inside the argument, where {outside} is not",
@@ -1455,15 +1480,15 @@ impl Displayed<'_> {
                     }
                 }
                 if let Some(Watched::Implicit {
-                    callee: callee @ Callee::Function(func),
-                    binder,
+                    slot,
                     written: true,
                 }) = open.as_deref()
+                    && let Callee::Function(func) = &slot.callee
                 {
                     f.stating(format_args!(
-                        "or supply {} explicitly, `{}(@...)`",
-                        callee.slot("implicit argument", binder.as_deref(), spelling),
-                        spelled_mention(func, spelling)
+                        "or supply {} explicitly, {}",
+                        slot.said(spelling),
+                        slot.call(func, spelling)
                     ));
                 }
             }
@@ -2505,18 +2530,18 @@ impl Displayed<'_> {
             }
             // A bound is the procedure's that proves one, and its report reads alike wherever it stands: the headline and what was asked are the fault's, and the place says only whose bound it is and how it is written there.
             Error::UndischargedBound {
-                callee,
-                binder,
+                slot,
                 bound,
                 reduct,
                 refuted,
                 refusal,
             } => {
+                let ArgumentSlot { callee, binder, .. } = &**slot;
                 let bound = bound.spelled(spelling);
                 f.text("undischarged bound");
                 f.stating(format_args!(
                     "{} was not discharged",
-                    callee.slot("bound", binder.as_deref(), spelling)
+                    slot.named("bound", spelling)
                 ));
                 match reduct {
                     // An inductive proposition as written reduces to itself, and a report that said so would say the bound twice.
@@ -2588,8 +2613,8 @@ impl Displayed<'_> {
                     Callee::Function(func) => {
                         guarded(f, "call");
                         f.stating(format_args!(
-                            "{or}supply it explicitly, `{}(@...)`",
-                            spelled_mention(func, spelling)
+                            "{or}supply it explicitly, {}",
+                            slot.call(func, spelling)
                         ));
                     }
                     // An operator has no argument list to write the bound into, so the report names the two places it can be established: a guard before the operation, or the method call the operator stands for — with its type argument first, since a leading `@` fills that slot and not the bound.
@@ -2615,11 +2640,11 @@ impl Displayed<'_> {
             }
             // A value or a type no argument and no expected type determined: unification's, which is a different fault from a bound with a different remedy.
             Error::UninferredImplicit {
-                callee,
-                binder,
+                slot,
                 type_,
                 unread,
             } => {
+                let ArgumentSlot { callee, binder, .. } = slot;
                 let type_ = type_.spelled(spelling);
                 let undetermined = |f: &mut Said, by: &str| match unread {
                     Some(unread) => unread.say(f, binder.as_deref(), spelling),
@@ -2632,7 +2657,7 @@ impl Displayed<'_> {
                         f.text("uninferred field");
                         f.stating(format_args!(
                             "{} was not inferred",
-                            callee.slot("hidden field", binder.as_deref(), spelling)
+                            slot.named("hidden field", spelling)
                         ));
                         undetermined(f, "field");
                         f.stating(format_args!("its type: {}", Code(&type_)));
@@ -2640,24 +2665,18 @@ impl Displayed<'_> {
                     }
                     Callee::Function(func) => {
                         f.text("uninferred argument");
-                        f.stating(format_args!(
-                            "{} was not inferred",
-                            callee.slot("implicit argument", binder.as_deref(), spelling)
-                        ));
+                        f.stating(format_args!("{} was not inferred", slot.said(spelling)));
                         undetermined(f, "argument");
                         f.stating(format_args!("its type: {}", Code(&type_)));
                         f.stating(format_args!(
-                            "supply it explicitly, `{}(@...)`",
-                            spelled_mention(func, spelling)
+                            "supply it explicitly, {}",
+                            slot.call(func, spelling)
                         ));
                     }
                     // An operator takes no written arguments, so the slot is written through the method call it stands for.
                     Callee::Operator { method, .. } => {
                         f.text("uninferred argument");
-                        f.stating(format_args!(
-                            "{} was not inferred",
-                            callee.slot("implicit argument", binder.as_deref(), spelling)
-                        ));
+                        f.stating(format_args!("{} was not inferred", slot.said(spelling)));
                         undetermined(f, "argument");
                         f.stating(format_args!("its type: {}", Code(&type_)));
                         f.stating("an operator takes no written arguments");
@@ -2667,15 +2686,12 @@ impl Displayed<'_> {
                         ));
                     }
                     Callee::Constructor { .. } | Callee::Anonymous | Callee::Witness { .. } => {
-                        let noun = match callee {
-                            Callee::Witness { .. } => "implicit parameter",
-                            _ => "implicit argument",
+                        let said = match callee {
+                            Callee::Witness { .. } => slot.named("implicit parameter", spelling),
+                            _ => slot.said(spelling),
                         };
                         f.text("uninferred argument");
-                        f.stating(format_args!(
-                            "{} was not inferred",
-                            callee.slot(noun, binder.as_deref(), spelling)
-                        ));
+                        f.stating(format_args!("{said} was not inferred"));
                         undetermined(f, "argument");
                         f.stating(format_args!("its type: {}", Code(&type_)));
                         match callee {
@@ -2687,12 +2703,11 @@ impl Displayed<'_> {
                 }
             }
             Error::ImplicitAtOtherSort {
-                callee,
-                binder,
+                slot,
                 given,
                 proposition,
             } => {
-                let slot = callee.slot("implicit argument", binder.as_deref(), spelling);
+                let slot = slot.said(spelling);
                 let (given_as, taken_as, declared) = match proposition {
                     true => ("proposition", "type", "Type"),
                     false => ("type", "proposition", "Prop"),

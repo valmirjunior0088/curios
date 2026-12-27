@@ -833,12 +833,8 @@ impl ShapeDiagnosis {
 /// One still-unsolved metavariable a postponed conversion watched, by what it is: what a reader can act on.
 #[derive(Debug, Clone)]
 pub enum Watched {
-    /// An implicit argument of a callee, by the binder it was inserted for: the callee is its identity, spelled for the reader where the report is made, and `binder` the binder's name where it has one. `written` where a call the program wrote holds the slot, so writing the argument there is a way out; the `bind` a `!` is elaborated as is no such call.
-    Implicit {
-        callee: Callee,
-        binder: Option<String>,
-        written: bool,
-    },
+    /// An argument a call or a literal left out, by the slot it was inserted at. `written` where a call the program wrote holds the slot, so writing the argument there is a way out; the `bind` a `!` is elaborated as is no such call.
+    Implicit { slot: ArgumentSlot, written: bool },
     /// A witness argument of a callee, by what its slot is to the callee where something states it, worded where the report is made: `its 2nd 'use' premise`.
     Witness {
         callee: Callee,
@@ -1008,6 +1004,15 @@ pub enum Callee {
     Anonymous,
     /// A structure whose literal left a hidden field to be filled.
     Structure(Global),
+}
+
+/// The slot an inserted argument fills, as a report names it, read off the site it was inserted at (`resolve`'s `slot_of`). It keeps the mark its declaration states: a literal and a type leave out a structure's own parameters, and one of those may be plain.
+#[derive(Debug, Clone)]
+pub struct ArgumentSlot {
+    pub callee: Callee,
+    /// The binder's name, where it has one.
+    pub binder: Option<String>,
+    pub mark: Plicity,
 }
 
 /// What was given in the place of what was expected ([`Error::TypeMismatch`], and [`Error::Instead`] of a pattern), where a report can tell that the one is what the other is had by, or is written like it.
@@ -1409,13 +1414,13 @@ macro_rules! parts {
                 refusal,
             } => $visit(Part::Refusal(refusal)),
             Self::UndischargedBound {
-                callee,
-                binder: _,
+                slot,
                 bound,
                 reduct,
                 refuted: _,
                 refusal,
             } => {
+                let ArgumentSlot { callee, .. } = &**slot;
                 $visit(Part::Callee(callee));
                 $visit(Part::Term(bound));
                 if let Some(reduct) = reduct {
@@ -1428,8 +1433,12 @@ macro_rules! parts {
                 }
             }
             Self::UninferredImplicit {
-                callee,
-                binder: _,
+                slot:
+                    ArgumentSlot {
+                        callee,
+                        binder: _,
+                        mark: _,
+                    },
                 type_,
                 unread,
             } => {
@@ -1442,8 +1451,12 @@ macro_rules! parts {
                 $visit(Part::Term(type_));
             }
             Self::ImplicitAtOtherSort {
-                callee,
-                binder: _,
+                slot:
+                    ArgumentSlot {
+                        callee,
+                        binder: _,
+                        mark: _,
+                    },
                 given: shown,
                 proposition: _,
             } => {
@@ -1834,16 +1847,16 @@ pub enum Error {
     },
     /// A candidate conversion found for a metavariable that does not check where the metavariable was born: what a failed conversion reports in place of the pair it was comparing, which it did not find apart. What is refused is a solution, so the report names the metavariable, shows the candidate, and gives the check's own refusal beneath.
     RejectedCandidate {
-        /// The metavariable, by what it is.
-        watched: Watched,
+        /// The metavariable, by what it is. Boxed, since a slot inline leaves this variant no room for the roster's tag within what `result_large_err` admits.
+        watched: Box<Watched>,
         candidate: Box<Reported>,
         /// Why the candidate does not check at the metavariable's type, where it was born, standing there ([`Error::InScope`]): where the candidate's reader stands, at the argument left out there.
         error: Box<Error>,
     },
     /// A candidate conversion found for a metavariable that names a binder out of the metavariable's scope: what a failed conversion reports in place of the pair it was comparing, which it did not find apart. The binder is bound inside a term the metavariable stands outside of, so no solution of it may name the binder.
     BinderOutOfScope {
-        /// The metavariable, by what it is.
-        watched: Watched,
+        /// The metavariable, by what it is. Boxed for the reason [`Error::RejectedCandidate`]'s is.
+        watched: Box<Watched>,
         candidate: Box<Reported>,
         /// The binder the candidate names, as its reader wrote it.
         binder: Box<Reported>,
@@ -2222,8 +2235,8 @@ pub enum Error {
     },
     /// A metavariable two of a term's parked conversions each give an answer, where the answers differ. Each conversion is one holding spines decides, two applications of one definition or an application of a metavariable against a type former's node, and neither answer is forced: a definition that is not injective is equal at both, and an imitation is one function among those the application may stand for. Taking either would be taking the order the two were parked in, so the term is refused where it completes, at the second's origin.
     AmbiguousSpines {
-        /// The metavariable, by what it is.
-        watched: Watched,
+        /// The metavariable, by what it is. Boxed for the reason [`Error::RejectedCandidate`]'s is.
+        watched: Box<Watched>,
         one: Box<Reported>,
         another: Box<Reported>,
     },
@@ -2248,8 +2261,8 @@ pub enum Error {
     ///
     /// Named by the procedure that fills the member, as [`Error::UninferredImplicit`] and [`Error::NoWitness`] are, so one fault reads alike at a call, a literal and an operator ([A diagnostic spells what its reader can write](../../documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md)).
     UndischargedBound {
-        callee: Callee,
-        binder: Option<String>,
+        /// Boxed, since a witness callee's key inline would push this variant past what `result_large_err` admits.
+        slot: Box<ArgumentSlot>,
         bound: Box<Reported>,
         /// What `bound` reduced to when it was asked at the mint, kept when that is an inductive type: `Has(spec, "prot")` reduces to `False`, and the reduct is the sentence the spelling alone does not say.
         reduct: Option<Box<Reduct>>,
@@ -2260,16 +2273,14 @@ pub enum Error {
     },
     /// A hidden member at a type or a value that unification never pinned — `@T: Type`, `@n: Nat` — which no argument and no expected type determined. Carries the insertion provenance (the applied function, literal or operator and the binder it filled) so the report names the hole instead of a bare metavar id, and the binder's instantiated type. It was never an obligation, so it is told from [`Error::UndischargedBound`]: reported as one discharged by nothing, it would name a fault the author cannot find.
     UninferredImplicit {
-        callee: Callee,
-        binder: Option<String>,
+        slot: ArgumentSlot,
         type_: Box<Reported>,
         /// The type given where the member, a function of types, was wanted applied, where one was.
         unread: Option<Box<Unread>>,
     },
     /// An argument handed where an implicit argument declared at the other sort is still open: a proof where the implicit is declared at `Type`, which is where `proposition`, and a value of a type where it is declared at `Prop`. `given`, the argument's type, is the one candidate the argument offers the implicit, and neither sort admits what stands at the other, so the implicit stays unsolved and the argument's own mismatch would show it as `?`.
     ImplicitAtOtherSort {
-        callee: Callee,
-        binder: Option<String>,
+        slot: ArgumentSlot,
         given: Box<Reported>,
         proposition: bool,
     },
@@ -2769,7 +2780,7 @@ impl Error {
 
     pub fn rejected_candidate<T: Into<Term>>(watched: Watched, candidate: T, error: Error) -> Self {
         Self::RejectedCandidate {
-            watched,
+            watched: Box::new(watched),
             candidate: Box::new(Reported::from(candidate)),
             error: Box::new(error),
         }
@@ -2782,7 +2793,7 @@ impl Error {
         bound: Option<Extent>,
     ) -> Self {
         Self::BinderOutOfScope {
-            watched,
+            watched: Box::new(watched),
             candidate: Box::new(Reported::from(candidate)),
             binder: Box::new(Reported::from(binder)),
             bound: bound.map(Box::new),
@@ -2835,7 +2846,7 @@ impl Error {
         another: U,
     ) -> Self {
         Self::AmbiguousSpines {
-            watched,
+            watched: Box::new(watched),
             one: Box::new(Reported::from(one)),
             another: Box::new(Reported::from(another)),
         }
@@ -3294,16 +3305,14 @@ impl Error {
     }
 
     pub fn undischarged_bound(
-        callee: Callee,
-        binder: Option<String>,
+        slot: ArgumentSlot,
         bound: Term,
         reduct: Option<Term>,
         refuted: bool,
         refusal: Option<Refusal>,
     ) -> Self {
         Self::UndischargedBound {
-            callee,
-            binder,
+            slot: Box::new(slot),
             bound: Box::new(bound.into()),
             reduct: reduct.map(|term| {
                 Box::new(Reduct {
@@ -3316,39 +3325,26 @@ impl Error {
         }
     }
 
-    pub fn uninferred_implicit(callee: Callee, binder: Option<String>, type_: Term) -> Self {
+    pub fn uninferred_implicit(slot: ArgumentSlot, type_: Term) -> Self {
         Self::UninferredImplicit {
-            callee,
-            binder,
+            slot,
             type_: Box::new(type_.into()),
             unread: None,
         }
     }
 
     /// [`Error::uninferred_implicit`], of a member a type was given for that it is not read off.
-    pub fn unread_implicit(
-        callee: Callee,
-        binder: Option<String>,
-        type_: Term,
-        unread: Unread,
-    ) -> Self {
+    pub fn unread_implicit(slot: ArgumentSlot, type_: Term, unread: Unread) -> Self {
         Self::UninferredImplicit {
-            callee,
-            binder,
+            slot,
             type_: Box::new(type_.into()),
             unread: Some(Box::new(unread)),
         }
     }
 
-    pub fn implicit_at_other_sort(
-        callee: Callee,
-        binder: Option<String>,
-        given: Term,
-        proposition: bool,
-    ) -> Self {
+    pub fn implicit_at_other_sort(slot: ArgumentSlot, given: Term, proposition: bool) -> Self {
         Self::ImplicitAtOtherSort {
-            callee,
-            binder,
+            slot,
             given: Box::new(given.into()),
             proposition,
         }
@@ -4284,7 +4280,7 @@ fn visit_callee_id(callee: &CalleeId, visit: &mut dyn FnMut(&Term)) {
 /// The variables a report names a watched metavariable by, handed to `visit`: its callee's, and its role's.
 fn visit_watched(watched: &Watched, visit: &mut dyn FnMut(&Term)) {
     match watched {
-        Watched::Implicit { callee, .. } => visit_callee(callee, visit),
+        Watched::Implicit { slot, .. } => visit_callee(&slot.callee, visit),
         Watched::Witness { callee, role } => {
             visit_callee(callee, visit);
             if let Some(role) = role {

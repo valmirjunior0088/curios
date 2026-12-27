@@ -18,11 +18,11 @@ pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments
 
 use {
     super::{
-        BoundAt, Callee, Context, Derivable, EmbeddingDiagnosis, Error, HeldFrames, Joining,
-        LiftEdges, Mode, Need, Occurrence, Offer, OpenKey, Outcome, ParkedWork, Passage, Reported,
-        Reporting, ShapeDiagnosis, Witness, attempt_discharge, called_at, convert_outcome,
-        declared, derives, differ, elaborate, normalize, normalize_whole, pending, reduce_with,
-        resolved_for_display, zonk_solved_term_metas,
+        ArgumentSlot, BoundAt, Callee, Context, Derivable, EmbeddingDiagnosis, Error, HeldFrames,
+        Joining, LiftEdges, Mode, Need, Occurrence, Offer, OpenKey, Outcome, ParkedWork, Passage,
+        Reported, Reporting, ShapeDiagnosis, Witness, attempt_discharge, called_at,
+        convert_outcome, declared, derives, differ, elaborate, normalize, normalize_whole, pending,
+        reduce_with, resolved_for_display, zonk_solved_term_metas,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName, recurse},
@@ -50,6 +50,15 @@ pub enum Resolution {
     Poisoned,
     /// Definitely unresolvable: rigid non-keyable head, or a table hit whose remaining parameters do not unify. The caller reports `NoWitness`.
     NoMatch,
+}
+
+/// The slot `site` states, as a report names it ([`callee`]).
+pub fn slot_of(context: &Context, site: &ArgumentSite) -> ArgumentSlot {
+    ArgumentSlot {
+        callee: callee(context, &site.callee),
+        binder: site.parameter.map(|name| name.as_str().to_string()),
+        mark: site.plicity,
+    }
 }
 
 /// Read an insertion provenance back into who it names ([`Callee`]). The discrimination is the [`CalleeId`]'s own, so this is a total match rather than a parse: an operator carries its [`InfixOp`](curios_common::InfixOp), and a witness carries the identity the coherence table is keyed by, which the report renames to a concept and key. Error-path only: the witness lookup scans the table.

@@ -11,7 +11,7 @@ use {
         equal_in_its_arm, escape_of, escaped, hold_spines, mismatch, mismatch_at, mismatch_waited,
         no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
         reduce_forced, reduces_to_false, resolved_for_display, retry_discharge, retry_witness,
-        subsume_outcome, synth_neutral, waits_as_reference, waits_for_its_goal,
+        slot_of, subsume_outcome, synth_neutral, waits_as_reference, waits_for_its_goal,
         written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
@@ -1082,12 +1082,10 @@ impl Context<'_> {
                 Ok::<_, Error>(Some(
                     match &metavar.origin {
                         MetavarOrigin::Implicit(site) => {
-                            let callee = callee(context, &site.callee);
-                            let binder = site.parameter.map(|name| name.as_str().to_string());
+                            let slot = slot_of(context, site);
                             pending(context, [&product], move |reporting, [product]| {
                                 Error::implicit_at_other_sort(
-                                    callee,
-                                    binder,
+                                    slot,
                                     resolved_for_display(reporting, &product),
                                     true,
                                 )
@@ -1612,13 +1610,8 @@ fn unread(
         None => None,
     };
 
-    let given_to = slot.and_then(|slot| Some((&slot.callee, applied_member(context, slot)?)));
-    let (called, member) = match given_to {
-        Some((called, member)) => (called, Some(member)),
-        None => (&site.callee, site.parameter),
-    };
-    let callee = callee(context, called);
-    let binder = member.map(|name| name.as_str().to_string());
+    let member = slot.and_then(|slot| applied_member(context, slot));
+    let slot = slot_of(context, member.as_ref().unwrap_or(site));
     let concept = survivors.iter().find_map(|parked| {
         let ParkedWork::Witness { goal, .. } = &parked.work else {
             return None;
@@ -1645,12 +1638,7 @@ fn unread(
             concept,
         };
 
-        Error::unread_implicit(
-            callee,
-            binder,
-            resolved_for_display(reporting, &type_),
-            unread,
-        )
+        Error::unread_implicit(slot, resolved_for_display(reporting, &type_), unread)
     };
     let error = match &unfit {
         None => pending(context, [&type_, given, wanted], move |reporting, terms| {
@@ -1672,8 +1660,8 @@ fn unread(
     Some((metavar.id, error))
 }
 
-/// The hidden member a callee applies in the type of its slot `slot`, by the name the callee declares it under: `M`, of the first plain slot of `Monad/bind`, which takes an `M(A)`. Nothing where the slot's type is no such application, where the callee's type is not in hand, and where the callee answers a function, since a slot is counted within its own list.
-fn applied_member(context: &mut Context, slot: &ArgumentSite) -> Option<Symbol> {
+/// The slot of the member a callee applies in the type of its slot `slot`, where the callee names it: `M`'s, of the first plain slot of `Monad/bind`, which takes an `M(A)`. Nothing where the slot's type is no such application, where the callee's type is not in hand, and where the callee answers a function, since a slot is counted within its own list.
+fn applied_member(context: &mut Context, slot: &ArgumentSite) -> Option<ArgumentSite> {
     let type_ = match &slot.callee {
         CalleeId::Function(Mention::Declaration(name)) => context.declared_type(name)?.clone(),
         CalleeId::Method { concept, field } => {
@@ -1693,13 +1681,14 @@ fn applied_member(context: &mut Context, slot: &ArgumentSite) -> Option<Symbol> 
     }
 
     let mut positions = SlotPositions::default();
-    let mut members = Vec::new();
+    let mut members: Vec<(Free, ArgumentSite)> = Vec::new();
     let mut cursor = function.telescope.cursor();
     while let Some(Entry {
         mark, hint, domain, ..
     }) = cursor.entry()
     {
-        if positions.next(mark) == slot.position && mark == slot.plicity {
+        let position = positions.next(mark);
+        if position == slot.position && mark == slot.plicity {
             let Subterm::Apply(apply) = &*domain else {
                 return None;
             };
@@ -1711,12 +1700,18 @@ fn applied_member(context: &mut Context, slot: &ArgumentSite) -> Option<Symbol> 
             return members
                 .into_iter()
                 .find(|(member, _)| member == head)
-                .and_then(|(_, hint)| hint);
+                .map(|(_, site)| site)
+                .filter(|site| site.parameter.is_some());
         }
-        let hint = hint.map(Symbol::new);
+        let site = ArgumentSite {
+            callee: slot.callee.clone(),
+            parameter: hint.map(Symbol::new),
+            plicity: mark,
+            position,
+        };
         let member = context.fresh(None);
         cursor.advance(Term::free_var(&member));
-        members.push((member, hint));
+        members.push((member, site));
     }
 
     None
@@ -1785,8 +1780,7 @@ pub fn watched(context: &Context, id: MetavarId, origin: Option<&MetavarOrigin>)
                     if *concept == Global::Authored(bind.concept.qualifier()) && field == bind.field
             );
             Watched::Implicit {
-                callee: callee(context, &site.callee),
-                binder: site.parameter.map(|name| name.as_str().to_string()),
+                slot: slot_of(context, site),
                 written: !sequenced,
             }
         }
@@ -2696,16 +2690,14 @@ fn root_blocker_error(
         return None;
     }
 
-    let callee = callee(context, &origin.callee);
-    let binder = origin.parameter.map(|name| name.as_str().to_string());
+    let slot = slot_of(context, &origin);
     let refuted = reduct
         .as_ref()
         .is_some_and(|reduct| reduces_to_false(context, reduct));
     Some(
         pending(context, [&bound], move |reporting, [bound]| {
             Error::undischarged_bound(
-                callee,
-                binder,
+                slot,
                 resolved_for_display(reporting, &bound),
                 reduct,
                 refuted,

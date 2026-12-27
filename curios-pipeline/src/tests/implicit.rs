@@ -1,6 +1,6 @@
 //! Inserting, overriding and saturating implicit arguments, and the surplus that is rejected.
 
-use super::test_support::*;
+use {super::test_support::*, curios_common::fill};
 
 #[test]
 fn arguments_can_all_be_supplied_explicitly() {
@@ -197,6 +197,51 @@ fn surplus_implicit_arguments_are_rejected() {
         error.contains("this `@` member has no slot"),
         "unexpected error: {error}"
     );
+}
+
+/// A structure's literal leaves out its own parameters, each declared plain or under a mark, and every report of one left open names it and writes it as it is declared.
+#[test]
+fn a_structures_own_parameter_is_told_under_the_mark_it_is_declared_with() {
+    for (mark, noun) in [("", "argument"), ("@", "implicit argument")] {
+        for (declared, told, written) in [
+            (
+                "struct Ghost(${mark}A: Type): Type { n: Nat } let made = Ghost { n = 1 };",
+                "the ${noun} `A` of `Ghost` was not inferred",
+                "supply it explicitly, `Ghost(${mark}...)`",
+            ),
+            (
+                "induct Odd: Prop | odd() end struct Kept(${mark}p: Odd): Type { n: Nat } let made = Kept { n = 1 };",
+                "the bound `p` of `Kept` was not discharged",
+                "supply it explicitly, `Kept(${mark}...)`",
+            ),
+            (
+                "struct Taken(${mark}S: Type): Type { k: (S) -> Nat } let made = Taken { k = (t) => t.x };",
+                "undetermined type",
+                "or supply the ${noun} `S` of `Taken` explicitly, `Taken(${mark}...)`",
+            ),
+            (
+                "struct Held(${mark}A: Type): Type { v: A } let made = Held { v = True/qed() };",
+                "sort mismatch",
+                "a proposition was given where the ${noun} `A` of `Held` takes a type",
+            ),
+        ] {
+            let at = |text: &str| text.replace("${mark}", mark).replace("${noun}", noun);
+            let error = compile(&fill!(
+                r#"
+                use /std/{Nat}
+                use /std/Bool/{True}
+                ${declared}
+                /std/Io/pure(())
+                "#,
+                declared = at(declared)
+            ))
+            .unwrap_err();
+
+            for line in [told, written] {
+                assert!(error.contains(&at(line)), "{}: {error}", at(line));
+            }
+        }
+    }
 }
 
 #[test]

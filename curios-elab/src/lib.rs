@@ -53,7 +53,7 @@ use denoise::*;
 mod error;
 use error::ordinal;
 pub use error::{
-    BinderSite, Callee, CycleMember, CycleNeed, CycleReason, DeadArm, Derivable,
+    ArgumentSlot, BinderSite, Callee, CycleMember, CycleNeed, CycleReason, DeadArm, Derivable,
     EmbeddingDiagnosis, EnclosingArm, Error, Folded, FunctionTyped, Given, GoalReport, Joining,
     LiftEdges, Need, Offer, OpenKey, Parted, Passage, PatternShape, ReaderScope, Reading,
     RecordKeyword, Reduct, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unreached,
