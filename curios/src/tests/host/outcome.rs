@@ -267,6 +267,32 @@ fn a_network_row_s_failure_is_the_error_it_names() {
     ]);
 }
 
+/// A server that ends names its address where it could not listen or accept there, and only why where its certificate is refused, which happens ahead of any address.
+#[test]
+fn a_server_names_its_address_but_where_its_certificate_is_refused() {
+    let source = r#"
+        use /std/{Io, Show, print, tcp}
+        let main() -> Io({}) =>
+            let ended = tcp/Listener/serve_tls("h", tcp/Port/of_nat(80), 0x[], 0x[], 8, (_) => Io/pure(()))!;
+            print(Show/show(ended));
+        main()"#;
+
+    for (row, line) in [
+        (HostOp::TlsServerConfig, "permission denied"),
+        (HostOp::SocketListen, "h:80: permission denied"),
+        (HostOp::SocketAccept, "h:80: permission denied"),
+    ] {
+        let (host, io) = MockHost::builder().build();
+        run_text(source, denying(host, row)).unwrap_or_else(|error| panic!("{row:?}: {error}"));
+
+        assert_eq!(
+            String::from_utf8(io.output()).expect("the line is text"),
+            line,
+            "{row:?}"
+        );
+    }
+}
+
 /// A host whose every lookup resolves to no address, every other row answered as `behind` does.
 struct Unresolved {
     behind: MockHost,

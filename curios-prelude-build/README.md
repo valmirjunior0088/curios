@@ -261,7 +261,7 @@ A concept states the operations a form or generic code dispatches through. What 
 
 ### A failure names what its operation was asked of
 
-**Decision.** An `Io/Error` holds why an operation failed, an `Io/Error/Reason`, beside what it was asked of, an `Io/Error/Subject`: a path, the two of a rename, a program with the directory it was to start in, or a host and a port. An operation handed one of these names it whichever of its steps fails, `File/read_all` its path where the open fails and where the read does, and an HTTP request the host and port of its URL. One on what is open already, a read, a write, an accept or a wait, names nothing, being handed nothing that has a name. A failure shows as its subject, a colon and why, `notes.txt: nothing is there`, and a program decides by `e.why`.
+**Decision.** An `Io/Error` holds why an operation failed, an `Io/Error/Reason`, beside what it was asked of, an `Io/Error/Subject`: a path, the two of a rename, a program with the directory it was to start in, or a host and a port. An operation handed one of these names it whichever of its steps fails, but for a step on something else it was handed, as a server's certificate is, `File/read_all` its path where the open fails and where the read does, and an HTTP request the host and port of its URL. One on what is open already, a read, a write, an accept or a wait, names nothing, being handed nothing that has a name. A failure shows as its subject, a colon and why, `notes.txt: nothing is there`, and a program decides by `e.why`.
 
 **Rationale.**
 

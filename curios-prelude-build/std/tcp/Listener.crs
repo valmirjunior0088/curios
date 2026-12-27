@@ -131,11 +131,23 @@ let served(
     let () = Io/join_all(s)!;
     Io/pure(why);
 
--- How a serving at `host` and `port` ended, which its failure names: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
-let ended(host: Str, port: Port, attempt: Io/Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
+-- How a serving ended: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
+let ended(attempt: Io/Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
     let ending = Io/Try/run(attempt)!;
-    let e = Result/unwrap_or_else(ending, (e) => e);
-    Io/pure(Io/Error/about(e.why, Io/Error/address(host, port)));
+    Io/pure(Result/unwrap_or_else(ending, (e) => e));
+
+-- The connections to `host` at `port`, listened for in `s` and served as `served` says: what kept it from listening is raised, and what stopped its accepting answered, each naming the address.
+let listened(
+    s: Io/Scope,
+    host: Str,
+    port: Port,
+    connections: Nat,
+    ready: (Socket) -> Io(Bool),
+    handler: (Socket) -> Io({}),
+) -> Io/Try(Io/Error, Io/Error) =>
+    let l = listen(s, host, port)!;
+    let e = served(s, l, connections, ready, handler)!;
+    Io/Try/pure(Io/Error/about(e.why, Io/Error/address(host, port)));
 
 --- Every connection to `host` at `port`, bound as `listen` binds it, handed to `handler` in a branch of its own, `connections` of them at once and no more: at that many none is accepted until one ends, and what connects meanwhile waits in the system's queue, told nothing. An accept that fails, as one does where the program is out of descriptors, is tried again when a connection ends, and ends the serving where none is open. The answer is why the serving stopped, that failure or the one that kept it from starting: a server stops for no other reason, so it has no other answer. A connection is closed once `handler` has answered and its peer told nothing, so a handler ends its message with `Io/finish`, as `Socket/connect` says. The serving runs in a scope of its own: a child of a scope around it is not waited for, and the listener is closed however the serving ends.
 pub let serve(
@@ -145,13 +157,7 @@ pub let serve(
     @_: Holds(0 < connections),
     handler: (Socket) -> Io({}),
 ) -> Io(Io/Error) =>
-    ended(
-        host,
-        port,
-        Io/Try/scope((s) =>
-            let l = listen(s, host, port)!;
-            let why = served(s, l, connections, (_) => Io/pure(true), handler)!;
-            Io/Try/pure(why)));
+    ended(Io/Try/scope((s) => listened(s, host, port, connections, (_) => Io/pure(true), handler)));
 
 --- Upgrade this socket to a TLS server stream under this configuration: `ok`, or the status of the failure.
 foreign tls_start_server(Handle, Handle) -> Nat;
@@ -176,13 +182,9 @@ pub let serve_tls(
     handler: (Socket) -> Io({}),
 ) -> Io(Io/Error) =>
     ended(
-        host,
-        port,
         Io/Try/scope((s) =>
             let reply = tls_server_config(cert, key)!;
             let () = Status/succeeded(reply.status)!;
             let cfg = reply.handle;
             let _ = Io/defer(s, Io/close(cfg))!;
-            let l = listen(s, host, port)!;
-            let why = served(s, l, connections, (socket) => upgraded(cfg, socket), handler)!;
-            Io/Try/pure(why)));
+            listened(s, host, port, connections, (socket) => upgraded(cfg, socket), handler)));
