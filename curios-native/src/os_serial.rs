@@ -2,12 +2,12 @@
 //!
 //! **A port is filed as a resource of its own**, not as the bare descriptor a pipe to a child is, although the stream rows serve both alike. What only a port can do is then decided by the kind of resource the handle names: a file, a pipe or a socket handed to `serial_control` is `NotFound`, as it is on every host, where asking the kernel would answer whichever errno that descriptor's driver reports.
 //!
-//! **An open sets every mode it means and checks what the device took.** A serial device keeps its settings from one open to the next on Linux, and what "raw" clears differs between the two release targets, so the input modes are set outright rather than edited: none of them, which leaves no software flow control, no parity checking and no break handling behind, on either target. A terminal's settings call succeeds when any part of it applied, so the frame and the speed are read back, and a device that took another is refused rather than opened at settings the program did not ask for.
+//! **An open sets every mode it means and checks what the device took.** A serial device keeps its settings from one open to the next on Linux, and what "raw" clears differs between the two release targets, so the input modes are set outright rather than edited: none of them, which leaves no software flow control, no parity checking and no break handling behind, on either target. A terminal's settings call succeeds when any part of it applied, so the frame and the speed are read back, and a device that took another is refused rather than opened at settings the program did not ask for. A speed the device makes within a fiftieth of the one asked is that one ([`serial_speed_made`]).
 //!
 //! **Closing a port discards what it has not sent.** Left to itself, Linux holds the last close of a serial device until its output has drained — thirty seconds by default when the device takes none — whatever the descriptor's flags, and macOS discards the output of a non-blocking one instead; neither is a close that never waits and loses nothing. So the port drops its unsent output as it closes, which bounds the kernel's wait to what the hardware already holds, and the wait a program wants is `serial_drain`'s: `tcdrain` run by [`blocking`](crate::blocking()), its call answered later. A thread of the pool per drain under way is the native host's cost for a wait neither system offers without blocking.
 
 use {
-    super::failure_from_error,
+    super::{failure_from_error, serial_speed_made},
     curios_abi::{Failure, SerialOp},
     rustix::{
         ioctl::{Opcode, Setter, ioctl},
@@ -174,7 +174,9 @@ impl SerialPort {
 
         let applied = tcgetattr(&fd)?;
 
-        if applied.control_modes & FRAME != frame || applied.output_speed() != speed {
+        if applied.control_modes & FRAME != frame
+            || !serial_speed_made(speed, applied.output_speed())
+        {
             return Err(rustix::io::Errno::INVAL);
         }
 

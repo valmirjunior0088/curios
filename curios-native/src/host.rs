@@ -45,6 +45,13 @@ pub fn serial_speed(baud: u64) -> Option<u32> {
     u32::try_from(baud).ok().filter(|&speed| speed != 0)
 }
 
+/// Whether a device that runs at `made` took the speed `asked`: within a fiftieth of it.
+///
+/// A device makes its speeds by dividing a clock, and one whose clock does not divide into the speed asked runs beside it: 115,384 for 115,200, which Linux reports as the speed set. Each character is timed from its own start, so two ends a fiftieth apart read each other, and a fiftieth is what Linux too takes for a speed of its table (`tty_termios_encode_baud_rate`).
+pub fn serial_speed_made(asked: u32, made: u32) -> bool {
+    asked.abs_diff(made) <= asked / 50
+}
+
 /// Which way a stream row moves bytes: what a request of nothing is checked against without moving any, and what a stream open only the other way refuses with `EBADF`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Direction {

@@ -47,6 +47,22 @@ fn a_serial_speed_is_neither_zero_nor_past_a_speed_setting() {
     assert_eq!(serial_speed(u64::from(u32::MAX) + 1), None);
 }
 
+/// A speed a device makes by dividing its clock is the one asked, a little beside it as it is, and one it took in its place is not: what a CP2104 makes of 115,200, of 921,600 and of a rate of nobody's table, and what a device answers that has no 250,000 or falls back to 9,600.
+#[test]
+fn a_speed_a_device_makes_is_the_one_asked_and_another_is_not() {
+    for (asked, made) in [
+        (9600, 9600),
+        (115_200, 115_384),
+        (921_600, 923_076),
+        (74_880, 74_766),
+    ] {
+        assert!(serial_speed_made(asked, made), "{asked} made as {made}");
+    }
+    for (asked, made) in [(250_000, 230_400), (250_000, 9600), (110, 115), (1, 2)] {
+        assert!(!serial_speed_made(asked, made), "{asked} made as {made}");
+    }
+}
+
 /// What a program's user meets is named whichever number this system gives it. A quota is no full disk, and the number of a missing terminal is one other opens answer, so each stays a number here, as `EINVAL` does, which a system says of much.
 #[test]
 fn an_errno_a_user_meets_is_named() {
