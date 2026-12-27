@@ -190,7 +190,11 @@ impl Context<'_> {
         let declaration = self.declaration();
         let frames = match idle {
             true => Vec::new(),
-            false => self.typing.frames.watch_above(held),
+            false => {
+                // An answer remembered since the arm's last case was entered may read one, and marks none where it is met again.
+                self.typing.caches.invalidate_for_refinement();
+                self.typing.frames.watch_above(held)
+            }
         };
         self.underway.lone_arms.push(LoneArm {
             declaration,

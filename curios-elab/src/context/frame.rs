@@ -170,13 +170,15 @@ pub struct ScrutineeEntry {
     pub withheld: bool,
     /// Whether this entry stands in for the equation its key holds in a frame outside: an arm restated that equation at its solution and the spelling came out as it was, so the recorded entry answers nothing, and is settled nothing, while this frame stands (`Context::restate_equations`). Its spelling is settled in this frame and goes with it.
     pub restates: bool,
+    /// The number of the frame that last said something of the equation: the one that registered it, or the innermost whose solution changed its scrutinee or its value since. An arm that restated it unchanged is not that one, so what the entry answers marks no read of such an arm ([`Frames::watch_above`](super::Frames::watch_above)).
+    pub said_by: u64,
     /// The equation the entry spells, numbered among those its frame registers: an arm registers one equation under every spelling it is met by, and a catch-all one for each key it passed. What a view withholds alone while that equation's spelling is settled again ([`Frames::withhold_equation`](super::Frames::withhold_equation)).
     pub equation: usize,
     /// The key whose failed test the equation is, where a catch-all passed one: a pattern its author wrote, where the equation spells a comparison nobody did. `None` for a scrutinee's case and a guard's. It stands beside the depth of the frame that catch-all is typed in, which a restatement keeps: a dispatch's keys come ahead of those of one nested in it. Reduction reads nothing of either.
     pub passed: Option<(usize, Passed)>,
 }
 
-/// Two are one where they state one equation one way: the key a report names it by is no part of what a judgment reads.
+/// Two are one where they state one equation one way: the key a report names it by, and the frame a lint asks after, are no part of what a judgment reads.
 impl PartialEq for ScrutineeEntry {
     fn eq(&self, other: &Self) -> bool {
         let Self {
@@ -187,6 +189,7 @@ impl PartialEq for ScrutineeEntry {
             alias,
             withheld,
             restates,
+            said_by: _,
             equation,
             passed: _,
         } = self;

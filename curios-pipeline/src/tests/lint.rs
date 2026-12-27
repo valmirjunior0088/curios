@@ -1060,6 +1060,94 @@ pub let f(n: Nat) -> Nat =>
     );
 }
 
+/// A body that rests on a guard around its match reads nothing of a case that leaves the guard as it was, and a guard nothing rests on is told whatever a match beneath it solves.
+#[test]
+fn a_lone_arm_is_reported_past_an_equation_a_case_restated_unchanged() {
+    let unit = unit_of(
+        "use /std/{Nat, Bool}
+use /std/Bool/{Holds}
+
+let told(b: Bool, @ok: Holds(b)) -> Nat => match b | true => 1 | false => 0 end;
+
+pub let under(n: Nat, m: Nat, @ok: Holds(0 < m)) -> Nat =>
+    match n < 5 | true => match m | _ + 1 => told(n < 5) end | false => 0 end;
+
+pub let outer(a: Nat, b: Nat, m: Nat, @lt: Holds(a < b)) -> Nat =>
+    match a < b | true => match m | 0 => 0 | k + 1 => k end end;
+",
+    );
+
+    assert_eq!(
+        placed_lints(&unit, LintKind::UnusedCase),
+        [(7, 33), (10, 11)]
+    );
+}
+
+/// A case its body needs is no idle one, however it is read: through the value it gave a call a guard around it speaks of, alone or ahead of a case that leaves that be, through what it made of the guard's own comparison, and through a type read before the body was.
+#[test]
+fn a_lone_arm_whose_case_changed_what_its_body_reads_is_kept() {
+    let unit = unit_of(
+        "use /std/{Nat, Bool, Eq, Option}
+use /std/Bool/{Holds}
+
+let told(b: Bool, @ok: Holds(b)) -> Nat => match b | true => 1 | false => 0 end;
+let three(o: Option(Nat)) -> Bool => match o | some(v) => v == 3 | none() => false end;
+let P(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => {Nat, Nat} end;
+let pair(n: Nat) -> P(n) => match n | 0 => 0 | _ + 1 => (1, 2) end;
+
+pub let valued(g: (Nat) -> Option(Nat), n: Nat, k: (x: Nat) -> Eq()(x, 3)) -> Nat =>
+    match g(n) | some(x) => match k(x) | refl() => told(three(g(n))) end | none() => 0 end;
+
+pub let ahead(
+    g: (Nat) -> Option(Nat),
+    n: Nat,
+    m: Nat,
+    k: (x: Nat) -> Eq()(x, 3),
+    @ok: Holds(0 < m),
+) -> Nat =>
+    match g(n)
+    | some(x) => match (k(x), m) | (refl(), _ + 1) => told(three(g(n))) end
+    | none() => 0
+    end;
+
+pub let compared(n: Nat, m: Nat, k: (x: Nat) -> Eq()(x, 3)) -> Nat =>
+    match n < m | true => match k(m) | refl() => told(n < 3) end | false => 0 end;
+
+pub let early(m: Nat, @ok: Holds(0 < m)) -> Nat =>
+    match (m, pair(m)) | (_ + 1, (_, _)) => pair(m).0 end;
+
+pub let W(b: Bool) -> Type => match b | true => {Nat, Nat} | false => Nat end;
+
+pub let settled(
+    f: (Bool) -> Bool,
+    g: (Nat) -> Option(Nat),
+    n: Nat,
+    k: (x: Nat) -> Eq()(x, 3),
+    d: W(f(true)),
+) -> Nat =>
+    match f(three(g(n)))
+    | true =>
+        match g(n)
+        | some(x) => match (k(x), d) | (refl(), (_, _)) => told(f(true)) end
+        | none() => 0
+        end
+    | false => 0
+    end;
+
+pub induct Three: (Nat) -> Type | it(): (3) end
+pub struct Vec(n: Nat): pub Type { at: Nat }
+pub concept Named(A: Type): pub Type { name: Nat }
+let named(A: Type, use Named(A)) -> Nat => 1;
+
+pub let premised(m: Nat, k: Three(m), use Named(Vec(m))) -> Nat =>
+    match k | it() => named(Vec(3)) end;
+",
+    );
+
+    let told = placed_lints(&unit, LintKind::UnusedCase);
+    assert!(told.is_empty(), "{told:?}");
+}
+
 /// A match of one arm whose head settles the type of what stands before it is kept, whatever its body reads.
 #[test]
 fn a_lone_arm_whose_head_settles_a_type_outside_it_is_kept() {

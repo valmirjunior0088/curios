@@ -540,6 +540,7 @@ impl<'s> Context<'s> {
 
         // Every recorded equation steps aside before an instance is registered, so each instance takes a number past theirs and the place of none.
         let own = self.typing.frames.innermost_depth();
+        let said_by = self.typing.frames.innermost_number();
         let mut recorded = Vec::new();
         let mut instances = Vec::new();
         for spellings in standing.chunk_by(|(this_frame, this), (that_frame, that)| {
@@ -553,6 +554,12 @@ impl<'s> Context<'s> {
                 .as_ref()
                 .is_some_and(|(at, to)| *at == key && *to == case);
             recorded.extend(ends.clone());
+            // What it is recorded under now was read through the others, whichever of them answered.
+            if !as_written {
+                for (_, read) in &standing {
+                    self.typing.frames.mark_entry(read);
+                }
+            }
             if !as_written && let Some((_, value)) = &ends {
                 let beside = self.scrutinee_beside(&written.0, value);
                 recorded.extend(beside.map(|scrutinee| (scrutinee, value.clone())));
@@ -569,6 +576,12 @@ impl<'s> Context<'s> {
                 if !restates || *frame == own {
                     self.typing.frames.withhold_scrutinee(entry.clone());
                 }
+                let unchanged = restates
+                    && self.at_solution(&entry.written, &[]) == (original.clone(), value.clone());
+                // Changed, it rests on what it was and on this arm's solution, so the frame that said it last is read here and this one where it answers.
+                if !unchanged {
+                    self.typing.frames.mark_entry(entry);
+                }
                 if as_written {
                     recorded.push((
                         self.certifier_spelling(&original),
@@ -583,6 +596,10 @@ impl<'s> Context<'s> {
                         original,
                         value,
                         restates,
+                        said_by: match unchanged {
+                            true => entry.said_by,
+                            false => said_by,
+                        },
                         passed: entry.passed.as_ref().map(|(depth, passed)| {
                             let subject = self.term_at_solution(&passed.subject, solutions);
 
@@ -729,6 +746,7 @@ impl<'s> Context<'s> {
                 alias,
                 withheld: false,
                 restates: false,
+                said_by: self.typing.frames.innermost_number(),
                 equation,
                 passed: None,
             });
@@ -876,6 +894,7 @@ impl<'s> Context<'s> {
                 alias: false,
                 withheld: false,
                 restates: false,
+                said_by: self.typing.frames.innermost_number(),
                 equation,
                 passed: None,
             });
@@ -926,7 +945,7 @@ impl<'s> Context<'s> {
             .into_iter()
             .map(|(name, value)| (Term::free_var(&name), value));
         let scrutinees = frames
-            .scrutinee_equations()
+            .scrutinee_equations_that(|_| true)
             .into_iter()
             .map(|(_, entry)| (entry.key, entry.value));
 

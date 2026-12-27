@@ -201,7 +201,9 @@ impl<'s> Frames<'s> {
         self.count(self.top.as_ref().map_or(0, |top| top.depth));
     }
 
-    /// Watch the frames that stand above `held`, the frames a match was entered under, answering their numbers: from here on, a lookup answered from a binding, a definition or a refinement one of them holds marks it read ([`Frames::read_any`]).
+    /// Watch the frames that stand above `held`, the frames a match was entered under, answering their numbers: from here on, a lookup answered from a binding, a definition or a refinement one of them holds marks it read ([`Frames::read_any`]). A question nothing there answers marks none.
+    ///
+    /// **An equation's answer marks the frame that last said something of it** ([`ScrutineeEntry::said_by`]): every arm that solves a variable holds every equation in force in its own frame, and one it changed nothing of is none of its own.
     pub fn watch_above(&self, held: &HeldFrames) -> Vec<u64> {
         let floor = held.innermost().map_or(0, |frame| frame.depth);
         let mut watched = self.watched.borrow_mut();
@@ -248,6 +250,11 @@ impl<'s> Frames<'s> {
         {
             watched.read = true;
         }
+    }
+
+    /// Mark the frame that last said something of the equation `entry` spells read, where it is watched.
+    pub fn mark_entry(&self, entry: &ScrutineeEntry) {
+        self.mark(entry.said_by);
     }
 
     /// Read through to `scope` where no frame holds a name.
@@ -783,11 +790,11 @@ impl<'s> Frames<'s> {
             below => (height.frame, below - 1),
         };
         let registering = self.named_by_height(frame);
-        self.mark(registering.number);
         let added = registering
             .refinement_scrutinees
             .iter()
             .filter(|(_, entry)| entry.equation == equation && !entry.withheld)
+            .inspect(|(_, entry)| self.mark_entry(entry))
             .map(|(place, entry)| (EntryName::of(registering, place, entry), entry.clone()))
             .collect::<Vec<_>>();
 
@@ -796,7 +803,7 @@ impl<'s> Frames<'s> {
 
     /// What `entry` settled to under the reduction `plain` names, where a probe has asked for it, beside what it rests on: the context reads whether that still stands (`Context::settled_own_key`). The entry's own spelling, kept by its frame.
     pub fn spelling(&self, entry: &EntryName, plain: bool) -> Option<Spelling> {
-        self.read(entry.depth());
+        self.count(entry.depth());
         self.registering(entry).scrutinee_spellings.borrow()[usize::from(plain)]
             .get(&entry.place)
             .cloned()
@@ -809,7 +816,7 @@ impl<'s> Frames<'s> {
         height: Height,
     ) -> Option<SpelledAgain> {
         let ends = height.ends_at()?;
-        self.read(ends);
+        self.count(ends);
         self.named_by_height(ends).spellings_again.borrow()[usize::from(plain)]
             .get(&EntryAt {
                 entry: entry.clone(),
@@ -977,7 +984,7 @@ impl<'s> Frames<'s> {
                 entries.sort_by_key(|(_, entry)| Reverse(entry.equation));
 
                 entries.into_iter().map(|(_, entry)| {
-                    self.mark(frame.number);
+                    self.mark_entry(entry);
                     (entry.key.clone(), entry.value.clone())
                 })
             })
@@ -992,7 +999,7 @@ impl<'s> Frames<'s> {
             entries.sort_by_key(|(_, entry)| Reverse(entry.equation));
 
             entries.into_iter().map(move |(place, entry)| {
-                self.mark(frame.number);
+                self.mark_entry(entry);
                 (EntryName::of(frame, place, entry), entry)
             })
         })
@@ -1010,40 +1017,40 @@ impl<'s> Frames<'s> {
 
     /// Whether [`Frames::visible_scrutinee_entries`] lists any entry, with none put in order: asked at every stuck form under a live guard.
     pub fn shows_an_equation(&self) -> bool {
-        self.scrutinee_frames_in_view().any(|frame| {
-            let shows = self.shown(frame).next().is_some();
-            if shows {
-                self.mark(frame.number);
-            }
-
-            shows
-        })
+        self.scrutinee_frames_in_view()
+            .any(|frame| self.shown(frame).next().is_some())
     }
 
-    /// Every equation the window leaves in force with the depth of the frame that registers it, aliases among them, innermost frame first: what a variable's refinement is read against.
+    /// Every equation the window leaves in force with the depth of the frame that registers it, aliases among them, innermost frame first: what an arm that solves a variable restates or withholds. Listed so, none is read: what the arm's solution changes of one is, where it is restated.
     pub fn scrutinee_equations(&self) -> Vec<(usize, ScrutineeEntry)> {
-        self.scrutinee_equations_that(|_| true)
+        self.equations_in_force()
+            .map(|(depth, entry)| (depth, entry.clone()))
+            .collect()
     }
 
-    /// [`Frames::scrutinee_equations`], those `may` admits alone: one it leaves out is not copied.
+    /// [`Frames::scrutinee_equations`], each read, those `may` admits alone: one it leaves out is not copied.
     pub fn scrutinee_equations_that(
         &self,
         may: impl Fn(&ScrutineeEntry) -> bool,
     ) -> Vec<(usize, ScrutineeEntry)> {
-        let may = &may;
-        self.refined_in_view()
-            .flat_map(move |frame| {
-                frame
-                    .refinement_scrutinees
-                    .iter()
-                    .filter(move |(_, entry)| {
-                        !entry.withheld && !self.withheld_inside(frame.depth, &entry.key)
-                    })
-                    .inspect(move |_| self.mark(frame.number))
-                    .filter(move |(_, entry)| may(entry))
-                    .map(move |(_, entry)| (frame.depth, entry.clone()))
-            })
+        self.equations_in_force()
+            .inspect(|(_, entry)| self.mark_entry(entry))
+            .filter(|(_, entry)| may(entry))
+            .map(|(depth, entry)| (depth, entry.clone()))
             .collect()
+    }
+
+    /// Each equation the window leaves in force, beside the depth of the frame that registers it.
+    fn equations_in_force(&self) -> impl Iterator<Item = (usize, &ScrutineeEntry)> {
+        self.refined_in_view().flat_map(move |frame| {
+            frame
+                .refinement_scrutinees
+                .iter()
+                .filter(move |(_, entry)| {
+                    !entry.withheld && !self.withheld_inside(frame.depth, &entry.key)
+                })
+                .map(move |(_, entry)| (frame.depth, entry))
+        })
     }
 
     /// Withhold, for as long as the current frame stands, the equation `entry` holds, under its own key: one a frame outside registers, or one the current frame does, which steps aside at the place it held. The façade clears the caches first.
@@ -1163,10 +1170,10 @@ impl<'s> Frames<'s> {
         (self.base_in_view() && self.base.refined()).then_some(&self.base)
     }
 
-    /// Count the read a question put to the refinements in view makes: of the innermost frame in view that registers one, the frames beneath it holding their refinements still while it stands.
+    /// Count the read a question put to the refinements in view makes: of the innermost frame in view that registers one, the frames beneath it holding their refinements still while it stands. It marks none: what answers the question marks its own frame.
     fn read_refinements(&self) {
         if let Some(innermost) = self.registering_in_view().next() {
-            self.read(innermost.depth);
+            self.count(innermost.depth);
         }
     }
 
@@ -1334,6 +1341,11 @@ impl<'s> Frames<'s> {
     /// The depth of the innermost frame: what tells an equation it registers from one a frame outside does.
     pub fn innermost_depth(&self) -> usize {
         self.innermost_frame().depth
+    }
+
+    /// The number the innermost frame took where it was entered: what an equation it registers or changes is said by ([`ScrutineeEntry::said_by`]).
+    pub fn innermost_number(&self) -> u64 {
+        self.innermost_frame().number
     }
 
     /// The number the next equation the innermost frame registers takes ([`ScrutineeEntry::equation`]): one past the greatest it holds.
