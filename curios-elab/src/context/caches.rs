@@ -196,7 +196,7 @@ pub struct Caches {
     certifier_spellings: RefCell<HashMap<Term, Term>>,
     /// Every name a lookup found no definition for, and not defined since: what a remembered reduct can be stuck on — in a table of either life, a window set aside or one a frame keeps — and so the names a fresh definition can unstick one of ([`Caches::retain_reductions_without`]). Kept across every clear of the tables, since a window outlives one; a name leaves it where it is defined. A name minted for a binding is defined before anything reduces under it, so its definition reads no reduct. Behind a cell because a definition is looked up through a shared reference.
     absent: RefCell<HashSet<Mention>>,
-    /// Monotonic universe-solver writes are tracked separately. Elaboration entries may survive them only when their keys and results contain no transitively unresolved universe meta; reducts survive them outright, being parametric in levels (see `Context::cached_reduced`); rollback/finalization clears every cache at the non-monotonic boundaries.
+    /// Monotonic universe-solver writes are tracked separately. Elaboration entries may survive them only when their keys and results contain no transitively unresolved universe meta; reducts survive them outright, being parametric in levels (see `Context::cached_reduced`); a rollback, which is no such write, drops what may have read what it unwinds ([`Caches::invalidate_for_rollback`]), and a rewrite of levels what may hold one ([`Caches::invalidate_for_universe_rewrite`]).
     universe_mutation_stamp: Entropy,
     /// Whether every boundary clears every table, as each did before an answer was kept for as long as what it read stands ([`Caches::wholesale`]).
     wholesale: bool,

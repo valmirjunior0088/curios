@@ -32,7 +32,7 @@ curios-explicate = { workspace = true, optional = true }
 # The names of the spans the certifier's reduction opens, which the test support's scan counts read.
 curios-cert = { workspace = true, optional = true }
 curios-profile = { workspace = true }
-# The look count a recorder this crate opens is handed (`TALLIES`), which `curios-profile` names nothing of: the one item of `curios-core` the product reads.
+# The look count a recorder this crate opens is handed (`TALLIES`), which `curios-profile` names nothing of, the budget `--budget` defaults to, and the name `--name` takes.
 curios-core = { workspace = true }
 curios-wasm = { workspace = true }
 # For the `ffi` rows a compilation harvests and a link is typed by: this crate carries them from the pipeline to the runtime, and names no other part of the wire contract.
@@ -41,7 +41,7 @@ curios-module = { workspace = true }
 curios-surface = { workspace = true }
 curios-common = { workspace = true }
 curios-pipeline = { workspace = true }
-# The budget `--budget` defaults to: the elaborator's.
+# What the tests and their support read the elaborator by: the product reaches it through `curios-pipeline`.
 curios-elab = { workspace = true }
 curios-package = { workspace = true }
 curios-verdict = { workspace = true }

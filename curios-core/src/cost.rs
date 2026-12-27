@@ -79,7 +79,7 @@ pub struct Cost {
 ///
 /// # What it is set against
 ///
-/// **The prelude floor**, read rather than bisected. Both checkers sample each declaration's consumption as [`BUDGET_CONSUMED`](crate::BUDGET_CONSUMED) where the budget is restored, so the prelude build's profiles carry the floor as that sample's maximum. The heaviest judgment `/std` holds spends **5 744 207 units on the elaborator** (`std_memo_census`, at `9d9d16266`) and **10 268 712 on the certifier** (`stored_prelude_measurements`, at `db098b2a5`). Thirty million keeps a margin of just under three over the certifier's, the heavier of the two.
+/// **The prelude floor**, read rather than bisected. Both checkers sample each declaration's consumption as [`BUDGET_CONSUMED`](crate::BUDGET_CONSUMED) where the budget is restored, so the prelude build's profiles carry the floor as that sample's maximum. The heaviest judgment `/std` holds spends **5 744 207 units on the elaborator** (`xbench/records/std_memo_census/01.toml`) and **10 268 712 on the certifier** (`xbench/records/stored_prelude_measurements/00.toml`). Thirty million keeps a margin of just under three over the certifier's, the heavier of the two.
 ///
 /// The two floors are not comparable as a ratio: the elaborator solves metavariables, resolves witnesses and zonks where the certifier rechecks a finished term. The bench's `stored_prelude_measurements` reports the certifier's per unit.
 ///
