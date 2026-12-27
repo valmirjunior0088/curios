@@ -27,7 +27,7 @@ pub enum Unread {
         /// Whether it stands in the pattern of one of several alternatives of an arm, each of which binds the names the others do: a name goes in its place only where every one of them binds it.
         alternative: bool,
     },
-    /// A `let` whose value runs no action and none of whose binders a written name referenced, standing at its pattern: one that does nothing where no proof the elaborator writes reads a binder of it either, by `binders`. `name` is what its pattern names where it is one binder with a name.
+    /// A `let` whose value runs no action and none of whose binders a written name referenced, standing at its pattern: one that does nothing where no proof the elaborator writes reads a binder of it either, by `binders`, and nothing after it rests on a case it holds its value to, by `cases`. `name` is what its pattern names where it is one binder with a name.
     Let {
         name: Option<String>,
         at: Option<Extent>,
@@ -35,6 +35,8 @@ pub enum Unread {
         pattern: Option<Extent>,
         value: Option<Extent>,
         binders: Vec<WrittenBinder>,
+        /// Where each part of its pattern that holds the value to a case stands, a constructor or a structure that writes one within: whether what follows reads that case is elaboration's to say. One written nowhere has no place, and is taken to be read.
+        cases: Vec<Option<Extent>>,
     },
 }
 

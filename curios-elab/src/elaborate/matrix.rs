@@ -25,10 +25,10 @@ use {
         refused_scrutinee,
     },
     crate::{
-        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape,
-        Resolved, TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect,
-        expect_as, literal_carriers, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
-        undetermined_type, written_place, zonk_solved_term_metas,
+        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, ParkedWork, Passed,
+        PatternShape, Resolved, TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail,
+        expect, expect_as, literal_carriers, quality_of, reduce_with, stuck_on_metavar,
+        tuple_literal, undetermined_type, written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -1674,19 +1674,27 @@ impl<'m> Compiler<'m> {
         {
             return;
         }
-        let Some(head) = self.matrix.head.extent() else {
-            return;
+        let told = match self.matrix.head.extent() {
+            Some(head) => {
+                // An action run in the head is bound ahead of the match, under a name nobody wrote: the body without the match would not run it.
+                if self
+                    .matrix
+                    .head
+                    .mentions()
+                    .locals()
+                    .any(|name| !name.nameable())
+                {
+                    return;
+                }
+
+                LonePlace::Head(head)
+            }
+            // The local a pattern outside any match is held through, which nobody wrote.
+            None => match written.at().0 {
+                Some(pattern) => LonePlace::Held(pattern),
+                None => return,
+            },
         };
-        // An action run in the head is bound ahead of the match, under a name nobody wrote: the body without the match would not run it.
-        if self
-            .matrix
-            .head
-            .mentions()
-            .locals()
-            .any(|name| !name.nameable())
-        {
-            return;
-        }
         let Some(places) = self.labels[row]
             .iter()
             .map(|label| written_place(label.as_ref()))
@@ -1704,7 +1712,7 @@ impl<'m> Compiler<'m> {
         };
         context.watch_lone_arm(
             &self.held,
-            head,
+            told,
             places,
             written.body().body(),
             goal_moved,

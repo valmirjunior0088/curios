@@ -37,8 +37,8 @@ mod context;
 use context::*;
 pub use context::{
     Answered, ArchivedAnswered, ArchivedQuestion, AwaitId, Context, HeldFrames, InModuleOf,
-    LINT_ALLOWANCE, LoneArm, Observed, Question, ReaderWrites, SITES_CLASSIFY, SITES_COLUMN,
-    SpelledHearing, WalkListener, Walked,
+    LINT_ALLOWANCE, LoneArm, LonePlace, Observed, Question, ReaderWrites, SITES_CLASSIFY,
+    SITES_COLUMN, SpelledHearing, WalkListener, Walked,
 };
 
 mod convert;

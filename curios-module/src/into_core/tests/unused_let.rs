@@ -117,9 +117,26 @@ fn a_declaration_holding_a_goal_reports_no_let() {
     );
 }
 
-/// A constructor in a `let`'s pattern holds its value to that case, which what follows may rest on, so the `let` is read whatever its binders are: one binding nothing is no unused `let`, and an unread binder inside one is reported as a binder.
+/// A structure's pattern that binds nothing has no leaf to be told at, so its `let` is told at its head.
 #[test]
-fn a_let_holding_its_value_to_a_constructor_is_read_whatever_it_binds() {
+fn an_unread_structure_with_no_field_is_underlined_at_its_head() {
+    assert_eq!(
+        underlined(
+            r#"
+        pub struct Key: pub Type {}
+        pub let opened(k: Key) -> Type =>
+            let Key { } = k;
+            Type;
+        Type
+    "#
+        ),
+        ["Key"]
+    );
+}
+
+/// A constructor in a `let`'s pattern holds its value to that case, and whether what follows reads the case is elaboration's to say: the lowering alone tells no such `let`, and an unread binder of one another binder of which is read is reported as a binder.
+#[test]
+fn a_let_holding_its_value_to_a_constructor_is_elaborations_to_tell() {
     assert_eq!(
         lints(
             r#"

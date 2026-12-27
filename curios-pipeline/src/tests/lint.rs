@@ -890,6 +890,29 @@ pub let g(n: Nat) -> Nat =>
     assert_eq!(placed_lints(&unit, LintKind::UnusedLet), [(13, 9)]);
 }
 
+/// Of two `let`s the second of which alone reads the first, the second is told, and the first once it is gone: each report can be followed by itself.
+#[test]
+fn a_chain_of_dead_lets_is_told_from_its_end() {
+    let told = |second: &str| {
+        placed_lints(
+            &unit_of(&fill!(
+                "use /std/{Nat}
+
+pub let f(n: Nat) -> Nat =>
+    let a = n + 1;
+    ${second}
+    n;
+",
+                second
+            )),
+            LintKind::UnusedLet,
+        )
+    };
+
+    assert_eq!(told("let b = a + 1;"), [(5, 9)]);
+    assert_eq!(told(""), [(4, 9)]);
+}
+
 /// What a `let` inside a value settles of that value's own keeps the inner `let`, and says nothing of the one around it.
 #[test]
 fn a_let_around_one_that_settles_a_type_of_its_own_is_deleted() {
@@ -1149,6 +1172,179 @@ pub let apart(a: Nat, b: Nat, F: (Bool) -> Type, e: Eq()(true, a < b), d: F(true
         lints_of(&unit),
         [
             "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match",
+            "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match"
+        ]
+    );
+}
+
+/// One rule for every pattern: a `let` nothing reads is told, whether its pattern is a `_`, a tuple's, a structure's or a constructor's, and told once.
+#[test]
+fn a_let_nothing_reads_is_told_whatever_its_pattern() {
+    for (pattern, value) in [
+        ("_", "n + 1"),
+        ("(a, b)", "t"),
+        ("(_, _)", "t"),
+        ("Point { x, y }", "p"),
+        ("Point { }", "p"),
+        ("()", "u"),
+        ("one(k)", "o"),
+        ("one(_)", "o"),
+        ("refl()", "e"),
+        ("(a, refl())", "(n, e)"),
+    ] {
+        let source = fill!(
+            "use /std/{Nat, Eq}
+
+pub struct Point: pub Type { x: Nat, y: Nat }
+
+pub induct One: pub Type
+| one(Nat)
+end
+
+pub let f(n: Nat, t: {Nat, Nat}, p: Point, u: {}, o: One, e: Eq()(n, n)) -> Nat =>
+    let ${pattern} = ${value};
+    n;
+",
+            pattern,
+            value
+        );
+
+        assert_eq!(
+            lints_of(&unit_of(&source))
+                .into_iter()
+                .filter(|lint| lint.starts_with("unused-let"))
+                .collect::<Vec<_>>(),
+            [
+                "unused-let: unused let\n  nothing reads this `let`, and its value runs no action\n  delete it"
+            ],
+            "{source}"
+        );
+    }
+}
+
+/// A `let` that holds its value to a case nothing after it reads is an unused `let`, told once at the constructor, and neither its case nor the binder it writes is told beside it.
+#[test]
+fn a_let_whose_case_nothing_reads_is_reported_at_its_constructor() {
+    let source = "use /std/{Nat, Eq}
+
+pub induct Held: pub Type
+| held(Nat)
+end
+
+pub let same(F: (Nat) -> Type, n: Nat, e: Eq()(n, n), d: F(n)) -> F(n) =>
+    let refl() = e;
+    d;
+
+pub let opened(h: Held, n: Nat) -> Nat =>
+    let held(kept) = h;
+    n;
+
+/std/print(\"x\")
+";
+    let Checked { entry, verdict } = checked_through(source, &Keeping::default());
+    let reports = entry
+        .lints
+        .iter()
+        .map(|lint| lint.report(&[&entry.anchors]))
+        .collect::<Vec<_>>();
+
+    assert!(verdict.is_ok());
+    assert_eq!(
+        reports
+            .iter()
+            .map(|report| (
+                report.message(),
+                report.span().expect("a lint is placed").line_column()
+            ))
+            .collect::<Vec<_>>(),
+        [(8, 9), (12, 9)].map(|place| (
+            "unused let\n  nothing reads this `let`, and its value runs no action\n  delete it"
+                .to_string(),
+            place
+        ))
+    );
+}
+
+/// A `let` that holds its value to a case is kept where a name beside the case is read, and where its value runs an action; and a parameter's pattern is no `let`.
+#[test]
+fn a_let_of_a_case_is_kept_where_something_else_reads_it() {
+    let unit = unit_of(
+        "use /std/{Io, Nat, print}
+
+pub induct Done: pub Type
+| done()
+end
+
+pub let beside(p: {Nat, Done}) -> Nat =>
+    let (a, done()) = p;
+    a;
+
+pub let runs(step: Io(Done)) -> Io({}) =>
+    let done() = step!;
+    print(\"end\");
+
+pub let parameter: (Done) -> Nat = (done()) => 1;
+",
+    );
+
+    assert_eq!(lints_of(&unit), Vec::<String>::new());
+}
+
+/// An equation that types a local again is kept where a match beneath it types that local once more: what the body reads was typed by both.
+#[test]
+fn a_let_of_an_equation_is_kept_beneath_a_match_that_types_the_same_local() {
+    for (held, wanted) in [("F(a, h)", "F(b, h)"), ("F(b, h)", "F(a, h)")] {
+        for body in [
+            "let refl() = e;\n    match h | true => d | false => d end",
+            "match e | refl() => match h | true => d | false => d end end",
+        ] {
+            let source = fill!(
+                "use /std/{Nat, Bool, Eq}
+
+pub let moved(F: (Nat, Bool) -> Type, a: Nat, b: Nat, h: Bool, e: Eq()(a, b), d: ${held}) -> ${wanted} =>
+    ${body};
+",
+                held, wanted, body
+            );
+
+            assert_eq!(
+                lints_of(&unit_of(&source)),
+                Vec::<String>::new(),
+                "{source}"
+            );
+        }
+    }
+}
+
+/// A `let` and a match whose value settles the type of a list written above them are read by it, whatever their case says; over a list that states its type each does nothing.
+#[test]
+fn a_case_whose_value_settles_a_type_above_it_is_kept() {
+    let program = |list: &str| {
+        format!(
+            "use /std/{{Nat, List, Eq}}
+
+let seen(l: List(Nat)) -> Eq()(List/length(l), List/length(l)) => Eq/refl();
+
+pub let bound(n: Nat) -> Nat =>
+    {list}
+    let refl() = seen(xs);
+    n + List/length(xs);
+
+pub let matched(n: Nat) -> Nat =>
+    {list}
+    match seen(xs) | refl() => n + List/length(xs) end;
+"
+        )
+    };
+
+    assert_eq!(
+        lints_of(&unit_of(&program("let xs = [];"))),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        lints_of(&unit_of(&program("let xs: List(Nat) = [];"))),
+        [
+            "unused-let: unused let\n  nothing reads this `let`, and its value runs no action\n  delete it",
             "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match"
         ]
     );

@@ -19,23 +19,23 @@ pub enum SiteClass {
     Stranded,
 }
 
-/// The lints `sites` come to: each reported, a `_` only where it binds `{}` or a proof the elaborator wrote reads a fact through it, as `fact` says, less every named binder `read` holds of — one such a proof reads, which is used though no written name reaches it — and every one of `cases`, the binders of the rows `unused-case` reports whole. A `let` none of whose binders is read either way does nothing, whatever its value: it is reported whole, once, and its binders are none of `unused-binder`'s. `class` says what a binder binds where elaboration decided it, which words the way out.
+/// The lints `sites` come to: each reported, a `_` only where it binds `{}` or a proof the elaborator wrote reads a fact through it, as `fact` says, less every named binder `read` holds of — one such a proof reads, which is used though no written name reaches it — and every one of `cases`, the binders of the rows `unused-case` reports whole. A `let` none of whose binders is read either way does nothing, whatever its value, unless `rests` says that something rests on it in a way no binder of it does: it is reported whole, once, and its binders are none of `unused-binder`'s. `class` says what a binder binds where elaboration decided it, which words the way out.
 pub fn binder_lints<'s>(
     sites: impl IntoIterator<Item = &'s Unread>,
     cases: &BTreeSet<WrittenBinder>,
+    rests: impl Fn(&Unread) -> bool,
     read: impl Fn(&WrittenBinder) -> bool,
     class: impl Fn(&WrittenBinder) -> Option<SiteClass>,
     fact: impl Fn(&WrittenBinder) -> bool,
 ) -> Vec<Lint> {
     let sites = sites.into_iter().collect::<Vec<_>>();
-    let dead = |binders: &[WrittenBinder]| !binders.iter().any(&read);
+    let does_nothing = |site: &Unread| {
+        matches!(site, Unread::Let { .. }) && !site.binders().iter().any(&read) && !rests(site)
+    };
     let in_dead_let = sites
         .iter()
-        .filter_map(|site| match site {
-            Unread::Let { binders, .. } if dead(binders) => Some(binders),
-            _ => None,
-        })
-        .flatten()
+        .filter(|site| does_nothing(site))
+        .flat_map(|site| site.binders())
         .copied()
         .collect::<BTreeSet<_>>();
     let reported = |binder: &WrittenBinder| {
@@ -50,7 +50,7 @@ pub fn binder_lints<'s>(
             Unread::Wildcard { binder, .. } => {
                 fact(binder) || reported(binder) && class(binder) == Some(SiteClass::Unit)
             }
-            Unread::Let { binders, .. } => dead(binders),
+            Unread::Let { .. } => does_nothing(site),
         })
         .map(|site| match site {
             Unread::Wildcard {
@@ -113,10 +113,15 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
         }
         // A `let` that does nothing, underlined at its pattern: its value runs no action, so it is deleted with nothing lost — or, where it holds an action, run as was likely meant.
         Unread::Let {
-            name, at, binders, ..
+            name,
+            at,
+            binders,
+            cases,
+            ..
         } => {
             let class = match binders.as_slice() {
-                [binder] => class(binder),
+                // What a constructor holds is a part of the value, and not what the `let` would run.
+                [binder] if cases.is_empty() => class(binder),
                 _ => None,
             };
             let action = matches!(class, Some(SiteClass::Action | SiteClass::Stranded));

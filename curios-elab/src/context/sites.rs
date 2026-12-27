@@ -37,8 +37,8 @@ pub struct Observed {
 pub struct LoneArm {
     /// Its declaration, `None` for an entry's final term.
     pub declaration: Option<Global>,
-    /// Where it is reported: the match's head.
-    pub at: Extent,
+    /// Where it is told.
+    pub at: LonePlace,
     /// The frames of the cases its row states, by the numbers they were entered as (`Frames::watch_above`): none where its one case is an equation of a term with itself, which states nothing a read of its frame could be a read of.
     pub frames: Vec<u64>,
     /// The written binders its pattern writes.
@@ -49,6 +49,13 @@ pub struct LoneArm {
     pub rests: bool,
     /// Whether the case is an equation of a term with itself, which states nothing: no mention its body makes reads it.
     pub idle: bool,
+}
+
+/// Where a row of a match of one arm is told: at its match's head, or, where the match is one a pattern outside any match was lowered to, at the part of the pattern that holds the case, which the `let` that wrote it lists ([`Unread::Let`]) and a parameter lists nowhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LonePlace {
+    Head(Extent),
+    Held(Extent),
 }
 
 /// How many structs of one field a class reads through to the action one holds: `Try(E, A)` holds `Io(Result(E, A))` one deep.
@@ -164,11 +171,11 @@ pub const SITES_COLUMN: &str = "sites::column";
 pub const SITES_CLASSIFY: &str = "sites::classify";
 
 impl Context<'_> {
-    /// Watch the row of a match of one arm whose head stands at `at`, its binders written at `places`, as its body is elaborated over the frames that stand above `held`, the frames the match was entered under: those are the frames of the cases the row states ([`LoneArm`]). `goal_moved` says that the body stands at another goal than the match, and `idle` that the row's one case is an equation of a term with itself: the goal it moves is the match's own, and neither it nor what the body asks its frame rests on the case.
+    /// Watch the row of a match of one arm told at `at`, its binders written at `places`, as its body is elaborated over the frames that stand above `held`, the frames the match was entered under: those are the frames of the cases the row states ([`LoneArm`]). `goal_moved` says that the body stands at another goal than the match, and `idle` that the row's one case is an equation of a term with itself: the goal it moves is the match's own, and neither it nor what the body asks its frame rests on the case.
     pub(crate) fn watch_lone_arm(
         &mut self,
         held: &HeldFrames,
-        at: Extent,
+        at: LonePlace,
         places: Vec<u32>,
         body: &Lowered,
         goal_moved: bool,
@@ -467,6 +474,9 @@ impl Context<'_> {
         let informing = self.underway.sites.take_informing(|declaration| {
             declaration.is_some_and(|declaration| names.contains(&declaration))
         });
+        // A case a `let` holds is not asked: the `let` that settles a type is no longer among the sites.
+        let informs =
+            |at: &LonePlace| matches!(at, LonePlace::Head(head) if informing.contains(head));
         let sites = written
             .iter()
             .flat_map(|name| minted.of(name).unread.iter())
@@ -486,7 +496,7 @@ impl Context<'_> {
             |arm| {
                 self.typing.frames.read_any(&arm.frames)
                     || !arm.idle && names.iter().any(|name| arm.body.mentions_declaration(name))
-                    || informing.contains(&arm.at)
+                    || informs(&arm.at)
             },
             |binder| {
                 binder
@@ -531,6 +541,9 @@ impl Context<'_> {
         let minted = Rc::clone(&self.underway.minted);
         let lone = self.take_lone_arms(Option::is_none);
         let informing = self.underway.sites.take_informing(Option::is_none);
+        // A case a `let` holds is not asked: the `let` that settles a type is no longer among the sites.
+        let informs =
+            |at: &LonePlace| matches!(at, LonePlace::Head(head) if informing.contains(head));
 
         site_lints(
             minted
@@ -539,7 +552,7 @@ impl Context<'_> {
                 .iter()
                 .filter(|site| deletable(site, &informing)),
             &lone,
-            |arm| self.typing.frames.read_any(&arm.frames) || informing.contains(&arm.at),
+            |arm| self.typing.frames.read_any(&arm.frames) || informs(&arm.at),
             |binder| credited.contains(&(binder.declaration, binder.ordinal)),
             |binder| {
                 binder

@@ -266,11 +266,13 @@ fn ordinal(place: usize) -> u32 {
 struct LetCandidate {
     name: Option<String>,
     span: Option<Span>,
-    /// The whole pattern, from its head where it is a structure's.
+    /// The whole pattern, from its head where it is a structure's or a constructor's.
     pattern: Option<Span>,
     /// Where the value is placed ([`Lowered::place`]).
     value: Option<curios_core::Extent>,
     places: Vec<usize>,
+    /// Where each part of the pattern that holds the value to a case stands ([`held_cases`]).
+    cases: Vec<Option<Span>>,
 }
 
 /// A `let`-like signature as the lowering holds it: what was written, and the binders of its parameters when it is the function-definition sugar `f(params) -> output => body`.
@@ -427,17 +429,18 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     .and_then(|span| self.context.extent(span)),
                 value: let_.value,
                 binders: let_.places.iter().map(binder).collect(),
+                cases: let_
+                    .cases
+                    .iter()
+                    .map(|span| span.as_ref().and_then(|span| self.context.extent(span)))
+                    .collect(),
             })
             .collect::<Vec<_>>();
         self.context.unread(binders.chain(lets));
     }
 
-    /// Note `binding`, whose pattern wrote `binders`, as a `let` that runs no action, once however often its text is lowered: one none of whose binders anything reads is an unread site. Where a binder it writes is no candidate, a leaf placed nowhere, nothing is noted.
+    /// Note `binding`, whose pattern wrote `binders`, as a `let` that runs no action, once however often its text is lowered: one none of whose binders anything reads is an unread site, beside the cases its pattern holds the value to, which what follows may rest on with no name of its own. Where a binder it writes is no candidate, a leaf placed nowhere, nothing is noted.
     fn note_let(&self, binding: &LetBinding, binders: &[Binder], value: &Lowered) {
-        // A constructor in the pattern holds the value to its case, which what follows may rest on, as a match's lone arm does: such a `let` reads its value whatever its binders are.
-        if holds_constructor(&binding.binder) {
-            return;
-        }
         let span = pattern_span(&binding.binder);
         let mut noted = self.noted.borrow_mut();
         if span.as_ref().is_some_and(|span| noted.contains(span)) {
@@ -465,6 +468,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             pattern: whole_pattern(&binding.binder),
             value: value.place(),
             places,
+            cases: held_cases(&binding.binder),
         });
     }
 
@@ -1736,7 +1740,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                                     &bound.iter().collect::<Vec<_>>(),
                                     body,
                                 ),
-                                WrittenAt::default(),
+                                WrittenAt(span.as_ref().and_then(|span| self.context.extent(span))),
                             )],
                         }],
                     });
@@ -2056,7 +2060,7 @@ impl<'p> Compound<'p> {
     }
 }
 
-/// Where `pattern` was written: a tuple's own span, its parentheses covered, and of any other pattern what its leaves record, from the first one's start to the last one's end. A nest of tuples is asked at every level, so a tuple answers without reading what it holds.
+/// Where `pattern` was written: a tuple's own span, its parentheses covered, a constructor's own word, and of a structure what its leaves record, from the first one's start to the last one's end, or its head where it writes none. A nest of tuples is asked at every level, so a tuple answers without reading what it holds.
 fn pattern_span(pattern: &Pattern) -> Option<Span> {
     if let Pattern::Tuple(TuplePattern {
         span: Some(span), ..
@@ -2064,12 +2068,20 @@ fn pattern_span(pattern: &Pattern) -> Option<Span> {
     {
         return Some(span.clone());
     }
+    if let Pattern::Variant(VariantPattern { tag, .. }) = pattern {
+        return tag.span().cloned();
+    }
     let spans = pattern_labels(pattern)
         .into_iter()
         .filter_map(|(_, span)| span)
         .collect::<Vec<_>>();
-    let (first, last) = (spans.first()?, spans.last()?);
-    Some(Span::new(first.source.clone(), first.start, last.end))
+    match (spans.first(), spans.last()) {
+        (Some(first), Some(last)) => Some(Span::new(first.source.clone(), first.start, last.end)),
+        _ => match pattern {
+            Pattern::Struct(StructPattern { head, .. }) => head.span().cloned(),
+            _ => None,
+        },
+    }
 }
 
 /// The whole of `pattern` as it is written: what [`pattern_span`] gives, from the head where it is a structure's, whose leaves stand after it.
@@ -2084,7 +2096,22 @@ fn whole_pattern(pattern: &Pattern) -> Option<Span> {
     Some(Span::new(head.source.clone(), head.start, end))
 }
 
-/// Whether `pattern` holds a constructor anywhere, which reads the value it takes apart.
+/// Where each part of `pattern` that holds a value to a case stands, as a `let`'s frames take it apart: each field of a tuple by an arm of its own, and a constructor, or a structure that writes one within, by one arm for all it writes, at its head.
+fn held_cases(pattern: &Pattern) -> Vec<Option<Span>> {
+    recurse(|| match Compound::of(pattern) {
+        Some(Compound::Tuple { tuple, .. }) => tuple
+            .fields
+            .iter()
+            .flat_map(|field| held_cases(&field.value))
+            .collect(),
+        Some(Compound::Held { pattern, head }) if holds_constructor(pattern) => {
+            vec![head.cloned()]
+        }
+        Some(Compound::Held { .. }) | None => Vec::new(),
+    })
+}
+
+/// Whether `pattern` holds a constructor anywhere, which holds the value it takes apart to a case.
 fn holds_constructor(pattern: &Pattern) -> bool {
     recurse(|| match pattern {
         Pattern::Binder(_) | Pattern::Wildcard(_) => false,

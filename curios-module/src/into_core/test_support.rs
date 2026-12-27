@@ -85,7 +85,15 @@ fn reported(entrypoint: &Entrypoint, say: impl Fn(&Lint, &Anchors) -> String) ->
         .filter(|(_, mints)| read.insert(ptr::from_ref(*mints)))
         .flat_map(|(_, mints)| &mints.unread)
         .chain(&minted.entry.unread);
-    let binders = binder_lints(unread, &BTreeSet::new(), |_| false, |_| None, |_| false);
+    let binders = binder_lints(
+        unread,
+        &BTreeSet::new(),
+        // Whether what follows a `let` reads a case it takes is elaboration's to say.
+        |site| matches!(site, curios_core::Unread::Let { cases, .. } if !cases.is_empty()),
+        |_| false,
+        |_| None,
+        |_| false,
+    );
 
     Lint::ordered(
         text.lints().iter().cloned().chain(binders).collect(),

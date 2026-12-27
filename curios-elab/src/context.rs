@@ -20,7 +20,7 @@ use credits::*;
 
 mod sites;
 use sites::*;
-pub use sites::{Binding, LoneArm, Observed, SITES_CLASSIFY, SITES_COLUMN, SitesMark};
+pub use sites::{Binding, LoneArm, LonePlace, Observed, SITES_CLASSIFY, SITES_COLUMN, SitesMark};
 
 mod declared;
 pub use declared::Declared;
