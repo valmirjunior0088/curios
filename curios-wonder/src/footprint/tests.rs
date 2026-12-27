@@ -67,7 +67,6 @@ fn a_path_naming_nothing_in_scope_has_no_footprint() {
 
 /// A program reading `n` from its arguments, so nothing folds away: `count` a tail recursion adding `sum_squares` of each number below `n`, `sum_squares` folding `square` over a range, and `fib` a recursion of two calls, which no pass makes a loop of.
 const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
-use /std/Io/{Try}
 
 let square(n: Nat) -> Nat => n * n;
 
@@ -79,14 +78,14 @@ let count(k: Nat, acc: Nat) -> Nat =>
 let fib(n: Nat) -> Nat =>
     match n | 0 => 0 | p + 1 => match p | 0 => 1 | q + 1 => fib(p) + fib(q) end end;
 
-let execute() -> Try(Str, {}) =>
+let execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), \"no input\")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => \"invalid utf-8\")!;
     let n = Option/to_result(Nat/try_of_str(Str/trim(s)), \"bad input\")!;
     let () = Fmt/print(\"%\\n\")(count(n, 0))!;
     let () = Fmt/print(\"%\\n\")(fib(n))!;
-    Try/pure(());
+    Io/Try/pure(());
 
 execute()
 ";
@@ -145,7 +144,6 @@ fn a_function_inlined_whole_is_absorbed() {
 fn leaf_beside_a_child(again: &str) -> String {
     fill!(
         "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
-use /std/Io/{Try}
 
 induct Tree: Type
 | leaf(Nat, Nat)
@@ -177,13 +175,13 @@ let probe(n: Nat) -> Nat =>
         end
     end;
 
-let execute() -> Try(Str, {}) =>
+let execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), \"no input\")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => \"invalid utf-8\")!;
     let n = Option/to_result(Nat/try_of_str(Str/trim(s)), \"bad input\")!;
     let () = Fmt/print(\"%\\n\")(probe(n) + probe(n + 1))!;
-    Try/pure(());
+    Io/Try/pure(());
 
 execute()
 ",

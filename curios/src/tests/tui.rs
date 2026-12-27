@@ -47,10 +47,9 @@ fn a_session_switches_the_terminal_and_restores_it_in_reverse() {
     run_text(
         r#"
         use /std/{Str, Io, Show, Tui}
-        use /std/Io/{Try}
         use /std/Tui/{Session}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => let s = Session/open(scope)!; Try/pure("inside")))!;
+            let outcome = Io/Try/run(Io/Try/scope((scope) => let s = Session/open(scope)!; Io/Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
             | failure(e) => /std/print(Show/show(e))
@@ -82,10 +81,9 @@ fn a_session_sets_up_what_the_terminal_confirmed() {
     run_text(
         r#"
         use /std/{Str, Io, Show, Tui}
-        use /std/Io/{Try}
         use /std/Tui/{Session}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => let s = Session/open(scope)!; Try/pure("inside")))!;
+            let outcome = Io/Try/run(Io/Try/scope((scope) => let s = Session/open(scope)!; Io/Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
             | failure(e) => /std/print(Show/show(e))
@@ -111,10 +109,9 @@ fn a_session_without_a_terminal_is_refused_before_anything_is_written() {
     run_text(
         r#"
         use /std/{Str, Io, Show, Tui}
-        use /std/Io/{Try}
         use /std/Tui/{Session}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => let s = Session/open(scope)!; Try/pure("inside")))!;
+            let outcome = Io/Try/run(Io/Try/scope((scope) => let s = Session/open(scope)!; Io/Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
             | failure(e) => /std/print(Show/show(e))
@@ -179,7 +176,6 @@ fn a_pause_in_the_keys_lets_the_loop_ask_the_size_and_read_a_resize() {
 // What each read of a session answers until its input ends: a space a read, and a word an input.
 const READING_PROGRAM: &str = r#"
     use /std/{Str, List, Io, print}
-    use /std/Io/{Try}
     use /std/ops/{Monad}
     use /std/Tui/{Session, Input}
     let told(event: Input) -> Str =>
@@ -195,7 +191,7 @@ const READING_PROGRAM: &str = r#"
         | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
         | _ => "other"
         end;
-    let reads(s: Session) -> Try(Io/Error, {}) =>
+    let reads(s: Session) -> Io/Try(Io/Error, {}) =>
         let read = Session/read(s)!;
         match read
         | none() => Monad/lift(print(" closed"))
@@ -204,7 +200,7 @@ const READING_PROGRAM: &str = r#"
             reads(s)
         end;
     let program() -> Io({}) =>
-        let _ = Try/run(Try/scope((scope) =>
+        let _ = Io/Try/run(Io/Try/scope((scope) =>
             let s = Session/open(scope)!;
             let _ = print("reads")!;
             reads(s)))!;
@@ -266,7 +262,6 @@ fn a_paste_is_told_as_it_arrives() {
 fn a_release_drops_what_no_read_has_decoded() {
     const RELEASING_PROGRAM: &str = r#"
         use /std/{Str, List, Io, print}
-        use /std/Io/{Try}
         use /std/ops/{Monad}
         use /std/Tui/{Session, Input}
         let told(event: Input) -> Str =>
@@ -278,7 +273,7 @@ fn a_release_drops_what_no_read_has_decoded() {
             | key(_) => "key"
             | _ => "other"
             end;
-        let reads(s: Session) -> Try(Io/Error, {}) =>
+        let reads(s: Session) -> Io/Try(Io/Error, {}) =>
             let read = Session/read(s)!;
             match read
             | none() => Monad/lift(print("{closed}"))
@@ -288,7 +283,7 @@ fn a_release_drops_what_no_read_has_decoded() {
                 reads(s)
             end;
         let program() -> Io({}) =>
-            let _ = Try/run(Try/scope((scope) =>
+            let _ = Io/Try/run(Io/Try/scope((scope) =>
                 let s = Session/open(scope)!;
                 reads(s)))!;
             Io/pure(());
@@ -369,7 +364,6 @@ fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
 // What each read answers in a program whose own work is ready every sixteen milliseconds and drops the read that waits then, `dropped` for each; the work takes `WORK` milliseconds.
 const DROPPING_PROGRAM: &str = r#"
     use /std/{Str, List, Io, print}
-    use /std/Io/{Try}
     use /std/ops/{Monad}
     use /std/time/{Duration}
     use /std/Tui/{Session, Input}
@@ -385,21 +379,21 @@ const DROPPING_PROGRAM: &str = r#"
         | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
         | _ => "other"
         end;
-    let reads(s: Session) -> Try(Io/Error, {}) =>
-        let next = Io/timeout(Duration/of_millis(16), Try/run(Session/read(s)))!;
+    let reads(s: Session) -> Io/Try(Io/Error, {}) =>
+        let next = Io/timeout(Duration/of_millis(16), Io/Try/run(Session/read(s)))!;
         match next
         | none() =>
             let _ = print(" dropped")!;
             let () = Io/sleep(Duration/of_millis(WORK))!;
             reads(s)
-        | some(failure(why)) => Try/raise(why)
+        | some(failure(why)) => Io/Try/raise(why)
         | some(success(none())) => Monad/lift(print(" closed"))
         | some(success(some(events))) =>
             let _ = print(Str/concat(" ", Str/join(List/map(events, told), ",")))!;
             reads(s)
         end;
     let program() -> Io({}) =>
-        let _ = Try/run(Try/scope((scope) =>
+        let _ = Io/Try/run(Io/Try/scope((scope) =>
             let s = Session/open(scope)!;
             let _ = print("reads")!;
             reads(s)))!;
@@ -486,10 +480,9 @@ fn a_session_remembers_what_it_drew_and_the_size_it_was_told() {
     run_text(
         r#"
         use /std/{Nat, Io, print}
-        use /std/Io/{Try}
         use /std/Tui/{Session, View}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) =>
+            let outcome = Io/Try/run(Io/Try/scope((scope) =>
                 let s = Session/open(scope)!;
                 let _ = Session/draw(s, View/fit(View/blank(4, 2), 4, 2))!;
                 let _ = Session/draw(s, View/fit(View/blank(4, 2), 4, 2))!;
@@ -502,7 +495,7 @@ fn a_session_remembers_what_it_drew_and_the_size_it_was_told() {
                 let _ = print(Nat/to_str(now.w))!;
                 let _ = print("/")!;
                 let _ = print(Nat/to_str(known.w))!;
-                Try/pure(())))!;
+                Io/Try/pure(())))!;
             Io/pure(());
         program()
     "#,
@@ -524,7 +517,6 @@ fn resize_events_update_the_drawing_session_before_rendering() {
     run_text(
         r#"
         use /std/{Nat, Tui, Io, print}
-        use /std/Io/{Try}
         use /std/Tui/{View, Directive}
         let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
@@ -538,7 +530,7 @@ fn resize_events_update_the_drawing_session_before_rendering() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Try/run(Tui/main(app))!;
+            let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -554,7 +546,6 @@ fn resize_events_update_the_drawing_session_before_rendering() {
 // A program that never quits by itself, so what ends its run is its terminal: a failure is printed by its name, and a run that ended any other way prints that it did.
 const IDLE_PROGRAM: &str = r#"
     use /std/{Nat, Show, Tui, Io, print}
-    use /std/Io/{Try}
     use /std/Tui/{View, Directive}
     let app: Tui(Nat, Nat) = Tui {
         init = (0, Directive/none()),
@@ -562,7 +553,7 @@ const IDLE_PROGRAM: &str = r#"
         view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
     };
     let program() -> Io({}) =>
-        let result = Try/run(Tui/main(app))!;
+        let result = Io/Try/run(Tui/main(app))!;
         print(match result | success(_) => "quit" | failure(e) => Show/show(e) end);
     program()
     "#;
@@ -617,7 +608,6 @@ fn a_program_outlives_the_end_of_its_input() {
     run_text(
         r#"
         use /std/{Nat, Tui, Io, print}
-        use /std/Io/{Try}
         use /std/time/{Duration}
         use /std/Tui/{View, Directive}
         let later() -> Io(Nat) =>
@@ -632,7 +622,7 @@ fn a_program_outlives_the_end_of_its_input() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Try/run(Tui/main(app))!;
+            let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -654,7 +644,6 @@ fn a_quit_waits_for_the_work_its_update_asked_for() {
     run_text(
         r#"
         use /std/{Nat, Tui, Io, print}
-        use /std/Io/{Try}
         use /std/Tui/{View, Directive}
         let save() -> Io(Nat) =>
             let _ = print("saved")!;
@@ -668,7 +657,7 @@ fn a_quit_waits_for_the_work_its_update_asked_for() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Try/run(Tui/main(app))!;
+            let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(_) => "/quit" | failure(_) => "/failed" end);
         program()
     "#,
@@ -687,14 +676,13 @@ fn a_directive_s_work_writes_to_a_file_open_around_the_loop() {
     run_text(
         r#"
         use /std/{File, Path, Str, Nat, Tui, Io}
-        use /std/Io/{Try}
         use /std/Tui/{View, Directive}
         use /std/ops/{Monad}
-        let program() -> Try(Io/Error, Nat) =>
-            Try/scope((s) =>
+        let program() -> Io/Try(Io/Error, Nat) =>
+            Io/Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
                 let save() -> Io(Nat) =>
-                    let _ = Try/run(Io/write(log, Str/to_bytes("saved")))!;
+                    let _ = Io/Try/run(Io/write(log, Str/to_bytes("saved")))!;
                     Monad/pure(1);
                 let app: Tui(Nat, Nat) = Tui {
                     init = (0, Directive/batch([Directive/perform(save()), Directive/quit()])),
@@ -702,7 +690,7 @@ fn a_directive_s_work_writes_to_a_file_open_around_the_loop() {
                     view(_) => (w, h) => View/fit(View/blank(w, h), w, h),
                 };
                 Tui/main(app));
-        Io/bind(Try/run(program()), (_) => Io/pure(()))
+        Io/bind(Io/Try/run(program()), (_) => Io/pure(()))
     "#,
         host,
     )
@@ -740,7 +728,6 @@ fn a_release_gives_the_terminal_back_around_its_action() {
     run_text(
         r#"
         use /std/{Nat, Tui, Io, print}
-        use /std/Io/{Try}
         use /std/Tui/{View, Directive}
         let outside() -> Io(Nat) =>
             let _ = print("outside")!;
@@ -761,7 +748,7 @@ fn a_release_gives_the_terminal_back_around_its_action() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Try/run(Tui/main(app))!;
+            let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -793,7 +780,6 @@ fn every_answer_of_three_hundred_released_actions_reaches_update_in_order() {
     run_text(
         r#"
         use /std/{Nat, List, Tui, Io, print}
-        use /std/Io/{Try}
         use /std/Tui/{View, Directive}
         let count: Nat = 300;
         let app: Tui(Nat, Nat) = Tui {
@@ -808,7 +794,7 @@ fn every_answer_of_three_hundred_released_actions_reaches_update_in_order() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Try/run(Tui/main(app))!;
+            let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -832,7 +818,6 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
     run_text(
         r#"
         use /std/{Nat, Tui, Io, print}
-        use /std/Io/{Try}
         use /std/Tui/{View, Directive}
         let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
@@ -843,7 +828,7 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Try/run(Tui/main(app))!;
+            let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -858,7 +843,6 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
 // A whole program of the widgets: a field that filters a listing, each in a bordered pane under `Pane/rows`, the keys going to whichever the focus holds. It types a letter, sits through a resize, moves the focus to the listing and down it, and saves the selection and quits in one update.
 const PICKER_PROGRAM: &str = r#"
     use /std/{Nat, Str, List, Option, Tui, Io, print}
-    use /std/Io/{Try}
     use /std/ops/{Eql}
     use /std/Tui/{Style, View, Pane, Key, Input, Event, Directive, Listing, Field, Focus}
 
@@ -916,7 +900,7 @@ const PICKER_PROGRAM: &str = r#"
         };
 
     let program() -> Io({}) =>
-        let result = Try/run(Tui/main(app))!;
+        let result = Io/Try/run(Tui/main(app))!;
         print(match result | success(m) => Str/concat(" with ", m.field.text) | failure(_) => " failed" end);
     program()
     "#;

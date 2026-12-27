@@ -1,5 +1,4 @@
 use /std/{Nat, Bytes, Bool, List, Option, Result, Eq, Box, Io, Tty, prove}
-use /std/Io/{Reader, Try}
 use /std/ops/{Monad}
 use /std/time/{Duration, Instant}
 use /std/Tui/{Frame, View, Input, Reply, Mode, render, ansi}
@@ -30,7 +29,7 @@ struct Kept: Type {
 --- A terminal taken: what it confirmed it supports, and in one slot what it shows, the size it was last known at and the inputs that arrived before anything read them. A handle, so every copy of it holds the one terminal's state, and a draw diffs against the frame the last one wrote whoever holds the copy.
 pub struct Session: Type {
     tty: Tty,
-    input: Reader(Tty),
+    input: Io/Reader(Tty),
     support: Support,
     kept: Box(Kept),
 }
@@ -74,12 +73,12 @@ let patience: Duration =
     Duration/of_millis(1000);
 
 -- One arrival of input read whole, what it leaves undecoded staying held: `from` is whether the arrivals before it end inside a paste, and the state is whether the arrival has come.
-let arrival(from: Bool, come: Bool, held: Bytes) -> Reader/Step(held, Bool, {}, Input/Decoded) =>
+let arrival(from: Bool, come: Bool, held: Bytes) -> Io/Reader/Step(held, Bool, {}, Input/Decoded) =>
     match come
-    | false => Reader/Step/more(true)
+    | false => Io/Reader/Step/more(true)
     | true =>
         let read = Input/resume(held, from);
-        Reader/Step/took(read, Bytes/length(held) - Bytes/length(read.rest))
+        Io/Reader/Step/took(read, Bytes/length(held) - Bytes/length(read.rest))
     end;
 
 -- What came while a session opened: the inputs, the replies, and whether they end inside a paste.
@@ -87,21 +86,21 @@ let Opening: Type =
     {inputs: List(Input), replies: List(Reply), pasting: Bool};
 
 -- What the terminal answers of what it was asked, and the inputs that came with the answers, after `so_far`: read until the device attributes arrive, the input ends, or the terminal keeps the session waiting past `patience`.
-let answered(input: Reader(Tty), so_far: Opening) -> Try(Io/Error, Opening) =>
+let answered(input: Io/Reader(Tty), so_far: Opening) -> Io/Try(Io/Error, Opening) =>
     let next =
         Io/timeout(
             patience,
-            Try/run(
-                Reader/take(
+            Io/Try/run(
+                Io/Reader/take(
                     input,
                     (come: Bool, held: Bytes) => arrival(so_far.pasting, come, held),
                     false)))!;
     match next
-    | none() => Try/pure(so_far)
+    | none() => Io/Try/pure(so_far)
     | some(failure(stop)) =>
         match stop
-        | failed(_, why) => Try/raise(why)
-        | _ => Try/pure(so_far)
+        | failed(_, why) => Io/Try/raise(why)
+        | _ => Io/Try/pure(so_far)
         end
     | some(success(read)) =>
         let all: Opening =
@@ -110,7 +109,7 @@ let answered(input: Reader(Tty), so_far: Opening) -> Try(Io/Error, Opening) =>
                 replies = [..so_far.replies, ..read.replies],
                 pasting = read.pasting);
         match List/contains(read.replies, Reply/attributes())
-        | true => Try/pure(all)
+        | true => Io/Try/pure(all)
         | false => answered(input, all)
         end
     end;
@@ -124,10 +123,10 @@ let supported(replies: List(Reply)) -> Support =>
         resize = mode(Mode/in_band_resize()) };
 
 --- The controlling terminal taken for the rest of `s`, in raw mode and on the alternate screen, asked there what it supports and set up with it: the hidden cursor, bracketed paste and focus events, and grapheme clusters and in-band resize where the terminal confirmed them, each undone when `s` ends, however it ends. A terminal that answers nothing of what it was asked is set up without them once it has kept the session waiting a second. What it sent beside its answers is the first read's.
-pub let open(s: Io/Scope) -> Try(Io/Error, Session) =>
+pub let open(s: Io/Scope) -> Io/Try(Io/Error, Session) =>
     let t = Tty/open(s)!;
     let () = Tty/raw(s, t, leaving)!;
-    let input = Reader/new(t)!;
+    let input = Io/Reader/new(t)!;
     let () = Io/write(t, 0x[..screen, ..asked])!;
     let read = answered(input, (inputs = [], replies = [], pasting = false))!;
     let support = supported(read.replies);
@@ -141,21 +140,21 @@ pub let open(s: Io/Scope) -> Try(Io/Error, Session) =>
                 pending = read.inputs,
                 pasting = read.pasting,
                 since = Option/none() })!;
-    Try/pure(Session { tty = t, input = input, support = support, kept = kept });
+    Io/Try/pure(Session { tty = t, input = input, support = support, kept = kept });
 
 --- The size the session last knew the terminal at: the one it was opened at, asked since, or reported in the terminal's input.
-pub let size(s: Session) -> Try(Io/Error, Tty/Size) =>
+pub let size(s: Session) -> Io/Try(Io/Error, Tty/Size) =>
     let kept = Box/get(s.kept)!;
-    Try/pure(kept.size);
+    Io/Try/pure(kept.size);
 
 --- The terminal's size now, asked of it and kept.
-pub let measure(s: Session) -> Try(Io/Error, Tty/Size) =>
+pub let measure(s: Session) -> Io/Try(Io/Error, Tty/Size) =>
     let now = Tty/size(s.tty)!;
     let () = Box/update(s.kept, (kept: Kept) => Kept { ..kept, size = now })!;
-    Try/pure(now);
+    Io/Try/pure(now);
 
 --- Keep `now` as the terminal's size, as a resize the terminal reported states it.
-pub let resized(s: Session, now: Tty/Size) -> Try(Io/Error, {}) =>
+pub let resized(s: Session, now: Tty/Size) -> Io/Try(Io/Error, {}) =>
     Monad/lift(Box/update(s.kept, (kept: Kept) => Kept { ..kept, size = now }));
 
 --- Whether the terminal reports its size in its input as it changes, so nothing need ask it.
@@ -163,7 +162,7 @@ pub let reports_size(s: Session) -> Bool =>
     s.support.resize;
 
 --- Take the terminal's screen as unknown, so the next draw writes it whole.
-pub let forget(s: Session) -> Try(Io/Error, {}) =>
+pub let forget(s: Session) -> Io/Try(Io/Error, {}) =>
     Monad/lift(Box/update(s.kept, (kept: Kept) => Kept { ..kept, shown = Option/none() }));
 
 -- The frame `shown` holds, where it was drawn at `w` by `h`.
@@ -177,7 +176,7 @@ let drawn_at(w: Nat, h: Nat, shown: Option(Shown)) -> Option(Frame(w, h)) =>
     end;
 
 --- `v` written as the difference from the frame the terminal shows where the size is unchanged, and whole where it is not or no frame is known to be shown, the terminal's cursor where `v` asks for it or hidden. A write that fails is raised, and leaves the terminal's screen unknown, so the next draw is whole.
-pub let draw(@w: Nat, @h: Nat, s: Session, v: View/Sized(w, h)) -> Try(Io/Error, {}) =>
+pub let draw(@w: Nat, @h: Nat, s: Session, v: View/Sized(w, h)) -> Io/Try(Io/Error, {}) =>
     let frame = Frame/of_view(v);
     let before: Option(Frame(w, h)) =
         Box/change(s.kept, (kept: Kept) =>
@@ -185,56 +184,56 @@ pub let draw(@w: Nat, @h: Nat, s: Session, v: View/Sized(w, h)) -> Try(Io/Error,
                 Kept { ..kept, shown = Option/some(Shown { w = w, h = h, frame = frame }) },
                 drawn_at(w, h, kept.shown)))!;
     let wrote =
-        Try/run(
+        Io/Try/run(
             Io/write(
                 s.tty,
                 render(before, frame, View/cursor(View/shown(v)), s.support.synchronized)))!;
     match wrote
-    | success(()) => Try/pure(())
+    | success(()) => Io/Try/pure(())
     | failure(why) =>
         let () = forget(s)!;
-        Try/raise(why)
+        Io/Try/raise(why)
     end;
 
 --- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. A paste is told as it arrives, and its end is waited for by nobody. An Escape alone is the key once nothing more comes, and one with a `[` or an `O` after it is that key with Alt: either is given thirty milliseconds for its rest from when a read first finds it held, however many reads are dropped in that time, and an input already decoded is withheld for one such wait and no more. More of a sequence than that is no key by itself, and waits for its next byte. The reads of a session come one after another: two that wait at once would divide one terminal's bytes between them.
-pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
-    let next(from: Bool) -> Io(Result(Reader/Stop(Bool, {}), Input/Decoded)) =>
-        Try/run(
-            Reader/take(s.input, (come: Bool, held: Bytes) => arrival(from, come, held), false));
+pub let read(s: Session) -> Io/Try(Io/Error, Option(List(Input))) =>
+    let next(from: Bool) -> Io(Result(Io/Reader/Stop(Bool, {}), Input/Decoded)) =>
+        Io/Try/run(
+            Io/Reader/take(s.input, (come: Bool, held: Bytes) => arrival(from, come, held), false));
     -- The rest of the key begun, waited for as long as is left of its wait. What has arrived by then is read before the wait is looked at, so a key whose rest is there is read whole even where nothing is left.
-    let settled() -> Try(Io/Error, Option(List(Input))) =>
+    let settled() -> Io/Try(Io/Error, Option(List(Input))) =>
         let left = remaining(s)!;
         let more = Io/timeout(left, next(false))!;
         match more
         | some(success(now)) =>
             let () = keep(s, now.inputs, now.pasting)!;
             read(s)
-        | some(failure(failed(_, why))) => Try/raise(why)
+        | some(failure(failed(_, why))) => Io/Try/raise(why)
         | _ =>
             -- Nothing more came: what is held is read as it stands, and taken.
-            let flushed: Result(Reader/Stop({}, {}), List(Input)) =
-                Try/run(
-                    Reader/take(
+            let flushed: Result(Io/Reader/Stop({}, {}), List(Input)) =
+                Io/Try/run(
+                    Io/Reader/take(
                         s.input,
                         ((): {}, held: Bytes) =>
-                            Reader/Step/took(Input/flush(held).inputs, Bytes/length(held)),
+                            Io/Reader/Step/took(Input/flush(held).inputs, Bytes/length(held)),
                         ()))!;
             match flushed
             | success(last) =>
                 let () = keep(s, last, false)!;
                 read(s)
-            | failure(failed((), why)) => Try/raise(why)
+            | failure(failed((), why)) => Io/Try/raise(why)
             -- The take answers at its first look, so it neither meets the input's end nor is refused, and nothing is held that a read would lose.
             | failure(ended(())) | failure(refused(())) => read(s)
             end
         end;
     let pending = taken_pending(s)!;
     match pending
-    | [_, .._] => Try/pure(Option/some(pending))
+    | [_, .._] => Io/Try/pure(Option/some(pending))
     | [] =>
         -- What is held already is looked at before anything is waited for without a deadline, whatever left it: an earlier read, one that was dropped, or the session's opening.
         let kept = Box/get(s.kept)!;
-        let held = Reader/held(s.input)!;
+        let held = Io/Reader/held(s.input)!;
         match may_be_whole(kept.pasting, held)
         | true => settled()
         | false =>
@@ -242,14 +241,14 @@ pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
             match got
             | failure(stop) =>
                 match stop
-                | failed(_, why) => Try/raise(why)
+                | failed(_, why) => Io/Try/raise(why)
                 | _ =>
                     -- The input ended inside a paste: it is told as cut, and the read after that finds the end.
                     match kept.pasting
                     | true =>
                         let () = undecoded_dropped(s)!;
                         read(s)
-                    | false => Try/pure(Option/none())
+                    | false => Io/Try/pure(Option/none())
                     end
                 end
             | success(now) =>
@@ -295,18 +294,18 @@ let remaining(s: Session) -> Io(Duration) =>
     Io/pure(Instant/diff(Instant/add(since, Duration/of_millis(30)), now));
 
 --- `action` run with the terminal given back — its modes undone and its settings restored — and taken again once it answers, set up as it was where the session opened; the next draw is whole, and the size is asked again. What was read and is not yet an input is dropped first, and a paste still open is told as cut: its rest may go to whatever reads the terminal meanwhile, and waited on it would take the keys after it for its own. Where nothing read it, the rest arrives as keys.
-pub let release(@A: Type, s: Session, action: Io(A)) -> Try(Io/Error, A) =>
+pub let release(@A: Type, s: Session, action: Io(A)) -> Io/Try(Io/Error, A) =>
     let () = undecoded_dropped(s)!;
     let answer = Tty/released(s.tty, leaving, action)!;
     let () = Io/write(s.tty, 0x[..screen, ..entering(s.support)])!;
     let now = Tty/size(s.tty)!;
     let () =
         Box/update(s.kept, (kept: Kept) => Kept { ..kept, shown = Option/none(), size = now })!;
-    Try/pure(answer);
+    Io/Try/pure(answer);
 
 -- What `s` holds of its input that no read has decoded, dropped, and the paste it stands in, where it stands in one, cut.
 let undecoded_dropped(s: Session) -> Io({}) =>
-    let _ = Reader/drained(s.input)!;
+    let _ = Io/Reader/drained(s.input)!;
     let kept = Box/get(s.kept)!;
     keep(
         s,

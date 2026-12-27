@@ -208,12 +208,12 @@ const IO: Region = Region {
 };
 
 const TRY: Region = Region {
-    declares: "use /std/Io/{Try}",
+    declares: "",
     uses: "Str, Nat, Bool, Io",
-    small: "Try(Str, Nat)",
-    large: "Try(Str, Type)",
-    pure: "Try/pure",
-    bind: "Try/bind",
+    small: "Io/Try(Str, Nat)",
+    large: "Io/Try(Str, Type)",
+    pure: "Io/Try/pure",
+    bind: "Io/Try/bind",
 };
 
 // A transformer over `Io` written as a lambda: a monad with no bare former in it.

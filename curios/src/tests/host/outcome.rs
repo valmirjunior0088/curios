@@ -18,7 +18,6 @@ const DENIED: u8 = 3;
 /// What every fixture begins with: the imports, and `verdict`, which turns an outcome into the code the program exits with.
 const PRELUDE: &str = "
 use /std/{Byte, Io, Result, File, Path, fs, Tty, Serial, Proc, tcp}
-use /std/Io/{Try}
 use /std/ops/{Monad}
 let code(e: Io/Error) -> Byte => match e.why | permission_denied() => 3 | not_found() => 2 | _ => 1 end;
 let verdict(@A: Type, r: Result(Io/Error, A)) -> Byte => match r | success(_) => 0 | failure(e) => code(e) end;
@@ -27,10 +26,10 @@ let verdict(@A: Type, r: Result(Io/Error, A)) -> Byte => match r | success(_) =>
 /// Run `subject`, a `Try` with no value inside a scope `s`, against `host`, and the code it exits with.
 fn exit_code(subject: &str, host: impl HostOps + Send + Sync + 'static) -> u8 {
     let tail = "
-let subject() -> Try(Io/Error, {}) =>
-    Try/scope((s) => SUBJECT);
+let subject() -> Io/Try(Io/Error, {}) =>
+    Io/Try/scope((s) => SUBJECT);
 let main() -> Io({}) =>
-    let r = Try/run(subject())!;
+    let r = Io/Try/run(subject())!;
     Proc/exit(@{}, verdict(r));
 main()
 ";
@@ -103,7 +102,7 @@ fn a_stream_row_s_failure_is_the_error_it_names() {
     each_fails(vec![
         (
             "let _ = Io/read(/std/Proc/stdin, 8)!;
-                 Try/pure(())",
+                 Io/Try/pure(())",
             denying(bare(), HostOp::HandleRead),
         ),
         (
@@ -125,11 +124,11 @@ fn a_stream_row_s_failure_is_the_error_it_names() {
 fn a_filesystem_row_s_failure_is_the_error_it_names() {
     each_fails(vec![
         (
-            r#"let _ = File/open(s, Path/of_str("a"), File/Mode/read())!; Try/pure(())"#,
+            r#"let _ = File/open(s, Path/of_str("a"), File/Mode/read())!; Io/Try/pure(())"#,
             denying(bare(), HostOp::FileOpen),
         ),
         (
-            r#"let _ = fs/stat(Path/of_str("a"))!; Try/pure(())"#,
+            r#"let _ = fs/stat(Path/of_str("a"))!; Io/Try/pure(())"#,
             denying(bare(), HostOp::FileStat),
         ),
         (
@@ -141,7 +140,7 @@ fn a_filesystem_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::FileRename),
         ),
         (
-            r#"let _ = fs/list(Path/of_str("a"))!; Try/pure(())"#,
+            r#"let _ = fs/list(Path/of_str("a"))!; Io/Try/pure(())"#,
             denying(bare(), HostOp::DirList),
         ),
         (
@@ -153,7 +152,7 @@ fn a_filesystem_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::DirRemove),
         ),
         (
-            "let _ = Proc/cwd()!; Try/pure(())",
+            "let _ = Proc/cwd()!; Io/Try/pure(())",
             denying(bare(), HostOp::ProcCwd),
         ),
     ]);
@@ -186,7 +185,7 @@ fn a_tree_is_walked_with_no_name_of_it_asked_about() {
 
     assert_eq!(
         exit_code(
-            r#"let _ = fs/walk(Path/of_str("data"))!; Try/pure(())"#,
+            r#"let _ = fs/walk(Path/of_str("data"))!; Io/Try/pure(())"#,
             denying(seeded, HostOp::FileStat),
         ),
         0
@@ -203,15 +202,15 @@ fn a_device_row_s_failure_is_the_error_it_names() {
             denying(with_terminal(), HostOp::TtyTake),
         ),
         (
-            "let t = Tty/open(s)!; let _ = Tty/size(t)!; Try/pure(())",
+            "let t = Tty/open(s)!; let _ = Tty/size(t)!; Io/Try/pure(())",
             denying(with_terminal(), HostOp::TtySize),
         ),
         (
-            &format!("let _ = {open}!; Try/pure(())"),
+            &format!("let _ = {open}!; Io/Try/pure(())"),
             denying(bare(), HostOp::SerialOpen),
         ),
         (
-            "let _ = Serial/list()!; Try/pure(())",
+            "let _ = Serial/list()!; Io/Try/pure(())",
             denying(bare(), HostOp::SerialList),
         ),
         (
@@ -232,7 +231,8 @@ fn a_serial_drain_s_failure_is_the_error_it_names() {
 
 #[test]
 fn a_network_row_s_failure_is_the_error_it_names() {
-    let connect = r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#;
+    let connect =
+        r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Io/Try/pure(())"#;
 
     each_fails(vec![
         (connect, denying(bare(), HostOp::DnsLookup)),
@@ -243,21 +243,21 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(with_peer(true), HostOp::SocketFinishConnect),
         ),
         (
-            r#"let _ = tcp/Socket/connect_tls(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect_tls(s, "h", /std/tcp/Port/of_nat(80))!; Io/Try/pure(())"#,
             denying(with_peer(false), HostOp::TlsStart),
         ),
         (
-            r#"let _ = tcp/Listener/listen(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
+            r#"let _ = tcp/Listener/listen(s, "h", /std/tcp/Port/of_nat(80))!; Io/Try/pure(())"#,
             denying(bare(), HostOp::SocketListen),
         ),
         (
             r#"let l = tcp/Listener/listen(s, "h", /std/tcp/Port/of_nat(80))!;
                    let _ = tcp/Listener/accept(s, l)!;
-                   Try/pure(())"#,
+                   Io/Try/pure(())"#,
             denying(bare(), HostOp::SocketAccept),
         ),
         (
-            r#"Try/raise(tcp/Listener/serve_tls("h", /std/tcp/Port/of_nat(80), 0x[], 0x[], 8, (_) => Monad/pure(()))!)"#,
+            r#"Io/Try/raise(tcp/Listener/serve_tls("h", /std/tcp/Port/of_nat(80), 0x[], 0x[], 8, (_) => Monad/pure(()))!)"#,
             denying(bare(), HostOp::TlsServerConfig),
         ),
         (
@@ -289,7 +289,7 @@ impl HostFront for Unresolved {
 fn a_name_resolving_to_no_address_is_not_found() {
     assert_eq!(
         exit_code(
-            r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Io/Try/pure(())"#,
             Unresolved { behind: bare() },
         ),
         2
@@ -299,20 +299,20 @@ fn a_name_resolving_to_no_address_is_not_found() {
 #[test]
 fn a_process_row_s_failure_is_the_error_it_names() {
     each_fails(vec![(
-        r#"let _ = Proc/Child/spawn(s, Proc/new("x", []))!; Try/pure(())"#,
+        r#"let _ = Proc/Child/spawn(s, Proc/new("x", []))!; Io/Try/pure(())"#,
         denying(bare(), HostOp::ProcSpawn),
     )]);
     each_fails(vec![(
         r#"let c = Proc/Child/spawn(s, Proc/new("x", []))!;
                let _ = Proc/Child/wait(c)!;
-               Try/pure(())"#,
+               Io/Try/pure(())"#,
         denying(with_child(false), HostOp::ProcWait),
     )]);
     each_fails(vec![(
         r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdout = Proc/Stdio/piped() })!;
-               let killed = Try/run(Proc/Child/kill(c))!;
+               let killed = Io/Try/run(Proc/Child/kill(c))!;
                let _ = Io/read(Proc/Child/stdout(c), 100)!;
-               match killed | failure(e) => Try/raise(e) | success(()) => Try/pure(()) end"#,
+               match killed | failure(e) => Io/Try/raise(e) | success(()) => Io/Try/pure(()) end"#,
         denying(
             MockHost::builder()
                 .children([("x", "hello", "", ChildExit::Code(0))])
@@ -361,8 +361,8 @@ fn a_failure_a_wait_meets_in_a_pipe_is_answered_by_the_read_that_reaches_it() {
                let _ = Proc/Child/wait(c)!;
                let first = Io/read(Proc/Child/stdout(c), 100)!;
                match first
-               | bytes(_) => let _ = Io/read(Proc/Child/stdout(c), 100)!; Try/pure(())
-               | ended() => Try/raise(Io/Error/of(Io/Error/closed()))
+               | bytes(_) => let _ = Io/read(Proc/Child/stdout(c), 100)!; Io/Try/pure(())
+               | ended() => Io/Try/raise(Io/Error/of(Io/Error/closed()))
                end"#,
             host,
         ),
@@ -402,7 +402,7 @@ fn a_failure_to_hand_on_a_child_s_input_is_answered_by_the_wait() {
         exit_code(
             r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped() })!;
                let _ = Proc/Child/wait(c)!;
-               Try/pure(())"#,
+               Io/Try/pure(())"#,
             Unflushed {
                 behind: with_child(false),
                 asked: AtomicBool::new(false),
@@ -448,7 +448,7 @@ fn a_failure_to_hand_on_outlives_the_wait_that_met_it() {
         exit_code(
             r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped() })!;
                let cut() -> Io({}) =>
-                   let _ = Try/run(Proc/Child/wait(c))!;
+                   let _ = Io/Try/run(Proc/Child/wait(c))!;
                    Monad/pure(());
                let after() -> Io({}) =>
                    let () = Monad/lift(Io/yield())!;
@@ -458,7 +458,7 @@ fn a_failure_to_hand_on_outlives_the_wait_that_met_it() {
                    Monad/lift(Io/yield());
                let () = Io/select([cut(), after()])!;
                let _ = Proc/Child/wait(c)!;
-               Try/pure(())"#,
+               Io/Try/pure(())"#,
             UnflushedOnce {
                 behind: with_child(false),
                 asked: AtomicUsize::new(0),
@@ -474,8 +474,8 @@ fn a_failure_to_hand_on_outlives_the_wait_that_met_it() {
 fn the_failures_std_absorbs_by_design_are_absorbed() {
     assert_eq!(
         exit_code(
-            r#"let answered = Try/run(/std/http/perform(/std/http/Request/get(/std/http/Url/of_str("http://h/"))))!;
-               match answered | success(_) => Try/pure(()) | failure(_) => Try/raise(Io/Error/of(Io/Error/closed())) end"#,
+            r#"let answered = Io/Try/run(/std/http/perform(/std/http/Request/get(/std/http/Url/of_str("http://h/"))))!;
+               match answered | success(_) => Io/Try/pure(()) | failure(_) => Io/Try/raise(Io/Error/of(Io/Error/closed())) end"#,
             denying(
                 MockHost::builder()
                     .net([("h:80", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")])
@@ -489,7 +489,7 @@ fn the_failures_std_absorbs_by_design_are_absorbed() {
     assert_eq!(
         exit_code(
             r#"let _ = Proc/Child/spawn(s, Proc/new("x", []))!;
-               Try/pure(())"#,
+               Io/Try/pure(())"#,
             denying(with_child(true), HostOp::ProcKill),
         ),
         0
@@ -531,10 +531,9 @@ fn a_bytes_payload_arrives_whole() {
     let compiled = compile(
         r#"
         use /std/{Io, Path, Proc}
-        use /std/Io/{Try}
         let main() -> Io({}) =>
-        let r = Try/run(Proc/cwd())!;
-        match r | success(p) => Io/bind(Try/run(Io/write(Proc/stdout, Path/to_bytes(p))), (_) => Io/pure(())) | failure(_) => Io/pure(()) end;
+        let r = Io/Try/run(Proc/cwd())!;
+        match r | success(p) => Io/bind(Io/Try/run(Io/write(Proc/stdout, Path/to_bytes(p))), (_) => Io/pure(())) | failure(_) => Io/pure(()) end;
         main()
         "#,
     )
@@ -638,10 +637,9 @@ fn furnished() -> (MockHost, MockIo) {
 fn told(program: &str) -> String {
     let source = fill!(
         r#"use /std/{File, Io, Path, Proc, Serial, Show, Tty, print, tcp}
-use /std/Io/{Try}
-        let program() -> Try(Io/Error, {}) =>
+        let program() -> Io/Try(Io/Error, {}) =>
             ${program};
-        Io/bind(Try/run(program()), (ended) =>
+        Io/bind(Io/Try/run(program()), (ended) =>
             print(match ended | success(()) => "answered" | failure(why) => Show/show(why) end))"#,
         program
     );
@@ -674,23 +672,23 @@ fn a_resource_used_past_its_scope_is_closed() {
         (peer, "Io/finish(r)"),
         (
             r#"tcp/Listener/listen(s, "h", tcp/Port/of_nat(80))"#,
-            "Try/scope((c) => Try/bind(tcp/Listener/accept(c, r), (_) => Try/pure(())))",
+            "Io/Try/scope((c) => Io/Try/bind(tcp/Listener/accept(c, r), (_) => Io/Try/pure(())))",
         ),
     ];
 
     for (open, used) in uses {
         let within = fill!(
-            "Try/scope((s) =>
+            "Io/Try/scope((s) =>
                 let r = ${open}!;
                 let _ = ${used}!;
-                Try/pure(()))",
+                Io/Try/pure(()))",
             open,
             used
         );
         let past = fill!(
-            "let r = Try/scope((s) => ${open})!;
+            "let r = Io/Try/scope((s) => ${open})!;
             let _ = ${used}!;
-            Try/pure(())",
+            Io/Try/pure(())",
             open,
             used
         );
@@ -703,14 +701,14 @@ fn a_resource_used_past_its_scope_is_closed() {
 /// A scope is a value too: a file opened into one that has ended is closed as it is opened, so the open answers and its first use is `closed`; and a resource closed already is closed again with nothing said.
 #[test]
 fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
-    let open = r#"let s = Try/scope((s) => Try/pure(s))!;
+    let open = r#"let s = Io/Try/scope((s) => Io/Try/pure(s))!;
             let f = File/open(s, Path/of_str("a"), File/Mode/read())!;"#;
 
     let used = |used: &str| {
         told(&format!(
             "{open}
             let _ = {used}!;
-            Try/pure(())"
+            Io/Try/pure(())"
         ))
     };
 

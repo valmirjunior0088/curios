@@ -90,7 +90,6 @@ fn an_immediate_arm_payload_survives_arithmetic_in_a_loop() {
     run_text(
         r#"
         use /std/{Byte, Bytes, Nat, Option, Str, Io, Proc}
-        use /std/Io/{Try}
 
         induct L : Type
         | stop(Nat)
@@ -110,7 +109,7 @@ fn an_immediate_arm_payload_survives_arithmetic_in_a_loop() {
             end;
 
         let entry() -> /std/Io({}) =>
-            let bytes = match Try/run(Io/read(Proc/stdin, 16))!
+            let bytes = match Io/Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b
                 | success(ended()) => 0x[]
                 | failure(_) => 0x[]

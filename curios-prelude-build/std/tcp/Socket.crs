@@ -1,5 +1,4 @@
 use /std/{Bytes, Str, Bool, List, Io}
-use /std/Io/{Try}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve_each}
 use /std/internal/{Handle, Status, naming}
@@ -23,17 +22,17 @@ satisfy Io/Close(Socket) {
     close(c) => Io/release(c.closing),
 }
 
-let release_raising(@A: Type, r: Io/Release, e: Io/Error) -> Try(Io/Error, A) =>
+let release_raising(@A: Type, r: Io/Release, e: Io/Error) -> Io/Try(Io/Error, A) =>
     let () = Io/release(r)!;
-    Try/raise(e);
+    Io/Try/raise(e);
 
 --- Create a socket for the family of this address: `ok` beside its handle, or the status of the failure.
 foreign socket_open(Bytes) -> {status: Nat, handle: Handle};
 
-let opened(addr: Bytes) -> Try(Io/Error, Handle) =>
+let opened(addr: Bytes) -> Io/Try(Io/Error, Handle) =>
     let reply = socket_open(addr)!;
     let () = Status/succeeded(reply.status)!;
-    Try/pure(reply.handle);
+    Io/Try/pure(reply.handle);
 
 --- Start connecting this socket to this address: `ok`, or the status of the failure.
 foreign socket_connect(Handle, Bytes) -> Nat;
@@ -42,7 +41,7 @@ foreign socket_connect(Handle, Bytes) -> Nat;
 foreign socket_finish_connect(Handle) -> Nat;
 
 --- The connect under way on `h` ended, once a watch of it for writing is ready, and waited on again while it is still under way.
-let settle(h: Handle) -> Try(Io/Error, {}) =>
+let settle(h: Handle) -> Io/Try(Io/Error, {}) =>
     let () = Handle/wait(h, Handle/Interest/writable)!;
     let (_, settled) =
         Handle/retried(
@@ -54,7 +53,7 @@ let settle(h: Handle) -> Try(Io/Error, {}) =>
     Status/answer(settled);
 
 --- `h` connected to `addr`: at once, or once the connect the host started has settled.
-let connected(h: Handle, addr: Bytes) -> Try(Io/Error, {}) =>
+let connected(h: Handle, addr: Bytes) -> Io/Try(Io/Error, {}) =>
     let status = socket_connect(h, addr)!;
     match Status/of_code(status)
     | blocked() => settle(h)
@@ -64,20 +63,20 @@ let connected(h: Handle, addr: Bytes) -> Try(Io/Error, {}) =>
 --- Upgrade this socket to a TLS client stream for this server name: `ok`, or the status of the failure.
 foreign tls_start(Handle, Bytes) -> Nat;
 
-let upgrade(h: Handle, host: Str, tls: Bool) -> Try(Io/Error, {}) =>
+let upgrade(h: Handle, host: Str, tls: Bool) -> Io/Try(Io/Error, {}) =>
     match tls
     | true =>
         let status = tls_start(h, Str/to_bytes(host))!;
         Status/succeeded(status)
-    | false => Try/pure(())
+    | false => Io/Try/pure(())
     end;
 
-let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Try(Io/Error, Socket) =>
+let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Io/Try(Io/Error, Socket) =>
     let h = opened(addr)!;
     let closing = owned(s, h)!;
-    let () = Try/rescue(connected(h, addr), (e) => release_raising(closing, e))!;
-    let () = Try/rescue(upgrade(h, host, tls), (e) => release_raising(closing, e))!;
-    Try/pure(Socket { handle = h, closing = closing });
+    let () = Io/Try/rescue(connected(h, addr), (e) => release_raising(closing, e))!;
+    let () = Io/Try/rescue(upgrade(h, host, tls), (e) => release_raising(closing, e))!;
+    Io/Try/pure(Socket { handle = h, closing = closing });
 
 -- A connection to the first of the addresses a name resolved to that takes one, each tried in its turn: `addr`, and then those of `rest`. Where none takes one, the failure of the first is the answer: the system lists an address this machine cannot reach after those it can, so the last to fail says the least of the peer.
 let connect_each(
@@ -86,29 +85,29 @@ let connect_each(
     addr: Bytes,
     rest: List(Bytes),
     tls: Bool,
-) -> Try(Io/Error, Socket) =>
+) -> Io/Try(Io/Error, Socket) =>
     match rest
     | [] => connect_addr(s, host, addr, tls)
     | [next, ..more] =>
-        let tried = Try/run(connect_addr(s, host, addr, tls))!;
+        let tried = Io/Try/run(connect_addr(s, host, addr, tls))!;
         match tried
-        | success(socket) => Try/pure(socket)
-        | failure(why) => Try/map_failure(connect_each(s, host, next, more, tls), (_) => why)
+        | success(socket) => Io/Try/pure(socket)
+        | failure(why) => Io/Try/map_failure(connect_each(s, host, next, more, tls), (_) => why)
         end
     end;
 
 -- A connection to `host` at `port`, under TLS or in the clear, whose failure names them.
-let connecting(s: Io/Scope, host: Str, port: Port, tls: Bool) -> Try(Io/Error, Socket) =>
+let connecting(s: Io/Scope, host: Str, port: Port, tls: Bool) -> Io/Try(Io/Error, Socket) =>
     naming(
         Io/Error/address(host, port),
-        Try/bind(
+        Io/Try/bind(
             resolve_each(host, port),
             (found) => connect_each(s, host, found.first, found.rest, tls)));
 
 --- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the first is the answer where none takes the connection. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, `Io/finish` its last act: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
-pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Socket) =>
+pub let connect(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Socket) =>
     connecting(s, host, port, false);
 
 --- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one. The handshake is made by the first read, write or finish, so a certificate that is refused is that call's failure and not this one's.
-pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Socket) =>
+pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Socket) =>
     connecting(s, host, port, true);

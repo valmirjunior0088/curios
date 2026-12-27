@@ -10,7 +10,6 @@ pub use Child/{let Child}
 mod Pipe
 
 use /std/{Byte, Bytes, Str, List, Option, Path, Io}
-use /std/Io/{Try}
 use /std/internal/{Handle, Status, naming, read_to_end}
 
 --- How a child's standard stream is wired: shared with this process, piped to the parent, or attached to the null device.
@@ -60,44 +59,50 @@ pub let of_bytes(program: Path, args: List(Bytes)) -> Proc =>
 let asked(p: Proc) -> Io/Error/Subject =>
     Io/Error/program(p.program, p.cwd);
 
-let fed(i: Child/Sink, input: Bytes) -> Try(Io/Error, {}) =>
+let fed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
     let () = Io/write(i, input)!;
     Io/finish(i);
 
 -- A child that stops reading before its input is all written leaves the rest unread, which is its own to answer for: the broken pipe is no failure of the run.
-let feed(i: Child/Sink, input: Bytes) -> Try(Io/Error, {}) =>
-    Try/rescue(
+let feed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
+    Io/Try/rescue(
         fed(i, input),
         (e) =>
-            match e.why | broken_pipe() => Try/pure(()) | _ => Try/raise(e) end);
+            match e.why
+            | broken_pipe() => Io/Try/pure(())
+            | _ => Io/Try/raise(e)
+            end);
 
 -- The input written while both outputs are read, the first failure among the three answering for them and cancelling the others where they wait. The child is one whose three streams were piped, so each end is there to write or to read.
 let exchange(
     c: Child(Stdio/piped(), Stdio/piped(), Stdio/piped()),
     input: Bytes,
-) -> Try(Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
+) -> Io/Try(Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     let ((), (stdout, stderr)) =
-        Try/both(
+        Io/Try/both(
             feed(Child/stdin(c), input),
-            Try/both(read_to_end(Child/stdout(c)), read_to_end(Child/stderr(c))))!;
+            Io/Try/both(read_to_end(Child/stdout(c)), read_to_end(Child/stderr(c))))!;
     let exit = Child/wait(c)!;
-    Try/pure((exit = exit, stdout = stdout, stderr = stderr));
+    Io/Try/pure((exit = exit, stdout = stdout, stderr = stderr));
 
 --- `p` run to its end with `input` written to its standard input, which then ends, and both outputs captured, and how it ended. The input is written while the outputs are read, so neither stalls the other. A child that stops reading before it has read all of `input` leaves the rest unread, which is no failure of the run: how it ended is its own to say. A run cancelled where it waits has written part of the input and read part of the outputs, and its child is killed with its scope.
-pub let run(p: Proc, input: Bytes) -> Try(Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
+pub let run(
+    p: Proc,
+    input: Bytes,
+) -> Io/Try(Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     naming(
         asked(p),
-        Try/scope((s) =>
+        Io/Try/scope((s) =>
             let piped =
                 Proc { ..p, stdin = Stdio/piped(), stdout = Stdio/piped(), stderr = Stdio/piped() };
             let c = Child/spawn(s, piped)!;
             exchange(c, input)));
 
 --- `p` run with its streams as wired, and how it ended. The keys that interrupt and quit are the child's meanwhile where it talks to its user, as `Child/wait` says. Nothing is left to read an output `p` pipes: what the child writes to it is held until the child has ended, and then dropped. Wired `Stdio/null()`, it is not held at all.
-pub let status(p: Proc) -> Try(Io/Error, Exit) =>
+pub let status(p: Proc) -> Io/Try(Io/Error, Exit) =>
     naming(
         asked(p),
-        Try/scope((s) =>
+        Io/Try/scope((s) =>
             let c = Child/spawn(s, p)!;
             Child/wait(c)));
 
@@ -130,10 +135,10 @@ pub let env(name: Str) -> Io(Option(Bytes)) =>
 foreign proc_cwd() -> {status: Nat, path: Bytes};
 
 --- The working directory of this process.
-pub let cwd() -> Try(Io/Error, Path) =>
+pub let cwd() -> Io/Try(Io/Error, Path) =>
     let reply = proc_cwd()!;
     let () = Status/succeeded(reply.status)!;
-    Try/pure(Path/of_bytes(reply.path));
+    Io/Try/pure(Path/of_bytes(reply.path));
 
 --- Ask the run to end with this code where the program next waits on the host; the first code asked stands.
 foreign proc_exit(Byte) -> {};

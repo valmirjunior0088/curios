@@ -9,20 +9,19 @@ use {crate::test_support::*, curios_common::fill};
 fn a_try_region_over_io_sequences_io_actions_and_results() {
     let source = r#"
         use /std/{Nat, Str, Result, Io, print}
-        use /std/Io/{Try}
-        pub let step(n: Nat) -> Try(Str, Nat) =>
+        pub let step(n: Nat) -> Io/Try(Str, Nat) =>
             let _ = print("s")!;
             let m = Result/success(n + 1)!;
             match m == 3
-            | true => Try/raise("three")
-            | false => Try/pure(m)
+            | true => Io/Try/raise("three")
+            | false => Io/Try/pure(m)
             end;
-        pub let twice() -> Try(Str, Nat) =>
+        pub let twice() -> Io/Try(Str, Nat) =>
             let a = step(1)!;
             let b = step(a)!;
-            Try/pure(b);
+            Io/Try/pure(b);
         let entry() -> /std/Io({}) =>
-            let outcome = Try/run(Try/rescue(twice(), (e) => Try/pure(Str/length(e))))!;
+            let outcome = Io/Try/run(Io/Try/rescue(twice(), (e) => Io/Try/pure(Str/length(e))))!;
             match outcome
             | success(n) => print(Nat/to_str(n))
             | failure(e) => print(e)
@@ -39,18 +38,17 @@ fn a_try_region_over_io_sequences_io_actions_and_results() {
 fn a_try_region_over_io_takes_every_declared_edge() {
     let source = r#"
         use /std/{Nat, Str, Result, Io, print}
-        use /std/Io/{Try}
-        pub let sync(n: Nat) -> Try(Str, Nat) =>
+        pub let sync(n: Nat) -> Io/Try(Str, Nat) =>
             let _ = print("i")!;
-            Try/pure(n * 2);
-        pub let body() -> Try(Str, Nat) =>
+            Io/Try/pure(n * 2);
+        pub let body() -> Io/Try(Str, Nat) =>
             let a = sync(2)!;
             let _ = print("a")!;
             let b = Result/success(a + 1)!;
             let _ = Result/raise(@Str, @{}, "stop")!;
-            Try/pure(b);
+            Io/Try/pure(b);
         pub let program() -> Io({}) =>
-            let outcome = Try/run(body())!;
+            let outcome = Io/Try/run(body())!;
             match outcome
             | success(n) => print(Nat/to_str(n))
             | failure(e) => print(e)
@@ -405,11 +403,10 @@ fn an_io_tail_is_embedded_by_the_lift_written_at_it() {
 fn a_format_print_lifts_into_a_try_region() {
     let source = r#"
         use /std/{Str, Io, Fmt}
-        use /std/Io/{Try}
-        let first() -> Try(Str, {}) =>
+        let first() -> Io/Try(Str, {}) =>
             let _ = Fmt/print("a %\n")(1)!;
             let _ = Fmt/print("b %\n")(2)!;
-            Try/pure(());
+            Io/Try/pure(());
         first()
         "#;
 
@@ -610,13 +607,12 @@ fn an_edge_that_does_not_fit_is_told_by_its_declared_type() {
     let error = typecheck(
         r#"
         use /std/{Nat, Str, Result, Io}
-        use /std/Io/{Try}
         let parsed() -> Result(Str, Nat) =>
             Result/failure("no");
-        let read() -> Try(Io/Error, Nat) =>
+        let read() -> Io/Try(Io/Error, Nat) =>
             let n = parsed()!;
-            Try/pure(n);
-        let _ = Try/run(read())!;
+            Io/Try/pure(n);
+        let _ = Io/Try/run(read())!;
         Io/pure(())
         "#,
     )
@@ -638,9 +634,8 @@ fn an_edge_that_waits_for_what_nothing_settles_is_told_so() {
     let error = typecheck(
         r#"
         use /std/{Nat, Io, Test}
-        use /std/Io/{Try}
         let counted() -> Test({}) =>
-            let n = Try/scope((_) => Try/pure(1))!;
+            let n = Io/Try/scope((_) => Io/Try/pure(1))!;
             Test/equal(n, 1);
         Io/pure(())
         "#,
@@ -662,7 +657,6 @@ fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_inste
     let error = typecheck(
         r#"
         use /std/{Result, Io, File, Path, print}
-        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             let text = File/read_all(Path/of_str("notes.txt"))!;
             print("read");
@@ -672,12 +666,14 @@ fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_inste
     .expect_err("a `Try` has no edge into `Io`");
 
     assert!(
-        error.contains("needed to sequence a `(A) => Try(Io/Error, A)` action in this `Io` region"),
+        error.contains(
+            "needed to sequence a `(A) => Io/Try(Io/Error, A)` action in this `Io` region"
+        ),
         "expected the missing edge, got: {error}"
     );
     assert!(
         error.contains(
-            "`Try/run` hands the action's `Result` back to this region\n│  a region whose own type is a `Try` sequences it"
+            "`Io/Try/run` hands the action's `Result` back to this region\n│  a region whose own type is `Io/Try` sequences it"
         ),
         "expected what is written instead, got: {error}"
     );
@@ -696,7 +692,6 @@ fn what_runs_a_try_is_offered_only_where_its_region_takes_an_io() {
             fill!(
                 r#"
                 use /std/{Nat, Str, List, Option, Io}
-                use /std/Io/{Try}
                 use /std/ops/{Monad}
                 pub struct Job(A: Type): pub Type {
                     Io(A),
@@ -708,7 +703,7 @@ fn what_runs_a_try_is_offered_only_where_its_region_takes_an_io() {
                 satisfy Monad/Lift(Io, Job) {
                     lift(action) => Job { action },
                 }
-                let entry(t: Try(Str, Nat)) -> ${region} => let _ = ${action}!; ${answer};
+                let entry(t: Io/Try(Str, Nat)) -> ${region} => let _ = ${action}!; ${answer};
                 Io/pure(())
                 "#,
                 region = region,
@@ -719,15 +714,19 @@ fn what_runs_a_try_is_offered_only_where_its_region_takes_an_io() {
 
         let error = typecheck(&entry("t")).expect_err("no edge carries a `Try` there");
         assert!(
-            error.contains("a region whose own type is a `Try` sequences it"),
+            error.contains("a region whose own type is `Io/Try` sequences it"),
             "{region}: {error}"
         );
         assert_eq!(
-            error.contains("`Try/run` hands the action's"),
+            error.contains("`Io/Try/run` hands the action's"),
             takes,
             "{region}: {error}"
         );
-        assert_eq!(typecheck(&entry("Try/run(t)")).is_ok(), takes, "{region}");
+        assert_eq!(
+            typecheck(&entry("Io/Try/run(t)")).is_ok(),
+            takes,
+            "{region}"
+        );
     }
 }
 
@@ -738,20 +737,19 @@ fn an_action_of_its_regions_own_family_is_told_the_argument_they_part_in() {
         fill!(
             r#"
             use /std/{Nat, Str, Result, Io}
-            use /std/Io/{Try}
             let entry(t: ${family}(Nat, {})) -> ${family}(Str, {}) => let _ = ${action}!; ${family}/${pure}(());
             Io/pure(())
             "#,
             family = family,
             action = action,
             pure = match family {
-                "Try" => "pure",
+                "Io/Try" => "pure",
                 _ => "success",
             },
         )
     };
 
-    for family in ["Try", "Result"] {
+    for family in ["Io/Try", "Result"] {
         let error = typecheck(&entry(family, "t")).expect_err("no edge joins the two");
         assert!(
             error.contains(
@@ -850,7 +848,6 @@ fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
         fill!(
             r#"
             use /std/{Nat, Str, List, Option, Result, Io, Test}
-            use /std/Io/{Try}
             ${body}
             Io/pure(())
             "#,
@@ -858,25 +855,28 @@ fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
         )
     };
     let types = "type mismatch";
-    let run = "`Try/run` makes it an `Io` that hands its `Result` back";
+    let run = "`Io/Try/run` makes it an `Io` that hands its `Result` back";
 
     for (body, told) in [
         (
             "let entry(t: Test({})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
             types,
         ),
-        ("let entry(t: Test({})) -> Try(Str, {}) => t;", types),
-        ("let entry(t: Try(Nat, {})) -> Try(Str, {}) => t;", types),
+        ("let entry(t: Test({})) -> Io/Try(Str, {}) => t;", types),
+        (
+            "let entry(t: Io/Try(Nat, {})) -> Io/Try(Str, {}) => t;",
+            types,
+        ),
         (
             "let entry(r: Result(Nat, {})) -> Result(Str, {}) => r;",
             types,
         ),
         ("let entry(xs: List(Nat)) -> Option(Nat) => xs;", types),
         (
-            "let entry(t: Try(Nat, {})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
+            "let entry(t: Io/Try(Nat, {})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
             run,
         ),
-        ("let entry(t: Try(Nat, {})) -> Io({}) => t;", run),
+        ("let entry(t: Io/Try(Nat, {})) -> Io({}) => t;", run),
     ] {
         let error = typecheck(&declared(body)).expect_err("no edge carries the one to the other");
         assert!(error.contains(told), "{body}: {error}");
@@ -884,7 +884,7 @@ fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
     }
 
     typecheck(&declared(
-        "let entry(t: Try(Nat, {})) -> Io({}) => let _ = Io/select([Try/run(t)])!; Io/pure(());",
+        "let entry(t: Io/Try(Nat, {})) -> Io({}) => let _ = Io/select([Io/Try/run(t)])!; Io/pure(());",
     ))
     .expect("what the report names is what a program writes");
 }
@@ -896,7 +896,6 @@ fn a_mismatch_advises_a_lift_where_an_edge_may_stand() {
         fill!(
             r#"
             use /std/{Nat, Str, Io, Test}
-            use /std/Io/{Try}
             use /std/ops/{Monad}
             pub struct Job(A: Type): pub Type {
                 Io(A),
@@ -914,7 +913,7 @@ fn a_mismatch_advises_a_lift_where_an_edge_may_stand() {
 
     for (signature, stands) in [
         ("let entry(a: Io({})) -> Test({})", true),
-        ("let entry(a: Try(Str, {})) -> Test({})", true),
+        ("let entry(a: Io/Try(Str, {})) -> Test({})", true),
         (
             "let entry(@M: (Type) -> Type, use Monad(M), use Monad/Lift(Io, M), a: Io(Nat)) -> M(Nat)",
             true,

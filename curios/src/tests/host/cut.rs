@@ -20,9 +20,8 @@ fn raced(imports: &str, action: &str) -> String {
     fill!(
         r#"
         use /std/{Nat, List, Io, Proc, print}
-        use /std/Io/{Try}
         ${imports}
-        let action() -> Try(Io/Error, {}) =>
+        let action() -> Io/Try(Io/Error, {}) =>
             ${action};
         let cutter(k: Nat) -> Io({}) =>
             match k
@@ -33,7 +32,7 @@ fn raced(imports: &str, action: &str) -> String {
             let arguments = Proc/args()!;
             let ended =
                 Io/select([
-                    Io/bind(Try/run(action()), (_) => Io/pure(true)),
+                    Io/bind(Io/Try/run(action()), (_) => Io/pure(true)),
                     Io/bind(cutter(List/length(arguments)), (()) => Io/pure(false))])!;
             print(match ended | true => "ended" | false => "cut" end);
         program()
@@ -46,11 +45,11 @@ fn raced(imports: &str, action: &str) -> String {
 /// An action that opens through `open` into a scope of its own, `s`, and holds what it opened for two passes before the scope ends.
 fn opening(open: &str) -> String {
     fill!(
-        r#"Try/scope((s) =>
+        r#"Io/Try/scope((s) =>
                 let _ = ${open}!;
                 let () = Io/yield()!;
                 let () = Io/yield()!;
-                Try/pure(()))"#,
+                Io/Try/pure(()))"#,
         open
     )
 }
@@ -92,11 +91,11 @@ fn a_file_a_release_opens_into_its_scope_is_closed() {
         "use /std/{File, Path}\n        use /std/ops/{Monad}",
         r#"
             let opening(s: Io/Scope) -> Io({}) =>
-                let _ = Try/run(File/open(s, Path/of_str("data.txt"), File/Mode/read()))!;
+                let _ = Io/Try/run(File/open(s, Path/of_str("data.txt"), File/Mode/read()))!;
                 Monad/lift(Io/yield());
-            Try/scope((s) =>
+            Io/Try/scope((s) =>
                 let _ = Io/defer(s, opening(s))!;
-                Try/pure(()))"#,
+                Io/Try/pure(()))"#,
         || MockHost::builder().files([("data.txt", "x")]),
         true,
     );
@@ -140,14 +139,13 @@ fn a_connection_that_waits_to_be_made_is_closed() {
 /// A connection made in a scope whose body writes a message and ends it, beside a branch that yields a pass for each of its arguments and then answers, which drops the scope wherever it waits by then.
 const CONNECTION_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc}
-    use /std/Io/{Try}
     use /std/tcp/{Socket}
-    let ending(s: Io/Scope) -> Try(Io/Error, {}) =>
+    let ending(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
         let c = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!;
         let () = Io/write(c, 0x[0x61])!;
         Io/finish(c);
     let connected() -> Io({}) =>
-        Io/bind(Try/run(Try/scope((s) => ending(s))), (_) => Io/pure(()));
+        Io/bind(Io/Try/run(Io/Try/scope((s) => ending(s))), (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
@@ -211,7 +209,7 @@ fn an_accepted_connection_is_closed() {
     swept(
         "use /std/tcp/{Listener}",
         &opening(
-            r#"Try/bind(Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080)), (l) => Listener/accept(s, l))"#,
+            r#"Io/Try/bind(Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080)), (l) => Listener/accept(s, l))"#,
         ),
         || MockHost::builder().inbound(["ping"]),
         true,
@@ -223,7 +221,7 @@ fn an_accepted_connection_is_closed() {
 fn served_connections_are_closed() {
     swept(
         "use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
-        r#"Try/raise(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
+        r#"Io/Try/raise(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
@@ -274,7 +272,7 @@ fn a_server_cut_at_any_pass_leaves_no_connection_open() {
 fn served_tls_connections_and_their_configuration_are_closed() {
     swept(
         "use /std/{Str}\n        use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
-        r#"Try/raise(
+        r#"Io/Try/raise(
                 Listener/serve_tls(
                     "0.0.0.0",
                     /std/tcp/Port/of_nat(8443),
@@ -318,18 +316,17 @@ fn a_child_is_ended_and_its_pipes_are_closed() {
 /// A wait for a child whose output is piped, beside a branch that yields a pass for each of its arguments and then answers, which drops the wait wherever it waits by then; and then the output read to its end, with what the wait had taken of it by that pass.
 const WAIT_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc, print}
-    use /std/Io/{Try}
     use /std/ops/{Monad}
     let cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
         | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
         end;
-    let program(passes: Nat) -> Try(Io/Error, {}) =>
-        Try/scope((s) =>
+    let program(passes: Nat) -> Io/Try(Io/Error, {}) =>
+        Io/Try/scope((s) =>
             let c = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
             let waits() -> Io({}) =>
-                let _ = Try/run(Proc/Child/wait(c))!;
+                let _ = Io/Try/run(Proc/Child/wait(c))!;
                 Monad/pure(());
             let () = Io/select([waits(), cutter(passes)])!;
             let output = Io/Reader/new(Proc/Child/stdout(c))!;
@@ -337,7 +334,7 @@ const WAIT_CUT: &str = r#"
             Io/write(Proc/stdout, read));
     let main() -> Io({}) =>
         let arguments = Proc/args()!;
-        let ended = Try/run(program(List/length(arguments)))!;
+        let ended = Io/Try/run(program(List/length(arguments)))!;
         match ended | success(()) => Io/pure(()) | failure(e) => print(/std/Show/show(e)) end;
     main()
     "#;
@@ -364,7 +361,7 @@ fn a_wait_for_a_child_cut_at_any_pass_loses_nothing() {
 fn a_sleep_leaves_no_deadline() {
     swept(
         "use /std/time/{Duration}\n        use /std/ops/{Monad}",
-        "Try/scope((_) => Monad/lift(Io/bind(Io/sleep(Duration/of_millis(5)), (()) => Io/pure(()))))",
+        "Io/Try/scope((_) => Monad/lift(Io/bind(Io/sleep(Duration/of_millis(5)), (()) => Io/pure(()))))",
         MockHost::builder,
         false,
     );

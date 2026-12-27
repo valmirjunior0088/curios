@@ -92,7 +92,7 @@ fn spread_calls_and_nested_packed_literals_remain_breakable() {
 #[test]
 fn a_wrapped_argument_does_not_flatten_the_calls_later_arguments() {
     let output = canonical_within_width(
-        "pub let spawn(cmd: Command) -> Try(Io/Error, Child) =>\n\
+        "pub let spawn(cmd: Command) -> Io/Try(Io/Error, Child) =>\n\
          let _ = env_checked(cmd.env)!;\n\
          let reply = proc_spawn([Str/to_bytes(cmd.program), ..List/map(cmd.args, Str/to_bytes)], match cmd.cwd | some(p) => Path/to_bytes(p) | none() => 0x[] end, List/map(cmd.env, env_entry), stdio_of(cmd.stdin), stdio_of(cmd.stdout), stdio_of(cmd.stderr))!;\n\
          reply;\n",

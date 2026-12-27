@@ -2931,7 +2931,7 @@ impl Displayed<'_> {
                                     ));
                                 }
                                 f.stating(format_args!(
-                                    "a region whose own type is a {} sequences it",
+                                    "a region whose own type is {} sequences it",
                                     Code(family.spelled(spelling))
                                 ));
                             }

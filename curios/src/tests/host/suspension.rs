@@ -106,12 +106,11 @@ fn a_program_suspended_on_an_empty_cell_alone_ends_reporting_the_deadlock() {
     let (code, output, _) = ended(
         r#"
         use /std/{Io}
-        use /std/Io/{Future}
         use /std/ops/{Monad}
         let told() -> Io({}) => /std/print("released|");
         let entry() -> /std/Io({}) =>
-            let never = Future/new(@{})!;
-            let _ = Io/scope((scope) => let _ = Io/defer(scope, told())!; Monad/lift(Io/bind(Future/wait(never), (_) => /std/print("resumed|"))))!;
+            let never = Io/Future/new(@{})!;
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, told())!; Monad/lift(Io/bind(Io/Future/wait(never), (_) => /std/print("resumed|"))))!;
             /std/print("after|");
         entry()
         "#,
@@ -445,9 +444,8 @@ fn the_real_host_sleeps_a_suspension_on_a_timer_until_its_instant() {
     let source = fill!(
         r#"
         use /std/{Io, Str, Path, File}
-        use /std/Io/{Try}
         use /std/time/{Instant, Duration}
-        let main() -> Try(Io/Error, {}) =>
+        let main() -> Io/Try(Io/Error, {}) =>
             let start = Instant/now()!;
             let _ = Io/sleep(Duration/of_millis(30))!;
             let slept = Duration/to_millis(Instant/diff(Instant/now()!, start));
@@ -481,9 +479,8 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_fifo() {
     let source = fill!(
         r#"
         use /std/{Io, Str, Path, File}
-        use /std/Io/{Try}
-        let main() -> Try(Io/Error, {}) =>
-            let (read, marked) = Io/both(Try/run(File/read_all(Path/of_str("${fifo}"))), Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
+        let main() -> Io/Try(Io/Error, {}) =>
+            let (read, marked) = Io/both(Io/Try/run(File/read_all(Path/of_str("${fifo}"))), Io/Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
             let _ = marked!;
             let bytes = read!;
             File/write_all(Path/of_str("${report}"), bytes);
@@ -619,10 +616,9 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_row_answered_later() {
     let program = compiled(&fill!(
         r#"
         use /std/{Io, Str, Path, File, Nat}
-        use /std/Io/{Try}
         foreign fetch(Nat) -> Nat;
-        let main() -> Try(Io/Error, {}) =>
-            let (n, marked) = Io/both(fetch(3), Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
+        let main() -> Io/Try(Io/Error, {}) =>
+            let (n, marked) = Io/both(fetch(3), Io/Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
             let _ = marked!;
             File/write_all(Path/of_str("${report}"), Str/to_bytes(Nat/to_str(n)));
         main()

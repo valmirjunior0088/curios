@@ -1,6 +1,5 @@
 -- toml-test's TOML 1.0 documents, decoded by `Toml/decode`: each invalid one refused, and each valid one read to the value the tagged JSON beside it states, compared as toml-test compares the two, a NaN of either sign a NaN and floats as IEEE compares them. The one argument is the directory holding toml-test's lists and cases; every case answered otherwise is named, and the program fails where any is.
-use /std/{Str, List, Option, Result, Proc, Fmt, Json, Toml, Map, Path, File, Int, Flt, Bool}
-use /std/Io/{Try}
+use /std/{Str, List, Option, Result, Proc, Fmt, Json, Toml, Map, Path, File, Int, Flt, Bool, Io}
 use /std/ops/{Monad}
 use /std/time/{Date, Time, DateTime, OffsetDateTime}
 
@@ -60,39 +59,39 @@ let agree(value: Toml, expected: Json) -> Bool =>
     end;
 
 --- The file at `name` under `root`, as text where it is text.
-let text(root: Path, name: Str) -> Try(Str, Option(Str)) =>
+let text(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
     let bytes =
-        Try/map_failure(
+        Io/Try/map_failure(
             File/read_all(Path/join(root, Path/of_str(name))),
             (_) => Str/concat("cannot read ", name))!;
-    Try/pure(Result/to_option(Str/try_of_bytes(bytes)));
+    Io/Try/pure(Result/to_option(Str/try_of_bytes(bytes)));
 
 --- What is wrong with the case `name` under `root`, or nothing.
-let judged(root: Path, name: Str) -> Try(Str, Option(Str)) =>
+let judged(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
     let source = text(root, name)!;
     let decoded = Option/bind(source, (s: Str) => Result/to_option(Toml/decode(s)));
     match (Str/starts_with(name, "invalid/"), decoded)
-    | (true, none()) => Try/pure(Option/none())
+    | (true, none()) => Io/Try/pure(Option/none())
     | (true, some(_)) =>
-        Try/pure(Option/some(Str/concat(name, " is read, which a decoder must refuse")))
+        Io/Try/pure(Option/some(Str/concat(name, " is read, which a decoder must refuse")))
     | (false, none()) =>
-        Try/pure(Option/some(Str/concat(name, " is refused, which a decoder must read")))
+        Io/Try/pure(Option/some(Str/concat(name, " is refused, which a decoder must read")))
     | (false, some(table)) =>
         let tagged = Str/concat(Option/unwrap_or(Str/strip_suffix(name, "toml"), name), "json");
         let json = text(root, tagged)!;
         match Option/bind(json, (s: Str) => Result/to_option(Json/decode(s)))
-        | none() => Try/raise(Str/concat(tagged, " is no JSON"))
+        | none() => Io/Try/raise(Str/concat(tagged, " is no JSON"))
         | some(expected) =>
             match agree(Toml/table(table), expected)
-            | true => Try/pure(Option/none())
+            | true => Io/Try/pure(Option/none())
             | false =>
-                Try/pure(
+                Io/Try/pure(
                     Option/some(Str/concat(name, " is read to a value other than its JSON states")))
             end
         end
     end;
 
-let execute() -> Try(Str, {}) =>
+let execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let given =
         Option/to_result(List/first(arguments), "the corpus's directory is the one argument")!;
@@ -103,8 +102,8 @@ let execute() -> Try(Str, {}) =>
     let wrong = List/filter_map(answers, (answer: Option(Str)) => answer);
     let () = Monad/lift(Fmt/print("% cases\n")(List/length(cases)))!;
     match List/length(wrong)
-    | 0 => Try/pure(())
-    | count => Try/raise(Str/join([Fmt/render("% answered otherwise:")(count), ..wrong], "\n"))
+    | 0 => Io/Try/pure(())
+    | count => Io/Try/raise(Str/join([Fmt/render("% answered otherwise:")(count), ..wrong], "\n"))
     end;
 
 execute()

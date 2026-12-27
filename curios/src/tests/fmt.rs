@@ -22,10 +22,9 @@ fn print_partial_evaluation_reduces_residual() {
     // End-to-end residue guard for the staging stack on `Fmt/print("% is %")(name)(30)` with a *runtime* first argument. The ANF `evaluate` pass folds the closed prefix — the format-string parse (Parse combinators and the segment UTF-8 revalidation included) runs at compile time and `Fmt/print(lit)` reifies as the curried hole-filling closure over a constant `Fmt` spine. What stays runtime is exactly the runtime work: specialized `go_with` over the spine, the runtime `Str` slot (`Str/trim` and stdin UTF-8 validation through `classify`, shown by `Show(Str)` identity), and the `Nat` slot (`Show(Nat)` = `Nat/to_str`'s digit producer). The single-entry `go_with` spine is then contified into the entry, so the boundary is pinned by the surviving `Nat/to_str` digit producer together with the absence of the generic `Fmt/print` driver and the compile-time `Parse` combinators.
     let source = r#"
         use /std/{Str, Bytes, Fmt, Io, Proc}
-        use /std/Io/{Try}
 
         let entry() -> /std/Io({}) =>
-            match Try/run(Io/read(Proc/stdin, 1024))!
+            match Io/Try/run(Io/read(Proc/stdin, 1024))!
             | success(bytes(bytes, @_)) =>
                 match Str/try_of_bytes(bytes)
                 | success(s) => Fmt/print("% is %")(Str/trim(s))(30)
@@ -74,10 +73,9 @@ fn print_runtime_args_specializes_spine() {
     // The mixed case: a literal format string with runtime hole arguments. The ANF `evaluate` pass folds the parse to a constant `Fmt` spine, and `specialize` unrolls `go_with` over it — the anf-optm module carries the minted spine items and neither the format-string parser nor the generic fold survives to codegen.
     let source = r#"
         use /std/{Str, Bytes, Fmt, Io, Proc}
-        use /std/Io/{Try}
 
         let entry() -> /std/Io({}) =>
-            match Try/run(Io/read(Proc/stdin, 1024))!
+            match Io/Try/run(Io/read(Proc/stdin, 1024))!
             | success(bytes(bytes, @_)) =>
                 match Str/try_of_bytes(bytes)
                 | success(s) => Fmt/print("% is %")(Str/trim(s))(30)
@@ -247,10 +245,9 @@ fn a_runtime_format_string_is_refused_by_its_written_type() {
     let refused = error(
         r#"
         use /std/{Str, Fmt, Io, Proc}
-        use /std/Io/{Try}
 
         let entry() -> /std/Io({}) =>
-            match Try/run(Io/read(Proc/stdin, 1024))!
+            match Io/Try/run(Io/read(Proc/stdin, 1024))!
             | success(bytes(bytes, @_)) =>
                 match Str/try_of_bytes(bytes)
                 | success(s) => Fmt/print(s)(3)

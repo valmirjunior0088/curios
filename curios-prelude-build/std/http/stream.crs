@@ -1,24 +1,23 @@
 use /std/{Bytes, Result, Io}
-use /std/Io/{Reader, Try}
 use /std/http/{Limits, Refusal, Framing, read}
 
 -- One piece of a body read through `r`, or how it went unread, holding the bytes that had arrived.
 let piece(
     @S: Type,
     use Io/Read(S),
-    r: Reader(S),
-    ask: (state: {}, held: Bytes) -> Reader/Step(held, {}, Refusal, Bytes),
-) -> Io(Result(Reader/Stop(Bytes, Refusal), Bytes)) =>
-    let read = Try/run(Reader/take(r, ask, ()))!;
+    r: Io/Reader(S),
+    ask: (state: {}, held: Bytes) -> Io/Reader/Step(held, {}, Refusal, Bytes),
+) -> Io(Result(Io/Reader/Stop(Bytes, Refusal), Bytes)) =>
+    let read = Io/Try/run(Io/Reader/take(r, ask, ()))!;
     match read
     | success(taken) => Io/pure(Result/success(taken))
-    | failure(refused(why)) => Io/pure(Result/failure(Reader/Stop/refused(why)))
+    | failure(refused(why)) => Io/pure(Result/failure(Io/Reader/Stop/refused(why)))
     | failure(ended(())) =>
-        let held = Reader/held(r)!;
-        Io/pure(Result/failure(Reader/Stop/ended(held)))
+        let held = Io/Reader/held(r)!;
+        Io/pure(Result/failure(Io/Reader/Stop/ended(held)))
     | failure(failed((), e)) =>
-        let held = Reader/held(r)!;
-        Io/pure(Result/failure(Reader/Stop/failed(held, e)))
+        let held = Io/Reader/held(r)!;
+        Io/pure(Result/failure(Io/Reader/Stop/failed(held, e)))
     end;
 
 -- The rest of a chunked body whose content so far is `content`, taken a chunk at a time: a chunk leaves the reader as it is decoded, and what arrived after it stays held.
@@ -26,12 +25,12 @@ let chunks(
     @S: Type,
     use Io/Read(S),
     limits: Limits,
-    r: Reader(S),
+    r: Io/Reader(S),
     content: Bytes,
-) -> Io(Result(Reader/Stop(Bytes, Refusal), Bytes)) =>
+) -> Io(Result(Io/Reader/Stop(Bytes, Refusal), Bytes)) =>
     let read =
-        Try/run(
-            Reader/take(
+        Io/Try/run(
+            Io/Reader/take(
                 r,
                 (chunking: read/Chunking, held: Bytes) =>
                     read/chunk(limits, Bytes/length(content), chunking, held),
@@ -39,9 +38,9 @@ let chunks(
     match read
     | success(data(data)) => chunks(limits, r, 0x[..content, ..data])
     | success(last()) => Io/pure(Result/success(content))
-    | failure(refused(why)) => Io/pure(Result/failure(Reader/Stop/refused(why)))
-    | failure(ended(_)) => Io/pure(Result/failure(Reader/Stop/ended(content)))
-    | failure(failed(_, e)) => Io/pure(Result/failure(Reader/Stop/failed(content, e)))
+    | failure(refused(why)) => Io/pure(Result/failure(Io/Reader/Stop/refused(why)))
+    | failure(ended(_)) => Io/pure(Result/failure(Io/Reader/Stop/ended(content)))
+    | failure(failed(_, e)) => Io/pure(Result/failure(Io/Reader/Stop/failed(content, e)))
     end;
 
 --- The body `framing` delimits, read through `r`, or how it went unread. A body framed by the close is whole when the peer closes; any other the peer closes on is cut short, and what stopped the reading holds the content that had arrived: the octets of a stated length, the whole chunks of a chunked body.
@@ -49,9 +48,9 @@ pub let body(
     @S: Type,
     use Io/Read(S),
     limits: Limits,
-    r: Reader(S),
+    r: Io/Reader(S),
     framing: Framing,
-) -> Io(Result(Reader/Stop(Bytes, Refusal), Bytes)) =>
+) -> Io(Result(Io/Reader/Stop(Bytes, Refusal), Bytes)) =>
     match framing
     | none() => Io/pure(Result/success(0x[]))
     | length(n) => piece(r, ((): {}, held: Bytes) => read/length(limits, n, held))

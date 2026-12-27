@@ -1,5 +1,4 @@
 use /std/{Bool, Bytes, Nat, Option, Result, Box, Io}
-use /std/Io/{Chunk, Error, Latch, Try}
 use /std/internal/{Handle, Waiting, until}
 use /std/internal/Handle/{Interest}
 use /std/Bool/{Holds}
@@ -11,14 +10,14 @@ induct Rest: Type
 -- The end of the stream, which a wait for the child met.
 | ended()
 -- The failure a wait for the child met, or `closed` where the pipe was closed.
-| failed(Error)
+| failed(Io/Error)
 end
 
 -- What this process holds of a pipe: the bytes a wait for the child took, in the order they were written, what a read answers after them, and the latch the pipe's readers wait on, kept until a change trips it and the next reader makes another.
 struct Held: Type {
     bytes: Bytes,
     rest: Rest,
-    readers: Option(Latch),
+    readers: Option(Io/Latch),
 }
 
 -- The handle is open for as long as `held` says the pipe itself is to be asked: whatever records an end closes it.
@@ -38,7 +37,7 @@ let changed(p: Pipe, f: (Held) -> Held) -> Io({}) =>
     let readers =
         Box/change(p.held, (h: Held) => (Held { ..f(h), readers = Option/none() }, h.readers))!;
     match readers
-    | some(latch) => Latch/trip(latch)
+    | some(latch) => Io/Latch/trip(latch)
     | none() => Io/pure(())
     end;
 
@@ -46,7 +45,7 @@ let changed(p: Pipe, f: (Held) -> Held) -> Io({}) =>
 pub let close(p: Pipe) -> Io({}) =>
     let () =
         changed(p, (h) =>
-            Held { ..h, bytes = 0x[], rest = Rest/failed(Error/of(Error/closed())) })!;
+            Held { ..h, bytes = 0x[], rest = Rest/failed(Io/Error/of(Io/Error/closed())) })!;
     Io/close(p.handle);
 
 -- The pipe closed where a wait for the child met its end or its failure, which the reads after the bytes held answer. One that has ended already, or that the program closed, stays as it was left.
@@ -60,7 +59,7 @@ let finished(p: Pipe, rest: Rest) -> Io({}) =>
     Io/close(p.handle);
 
 -- What one read of the pipe's handle answered, held for the reads of the program, and whether the pipe may have more to take.
-let hold(p: Pipe, arrival: Result(Error, Chunk)) -> Io(Bool) =>
+let hold(p: Pipe, arrival: Result(Io/Error, Io/Chunk)) -> Io(Bool) =>
     match arrival
     | success(bytes(b)) =>
         let () = changed(p, (h) => Held { ..h, bytes = 0x[..h.bytes, ..b] })!;
@@ -79,7 +78,7 @@ let full: Nat =
 
 --- Whatever the pipe delivers taken and held, until it ends: the branch that runs beside a wait for the child, and is cancelled once the child has ended. It lets what waits beside it run after each read, since a child that writes faster than it is read never leaves it waiting.
 pub let keep(p: Pipe) -> Io({}) =>
-    let arrival = Try/run(Io/read(p.handle, full))!;
+    let arrival = Io/Try/run(Io/read(p.handle, full))!;
     let more = hold(p, arrival)!;
     match more
     | true =>
@@ -107,14 +106,14 @@ pub let settle(p: Pipe) -> Io({}) =>
     keep_ready(p, 2);
 
 -- Up to `n` of the bytes held, or where none is the end or the failure that follows them, and nothing while the pipe itself is to be asked.
-let cut(h: Held, n: Nat, @_: Holds(0 < n)) -> {Held, Option(Result(Error, Chunk))} =>
+let cut(h: Held, n: Nat, @_: Holds(0 < n)) -> {Held, Option(Result(Io/Error, Io/Chunk))} =>
     match h.bytes
     | 0x[] =>
         (
             h,
             match h.rest
             | open() => Option/none()
-            | ended() => Option/some(Result/success(Chunk/ended()))
+            | ended() => Option/some(Result/success(Io/Chunk/ended()))
             | failed(e) => Option/some(Result/failure(e))
             end)
     | 0x[_, .._] =>
@@ -123,13 +122,14 @@ let cut(h: Held, n: Nat, @_: Holds(0 < n)) -> {Held, Option(Result(Error, Chunk)
             let _whole = Bytes/slice/length(h.bytes, 0, n);
             (
                 Held { ..h, bytes = Bytes/drop(h.bytes, n) },
-                Option/some(Result/success(Chunk/bytes(Bytes/slice(h.bytes, 0, n)))))
-        | false => (Held { ..h, bytes = 0x[] }, Option/some(Result/success(Chunk/bytes(h.bytes))))
+                Option/some(Result/success(Io/Chunk/bytes(Bytes/slice(h.bytes, 0, n)))))
+        | false =>
+            (Held { ..h, bytes = 0x[] }, Option/some(Result/success(Io/Chunk/bytes(h.bytes))))
         end
     end;
 
 -- A read that does not wait: of what is held, and of the pipe itself once nothing is.
-let read_now(p: Pipe, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Error, Chunk))) =>
+let read_now(p: Pipe, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Io/Error, Io/Chunk))) =>
     let held = Box/change(p.held, (h: Held) => cut(h, n))!;
     match held
     | some(_) => Io/pure(held)
@@ -137,12 +137,12 @@ let read_now(p: Pipe, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Error, Chunk
     end;
 
 -- The latch a reader of the pipe waits on: the one there, or a fresh one left there, made before the change that leaves it, since a change cannot make one, and only where none is there.
-let waited(p: Pipe) -> Io(Latch) =>
+let waited(p: Pipe) -> Io(Io/Latch) =>
     let there = Box/get(p.held)!;
     match there.readers
     | some(latch) => Io/pure(latch)
     | none() =>
-        let fresh = Latch/new()!;
+        let fresh = Io/Latch/new()!;
         Box/change(p.held, (h: Held) =>
             match h.readers
             | some(latch) => (h, latch)
@@ -157,5 +157,5 @@ let wait_on(p: Pipe) -> Io(Waiting) =>
     Io/pure(Waiting { ..w, tripped = [latch] });
 
 --- Up to `n` bytes, of those held first and of the pipe once none is, waiting while neither has any.
-pub let read(p: Pipe, n: Nat, @_: Holds(0 < n)) -> Try(Error, Chunk) =>
-    Try/attempt(until(read_now(p, n), wait_on(p)));
+pub let read(p: Pipe, n: Nat, @_: Holds(0 < n)) -> Io/Try(Io/Error, Io/Chunk) =>
+    Io/Try/attempt(until(read_now(p, n), wait_on(p)));

@@ -18,15 +18,14 @@ fn program(body: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Nat, Bool, List, Option, Result, Show, Io, Path, File, fs, Proc}
-        use /std/Io/{Try}
         let show_unit(r: Result(Io/Error, {})) -> Str =>
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
         let text(b: Bytes) -> Str =>
             Result/unwrap_or(Str/try_of_bytes(b), "?");
-        let program() -> Try(Io/Error, Str) =>
+        let program() -> Io/Try(Io/Error, Str) =>
             ${body};
         let entry() -> /std/Io({}) =>
-            match Try/run(program())!
+            match Io/Try/run(program())!
             | failure(e) => /std/print(Show/show(e))
             | success(s) => /std/print(s)
             end;
@@ -47,10 +46,10 @@ fn a_seeded_tree_is_inspected_listed_and_refused_removal_while_full() {
             let d = fs/exists(Path/of_str("nope"))!;
             let names = fs/list(Path/of_str("data"))!;
             let listed = Str/join(List/map(names, (n: Path) => Show/show(n)), ",");
-            let rm = Try/run(fs/remove_dir(Path/of_str("data")))!;
+            let rm = Io/Try/run(fs/remove_dir(Path/of_str("data")))!;
             let m = fs/stat(Path/of_str("data/a.txt"))!;
             let size = Str/flatten([Show/show(m.kind), " ", Show/show(m.size)]);
-            Try/pure(Str/join([Bool/to_str(a), Bool/to_str(b), Bool/to_str(c), Bool/to_str(d), listed, show_unit(rm), size], " "))
+            Io/Try/pure(Str/join([Bool/to_str(a), Bool/to_str(b), Bool/to_str(c), Bool/to_str(d), listed, show_unit(rm), size], " "))
         "#,
     );
 
@@ -76,7 +75,7 @@ fn directories_are_made_moved_and_removed_whole() {
             let _ = fs/remove_all(Path/of_str("x"))!;
             let gone = fs/exists(Path/of_str("x"))!;
             let here = Proc/cwd()!;
-            Try/pure(Str/join([Bool/to_str(made), text(back), Bool/to_str(moved), Bool/to_str(gone), Show/show(here)], " "))
+            Io/Try/pure(Str/join([Bool/to_str(made), text(back), Bool/to_str(moved), Bool/to_str(gone), Show/show(here)], " "))
         "#,
     );
 
@@ -92,10 +91,10 @@ fn create_dir_all_keeps_an_existing_prefix_and_is_idempotent() {
     let source = program(
         r#"
             let _ = fs/create_dir_all(Path/of_str("data/sub/new/deep"))!;
-            let again = Try/run(fs/create_dir_all(Path/of_str("data/sub/new/deep")))!;
+            let again = Io/Try/run(fs/create_dir_all(Path/of_str("data/sub/new/deep")))!;
             let made = fs/is_dir(Path/of_str("data/sub/new/deep"))!;
             let kept = fs/is_file(Path/of_str("data/sub/b.txt"))!;
-            Try/pure(Str/join([show_unit(again), Bool/to_str(made), Bool/to_str(kept)], " "))
+            Io/Try/pure(Str/join([show_unit(again), Bool/to_str(made), Bool/to_str(kept)], " "))
         "#,
     );
 
@@ -109,11 +108,11 @@ fn create_dir_all_keeps_an_existing_prefix_and_is_idempotent() {
 fn the_named_filesystem_failures_show_in_words() {
     let source = program(
         r#"
-            let a = Try/run(fs/remove_file(Path/of_str("data")))!;
-            let b = Try/run(fs/remove_dir(Path/of_str("data/a.txt")))!;
-            let c = Try/run(fs/list(Path/of_str("nope")))!;
+            let a = Io/Try/run(fs/remove_file(Path/of_str("data")))!;
+            let b = Io/Try/run(fs/remove_dir(Path/of_str("data/a.txt")))!;
+            let c = Io/Try/run(fs/list(Path/of_str("nope")))!;
             let listed = match c | success(_) => "listed" | failure(e) => Show/show(e) end;
-            Try/pure(Str/join([show_unit(a), show_unit(b), listed], " "))
+            Io/Try/pure(Str/join([show_unit(a), show_unit(b), listed], " "))
         "#,
     );
 
@@ -131,7 +130,7 @@ fn an_uncaught_failure_ends_the_region_saying_what_it_was() {
     let source = program(
         r#"
             let m = fs/stat(Path/of_str("nope"))!;
-            Try/pure(Show/show(m.kind))
+            Io/Try/pure(Show/show(m.kind))
         "#,
     );
 
@@ -147,8 +146,8 @@ fn a_walk_lists_every_path_beneath_its_root_in_pre_order() {
         r#"
             let walked = fs/walk(Path/of_str("data"))!;
             let listed = Str/join(List/map(walked, (p: Path) => Show/show(p)), ",");
-            let missing = Try/run(fs/walk(Path/of_str("nope")))!;
-            Try/pure(Str/join([listed, show_unit(Result/map(missing, (_) => ()))], " "))
+            let missing = Io/Try/run(fs/walk(Path/of_str("nope")))!;
+            Io/Try/pure(Str/join([listed, show_unit(Result/map(missing, (_) => ()))], " "))
         "#,
     );
 
@@ -165,16 +164,16 @@ fn temporaries(prefix: &str) -> String {
     program(&fill!(
         r#"
             let made =
-                Try/scope((s) =>
+                Io/Try/scope((s) =>
                     let t = File/temp(s, "${prefix}")!;
                     let () = Io/write(t.file, Str/to_bytes("held"))!;
                     let held = File/read_all(t.path)!;
                     let d = fs/temp_dir(s, "work-")!;
                     let () = File/write_all(Path/join(d, Path/of_str("inner")), Str/to_bytes("x"))!;
-                    Try/pure((t.path, d, text(held))))!;
+                    Io/Try/pure((t.path, d, text(held))))!;
             let file_kept = fs/exists(made.0)!;
             let dir_kept = fs/exists(made.1)!;
-            Try/pure(Str/join([Show/show(made.0), Show/show(made.1), made.2, Bool/to_str(file_kept), Bool/to_str(dir_kept)], " "))
+            Io/Try/pure(Str/join([Show/show(made.0), Show/show(made.1), made.2, Bool/to_str(file_kept), Bool/to_str(dir_kept)], " "))
         "#,
         prefix
     ))

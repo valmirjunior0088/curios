@@ -172,7 +172,10 @@ fn a_bang_in_a_region_that_is_no_monad_names_the_region_type() {
 fn a_function_names_its_invalid_sequencing_type_and_a_value_the_rule_it_breaks() {
     for (binding, refusal) in [
         ("let n: Nat = Io/pure(3)!;", "region: `Nat`"),
-        ("let latch: Latch = Latch/new()!;", "region: `Latch`"),
+        (
+            "let latch: Io/Latch = Io/Latch/new()!;",
+            "region: `Io/Latch`",
+        ),
         (
             "let xs: List(Nat) = Io/pure([1])!;",
             "wanted: `/std/ops/Monad/Lift(Io, List)`",
@@ -181,7 +184,7 @@ fn a_function_names_its_invalid_sequencing_type_and_a_value_the_rule_it_breaks()
         let function = binding.replacen(':', "() ->", 1).replacen(" = ", " => ", 1);
         for (declaration, refusal) in [(binding, "`!` outside a function"), (&function, refusal)] {
             let source = fill!(
-                "use /std/{Nat, List, Io}\nuse /std/Io/{Latch}\n${declaration}\n()\n",
+                "use /std/{Nat, List, Io}\n${declaration}\n()\n",
                 declaration
             );
             let error = typecheck(&source)
@@ -242,13 +245,12 @@ fn a_long_sequencing_chain_compiles_and_runs() {
 fn a_bang_reads_its_monad_where_only_the_value_slot_is_open() {
     let source = r#"
         use /std/{Io, Nat, Str}
-        use /std/Io/{Try}
-        let take(@A: Type, body: (Nat) -> Try(Io/Error, A)) -> Try(Io/Error, A) =>
+        let take(@A: Type, body: (Nat) -> Io/Try(Io/Error, A)) -> Io/Try(Io/Error, A) =>
             body(1);
         let entry() -> /std/Io({}) =>
-            let outcome = Try/run(take((n) =>
-                let a = Try/pure(@Io/Error, n)!;
-                Try/pure(a + 1)))!;
+            let outcome = Io/Try/run(take((n) =>
+                let a = Io/Try/pure(@Io/Error, n)!;
+                Io/Try/pure(a + 1)))!;
             match outcome
             | success(v) => /std/print(Nat/to_str(v))
             | failure(_) => /std/print("error")
@@ -275,9 +277,8 @@ fn a_region_that_names_no_monad_is_still_refused() {
     let undetermined = error(
         r#"
         use /std/{Io, Nat}
-        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
-            let go = Try/run((() => let a = Try/pure(@Io/Error, 1)!; Try/pure(a + 1))())!;
+            let go = Io/Try/run((() => let a = Io/Try/pure(@Io/Error, 1)!; Io/Try/pure(a + 1))())!;
             /std/print("ok");
         entry()
         "#,

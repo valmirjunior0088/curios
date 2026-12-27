@@ -1,7 +1,6 @@
 mod tests
 
 use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Io, Fmt}
-use /std/Io/{Reader, Try}
 use /std/time/{Duration}
 use /std/tcp/{Socket}
 use /std/http/{Error, Method, Url, Request, Response, Limits, read, stream, Field}
@@ -21,10 +20,10 @@ pub let default: Client =
     Client { timeout = Duration/of_secs(30), redirects = 3, limits = Limits/client };
 
 -- The reply to a request of `method`, read through `r` as its framing delimits it: every 1xx reply ahead of the final one is passed over (RFC 9110 §15.2), and the reading stops where the final reply's framing ends.
-let reply(limits: Limits, method: Method, r: Reader(Socket)) -> Io(Result(Error, Response)) =>
+let reply(limits: Limits, method: Method, r: Io/Reader(Socket)) -> Io(Result(Error, Response)) =>
     let first =
-        Try/run(
-            Reader/take(
+        Io/Try/run(
+            Io/Reader/take(
                 r,
                 (searched: read/Searched, bytes: Bytes) =>
                     read/head(limits, false, searched, bytes),
@@ -80,38 +79,38 @@ let peer(u: Url) -> Option(Str) =>
     end;
 
 -- One exchange over a connection of its own. The reply is read whether or not the request was written whole: a peer that answers before it has read its request and then stops reading fails the write, and the reply it sent is still there (RFC 9112 §9.6). The failed write is the exchange's failure only where no reply is. A request written whole is ended once its reply is read, so the peer reads the end of a message and no cut; the reply is in hand, so a failure to end it is no one's.
-let exchange(c: Client, request: Request) -> Try(Error, Response) =>
+let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
     let u = request.url;
     let named =
         match peer(u)
-        | some(name) => Try/pure(name)
-        | none() => Try/raise(Error/unresolvable(Url/host(u)))
+        | some(name) => Io/Try/pure(name)
+        | none() => Io/Try/raise(Error/unresolvable(Url/host(u)))
         end!;
     let read =
-        Try/run(
-            Try/scope((scope) =>
+        Io/Try/run(
+            Io/Try/scope((scope) =>
                 let s =
                     match Url/scheme(u)
                     | http() => Socket/connect(scope, named, Url/port(u))
                     | https() => Socket/connect_tls(scope, named, Url/port(u))
                     end!;
-                let wrote = Try/run(Io/write(s, Request/render(request)))!;
-                let r = Reader/new(s)!;
+                let wrote = Io/Try/run(Io/write(s, Request/render(request)))!;
+                let r = Io/Reader/new(s)!;
                 let answered = reply(c.limits, request.method, r)!;
                 match wrote
                 | success(()) =>
-                    let _ = Try/run(Io/finish(s))!;
-                    Try/pure(answered)
+                    let _ = Io/Try/run(Io/finish(s))!;
+                    Io/Try/pure(answered)
                 | failure(unsent) =>
                     match answered
-                    | success(_) => Try/pure(answered)
-                    | failure(_) => Try/raise(unsent)
+                    | success(_) => Io/Try/pure(answered)
+                    | failure(_) => Io/Try/raise(unsent)
                     end
                 end))!;
     match read
     | failure(e) | success(failure(net(e))) =>
-        Try/raise(Error/net(Io/Error/about(e.why, Io/Error/address(named, Url/port(u)))))
-    | success(answered) => Try/attempt(Io/pure(answered))
+        Io/Try/raise(Error/net(Io/Error/about(e.why, Io/Error/address(named, Url/port(u)))))
+    | success(answered) => Io/Try/attempt(Io/pure(answered))
     end;
 
 let is_redirect(code: Nat) -> Bool =>
@@ -174,22 +173,22 @@ let redirected(request: Request, code: Nat, target: Url) -> Request =>
     | false => Request { ..request, url = target, headers = kept }
     end;
 
-let follow(c: Client, request: Request, left: Nat) -> Try(Error, Response) =>
+let follow(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
     let response = exchange(c, request)!;
-    let pointed = Try/attempt(Io/pure(redirect_of(request, response)))!;
+    let pointed = Io/Try/attempt(Io/pure(redirect_of(request, response)))!;
     match pointed
-    | none() => Try/pure(response)
+    | none() => Io/Try/pure(response)
     | some(target) =>
         match left
-        | 0 => Try/raise(Error/redirected(c.redirects))
+        | 0 => Io/Try/raise(Error/redirected(c.redirects))
         | rest + 1 => follow(c, redirected(request, response.status.code, target), rest)
         end
     end;
 
 --- One exchange: connect by the scheme, send the request whole, read the reply as its framing delimits it and no further, and follow a redirect while the limit allows — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
-pub let perform(c: Client, request: Request) -> Try(Error, Response) =>
-    let outcome = Io/timeout(c.timeout, Try/run(follow(c, request, c.redirects)))!;
+pub let perform(c: Client, request: Request) -> Io/Try(Error, Response) =>
+    let outcome = Io/timeout(c.timeout, Io/Try/run(follow(c, request, c.redirects)))!;
     match outcome
-    | none() => Try/raise(Error/timeout())
-    | some(r) => Try/attempt(Io/pure(r))
+    | none() => Io/Try/raise(Error/timeout())
+    | some(r) => Io/Try/attempt(Io/pure(r))
     end;

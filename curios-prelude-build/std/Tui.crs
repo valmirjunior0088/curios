@@ -79,7 +79,6 @@ pub mod Directive
 pub use Directive/{let Directive}
 
 use /std/{Nat, Bool, List, Option, Result, Io, Tty, Channel}
-use /std/Io/{Try}
 use /std/time/{Duration}
 
 --- A program the loop drives: a model, how an event changes it, and what it looks like.
@@ -177,8 +176,8 @@ induct Wake(E: Type): Type
 end
 
 --- Run the program until it quits, answering its last model. It runs in a scope of its own. One task races a read of the terminal, the answers of the work the program's directives asked for and, where the terminal does not report its size, a deadline for asking it that passes every tenth of a second, whatever else wakes the loop meanwhile, and is served before what arrived as it passed; what wakes it is folded through `update`, with every answer already waiting, and the screen drawn once. Work runs beside the loop, and a quit waits for the work its own update asked for and cancels the rest where it waits. A read of the terminal that fails ends the run with its error, and so do a query of its size and a draw. The end of the terminal's input ends the reading alone, and the program runs on until it quits.
-pub let main(@M: Type, @E: Type, app: Tui(M, E)) -> Try(Io/Error, M) =>
-    Try/scope((children) =>
+pub let main(@M: Type, @E: Type, app: Tui(M, E)) -> Io/Try(Io/Error, M) =>
+    Io/Try/scope((children) =>
         let s = Session/open(children)!;
         running(children, app, s));
 
@@ -198,13 +197,13 @@ let performed(@E: Type, children: Io/Scope, answers: Channel(E), a: Io(E)) -> Io
 
 -- The loop runs these itself, so their answers never wait on the loop's own queue: a push there waits while it is full, and only the loop takes from it.
 --- Each of `rs` run with the terminal of `s` given back, in order, answering what each answered.
-let released(@E: Type, s: Session, rs: List(Io(E))) -> Try(Io/Error, List(E)) =>
+let released(@E: Type, s: Session, rs: List(Io(E))) -> Io/Try(Io/Error, List(E)) =>
     match rs
-    | [] => Try/pure([])
+    | [] => Io/Try/pure([])
     | [r, ..more] =>
         let e = Session/release(s, r)!;
         let rest = released(s, more)!;
-        Try/pure([e, ..rest])
+        Io/Try/pure([e, ..rest])
     end;
 
 --- What `d` asks for done: its work started in `children`, what it runs with the terminal of `s` given back run now, and the screen forgotten where it asks for a whole frame. Answers the work it started, what the work it ran now answered, in its order, and whether it quits.
@@ -214,16 +213,16 @@ let issue(
     s: Session,
     answers: Channel(E),
     d: Directive(E),
-) -> Try(Io/Error, {tasks: List(Io/Task(E)), answered: List(E), quit: Bool}) =>
+) -> Io/Try(Io/Error, {tasks: List(Io/Task(E)), answered: List(E), quit: Bool}) =>
     let a = asked(d);
     let tasks = Io/all(List/map(a.work, (w) => performed(children, answers, w)))!;
     let answered = released(s, a.released)!;
     let () =
         match a.redraw
         | true => Session/forget(s)
-        | false => Try/pure(())
+        | false => Io/Try/pure(())
         end!;
-    Try/pure((tasks = tasks.list, answered = answered, quit = a.quit));
+    Io/Try/pure((tasks = tasks.list, answered = answered, quit = a.quit));
 
 --- `events` through `app`'s `update` from `m`, a size the terminal of `s` reported kept as it passes, and each answer of the work an update ran with the terminal given back after the events before it; stopping at the first quit, with the work its update asked for.
 let fold(
@@ -235,19 +234,19 @@ let fold(
     answers: Channel(E),
     m: M,
     events: List(Event(E)),
-) -> Try(Io/Error, {model: M, tasks: List(Io/Task(E)), quit: Bool}) =>
+) -> Io/Try(Io/Error, {model: M, tasks: List(Io/Task(E)), quit: Bool}) =>
     match events
-    | [] => Try/pure((model = m, tasks = [], quit = false))
+    | [] => Io/Try/pure((model = m, tasks = [], quit = false))
     | [e, ..more] =>
         let () =
             match e
             | input(resize(now)) => Session/resized(s, now)
-            | _ => Try/pure(())
+            | _ => Io/Try/pure(())
             end!;
         let next = app.update(m, e);
         let issued = issue(children, s, answers, next.1)!;
         match issued.quit
-        | true => Try/pure((model = next.0, tasks = issued.tasks, quit = true))
+        | true => Io/Try/pure((model = next.0, tasks = issued.tasks, quit = true))
         | false =>
             fold(children, app, s, answers, next.0, [
                 ..more,
@@ -264,14 +263,14 @@ let waiting(@E: Type, answers: Channel(E), acc: List(Event(E))) -> Io(List(Event
     end;
 
 --- `app`'s view of `m`, drawn on the terminal of `s` at its size.
-let draw(@M: Type, @E: Type, app: Tui(M, E), s: Session, m: M) -> Try(Io/Error, {}) =>
+let draw(@M: Type, @E: Type, app: Tui(M, E), s: Session, m: M) -> Io/Try(Io/Error, {}) =>
     let size = Session/size(s)!;
     Session/draw(s, app.view(m)(size.w, size.h));
 
 --- `m`, once each of `tasks` has answered.
-let quitting(@M: Type, @E: Type, m: M, tasks: List(Io/Task(E))) -> Try(Io/Error, M) =>
+let quitting(@M: Type, @E: Type, m: M, tasks: List(Io/Task(E))) -> Io/Try(Io/Error, M) =>
     match tasks
-    | [] => Try/pure(m)
+    | [] => Io/Try/pure(m)
     | [t, ..more] =>
         let _ = Io/Task/join(t)!;
         quitting(m, more)
@@ -298,7 +297,7 @@ let after(
     events: List(Event(E)),
     reading: Bool,
     due: Option(Io/Task({})),
-) -> Try(Io/Error, M) =>
+) -> Io/Try(Io/Error, M) =>
     let queued = waiting(answers, events)!;
     let folded = fold(children, app, s, answers, m, queued)!;
     match folded.quit
@@ -319,11 +318,11 @@ let step(
     m: M,
     reading: Bool,
     due: Option(Io/Task({})),
-) -> Try(Io/Error, M) =>
+) -> Io/Try(Io/Error, M) =>
     let read() -> Io(Wake(E)) =>
         match reading
         | true =>
-            let r = Try/run(Session/read(s))!;
+            let r = Io/Try/run(Session/read(s))!;
             Io/pure(Wake/read(r))
         | false => Io/never()
         end;
@@ -346,7 +345,7 @@ let step(
     -- A deadline that has passed is acted on before what arrived as it passed, which the read leaves where it was.
     let woke = Io/select([tick(), answer(), read()])!;
     match woke
-    | read(failure(why)) => Try/raise(why)
+    | read(failure(why)) => Io/Try/raise(why)
     | read(success(none())) => step(children, app, s, answers, m, false, due)
     | read(success(some(inputs))) =>
         after(children, app, s, answers, m, List/map(inputs, Event/input), reading, due)
@@ -369,7 +368,7 @@ let running(
     @E: Type,
     app: Tui(M, E),
     s: Session,
-) -> Try(Io/Error, M) =>
+) -> Io/Try(Io/Error, M) =>
     let answers: Channel(E) = Channel/new(256)!;
     let first = issue(children, s, answers, app.init.1)!;
     match first.quit

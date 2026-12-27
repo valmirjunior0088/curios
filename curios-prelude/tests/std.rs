@@ -322,7 +322,6 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
         use /std/{Str, List, Bool, Spell, Io, Proc, print}
         use /std/ops/{Monad}
         use /std/Str/{Form}
-        use /std/Io/{Reader, Error, Try}
 
         let all_become(columns: List(Str), form: Form, expected: Str) -> Bool =>
             Bool/not(List/any(columns, (column) => Bool/not(Str/normalize(column, form) == expected)));
@@ -339,9 +338,9 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
             | _ => false
             end;
 
-        let otherwise(input: Reader(Proc/Input), found: List(Str)) -> Try(Error, List(Str)) =>
-            match Reader/line_text(input)!
-            | none() => Try/pure(found)
+        let otherwise(input: Io/Reader(Proc/Input), found: List(Str)) -> Io/Try(Io/Error, List(Str)) =>
+            match Io/Reader/line_text(input)!
+            | none() => Io/Try/pure(found)
             | some(line) =>
                 match holds(Str/split(line, "\t"))
                 | true => otherwise(input, found)
@@ -349,8 +348,8 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
                 end
             end;
 
-        let execute() -> Try(Error, {}) =>
-            let input = Reader/new(Proc/stdin)!;
+        let execute() -> Io/Try(Io/Error, {}) =>
+            let input = Io/Reader/new(Proc/stdin)!;
             let found = otherwise(input, [])!;
             Monad/lift(print(Str/flatten(List/map(found, (case) => Str/concat(case, "\n")))));
 
@@ -425,15 +424,14 @@ fn answering(head: &str, answer: &str) -> String {
     fill!(
         r#"
         use /std/{Nat, Str, Char, Option, Io, Proc, print}
-        use /std/Io/{Reader, Try}
         ${head}
 
         ${answer}
 
-        let each(r: Reader(Proc/Input)) -> Try(Io/Error, {}) =>
-            let line = Reader/line_text(r)!;
+        let each(r: Io/Reader(Proc/Input)) -> Io/Try(Io/Error, {}) =>
+            let line = Io/Reader/line_text(r)!;
             match line
-            | none() => Try/pure(())
+            | none() => Io/Try/pure(())
             | some(text) =>
                 let shown =
                     match Option/bind(Nat/try_of_str(text), Char/try_of_nat)
@@ -444,8 +442,8 @@ fn answering(head: &str, answer: &str) -> String {
                 each(r)
             end;
 
-        let main() -> Try(Io/Error, {}) =>
-            let r = Reader/new(Proc/stdin)!;
+        let main() -> Io/Try(Io/Error, {}) =>
+            let r = Io/Reader/new(Proc/stdin)!;
             each(r);
 
         main()

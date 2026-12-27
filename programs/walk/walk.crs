@@ -3,8 +3,7 @@
 -- Each fold starts from the accumulator the fold before it produced, so the walk is a dependency chain: no implementation may hoist it out of the loop and walk the text once, which is what separates this from the ladder's `parse_multibyte.crs`.
 -- The text is derived from the command line rather than written as a literal, so closed-term evaluation cannot fold the walk away.
 -- N is read from the command line so the loop survives constant folding; `a * 31 + c` stays under 33M against a modulus of 1000003, well inside i31.
-use /std/{Str, Char, Nat, List, Option, Result, Proc, Fmt}
-use /std/Io/{Try}
+use /std/{Str, Char, Nat, List, Option, Result, Proc, Fmt, Io}
 
 let loop(k: Nat, text: Str, acc: Nat) -> Nat =>
     match k
@@ -15,12 +14,12 @@ let loop(k: Nat, text: Str, acc: Nat) -> Nat =>
 let total(n: Nat) -> Nat =>
     loop(n, Str/concat(Nat/to_str(n), Str/repeat("é→𝄞", 16)), 0);
 
-let execute() -> Try(Str, {}) =>
+let execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), "no input")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
     let n = Option/to_result(Nat/try_of_str(Str/trim(s)), "bad input")!;
     let () = Fmt/print("%\n")(total(n))!;
-    Try/pure(());
+    Io/Try/pure(());
 
 execute()

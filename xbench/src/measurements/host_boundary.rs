@@ -26,13 +26,12 @@ use {
 /// Standard input copied to standard output a chunk at a time, through the `Io` read and write the standard streams serve.
 const STREAM_COPY: &str = r#"
     use /std/{Io, Proc}
-    use /std/Io/{Chunk, Try}
 
     let copy() -> Io({}) =>
-        let c = Try/run(Io/read(Proc/stdin, 4096))!;
+        let c = Io/Try/run(Io/read(Proc/stdin, 4096))!;
         match c
         | success(bytes(bytes, @_)) =>
-            let _ = Try/run(Io/write(Proc/stdout, bytes))!;
+            let _ = Io/Try/run(Io/write(Proc/stdout, bytes))!;
             copy()
         | _ => Io/pure(())
         end;
@@ -118,7 +117,7 @@ const CLOCK: Looped = Looped {
 const EMPTY_WRITE: Looped = Looped {
     name: "empty_write",
     imports: "",
-    turn: "Try/run(Io/write(Proc/stdout, 0x[]))",
+    turn: "Io/Try/run(Io/write(Proc/stdout, 0x[]))",
 };
 
 /// A turn that prints a line of five bytes: what [`EMPTY_WRITE`] crosses, and a write the system takes.
@@ -132,7 +131,7 @@ const PRINT: Looped = Looped {
 const READ: Looped = Looped {
     name: "read",
     imports: "",
-    turn: "Try/run(Io/read(Proc/stdin, 8))",
+    turn: "Io/Try/run(Io/read(Proc/stdin, 8))",
 };
 
 /// A turn that waits on a deadline: a handle made, waited on and closed, whose reference is left for a collection to let go of.
@@ -167,7 +166,6 @@ fn loop_program(looped: &Looped) -> String {
     fill!(
         r#"
         use /std/{Str, Nat, List, Option, Result, Io, Proc}
-        use /std/Io/{Try}
         ${imports}
 
         let turns(n: Nat) -> Io({}) =>
@@ -178,13 +176,13 @@ fn loop_program(looped: &Looped) -> String {
                 turns(k)
             end;
 
-        let execute() -> Try(Str, {}) =>
+        let execute() -> Io/Try(Str, {}) =>
             let arguments = Proc/args()!;
             let bytes = Option/to_result(List/first(arguments), "no input")!;
             let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
             let n = Option/to_result(Nat/try_of_str(Str/trim(s)), "bad input")!;
             let () = turns(n)!;
-            Try/pure(());
+            Io/Try/pure(());
 
         execute()
         "#,

@@ -330,7 +330,6 @@ fn a_declaration_in_scope_is_its_units_elaborated_part_and_has_no_core() {
 
 /// A program reading `n` from its arguments, so nothing folds away: `count` a tail recursion the optimizer makes a loop of in its caller, and `fib` a recursion of two calls, which stays a function of its own.
 const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
-use /std/Io/{Try}
 
 let count(k: Nat, acc: Nat) -> Nat =>
     match k | 0 => acc | p + 1 => count(p, acc + p) end;
@@ -338,14 +337,14 @@ let count(k: Nat, acc: Nat) -> Nat =>
 let fib(n: Nat) -> Nat =>
     match n | 0 => 0 | p + 1 => match p | 0 => 1 | q + 1 => fib(p) + fib(q) end end;
 
-let execute() -> Try(Str, {}) =>
+let execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), \"no input\")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => \"invalid utf-8\")!;
     let n = Option/to_result(Nat/try_of_str(Str/trim(s)), \"bad input\")!;
     let () = Fmt/print(\"%\\n\")(count(n, 0))!;
     let () = Fmt/print(\"%\\n\")(fib(n))!;
-    Try/pure(());
+    Io/Try/pure(());
 
 execute()
 ";

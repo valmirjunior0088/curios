@@ -173,12 +173,11 @@ fn single(root: &Path, program: &str) {
 
 const FINISHED: &str = r#"
 use /std/{Str, Io, Proc}
-use /std/Io/{Try}
 let entry() -> Io({}) =>
-    let _ = Try/run(Io/write(Proc/stdout, Str/to_bytes("before\n")))!;
-    let _ = Try/run(Io/finish(Proc/stdout))!;
+    let _ = Io/Try/run(Io/write(Proc/stdout, Str/to_bytes("before\n")))!;
+    let _ = Io/Try/run(Io/finish(Proc/stdout))!;
     let input = Io/Reader/new(Proc/stdin)!;
-    let _ = Try/run(Io/Reader/rest(input))!;
+    let _ = Io/Try/run(Io/Reader/rest(input))!;
     Io/pure(());
 entry()
 "#;
@@ -213,9 +212,8 @@ fn finishing_standard_output_gives_its_reader_the_end_while_the_program_runs() {
 
 const PRINTED_AFTER: &str = r#"
 use /std/{Io, Proc, print}
-use /std/Io/{Try}
 let entry() -> Io({}) =>
-    let _ = Try/run(Io/finish(Proc/stdout))!;
+    let _ = Io/Try/run(Io/finish(Proc/stdout))!;
     print("after");
 entry()
 "#;
@@ -242,13 +240,12 @@ fn a_print_after_standard_output_is_finished_ends_the_program_saying_why() {
 
 const CUT_LAST: &str = r#"
 use /std/{Nat, Bytes, Str, Io, Proc}
-use /std/Io/{Try}
 use /std/time/{Duration}
 let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
 let entry() -> Io({}) =>
-    let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/write(Proc/stdout, grown(0x[0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67], 17))))!;
+    let timed = Io/timeout(Duration/of_millis(10), Io/Try/run(Io/write(Proc/stdout, grown(0x[0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67], 17))))!;
     let said = match timed | none() => "cut\n" | some(_) => "all\n" end;
-    let _ = Try/run(Io/write(Proc/stderr, Str/to_bytes(said)))!;
+    let _ = Io/Try/run(Io/write(Proc/stderr, Str/to_bytes(said)))!;
     Io/pure(());
 entry()
 "#;
@@ -404,7 +401,6 @@ fn on_a_terminal(test: &str, root: &Path) -> (fs::File, fs::File, Child) {
 /// A program that takes the terminal and waits for keys, none of which ends it.
 const WAITS: &str = r#"
 use /std/{Nat, Io, Tui, print}
-use /std/Io/{Try}
 use /std/Tui/{View, Directive}
 let app: Tui(Nat, Nat) =
     Tui {
@@ -413,7 +409,7 @@ let app: Tui(Nat, Nat) =
         view(_) => (w, h) => View/fit(View/blank(w, h), w, h),
     };
 let entry() -> Io({}) =>
-    let _ = Try/run(Tui/main(app))!;
+    let _ = Io/Try/run(Tui/main(app))!;
     print("over");
 entry()
 "#;
@@ -421,13 +417,12 @@ entry()
 /// A program that takes the terminal and then computes without end, waiting for nothing.
 const COMPUTES: &str = r#"
 use /std/{Nat, Io, print}
-use /std/Io/{Try}
 use /std/Tui/{Session}
 let spin(n: Nat) -> Nat => match n % 7 | 9 => n | _ => spin(n + 1) end;
 let entry() -> Io({}) =>
-    let _ = Try/run(Try/scope((s) =>
+    let _ = Io/Try/run(Io/Try/scope((s) =>
         let _ = Session/open(s)!;
-        Try/pure(spin(0))))!;
+        Io/Try/pure(spin(0))))!;
     print("over");
 entry()
 "#;
@@ -519,16 +514,15 @@ fn what_is_pasted_behind_an_interrupt_reaches_no_shell() {
 /// A program that runs `sh` over the script `CHILD` is replaced by, on the terminal it reads, in the way `RUNS` is replaced by, and tells what it does after.
 const RUNS_A_CHILD: &str = r#"
 use /std/{Nat, Bytes, Io, Proc, Tty, print}
-use /std/Io/{Try}
 use /std/Proc/{Child}
 use /std/time/{Duration}
 let child: Proc = Proc/new("sh", ["-c", "CHILD"]);
-let waited() -> Io({}) => Io/bind(Try/run(Proc/status(child)), (_) => Io/pure(()));
+let waited() -> Io({}) => Io/bind(Io/Try/run(Proc/status(child)), (_) => Io/pure(()));
 let beside() -> Io({}) =>
-    let _ = Try/run(Try/scope((s) =>
+    let _ = Io/Try/run(Io/Try/scope((s) =>
         let _ = Child/spawn(s, child)!;
         let () = Io/sleep(Duration/of_secs(60))!;
-        Try/pure(())))!;
+        Io/Try/pure(())))!;
     Io/pure(());
 let spun(n: Nat, at: Nat) -> Nat => match n | 0 => at | k + 1 => spun(k, (at * 31 + 7) % 1000003) end;
 let working(n: Nat, at: Nat) -> Io({}) =>
@@ -538,29 +532,29 @@ let working(n: Nat, at: Nat) -> Io({}) =>
     working(n, next);
 let busy() -> Io({}) => Io/select([waited(), working(3000000, 1)]);
 let taken() -> Io({}) =>
-    let _ = Try/run(Try/scope((s) =>
+    let _ = Io/Try/run(Io/Try/scope((s) =>
         let t = Tty/open(s)!;
         let () = Tty/raw(s, t, 0x[])!;
         let () = waited()!;
-        Try/pure(())))!;
+        Io/Try/pure(())))!;
     Io/pure(());
 let fed() -> Io({}) =>
-    let _ = Try/run(Try/scope((s) =>
+    let _ = Io/Try/run(Io/Try/scope((s) =>
         let c = Child/spawn(s, Proc { ..child, stdin = Proc/Stdio/piped() })!;
         let () = Io/write(Child/stdin(c), Bytes/replicate(1000000, 0x41))!;
         let () = Io/finish(Child/stdin(c))!;
         let _ = Child/wait(c)!;
-        Try/pure(())))!;
+        Io/Try/pure(())))!;
     Io/pure(());
 let captured() -> Io({}) =>
-    let _ = Try/run(Try/scope((s) =>
+    let _ = Io/Try/run(Io/Try/scope((s) =>
         let c = Child/spawn(s, Proc { ..child, stdout = Proc/Stdio/piped() })!;
         let _ = Io/read(Child/stdout(c), 4096)!;
         let () = print("whole|")!;
-        Try/pure(())))!;
+        Io/Try/pure(())))!;
     Io/pure(());
 let wired(stdin: Proc/Stdio, stdout: Proc/Stdio) -> Io({}) =>
-    Io/bind(Try/run(Proc/status(Proc { ..child, stdin = stdin, stdout = stdout })), (_) => Io/pure(()));
+    Io/bind(Io/Try/run(Proc/status(Proc { ..child, stdin = stdin, stdout = stdout })), (_) => Io/pure(()));
 let served() -> Io({}) => wired(Proc/Stdio/null(), Proc/Stdio/inherit());
 let helped() -> Io({}) => wired(Proc/Stdio/piped(), Proc/Stdio/piped());
 let entry() -> Io({}) =>
@@ -846,26 +840,24 @@ fn a_cut_write_whose_reader_goes_ends_a_returning_program_with_141() {
 
 const FAILED_WRITE: &str = r#"
 use /std/{Show, Str, Result, Io, Proc}
-use /std/Io/{Try}
 let said(r: Result(Io/Error, {})) -> Str => match r | success(()) => "ok" | failure(e) => Show/show(e) end;
 let entry() -> Io({}) =>
-    let written = Try/run(Io/write(Proc/stdout, 0x[0x61]))!;
-    let flushed = Try/run(Io/flush(Proc/stdout))!;
-    let _ = Try/run(Io/write(Proc/stderr, Str/to_bytes(Str/flatten([said(written), " ", said(flushed), "\n"]))))!;
+    let written = Io/Try/run(Io/write(Proc/stdout, 0x[0x61]))!;
+    let flushed = Io/Try/run(Io/flush(Proc/stdout))!;
+    let _ = Io/Try/run(Io/write(Proc/stderr, Str/to_bytes(Str/flatten([said(written), " ", said(flushed), "\n"]))))!;
     Io/pure(());
 entry()
 "#;
 
 const CAPTURED: &str = r#"
 use /std/{Io, Proc, Result, Show, Str, Nat, Bytes}
-use /std/Io/{Try}
 let told(r: Result(Io/Error, {exit: Proc/Exit, stdout: Bytes, stderr: Bytes})) -> Str =>
     match r
     | success(ran) => Str/flatten([Nat/to_str(Bytes/length(ran.stdout)), " ", Show/show(ran.exit)])
     | failure(e) => Show/show(e)
     end;
 let entry() -> Io({}) =>
-    let r = Try/run(Proc/run(Proc/new("/bin/echo", ["hello"]), 0x[]))!;
+    let r = Io/Try/run(Proc/run(Proc/new("/bin/echo", ["hello"]), 0x[]))!;
     /std/print(told(r));
 entry()
 "#;

@@ -1,5 +1,4 @@
 use /std/{Nat, List, Io}
-use /std/Io/{Try}
 use /std/Bool/{True, Holds}
 
 --- What a host operation answers beside its payload, read off the wire's code: what a reading of a reply decides by before it reads anything else.
@@ -71,18 +70,18 @@ let settled_of(code: Nat) -> Settled =>
     end;
 
 --- Nothing where `code` is `ok`, and the failure it names otherwise: what a reading asks of a reply before it reads its payload. A read's end or a wait, which a reply read so cannot answer, is a reply its row rules out.
-pub let succeeded(code: Nat) -> Try(Io/Error, {}) =>
+pub let succeeded(code: Nat) -> Io/Try(Io/Error, {}) =>
     match of_code(code)
     | settled(s) => answer(s)
-    | blocked() => Try/raise(Io/Error/of(Io/Error/invalid_reply()))
+    | blocked() => Io/Try/raise(Io/Error/of(Io/Error/invalid_reply()))
     end;
 
 --- Nothing where the operation did what it was asked, and the failure it names otherwise: what a reading answers once its operation settled. A read's end, which a reply read so cannot answer, is a reply its row rules out.
-pub let answer(s: Settled) -> Try(Io/Error, {}) =>
+pub let answer(s: Settled) -> Io/Try(Io/Error, {}) =>
     match s
-    | ok() => Try/pure(())
-    | failed(why) => Try/raise(Io/Error/of(why))
-    | ended() => Try/raise(Io/Error/of(Io/Error/invalid_reply()))
+    | ok() => Io/Try/pure(())
+    | failed(why) => Io/Try/raise(Io/Error/of(why))
+    | ended() => Io/Try/raise(Io/Error/of(Io/Error/invalid_reply()))
     end;
 
 -- Every failure the wire names decodes to a case of its own: a status the wire's list gains is refused until `errors` names it.

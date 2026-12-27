@@ -38,11 +38,10 @@ fn the_programs_name_is_answered_apart_from_its_arguments() {
     run_text(
         r#"
         use /std/{Bytes, Io, List, Nat, Proc, print}
-        use /std/Io/{Try}
         let entry() -> Io({}) =>
             let name = Proc/program()!;
             let arguments = Proc/args()!;
-            let _ = Try/run(Io/write(Proc/stdout, name))!;
+            let _ = Io/Try/run(Io/write(Proc/stdout, name))!;
             print(Nat/to_str(List/length(arguments)));
         entry()
         "#,
@@ -68,11 +67,10 @@ fn args_answer_an_empty_argument_and_one_of_every_byte() {
     run_text(
         r#"
         use /std/{Bytes, Io, List, Nat, Proc, Str, print}
-        use /std/Io/{Try}
         let entry() -> Io({}) =>
             let arguments = Proc/args()!;
             let () = print(Str/join(List/map(arguments, (b) => Nat/to_str(Bytes/length(b))), ","))!;
-            let _ = Try/run(Io/write(Proc/stdout, Bytes/flatten(arguments)))!;
+            let _ = Io/Try/run(Io/write(Proc/stdout, Bytes/flatten(arguments)))!;
             Io/pure(());
         entry()
         "#,
@@ -92,10 +90,9 @@ fn env_found_unwraps_to_some() {
     run_text(
         r#"
         use /std/{Io}
-        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             match /std/Proc/env("HOME")!
-            | some(v) => let _ = Try/run(std/Io/write(std/Proc/stdout, v))!; /std/Io/pure(())
+            | some(v) => let _ = Io/Try/run(std/Io/write(std/Proc/stdout, v))!; /std/Io/pure(())
             | none() => let _ = /std/print("missing")!; /std/Io/pure(())
             end;
         entry()
@@ -112,10 +109,9 @@ fn env_absent_is_none() {
     assert_eq!(
         run(r#"
         use /std/{Io}
-        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             match /std/Proc/env("NOPE")!
-            | some(v) => let _ = Try/run(std/Io/write(std/Proc/stdout, v))!; /std/Io/pure(())
+            | some(v) => let _ = Io/Try/run(std/Io/write(std/Proc/stdout, v))!; /std/Io/pure(())
             | none() => let _ = /std/print("missing")!; /std/Io/pure(())
             end;
         entry()
@@ -279,12 +275,11 @@ fn child_program(body: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Nat, Option, Result, Show, Io, Path, Proc}
-        use /std/Io/{Try}
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
-        let program() -> Try(Io/Error, Str) =>
-            Try/scope((scope) => ${body});
+        let program() -> Io/Try(Io/Error, Str) =>
+            Io/Try/scope((scope) => ${body});
         let main() -> Io({}) =>
-            let r = Try/run(program())!;
+            let r = Io/Try/run(program())!;
             match r
             | failure(e) => /std/print(Show/show(e))
             | success(s) => /std/print(s)
@@ -301,7 +296,7 @@ fn run_captures_both_outputs_and_the_exit() {
     let source = child_program(
         r#"
             let out = Proc/run(Proc/new("greet", ["world"]), 0x[])!;
-            Try/pure(Str/flatten([text(out.stdout), "|", text(out.stderr), "|", Show/show(out.exit)]))
+            Io/Try/pure(Str/flatten([text(out.stdout), "|", text(out.stderr), "|", Show/show(out.exit)]))
         "#,
     );
 
@@ -322,9 +317,9 @@ fn status_reports_a_signal_and_an_unknown_program_is_not_found() {
     let source = child_program(
         r#"
             let crashed = Proc/status(Proc/new("crash", []))!;
-            let missing = Try/run(Proc/status(Proc { ..Proc/new("missing", []), cwd = Option/some(Path/of_str("/tmp")) }))!;
+            let missing = Io/Try/run(Proc/status(Proc { ..Proc/new("missing", []), cwd = Option/some(Path/of_str("/tmp")) }))!;
             let shown = match missing | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
-            Try/pure(Str/join([Show/show(crashed), shown], " "))
+            Io/Try/pure(Str/join([Show/show(crashed), shown], " "))
         "#,
     );
 
@@ -350,7 +345,7 @@ fn a_childs_exit_code_is_a_byte() {
         r#"
             let exit = Proc/status(Proc/new("fail", []))!;
             let code: /std/Byte = match exit | exited(code) => code | signaled(_) => 0 end;
-            Try/pure(Str/join([Show/show(exit), Nat/to_str(/std/Byte/to_nat(code))], " "))
+            Io/Try/pure(Str/join([Show/show(exit), Nat/to_str(/std/Byte/to_nat(code))], " "))
         "#,
     );
 
@@ -367,9 +362,9 @@ fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
     let source = child_program(
         r#"
             let here = Proc/status(Proc/new("greet", []))!;
-            let nowhere = Try/run(Proc/status(Proc { ..Proc/new("greet", []), cwd = Option/some(Path/of_str("")) }))!;
+            let nowhere = Io/Try/run(Proc/status(Proc { ..Proc/new("greet", []), cwd = Option/some(Path/of_str("")) }))!;
             let shown = match nowhere | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
-            Try/pure(Str/join([Show/show(here), shown], " "))
+            Io/Try/pure(Str/join([Show/show(here), shown], " "))
         "#,
     );
 
@@ -385,13 +380,13 @@ fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
 fn a_cancelled_scope_kills_the_child_spawned_into_it() {
     let source = child_program(
         r#"
-            let body() -> Try(Io/Error, {}) =>
-                Try/scope((inner) =>
+            let body() -> Io/Try(Io/Error, {}) =>
+                Io/Try/scope((inner) =>
                     let _ = Proc/Child/spawn(inner, Proc/new("sleepy", []))!;
                     let _ = Io/sleep(/std/time/Duration/of_secs(60))!;
-                    Try/pure(()));
-            let ran = Io/timeout(/std/time/Duration/zero, Try/run(body()))!;
-            Try/pure(match ran | none() => "cancelled" | some(_) => "finished" end)
+                    Io/Try/pure(()));
+            let ran = Io/timeout(/std/time/Duration/zero, Io/Try/run(body()))!;
+            Io/Try/pure(match ran | none() => "cancelled" | some(_) => "finished" end)
         "#,
     );
 
@@ -406,10 +401,10 @@ fn a_cancelled_scope_kills_the_child_spawned_into_it() {
 fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
     let source = child_program(
         r#"
-            let () = Try/scope((inner) =>
+            let () = Io/Try/scope((inner) =>
                 let _ = Proc/Child/spawn(inner, Proc/new("done", []))!;
-                Try/pure(()))!;
-            Try/pure("returned")
+                Io/Try/pure(()))!;
+            Io/Try/pure("returned")
         "#,
     );
 
@@ -428,9 +423,9 @@ fn a_piped_output_is_read_through_the_stream_witness() {
     let source = child_program(
         r#"
             let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
-            let bytes = Try/bind(/std/ops/Monad/lift(/std/Io/Reader/new(Proc/Child/stdout(child))), /std/Io/Reader/rest)!;
+            let bytes = Io/Try/bind(/std/ops/Monad/lift(/std/Io/Reader/new(Proc/Child/stdout(child))), /std/Io/Reader/rest)!;
             let exit = Proc/Child/wait(child)!;
-            Try/pure(Str/flatten([text(bytes), "|", Show/show(exit)]))
+            Io/Try/pure(Str/flatten([text(bytes), "|", Show/show(exit)]))
         "#,
     );
 
@@ -452,7 +447,7 @@ fn both_outputs_are_read_after_a_wait() {
             let second = Io/Reader/rest(errors)!;
             let output = Io/Reader/new(Proc/Child/stdout(child))!;
             let first = Io/Reader/rest(output)!;
-            Try/pure(Str/flatten([Show/show(exit), "|", text(first), "|", text(second)]))
+            Io/Try/pure(Str/flatten([Show/show(exit), "|", text(first), "|", text(second)]))
         "#,
     );
 
@@ -496,7 +491,7 @@ fn a_wait_answers_though_the_output_never_stops() {
         r#"
             let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
             let exit = Proc/Child/wait(child)!;
-            Try/pure(Show/show(exit))
+            Io/Try/pure(Show/show(exit))
         "#,
     );
 
@@ -516,13 +511,13 @@ fn a_wait_answers_though_the_output_never_stops() {
 fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
     let source = child_program(
         r#"
-            let greeted(s: Io/Scope) -> Try(Io/Error, Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
+            let greeted(s: Io/Scope) -> Io/Try(Io/Error, Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
                 let child = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
                 let _ = Proc/Child/wait(child)!;
-                Try/pure(child);
-            let answered(i: Proc/Child/Source) -> Try(Io/Error, Str) =>
-                let r = Try/run(Io/read(i, 100))!;
-                Try/pure(match r | success(bytes(b)) => text(b) | success(ended()) => "ended" | failure(e) => Show/show(e) end);
+                Io/Try/pure(child);
+            let answered(i: Proc/Child/Source) -> Io/Try(Io/Error, Str) =>
+                let r = Io/Try/run(Io/read(i, 100))!;
+                Io/Try/pure(match r | success(bytes(b)) => text(b) | success(ended()) => "ended" | failure(e) => Show/show(e) end);
             let held = greeted(scope)!;
             let read = answered(Proc/Child/stdout(held))!;
             let closed = greeted(scope)!;
@@ -531,7 +526,7 @@ fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
             let killed = greeted(scope)!;
             let () = Proc/Child/kill(killed)!;
             let by_the_kill = answered(Proc/Child/stdout(killed))!;
-            Try/pure(Str/join([by_the_program, by_the_kill, read], " "))
+            Io/Try/pure(Str/join([by_the_program, by_the_kill, read], " "))
         "#,
     );
 
@@ -555,7 +550,7 @@ fn a_child_holds_a_pipe_for_exactly_the_streams_it_piped() {
             let (): {} = Proc/Child/stdin(d);
             let _: Proc/Child/Source = Proc/Child/stdout(d);
             let _: Proc/Child/Source = Proc/Child/stderr(d);
-            Try/pure("typed")
+            Io/Try/pure("typed")
         "#,
     );
 
@@ -573,8 +568,8 @@ fn an_end_that_was_not_piped_is_refused_as_a_stream() {
         r#"
             let c = Proc/Child/spawn(scope, Proc/new("greet", []))!;
             let out: Proc/Child/Source = Proc/Child/stdout(c);
-            let bytes = Try/bind(/std/Io/Reader/new(out), /std/Io/Reader/rest)!;
-            Try/pure(text(bytes))
+            let bytes = Io/Try/bind(/std/Io/Reader/new(out), /std/Io/Reader/rest)!;
+            Io/Try/pure(text(bytes))
         "#,
     ));
 

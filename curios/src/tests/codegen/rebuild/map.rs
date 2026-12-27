@@ -320,8 +320,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
 fn a_map_a_box_holds_answers_as_if_copied() {
     let source = r#"
         use /std/{Str, Nat, Map, List, Option, Result, Io, Proc, Fmt, Box}
-        use /std/Io/{Try}
-        let execute() -> Try(Str, {}) =>
+        let execute() -> Io/Try(Str, {}) =>
             let arguments = Proc/args()!;
             let bytes = Option/to_result(List/first(arguments), "no input")!;
             let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
@@ -332,7 +331,7 @@ fn a_map_a_box_holds_answers_as_if_copied() {
             let again = Box/get(held)!;
             let kept = Map/length(again);
             let _ = Fmt/print("%\n")(grown * 10 + kept)!;
-            Try/pure(());
+            Io/Try/pure(());
         execute()
     "#;
     let (lowered, module) = modules(source);

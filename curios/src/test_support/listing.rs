@@ -2,7 +2,6 @@
 
 pub const LISTING_PROGRAM: &str = r#"
     use /std/{Nat, Str, Bool, List, Option, Io, Show, Tui}
-    use /std/Io/{Try}
     use /std/Tui/{Style, Pane, Key, Event, Directive, Listing}
     let app: Tui(Listing(Str), Nat) =
         Tui {
@@ -19,7 +18,7 @@ pub const LISTING_PROGRAM: &str = r#"
             view(model) => Pane/border(Style/plain, "pick", Listing/view(model, (s: Str) => s, Style/plain, Style { ..Style/plain, reverse = true })),
         };
     let program() -> Io({}) =>
-        let outcome = Try/run(Tui/main(app))!;
+        let outcome = Io/Try/run(Tui/main(app))!;
         match outcome
         | success(model) => /std/print(Option/unwrap_or(Listing/selected(model), "none"))
         | failure(e) => /std/print(Show/show(e))

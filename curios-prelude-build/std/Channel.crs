@@ -4,7 +4,6 @@ mod internal
 use internal/{Queue}
 
 use /std/{Nat, Bool, Option, Box, Io}
-use /std/Io/{Latch}
 use /std/internal/{Waiting, on_tripped, until}
 use /std/Bool/{Holds}
 
@@ -32,8 +31,8 @@ end
 struct Held(A: Type): Type {
     queue: Queue(A),
     finished: Bool,
-    readers: Option(Latch),
-    writers: Option(Latch),
+    readers: Option(Io/Latch),
+    writers: Option(Io/Latch),
 }
 
 -- Every change is one change of the box, made by `try_push`, `try_take` or `finish`, which then wakes the side it concerns: the queue and its waiters move together.
@@ -50,16 +49,16 @@ induct Side: Type
 end
 
 -- The latch the waiters of `side` wait on, where one is there.
-let waiting(@A: Type, h: Held(A), side: Side) -> Option(Latch) =>
+let waiting(@A: Type, h: Held(A), side: Side) -> Option(Io/Latch) =>
     match side | readers() => h.readers | writers() => h.writers end;
 
 -- The latch a waiter of `side` waits on: the one there, or a fresh one left there. The latch is made before the change that leaves it, since a change cannot make one, and only where none is there.
-let waited(@A: Type, c: Channel(A), side: Side) -> Io(Latch) =>
+let waited(@A: Type, c: Channel(A), side: Side) -> Io(Io/Latch) =>
     let there = Box/get(c.held)!;
     match waiting(there, side)
     | some(latch) => Io/pure(latch)
     | none() =>
-        let fresh = Latch/new()!;
+        let fresh = Io/Latch/new()!;
         Box/change(c.held, (h: Held(A)) =>
             match (waiting(h, side), side)
             | (some(latch), _) => (h, latch)
@@ -74,10 +73,10 @@ let wait_on(@A: Type, c: Channel(A), side: Side) -> Io(Waiting) =>
     Io/pure(on_tripped([latch]));
 
 -- Trip the latch a side's waiters wait on, where one was there: every one of them is woken, and checks again.
-let woken(latch: Option(Latch)) -> Io({}) =>
-    match latch | some(c) => Latch/trip(c) | none() => Io/pure(()) end;
+let woken(latch: Option(Io/Latch)) -> Io({}) =>
+    match latch | some(c) => Io/Latch/trip(c) | none() => Io/pure(()) end;
 
---- A channel holding at most `capacity` values. A sender needing acknowledgement can include a reply `Future` in its message, which the receiver fills.
+--- A channel holding at most `capacity` values. A sender needing acknowledgement can include a reply `Io/Future` in its message, which the receiver fills.
 pub let new(@A: Type, capacity: Nat, @_: Holds(0 < capacity)) -> Io(Channel(A)) =>
     let held =
         Box/new(

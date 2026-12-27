@@ -1,5 +1,4 @@
 use /std/{Nat, Bool, List, Path, Io}
-use /std/Io/{Try}
 use /std/internal/{Handle, Status, naming}
 
 --- An open serial port.
@@ -90,7 +89,7 @@ foreign serial_open(Bytes, Nat, Nat, Nat, Nat, Nat) -> {status: Nat, handle: Han
 --- The port at `path`, opened raw into `s` at `c`'s speed and frame, or `other(22)` when the device takes another. `s` closes it when it ends, discarding what it has not sent, so a body whose writes must leave drains the port before it answers. Nothing holds it exclusively, so whether another open of the same device is refused is the device's to say. A character that fails its parity check arrives as it was received, and a break as a zero byte.
 ---
 --- The system raises DTR as a port opens whatever the program wants, so a board that resets on DTR resets here; `discard_input` once it has booted drops the banner it printed.
-pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io/Error, Serial) =>
+pub let open(s: Io/Scope, path: Path, c: Config) -> Io/Try(Io/Error, Serial) =>
     let reply =
         serial_open(
             Path/to_bytes(path),
@@ -101,7 +100,7 @@ pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io/Error, Serial) =>
             of_flow(c.flow))!;
     let () = naming(Io/Error/path(path), Status/succeeded(reply.status))!;
     let closing = Io/defer(s, Io/close(reply.handle))!;
-    Try/pure(Serial { handle = reply.handle, closing = closing });
+    Io/Try/pure(Serial { handle = reply.handle, closing = closing });
 
 --- Close `s` before its scope ends, as the scope does when it ends. What it accepted and has not sent is discarded, so the close never waits on the wire: `drain` first to send it.
 satisfy Io/Close(Serial) {
@@ -116,7 +115,7 @@ satisfy Io/Read(Serial) {
 foreign serial_drain(Handle) -> Nat;
 
 --- Wait until `s` has sent what it accepted, failing where it can no longer send it: what the host still holds of its writes handed on to the port first, and then sent by the device. A device that never takes the output — hardware flow control with nothing asking for more — waits for good, so bound it with a timeout where that can happen. A cancelled drain leaves the output where it was, and the host's own wait goes on beneath it until that output is sent or the port closes. Each wait left behind holds a thread that every drain and name lookup of the program shares, so close a port that takes nothing rather than drain it again.
-pub let drain(s: Serial) -> Try(Io/Error, {}) =>
+pub let drain(s: Serial) -> Io/Try(Io/Error, {}) =>
     let () = Io/flush(s.handle)!;
     let status = serial_drain(s.handle)!;
     Status/succeeded(status);
@@ -129,27 +128,27 @@ satisfy Io/Write(Serial) {
 --- Drive this port by one of `/sys/serial_op`'s codes, at this level: `ok`, or the status of the failure.
 foreign serial_control(Handle, Nat, Bool) -> Nat;
 
-let control(s: Serial, op: Nat, on: Bool) -> Try(Io/Error, {}) =>
+let control(s: Serial, op: Nat, on: Bool) -> Io/Try(Io/Error, {}) =>
     let status = serial_control(s.handle, op, on)!;
     Status/succeeded(status);
 
 --- The Data Terminal Ready line at `on`. Lowering and raising it is how most boards are reset.
-pub let set_dtr(s: Serial, on: Bool) -> Try(Io/Error, {}) =>
+pub let set_dtr(s: Serial, on: Bool) -> Io/Try(Io/Error, {}) =>
     control(s, /sys/serial_op/dtr, on);
 
 --- The Request To Send line at `on`. Beside DTR, it drives the reset and boot pins a board wires to the pair.
-pub let set_rts(s: Serial, on: Bool) -> Try(Io/Error, {}) =>
+pub let set_rts(s: Serial, on: Bool) -> Io/Try(Io/Error, {}) =>
     control(s, /sys/serial_op/rts, on);
 
 --- Drop what the device sent and the program has not read.
-pub let discard_input(s: Serial) -> Try(Io/Error, {}) =>
+pub let discard_input(s: Serial) -> Io/Try(Io/Error, {}) =>
     control(s, /sys/serial_op/discard_input, false);
 
 --- The serial devices the system has: `ok` beside their paths, or the status of the failure.
 foreign serial_list() -> {status: Nat, paths: List(Bytes)};
 
 --- The serial devices the host has, each by a path `open` takes, in byte order, and none where it has none. On Linux a device is named by its entry of `/dev/serial/by-id` where the system keeps one that can be read — a name that carries its vendor, product and serial number, and outlives the order devices were plugged in — and by its node otherwise, as an onboard port is `/dev/ttyS0`; on macOS by its callout device, `/dev/cu.` and its name.
-pub let list() -> Try(Io/Error, List(Path)) =>
+pub let list() -> Io/Try(Io/Error, List(Path)) =>
     let reply = serial_list()!;
     let () = Status/succeeded(reply.status)!;
-    Try/pure(List/map(reply.paths, Path/of_bytes));
+    Io/Try/pure(List/map(reply.paths, Path/of_bytes));

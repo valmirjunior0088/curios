@@ -1128,7 +1128,6 @@ fn a_footprint_ends_with_a_line_for_each_write_in_place_that_was_refused() {
     let rows_past_the_block = |after: &str| {
         let program = fill!(
             "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
-use /std/Io/{Try}
 
 induct Tree: Type | leaf(Nat) | node(Tree, Tree) end
 
@@ -1141,11 +1140,11 @@ let bump(t: Tree) -> Tree =>
 let sum(t: Tree) -> Nat =>
     match t | leaf(a) => a | node(l, r) => sum(l) + 2 * sum(r) end;
 
-let execute() -> Try(Str, {}) =>
+let execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let t = build(List/length(arguments), 1);
     let () = Fmt/print(\"% %\\n\")(sum(bump(t)))(${after})!;
-    Try/pure(());
+    Io/Try/pure(());
 
 execute()
 ",

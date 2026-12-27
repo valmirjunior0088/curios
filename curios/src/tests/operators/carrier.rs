@@ -60,9 +60,8 @@ fn nat_bitwise_ops_execute() {
     run_text(
         r#"
         use /std/{Byte, Bytes, Nat, Str, Option, Io, Proc}
-        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
-            let bytes = match Try/run(Io/read(Proc/stdin, 16))!
+            let bytes = match Io/Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b
                 | success(ended()) => 0x[]
                 | failure(_) => 0x[]
@@ -93,9 +92,8 @@ fn int_bitwise_ops_execute() {
     run_text(
         r#"
         use /std/{Byte, Bytes, Nat, Int, Str, Option, Io, Proc}
-        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
-            let bytes = match Try/run(Io/read(Proc/stdin, 16))!
+            let bytes = match Io/Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b
                 | success(ended()) => 0x[]
                 | failure(_) => 0x[]

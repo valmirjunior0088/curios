@@ -89,12 +89,11 @@ fn a_literal_beside_an_annotated_lambda_takes_the_type_it_states() {
 fn a_body_reads_an_annotated_parameter_whose_expected_type_is_open() {
     let source = r#"
         use /std/{Nat, Bool, Option, Io, Str, List, Eq, print}
-        use /std/Io/{Try}
         use /std/ops/{Monad}
         concept Named(K: Type): Type { of: Type }
         satisfy Named(Nat) { of = Option(Nat) }
         concept Runs(S: Type): Type { On(Type) -> Type }
-        satisfy Runs(Nat) { On(A) => Try(Str, A) }
+        satisfy Runs(Nat) { On(A) => Io/Try(Str, A) }
         concept Other(K: Type): Type { of: Type }
         satisfy Other(Nat) { of = List((@k: Nat, Nat) -> Nat) }
         let whole(@M: (Type) -> Type, @A: Type, m: M(A), f: (M(A)) -> Nat) -> Nat => f(m);
@@ -108,7 +107,7 @@ fn a_body_reads_an_annotated_parameter_whose_expected_type_is_open() {
         print(Nat/to_str(
             whole(two, (o: Option(Nat)) => match o | some(n) => n | none() => 0 end)
                 + field((o: Option(Nat)) => match o | some(n) => n | none() => 0 end, 2)
-                + run(3, 2, (n: Nat) => let () = print("")!; Try/pure(n))
+                + run(3, 2, (n: Nat) => let () = print("")!; Io/Try/pure(n))
                 + hidden(Eq/refl(), (n: Nat) => n, 2)
                 + beneath((o: Option({Nat, Nat})) => match o | some(p) => p.0 | none() => 0 end, Flag/flag(true))))
         "#;

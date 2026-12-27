@@ -3,7 +3,6 @@ use /std/internal/{Handle, Status, invalid, naming}
 use /std/ops/{Monad}
 use /std/Proc/{mod Pipe, asked}
 use /std/Proc/Pipe/{let Pipe}
-use /std/Io/{Future, Try}
 
 --- What this process holds of a child's stream wired as `s`: `Piped`, the end of its pipe, where it was piped, and nothing where the child shares this process's stream or reads the null device.
 pub let End(s: Proc/Stdio, Piped: Type) -> Type =>
@@ -38,7 +37,7 @@ satisfy Io/Close(Sink) {
     close(i) => Io/close(i.0),
 }
 
-let finished(i: Sink) -> Try(Io/Error, {}) =>
+let finished(i: Sink) -> Io/Try(Io/Error, {}) =>
     let () = Io/flush(i.0)!;
     Monad/lift(Io/close(i.0));
 
@@ -54,7 +53,7 @@ pub struct Child(input: Proc/Stdio, output: Proc/Stdio, errors: Proc/Stdio): Typ
     from_stdout: End(output, Pipe),
     from_stderr: End(errors, Pipe),
     -- The failure a wait met handing on what was held of the input, kept here so that a wait cut after it leaves it for the next.
-    unsent: Future(Io/Error),
+    unsent: Io/Future(Io/Error),
 }
 
 let stdio_of(s: Proc/Stdio) -> Nat =>
@@ -110,11 +109,11 @@ foreign proc_spawn(List(Bytes), Option(Bytes), List(Bytes), Nat, Nat, Nat) -> {
     stderr: Handle};
 
 --- Start `p` into `s`: when `s` ends the child is killed if it still runs, and its handle and pipes are closed, so a child outlives the scope it was started in only where this process may not signal it, which the scope's end does not say and `kill` does. The child arrives with a pipe for each stream `p` piped, in the one call that starts it, and its type says which those are. An environment key that is empty or holds `=` names no variable, and is refused with `EINVAL` before anything starts.
-pub let spawn(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
+pub let spawn(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
     naming(asked(p), started(s, p));
 
 -- `p` started into `s`, as `spawn` says, by steps whose failures name nothing of their own.
-let started(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
+let started(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
     let () = env_checked(p.env)!;
     let reply =
         proc_spawn(
@@ -128,7 +127,7 @@ let started(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.st
     let to_stdin = end_of(p.stdin, reply.stdin, (h) => Io/pure(h))!;
     let from_stdout = end_of(p.stdout, reply.stdout, Pipe/of_handle)!;
     let from_stderr = end_of(p.stderr, reply.stderr, Pipe/of_handle)!;
-    let unsent: Future(Io/Error) = Future/new()!;
+    let unsent: Io/Future(Io/Error) = Io/Future/new()!;
     let c =
         Child(p.stdin, p.stdout, p.stderr) {
             handle = reply.child,
@@ -137,7 +136,7 @@ let started(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.st
             from_stderr = from_stderr,
             unsent = unsent };
     let _ = Io/defer(s, release(c))!;
-    Try/pure(c);
+    Io/Try/pure(c);
 
 --- What this process writes the child's standard input through: the pipe's end where it was piped, and nothing where it was not.
 pub let stdin(
@@ -200,13 +199,14 @@ pub let kill(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(input, output, errors),
-) -> Try(Io/Error, {}) =>
+) -> Io/Try(Io/Error, {}) =>
     let status = proc_kill(c.handle)!;
     -- A wait that answered let go of the child's handle, whether it told how the child ended or that the host could not know, so `closed` leaves nothing to signal, and is no failure.
     let () =
-        Try/rescue(
+        Io/Try/rescue(
             Status/succeeded(status),
-            (e) => match e.why | closed() => Try/pure(()) | _ => Try/raise(e) end)!;
+            (e) =>
+                match e.why | closed() => Io/Try/pure(()) | _ => Io/Try/raise(e) end)!;
     Monad/lift(close_pipes(c));
 
 --- How this child ended: `ok` beside its exit code and the signal that ended it, or the status of the failure.
@@ -223,14 +223,14 @@ let exit_reply(h: Handle) -> Io({{status: Nat, code: Byte, signal: Nat}, Status/
         (reply, settled) => Io/pure((reply, settled)));
 
 -- What is still held of the writes to a child's input handed on, and the pipe then closed, which is the end its reader reads. A child that stopped reading left the rest unread, which is its own to answer for, and an input the program closed has nothing to hand on; any other failure is left in `failed`.
-let hand_on(h: Handle, failed: Future(Io/Error)) -> Io({}) =>
-    let handed = Try/run(Io/flush(h))!;
+let hand_on(h: Handle, failed: Io/Future(Io/Error)) -> Io({}) =>
+    let handed = Io/Try/run(Io/flush(h))!;
     let () = Io/close(h)!;
     match handed
     | success(())
     | failure(Io/Error { why = broken_pipe() })
     | failure(Io/Error { why = closed() }) => Io/pure(())
-    | failure(e) => Future/fill(failed, e)
+    | failure(e) => Io/Future/fill(failed, e)
     end;
 
 --- How the child ended, waiting until it does. While this process waits for a child that talks to its user, or to write to one, and holds no terminal it took (`Tty/raw`), the keys that interrupt and quit, Ctrl-C and Ctrl-\, are the child's. Where one of them ends the child, by the same signal, this program is asked to end too, before it reads how the child ended; otherwise it goes on. A child talks to its user where it shares this process's standard input, or where its input is piped and it shares the standard output, as a pager does. One kept running beside this program's own work, a server among them, is wired `Stdio/null()` for its input, and the keys stay this program's. A piped input is finished meanwhile: what a write cut where it waited left held is handed on, and the child then reads the end, so one reading to the end of its input is not left waiting on the parent that waits on it. The wait is what ends the input, so what the child is to read is written before it: a write beside the wait may be answered `closed`, though its bytes were taken. What the child has not taken when it ends is dropped, which is no failure of the wait; any other failure to hand the input on is raised once the child has ended. What it writes to a piped output meanwhile is taken and held, so neither is a child left waiting on a pipe nobody reads, and a read of that output, after the wait or beside it, answers it in the order it was written. Memory alone bounds what is held: an output nobody will read is wired `Stdio/null()`.
@@ -239,7 +239,7 @@ pub let wait(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(input, output, errors),
-) -> Try(Io/Error, Proc/Exit) =>
+) -> Io/Try(Io/Error, Proc/Exit) =>
     let (reply, settled) =
         Io/scope((taking) =>
             let _ = Io/spawn(taking, on_end(input, c.to_stdin, (h) => hand_on(h, c.unsent)))!;
@@ -250,10 +250,13 @@ pub let wait(
     let () = on_end(output, c.from_stdout, Pipe/settle)!;
     let () = on_end(errors, c.from_stderr, Pipe/settle)!;
     let () = Status/answer(settled)!;
-    let failed = Future/poll(c.unsent)!;
+    let failed = Io/Future/poll(c.unsent)!;
     let () =
-        match failed | some(e) => Try/raise(e) | none() => Try/pure(()) end!;
-    Try/pure(
+        match failed
+        | some(e) => Io/Try/raise(e)
+        | none() => Io/Try/pure(())
+        end!;
+    Io/Try/pure(
         match reply.signal == 0
         | true => Proc/Exit/exited(reply.code)
         | false => Proc/Exit/signaled(reply.signal)

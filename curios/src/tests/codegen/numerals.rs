@@ -4,7 +4,6 @@ use {crate::test_support::*, curios_native::test_support::*};
 
 const NUMERALS: &str = r#"
 use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt, Flt, Json, Toml, Map}
-use /std/Io/{Try}
 
 let flt(text: Str) -> Str =>
     match Flt/try_of_str(text)
@@ -39,13 +38,13 @@ let read(long: Str) -> Str =>
             toml(Str/concat("f = 1e", long))],
         " ");
 
-let execute() -> Try(Str, {}) =>
+let execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), "no input")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
     let n = Option/to_result(Nat/try_of_str(Str/trim(s)), "bad input")!;
     let () = Fmt/print("%\n")(read(Str/repeat("7", n)))!;
-    Try/pure(());
+    Io/Try/pure(());
 
 execute()
 "#;

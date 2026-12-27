@@ -331,9 +331,8 @@ fn opaque_inductive_is_eliminable_in_a_descendant() {
 #[test]
 fn async_future_plumbing_is_not_reachable_from_user_code() {
     let source = r#"
-        use /std/{Nat, Box, Option}
-        use /std/Io/{Future}
-        let _held(f: Future(Nat)) -> Box(Option(Nat)) => f.0;
+        use /std/{Nat, Box, Option, Io}
+        let _held(f: Io/Future(Nat)) -> Box(Option(Nat)) => f.0;
         /std/print("no")
         "#;
 

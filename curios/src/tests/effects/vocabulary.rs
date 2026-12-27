@@ -233,15 +233,14 @@ fn a_result_computed_from_an_argument_is_read() {
         fill!(
             r#"
             use /std/{Str, Nat, Bool, Io, print}
-            use /std/Io/{Try}
             use /std/ops/{Monad}
             let Shape(b: ${argument}) -> Type =>
                 match b | ${first} => Io({}) | ${rest} => Nat end;
             let say(b: ${argument}) -> Shape(b) =>
                 match b | ${first} => print("said\n") | ${rest} => 0 end;
-            let execute() -> Try(Str, {}) =>
+            let execute() -> Io/Try(Str, {}) =>
                 let () = ${action}!;
-                Try/pure(());
+                Io/Try/pure(());
             execute()
             "#,
             argument = argument,

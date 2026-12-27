@@ -48,9 +48,8 @@ fn a_try_that_fails_in_a_test_fails_it_with_its_error() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Test, print}
-        use /std/Io/{Try}
         use /std/ops/{Monad}
-        let io_error() -> Try(Str, Nat) => Try/raise("io error");
+        let io_error() -> Io/Try(Str, Nat) => Io/Try/raise("io error");
         test first =>
             let _ = io_error()!;
             Monad/lift(print("unreached"));
@@ -100,10 +99,9 @@ fn a_test_can_inspect_expected_errors_as_data() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Test}
-        use /std/Io/{Try}
-        let refused() -> Try(Str, Nat) => Try/raise("expected refusal");
+        let refused() -> Io/Try(Str, Nat) => Io/Try/raise("expected refusal");
         let check() -> Test({}) =>
-            let outcome = Try/run(refused())!;
+            let outcome = Io/Try/run(refused())!;
             match outcome
             | success(_) => Test/fail("unexpected success")
             | failure(why) => Test/equal(why, "expected refusal")

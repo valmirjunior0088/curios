@@ -17,21 +17,20 @@ use {
 /// A server that holds as many connections at once as it is given arguments. Its handler holds a file open for as long as its peer stays, so a connection costs two descriptors, and says `open` once it has the file, or else what kept it from it.
 const SERVER: &str = r#"
 use /std/{Str, List, Show, File, Path, Proc, Io}
-use /std/Io/{Try}
 use /std/tcp/{Listener, Socket, Port}
 
 let handler(c: Socket) -> Io({}) =>
     let held =
-        Try/run(
-            Try/scope((s) =>
+        Io/Try/run(
+            Io/Try/scope((s) =>
                 let _ = File/open(s, Path/of_str("kept"), File/Mode/read())!;
                 let () = Io/write(c, Str/to_bytes("open"))!;
                 let _ = Io/read(c, 1)!;
-                Try/pure(())))!;
+                Io/Try/pure(())))!;
     match held
     | success(()) => Io/pure(())
     | failure(why) =>
-        let _ = Try/run(Io/write(c, Str/to_bytes(Show/show(why))))!;
+        let _ = Io/Try/run(Io/write(c, Str/to_bytes(Show/show(why))))!;
         Io/pure(())
     end;
 

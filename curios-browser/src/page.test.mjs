@@ -225,17 +225,16 @@ test("a page's program builds a `Bytes` literal past ten thousand elements, whic
   const root = tree(t, {
     "app/curios.toml": `compiler = "${version}"\nname = "app"\n`,
     "app/exe.crs": `use /std/{Byte, Bytes, Io, List, Nat, Option, Proc, Result, Str}
-use /std/Io/{Try}
 let sum(n: Nat) -> Nat =>
     let one = Byte/low(n);
     let other = Byte/low(n * 3);
     Bytes/fold(0x[${elements}], n, (element, total) => total + Byte/to_nat(element));
-let main() -> Try(Str, {}) =>
+let main() -> Io/Try(Str, {}) =>
     let argument = Option/to_result(List/first(Proc/args()!), "no argument")!;
     let text = Result/map_failure(Str/try_of_bytes(argument), (_) => "no text")!;
     let n = Option/to_result(Nat/try_of_str(text), "no number")!;
     let () = /std/print(Nat/to_str(sum(n)))!;
-    Try/pure(());
+    Io/Try/pure(());
 main()
 `,
   });

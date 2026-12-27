@@ -1,5 +1,4 @@
 use /std/{Nat, Int, Bool, List, Option, Path, Str, Io, Show}
-use /std/Io/{Try}
 use /std/ops/{Eql}
 use /std/time/{Timestamp}
 use /std/internal/{Status, naming, temporary_path}
@@ -56,7 +55,7 @@ pub struct Metadata: pub Type {
 }
 
 -- What `code` says of an operation asked of `path`.
-let answered(path: Path, code: Nat) -> Try(Io/Error, {}) =>
+let answered(path: Path, code: Nat) -> Io/Try(Io/Error, {}) =>
     naming(Io/Error/path(path), Status/succeeded(code));
 
 --- What is at this path: `ok` beside its kind, one of `/sys/file_kind`'s codes, its size in bytes and when its contents last changed, or the status of the failure.
@@ -73,70 +72,70 @@ foreign file_link_stat(Bytes) -> {
 -- What a reply of `file_stat` or `file_link_stat` reports. A kind the host names by no code this library knows is a reply its row rules out.
 let metadata_of(
     reply: {status: Nat, kind: Nat, size: Nat, mtime_secs: Int, mtime_nanos: Nat},
-) -> Try(Io/Error, Metadata) =>
+) -> Io/Try(Io/Error, Metadata) =>
     let () = Status/succeeded(reply.status)!;
     match kind_of(reply.kind)
     | some(kind) =>
-        Try/pure(
+        Io/Try/pure(
             Metadata {
                 kind = kind,
                 size = reply.size,
                 mtime =
                     Timestamp/of_unix_nanos(
                         reply.mtime_secs * 1000000000 + Int/of_nat(reply.mtime_nanos)) })
-    | none() => Try/raise(Io/Error/of(Io/Error/invalid_reply()))
+    | none() => Io/Try/raise(Io/Error/of(Io/Error/invalid_reply()))
     end;
 
 --- What is at `path`, following a symbolic link to what it names: a link to a directory is a `directory()`, and only a link that names nothing is a `symlink()`. POSIX's `stat(2)`.
-pub let stat(path: Path) -> Try(Io/Error, Metadata) =>
+pub let stat(path: Path) -> Io/Try(Io/Error, Metadata) =>
     let reply = file_stat(Path/to_bytes(path))!;
     naming(Io/Error/path(path), metadata_of(reply));
 
 --- What is at `path` itself, a symbolic link never followed: a link is a `symlink()` whatever it names, its size and time the link's own. What a program reads before acting on a path it must not act through, as `remove_all` does of the path it is given; POSIX's `lstat(2)`.
-pub let lstat(path: Path) -> Try(Io/Error, Metadata) =>
+pub let lstat(path: Path) -> Io/Try(Io/Error, Metadata) =>
     let reply = file_link_stat(Path/to_bytes(path))!;
     naming(Io/Error/path(path), metadata_of(reply));
 
-let kind_is(path: Path, want: (Kind) -> Bool) -> Try(Io/Error, Bool) =>
-    let r = Try/run(stat(path))!;
+let kind_is(path: Path, want: (Kind) -> Bool) -> Io/Try(Io/Error, Bool) =>
+    let r = Io/Try/run(stat(path))!;
     match r
-    | success(m) => Try/pure(want(m.kind))
-    | failure(Io/Error { why = not_found() }) => Try/pure(false)
-    | failure(e) => Try/raise(e)
+    | success(m) => Io/Try/pure(want(m.kind))
+    | failure(Io/Error { why = not_found() }) => Io/Try/pure(false)
+    | failure(e) => Io/Try/raise(e)
     end;
 
 --- Whether anything is at `path`.
-pub let exists(path: Path) -> Try(Io/Error, Bool) =>
+pub let exists(path: Path) -> Io/Try(Io/Error, Bool) =>
     kind_is(path, (_) => true);
 
 --- Whether a regular file is at `path`.
-pub let is_file(path: Path) -> Try(Io/Error, Bool) =>
+pub let is_file(path: Path) -> Io/Try(Io/Error, Bool) =>
     kind_is(path, (k) => k == Kind/file());
 
 --- Whether a directory is at `path`.
-pub let is_dir(path: Path) -> Try(Io/Error, Bool) =>
+pub let is_dir(path: Path) -> Io/Try(Io/Error, Bool) =>
     kind_is(path, (k) => k == Kind/directory());
 
 --- The names in the directory at this path, or where the flag is set every path beneath it, relative to it: `ok` beside them, or the status of the failure.
 foreign dir_list(Bytes, Bool) -> {status: Nat, names: List(Bytes)};
 
 --- The entries' names, each a `Path` that `Path/join` puts back under `path`.
-pub let list(path: Path) -> Try(Io/Error, List(Path)) =>
+pub let list(path: Path) -> Io/Try(Io/Error, List(Path)) =>
     let reply = dir_list(Path/to_bytes(path), false)!;
     let () = answered(path, reply.status)!;
-    Try/pure(List/map(reply.names, Path/of_bytes));
+    Io/Try/pure(List/map(reply.names, Path/of_bytes));
 
 --- Create the directory at this path, its owner's alone where the flag is set: `ok`, or the status of the failure.
 foreign dir_create(Bytes, Bool) -> Nat;
 
 --- A directory at `path`, whose parent must exist.
-pub let create_dir(path: Path) -> Try(Io/Error, {}) =>
+pub let create_dir(path: Path) -> Io/Try(Io/Error, {}) =>
     let status = dir_create(Path/to_bytes(path), false)!;
     answered(path, status);
 
 -- What is at `path` removed, a failure to remove it dropped: what a temporary directory's scope does as it ends, whether or not the program removed it first.
 let removed(path: Path) -> Io({}) =>
-    let _ = Try/run(remove_all(path))!;
+    let _ = Io/Try/run(remove_all(path))!;
     Io/pure(());
 
 --- A new empty directory under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, which `s` removes with all it holds when it ends, and its owner's alone. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `remove_all`, and the scope then finds nothing there. A name something holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.mkdtemp` and Go's `os.MkdirTemp`.
@@ -144,23 +143,23 @@ pub let temp_dir(
     s: Io/Scope,
     prefix: Str,
     @plain: Holds(Bool/not(Str/contains(prefix, "/"))),
-) -> Try(Io/Error, Path) =>
+) -> Io/Try(Io/Error, Path) =>
     let path = temporary_path(prefix)!;
     let status = dir_create(Path/to_bytes(path), true)!;
-    let created = Try/run(answered(path, status))!;
+    let created = Io/Try/run(answered(path, status))!;
     match created
     | success(()) =>
         let _ = Io/defer(s, removed(path))!;
-        Try/pure(path)
+        Io/Try/pure(path)
     | failure(Io/Error { why = already_exists() }) => temp_dir(s, prefix)
-    | failure(failed) => Try/raise(failed)
+    | failure(failed) => Io/Try/raise(failed)
     end;
 
 --- Remove the directory at this path, with everything it holds where the flag is set and only an empty one where it is not: `ok`, or the status of the failure.
 foreign dir_remove(Bytes, Bool) -> Nat;
 
 --- Remove the empty directory at `path`.
-pub let remove_dir(path: Path) -> Try(Io/Error, {}) =>
+pub let remove_dir(path: Path) -> Io/Try(Io/Error, {}) =>
     let status = dir_remove(Path/to_bytes(path), false)!;
     answered(path, status);
 
@@ -168,7 +167,7 @@ pub let remove_dir(path: Path) -> Try(Io/Error, {}) =>
 foreign file_remove(Bytes) -> Nat;
 
 --- Remove the file at `path`.
-pub let remove_file(path: Path) -> Try(Io/Error, {}) =>
+pub let remove_file(path: Path) -> Io/Try(Io/Error, {}) =>
     let status = file_remove(Path/to_bytes(path))!;
     answered(path, status);
 
@@ -176,43 +175,43 @@ pub let remove_file(path: Path) -> Try(Io/Error, {}) =>
 foreign file_rename(Bytes, Bytes) -> Nat;
 
 --- Move what is at `from` to `to`.
-pub let rename(from: Path, to: Path) -> Try(Io/Error, {}) =>
+pub let rename(from: Path, to: Path) -> Io/Try(Io/Error, {}) =>
     let status = file_rename(Path/to_bytes(from), Path/to_bytes(to))!;
     naming(Io/Error/paths(from, to), Status/succeeded(status));
 
 -- A directory at `path`, whose parent must exist: one made, or one already there, left as it is. The host answers `already_exists` whatever is there, so what is there is asked of it.
-let create_missing(path: Path) -> Try(Io/Error, {}) =>
-    let made = Try/run(create_dir(path))!;
+let create_missing(path: Path) -> Io/Try(Io/Error, {}) =>
+    let made = Io/Try/run(create_dir(path))!;
     match made
-    | success(()) => Try/pure(())
+    | success(()) => Io/Try/pure(())
     | failure(Io/Error { why = already_exists() }) =>
         let directory = is_dir(path)!;
         match directory
-        | true => Try/pure(())
-        | false => Try/raise(Io/Error/about(Io/Error/already_exists(), Io/Error/path(path)))
+        | true => Io/Try/pure(())
+        | false => Io/Try/raise(Io/Error/about(Io/Error/already_exists(), Io/Error/path(path)))
         end
-    | failure(failed) => Try/raise(failed)
+    | failure(failed) => Io/Try/raise(failed)
     end;
 
 --- A directory at `path` and every missing parent; one that already exists is left as it is, and anything else at `path` or at a parent is refused.
-pub let create_dir_all(path: Path) -> Try(Io/Error, {}) =>
-    let made = Try/run(create_missing(path))!;
+pub let create_dir_all(path: Path) -> Io/Try(Io/Error, {}) =>
+    let made = Io/Try/run(create_missing(path))!;
     match (made, Path/parent(path))
-    | (success(()), _) => Try/pure(())
+    | (success(()), _) => Io/Try/pure(())
     | (failure(Io/Error { why = not_found() }), some(parent)) =>
         let () = create_dir_all(parent)!;
         create_missing(path)
-    | (failure(failed), _) => Try/raise(failed)
+    | (failure(failed), _) => Io/Try/raise(failed)
     end;
 
 --- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. A symbolic link is listed and never followed, so a walk ends however the links point: the host lists each directory from the one it opened it in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk.
-pub let walk(path: Path) -> Try(Io/Error, List(Path)) =>
+pub let walk(path: Path) -> Io/Try(Io/Error, List(Path)) =>
     let reply = dir_list(Path/to_bytes(path), true)!;
     let () = answered(path, reply.status)!;
-    Try/pure(List/map(reply.names, (name) => Path/join(path, Path/of_bytes(name))));
+    Io/Try/pure(List/map(reply.names, (name) => Path/join(path, Path/of_bytes(name))));
 
 --- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one, as `rm -r` removes a tree: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere.
-pub let remove_all(path: Path) -> Try(Io/Error, {}) =>
+pub let remove_all(path: Path) -> Io/Try(Io/Error, {}) =>
     let m = lstat(path)!;
     match m.kind
     | directory() =>

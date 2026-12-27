@@ -7,7 +7,6 @@ pub use Interest/{let Interest}
 
 use /std/{Bool, Bytes, Nat, List, Option, Result, Io}
 use /std/List/{Sized}
-use /std/Io/{Error, Try}
 use /std/File/{Mode}
 use /std/internal/{Status, Waiting, suspend_on, until}
 use /std/Bool/{Holds}
@@ -27,10 +26,10 @@ let mode_code(mode: Mode) -> Nat =>
     end;
 
 --- The handle the file at `path` opens to in `mode`: what a file and a terminal are each opened through.
-pub let open(path: Bytes, mode: Mode) -> Try(Io/Error, Handle) =>
+pub let open(path: Bytes, mode: Mode) -> Io/Try(Io/Error, Handle) =>
     let reply = file_open(path, mode_code(mode))!;
     let () = Status/succeeded(reply.status)!;
-    Try/pure(reply.handle);
+    Io/Try/pure(reply.handle);
 
 foreign handle_close(Handle) -> {};
 
@@ -121,55 +120,55 @@ pub let retried(
     settle(reply, settled);
 
 --- Up to `n` bytes without waiting, or nothing where the host would block.
-pub let read_now(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Error, Io/Chunk))) =>
+pub let read_now(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Io/Error, Io/Chunk))) =>
     let got = settled_reply(handle_read(h, n), (r) => r.status)!;
     Io/pure(
         match got
         | some((reply, ok())) => Option/some(Result/success(answered(reply.bytes)))
         | some((_, ended())) => Option/some(Result/success(Io/Chunk/ended()))
-        | some((_, failed(why))) => Option/some(Result/failure(Error/of(why)))
+        | some((_, failed(why))) => Option/some(Result/failure(Io/Error/of(why)))
         | none() => Option/none()
         end);
 
 --- Up to `n` bytes, waiting while the host would block.
-let read_waiting(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Result(Error, Io/Chunk)) =>
+let read_waiting(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Result(Io/Error, Io/Chunk)) =>
     until(read_now(h, n), watching(h, Interest/readable));
 
 --- The whole of `b` written to `h`: taken whole into what the host holds of `h`'s writes before anything waits, then handed on, waiting while the host still holds any; the first failure is the answer. Cancelled where it waits, the write leaves its bytes whole in what the host holds, which the next write, flush or finish of `h` hands on first. The host's reply says whether it still holds any of `h`'s writes, and the wait follows only where it does: a write the handle takes whole is one host call.
-let write_waiting(h: Handle, b: Bytes) -> Io(Result(Error, {})) =>
+let write_waiting(h: Handle, b: Bytes) -> Io(Result(Io/Error, {})) =>
     match Status/of_code(handle_write(h, b)!)
     | blocked() => flush_waiting(h)
-    | settled(settled) => Try/run(Status/answer(settled))
+    | settled(settled) => Io/Try/run(Status/answer(settled))
     end;
 
 --- What the host holds of `h`'s writes, handed on, waiting while it holds any.
-let flush_waiting(h: Handle) -> Io(Result(Error, {})) =>
+let flush_waiting(h: Handle) -> Io(Result(Io/Error, {})) =>
     retried(
         h,
         Interest/writable,
         handle_flush(h),
         (s) => s,
-        (_, settled) => Try/run(Status/answer(settled)));
+        (_, settled) => Io/Try/run(Status/answer(settled)));
 
 --- `h`'s sending half ended, waiting while the host would block.
-let finish_waiting(h: Handle) -> Io(Result(Error, {})) =>
+let finish_waiting(h: Handle) -> Io(Result(Io/Error, {})) =>
     retried(
         h,
         Interest/writable,
         handle_finish(h),
         (s) => s,
-        (_, settled) => Try/run(Status/answer(settled)));
+        (_, settled) => Io/Try/run(Status/answer(settled)));
 
 satisfy Io/Read(Handle) {
-    read(h, n, @positive) => Try/attempt(read_waiting(h, n, @positive)),
+    read(h, n, @positive) => Io/Try/attempt(read_waiting(h, n, @positive)),
 }
 
 satisfy Io/Write(Handle) {
-    write(h, b) => Try/attempt(write_waiting(h, b)),
-    flush(h) => Try/attempt(flush_waiting(h)),
+    write(h, b) => Io/Try/attempt(write_waiting(h, b)),
+    flush(h) => Io/Try/attempt(flush_waiting(h)),
 }
 
 --- `h`'s sending half ended and its receiving half left as it is, waiting while the host would block: the peer reads the end of the stream, a TLS stream's closure alert ahead of it, and `h` still reads what the peer sends. A standard output or error is closed, and answers `closed` from then on; one the system will not let go of answers the failure and is as it was. Any other handle has no sending half of its own to end, and is `not_found`.
 satisfy Io/Finish(Handle) {
-    finish(h) => Try/attempt(finish_waiting(h)),
+    finish(h) => Io/Try/attempt(finish_waiting(h)),
 }

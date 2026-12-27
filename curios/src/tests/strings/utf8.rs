@@ -7,7 +7,6 @@ fn slice_proof_aligns_with_byte_walk() {
     // A relevant byte walk (`to_lead_bytes`) and a proof walk mirroring it (`to_lead_proof : Valid(to_lead_bytes(s, b))`), over a local inductive validity family. The proof peels the derivation while the byte function reduces in lockstep, which rests on the `Bytes` eliminator decoding a *symbolic* cons: the `cont`/`bad` arms reduce `to_lead_bytes(cont, 0x[c, ..t])` to `to_lead_bytes(step(c, cont), t)`, matching the recursive proof's index.
     let source = r#"
         use /std/{Byte, Bytes, Nat, Bool, Io, Proc}
-        use /std/Io/{Try}
 
         let in_range(c : Nat, lo : Nat, hi : Nat) -> Bool =>
             match Nat/ge(c, lo)
@@ -82,7 +81,7 @@ fn slice_proof_aligns_with_byte_walk() {
                 end
             end;
         let entry() -> /std/Io({}) =>
-            let _ = Try/run(Io/write(Proc/stdout, 0x[0x6F, 0x6B]))!;
+            let _ = Io/Try/run(Io/write(Proc/stdout, 0x[0x6F, 0x6B]))!;
             /std/Io/pure(());
         entry()
         "#;
@@ -108,11 +107,10 @@ fn char_to_utf8_matches_rust_across_widths_and_boundaries() {
     ];
     let source = r#"
         use /std/{Char, Nat, Bytes, Option, List, Io, Proc}
-        use /std/Io/{Try}
         let encode(n : Nat) -> Bytes =>
             Char/to_utf8(Option/unwrap_or(Char/try_of_nat(n), '?'));
         let entry() -> /std/Io({}) =>
-            let _ = Try/run(Io/write(Proc/stdout, Bytes/flatten(List/map(
+            let _ = Io/Try/run(Io/write(Proc/stdout, Bytes/flatten(List/map(
                 [0, 0x7F, 0x80, 0x3BB, 0x7FF, 0x800, 0xD7FF, 0xE000, 0xFFFF,
                  0x10000, 0x1F600, 0x10FFFF], encode))))!;
             /std/Io/pure(());
@@ -282,7 +280,6 @@ fn utf8_of_bytes_checker_decides_and_builds_derivations() {
     // A decision procedure that both decides validity at run time and builds a `Utf8` derivation in the `some` case. The checker threads a changing `Scan` state through a recursion on `b`, so `check(b)` is a function `(s) -> Option(Utf8(s, b))` that hands the state each step computes to the check of the tail, and `of_bytes_valid(b)` is `check(b)(lead)`. `decide` shows the automaton runs: "hi" (ASCII) is accepted and a lone `0x[0x80]` continuation byte is rejected, printing "yesno".
     let source = r#"
         use /std/{Str, Nat, Bytes, Bool, Option, Io, Proc, Byte}
-        use /std/Io/{Try}
 
         let in_range(c : Nat, lo : Nat, hi : Nat) -> Bool =>
             match Nat/ge(c, lo)
@@ -367,7 +364,7 @@ fn utf8_of_bytes_checker_decides_and_builds_derivations() {
             | none() => Str/to_bytes("no")
             end;
         let entry() -> /std/Io({}) =>
-            let _ = Try/run(Io/write(Proc/stdout, 0x[..decide(0x[0x68, 0x69]), ..decide(0x[0x80])]))!;
+            let _ = Io/Try/run(Io/write(Proc/stdout, 0x[..decide(0x[0x68, 0x69]), ..decide(0x[0x80])]))!;
             /std/Io/pure(());
         entry()
         "#;
@@ -379,7 +376,6 @@ fn decimal_is_ascii_carries_its_proof() {
     // A producer yields a `Valid` value with no bridge lemma and no `Nat` comparison arithmetic: `digit` emits each decimal digit as a concrete byte literal per branch, so `step(byte, lead)` *reduces* to `lead` and the per-digit proof is `refl`. `single` wraps one ASCII byte into a `Valid` by `subst` over that proof, and `decimal` recurses, combining the high digits with the low one through `concat_closed`. `decimal` returns the dependent pair `{ b : Bytes, v : Valid(b) }`, which is what `decimal_is_ascii` states. At run time `decimal(255).b` prints "255", so the bytes are real digits.
     let source = r#"
         use /std/{Str, Nat, Bytes, Bool, Eq, Io, Proc, Byte}
-        use /std/Io/{Try}
 
         let in_range(c : Nat, lo : Nat, hi : Nat) -> Bool =>
             match Nat/ge(c, lo)
@@ -487,7 +483,7 @@ fn decimal_is_ascii_carries_its_proof() {
         let decimal_is_ascii(n : Nat) -> Valid(decimal(n).b) =>
             decimal(n).v;
         let entry() -> /std/Io({}) =>
-            let _ = Try/run(Io/write(Proc/stdout, decimal(255).b))!;
+            let _ = Io/Try/run(Io/write(Proc/stdout, decimal(255).b))!;
             /std/Io/pure(());
         entry()
         "#;

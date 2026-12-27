@@ -1,7 +1,6 @@
-use /std/{Bytes, Byte, Nat, Bool, Option, Result, Spell, prove}
+use /std/{Bytes, Byte, Nat, Bool, Option, Result, Spell, prove, Io}
 use /std/ops/{Eql}
 use /std/http/{Limits, Refusal, Framing, Field}
-use /std/Io/{Reader}
 use /std/Bool/{Holds}
 
 let is(b: Bytes, i: Nat, byte: Nat) -> Bool =>
@@ -58,13 +57,13 @@ let head_from(
     lenient: Bool,
     s: Searched,
     held: Bytes,
-) -> Reader/Step(held, Searched, Refusal, Bytes) =>
+) -> Io/Reader/Step(held, Searched, Refusal, Bytes) =>
     let i = s.through;
     let next(
         ending: Nat,
         lined: Bool,
         @ok: Holds(s.start + ending <= i + 1),
-    ) -> Reader/Step(held, Searched, Refusal, Bytes) =>
+    ) -> Io/Reader/Step(held, Searched, Refusal, Bytes) =>
         head_from(
             limits,
             lenient,
@@ -75,9 +74,9 @@ let head_from(
         let known = Bytes/length(held) - s.ending;
         match
         | Bool/not(s.lined) && known - s.start > limits.line =>
-            Reader/Step/refused(Refusal/line_too_long())
-        | known > limits.head => Reader/Step/refused(Refusal/head_too_large())
-        | _ => Reader/Step/more(s)
+            Io/Reader/Step/refused(Refusal/line_too_long())
+        | known > limits.head => Io/Reader/Step/refused(Refusal/head_too_large())
+        | _ => Io/Reader/Step/more(s)
         end
     | some(inside) =>
         let byte = Byte/to_nat(Bytes/get(held, i));
@@ -92,8 +91,8 @@ let head_from(
             | (true, true, _) =>
                 let at = i - 3;
                 match at <= limits.head
-                | true => Reader/Step/took(Bytes/slice(held, s.start, at - s.start), i + 1)
-                | false => Reader/Step/refused(Refusal/head_too_large())
+                | true => Io/Reader/Step/took(Bytes/slice(held, s.start, at - s.start), i + 1)
+                | false => Io/Reader/Step/refused(Refusal/head_too_large())
                 end
             | (true, false, true) =>
                 match s.lined
@@ -107,7 +106,7 @@ let head_from(
                             Searched { start = i + 1, through = i + 1, ending = 0, lined = false },
                             held)
                     | i - 1 - s.start <= limits.line => next(2, true)
-                    | _ => Reader/Step/refused(Refusal/line_too_long())
+                    | _ => Io/Reader/Step/refused(Refusal/line_too_long())
                     end
                 end
             | _ => next(0, s.lined)
@@ -121,22 +120,22 @@ pub let head(
     lenient: Bool,
     searched: Searched,
     held: Bytes,
-) -> Reader/Step(held, Searched, Refusal, Bytes) =>
+) -> Io/Reader/Step(held, Searched, Refusal, Bytes) =>
     head_from(limits, lenient, searched, held);
 
 --- A body of `n` bytes: the bytes held once there are that many. One longer than `limits.content` is refused before any of it is read.
-pub let length(limits: Limits, n: Nat, held: Bytes) -> Reader/Step(held, {}, Refusal, Bytes) =>
+pub let length(limits: Limits, n: Nat, held: Bytes) -> Io/Reader/Step(held, {}, Refusal, Bytes) =>
     match
-    | n > limits.content => Reader/Step/refused(Refusal/content_too_large())
-    | n <= Bytes/length(held) => Reader/Step/took(Bytes/slice(held, 0, n), n)
-    | _ => Reader/Step/more(())
+    | n > limits.content => Io/Reader/Step/refused(Refusal/content_too_large())
+    | n <= Bytes/length(held) => Io/Reader/Step/took(Bytes/slice(held, 0, n), n)
+    | _ => Io/Reader/Step/more(())
     end;
 
 --- A body the close frames: never complete here, it asks for more until whoever owns the stream sees it end, when the bytes held are the body. More than `limits.content` is refused.
-pub let until_close(limits: Limits, held: Bytes) -> Reader/Step(held, {}, Refusal, Bytes) =>
+pub let until_close(limits: Limits, held: Bytes) -> Io/Reader/Step(held, {}, Refusal, Bytes) =>
     match Bytes/length(held) <= limits.content
-    | true => Reader/Step/more(())
-    | false => Reader/Step/refused(Refusal/content_too_large())
+    | true => Io/Reader/Step/more(())
+    | false => Io/Reader/Step/refused(Refusal/content_too_large())
     end;
 
 let hex(byte: Byte) -> Option(Nat) =>
@@ -215,12 +214,12 @@ let size_from(
     i: Nat,
     ending: Bool,
     held: Bytes,
-) -> Reader/Step(held, Chunking, Refusal, Chunk) =>
+) -> Io/Reader/Step(held, Chunking, Refusal, Chunk) =>
     match Bool/holds(i < Bytes/length(held))
     | none() =>
         match Bytes/length(held) - carried(ending) <= limits.chunk_line
-        | true => Reader/Step/more(Chunking/size_line(i, ending))
-        | false => Reader/Step/refused(Refusal/malformed("a chunk's size line is too long"))
+        | true => Io/Reader/Step/more(Chunking/size_line(i, ending))
+        | false => Io/Reader/Step/refused(Refusal/malformed("a chunk's size line is too long"))
         end
     | some(inside) =>
         let byte = Byte/to_nat(Bytes/get(held, i));
@@ -230,18 +229,18 @@ let size_from(
             let at = i - 1;
             -- The line's bound is asked first: its peer chooses how long it is, and a match computes all it matches.
             match at <= limits.chunk_line
-            | false => Reader/Step/refused(Refusal/malformed("a chunk's size line is too long"))
+            | false => Io/Reader/Step/refused(Refusal/malformed("a chunk's size line is too long"))
             | true =>
                 match chunk_size(Bytes/slice(held, 0, at))
                 | none() =>
-                    Reader/Step/refused(
+                    Io/Reader/Step/refused(
                         Refusal/malformed("a chunk states its size in hexadecimal digits"))
                 | some(size) =>
                     match size
                     | 0 => trailers_from(limits, at, i + 1, i + 1, false, held)
                     | _ =>
                         match before + size <= limits.content
-                        | false => Reader/Step/refused(Refusal/content_too_large())
+                        | false => Io/Reader/Step/refused(Refusal/content_too_large())
                         | true => data_from(at, size, held)
                         end
                     end
@@ -251,13 +250,13 @@ let size_from(
     end;
 
 -- A chunk whose size line ends at `at` and states `size`: its data once it and the line end after it have arrived.
-let data_from(at: Nat, size: Nat, held: Bytes) -> Reader/Step(held, Chunking, Refusal, Chunk) =>
+let data_from(at: Nat, size: Nat, held: Bytes) -> Io/Reader/Step(held, Chunking, Refusal, Chunk) =>
     match at + 2 + size + 2 <= Bytes/length(held)
-    | false => Reader/Step/more(Chunking/data(at, size))
+    | false => Io/Reader/Step/more(Chunking/data(at, size))
     | true =>
         match is(held, at + 2 + size, '\r') && is(held, at + 3 + size, '\n')
-        | false => Reader/Step/refused(Refusal/malformed("a chunk is followed by a line end"))
-        | true => Reader/Step/took(Chunk/data(Bytes/slice(held, at + 2, size)), at + 4 + size)
+        | false => Io/Reader/Step/refused(Refusal/malformed("a chunk is followed by a line end"))
+        | true => Io/Reader/Step/took(Chunk/data(Bytes/slice(held, at + 2, size)), at + 4 + size)
         end
     end;
 
@@ -269,12 +268,12 @@ let trailers_from(
     i: Nat,
     ending: Bool,
     held: Bytes,
-) -> Reader/Step(held, Chunking, Refusal, Chunk) =>
+) -> Io/Reader/Step(held, Chunking, Refusal, Chunk) =>
     match Bool/holds(i < Bytes/length(held))
     | none() =>
         match Bytes/length(held) - carried(ending) - at <= limits.head
-        | true => Reader/Step/more(Chunking/trailers(at, line, i, ending))
-        | false => Reader/Step/refused(Refusal/head_too_large())
+        | true => Io/Reader/Step/more(Chunking/trailers(at, line, i, ending))
+        | false => Io/Reader/Step/refused(Refusal/head_too_large())
         end
     | some(inside) =>
         let byte = Byte/to_nat(Bytes/get(held, i));
@@ -283,8 +282,8 @@ let trailers_from(
         | (true, false) => trailers_from(limits, at, i + 1, i + 1, false, held)
         | (true, true) =>
             match i - 1 - at <= limits.head
-            | true => Reader/Step/took(Chunk/last(), i + 1)
-            | false => Reader/Step/refused(Refusal/head_too_large())
+            | true => Io/Reader/Step/took(Chunk/last(), i + 1)
+            | false => Io/Reader/Step/refused(Refusal/head_too_large())
             end
         end
     end;
@@ -297,7 +296,7 @@ pub let chunk(
     before: Nat,
     chunking: Chunking,
     held: Bytes,
-) -> Reader/Step(held, Chunking, Refusal, Chunk) =>
+) -> Io/Reader/Step(held, Chunking, Refusal, Chunk) =>
     match chunking
     | size_line(searched, ending) => size_from(limits, before, searched, ending, held)
     | data(at, size) => data_from(at, size, held)

@@ -554,22 +554,21 @@ An action of another monad than its region's is lifted through the `Monad/Lift` 
 
 ### Host effects and `Io`
 
-Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(E, A)`, which answers an `A` or fails with an `E`, `Try(Io/Error, File)` for `File/open`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
+Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers an `Io/Try(E, A)`, which answers an `A` or fails with an `E`, `Io/Try(Io/Error, File)` for `File/open`, and `!` sequences it in an `Io/Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
 
 ```crs
 use /std/{File, Path, Bytes, Io}
-use /std/Io/{Reader, Try}
 
-pub let contents() -> Try(Io/Error, Bytes) =>
-    Try/scope((s) =>
+pub let contents() -> Io/Try(Io/Error, Bytes) =>
+    Io/Try/scope((s) =>
         let f = File/open(s, Path/of_str("notes.txt"), File/Mode/read())!;
-        let r = Reader/new(f)!;
-        let text = Reader/rest(r)!;
+        let r = Io/Reader/new(f)!;
+        let text = Io/Reader/rest(r)!;
         let () = Io/close(f)!;
-        Try/pure(text));
+        Io/Try/pure(text));
 ```
 
-`Io/scope`, and `Try/scope` where the body may fail, run a body with a scope, a value the body hands to whatever it opens or starts. `File/open(s, ..)` opens a file into `s`, `Io/spawn(s, child)` runs `child` beside the body, and `Io/defer(s, release)` leaves `release` for the end, answering it as a value that `Io/release` runs before then, as `Io/close(f)` closes a file early. When the body answers, a child still running is cancelled where it waits and one that has not started never starts; a body that needs its children ends with `Io/join_all(s)`. Then the releases that have not run do, the latest first, which is what closes every file, connection and child opened into `s`, whether the body answered, failed or was cancelled, and is told nothing of which; a run that traps runs no release. A connection is closed so with nothing said to its peer, so a message is ended by whoever wrote it, `Io/finish` its last act. A scope and what it holds are plain values. One used after the scope has ended is over: the file answers `closed`, and the join of a child that never answered `none`. Why: [A wait is a suspension, and only the host waits](design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md).
+`Io/scope`, and `Io/Try/scope` where the body may fail, run a body with a scope, a value the body hands to whatever it opens or starts. `File/open(s, ..)` opens a file into `s`, `Io/spawn(s, child)` runs `child` beside the body, and `Io/defer(s, release)` leaves `release` for the end, answering it as a value that `Io/release` runs before then, as `Io/close(f)` closes a file early. When the body answers, a child still running is cancelled where it waits and one that has not started never starts; a body that needs its children ends with `Io/join_all(s)`. Then the releases that have not run do, the latest first, which is what closes every file, connection and child opened into `s`, whether the body answered, failed or was cancelled, and is told nothing of which; a run that traps runs no release. A connection is closed so with nothing said to its peer, so a message is ended by whoever wrote it, `Io/finish` its last act. A scope and what it holds are plain values. One used after the scope has ended is over: the file answers `closed`, and the join of a child that never answered `none`. Why: [A wait is a suspension, and only the host waits](design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md).
 
 ### Lifting between monads
 
@@ -903,7 +902,7 @@ A program is top-level items followed by one final term, the description it perf
 The final term is performed through `/std/Program`, the concept whose `execute` says what a value of a type does as a whole program, so its type is any with a witness there:
 
 - an `Io({})` is the program itself; no other result has a witness, so a final term that computes a value discards it explicitly;
-- a `Try(E, {})` whose `E` has a `Show` witness is run, and a failure is written to standard error as it shows and ends the program with status `1`;
+- an `Io/Try(E, {})` whose `E` has a `Show` witness is run, and a failure is written to standard error as it shows and ends the program with status `1`;
 - a `()` is an empty program.
 
 A `/std/Test({})` closes no program: a test is [declared](#test-declarations) and run by `curios test`, which presents what it found.
@@ -912,10 +911,9 @@ Each tail of the final term closes the program: a tail is reached through a loca
 
 ```crs
 use /std/{Io, File, Path, print}
-use /std/Io/{Try}
 use /std/ops/{Monad}
 
-let main() -> Try(Io/Error, {}) =>
+let main() -> Io/Try(Io/Error, {}) =>
     let text = File/read_all_text(Path/of_str("notes.txt"))!;
     Monad/lift(print(text));
 

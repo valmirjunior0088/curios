@@ -292,9 +292,9 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         ),
         // An action that may fail where one that cannot is expected, which no edge joins.
         (
-            "use /std/{Str, Result, Io}\nuse /std/Io/{Try}\nlet wrap(t: Try(Str, {})) -> Io({}) => t;\n/std/print(\"\")\n",
-            "monad mismatch\n│  action: `Try(Str, {})`\n│  expected: `Io({})`\n│  `Try/run` makes it an `Io` that hands its `Result` back\n",
-            "│  3 │ let wrap(t: Try(Str, {})) -> Io({}) => t;\n│    │                                        ^",
+            "use /std/{Str, Result, Io}\nlet wrap(t: Io/Try(Str, {})) -> Io({}) => t;\n/std/print(\"\")\n",
+            "monad mismatch\n│  action: `Io/Try(Str, {})`\n│  expected: `Io({})`\n│  `Io/Try/run` makes it an `Io` that hands its `Result` back\n",
+            "│  2 │ let wrap(t: Io/Try(Str, {})) -> Io({}) => t;\n│    │                                           ^",
         ),
         // A run between single quotes.
         (

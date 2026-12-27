@@ -42,7 +42,6 @@ pub const LIST: Carrier = Carrier {
 pub fn reads_in_every_shape(carrier: &Carrier) -> String {
     r#"
     use /std/{Nat, Byte, Bytes, Bool, List, Option, Str, Io, print, Proc}
-    use /std/Io/{Try}
 
     let at(run: %RUN%, i: Nat) -> Nat =>
         %AT%;
@@ -90,7 +89,7 @@ pub fn reads_in_every_shape(carrier: &Carrier) -> String {
         end;
 
     let main() -> Io({}) =>
-    let arrived = Try/run(Io/read(Proc/stdin, 64))!;
+    let arrived = Io/Try/run(Io/read(Proc/stdin, 64))!;
     match arrived
     | success(bytes(l)) =>
         let leaf: %RUN% = %LEAF%;
@@ -127,7 +126,6 @@ pub fn extends_in_place(carrier: &Carrier) -> String {
     fill!(
         r#"
     use /std/{Nat, Byte, Bytes, Bool, List, Option, Str, Io, print, Proc}
-    use /std/Io/{Try}
 
     let at(run: ${run}, i: Nat) -> Nat =>
         ${at};
@@ -155,7 +153,7 @@ pub fn extends_in_place(carrier: &Carrier) -> String {
         match held | true => "1" | false => "0" end;
 
     let main() -> Io({}) =>
-    let arrived = Try/run(Io/read(Proc/stdin, 64))!;
+    let arrived = Io/Try/run(Io/read(Proc/stdin, 64))!;
     match arrived
     | success(bytes(l)) =>
         let leaf: ${run} = ${leaf};

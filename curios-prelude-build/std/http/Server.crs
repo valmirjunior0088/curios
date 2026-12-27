@@ -1,6 +1,5 @@
 use /std/{Bytes, Str, Nat, Int, Bool, List, Option, Result, Box, Io}
 use /std/Bool/{Holds}
-use /std/Io/{Reader, Try}
 use /std/time/{Duration, Instant, Timestamp}
 use /std/tcp/{Port, Socket, Listener}
 use /std/http/{Method, Url, Field, Status, Request, Response, Version, Limits, Refusal, Framing,
@@ -70,11 +69,11 @@ satisfy Io/Read(Phase) {
         let () = moved(
             p,
             match got | bytes(b) => Bytes/length(b) | ended() => 0 end)!;
-        Try/pure(got),
+        Io/Try/pure(got),
 }
 
 -- `bytes` written in `p`, a piece at a time, each counted once the connection has taken it. A piece is 16 KiB, the most a TLS record holds: a peer is given nothing for the piece it is taking, so one that keeps to `pace` is served whole only where `timeout` is more than sixteen times it, as `default`'s is.
-let written(p: Phase, bytes: Bytes) -> Try(Io/Error, {}) =>
+let written(p: Phase, bytes: Bytes) -> Io/Try(Io/Error, {}) =>
     match 16384 < Bytes/length(bytes)
     | true =>
         let () = Io/write(p.socket, Bytes/slice(bytes, 0, 16384))!;
@@ -83,7 +82,7 @@ let written(p: Phase, bytes: Bytes) -> Try(Io/Error, {}) =>
     | false =>
         let () = Io/write(p.socket, bytes)!;
         let () = moved(p, Bytes/length(bytes))!;
-        Try/pure(())
+        Io/Try/pure(())
     end;
 
 -- Until `ends` has passed, looked at again each time it was to pass, since what moves meanwhile moves it on.
@@ -141,14 +140,14 @@ let opened(scheme: Url/Scheme, lines: Bytes) -> Result(Unread, Opened) =>
     end;
 
 -- `100 Continue` written to `c` where the request expects it and its body is still to arrive: one whose head already refuses it, or whose content came with its head, is not invited to send it.
-let invite(limits: Limits, c: Socket, r: Reader(Phase), o: Opened) -> Io(Result(Io/Error, {})) =>
+let invite(limits: Limits, c: Socket, r: Io/Reader(Phase), o: Opened) -> Io(Result(Io/Error, {})) =>
     match expects_continue(o.head)
     | false => Io/pure(Result/success(()))
     | true =>
-        let held = Reader/held(r)!;
+        let held = Io/Reader/held(r)!;
         match read/whole(limits, o.framing, held)
         | failure(incomplete()) =>
-            Try/run(Io/write(c, Str/to_bytes("HTTP/1.1 100 Continue\r\n\r\n")))
+            Io/Try/run(Io/write(c, Str/to_bytes("HTTP/1.1 100 Continue\r\n\r\n")))
         | _ => Io/pure(Result/success(()))
         end
     end;
@@ -158,11 +157,11 @@ let request(
     limits: Limits,
     scheme: Url/Scheme,
     c: Socket,
-    r: Reader(Phase),
+    r: Io/Reader(Phase),
 ) -> Io(Result(Unread, Request)) =>
     let first =
-        Try/run(
-            Reader/take(
+        Io/Try/run(
+            Io/Reader/take(
                 r,
                 (searched: read/Searched, held: Bytes) => read/head(limits, true, searched, held),
                 read/unsearched))!;
@@ -172,7 +171,7 @@ let request(
         | refused(why) => Io/pure(Result/failure(Unread/refused(why)))
         | failed(_, _) => Io/pure(Result/failure(Unread/silent()))
         | ended(_) =>
-            let held = Reader/held(r)!;
+            let held = Io/Reader/held(r)!;
             Io/pure(
                 Result/failure(
                     match Bytes/length(held)
@@ -215,7 +214,7 @@ let drain(p: Phase, quiet: Duration, left: Nat) -> Io({}) =>
     match left
     | 0 => Io/pure(())
     | _ =>
-        let arrived = Io/timeout(quiet, Try/run(Io/read(p, 65536)))!;
+        let arrived = Io/timeout(quiet, Io/Try/run(Io/read(p, 65536)))!;
         match arrived
         | none() => Io/pure(())
         | some(read) =>
@@ -254,11 +253,11 @@ let send(s: Server, c: Socket, method: Method, reply: Response) -> Io({}) =>
         end;
     let sent =
         paced(s, c, (p) =>
-            let wrote = Try/run(written(p, bytes))!;
+            let wrote = Io/Try/run(written(p, bytes))!;
             match wrote
             | failure(_) => Io/pure(false)
             | success(()) =>
-                let _ = Try/run(Io/finish(c))!;
+                let _ = Io/Try/run(Io/finish(c))!;
                 Io/pure(true)
             end)!;
     match sent
@@ -280,7 +279,7 @@ pub let answer(s: Server, scheme: Url/Scheme, handler: Handler) -> (Socket) -> I
     (c) =>
         let arrived =
             paced(s, c, (p) =>
-                let r = Reader/new(p)!;
+                let r = Io/Reader/new(p)!;
                 request(s.limits, scheme, c, r))!;
         match arrived
         | none() => send(s, c, Method/get(), Response/of_refusal(Refusal/timed_out()))

@@ -52,17 +52,16 @@ fn io_read() {
 fn io_read_short_reads_and_eof() {
     let source = r#"
         use /std/{Io, Result, Proc}
-        use /std/Io/{Try}
         let show(r : Result(Io/Error, Io/Chunk)) -> Io({}) =>
             match r
-            | success(bytes(b, @_)) => let _ = Try/run(Io/write(Proc/stdout, b))!; /std/Io/pure(())
+            | success(bytes(b, @_)) => let _ = Io/Try/run(Io/write(Proc/stdout, b))!; /std/Io/pure(())
             | success(ended()) => /std/print("1")
             | failure(_) => /std/print("e")
             end;
         let entry() -> /std/Io({}) =>
-            let _ = show(Try/run(Io/read(Proc/stdin, 2))!)!;
-            let _ = show(Try/run(Io/read(Proc/stdin, 2))!)!;
-            show(Try/run(Io/read(Proc/stdin, 2))!);
+            let _ = show(Io/Try/run(Io/read(Proc/stdin, 2))!)!;
+            let _ = show(Io/Try/run(Io/read(Proc/stdin, 2))!)!;
+            show(Io/Try/run(Io/read(Proc/stdin, 2))!);
         entry()
         "#;
 
@@ -76,7 +75,6 @@ fn io_read_short_reads_and_eof() {
 fn a_rest_surfaces_a_read_failure_instead_of_a_partial_prefix() {
     let source = r#"
         use /std/{Nat, Bytes, Bool, Result, Str, Io, print}
-        use /std/Io/{Latch, Try}
         use /std/ops/{Monad}
         let show(r : Result(Io/Error, Bytes)) -> Str =>
             match r
@@ -85,28 +83,28 @@ fn a_rest_surfaces_a_read_failure_instead_of_a_partial_prefix() {
             end;
         struct Failing: Type { code: Nat }
         satisfy Io/Read(Failing) {
-            read(s, _) => Try/raise(Io/Error/of(Io/Error/other(s.code))),
+            read(s, _) => Io/Try/raise(Io/Error/of(Io/Error/other(s.code))),
         }
-        struct Twice: Type { calls: Latch, fails: Bool }
+        struct Twice: Type { calls: Io/Latch, fails: Bool }
         satisfy Io/Read(Twice) {
             read(s, _) =>
-                let again = Latch/tripped(s.calls)!;
-                let () = Latch/trip(s.calls)!;
+                let again = Io/Latch/tripped(s.calls)!;
+                let () = Io/Latch/trip(s.calls)!;
                 match again
-                | false => Try/pure(Io/Chunk/bytes(0x[0x41, 0x42, 0x43]))
+                | false => Io/Try/pure(Io/Chunk/bytes(0x[0x41, 0x42, 0x43]))
                 | true =>
                     match s.fails
-                    | true => Try/raise(Io/Error/of(Io/Error/other(247)))
-                    | false => Try/pure(Io/Chunk/ended())
+                    | true => Io/Try/raise(Io/Error/of(Io/Error/other(247)))
+                    | false => Io/Try/pure(Io/Chunk/ended())
                     end
                 end,
         }
         let twice(fails: Bool) -> Io(Twice) =>
-            let calls = Latch/new()!;
+            let calls = Io/Latch/new()!;
             Io/pure(Twice { calls = calls, fails = fails });
         let rest(@S: Type, use Io/Read(S), s: S) -> Io(Result(Io/Error, Bytes)) =>
             let r = Monad/lift(Io/Reader/new(s))!;
-            Try/run(Io/Reader/rest(r));
+            Io/Try/run(Io/Reader/rest(r));
         let entry() -> /std/Io({}) =>
             let _ = print(show(rest(Failing { code = 247 })!))!;
             let _ = print(" / ")!;
@@ -128,14 +126,13 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
         fill!(
             r#"
             use /std/{Bytes, Bool, Str, List, Result, Io, print}
-            use /std/Io/{Latch, Try}
-            struct Pieces: Type { List({Latch, Bytes}) }
-            let next(ps: List({Latch, Bytes})) -> Try(Io/Error, Io/Chunk) =>
+            struct Pieces: Type { List({Io/Latch, Bytes}) }
+            let next(ps: List({Io/Latch, Bytes})) -> Io/Try(Io/Error, Io/Chunk) =>
                 match ps
-                | [] => Try/pure(Io/Chunk/ended())
+                | [] => Io/Try/pure(Io/Chunk/ended())
                 | [p, ..more] =>
-                    let spent = Latch/tripped(p.0)!;
-                    let () = Latch/trip(p.0)!;
+                    let spent = Io/Latch/tripped(p.0)!;
+                    let () = Io/Latch/trip(p.0)!;
                     match spent
                     | true => next(more)
                     | false => ${answer}
@@ -144,8 +141,8 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
             satisfy Io/Read(Pieces) {
                 read(s, n) => next(s.0),
             }
-            let piece(b: Bytes) -> Io({Latch, Bytes}) =>
-                let c = Latch/new()!;
+            let piece(b: Bytes) -> Io({Io/Latch, Bytes}) =>
+                let c = Io/Latch/new()!;
                 Io/pure((c, b));
             let entry() -> /std/Io({}) =>
                 let a = piece(0x[])!;
@@ -153,7 +150,7 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
                 let c = piece(0x[])!;
                 let d = piece(Str/to_bytes("\n"))!;
                 let input = Io/Reader/new(Pieces { [a, b, c, d] })!;
-                let r = Try/run(Io/Reader/until(input, '\n'))!;
+                let r = Io/Try/run(Io/Reader/until(input, '\n'))!;
                 match r
                 | success(found) => print(Result/unwrap_or(Str/try_of_bytes(found.bytes), "?"))
                 | failure(_) => print("error")
@@ -164,12 +161,12 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
         )
     };
 
-    let refused = typecheck(&stream("Try/pure(Io/Chunk/bytes(p.1))"))
+    let refused = typecheck(&stream("Io/Try/pure(Io/Chunk/bytes(p.1))"))
         .expect_err("a chunk of unseen bytes is refused");
     assert!(refused.contains("nothing discharged"), "{refused}");
 
     let decided = stream(
-        "match Bool/holds(0 < Bytes/length(p.1)) | some(q) => Try/pure(Io/Chunk/bytes(p.1, @q)) | none() => next(more) end",
+        "match Bool/holds(0 < Bytes/length(p.1)) | some(q) => Io/Try/pure(Io/Chunk/bytes(p.1, @q)) | none() => next(more) end",
     );
     assert_eq!(run(&decided), b"a");
 }
@@ -179,7 +176,6 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
 fn lines_read_across_the_chunks_a_stream_arrives_in() {
     let source = r#"
         use /std/{Str, Bytes, Bool, Option, Result, Io, print, Proc}
-        use /std/Io/{Try}
         let line(r: Result(Io/Error, Option(Bytes))) -> Str =>
             match r
             | success(some(b)) => Result/unwrap_or(Str/try_of_bytes(b), "?")
@@ -193,11 +189,11 @@ fn lines_read_across_the_chunks_a_stream_arrives_in() {
             end;
         let program() -> Io({}) =>
             let input = Io/Reader/new(Proc/stdin)!;
-            let a = Try/run(Io/Reader/line(input))!;
-            let b = Try/run(Io/Reader/line(input))!;
-            let c = Try/run(Io/Reader/until(input, ','))!;
-            let d = Try/run(Io/Reader/line(input))!;
-            let e = Try/run(Io/Reader/line(input))!;
+            let a = Io/Try/run(Io/Reader/line(input))!;
+            let b = Io/Try/run(Io/Reader/line(input))!;
+            let c = Io/Try/run(Io/Reader/until(input, ','))!;
+            let d = Io/Try/run(Io/Reader/line(input))!;
+            let e = Io/Try/run(Io/Reader/line(input))!;
             print(Str/join([line(a), line(b), field(c), line(d), line(e)], "|"));
         program()
     "#;

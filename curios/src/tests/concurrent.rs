@@ -16,17 +16,16 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
     run_text(
         r#"
         use /std/{Str, Bytes, Show, Io, Proc}
-        use /std/Io/{Try}
         use /std/tcp/{Socket}
         use /std/ops/{Monad}
-        let exchange(c: Socket) -> Try(Io/Error, Bytes) =>
+        let exchange(c: Socket) -> Io/Try(Io/Error, Bytes) =>
             let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
             let r = Io/Reader/new(c)!;
             Io/Reader/rest(r);
         let program() -> Io({}) =>
-            let r = Try/run(Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; exchange(opened)))!;
+            let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; exchange(opened)))!;
             match r
-            | success(response) => Io/bind(Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
+            | success(response) => Io/bind(Io/Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))
             end;
         program()
@@ -44,11 +43,10 @@ fn a_stream_read_sequences_into_a_write() {
     run_text(
         r#"
         use /std/{Io, Proc}
-        use /std/Io/{Try}
         let program() -> Io({}) =>
-            let r = Try/run(Io/read(Proc/stdin, 1024))!;
+            let r = Io/Try/run(Io/read(Proc/stdin, 1024))!;
             match r
-            | success(bytes(bytes, @_)) => Io/bind(Try/run(Io/write(Proc/stdout, bytes)), (_) => Io/pure(()))
+            | success(bytes(bytes, @_)) => Io/bind(Io/Try/run(Io/write(Proc/stdout, bytes)), (_) => Io/pure(()))
             | success(ended()) => Io/pure(())
             | failure(_) => Io/pure(())
             end;
@@ -165,12 +163,11 @@ fn constructing_a_read_performs_no_effect() {
     run_text(
         r#"
         use /std/{Str, Io, Proc}
-        use /std/Io/{Try}
-        let discarded: Try(Io/Error, Io/Chunk) = Io/read(Proc/stdin, 100);
+        let discarded: Io/Try(Io/Error, Io/Chunk) = Io/read(Proc/stdin, 100);
         let entry() -> /std/Io({}) =>
-            let r = Try/run(Io/read(Proc/stdin, 100))!;
+            let r = Io/Try/run(Io/read(Proc/stdin, 100))!;
             match r
-            | success(bytes(bytes, @_)) => Io/bind(Try/run(Io/write(Proc/stdout, bytes)), (_) => Io/pure(()))
+            | success(bytes(bytes, @_)) => Io/bind(Io/Try/run(Io/write(Proc/stdout, bytes)), (_) => Io/pure(()))
             | success(ended()) => /std/print("<eof>")
             | failure(_) => /std/print("<err>")
             end;
@@ -526,16 +523,15 @@ fn a_sender_waits_for_acknowledgement_after_its_message_is_taken() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Option, Io, print, Channel}
-        use /std/Io/{Future}
         use /std/ops/{Monad}
-        let feeder(s: Channel({Nat, Future({})})) -> Io({}) =>
-            let ack = Future/new()!;
+        let feeder(s: Channel({Nat, Io/Future({})})) -> Io({}) =>
+            let ack = Io/Future/new()!;
             let _ = Channel/push(s, (7, ack))!;
             let _ = print("queued ")!;
-            let _ = Future/wait(ack)!;
+            let _ = Io/Future/wait(ack)!;
             print("acknowledged");
         let body(scope: Io/Scope) -> Io({}) =>
-            let c = Channel/new(@{Nat, Future({})}, 1)!;
+            let c = Channel/new(@{Nat, Io/Future({})}, 1)!;
             let task = Io/spawn(scope, feeder(c))!;
             let _ = print("receiving ")!;
             let got = Channel/take(c)!;
@@ -543,7 +539,7 @@ fn a_sender_waits_for_acknowledgement_after_its_message_is_taken() {
                 | some((n, ack)) =>
                     let _ = print(Nat/to_str(n))!;
                     let _ = print(" ")!;
-                    Future/fill(ack, ())
+                    Io/Future/fill(ack, ())
                 | none() => Io/pure(())
                 end!;
             let _ = Io/Task/join(task)!;

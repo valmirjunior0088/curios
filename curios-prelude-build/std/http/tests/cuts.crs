@@ -1,8 +1,7 @@
 -- The pieces a message is read in, asked over every way its bytes may arrive in two segments, and over every place they may stop.
-use /std/{Str, Bytes, Nat, Bool, List, Result, Spell, Test}
+use /std/{Str, Bytes, Nat, Bool, List, Result, Spell, Test, Io}
 use /std/ops/{Eql}
 use /std/http/{Limits, Refusal, Framing, read}
-use /std/Io/{Reader}
 
 -- What a reader made of a piece once its segments ran out: the piece and what followed it, a refusal, or still wanting more.
 induct Fed(A: Type): pub Type
@@ -27,7 +26,7 @@ satisfy (@A: Type, use Spell(A)) -> Spell(Fed(A)) {
 let fed(
     @S: Type,
     @A: Type,
-    piece: (state: S, held: Bytes) -> Reader/Step(held, S, Refusal, A),
+    piece: (state: S, held: Bytes) -> Io/Reader/Step(held, S, Refusal, A),
     state: S,
     held: Bytes,
     segments: List(Bytes),

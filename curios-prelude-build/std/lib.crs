@@ -85,7 +85,7 @@ pub use Option/{let Option}
 
 --- Success or failure, the failure first, so the family is its own short-circuiting monad: `!` on one is early return.
 ---
---- A `Result` region performs nothing; a fallible action is a `Try`.
+--- A `Result` region performs nothing; a fallible action is an `Io/Try`.
 pub mod Result
 pub use Result/{let Result}
 
@@ -173,12 +173,12 @@ pub use Proc/{let Proc}
 
 --- The filesystem beyond a file's contents: what is at a path, a directory's entries, and making, moving and removing things.
 ---
---- Every operation is `Io`, and `Try` over it where it can fail.
+--- Every operation is `Io`, and `Io/Try` over it where it can fail.
 pub mod fs
 
 --- A regular file the program opened.
 ---
---- Every operation is `Io`, since the disk answers at once, and what can fail is `Try` over `Io`. A file is a stream like any other, opened into a scope that closes it however the scope ends.
+--- Every operation is `Io`, since the disk answers at once, and what can fail is `Io/Try` over `Io`. A file is a stream like any other, opened into a scope that closes it however the scope ends.
 pub mod File
 pub use File/{let File}
 

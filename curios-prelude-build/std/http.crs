@@ -63,7 +63,6 @@ pub mod Server
 pub use Server/{let Server}
 
 use /std/{Bytes, Nat, Option, Str, Show, Fmt, Io}
-use /std/Io/{Try}
 
 --- Why an exchange failed: the wire, a reply that is not read, a reply cut short, the timeout, a redirect chain past the client's limit, a redirect the client cannot follow, or a host no connection is made to.
 pub induct Error: pub Type
@@ -98,5 +97,5 @@ satisfy Show(Error) {
 }
 
 --- One exchange under the default client.
-pub let perform(request: Request) -> Try(Error, Response) =>
+pub let perform(request: Request) -> Io/Try(Error, Response) =>
     Client/perform(Client/default, request);

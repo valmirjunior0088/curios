@@ -151,11 +151,10 @@ abort(3)
 
 const WRITE = `
 use /std/{Io, Show, print}
-use /std/Io/{Try}
 foreign token() -> Handle;
 let main() -> /std/Io({}) =>
     let h = token()!;
-    let r = Try/run(Io/write(h, 0x[0x68, 0x69]))!;
+    let r = Io/Try/run(Io/write(h, 0x[0x68, 0x69]))!;
     match r
     | success(_) => print(" wrote")
     | failure(e) => print(Show/show(e))
@@ -165,7 +164,6 @@ main()
 
 const DIRECTION = `
 use /std/{Io, Show, Str, Result, print}
-use /std/Io/{Try}
 foreign input() -> Handle;
 foreign output() -> Handle;
 foreign token() -> Handle;
@@ -174,11 +172,11 @@ let main() -> /std/Io({}) =>
         match r | success(bytes(_, @_)) => "chunk" | success(ended()) => "eof" | failure(e) => Show/show(e) end;
     let stdin = input()!;
     let stdout = output()!;
-    let w = Try/run(Io/write(stdin, 0x[1]))!;
-    let out = Try/run(Io/read(stdout, 4))!;
-    let rest = Try/run(Io/read(stdin, 4))!;
+    let w = Io/Try/run(Io/write(stdin, 0x[1]))!;
+    let out = Io/Try/run(Io/read(stdout, 4))!;
+    let rest = Io/Try/run(Io/read(stdin, 4))!;
     let h = token()!;
-    let unknown = Try/run(Io/read(h, 4))!;
+    let unknown = Io/Try/run(Io/read(h, 4))!;
     print(Str/join([match w | success(_) => "wrote" | failure(f) => Show/show(f) end, said(out), said(rest), said(unknown)], " "));
 main()
 `;
@@ -752,10 +750,9 @@ test("a stream used against its direction fails with EBADF, and a handle this ho
 
 test("an open a page denies answers its failure and no handle", async () => {
   const { stdout, trap } = await execute(`
-use /std/{File, Path, Show, print}
-use /std/Io/{Try}
+use /std/{File, Path, Show, print, Io}
 let main() -> /std/Io({}) =>
-    let r = Try/run(Try/scope((s) => let _ = File/open(s, Path/of_str("a"), File/Mode/read())!; Try/pure({})))!;
+    let r = Io/Try/run(Io/Try/scope((s) => let _ = File/open(s, Path/of_str("a"), File/Mode/read())!; Io/Try/pure({})))!;
     match r | success(_) => print("opened") | failure(e) => print(Show/show(e)) end;
 main()
 `);
@@ -766,10 +763,9 @@ main()
 
 test("the working directory a page has none of is denied as the bytes it would be", async () => {
   const { stdout, trap } = await execute(`
-use /std/{Proc, Show, print}
-use /std/Io/{Try}
+use /std/{Proc, Show, print, Io}
 let main() -> /std/Io({}) =>
-    let r = Try/run(Proc/cwd())!;
+    let r = Io/Try/run(Proc/cwd())!;
     match r | success(_) => print("here") | failure(e) => print(Show/show(e)) end;
 main()
 `);
@@ -780,10 +776,9 @@ main()
 
 test("listing a directory is denied rather than refused", async () => {
   const { stdout } = await execute(`
-use /std/{Show, Path, print}
-use /std/Io/{Try}
+use /std/{Show, Path, print, Io}
 let main() -> /std/Io({}) =>
-    let r = Try/run(/std/fs/list(Path/of_str(".")))!;
+    let r = Io/Try/run(/std/fs/list(Path/of_str(".")))!;
     match r | success(_) => print("listed") | failure(e) => print(Show/show(e)) end;
 main()
 `);
@@ -886,10 +881,9 @@ main()
 test("a program that finishes its standard output writes nothing more there, and a print after it ends the program saying why", async () => {
   const { stdout, stderr, exitCode } = await execute(`
 use /std/{Io, Proc, print}
-use /std/Io/{Try}
 let main() -> /std/Io({}) =>
     let _ = print("before")!;
-    let _ = Try/run(Io/finish(Proc/stdout))!;
+    let _ = Io/Try/run(Io/finish(Proc/stdout))!;
     print("after");
 main()
 `);
@@ -1162,9 +1156,8 @@ test("a deadlock is reported on no standard error the program closed, and ends w
   ]) {
     const { exitCode, stderr } = await execute(`
 use /std/{Io, Proc}
-use /std/Io/{Try}
 let main() -> Io({}) =>
-    let _ = Try/run(Io/finish(Proc/${ended}))!;
+    let _ = Io/Try/run(Io/finish(Proc/${ended}))!;
     Io/never(@{});
 main()
 `);

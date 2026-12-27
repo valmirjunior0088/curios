@@ -158,7 +158,6 @@ fn a_packed_run_extended_in_place_reads_as_it_was_written() {
 fn a_run_whose_payload_holds_room_crosses_to_a_host_as_its_run() {
     let source = r#"
         use /std/{Bytes, Io, Proc}
-        use /std/Io/{Try}
 
         let settled(run: Bytes) -> Bytes =>
             let filled = Bytes/replicate/length(Bytes/length(run), 0x00);
@@ -167,7 +166,7 @@ fn a_run_whose_payload_holds_room_crosses_to_a_host_as_its_run() {
             match copy == run | true => copy | false => 0x[] end;
 
         let main() -> Io({}) =>
-            let arrived = Try/run(Io/read(Proc/stdin, 64))!;
+            let arrived = Io/Try/run(Io/read(Proc/stdin, 64))!;
             match arrived
             | success(bytes(leaf)) =>
                 let two = 0x[..leaf, ..leaf];
@@ -176,8 +175,8 @@ fn a_run_whose_payload_holds_room_crosses_to_a_host_as_its_run() {
                 let flat_three = settled(three);
                 let left = 0x[..three, ..leaf];
                 let flat_left = settled(left);
-                let _ = Try/run(Io/write(Proc/stdout, 0x[..flat_two, ..flat_three, ..flat_left]))!;
-                let _ = Try/run(Io/write(Proc/stdout, left))!;
+                let _ = Io/Try/run(Io/write(Proc/stdout, 0x[..flat_two, ..flat_three, ..flat_left]))!;
+                let _ = Io/Try/run(Io/write(Proc/stdout, left))!;
                 Io/pure(())
             | _ => Io/pure(())
             end;

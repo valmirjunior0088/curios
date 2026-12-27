@@ -266,9 +266,8 @@ fn an_implicit_born_outside_an_arm_is_solved_without_its_guard() {
 fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_it() {
     let output = run(r#"
         use /std/{Str, Bytes, Option, Result, Show, Io}
-        use /std/Io/{Try}
 
-        let program(r: Result(Io/Error, Bytes)) -> Try(Io/Error, Str) =>
+        let program(r: Result(Io/Error, Bytes)) -> Io/Try(Io/Error, Str) =>
             let read =
                 match r
                 | success(v) => Io/pure(Result/success(v))
@@ -276,10 +275,10 @@ fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_
                 end;
             let out = read!;
             let bytes = out!;
-            Try/pure(Result/unwrap_or(Str/try_of_bytes(bytes), "?"));
+            Io/Try/pure(Result/unwrap_or(Str/try_of_bytes(bytes), "?"));
 
         let main() -> Io({}) =>
-            let r = Try/run(program(Result/success(Str/to_bytes("read"))))!;
+            let r = Io/Try/run(program(Result/success(Str/to_bytes("read"))))!;
             match r
             | failure(e) => /std/print(Show/show(e))
             | success(s) => /std/print(s)

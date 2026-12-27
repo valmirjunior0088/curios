@@ -1,6 +1,5 @@
 use /std/{Nat, Bytes, Str, Bool, Result, Box, Io}
 use /std/Bool/{Holds}
-use /std/Io/{Future, Try}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve}
 use /std/internal/{Handle, Status, naming}
@@ -14,22 +13,22 @@ pub struct Listener: Type {
 --- A listener at this address, the address reusable: `ok` beside its handle, or the status of the failure.
 foreign socket_listen(Bytes) -> {status: Nat, handle: Handle};
 
-let listening(addr: Bytes) -> Try(Io/Error, Handle) =>
+let listening(addr: Bytes) -> Io/Try(Io/Error, Handle) =>
     let reply = socket_listen(addr)!;
     let () = Status/succeeded(reply.status)!;
-    Try/pure(reply.handle);
+    Io/Try/pure(reply.handle);
 
 --- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket. A name is bound at the first address the system answers for it and at no other, so a listener at `localhost` may take no connection to `127.0.0.1`: where it matters which, give the address.
-pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Listener) =>
-    let h = naming(Io/Error/address(host, port), Try/bind(resolve(host, port), listening))!;
+pub let listen(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Listener) =>
+    let h = naming(Io/Error/address(host, port), Io/Try/bind(resolve(host, port), listening))!;
     let closing = Io/defer(s, Io/close(h))!;
-    Try/pure(Listener { handle = h, closing = closing });
+    Io/Try/pure(Listener { handle = h, closing = closing });
 
 --- The next connection on this listener: `ok` beside its handle, or the status of the failure.
 foreign socket_accept(Handle) -> {status: Nat, handle: Handle};
 
 --- The next connection on `l`, waiting until a peer arrives; the handle is the library's, so this stays private and `accept` hands out a `Socket`.
-let accepted(l: Listener) -> Try(Io/Error, Handle) =>
+let accepted(l: Listener) -> Io/Try(Io/Error, Handle) =>
     let (reply, settled) =
         Handle/retried(
             l.handle,
@@ -38,13 +37,13 @@ let accepted(l: Listener) -> Try(Io/Error, Handle) =>
             (r) => r.status,
             (reply, settled) => Io/pure((reply, settled)))!;
     let () = Status/answer(settled)!;
-    Try/pure(reply.handle);
+    Io/Try/pure(reply.handle);
 
 --- The next connection, waiting until a peer arrives, opened into `s` as `Socket/connect` opens one.
-pub let accept(s: Io/Scope, l: Listener) -> Try(Io/Error, Socket) =>
+pub let accept(s: Io/Scope, l: Listener) -> Io/Try(Io/Error, Socket) =>
     let h = accepted(l)!;
     let closing = owned(s, h)!;
-    Try/pure(Socket { handle = h, closing = closing });
+    Io/Try/pure(Socket { handle = h, closing = closing });
 
 --- Close `l` before its scope ends: the release its scope holds for it, run now.
 satisfy Io/Close(Listener) {
@@ -63,7 +62,7 @@ struct Serving: Type {
     listener: Listener,
     connections: Nat,
     held: Box(Held),
-    stopped: Future(Io/Error),
+    stopped: Io/Future(Io/Error),
     ready: (Socket) -> Io(Bool),
     handler: (Socket) -> Io({}),
 }
@@ -72,7 +71,7 @@ struct Serving: Type {
 let connection(v: Serving) -> Io({}) =>
     let came =
         Io/scope((c) =>
-            let next = Try/run(accept(c, v.listener))!;
+            let next = Io/Try/run(accept(c, v.listener))!;
             match next
             | failure(why) =>
                 let () = refused(v, why)!;
@@ -110,7 +109,10 @@ let left(v: Serving) -> Io({}) =>
 -- An accept that failed with `why`, counted at the step it failed. A connection that ends has it tried again; where none is open none will end, and `why` is what stops the serving.
 let refused(v: Serving, why: Io/Error) -> Io({}) =>
     let open = Box/change(v.held, (h: Held) => (Held { ..h, accepting = false }, h.open))!;
-    match open | 0 => Future/fill(v.stopped, why) | _ => Io/pure(()) end;
+    match open
+    | 0 => Io/Future/fill(v.stopped, why)
+    | _ => Io/pure(())
+    end;
 
 -- The connections of `l` served in `s`, as many as `connections` at once, each where `ready` lets it be, until an accept fails with none open: that failure is the answer, once every branch has ended.
 let served(
@@ -121,17 +123,17 @@ let served(
     handler: (Socket) -> Io({}),
 ) -> Io(Io/Error) =>
     let held = Box/new(Held { open = 0, accepting = true })!;
-    let stopped = Future/new()!;
+    let stopped = Io/Future/new()!;
     let () =
         accept_next(
             Serving { scope = s, listener = l, connections, held, stopped, ready, handler })!;
-    let why = Future/wait(stopped)!;
+    let why = Io/Future/wait(stopped)!;
     let () = Io/join_all(s)!;
     Io/pure(why);
 
 -- How a serving at `host` and `port` ended, which its failure names: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
-let ended(host: Str, port: Port, attempt: Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
-    let ending = Try/run(attempt)!;
+let ended(host: Str, port: Port, attempt: Io/Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
+    let ending = Io/Try/run(attempt)!;
     let e = Result/unwrap_or_else(ending, (e) => e);
     Io/pure(Io/Error/about(e.why, Io/Error/address(host, port)));
 
@@ -146,10 +148,10 @@ pub let serve(
     ended(
         host,
         port,
-        Try/scope((s) =>
+        Io/Try/scope((s) =>
             let l = listen(s, host, port)!;
             let why = served(s, l, connections, (_) => Io/pure(true), handler)!;
-            Try/pure(why)));
+            Io/Try/pure(why)));
 
 --- Upgrade this socket to a TLS server stream under this configuration: `ok`, or the status of the failure.
 foreign tls_start_server(Handle, Handle) -> Nat;
@@ -176,11 +178,11 @@ pub let serve_tls(
     ended(
         host,
         port,
-        Try/scope((s) =>
+        Io/Try/scope((s) =>
             let reply = tls_server_config(cert, key)!;
             let () = Status/succeeded(reply.status)!;
             let cfg = reply.handle;
             let _ = Io/defer(s, Io/close(cfg))!;
             let l = listen(s, host, port)!;
             let why = served(s, l, connections, (socket) => upgraded(cfg, socket), handler)!;
-            Try/pure(why)));
+            Io/Try/pure(why)));

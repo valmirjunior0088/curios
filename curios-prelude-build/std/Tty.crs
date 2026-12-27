@@ -3,7 +3,6 @@ pub mod Size
 pub use Size/{let Size}
 
 use /std/{Str, Bytes, Io, File}
-use /std/Io/{Try}
 use /std/internal/{Handle, Status}
 
 --- The terminal this process's session has: one device, read for its keys and written for its screen.
@@ -13,10 +12,10 @@ pub struct Tty: Type {
 }
 
 --- The controlling terminal, opened to read and write into `s`, which closes it when it ends: the terminal whatever the standard streams are, so a program reading data from standard input and writing its answer to standard output still meets its user. A process outside any session has none, and is refused with `no_terminal`.
-pub let open(s: Io/Scope) -> Try(Io/Error, Tty) =>
+pub let open(s: Io/Scope) -> Io/Try(Io/Error, Tty) =>
     let h = Handle/open(Str/to_bytes("/dev/tty"), File/Mode/read_write())!;
     let closing = Io/defer(s, Io/close(h))!;
-    Try/pure(Tty { handle = h, closing = closing });
+    Io/Try/pure(Tty { handle = h, closing = closing });
 
 --- Close `t` before its scope ends: the release its scope holds for it, run now.
 satisfy Io/Close(Tty) {
@@ -43,26 +42,26 @@ let give_back(t: Tty) -> Io({}) =>
     Io/pure(());
 
 --- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, or `t` is closed before it, `leave` is written, what the terminal sent and nobody read is dropped, and the settings `t` had are restored. The keys that interrupt and quit, Ctrl-C and Ctrl-\ where the terminal's user set no others, stay the system's: they end the program as they end any, and no read answers them. The one that suspends, Ctrl-Z, is a key the program reads, since a program suspended would leave the terminal as it set it. The host holds both, so a trap, or a signal that ends the program at once, undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell.
-pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Try(Io/Error, {}) =>
+pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Io/Try(Io/Error, {}) =>
     let status = tty_take(t.handle, leave)!;
     let () = Status/succeeded(status)!;
     let _ = Io/defer(s, give_back(t))!;
-    Try/pure(());
+    Io/Try/pure(());
 
 --- `action` run with `t` given back — its leave bytes written and its settings restored — and `t` taken again once `action` answers, raw once more with `leave` the bytes that undo what the program sets on it: how a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. A failure to give it or to take it again is raised.
-pub let released(@A: Type, t: Tty, leave: Bytes, action: Io(A)) -> Try(Io/Error, A) =>
+pub let released(@A: Type, t: Tty, leave: Bytes, action: Io(A)) -> Io/Try(Io/Error, A) =>
     let gave = tty_give(t.handle)!;
     let () = Status/succeeded(gave)!;
     let answer = action!;
     let took = tty_take(t.handle, leave)!;
     let () = Status/succeeded(took)!;
-    Try/pure(answer);
+    Io/Try/pure(answer);
 
 --- This terminal's dimensions: `ok` beside its columns and its rows, or the status of the failure.
 foreign tty_size(Handle) -> {status: Nat, cols: Nat, rows: Nat};
 
 --- The terminal's size now.
-pub let size(t: Tty) -> Try(Io/Error, Size) =>
+pub let size(t: Tty) -> Io/Try(Io/Error, Size) =>
     let reply = tty_size(t.handle)!;
     let () = Status/succeeded(reply.status)!;
-    Try/pure(Size { w = reply.cols, h = reply.rows });
+    Io/Try/pure(Size { w = reply.cols, h = reply.rows });

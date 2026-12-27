@@ -255,9 +255,8 @@ fn a_loop_of_the_standard_library_is_named_in_its_text() {
     let report = error(
         r#"
         use /std/{File, Io}
-        use /std/Io/{Try}
         use /std/Bool/{True}
-        pub let lemma(_: Try(Io/Error, {})) -> True => True/qed();
+        pub let lemma(_: Io/Try(Io/Error, {})) -> True => True/qed();
         pub let p(from: File, to: File) -> True => lemma(Io/copy(from, to));
         /std/print("unreachable")
         "#,

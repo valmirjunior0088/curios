@@ -12,12 +12,11 @@ use {
 /// A program reaching each recursion of [`RECURSIONS`] on text its first argument gives, so no stage folds them away.
 const PROGRAM: &str = r#"
     use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt, Bytes, Flt}
-    use /std/Io/{Try}
     use /std/Tui/{Style, Frame, View}
     use /std/http/{Url, Field}
     let power_of_ten(n: Nat) -> Flt =>
         match n | 0 => +1.0 | k + 1 => power_of_ten(k) * +10.0 end;
-    let execute() -> Try(Str, {}) =>
+    let execute() -> Io/Try(Str, {}) =>
         let arguments = Proc/args()!;
         let bytes = Option/to_result(List/first(arguments), "no input")!;
         let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
@@ -29,7 +28,7 @@ const PROGRAM: &str = r#"
         let _ = Fmt/print("%\n")(Str/join(Frame/to_lines(Frame/of_view(fitted)), "/"))!;
         let escaped = Url/escaped(s);
         let _ = Fmt/print("%\n")(Option/unwrap_or(Field/Value/try_to_str(Field/Value/append(escaped, escaped)), ""))!;
-        Try/pure(());
+        Io/Try/pure(());
     execute()
 "#;
 

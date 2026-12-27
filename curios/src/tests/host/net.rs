@@ -17,19 +17,18 @@ use {
 /// One exchange with `example.com:80` — a request written whole, the reply read to its end through a reader, and the request's message ended — its reply written out or its failure printed by name.
 const EXCHANGE: &str = r#"
     use /std/{Str, Bytes, Show, Io, Proc}
-    use /std/Io/{Try}
     use /std/tcp/{Socket}
     use /std/ops/{Monad}
-    let exchange(c: Socket) -> Try(Io/Error, Bytes) =>
+    let exchange(c: Socket) -> Io/Try(Io/Error, Bytes) =>
         let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
         let r = Io/Reader/new(c)!;
         let reply = Io/Reader/rest(r)!;
         let () = Io/finish(c)!;
-        Try/pure(reply);
+        Io/Try/pure(reply);
     let program() -> Io({}) =>
-        let r = Try/run(Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; exchange(opened)))!;
+        let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; exchange(opened)))!;
         match r
-        | success(response) => Io/bind(Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
+        | success(response) => Io/bind(Io/Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
         | failure(e) => /std/print(Show/show(e))
         end;
     program()
@@ -161,7 +160,7 @@ fn a_connection_is_finished_by_its_body_and_closed_by_its_scope() {
 fn a_connection_whose_body_raises_is_closed_with_nothing_said() {
     let raised = EXCHANGE.replace(
         "let r = Io/Reader/new(c)!;",
-        "let _: {} = Try/raise(Io/Error/of(Io/Error/closed()))!;\n        let r = Io/Reader/new(c)!;",
+        "let _: {} = Io/Try/raise(Io/Error/of(Io/Error/closed()))!;\n        let r = Io/Reader/new(c)!;",
     );
     let (system, io) = MockHost::builder()
         .net([("example.com:80", "pong")])
@@ -218,15 +217,14 @@ fn read_one_chunk(open: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Show, Io, Proc}
-        use /std/Io/{Try}
         use /std/tcp/{Socket}
         let program() -> Io({}) =>
-            let r = Try/run(Try/scope((scope) =>
+            let r = Io/Try/run(Io/Try/scope((scope) =>
                 let s = ${open}!;
                 let c = Io/read(s, 64)!;
-                Try/pure(match c | bytes(b, @_) => b | _ => 0x[] end)))!;
+                Io/Try/pure(match c | bytes(b, @_) => b | _ => 0x[] end)))!;
             match r
-            | success(bytes) => Io/bind(Try/run(Io/write(Proc/stdout, bytes)), (_) => Io/pure(()))
+            | success(bytes) => Io/bind(Io/Try/run(Io/write(Proc/stdout, bytes)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))
             end;
         program()
@@ -266,14 +264,13 @@ fn echo_server(listener: &str, prefix: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Show, Io}
-        use /std/Io/{Try}
         use /std/tcp/{Listener, Socket}
         use /std/ops/{Monad}
         let handler(c: Socket) -> Io({}) =>
-            let r = Try/run(Io/read(c, 64))!;
+            let r = Io/Try/run(Io/read(c, 64))!;
             match r
             | success(bytes(bytes, @_)) =>
-                let _ = Try/run(Io/write(c, 0x[..Str/to_bytes("${prefix}"), ..bytes]))!;
+                let _ = Io/Try/run(Io/write(c, 0x[..Str/to_bytes("${prefix}"), ..bytes]))!;
                 Monad/pure(())
             | _ => Monad/pure(())
             end;
@@ -379,13 +376,12 @@ fn serve_tries_a_failed_accept_again_when_a_connection_ends() {
     // Each handler waits some passes before it answers, so its connection is open when the accept beside it fails.
     let source = r#"
         use /std/{Str, Show, Io}
-        use /std/Io/{Try}
         use /std/tcp/{Listener, Socket}
         let handler(c: Socket) -> Io({}) =>
             let () = Io/yield()!;
             let () = Io/yield()!;
             let () = Io/yield()!;
-            let _ = Try/run(Io/write(c, Str/to_bytes("served")))!;
+            let _ = Io/Try/run(Io/write(c, Str/to_bytes("served")))!;
             Io/pure(());
         let program() -> Io({}) =>
             let why = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)!;
@@ -418,7 +414,7 @@ fn serve_closes_a_connection_and_its_handler_finishes_it() {
     );
     let finished = broken_off.replacen(
         "Monad/pure(())",
-        "Io/bind(Try/run(Io/finish(c)), (_) => Monad/pure(()))",
+        "Io/bind(Io/Try/run(Io/finish(c)), (_) => Monad/pure(()))",
         1,
     );
 
@@ -445,17 +441,16 @@ fn serve_closes_a_connection_and_its_handler_finishes_it() {
 fn a_handler_writes_to_a_file_open_around_its_server() {
     let source = r#"
         use /std/{File, Path, Str, Io}
-        use /std/Io/{Try}
         use /std/tcp/{Listener}
         use /std/ops/{Monad}
-        let program() -> Try(Io/Error, {}) =>
-            Try/scope((s) =>
+        let program() -> Io/Try(Io/Error, {}) =>
+            Io/Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
                 let _ = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) =>
-                    let _ = Try/run(Io/write(log, Str/to_bytes("served;")))!;
+                    let _ = Io/Try/run(Io/write(log, Str/to_bytes("served;")))!;
                     Monad/pure(()))!;
-                Try/pure(()));
-        Io/bind(Try/run(program()), (_) => Io/pure(()))
+                Io/Try/pure(()));
+        Io/bind(Io/Try/run(program()), (_) => Io/pure(()))
         "#;
 
     let (system, io) = MockHost::builder().inbound(["ping", "pong"]).build();
@@ -499,22 +494,21 @@ fn serve_tls_handles_a_scripted_inbound_connection() {
 fn listen_and_accept_serve_one_connection_by_hand() {
     let source = r#"
         use /std/{Str, Bytes, Result, Show, Io}
-        use /std/Io/{Try}
         use /std/tcp/{Listener, Socket}
         use /std/ops/{Monad}
-        let session() -> Try(Io/Error, {}) =>
-            Try/scope((s) =>
+        let session() -> Io/Try(Io/Error, {}) =>
+            Io/Try/scope((s) =>
                 let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
                 let c = Listener/accept(s, l)!;
                 let r = Io/read(c, 64)!;
                 let reply =
                     match r
                     | bytes(bytes, @_) => Io/write(c, 0x[..Str/to_bytes("one: "), ..bytes])
-                    | _ => Try/pure(())
+                    | _ => Io/Try/pure(())
                     end;
                 reply);
         let program() -> Io({}) =>
-            let r = Try/run(session())!;
+            let r = Io/Try/run(session())!;
             match r
             | success(_) => Io/pure(())
             | failure(e) => /std/print(Show/show(e))
@@ -530,9 +524,8 @@ fn listen_and_accept_serve_one_connection_by_hand() {
 /// `http/perform` against `example.com:80`, the status, content type and body printed, or the failure's arm.
 const HTTP_GET: &str = r#"
     use /std/{Str, Nat, Option, Result, http, Io}
-    use /std/Io/{Try}
     let program() -> Io({}) =>
-        let r = Try/run(http/perform(http/Request/get(http/Url/of_str("http://example.com/"))))!;
+        let r = Io/Try/run(http/perform(http/Request/get(http/Url/of_str("http://example.com/"))))!;
         match r
         | success(response) =>
             let ct =

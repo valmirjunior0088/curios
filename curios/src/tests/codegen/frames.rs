@@ -81,15 +81,14 @@ fn program(definitions: &str, result: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
-        use /std/Io/{Try}
         ${definitions}
-        let execute() -> Try(Str, {}) =>
+        let execute() -> Io/Try(Str, {}) =>
             let arguments = Proc/args()!;
             let bytes = Option/to_result(List/first(arguments), "no input")!;
             let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
             let n = Option/to_result(Nat/try_of_str(Str/trim(s)), "bad input")!;
             let _ = Fmt/print("%\n")(${result})!;
-            Try/pure(());
+            Io/Try/pure(());
         execute()
         "#,
         definitions,

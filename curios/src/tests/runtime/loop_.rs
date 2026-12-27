@@ -23,7 +23,6 @@ fn accumulation_loops_are_linear_by_construction() {
     assert_eq!(
         run(r#"
         use /std/{Bytes, Nat, Str, Io, Proc}
-        use /std/Io/{Try}
         let go(i : Nat, acc : Bytes) -> Bytes =>
             match i
             | 0 => acc
@@ -32,7 +31,7 @@ fn accumulation_loops_are_linear_by_construction() {
         let entry() -> /std/Io({}) =>
             let built = go(25000, 0x[]);
             let head = Bytes/slice(built, 0, 10);
-            let _ = Try/run(Io/write(Proc/stdout, head))!;
+            let _ = Io/Try/run(Io/write(Proc/stdout, head))!;
             let _ = /std/print(Nat/to_str(Bytes/length(built)))!;
             /std/Io/pure(());
         entry()

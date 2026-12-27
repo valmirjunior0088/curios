@@ -91,35 +91,34 @@ fn a_field_the_renderer_writes_itself_is_refused_where_it_is_written() {
 /// A server over one connection: it accepts it, answers it as `http/Server/answer` does under the default bounds, and closes it. Its handler answers the method, the path and how many octets of content arrived, answers 500 with the name of the failure where its work fails, as it does where the path is `/fail`, and dates its own reply where it is `/dated`. `Listener/serve` is not what runs it: the scripted host's accept fails once its connections are spent, which ends that loop under a connection still parked.
 const SERVER: &str = r#"
     use /std/{Str, Bytes, Nat, Show, Io}
-    use /std/Io/{Try}
     use /std/ops/{Monad}
     use /std/tcp/{Listener, Socket}
     use /std/http/{Server, Request, Response, Url}
-    let work(r: Request) -> Try(Io/Error, Response) =>
+    let work(r: Request) -> Io/Try(Io/Error, Response) =>
         let said =
             Response/of_text(
                 200,
                 Str/flatten([Show/show(r.method), " ", Url/path(r.url), " ", Nat/to_str(Bytes/length(r.body))]));
         match
-        | Url/path(r.url) == "/fail" => Try/raise(Io/Error/of(Io/Error/connection_refused()))
+        | Url/path(r.url) == "/fail" => Io/Try/raise(Io/Error/of(Io/Error/connection_refused()))
         | Url/path(r.url) == "/dated" =>
-            Try/pure(Response/with_header(said, "date", "Tue, 15 Nov 1994 08:12:31 GMT"))
-        | _ => Try/pure(said)
+            Io/Try/pure(Response/with_header(said, "date", "Tue, 15 Nov 1994 08:12:31 GMT"))
+        | _ => Io/Try/pure(said)
         end;
     let handler(r: Request) -> Io(Response) =>
-        let done = Try/run(work(r))!;
+        let done = Io/Try/run(work(r))!;
         match done
         | success(reply) => Io/pure(reply)
         | failure(why) => Io/pure(Response/of_text(500, Show/show(why)))
         end;
-    let session() -> Try(Io/Error, {}) =>
-        Try/scope((s) =>
+    let session() -> Io/Try(Io/Error, {}) =>
+        Io/Try/scope((s) =>
             let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
             let c = Listener/accept(s, l)!;
             let _ = Server/answer(Server/default, Url/Scheme/http(), handler)(c)!;
             Monad/lift(Io/close(c)));
     let program() -> Io({}) =>
-        let r = Try/run(session())!;
+        let r = Io/Try/run(session())!;
         match r
         | success(_) => Io/pure(())
         | failure(e) => /std/print(Show/show(e))
@@ -416,7 +415,6 @@ fn a_reply_is_written_finished_and_read_past_before_the_close(server: &Compiled)
 /// A server over one connection, which says how many seconds of the monotonic clock it held it. It answers `/large` with 256 KiB, `/slow` once 45 seconds have passed and anything else at once, under the default bounds but for three seconds of quiet.
 const HOLDING: &str = r#"
     use /std/{Str, Bytes, Nat, Int, Show, Io}
-    use /std/Io/{Try}
     use /std/time/{Duration, Instant}
     use /std/tcp/{Listener}
     use /std/http/{Server, Request, Response, Url}
@@ -431,16 +429,16 @@ const HOLDING: &str = r#"
             Io/pure(Response/of_text(200, "late"))
         | _ => Io/pure(Response/of_text(200, "at once"))
         end;
-    let session() -> Try(Io/Error, Nat) =>
-        Try/scope((s) =>
+    let session() -> Io/Try(Io/Error, Nat) =>
+        Io/Try/scope((s) =>
             let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
             let c = Listener/accept(s, l)!;
             let from = Instant/now()!;
             let () = Server/answer(server, Url/Scheme/http(), handler)(c)!;
             let to = Instant/now()!;
-            Try/pure(Int/abs(Duration/to_secs(Instant/diff(to, from)))));
+            Io/Try/pure(Int/abs(Duration/to_secs(Instant/diff(to, from)))));
     let program() -> Io({}) =>
-        let r = Try/run(session())!;
+        let r = Io/Try/run(session())!;
         match r
         | success(held) => /std/print(Nat/to_str(held))
         | failure(e) => /std/print(Show/show(e))
@@ -583,13 +581,12 @@ fn a_peer_keeps_a_server_waiting_no_longer_than_it_states() {
 /// A client that asks `example.com` with `GET` and `head.example` with `HEAD`, and says of each what came of it on a line of its own: the status and the content, or the failure with what it carries.
 const CLIENT: &str = r#"
     use /std/{Str, Bytes, Nat, Option, Result, Show, http, Io}
-    use /std/Io/{Try}
     use /std/http/{Method, Url, Request}
     let text(b: Bytes) -> Str =>
         Result/unwrap_or(Str/try_of_bytes(b), "not text");
     let told(method: Method, url: Url) -> Io(Str) =>
         let r =
-            Try/run(http/perform(Request { method = method, url = url, headers = [], body = 0x[] }))!;
+            Io/Try/run(http/perform(Request { method = method, url = url, headers = [], body = 0x[] }))!;
         Io/pure(
             match r
             | success(response) =>

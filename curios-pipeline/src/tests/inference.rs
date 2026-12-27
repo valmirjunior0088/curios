@@ -171,13 +171,12 @@ fn a_dependent_result_action_auto_lifts_through_bang() {
     // `Future/new : (@A: Type) -> Io(Future(A))` names its binder in the result, so the auto-lift oracle can key it only by opening the declared telescope before reading the head. The `!` must insert the `Lift(Io, Try(Io/Error))` embedding without an explicit `lift(...)`.
     let source = r#"
         use /std/{Nat, Option, Io}
-        use /std/Io/{Future, Try}
 
-        let program() -> Try(Io/Error, Nat) =>
-            let f = Future/new()!;
-            let () = Future/fill(f, 7)!;
-            let n = Option/unwrap_or(Future/poll(f)!, 0);
-            Try/pure(n);
+        let program() -> Io/Try(Io/Error, Nat) =>
+            let f = Io/Future/new()!;
+            let () = Io/Future/fill(f, 7)!;
+            let n = Option/unwrap_or(Io/Future/poll(f)!, 0);
+            Io/Try/pure(n);
 
         Io/pure(())
     "#;
@@ -203,10 +202,9 @@ fn a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade() {
     // `f`'s value type is pinned only by the later `Future/fill`, and the chain back to the `Future/new` type argument runs through solved metavariables whose spines carry the continuation binder. `solve` must materialize committed solutions before its scope analysis, or the ground candidate is refused for a name that only rides a solved spine.
     let source = r#"
         use /std/{Option, Io, Nat}
-        use /std/Io/{Future}
         let probe() -> Io({}) =>
-            let f = Future/new()!;
-            let () = Future/fill(f, Option/some(1))!;
+            let f = Io/Future/new()!;
+            let () = Io/Future/fill(f, Option/some(1))!;
             Io/pure(());
         probe()
     "#;
