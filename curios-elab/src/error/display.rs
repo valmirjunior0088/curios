@@ -1244,6 +1244,7 @@ impl Displayed<'_> {
                 f.stating(
                     "a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns",
                 );
+                f.stating("an arm that answers one, resting on no guard, would show it");
                 if *chosen {
                     f.stating(format_args!("a parameter at {answer} would give it one"));
                 }
