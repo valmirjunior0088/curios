@@ -806,6 +806,103 @@ fn an_arm_no_value_takes_is_typed_in_the_scope_it_stands_in() {
     }
 }
 
+// An arm of a match that stands over a solved variable is typed at its case by both checkers, whatever name the goal was stated over. `refl()` solves `o` to `some(f(0))` by way of the equation's own side, so the goal names that side and no `o`, and the arm `some(b)` answers an `Is(some(b))`; so does each arm of a match on a number, `f(0) + 1`. Nothing in the arm says that `b` is `f(0)`, so a local of the type the match stands at is refused there, by the elaborator. It is taken where the equation names the payload, whose match is its arm, and where nothing is matched again.
+#[test]
+fn an_arm_over_a_solved_value_is_typed_at_its_case_however_the_goal_names_it() {
+    let program = control(
+        r#"
+        use /std/{Eq, Nat, Option}
+        use /std/Option/{some, none}
+
+        induct Is: (o: Option(Nat)) -> Type
+        | is(o: Option(Nat)): (o)
+        end
+        induct At: (n: Nat) -> Type
+        | at(n: Nat): (n)
+        end
+
+        let called(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0))), z: Is(o)) -> Is(o) =>
+            match e | refl() => match o | none() => z | some(b) => Is/is(some(b)) end end;
+
+        let counted(n: Nat, f: (Nat) -> Nat, e: Eq()(n, f(0) + 1), z: At(n)) -> At(n) =>
+            match e | refl() => match n | 0 => At/at(0) | k + 1 => At/at(k + 1) end end;
+
+        let named(o: Option(Nat), m: Nat, e: Eq()(o, some(m)), z: Is(o)) -> Is(o) =>
+            match e | refl() => match o | none() => z | some(b) => z end end;
+
+        let once(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0))), z: Is(o)) -> Is(o) =>
+            match e | refl() => z end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    for (at, answered, other) in [
+        ("/called", "Is/is(some(b))", "z"),
+        ("/counted", "At/at(k + 1)", "At/at(k)"),
+    ] {
+        program
+            .refused(&[(answered, other)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// The goal of such an arm is told in its author's words: a `let` that holds nothing of the value keeps its name beside the case.
+#[test]
+fn the_goal_of_an_arm_over_a_solved_value_keeps_the_names_beside_it() {
+    let report = error(
+        r#"
+        use /std/{Eq, Nat, Option}
+        use /std/Option/{some, none}
+
+        induct Is: (a: Option(Nat), b: Option(Nat)) -> Type
+        | is(a: Option(Nat), b: Option(Nat)): (a, b)
+        end
+
+        let shown(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0)))) -> Nat =>
+            let step: Option(Nat) = some(f(f(f(1))));
+            let _r: Is(step, o) = match e | refl() => match o | none() => ? | some(b) => ? end end;
+            1;
+
+        /std/print("ok")
+        "#,
+    );
+
+    assert!(report.contains("`Is(step, some(b))` expected"), "{report}");
+}
+
+// A name that holds a part of the value is read with it. The arm `som(w)` puts its case in the goal for `q`, and `refl()` makes `w` be the `f(0)` that `o` holds, so the goal holds the value of `o` twice, once with a name inside it, and the certifier puts the case of `o` for both. An answer that keeps the first as it was is the elaborator's to refuse.
+#[test]
+fn an_arm_over_a_solved_value_is_typed_at_its_case_where_a_name_holds_a_part_of_the_value() {
+    control(
+        r#"
+        use /std/{Eq, Nat}
+
+        induct May: Type | non() | som(n: Nat) end
+        use /May/{non, som}
+
+        induct Is: (a: May, b: May) -> Type | is(a: May, b: May): (a, b) end
+
+        let parted(o: May, q: May, f: (Nat) -> Nat, e: Eq()(o, som(f(0))), d: (w: Nat) -> Eq()(w, f(0)), z: Is(q, o)) -> Is(q, o) =>
+            match e
+            | refl() =>
+                match q
+                | non() => z
+                | som(w) => match d(w) | refl() => match o | non() => z | som(b) => Is/is(som(b), som(b)) end end
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Is/is(som(b), som(b))", "Is/is(som(f(0)), som(b))")])
+    .by_elaborator_in("/parted", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
 // Inversion takes an equation only where it is deduced, and a factor both indices share leaves the others' equation unknown: `x * a` against `x * b` holds at `x = 0` whatever `a` and `b` are, so reading `a = b` off it would prove `Eq()(0, 1)`. The control inverts an equation of the operands themselves, which forces it.
 #[test]
 fn a_factor_both_indices_share_forces_no_equation_of_the_others() {

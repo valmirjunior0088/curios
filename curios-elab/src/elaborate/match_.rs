@@ -12,10 +12,10 @@ use {
         InductCase, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark, SortReader,
         TypedUse, check_as, check_is_sort, comes_to, contradicted_guard, decided_sort_of, differ,
         enter_catch_all, enter_induct_case, equal_to_value, expect, hold_at_one_instance,
-        hold_prop, is_prop, matched_on, may_be_at_one_instance, mismatch, pending, quality_of,
-        read_through_unnamed, reduce_with, refine_case, refuted_guard, resolved_for_display,
-        solve_case_indices, stuck_on_metavar, subsume_outcome, undetermined_type,
-        zonk_solved_term_metas,
+        hold_prop, is_prop, locals_outside_spines, matched_on, may_be_at_one_instance, mismatch,
+        pending, quality_of, read_outside_spines, read_through_unnamed, reduce_with, refine_case,
+        refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar, subsume_outcome,
+        undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, constructed, contracted, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -274,8 +274,9 @@ fn split_arm(
             *ruled_out = Some(context.known_elsewhere(head));
             return body(context, goal.clone());
         }
+        let [goal, over] = over_its_value(context, goal, head);
         open_arm(context, head, value)?;
-        body(context, goal_in_arm(goal, head, (&[], &[]), value))
+        body(context, goal_in_arm(&goal, &over, (&[], &[]), value))
     })
 }
 
@@ -293,6 +294,35 @@ fn goal_in_arm(
     match at_case == *goal {
         true => at_case,
         false => decided(&at_case),
+    }
+}
+
+/// `goal` and `head` as an arm of a match on `head` is typed over them: as they are written, or, where `head` is a local that stands for a value whose match stands ([`called_parts`]) and the goal holds that value, that value for each. The case is then put for the value wherever the goal holds it, whatever name the goal was stated over: under `refl()` of an `Eq()(o, some(f(0)))` an `Is(o)` is stated over the equation's side and names no `o`, and the arm `some(b)` answers an `Is(some(b))` all the same.
+///
+/// **Of the goal's names, those that hold the value or a part of it are read, and no other**, so a report shows the rest in its author's words. No other is needed: wherever the goal, read whole as the certifier reads it, holds the value, a name of the goal holds all of it, or each name the goal writes it with holds a part. Under `some(w)` of a match on `q`, an `Is(q, o)` is an `Is(some(w), o)`, whose first is the value too once a proof makes `w` be `f(0)`.
+///
+/// Read before the arm is entered, past which a local reads as the arm's case.
+fn over_its_value(context: &Context, goal: &Term, head: &Term) -> [Term; 2] {
+    let as_written = [goal.clone(), head.clone()];
+    if !matches!(&**head, Subterm::Var(_)) {
+        return as_written;
+    }
+    let value = context.certifier_spelling(head);
+    if called_parts(context, &value).is_empty() {
+        return as_written;
+    }
+
+    let goal = zonk_solved_term_metas(context, goal);
+    let held = locals_outside_spines(&goal)
+        .into_iter()
+        .map(|name| (name, context.certifier_spelling(&Term::free_var(&name))))
+        .filter(|(_, held)| held.mentions_term(&value) || value.mentions_term(held))
+        .collect::<Vec<_>>();
+    let read = read_outside_spines(&goal, &held);
+
+    match read.mentions_term(&value) {
+        true => [read, value],
+        false => as_written,
     }
 }
 
@@ -2208,6 +2238,7 @@ impl NominalSplit {
                 None => self.goal.clone(),
                 Some(convoy) => convoy.enter(context),
             };
+            let [stated, over] = over_its_value(context, &goal, &head);
             let family = InductCase {
                 name: &self.name,
                 universes: &self.universes,
@@ -2249,7 +2280,7 @@ impl NominalSplit {
             // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee. The goal as it stands where the scrutinee is a value of another.
             let expected = match elsewhere {
                 true => goal,
-                false => goal_in_arm(&goal, &head, (&actual_indices, &ix_c), &ctor_val),
+                false => goal_in_arm(&stated, &over, (&actual_indices, &ix_c), &ctor_val),
             };
             // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
             let held = solutions
