@@ -172,7 +172,7 @@ A hunter's final report comes whole when it finishes; keep its let-go lines and 
 
 ### 6. After the last report
 
-Once every unit a hunter sent has been shown again, run once, over every commit the run made, the checks [CLAUDE.md](../../CLAUDE.md#build-and-check) names between steps for what they touched, each test by name among them, and read and fix what fails as [When a check fails](housekeeping.md#when-a-check-fails) says. Then remove the snapshot, `rm -rf .claude/snapshots/<commit>`: a hunter's directory is scratch the gatherer owns, so what no unit carried goes with it.
+Once every unit a hunter sent has been shown again, run once, over every commit the run made, the checks [CLAUDE.md](../../CLAUDE.md#build-and-check) names between steps for what they touched, each test by name among them, and read and fix what fails as [When a check fails](run-handoff.md#when-a-check-fails) says. Then remove the snapshot, `rm -rf .claude/snapshots/<commit>`: a hunter's directory is scratch the gatherer owns, so what no unit carried goes with it.
 
 ### 7. Commits and the report
 

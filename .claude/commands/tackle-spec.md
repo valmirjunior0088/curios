@@ -116,7 +116,7 @@ Stop and report: the commits, by subject; what the specification became; what wa
 
 ## 8. Landing, on the user's word
 
-A bare "land it" means the checks [CLAUDE.md](../../CLAUDE.md#build-and-check) names before a worktree lands. The handoff is no worker's: it is run in the main checkout where the user asks for it, as [`/housekeeping`](housekeeping.md#the-handoff) says.
+A bare "land it" means the checks [CLAUDE.md](../../CLAUDE.md#build-and-check) names before a worktree lands. The handoff is no worker's: it is run in the main checkout where the user asks for it, as [`/run-handoff`](run-handoff.md) says.
 
 ### A second reader
 
@@ -145,6 +145,6 @@ Steps 1, 2, 3 and 6 depend on whether there is a leader, which [Throughout](#thr
    - **Without one:** tell the user.
 
 - Checks that passed on the commit that lands are not run again.
-- A failure is read as [When a check fails](housekeeping.md#when-a-check-fails) reads one, and tried alone on `main`'s tip before it is taken for the branch's: one that `main` has too is a finding like any other, sent or filed as [Throughout](#throughout) says, and the branch lands.
+- A failure is read as [When a check fails](run-handoff.md#when-a-check-fails) reads one, and tried alone on `main`'s tip before it is taken for the branch's: one that `main` has too is a finding like any other, sent or filed as [Throughout](#throughout) says, and the branch lands.
 
 The tree is the record of the work: the commits, the specification's retirement and the roadmap say what was done, and nothing else is kept.
