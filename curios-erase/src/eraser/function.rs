@@ -10,6 +10,7 @@ use {
     super::{Eraser, Outcome},
     crate::{Error, advance_assumed, emitted, reduced},
     curios_cert::Reader,
+    curios_common::recurse,
     curios_core::Build,
 };
 
@@ -224,7 +225,7 @@ impl Eraser<'_> {
             let output = cursor.body().expect("a cursor past every entry");
 
             self.builder.open_block();
-            let result = self.proof_stub(context, &output)?;
+            let result = recurse(|| self.proof_stub(context, &output))?;
             Ok(self
                 .builder
                 .seal_block(curios_anf::Terminator::Return(result)))

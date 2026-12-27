@@ -8,7 +8,7 @@ mod tests;
 use {
     super::{Applied, Call},
     crate::{Driver, arm_heads},
-    curios_common::Plicity,
+    curios_common::{Plicity, recurse},
     curios_core::{
         Advance, Applications, Build, CallMatrix, Entry, Extent, Free, Func, Global, Inward,
         RecGroup, Size, Struct, Subterm, Term, Tuple,
@@ -624,7 +624,7 @@ impl Opening {
                     self.opened.parts[part].domains = own.types;
                 }
                 Subterm::Struct(_) | Subterm::Tuple(_) => {
-                    self.record(driver, members, owner, &at, field)
+                    recurse(|| self.record(driver, members, owner, &at, field))
                 }
                 _ => {
                     if let Some(named) = named_member(members, field) {

@@ -1424,8 +1424,13 @@ impl<'m> Compiler<'m> {
         .at_opt(self.row(row).at().0)
     }
 
-    /// The value at `place` as a pattern.
+    /// The value at `place` as a pattern, with room to recurse: it nests as deep as the patterns it was read by.
     fn value(&self, place: usize) -> String {
+        recurse(|| self.value_within(place))
+    }
+
+    /// [`Compiler::value`], one level of it.
+    fn value_within(&self, place: usize) -> String {
         let fields = |fields: &[(String, usize)]| {
             fields
                 .iter()

@@ -9,6 +9,7 @@ use {
     },
     curios_analysis::Erased,
     curios_cert::Reader,
+    curios_common::recurse,
     curios_core::{Advance, Bound},
     std::collections::BTreeSet,
 };
@@ -141,7 +142,20 @@ fn entry_at<B: Bound>(
 }
 
 /// The walk behind [`field_shape`] and [`binder_shape`]. A nominal type is what its declaration's row says ([`Relevance`]), read where the row is registered, and `rows` says whether a product or a family names its row.
+///
+/// It is bracketed here and not where it calls itself, since it is reached by a row as well: reading a structure registers its row, which reads the shape of each field, and the structures of one group may hold one another as deep as the group is long.
 fn shape_walk(
+    lowering: &mut Eraser<'_>,
+    rows: Rows,
+    context: &mut Reader,
+    visited: &mut BTreeSet<AtSorts>,
+    type_: &curios_core::Term,
+) -> Result<curios_anf::FieldShape, Error> {
+    recurse(|| shape_within(lowering, rows, context, visited, type_))
+}
+
+/// [`shape_walk`], one level of it.
+fn shape_within(
     lowering: &mut Eraser<'_>,
     rows: Rows,
     context: &mut Reader,

@@ -193,26 +193,32 @@ fn calls_definition(call: &Term) -> bool {
 }
 
 /// Whether two calls take one path to one name, applying as many arguments at each step of it.
-fn one_head(this: &Term, that: &Term) -> bool {
-    match (this.inward(), that.inward()) {
-        (Some((this_step, this)), Some((that_step, that))) => {
-            let one_step = match (this_step, that_step) {
-                (Inward::Applied(this), Inward::Applied(that)) => {
-                    this.arguments.len() == that.arguments.len()
-                }
-                (Inward::Field(this), Inward::Field(that)) => this == that,
-                (Inward::Applied(_), Inward::Field(_)) | (Inward::Field(_), Inward::Applied(_)) => {
-                    false
-                }
-            };
-
-            one_step && one_head(this, that)
+fn one_head(mut this: &Term, mut that: &Term) -> bool {
+    loop {
+        let ((this_step, this_head), (that_step, that_head)) = match (this.inward(), that.inward())
+        {
+            (Some(this), Some(that)) => (this, that),
+            (None, None) => {
+                return matches!(
+                    (&**this, &**that),
+                    (Subterm::Instance(this), Subterm::Instance(that)) if this.name == that.name
+                );
+            }
+            (Some(_), None) | (None, Some(_)) => return false,
+        };
+        let one_step = match (this_step, that_step) {
+            (Inward::Applied(this), Inward::Applied(that)) => {
+                this.arguments.len() == that.arguments.len()
+            }
+            (Inward::Field(this), Inward::Field(that)) => this == that,
+            (Inward::Applied(_), Inward::Field(_)) | (Inward::Field(_), Inward::Applied(_)) => {
+                false
+            }
+        };
+        if !one_step {
+            return false;
         }
-        (None, None) => match (&**this, &**that) {
-            (Subterm::Instance(this), Subterm::Instance(that)) => this.name == that.name,
-            _ => false,
-        },
-        (Some(_), None) | (None, Some(_)) => false,
+        (this, that) = (this_head, that_head);
     }
 }
 
@@ -227,7 +233,7 @@ fn path_agrees(
     let (Some((this_step, this)), Some((that_step, that))) = (this.inward(), that.inward()) else {
         return Ok(Arguments::Agree);
     };
-    let inner = path_agrees(context, binders, pairs, this, that)?;
+    let inner = recurse(|| path_agrees(context, binders, pairs, this, that))?;
     let (Inward::Applied(this), Inward::Applied(that)) = (this_step, that_step) else {
         return Ok(inner);
     };

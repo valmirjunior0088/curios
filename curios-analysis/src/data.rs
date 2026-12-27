@@ -8,7 +8,7 @@
 
 use {
     crate::{Climbing, Climbs, Declarations, Driver, binders, climb, forceable, labelled},
-    curios_common::Keyed,
+    curios_common::{Keyed, recurse},
     curios_core::{
         Advance, Build, Entry, Free, FuncType, Global, InductType, Intrinsic, StructType, Subterm,
         Term, TupleType,
@@ -90,7 +90,13 @@ impl<D: Driver> Climbing for Reading<'_, '_, D> {
 }
 
 impl<D: Driver> Reading<'_, '_, D> {
+    /// What `type_` needs, with room to recurse: a type nests as deep as its reader wrote it.
     fn need(&mut self, type_: &Term) -> Need {
+        recurse(|| self.need_within(type_))
+    }
+
+    /// [`Reading::need`], one level of it.
+    fn need_within(&mut self, type_: &Term) -> Need {
         let type_ = match forceable(type_) {
             false => type_.clone(),
             true => match self.driver.force(type_) {
