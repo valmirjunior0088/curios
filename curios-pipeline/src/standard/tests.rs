@@ -154,6 +154,77 @@ fn a_derived_witness_reports_nothing_where_a_helper_its_derivation_writes_is_ref
     });
 }
 
+/// `file` of the library with `written` replaced by `broken`.
+fn replaced(file: &str, written: &str, broken: &str) -> (PathBuf, String) {
+    let path = std_directory().join(file);
+    let text = fs::read_to_string(&path).expect("an authored source");
+    assert!(
+        text.contains(written),
+        "`{file}` is written as the edit expects"
+    );
+
+    (path, text.replacen(written, broken, 1))
+}
+
+/// `file` of the library with `added` at its end.
+fn appended(file: &str, added: &str) -> (PathBuf, String) {
+    let path = std_directory().join(file);
+    let mut text = fs::read_to_string(&path).expect("an authored source");
+    text.push_str(added);
+
+    (path, text)
+}
+
+/// The library with the files of `edits` as they are given, compiled over its archive: what it is refused with.
+fn refused_with(edits: impl IntoIterator<Item = (PathBuf, String)>) -> String {
+    let source = std_source().with_overlay(Overlay::of(edits));
+
+    with_prelude(|prelude| {
+        let [sys, std] = prelude else {
+            panic!("the prelude has two roots")
+        };
+        let roots = [*sys];
+        let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
+        let refused = recompiled_over(
+            &Judging::default(),
+            Predecessors::over(&roots),
+            &unit,
+            std,
+            None,
+        )
+        .err()
+        .expect("the library is refused");
+
+        String::from(refused)
+    })
+}
+
+/// A mismatch beside a character whose type is still open is told whether or not `Char` is in hand: it shows the type the character would take, and `?` where `Char` was refused, which is told once beside it.
+#[test]
+fn a_mismatch_beside_an_open_character_is_told_where_char_is_refused() {
+    let probe = "\nlet keep(@A: Type, x: A, y: {A, /std/Nat}) -> /std/Nat =>\n    0;\n\nlet probe: /std/Nat =\n    keep('a', true);\n";
+
+    let whole = refused_with([appended("Box.crs", probe)]);
+    assert!(
+        whole.contains("type mismatch") && whole.contains("Char, "),
+        "{whole}"
+    );
+
+    let refused = refused_with([
+        replaced("Char.crs", "    code: Nat,", "    code: Missing,"),
+        appended("Box.crs", probe),
+    ]);
+    assert_eq!(
+        refused.matches("`Missing` is not in scope").count(),
+        1,
+        "{refused}"
+    );
+    assert!(
+        refused.contains("type mismatch") && refused.contains("{?, "),
+        "{refused}"
+    );
+}
+
 /// A unit supplied whole under `prefix`, holding one declaration.
 fn supplied(prefix: &str) -> RootSource {
     let mut modules = RootSource::supplied();

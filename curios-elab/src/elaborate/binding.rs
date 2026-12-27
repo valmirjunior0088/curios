@@ -252,16 +252,14 @@ pub fn elaborate_num_lit(
     term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
-    let int_type: Term = Subterm::Intrinsic(Intrinsic::IntType).into();
-    let default_type = numeral_default(context, [num_lit]);
-
     let expected = match &mode {
         Mode::Check(expected) => expected,
         // Inferred, a numeral is the value its variant states at the carrier the variant names, which is its default: nothing is realized, so nothing can be refused.
         Mode::Infer => {
             return match num_lit {
                 LoweredNumLit::Number(numeral) => {
-                    Ok((Term::intrinsic(defaulted(numeral)), default_type))
+                    let default = numeral_default(context, [num_lit])?;
+                    Ok((Term::intrinsic(defaulted(numeral)), default))
                 }
                 LoweredNumLit::Character(character) => {
                     let value = character_value(context, *character);
@@ -280,7 +278,7 @@ pub fn elaborate_num_lit(
                 return park_checking(context, term, &expected.at(spelled));
             }
             // No term awaits the type, so nothing more is coming: the shape default, at once. The closing `expect` solves a bare metavariable to it, and parks the comparison with a type stuck on one.
-            Term::unwrap_or_clone(default_type.clone())
+            Term::unwrap_or_clone(numeral_default(context, [num_lit])?)
         }
         false => Term::unwrap_or_clone(reduced),
     };
@@ -294,11 +292,7 @@ pub fn elaborate_num_lit(
             {
                 return elaborate(context, &call, mode);
             }
-            let inferred = if numeral.is_negative() {
-                int_type
-            } else {
-                default_type
-            };
+            let inferred = numeral_default(context, [num_lit])?;
             return Err(mismatch_at(context, term, None, &inferred, expected, None));
         }
         // Everything else — the `Char` default, an expected `/std/Char`, an unsolved metavariable, or a genuine mismatch — is answered by the certified value itself: elaborating it infers the `Char` struct type, solves a waiting metavariable to it, and reports any mismatch against the type the literal has.
@@ -457,11 +451,11 @@ fn character_value(context: &Context, character: char) -> Lowered {
     )
 }
 
-/// The shape default numerals that wait on one type take together, a type each of them realizes at: `Int` where one is signed, since a written sign rules out `Nat`; `Nat` where one is an unsigned number; and the certified `/std/Char` only where every one is a character, a character realizing at `Nat` and `Int` as its code point. A numeral alone is the case of one.
+/// The shape default numerals that wait on one type take together, a type each of them realizes at: `Int` where one is signed, since a written sign rules out `Nat`; `Nat` where one is an unsigned number; and the certified `/std/Char` only where every one is a character, a character realizing at `Nat` and `Int` as its code point. A numeral alone is the case of one. Refused only where `Char` is to be named and is not in hand ([`Context::named_structure`]).
 pub fn numeral_default<'a>(
     context: &Context,
     literals: impl IntoIterator<Item = &'a LoweredNumLit>,
-) -> Term {
+) -> Result<Term, Error> {
     let (mut signed, mut number) = (false, false);
     for literal in literals {
         match literal {
@@ -472,12 +466,9 @@ pub fn numeral_default<'a>(
     }
 
     match (signed, number) {
-        (true, _) => Term::intrinsic(Intrinsic::IntType),
-        (false, true) => Term::intrinsic(Intrinsic::NatType),
-        (false, false) => Term::struct_type(
-            Global::Authored(context.syntax().character.character.qualifier()),
-            Vec::<Term>::new(),
-        ),
+        (true, _) => Ok(Term::intrinsic(Intrinsic::IntType)),
+        (false, true) => Ok(Term::intrinsic(Intrinsic::NatType)),
+        (false, false) => context.named_structure(context.syntax().character.character),
     }
 }
 

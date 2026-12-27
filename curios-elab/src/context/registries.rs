@@ -3,9 +3,9 @@
 use {
     crate::{Answered, Classified, Context, Declared, Error, Question, Vectors, Witness},
     curios_analysis::Undescended,
-    curios_common::{Mount, Qualifier},
+    curios_common::{Mount, Qualifier, SyntaxName},
     curios_core::{
-        Applications, Atom, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
+        Applications, Atom, Build, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
         StructDecl, Term, Totality, UniverseContext, Variance, WitnessKey, WitnessOrigin,
     },
     std::{
@@ -296,6 +296,15 @@ impl<'s> Context<'s> {
         self.asks(name, Question::Struct);
         self.reads_entry(name);
         self.typing.program.struct_decl(name)
+    }
+
+    /// The structure the language names `name`, which takes no parameter, as a type. Its entry is read as the type is written, so a former a term names is in hand whoever wrote the term. Refused as an unbound name is where there is none ([`Context::unbound_name`]): the reader of a structure that was itself refused says nothing.
+    pub(crate) fn named_structure(&self, name: SyntaxName) -> Result<Term, Error> {
+        let name = Global::Authored(name.qualifier());
+        match self.struct_decl(&name) {
+            Some(_) => Ok(Term::struct_type(name, Vec::<Term>::new())),
+            None => Err(self.unbound_name(name)),
+        }
     }
 
     pub(crate) fn register_concept(

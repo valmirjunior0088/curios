@@ -1437,7 +1437,12 @@ fn numerals_at_their_default(context: &Context, term: &Term) -> Term {
     let zonked = zonk_solved_term_metas(context, term);
     let defaults = waiting
         .iter()
-        .map(|(id, literals)| (*id, numeral_default(context, literals)))
+        .filter_map(|(id, literals)| {
+            // A default that is not in hand is not shown: the metavariable stays the `?` it is.
+            let default = numeral_default(context, literals).ok()?;
+
+            Some((*id, default))
+        })
         .collect::<BTreeMap<_, _>>();
     let mut visit = Visit::rewriting_shared(Box::new(move |_, term: &Term| match &**term {
         Subterm::Metavar(metavar) => defaults.get(&metavar.id).cloned(),

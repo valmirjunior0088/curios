@@ -138,7 +138,7 @@ impl Scrutinee {
     pub fn of_text(self, context: &mut Context) -> Result<Self, Error> {
         let string = Global::Authored(context.syntax().string.string.qualifier());
         if stuck_on_metavar(context, &self.type_) {
-            let text = Term::struct_type(string, Vec::<Term>::new());
+            let text = context.named_structure(context.syntax().string.string)?;
             expect(context, &embed(&self.term), &self.type_, &text)?;
         }
 

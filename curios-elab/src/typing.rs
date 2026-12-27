@@ -772,7 +772,7 @@ impl Context<'_> {
                         }
                         _ => None,
                     });
-            let default = numeral_default(self, literals);
+            let default = numeral_default(self, literals)?;
             expect_choice(self, choice, &default)?;
             return Ok(true);
         }
@@ -1273,7 +1273,7 @@ impl Context<'_> {
                     return Err(Error::Poisoned);
                 }
                 let held = held_to_a_domain(self, &survivors);
-                let mut unread = unread_arguments(self, &survivors);
+                let mut unread = unread_arguments(self, &survivors)?;
                 let mut escape = escape_told(self, &survivors, &held);
                 for parked in survivors {
                     let ParkedProblem {
@@ -1531,7 +1531,10 @@ fn waits_on_a_refused_witness(context: &mut Context, survivors: &[ParkedProblem]
 }
 
 /// The reports of the implicit arguments that are functions of types and that a survivor gives a type for which they are not read off, each by its argument, in the survivors' order.
-fn unread_arguments(context: &mut Context, survivors: &[ParkedProblem]) -> Vec<(MetavarId, Error)> {
+fn unread_arguments(
+    context: &mut Context,
+    survivors: &[ParkedProblem],
+) -> Result<Vec<(MetavarId, Error)>, Error> {
     survivors
         .iter()
         .filter_map(|parked| {
@@ -1542,7 +1545,10 @@ fn unread_arguments(context: &mut Context, survivors: &[ParkedProblem]) -> Vec<(
                 // A numeral is of the type it would take where nothing said otherwise.
                 ParkedWork::Checking { term, expected, .. } => match &**term {
                     Node::Transient(Transient::NumLit(literal)) => {
-                        let default = numeral_default(context, [literal]);
+                        let default = match numeral_default(context, [literal]) {
+                            Ok(default) => default,
+                            Err(error) => return Some(Err(error)),
+                        };
                         (default, expected.type_.clone(), expected.site.clone())
                     }
                     _ => return None,
@@ -1556,7 +1562,7 @@ fn unread_arguments(context: &mut Context, survivors: &[ParkedProblem]) -> Vec<(
                     .at_opt(parked.origin.extent())
                     .in_scope(context.reader_scope());
 
-                Some((id, error))
+                Some(Ok((id, error)))
             })
         })
         .collect()
