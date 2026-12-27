@@ -199,6 +199,8 @@ pub enum ParkedWork {
 pub enum BoundAt {
     Argument(ArgumentSite),
     Case,
+    /// A derived law's question, whose refusal is the derivation's ([`MetavarOrigin::Law`]).
+    Law,
 }
 
 /// A problem parked by `expect` (or a blocked intro-form check) to outlive its call. It holds the local frames it was parked under, and its retry stands on them ([`Context::standing_on`](super::Context::standing_on)).

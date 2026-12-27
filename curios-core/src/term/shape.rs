@@ -893,8 +893,33 @@ pub enum MetavarOrigin {
     /// An inserted implicit argument: the applied callee had no `@`-argument for an implicit slot at some call site, so the elaborator filled it with a fresh metavariable, named by the slot it fills.
     Implicit(ArgumentSite),
     Witness(WitnessOrigin),
+    /// What a derived law asks of the operation its key resolves, which the procedure that proves a bound answers where the goal is born: the derivation writes no proof of it, and a refusal is the derivation's own.
+    Law(Rc<LawOrigin>),
     /// A written goal `?`, opened as a hole is ([`Build::goal`]): the user asked what elaboration determines here, so zonk errors with the goal's scope, type, and solution — solved or not — instead of splicing.
     Goal,
+}
+
+/// A derived law's question ([`MetavarOrigin::Law`]): the concept derived, the key it is derived at, and what is asked.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub struct LawOrigin {
+    pub concept: Global,
+    pub key: Term,
+    /// The concept of the operation the law is of.
+    pub of: Global,
+    pub asked: LawAsked,
+}
+
+/// What a derived law asks, each constructor or structure and each part named as a refusal of the derivation names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub enum LawAsked {
+    /// That two values the operation holds equal compare equal part by part: `parts` in the order they are compared, the leftmost innermost.
+    Parts { of: String, parts: Vec<String> },
+    /// That the operation holds no value of the one constructor equal to one of the other.
+    Apart { one: String, other: String },
+    /// That the operation holds a value equal to itself.
+    Itself { of: String },
 }
 
 /// A metavariable's identity: a dense index into the elaborator's solution store (`Solutions`), minted monotonically by an `Entropy`. A newtype so it can never be confused with the other `usize`-shaped notions the certifier juggles (de Bruijn indices, telescope arities, variant tags, `Nat` magnitudes).

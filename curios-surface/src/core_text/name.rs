@@ -13,9 +13,9 @@ use {
     crate::{Apply, CoreText, CoreValue, Frame, Minting, Operand, Rendered, sub},
     curios_common::{InfixOp, Plicity, Span, Symbol},
     curios_core::{
-        ArgumentSite, Binding, Build, CalleeId, Free, Global, Instance, Mention, Metavar,
-        MetavarId, MetavarOrigin, Subterm, Term, Universes, Var, WantedPremise, WitnessOrigin,
-        WitnessRole,
+        ArgumentSite, Binding, Build, CalleeId, Free, Global, Instance, LawAsked, LawOrigin,
+        Mention, Metavar, MetavarId, MetavarOrigin, Subterm, Term, Universes, Var, WantedPremise,
+        WitnessOrigin, WitnessRole,
     },
     std::{iter, rc::Rc},
 };
@@ -165,6 +165,7 @@ fn origin_written<D: Rendered>(origin: &MetavarOrigin, frame: Frame<'_, D>) -> C
                 ])
                 .collect(),
         ),
+        MetavarOrigin::Law(law) => law_written(law, frame),
         MetavarOrigin::Witness(witness) => record(
             "Witness",
             iter::once(("func", callee_written(&witness.func, frame)))
@@ -177,6 +178,37 @@ fn origin_written<D: Rendered>(origin: &MetavarOrigin, frame: Frame<'_, D>) -> C
                 .collect(),
         ),
     }
+}
+
+/// What a derived law asks, as Core names it.
+fn law_written<D: Rendered>(law: &LawOrigin, frame: Frame<'_, D>) -> CoreValue<D> {
+    let asked = match &law.asked {
+        LawAsked::Parts { of, parts } => record(
+            "Parts",
+            vec![
+                ("of", text_value(of)),
+                (
+                    "parts",
+                    bracketed(parts.iter().map(|part| text_value(part)).collect()),
+                ),
+            ],
+        ),
+        LawAsked::Apart { one, other } => record(
+            "Apart",
+            vec![("one", text_value(one)), ("other", text_value(other))],
+        ),
+        LawAsked::Itself { of } => record("Itself", vec![("of", text_value(of))]),
+    };
+
+    record(
+        "Law",
+        vec![
+            ("concept", value(frame.global(&law.concept))),
+            ("key", value(sub(law.key.clone(), frame))),
+            ("of", value(frame.global(&law.of))),
+            ("asked", asked),
+        ],
+    )
 }
 
 /// A slot's mark, as Core names it.
@@ -382,6 +414,12 @@ fn origin_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<MetavarOrig
             plicity: plicity_read(fields.required("plicity")?)?,
             position: count_read(fields.required("position")?, "a slot's position")?,
         }),
+        "Law" => MetavarOrigin::Law(Rc::new(LawOrigin {
+            concept: value_global(fields.required("concept")?)?,
+            key: core_read(&value_term(fields.required("key")?)?, reader)?,
+            of: value_global(fields.required("of")?)?,
+            asked: law_read(fields.required("asked")?)?,
+        })),
         "Witness" => MetavarOrigin::Witness(WitnessOrigin {
             func: callee_read(fields.required("func")?, reader)?,
             role: fields
@@ -394,6 +432,31 @@ fn origin_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<MetavarOrig
     fields.finish()?;
 
     Ok(origin)
+}
+
+/// What a derived law asks, as Core names it ([`law_written`]).
+fn law_read(value: &CoreValue) -> Result<LawAsked, ReadError> {
+    let (name, mut fields) = value_record(value)?;
+    let asked = match name {
+        "Parts" => LawAsked::Parts {
+            of: value_text(fields.required("of")?)?,
+            parts: value_list(fields.required("parts")?)?
+                .iter()
+                .map(value_text)
+                .collect::<Result<_, _>>()?,
+        },
+        "Apart" => LawAsked::Apart {
+            one: value_text(fields.required("one")?)?,
+            other: value_text(fields.required("other")?)?,
+        },
+        "Itself" => LawAsked::Itself {
+            of: value_text(fields.required("of")?)?,
+        },
+        _ => return Err(malformed("what a derived law asks", value)),
+    };
+    fields.finish()?;
+
+    Ok(asked)
 }
 
 /// A slot's mark, as Core names it ([`plicity_word`]).

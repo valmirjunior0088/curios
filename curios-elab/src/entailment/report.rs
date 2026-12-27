@@ -30,10 +30,19 @@ pub struct Refusal {
     confirmed: bool,
     /// Of a bound that is a conjunction, the conjunct the rest of the refusal is about: the first one not proved, at the depth its conjunction nests it.
     conjunct: Option<Box<Reported>>,
+    /// Where that conjunct stands: the half refused of each conjunction it is nested in, the innermost first.
+    halves: Vec<Half>,
     /// The decision the bound asks for, as the bound spells it, where it is one: what a guard that decides the bound writes.
     goal: Option<Box<Reported>>,
     /// The flow out of the judgment of the bound that concluded with this refusal, where a hearing drew one ([`Held::flow_out`](curios_tracing::Held::flow_out)): what the judgment of the hole the bound leaves ends, reading the refusal beneath itself.
     flow: Option<u64>,
+}
+
+/// One of the two sides of a conjunction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Half {
+    First,
+    Second,
 }
 
 /// The search's conclusion, as the report states it.
@@ -119,6 +128,11 @@ impl Refusal {
         self.conjunct.as_deref()
     }
 
+    /// The half refused of each conjunction the bound is, the outermost first.
+    pub fn halves(&self) -> impl Iterator<Item = Half> + '_ {
+        self.halves.iter().rev().copied()
+    }
+
     pub fn goal(&self) -> Option<&Reported> {
         self.goal.as_deref()
     }
@@ -163,7 +177,8 @@ impl Refusal {
     }
 
     /// This refusal, of the conjunct `conjunct`, as the refusal of a conjunction holding it: a conjunct it already names, nested deeper, is kept.
-    pub(super) fn of_conjunct(mut self, conjunct: &Term) -> Self {
+    pub(super) fn of_conjunct(mut self, half: Half, conjunct: &Term) -> Self {
+        self.halves.push(half);
         self.conjunct
             .get_or_insert_with(|| Box::new(conjunct.clone().into()));
         self
@@ -277,6 +292,7 @@ impl Refusal {
             absurd,
             confirmed,
             conjunct: None,
+            halves: Vec::new(),
             goal: None,
             flow: None,
         }

@@ -86,71 +86,96 @@ fn laws_derive_wherever_an_equality_does() {
     assert_eq!(run(&source), b"ok");
 }
 
-/// A pair compared field by field as a derivation compares it derives its laws, the written `eql` being the term the derivation writes. With the two comparisons swapped under `&&` it is the same function and another term, which conversion, holding no law of `Bool`'s, does not equate with the derivation's: the derivation is refused naming `Eql`.
+/// Laws derive beside an equality written another way than a derivation writes it, wherever it computes equality: the comparisons in another order, one more conjunct that says nothing, an early exit in place of the operator, an enumeration compared by its codes, and the constructors read after the payloads.
 #[test]
-fn laws_derive_beside_a_written_equality_that_is_the_term_a_derivation_writes() {
-    let program = |first: &str, second: &str| {
+fn laws_derive_beside_a_written_equality_that_computes_equality() {
+    let pair = |eql: &str| {
         fill!(
-            r#"${NAMES}
-            struct Pair: pub Type { one: Nat, other: Nat }
-            satisfy Eql(Pair) {
-                eql(a, b) => a.${first} == b.${first} && a.${second} == b.${second},
-            }
-            satisfy Eql/Lawful(Pair) { .. }
-            print("ok")
-            "#,
-            NAMES,
-            first,
-            second,
+            "struct Pair: pub Type { one: Nat, other: Nat }\nsatisfy Eql(Pair) { eql(a, b) => ${eql} }\nsatisfy Eql/Lawful(Pair) { .. }",
+            eql,
+        )
+    };
+    let hues = |eql: &str| {
+        fill!(
+            "induct Hue: pub Type | red() | green() | blue() end\nlet code(h: Hue) -> Nat => match h | red() => 0 | green() => 1 | blue() => 2 end;\nsatisfy Eql(Hue) { eql(a, b) => ${eql} }\nsatisfy Eql/Lawful(Hue) { .. }",
+            eql,
         )
     };
 
-    assert_eq!(run(&program("one", "other")), b"ok");
-    let report = error(&program("other", "one"));
-    assert!(
-        report.contains("`Eql/Lawful` cannot be derived for Pair")
-            && report.contains("its `Eql` is not the one a derivation writes"),
-        "{report}"
-    );
+    for items in [
+        pair("a.one == b.one && a.other == b.other"),
+        pair("a.other == b.other && a.one == b.one"),
+        pair("a.one == b.one && a.other == b.other && true"),
+        pair("match a.one == b.one | true => a.other == b.other | false => false end"),
+        hues("code(a) == code(b)"),
+        hues("match code(a) == code(b) | true => true | false => false end"),
+    ] {
+        let source = fill!("${NAMES}\n${items}\nprint(\"ok\")", NAMES, items);
+        assert_eq!(run(&source), b"ok", "{items}");
+    }
 }
 
-/// An equality decided by another computation, here of two constructors' codes, has laws, and none a derivation proves of it: the derivation is refused naming `Eql`, and the same laws written are accepted.
+/// An equality that leaves a field out holds two values equal that are not one, and one that codes two constructors alike holds those two equal: the derivation is refused by that field, by those two, or by the value held apart from itself, in words of its own.
 #[test]
-fn laws_beside_a_written_equality_that_computes_otherwise_are_refused_naming_it() {
-    let program = |laws: &str| {
+fn laws_beside_a_written_equality_that_computes_another_are_refused_by_what_does_not_follow() {
+    let triple = |eql: &str| {
         fill!(
-            r#"${NAMES}
-            induct Hue: pub Type | red() | blue() end
-            let code(h: Hue) -> Nat => match h | red() => 0 | blue() => 1 end;
-            satisfy Eql(Hue) { eql(a, b) => code(a) == code(b) }
-            satisfy Eql/Lawful(Hue) { ${laws} }
-            print("ok")
-            "#,
-            NAMES,
-            laws,
+            "struct Triple: pub Type { one: Nat, other: Nat, last: Nat }\nsatisfy Eql(Triple) { eql(a, b) => ${eql} }\nsatisfy Eql/Lawful(Triple) { .. }",
+            eql,
+        )
+    };
+    let hues = |code: &str| {
+        fill!(
+            "induct Hue: pub Type | red() | green() | blue() end\nlet code(h: Hue) -> Nat => match h ${code} end;\nsatisfy Eql(Hue) { eql(a, b) => code(a) == code(b) }\nsatisfy Eql/Lawful(Hue) { .. }",
+            code,
         )
     };
 
-    assert_eq!(
-        run(&program(
-            r#"
-                eq(a, b, h) =>
-                    match a
-                    | red() => match b | red() => Eq/refl() | blue() => match h end end
-                    | blue() => match b | red() => match h end | blue() => Eq/refl() end
-                    end,
-                refl(a) => Eql/Lawful/refl(code(a))
-            "#
-        )),
-        b"ok"
-    );
-    let report = error(&program(".."));
-    assert!(
-        report.contains("`Eql/Lawful` cannot be derived for Hue")
-            && report.contains("its `Eql` is not the one a derivation writes")
-            && report.contains("derive its `Eql` with `{ .. }`, or write the body"),
-        "{report}"
-    );
+    for (items, key, refused) in [
+        (
+            triple("a.other == b.other && a.last == b.last"),
+            "Triple",
+            "nothing proves that two values its `Eql` holds equal have one field `one` of `Triple`",
+        ),
+        (
+            triple("a.one == b.one && a.last == b.last"),
+            "Triple",
+            "nothing proves that two values its `Eql` holds equal have one field `other` of `Triple`",
+        ),
+        (
+            triple("a.one == b.one && a.other == b.other"),
+            "Triple",
+            "nothing proves that two values its `Eql` holds equal have one field `last` of `Triple`",
+        ),
+        (
+            triple("a.one == b.one && a.other == b.other && a.last == b.last && false"),
+            "Triple",
+            "nothing proves that its `Eql` holds a value of `Triple` equal to itself",
+        ),
+        (
+            hues("| red() => 0 | green() => 1 | blue() => 1"),
+            "Hue",
+            "nothing proves that its `Eql` holds `Hue/green` and `Hue/blue` apart",
+        ),
+    ] {
+        let report = error(&fill!(
+            "${NAMES}\n${items}\nprint(\"unreachable\")",
+            NAMES,
+            items
+        ));
+        assert!(
+            report.contains(&format!("`Eql/Lawful` cannot be derived for {key}"))
+                && report.contains(refused)
+                && report.contains("derive its `Eql` with `{ .. }`, or write the body"),
+            "{items}: {report}"
+        );
+        assert!(
+            !report.contains("prove(")
+                && !report.contains("missing arm")
+                && !report.contains("undischarged"),
+            "{items}: {report}"
+        );
+    }
 }
 
 /// A payload's laws are asked of its own type, beside the dictionary they are of, which is found as `use _` finds one: where the type has an `Eql` and no laws the refusal names the laws at that payload, and where it is a variable of the telescope, the premise to add.

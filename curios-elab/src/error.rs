@@ -6,7 +6,7 @@ mod tests;
 
 use {
     super::{
-        Answer, Context, HeldFrames, Pending, Refusal, evaluated_for_reader, goal_shown,
+        Answer, Context, Half, HeldFrames, Pending, Refusal, evaluated_for_reader, goal_shown,
         reduce_by_name, written,
     },
     curios_analysis::{DeclaredPart, Erased, Undescended},
@@ -15,9 +15,9 @@ use {
     },
     curios_core::{
         ArgumentSite, Atom, Build, CalleeId, DefinitionKind, Definitions, Exhaustion, Extent, Free,
-        Global, Item, Lexicon, Mention, Places, Polarity, ReduceError, Shaped, Subterm, Term,
-        UniverseConstraintOrigin, UniverseError, Unresolved, WitnessKey, WitnessRole,
-        through_a_local_definition,
+        Global, Item, LawAsked, LawOrigin, Lexicon, Mention, Places, Polarity, ReduceError, Shaped,
+        Subterm, Term, UniverseConstraintOrigin, UniverseError, Unresolved, WitnessKey,
+        WitnessRole, through_a_local_definition,
     },
     curios_surface::{
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
@@ -785,7 +785,7 @@ pub enum TypedUse {
     Tuple(usize),
 }
 
-/// Why a derivation declined a key. Each is a hard refusal at the `satisfy` extent, decided before any body is written, from the declaration's shape or from what the witnesses a derived law is proved of compute; a payload whose witness is merely missing is not among them — that reports through [`Error::NoWitness`] under the derivation's own provenance, since a later item may still register it.
+/// Why a derivation declined a key, at the `satisfy` extent: decided before any body is written, from the declaration's shape or from what the witnesses a derived law is proved of compute, or, of a law, where nothing proves what its body asks; a payload whose witness is merely missing is not among them — that reports through [`Error::NoWitness`] under the derivation's own provenance, since a later item may still register it.
 #[derive(Debug)]
 pub enum Underivable {
     /// Not a registered `induct` or `struct`: an intrinsic carrier, a tuple or function shape, a variable, or a stuck head.
@@ -805,6 +805,44 @@ pub enum Underivable {
     },
     /// A superclass of the derived concept, `concept` at the key, resolves to a witness that computes otherwise than a derivation writes it, where the derived law is proved of what a derivation writes: a key over an order or an encoding of its own.
     Departs { concept: Global },
+    /// Nothing proves a law of the operation the key resolves: the question, and of one asked part by part the part refused, where the refusal says which.
+    Unproved {
+        law: Rc<LawOrigin>,
+        part: Option<String>,
+    },
+}
+
+impl Underivable {
+    /// The refusal of `law`, which `refusal` says why the procedure did not prove: `None` where it was never asked, the question having waited to the end.
+    pub fn unproved(law: &Rc<LawOrigin>, refusal: Option<&Refusal>) -> Self {
+        let part = match &law.asked {
+            LawAsked::Parts { parts, .. } => {
+                refusal.and_then(|refusal| part_refused(parts, refusal))
+            }
+            LawAsked::Apart { .. } | LawAsked::Itself { .. } => None,
+        };
+
+        Self::Unproved {
+            law: law.clone(),
+            part,
+        }
+    }
+}
+
+/// The part of `parts` a refusal of all of them is about: they are joined leftmost innermost, so each first half refused leaves the parts before the last, and a second half refused is the last of those left. `None` where the refusal is of no one part.
+fn part_refused(parts: &[String], refusal: &Refusal) -> Option<String> {
+    let mut left = parts;
+    let mut halves = refusal.halves();
+    loop {
+        match left {
+            [] => return None,
+            [part] => return Some(part.clone()),
+            [before @ .., last] => match halves.next()? {
+                Half::First => left = before,
+                Half::Second => return Some(last.clone()),
+            },
+        }
+    }
 }
 
 /// A later explicit parameter of a callee whose type is a function type, with its name and its 0-based position among the explicit parameters: the slot a lambda handed where no function is wanted was likely meant for.

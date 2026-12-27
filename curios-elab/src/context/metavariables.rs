@@ -263,6 +263,11 @@ impl<'s> Context<'s> {
         (id, hole)
     }
 
+    /// Take `id` for a slot whose type is a proposition, which unification does not fill.
+    pub(crate) fn note_proposition(&mut self, id: MetavarId) {
+        self.underway.attempt.solutions.mark_proposition(id);
+    }
+
     /// Record what an unsolved bound's type reduced to when a later attempt asked, for the report the hole becomes.
     pub(crate) fn note_reduct(&mut self, id: MetavarId, reduct: Term) {
         self.underway.attempt.solutions.note_reduct(id, reduct);

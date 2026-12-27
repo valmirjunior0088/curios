@@ -1,9 +1,12 @@
 use {
-    super::{insert_implicit_argument, insert_witness_argument, method_call, method_type},
+    super::{
+        attempt_discharge, insert_implicit_argument, insert_witness_argument, method_call,
+        method_type,
+    },
     crate::{
-        Context, Decision, Error, LawOf, Mode, SlotPositions, attempt_witness_goal,
-        equal_to_itself, expect_as, held_as, lowered_mention, read_decision, reduce_with,
-        stuck_on_metavar,
+        BoundAt, Context, Decision, Error, LawOf, Mode, ParkedWork, SlotPositions,
+        attempt_witness_goal, equal_to_itself, expect_as, held_as, lowered_mention, read_decision,
+        reduce_with, stuck_on_metavar,
     },
     curios_common::Plicity,
     curios_core::{
@@ -60,6 +63,21 @@ pub fn elaborate_metavar(
                 // A metavariable born with witness provenance is a witness goal, attempted the moment it is born — how a term built ahead of elaboration (a derived witness body) supplies a `use` argument under a provenance of its own, where `elaborate_apply` would otherwise name the goal after the applied function.
                 if let MetavarOrigin::Witness(provenance) = &metavar.origin {
                     attempt_witness_goal(context, id, &expected, provenance.clone(), term)?;
+                }
+                // And one born a derived law's question is a bound, asked of the procedure that proves one from the facts in scope here, where the arm it stands in states them.
+                if let MetavarOrigin::Law(_) = &metavar.origin {
+                    context.note_proposition(id);
+                    let at = BoundAt::Law;
+                    if attempt_discharge(context, id, &expected, &at)? {
+                        context.park(
+                            ParkedWork::Discharge {
+                                slot: id,
+                                bound: expected.clone(),
+                                at,
+                            },
+                            term.clone(),
+                        );
+                    }
                 }
 
                 let rebuilt = Term::metavar_birthed(id, metavar.origin.clone(), spine);

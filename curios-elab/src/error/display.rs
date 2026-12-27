@@ -22,8 +22,8 @@ use {
         series,
     },
     curios_core::{
-        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, Mention,
-        Size, Subterm, Term, WitnessKey, WitnessRole,
+        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, LawAsked,
+        Mention, Size, Subterm, Term, WitnessKey, WitnessRole,
     },
     curios_surface::{Anchors, Lowered, Spellable, Spelling, written_operator},
     std::{fmt, rc::Rc},
@@ -2127,6 +2127,26 @@ impl Displayed<'_> {
                             "{payload} of `{constructor}` has a type that reads {read}, which two values need not share"
                         ));
                         None
+                    }
+                    Underivable::Unproved { law, part } => {
+                        let of = spelling.symbol(&law.of);
+                        match (&law.asked, part) {
+                            (LawAsked::Parts { of: owner, .. }, Some(part)) => f.stating(format_args!(
+                                "nothing proves that two values its `{of}` holds equal have one {part} of `{owner}`"
+                            )),
+                            (LawAsked::Parts { of: owner, .. }, None) => f.stating(format_args!(
+                                "nothing proves that two values of `{owner}` its `{of}` holds equal are one"
+                            )),
+                            (LawAsked::Apart { one, other }, _) => f.stating(format_args!(
+                                "nothing proves that its `{of}` holds `{one}` and `{other}` apart"
+                            )),
+                            (LawAsked::Itself { of: owner }, _) => f.stating(format_args!(
+                                "nothing proves that its `{of}` holds a value of `{owner}` equal to itself"
+                            )),
+                        }
+                        Some(format!(
+                            "derive its `{of}` with `{{ .. }}`, or write the body"
+                        ))
                     }
                     Underivable::Departs { concept: departing } => {
                         let departing = spelling.symbol(departing);

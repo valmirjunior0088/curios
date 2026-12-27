@@ -4,8 +4,8 @@ use {
         BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, ErasedSite, Error, Expectation,
         FunctionTyped, HeldFrames, Mode, ParkedWork, TypedUse, attempt_witness_goal,
         bound_over_a_loop, callee, check_is_sort, contradicted_guard, elaborate, entail,
-        exhausted_bound, expect_elaborated, is_prop, overruled_guard, pending, reduce_with,
-        refuted_guard, resolve_witness_goal, resolved_for_display, stuck_on_metavar,
+        entail_law, exhausted_bound, expect_elaborated, is_prop, overruled_guard, pending,
+        reduce_with, refuted_guard, resolve_witness_goal, resolved_for_display, stuck_on_metavar,
         transitively_ground, undetermined_type, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
@@ -341,7 +341,10 @@ pub fn attempt_discharge(
         return Ok(true);
     }
     match context
-        .at_birth(&birth, |context| entail(context, bound, &reduced))
+        .at_birth(&birth, |context| match at {
+            BoundAt::Law => entail_law(context, bound, &reduced),
+            BoundAt::Argument(_) | BoundAt::Case => entail(context, bound, &reduced),
+        })
         .map_err(|error| exhausted_at(context, error, bound, at))?
     {
         Entailed::Proved(proof) => {
@@ -457,7 +460,7 @@ fn bound_exhausted(
 fn exhausted_at(context: &Context, error: Error, bound: &Term, at: &BoundAt) -> Error {
     match at {
         BoundAt::Argument(provenance) => bound_exhausted(context, error, bound, provenance),
-        BoundAt::Case => error,
+        BoundAt::Case | BoundAt::Law => error,
     }
 }
 

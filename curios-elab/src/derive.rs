@@ -12,7 +12,7 @@
 //!
 //! **The `Eql` body.** `eql` matches its two arguments in turn: an arm per constructor on the first, and inside it a one-arm match on the second at the same constructor — its payloads compared pairwise through `Eql/eql` under `&&`, `true` when there is nothing to compare — with a `| _ => false` default for every other constructor. A struct compares its projections the same way, with no match. Proofs do not take part.
 //!
-//! **The `Eql/Lawful` body.** The two laws of the `Eql` the key resolves, which may be written by hand, so its `eql` is first held to the comparison a derived `Eql` writes, whatever wrote it, and one conversion is certain computes otherwise is refused by name ([`computes_otherwise`]). Each is proved of that comparison built again, whose spelling the proof reads by reduction: `eq` by an arm for every pair of constructors ([`equal_where_eql`]), and `refl` by an arm a constructor ([`eql_to_itself`]), each payload's part through the `Eql/Lawful` of its type, a witness goal of its own as the method's is.
+//! **The `Eql/Lawful` body.** The two laws of the `Eql` the key resolves, whoever wrote it. Each is proved through the comparison a derivation writes, whose spelling the proof reads by reduction, and what joins that comparison to the one resolved is a question the procedure that proves a bound answers ([`law`]): `eq` by an arm for every pair of constructors, one of each asked for each comparison of its payloads and two that differ asked to be apart, and `refl` by one arm a constructor, its payloads' own laws joined and the value asked to be equal to itself.
 //!
 //! **The `Cmp` body.** `lt` and `le` are `Ordering/is_lt` and `is_le` of what the key's own `Ord` answers, its witness resolved as one left out of a call is. That `Ord` holds this `Cmp` as its superclass, so each needs the other and the two are declared as one group, whether or not the type recurses.
 //!
@@ -34,8 +34,8 @@ use {
     },
     curios_core::{
         Atom, Bound, Build, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
-        Intrinsic, Mention, MetavarOrigin, StructDecl, StructType, Subterm, Telescope, Term,
-        WantedPremise, WitnessOrigin, WitnessRole,
+        Intrinsic, LawAsked, LawOrigin, Mention, MetavarOrigin, StructDecl, StructType, Subterm,
+        Telescope, Term, WantedPremise, WitnessOrigin, WitnessRole,
     },
     curios_num::{Binary, Natural},
     curios_surface::{EntryLabel, Lowered, Numeral, StructEntry, embed, str_literal, syn_call},
@@ -1349,9 +1349,9 @@ fn eql_body(
     Ok(site.at(dictionary(context, site, [eql])))
 }
 
-/// The `Eql/Lawful` witness record: the two laws of the `Eql` the key resolves, which is the one the witness's type is at, each proved through its payloads' own ([`equal_where_eql`], [`eql_to_itself`]).
+/// The `Eql/Lawful` witness record: the two laws of the `Eql` the key resolves, whoever wrote it, each proved through its payloads' own ([`equal_where_eql`], [`eql_to_itself`]).
 ///
-/// **Of the `eql` a derivation writes, or refused.** The proofs follow that comparison, so where the one the key resolves certainly computes otherwise ([`computes_otherwise`]) none is written and the derivation is refused naming `Eql`.
+/// **The proofs are of the comparison a derivation writes, and what joins it to the one resolved is asked.** In `eq`, that the comparison a derivation writes holds where the one resolved does, and that the one resolved holds no two constructors equal; in `refl`, that the one resolved holds of a value and itself where the one a derivation writes does. Each is a question of the procedure that proves a bound from the facts in scope ([`law`]), asked once an arm, and where the two comparisons are one term the first fact in scope states the answer. One it does not prove refuses the derivation by what was asked.
 fn eql_lawful_body(
     context: &mut Context,
     site: &Site<'_>,
@@ -1359,25 +1359,6 @@ fn eql_lawful_body(
     row: EqlSyntax,
 ) -> Result<Lowered, Error> {
     comparable(context, site, subject)?;
-
-    let left = context.fresh(None);
-    let right = context.fresh(None);
-    // The laws are of the `Eql` the concept takes as its first premise.
-    let read = key_read(
-        context,
-        site,
-        row.eql,
-        &wanted_by(row.lawful.eq.concept, WitnessRole::Premise(0)),
-        vec![Lowered::free_var(&left), Lowered::free_var(&right)],
-    )?;
-    let resolved = operation(context, site, &[left, right], read)?;
-    let written = compare(context, site, subject, row, &left, &right)?;
-    let written = operation(context, site, &[left, right], written)?;
-    if computes_otherwise(context, &resolved, &written)? {
-        return Err(site.refuse(Underivable::Departs {
-            concept: Global::Authored(row.eql.concept.qualifier()),
-        }));
-    }
 
     let eq = equal_where_eql(context, site, subject, row)?;
     let refl = eql_to_itself(context, site, subject, row)?;
@@ -1538,7 +1519,7 @@ fn compare(
 
 /// `eq`: that two values `eql` holds equal are one, as a function of the two and of the proof that it does.
 ///
-/// **An inductive is matched on both sides, an arm for every pair of constructors.** At two different constructors `eql` answered `false`, so the hypothesis reduces to a proposition nothing proves and the arm is its zero-arm match; at the same constructor the comparisons hold part by part ([`equated`]). A default cannot stand for the mismatched arms as it does in `eql`: the hypothesis reduces only where the second constructor is known.
+/// **An inductive is matched on both sides, an arm for every pair of constructors.** At two different constructors the arm is a match with no arm on a proof that the hypothesis cannot hold ([`refuted`]); at the same constructor the comparisons hold part by part ([`equated`]). A default cannot stand for the mismatched arms as it does in `eql`: the hypothesis reduces only where the second constructor is known.
 ///
 /// **A struct's proof matches each field's equation in turn, at the projections.** A struct has no arm to bind its fields, and an equation between two field reads off a variable is solved as one between two variables is, so the proof is the equations matched in turn ([`equated`]), where eta holds two values of a judged struct one by their projections. The concept's law is applied at the projections: a field is below its record, so a family nested through the struct descends through the law as it does through `eql`.
 fn equal_where_eql(
@@ -1581,9 +1562,19 @@ fn equal_where_eql(
                                     Lowered::free_var(&rights[position]),
                                 )
                             };
-                            equated(context, site, &Compared::new(row, &parts, &reads), &held)?
+                            equated(
+                                context,
+                                site,
+                                path(name, Some(tag.as_str())),
+                                &Compared::new(row, &parts, &reads),
+                            )?
                         }
-                        false => refuted(context, site, &held),
+                        false => refuted(
+                            context,
+                            site,
+                            path(name, Some(tag.as_str())),
+                            path(name, Some(other.as_str())),
+                        ),
                     };
                     facing.push((
                         other.clone(),
@@ -1632,7 +1623,12 @@ fn equal_where_eql(
                     Lowered::proj_struct(Lowered::free_var(&right), *name, index),
                 )
             };
-            equated(context, site, &Compared::new(row, &parts, &reads), &held)?
+            equated(
+                context,
+                site,
+                path(name, None),
+                &Compared::new(row, &parts, &reads),
+            )?
         }
     };
 
@@ -1646,25 +1642,44 @@ fn equal_where_eql(
     ))
 }
 
-/// The zero-arm match on `held`: the arm of two constructors `eql` holds apart, where the hypothesis reduces to a proposition with no proof.
-fn refuted(context: &mut Context, site: &Site<'_>, held: &Free) -> Lowered {
+/// A question of `asked` the derivation puts to the procedure that proves a bound from the facts in scope, at the type the goal is checked at ([`MetavarOrigin::Law`]).
+fn law(context: &mut Context, site: &Site<'_>, asked: LawAsked) -> Lowered {
+    let origin = LawOrigin {
+        concept: *site.concept,
+        key: site.key.clone(),
+        of: Global::Authored(context.syntax().eql.eql.concept.qualifier()),
+        asked,
+    };
+    site.at(Lowered::metavar_birthed(
+        context.mint_metavar(),
+        MetavarOrigin::Law(Rc::new(origin)),
+        Vec::new(),
+    ))
+}
+
+/// The arm of two constructors, `one` of `eq`'s first value and `other` of its second: the zero-arm match on a proof of the proposition nothing proves, which the hypothesis in scope gives where `eql` holds the two apart.
+fn refuted(context: &mut Context, site: &Site<'_>, one: String, other: String) -> Lowered {
+    let nothing = site.at(Lowered::written(Global::Authored(
+        context.syntax().proof.false_type.qualifier(),
+    )));
+    let proof = law(context, site, LawAsked::Apart { one, other });
     site.at(Lowered::induct_match_marked(
         Global::Authored(context.syntax().equality.family.qualifier()),
-        Lowered::free_var(held),
+        site.at(Lowered::ascribed(proof, nothing)),
         goal(context),
         Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),
         None,
     ))
 }
 
-/// A proof that the two sides `compared` reads are one value, from `held`, a proof that every comparison holds: each part's equation ([`equations`]) matched in turn ([`matched`]).
+/// A proof that the two sides `compared` reads of `of`, a constructor or a structure, are one value, where the hypothesis in scope says that the key's `eql` holds the two equal: each part's equation ([`equations`]) matched in turn ([`matched`]).
 fn equated(
     context: &mut Context,
     site: &Site<'_>,
+    of: String,
     compared: &Compared<'_>,
-    held: &Free,
 ) -> Result<Lowered, Error> {
-    let equal = equations(context, site, compared, held)?;
+    let equal = equations(context, site, of, compared)?;
 
     Ok(matched_all(context, site, equal))
 }
@@ -1689,22 +1704,39 @@ struct Equations {
     equations: Vec<Lowered>,
 }
 
-/// Each part's equation from `held`, a proof that every comparison of `compared` holds, in the parts' order, beside the proofs it binds on the way, outermost first: the concept's own law at a part gives that part's equation from its comparison.
+/// Each part's equation, in the parts' order, beside the proofs it binds on the way, outermost first: that every comparison of `compared` holds, asked of the hypothesis in scope ([`law`]), and the concept's own law at a part, which gives that part's equation from its comparison.
 ///
-/// **The hypothesis is taken apart a conjunct at a time.** `eql` joins the comparisons leftmost innermost, so each shorter prefix is the first conjunct of the next, bound once, and a part's own comparison is the second conjunct of its prefix.
+/// **What is asked is taken apart a conjunct at a time.** `eql` joins the comparisons leftmost innermost, so each shorter prefix is the first conjunct of the next, bound once, and a part's own comparison is the second conjunct of its prefix.
 fn equations(
     context: &mut Context,
     site: &Site<'_>,
+    of: String,
     compared: &Compared<'_>,
-    held: &Free,
 ) -> Result<Equations, Error> {
     let row = compared.row;
     let conjunction = context.syntax().conjunction;
     let count = compared.values.len();
 
+    if count == 0 {
+        return Ok(Equations {
+            bound: Vec::new(),
+            equations: Vec::new(),
+        });
+    }
+
+    let parts = compared
+        .values
+        .iter()
+        .map(|(classified, _)| classified.payload.described.clone())
+        .collect();
+    let whole = compared.conjunction(context, site, count)?;
+    let holds = site.at(syn_call(context.syntax().proof.holds, [whole]));
+    let asked = law(context, site, LawAsked::Parts { of, parts });
+    let held = context.fresh(None);
+    let mut bound = vec![(held, site.at(Lowered::ascribed(asked, holds)))];
+
     // `prefixes[n]` proves the first `count - n` comparisons joined.
-    let mut prefixes = vec![*held];
-    let mut bound = Vec::new();
+    let mut prefixes = vec![held];
     for length in (1..count).rev() {
         let longer = Lowered::free_var(&prefixes[prefixes.len() - 1]);
         let shorter = compared.conjunction(context, site, length)?;
@@ -1799,7 +1831,12 @@ fn eql_to_itself(
                 (field.clone(), field)
             };
 
-            held_of_itself(context, site, &Compared::new(row, &parts, &reads))?
+            held_of_itself(
+                context,
+                site,
+                path(name, None),
+                &Compared::new(row, &parts, &reads),
+            )?
         }
         Subject::Induct { name, decl, params } => {
             let mut arms = Vec::new();
@@ -1816,7 +1853,12 @@ fn eql_to_itself(
                     let payload = Lowered::free_var(&binders[position]);
                     (payload.clone(), payload)
                 };
-                let proved = held_of_itself(context, site, &Compared::new(row, &parts, &reads))?;
+                let proved = held_of_itself(
+                    context,
+                    site,
+                    path(name, Some(tag.as_str())),
+                    &Compared::new(row, &parts, &reads),
+                )?;
                 arms.push((
                     tag.clone(),
                     constructor
@@ -1845,17 +1887,19 @@ fn eql_to_itself(
     ))
 }
 
-/// A proof that every comparison of `compared` holds where both sides are one term: each part's by the concept's own law at that part, joined a conjunct at a time as `eql` joins the comparisons, and `True/qed()` where there is nothing to compare.
+/// A proof that the key's `eql` holds a value of `of`, a constructor or a structure, equal to itself: asked ([`law`]) beside a proof that every comparison of `compared` holds where both sides are one term, each part's by the concept's own law at that part, joined a conjunct at a time as a derived `eql` joins the comparisons.
 fn held_of_itself(
     context: &mut Context,
     site: &Site<'_>,
+    of: String,
     compared: &Compared<'_>,
 ) -> Result<Lowered, Error> {
     let row = compared.row;
     let syntax = context.syntax();
     let count = compared.values.len();
+    let asked = law(context, site, LawAsked::Itself { of });
     if count == 0 {
-        return Ok(site.at(syn_call(syntax.proof.true_qed, [])));
+        return Ok(asked);
     }
 
     let own = |context: &mut Context, index: usize| {
@@ -1872,8 +1916,9 @@ fn held_of_itself(
             [before, last, proof, next],
         ));
     }
+    let own = context.fresh(None);
 
-    Ok(proof)
+    Ok(bound_around(context, vec![(own, proof)], asked))
 }
 
 /// The `Cmp` witness record: `lt` and `le`, each what the key's own `Ord` answers read through `Ordering/is_lt` or `is_le`.

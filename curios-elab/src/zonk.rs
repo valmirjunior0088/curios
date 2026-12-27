@@ -3,9 +3,9 @@ mod tests;
 
 use {
     super::{
-        BirthTelescope, Conclusion, Context, Error, GoalReport, ReaderScope, Suggestions, callee,
-        goal_shown, reached_by_name, read_through_unnamed, reduces_to_false, settle_qualities,
-        states_a_told_fact, suggest_candidates, written,
+        BirthTelescope, Conclusion, Context, Error, GoalReport, ReaderScope, Suggestions,
+        Underivable, callee, goal_shown, reached_by_name, read_through_unnamed, reduces_to_false,
+        settle_qualities, states_a_told_fact, suggest_candidates, written,
     },
     crate::Reported,
     curios_common::recurse,
@@ -322,6 +322,15 @@ impl<'a> Zonk<'a> {
                     None,
                     None,
                     None,
+                )
+            }
+            // A derived law nothing proved, refused as the derivation refuses a key.
+            (MetavarOrigin::Law(law), None) => {
+                let refusal = self.metavar_entry(*id).and_then(|entry| entry.refusal());
+                Error::underivable(
+                    law.concept,
+                    self.displayed(&law.key),
+                    Underivable::unproved(law, refusal),
                 )
             }
             // The proof of `False` a leaf no arm reaches waited behind, which no search gave: the case's own refusal, over the facts as its last search read them, spelled for the scope they were read in.

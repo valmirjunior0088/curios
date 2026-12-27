@@ -36,7 +36,7 @@ use proof::*;
 
 mod report;
 use report::*;
-pub use report::{Answer, Conclusion, Refusal, Valued};
+pub use report::{Answer, Conclusion, Half, Refusal, Valued};
 
 mod search;
 pub use search::Rational;
@@ -175,6 +175,20 @@ fn decision_of(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Er
 ///
 /// **A refused search leaves nothing behind.** The statements it elaborates solve metavariables of their own, which a proof is written over and a refusal is not. Kept, they would say that something moved each time a refused bound is asked again, and the drain, which asks until nothing does, would not end. What the refusal shows of them is materialized before they are undone.
 pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
+    entailed(context, bound, reduced, true)
+}
+
+/// [`entail`], of a question a derived law asks ([`MetavarOrigin::Law`](curios_core::MetavarOrigin::Law)): the law under way, at the value the question is of, is the question, so it is no answer to it. A part of the question is a bound like any other.
+pub fn entail_law(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
+    entailed(context, bound, reduced, false)
+}
+
+fn entailed(
+    context: &mut Context,
+    bound: &Term,
+    reduced: &Term,
+    by_this_law: bool,
+) -> Result<Entailed, Error> {
     profile!("entailment::entail");
     let entailment = context.open_entailment(bound);
     let mark = context.solution_mark();
@@ -187,7 +201,7 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
         context.rollback_solutions(mark);
     }
     context.end_solutions(mark);
-    if matches!(entailed, Ok(Entailed::Refused(_))) {
+    if by_this_law && matches!(entailed, Ok(Entailed::Refused(_))) {
         match asked_last(context, bound) {
             Ok(Some(proof)) => entailed = Ok(Entailed::Proved(proof)),
             Ok(None) => {}
@@ -451,7 +465,7 @@ fn conjoined(
                 return Ok(Entailed::Refused(Refusal::default()));
             }
             let mut proofs = Vec::with_capacity(2);
-            for conjunct in [first, second] {
+            for (half, conjunct) in [(Half::First, first), (Half::Second, second)] {
                 let stated = match holding(context, bound, conjunct)? {
                     Some(stated) => stated,
                     None => over(reduced, conjunct),
@@ -468,7 +482,7 @@ fn conjoined(
                     Entailed::Proved(proof) => proofs.push(proof),
                     Entailed::Refused(refusal) => {
                         let conjunct = zonk_solved_term_metas(context, conjunct);
-                        return Ok(Entailed::Refused(refusal.of_conjunct(&conjunct)));
+                        return Ok(Entailed::Refused(refusal.of_conjunct(half, &conjunct)));
                     }
                 }
             }

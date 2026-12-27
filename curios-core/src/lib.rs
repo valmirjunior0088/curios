@@ -167,11 +167,12 @@ pub use term::{
     ArchivedTerm, ArchivedTuple, ArchivedTupleType, ArchivedVariant, ArchivedWantedPremise,
     ArchivedWitnessOrigin, ArchivedWitnessRole, Argument, Build, Carrier, Cases, Field, FormerEta,
     Func, FuncType, GeneralizedLevels, GroundSort, HeadTag, InductArm, InductType, Instance,
-    Inward, Keyed, Keys, Let, LetBinding, LevelDifferences, Match, MentionCache, Mentions,
-    MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Paired, Proj, Ranked,
-    RecGroup, RecMember, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries, Struct,
-    StructType, Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant, WantedPremise, WitnessOrigin,
-    WitnessRole, former_eta, goal_at, keys_paired, looked, looks, paired,
+    Inward, Keyed, Keys, LawAsked, LawOrigin, Let, LetBinding, LevelDifferences, Match,
+    MentionCache, Mentions, MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
+    Paired, Proj, Ranked, RecGroup, RecMember, RecMemberScopes, ScalarCache, Scalars, Sort,
+    SpineEntries, Struct, StructType, Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant,
+    WantedPremise, WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looked, looks,
+    paired,
 };
 
 mod walk;
