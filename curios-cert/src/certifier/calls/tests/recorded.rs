@@ -25,12 +25,12 @@ fn a_call_in_a_nominal_values_parameter_is_recorded() {
     assert!(!descends(&mut certifier, &group(body)));
 }
 
-/// A term naming a member is typed wherever it stands, whatever the certifier remembers of it. `rec a : Prop = b, b : Prop = b` states one body twice, and the call it holds is `a`'s to `b` in the first and `b`'s to itself in the second — the cycle that does not descend.
+/// A term naming a member is typed wherever it stands, whatever the certifier remembers of it. `rec a : Type = b, b : Type = b` states one body twice, and the call it holds is `a`'s to `b` in the first and `b`'s to itself in the second — the cycle that does not descend.
 #[test]
 fn a_call_is_recorded_in_every_body_that_states_it() {
     assert!(!descends(
         &mut certifier(),
-        "#{rec = /a}\nlet /a: Prop = /b;\n#{rec = /a}\nlet /b: Prop = /b;"
+        "#{rec = /a}\nlet /a: Type = /b;\n#{rec = /a}\nlet /b: Type = /b;"
     ));
 }
 
