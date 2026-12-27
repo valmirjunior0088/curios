@@ -137,6 +137,24 @@ pub struct Entire {
 }
 
 impl Entire {
+    /// What it holds, its library and every program it declares: what a command asked of the package entire goes through. One that holds neither is refused, since an answer over it, no lint and no test that failed, would read as one over files nothing declares.
+    pub fn parts(&self) -> Result<(Option<Library>, Vec<Program>), Box<Report>> {
+        let (library, programs) = (self.library()?, self.programs()?);
+        if library.is_none() && programs.is_empty() {
+            return Err(Refused::of("empty package")
+                .stating(format_args!(
+                    "`{}` holds no library and declares no executable",
+                    self.governing.package.name
+                ))
+                .stating(format_args!(
+                    "`{LIBRARY}` is its library and `{EXECUTABLE}` its executable, each beside the manifest"
+                ))
+                .about_path(&self.governing.manifest));
+        }
+
+        Ok((library, programs))
+    }
+
     /// Its library, compiled against everything it depends on — `None` when no `lib.crs` sits beside the manifest as the walk over its graph reads it ([`order`]).
     pub fn library(&self) -> Result<Option<Library>, Box<Report>> {
         Ok(order(&self.governing)?.library().map(|units| Library {
@@ -168,12 +186,13 @@ impl Entire {
 
     /// Every file the package is written in: its library's, then each program's, by the program's name.
     pub fn declared_files(&self) -> Result<Vec<PathBuf>, Box<Report>> {
-        let mut files = match self.library()? {
+        let (library, programs) = self.parts()?;
+        let mut files = match library {
             Some(library) => library.declared_files()?,
             None => Vec::new(),
         };
 
-        for program in self.programs()? {
+        for program in programs {
             files.extend(program.declared_files()?);
         }
 

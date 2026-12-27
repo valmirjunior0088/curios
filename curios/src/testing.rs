@@ -78,8 +78,9 @@ fn invoked(entry: &Entry) -> PathBuf {
 pub fn test_subjects(selection: Selection) -> Result<Vec<TestSubject>, CompileError> {
     match selection {
         Selection::Entire(entire) => {
+            let (library, programs) = entire.parts()?;
             let mut subjects = Vec::new();
-            if let Some(library) = entire.library()? {
+            if let Some(library) = library {
                 // The library is tested in its own subject and built in every executable's, each over the dependency graph with the governing package's own library last — the order `wonder` walks and `run` compiles.
                 subjects.push(TestSubject::library(
                     library.units,
@@ -88,7 +89,7 @@ pub fn test_subjects(selection: Selection) -> Result<Vec<TestSubject>, CompileEr
                     &library.manifest,
                 ));
             }
-            for program in entire.programs()? {
+            for program in programs {
                 subjects.push(TestSubject::declared(program)?);
             }
 

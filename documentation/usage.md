@@ -31,7 +31,7 @@ Two files are a package's by being beside its manifest ([the four laws](../curio
 | `lib.crs` | the package's library, mounted at its declared `name` |
 | `exe.crs` | the package's own executable, run by that same name |
 
-The smallest complete package is two lines of manifest, its name and the compiler it is written for:
+The smallest complete package is one of the two beside two lines of manifest, its name and the compiler it is written for:
 
 ```toml
 name = "hello"
@@ -42,7 +42,7 @@ Neither stem is part of a name, and each is its unit's root, loading its modules
 
 A package named `std` is the standard library. Compiled first, it takes the archived `/std`'s place, compiled over it, and everything after it is compiled against it; anywhere else it collides with the archived root as any other claim on `/std` does ([`curios-pipeline`'s README](../curios-pipeline/README.md)).
 
-Everything else is declared, in the tables [the manifest](#the-manifest) states. A declared executable wins over the found file, so `hello = { path = "…" }` in `[executables]` overrides `exe.crs`; with more than one executable and no `default`, a bare `curios run` refuses.
+Everything else is declared, in the tables [the manifest](#the-manifest) states. A declared executable wins over the found file, so `hello = { path = "…" }` in `[executables]` overrides `exe.crs`; with more than one executable and no `default`, a bare `curios run` refuses. A package that holds no library and declares no executable is refused by every command asked of it entire, whatever its other directories hold.
 
 A file two units' `mod` chains reach is refused before anything is compiled, naming both ([`curios-module`'s README](../curios-module/README.md)). A module the library and a program both want lives in the library, which every executable of the package reaches by the package's name:
 

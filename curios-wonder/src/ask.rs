@@ -158,11 +158,12 @@ impl Asked {
             Selection::Library(library) => vec![Self::about_library(library)],
             Selection::Module(module) => vec![Self::about_module(module)],
             Selection::Entire(entire) => {
+                let (library, programs) = entire.parts()?;
                 let mut asked = Vec::new();
-                if let Some(library) = entire.library()? {
+                if let Some(library) = library {
                     asked.push(Self::about_library(library));
                 }
-                for program in entire.programs()? {
+                for program in programs {
                     asked.push(Self::about_program(program)?);
                 }
                 asked

@@ -947,3 +947,36 @@ fn a_loose_text_is_selected_as_what_it_is_written_as() {
     assert_eq!(mounted(file("held.crs", &editing)), [""]);
     assert_eq!(mounted(file("my-file.crs", &none)), [""]);
 }
+
+/// A package that holds no library and declares no executable is refused where a command asks of it entire, naming the two files a package is made of: its sources stand in a directory nothing reads, and no lint and no failing test would read as their verdict. The control is the same package once a library is beside its manifest.
+#[test]
+fn a_package_that_holds_nothing_is_refused_where_it_is_asked_of_entire() {
+    let root = tree(
+        "entire-empty",
+        &[
+            (
+                "curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"app\"\n"
+                ),
+            ),
+            ("src/lib.crs", ""),
+            ("src/exe.crs", STDIN),
+        ],
+    );
+    let entire = || match selection(None, &root) {
+        Ok(Selection::Entire(entire)) => entire,
+        _ => panic!("no argument selects the package entire"),
+    };
+
+    let refusal = entire().parts().err().expect("it holds nothing").render();
+    assert!(
+        refusal.starts_with("empty package\n│  `app` holds no library and declares no executable\n│  `lib.crs` is its library and `exe.crs` its executable, each beside the manifest\n"),
+        "{refusal}"
+    );
+
+    fs::write(root.join("lib.crs"), "").unwrap();
+    assert!(entire().parts().is_ok());
+}
