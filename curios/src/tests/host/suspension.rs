@@ -406,6 +406,29 @@ fn a_release_that_exits_in_a_deadlock_leaves_the_deadlocks_code_and_its_report()
     assert_eq!(errors, curios_abi::DEADLOCK.as_bytes());
 }
 
+// A write lets what waits beside it run once its bytes are taken, though nothing made it wait, so of two branches that only write each has its turn.
+#[test]
+fn a_write_lets_what_waits_beside_it_run() {
+    let (code, output, _) = ended(
+        r#"
+        use /std/{Io, Nat, Str}
+        let told(name: Str, n: Nat) -> Io({}) =>
+            match n
+            | 0 => Io/pure(())
+            | m + 1 =>
+                let () = /std/print(name)!;
+                told(name, m)
+            end;
+        let entry() -> Io({}) =>
+            let _ = Io/both(told("a", 3), told("b", 3))!;
+            /std/print("|after");
+        entry()
+        "#,
+    );
+
+    assert_eq!((code, output.as_slice()), (0, b"ababab|after".as_slice()));
+}
+
 // Two branches each ask an exit before the program waits: the first code asked is the one the run ends with.
 #[test]
 fn the_first_exit_asked_is_the_code_the_run_ends_with() {

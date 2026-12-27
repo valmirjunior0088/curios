@@ -1,5 +1,5 @@
 -- Waiting in `Io`: what a wait holds of the branch beside it, when a scope runs its releases, and what a fulfilment, a push, a selection, a notification and a cancellation wake.
-use /std/{Bool, Box, Int, Io, List, Nat, Option, Test, Channel}
+use /std/{Bool, Box, Int, Io, List, Nat, Option, Test, Channel, print}
 use /std/Io/{Future, Latch}
 use /std/time/{Duration}
 
@@ -218,6 +218,27 @@ test a_release_that_has_begun_runs_to_its_end_though_it_is_cut =>
     let () = Io/select([Io/yield(), body])!;
     let ran = Box/get(order)!;
     Test/equal(ran, [1, 2, 3, 4]);
+
+-- A release that says what it does before it does it, cut as the words are taken: what cuts it finds the rest not done, and it is done by the time `select` answers.
+test a_release_that_prints_does_what_follows_though_it_is_cut =>
+    let runs = Box/new(0)!;
+    let as_cut = Box/new(9)!;
+    let telling() -> Io({}) =>
+        let () = print("")!;
+        counted(runs);
+    let cutting() -> Io({}) =>
+        let () = Io/yield()!;
+        let ran = Box/get(runs)!;
+        Box/set(as_cut, ran);
+    let () =
+        Io/select([
+            cutting(),
+            Io/scope((s) =>
+                let _ = Io/defer(s, telling())!;
+                Io/pure(()))])!;
+    let before = Box/get(as_cut)!;
+    let after = Box/get(runs)!;
+    Test/equal([before, after], [0, 1]);
 
 -- A release that waits for a branch beside the cut, which lets it go on only once the cut has come.
 test a_release_that_waits_for_a_branch_beside_the_cut_runs_to_its_end =>
