@@ -1893,6 +1893,10 @@ impl HostOps for OsHost {
         // The socket is filed only once it listens: a step that fails drops it, which is what leaves nothing behind.
         let listening = stream_socket(address).and_then(|socket| {
             socket.set_reuse_address(true)?;
+            // Whom a listener at `::` hears is the program's to say by the address it gives, and never a setting of the machine's, which is what decides where nothing is said.
+            if address.is_ipv6() {
+                socket.set_only_v6(false)?;
+            }
             socket.bind(&SockAddr::from(address))?;
             socket.listen(ACCEPT_QUEUE)?;
 

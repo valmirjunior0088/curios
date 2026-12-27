@@ -18,7 +18,7 @@ let listening(addr: Bytes) -> Io/Try(Io/Error, Handle) =>
     let () = Status/succeeded(reply.status)!;
     Io/Try/pure(reply.handle);
 
---- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket. A name is bound at the first address the system answers for it and at no other, so a listener at `localhost` may take no connection to `127.0.0.1`: where it matters which, give the address.
+--- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket. A name is bound at the first address the system answers for it and at no other, so a listener at `localhost` may take no connection to `127.0.0.1`: where it matters which, give the address. One at `::` takes a connection to any address of this machine, an IPv4 one among them, and one at `0.0.0.0` to any IPv4 one alone.
 pub let listen(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Listener) =>
     let h = naming(Io/Error/address(host, port), Io/Try/bind(resolve(host, port), listening))!;
     let closing = Io/defer(s, Io/close(h))!;
