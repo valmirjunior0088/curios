@@ -5,6 +5,7 @@
 use {
     crate::test_support::*,
     curios_abi::{Failure, HostOp, TtySize},
+    curios_common::fill,
     curios_native::{ForeignBindings, test_support::*},
 };
 
@@ -789,6 +790,49 @@ fn a_release_gives_the_terminal_back_around_its_action() {
     assert_eq!(output.matches(SCREEN).count(), 2, "{output:?}");
     assert!(output.ends_with("\x1b[?1049l5"), "{output:?}");
     assert_eq!(io.raw_modes(), vec![true, false, true, false]);
+}
+
+// A borrowing cut where its action waits leaves the session as one whose action answered does, the control: the terminal is given back and taken again, set up as it was, and the draw after it is whole, though the view is the one drawn before.
+#[test]
+fn a_release_cut_where_its_action_waits_takes_the_terminal_again() {
+    let borrowed = |action: &str| {
+        let (host, io) = MockHost::builder()
+            .tty_size(4, 2)
+            .stdin_chunks(vec![SYNCHRONIZED])
+            .build();
+        let program = fill!(
+            r#"
+        use /std/{Io, Show, print}
+        use /std/time/{Duration}
+        use /std/Tui/{Session, Style, View}
+        let session(scope: Io/Scope) -> Io/Try(Io/Error, {}) =>
+            let s = Session/open(scope)!;
+            let view = View/fit(View/text(Style/plain, "ab"), 4, 2);
+            let () = Session/draw(s, view)!;
+            let _ = Io/timeout(Duration/of_secs(1), Io/Try/run(Session/release(s, ${action})))!;
+            Session/draw(s, view);
+        let program() -> Io({}) =>
+            match Io/Try/run(Io/Try/scope(session))!
+            | success(()) => Io/pure(())
+            | failure(e) => print(Show/show(e))
+            end;
+        program()
+        "#,
+            action
+        );
+        run_text(&program, host).expect("the run ends");
+
+        (
+            String::from_utf8_lossy(&io.output()).into_owned(),
+            io.raw_modes(),
+        )
+    };
+    let (output, raw_modes) = borrowed("Io/pure(())");
+
+    assert_eq!(raw_modes, vec![true, false, true, false]);
+    assert_eq!(output.matches(SCREEN).count(), 2, "{output:?}");
+    assert_eq!(output.matches("ab").count(), 2, "{output:?}");
+    assert_eq!(borrowed("Io/never(@{})"), (output, raw_modes));
 }
 
 // A directive may release more actions than the loop's queue of answers holds: the loop runs each itself, and their answers reach `update` in their order, past the queue, so the run ends on the last.

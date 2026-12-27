@@ -2,7 +2,7 @@
 pub mod Size
 pub use Size/{let Size}
 
-use /std/{Str, Bytes, Io, File}
+use /std/{Str, Bytes, Io, File, Result}
 use /std/internal/{Handle, Status}
 
 --- The terminal this process's session has: one device, read for its keys and written for its screen.
@@ -41,20 +41,39 @@ let give_back(t: Tty) -> Io({}) =>
     let _ = tty_give(t.handle)!;
     Io/pure(());
 
+-- `t` in raw mode, `leave` the bytes that undo what the program sets on it meanwhile.
+let taken(t: Tty, leave: Bytes) -> Io/Try(Io/Error, {}) =>
+    let status = tty_take(t.handle, leave)!;
+    Status/succeeded(status);
+
 --- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, or `t` is closed before it, `leave` is written, what the terminal sent and nobody read is dropped, and the settings `t` had are restored. The keys that interrupt and quit, Ctrl-C and Ctrl-\ where the terminal's user set no others, stay the system's: they end the program as they end any, and no read answers them. The one that suspends, Ctrl-Z, is a key the program reads, since a program suspended would leave the terminal as it set it. The host holds both, so a trap, or a signal that ends the program at once, undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell.
 pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Io/Try(Io/Error, {}) =>
-    let status = tty_take(t.handle, leave)!;
-    let () = Status/succeeded(status)!;
+    let () = taken(t, leave)!;
     let _ = Io/defer(s, give_back(t))!;
     Io/Try/pure(());
 
---- `action` run with `t` given back — its leave bytes written and its settings restored — and `t` taken again once `action` answers, raw once more with `leave` the bytes that undo what the program sets on it: how a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. A failure to give it or to take it again is raised.
-pub let released(@A: Type, t: Tty, leave: Bytes, action: Io(A)) -> Io/Try(Io/Error, A) =>
+-- The terminal is taken again by a release, so a cut where `action` waits leaves nothing half made: what cuts it goes on with the terminal as it was. How the release ended is left in a future, since a release answers nobody, and it is there once the scope has answered.
+--- `action` run with `t` given back — its leave bytes written and its settings restored — and `t` taken again once `action` has ended, cancelled where it waits among the ways it may: raw once more, `leave` the bytes that undo what the program sets on it, and then set up by `again`. How a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. What cancels `action` waits for `again` too, so a wait of its own is given a `timeout`. A failure to give the terminal, to take it again or of `again` is raised, and is heard by nobody where `action` was cancelled.
+pub let released(
+    @A: Type,
+    t: Tty,
+    leave: Bytes,
+    again: Io/Try(Io/Error, {}),
+    action: Io(A),
+) -> Io/Try(Io/Error, A) =>
     let gave = tty_give(t.handle)!;
     let () = Status/succeeded(gave)!;
-    let answer = action!;
-    let took = tty_take(t.handle, leave)!;
-    let () = Status/succeeded(took)!;
+    let retaken: Io/Future(Result(Io/Error, {})) = Io/Future/new()!;
+    let taking =
+        Io/bind(
+            Io/Try/run(Io/Try/bind(taken(t, leave), (()) => again)),
+            (r) => Io/Future/fill(retaken, r));
+    let answer =
+        Io/scope((s) =>
+            let _ = Io/defer(s, taking)!;
+            action)!;
+    let took = Io/Future/wait(retaken)!;
+    let () = took!;
     Io/Try/pure(answer);
 
 --- This terminal's dimensions: `ok` beside its columns and its rows, or the status of the failure.

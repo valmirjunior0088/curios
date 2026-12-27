@@ -305,15 +305,21 @@ let remaining(s: Session) -> Io(Duration) =>
             end)!;
     Io/pure(Instant/diff(Instant/add(since, Duration/of_millis(30)), now));
 
---- `action` run with the terminal given back — its modes undone and its settings restored — and taken again once it answers, set up as it was where the session opened; the next draw is whole, and the size is asked again. What was read and is not yet an input is dropped first, and a paste still open is told as cut: its rest may go to whatever reads the terminal meanwhile, and waited on it would take the keys after it for its own. Where nothing read it, the rest arrives as keys.
+--- `action` run with the terminal given back — its modes undone and its settings restored — and taken again once it has ended, cancelled where it waits among the ways it may, set up as it was where the session opened; the next draw is whole, and the size is asked again. What was read and is not yet an input is dropped first, and a paste still open is told as cut: its rest may go to whatever reads the terminal meanwhile, and waited on it would take the keys after it for its own. Where nothing read it, the rest arrives as keys.
 pub let release(@A: Type, s: Session, action: Io(A)) -> Io/Try(Io/Error, A) =>
     let () = undecoded_dropped(s)!;
-    let answer = Tty/released(s.tty, leaving, action)!;
-    let () = Io/write(s.tty, 0x[..screen, ..entering(s.support)])!;
-    let now = Tty/size(s.tty)!;
-    let () =
-        Box/update(s.kept, (kept: Kept) => Kept { ..kept, shown = Option/none(), size = now })!;
-    Io/Try/pure(answer);
+    Tty/released(s.tty, leaving, entered(s), action);
+
+-- The terminal of `s`, just taken again, set up as it was where the session opened, what it shows unknown and its size asked. The bytes are written and not waited for, since what cancels a borrowing waits for this: a terminal that takes none of them now is handed them ahead of the next write, which hears of a failure then.
+let entered(s: Session) -> Io/Try(Io/Error, {}) =>
+    let () = forget(s)!;
+    let wrote =
+        Io/timeout(
+            Duration/zero,
+            Io/Try/run(Io/write(s.tty, 0x[..screen, ..entering(s.support)])))!;
+    let () = Option/unwrap_or(wrote, Result/success(()))!;
+    let _ = measure(s)!;
+    Io/Try/pure(());
 
 -- What `s` holds of its input that no read has decoded, dropped, and the paste it stands in, where it stands in one, cut.
 let undecoded_dropped(s: Session) -> Io({}) =>
