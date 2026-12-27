@@ -6,13 +6,13 @@
 //! ((xs: List(Nat), w: Nat, g: Holds(length(xs) < 10), e: Eq()(length(xs), w + 1)) -> Holds(w <= 8) => proof)(xs, w, Eq/refl(), Eq/refl())
 //! ```
 //!
-//! Nothing rewrites inside it, so the two checkers read it alike and the order of the matches says nothing. It is asked as if no frame of the scope stood, with what the function takes assumed and nothing else, so no arm is in force there and none keeps a term it matched from computing. It is what a split is ([`split`](super::split)): every fact proved from an argument, and none by what an arm's equation answers.
+//! Nothing rewrites inside it, so the two checkers read it alike and the order of the matches says nothing. It is asked as if no frame of the scope stood, with what the function takes assumed and nothing else, so no arm is in force there and none keeps a term it matched from computing; it is asked of the declaration under way all the same, and reads no field that one's module may not ([`Context::standing_on_nothing`]). It is what a split is ([`split`](super::split)): every fact proved from an argument, and none by what an arm's equation answers.
 //!
 //! **A fact is handed over at the spelling its equation is recorded under**, by reflexivity, which the certifier answers from the equation as it is written. The nearest comes first, the order the search opens guards' splits in, and of two under one spelling the inner one alone, which answers for it. A test that failed is handed over as its negation holding, the form the search reads.
 //!
 //! **A proof a fact or the bound holds is handed over too.** `List/get(xs, i) < 10` holds a proof of `i < List/length(xs)`, which an arm outside gives and nothing does here. Each is put for a variable at the proposition its place states, and two proofs of one proposition are one value, so nothing is lost by it. The variable is there for the function to check, and the search reads no fact off it ([`Hypotheses::proved`]).
 //!
-//! **Nothing is asked while anything waits.** A bound refused in a scope that holds an unsolved metavariable, or that holds one itself, is asked again once it is solved, and may be proved then as it would be with no asking of this kind: so the bound is asked here only where its refusal stands.
+//! **A refused bound is asked nothing while anything waits.** One in a scope that holds an unsolved metavariable, or that holds one itself, is asked again once it is solved, and may be proved then as it would be with no asking of this kind: so it is asked here only where its refusal stands. The function it stands in is none of what it waits on, though a function that calls itself is a metavariable until its body is in: that body holds the bound. What names an unsolved metavariable, a member of the recursion among them, is no hypothesis.
 //!
 //! **An arm shown to be reached by no value proves any bound**, as one the search refutes does: its facts contradict one another, and what follows from them follows whatever a guard is spelled as. Two numbers or two truth values the search tells apart, and two constructors the match on their equation ([`Stated::refuting`]).
 //!
@@ -28,8 +28,8 @@ use {
         equation_of, reflexivity_of, rewritten, stated, trivially_inhabited, unfoldings,
     },
     crate::{
-        Context, Error, HeldFrames, Mode, abstract_occurrences, children, elaborate, is_prop,
-        reduce_with, zonk_solved_term_metas,
+        Context, Error, Mode, abstract_occurrences, children, elaborate, is_prop, reduce_with,
+        zonk_solved_term_metas,
     },
     curios_common::recurse,
     curios_core::{Bound, Build, Exhaustion, Free, Global, Intrinsic, Probe, Subterm, Term},
@@ -76,7 +76,7 @@ pub fn from_hypotheses(
         return Ok(None);
     }
     let frames = context.hold_frames();
-    if context.any_unsolved(frames.terms().chain([bound])) {
+    if context.any_unsolved_past_its_group(frames.terms().chain([bound])) {
         return Ok(None);
     }
 
@@ -84,12 +84,15 @@ pub fn from_hypotheses(
     let mark = context.solution_mark();
     let recorded = context.checked_mark();
     let asked = context.on_hypotheses(|context| {
+        let bound = context.certifier_spelling(bound);
+        if context.any_unsolved([&bound]) {
+            return Ok(None);
+        }
         let facts = in_force(context)?;
         let locals = locals(context)?;
-        let bound = context.certifier_spelling(bound);
         let bearing = bearing_on(&facts, &bound);
         let ask = |context: &mut Context, facts: &[Fact]| {
-            context.standing_alone_on(&HeldFrames::default(), |context| {
+            context.standing_on_nothing(|context| {
                 context.with_frame(|context| {
                     Hypotheses::over(context, &locals, recorded).asked(context, facts, &bound)
                 })
@@ -139,9 +142,10 @@ fn in_force(context: &mut Context) -> Result<Vec<Fact>, Error> {
                 context.certifier_spelling(&case),
             )
         })
+        .filter(|(scrutinee, case)| !context.any_unsolved([scrutinee, case]))
         .collect::<Vec<_>>();
 
-    context.standing_alone_on(&HeldFrames::default(), |context| {
+    context.standing_on_nothing(|context| {
         let mut met = HashSet::new();
         let mut facts = Vec::with_capacity(entries.len());
         for (scrutinee, case) in entries {
@@ -218,7 +222,7 @@ fn stands_in(term: &Term, part: &Term) -> bool {
     false
 }
 
-/// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing.
+/// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing. A member of the recursion being elaborated is no such proof, what it claims being what is under way, and a local whose type holds an unsolved metavariable is no hypothesis.
 fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
     let mut locals = Vec::new();
     for (name, type_) in context.birth_telescope().iter() {
@@ -226,8 +230,17 @@ fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
             true => !is_prop(context, type_)?,
             false => context.refinement_of(name).is_some(),
         };
-        if !by_value {
-            locals.push((*name, context.certifier_spelling(type_)));
+        if by_value
+            || context
+                .group_members()
+                .iter()
+                .any(|(_, member)| member == name)
+        {
+            continue;
+        }
+        let type_ = context.certifier_spelling(type_);
+        if !context.any_unsolved([&type_]) {
+            locals.push((*name, type_));
         }
     }
 

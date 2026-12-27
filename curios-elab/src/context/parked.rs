@@ -107,6 +107,21 @@ impl<'s> Context<'s> {
         })
     }
 
+    /// [`Context::standing_alone_on`] no frame held, so that `work` is answered as if nothing of the scope stood: the frame it runs in is that of the member under way, where one is ([`Context::within_member`]), since what is asked so is asked of that declaration all the same, in the module it is declared in.
+    pub(crate) fn standing_on_nothing<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
+        let member = self.typing.frames.member().copied();
+
+        self.standing_alone_on(&HeldFrames::default(), |context| {
+            if let Some(member) = member {
+                let item = context.island().copied();
+                context.typing.frames.open_member(member);
+                context.stood_elsewhere(item);
+            }
+
+            work(context)
+        })
+    }
+
     /// Read `body` as a term that awaits: a metavariable born while it runs is awaited by it, and once it has read its parts and met its expectation it takes the choices left among the problems it awaits ([`Context::complete`]). A refusal completes nothing.
     pub(crate) fn awaiting<R>(
         &mut self,
@@ -251,11 +266,28 @@ impl<'s> Context<'s> {
     ///
     /// **The one reading of waiting on a metavariable.** A term that mentions only solved metavariables may still wait on an open one: `pred(?a)`, a call kept whole because its unfolding is stuck on `?a`, names `?a` as written while `?a` is solved to the open `?b`. Read by mention, it waits on nothing, and a reduct remembered on that reading is handed back once `?b` is solved, as stuck as it was.
     pub(crate) fn any_unsolved<'a>(&self, terms: impl IntoIterator<Item = &'a Term>) -> bool {
+        self.any_waited_on(terms, |_| false)
+    }
+
+    /// [`Context::any_unsolved`] but for what a member of the recursion being elaborated comes to: its slot is filled with the very body the question stands in, so to wait on what is open there is to wait on the question itself.
+    pub(crate) fn any_unsolved_past_its_group<'a>(
+        &self,
+        terms: impl IntoIterator<Item = &'a Term>,
+    ) -> bool {
+        self.any_waited_on(terms, |id| self.is_rec_slot(id))
+    }
+
+    /// Whether `terms` come down to an unsolved metavariable, one that is `passed_over` read neither for itself nor for its solution.
+    fn any_waited_on<'a>(
+        &self,
+        terms: impl IntoIterator<Item = &'a Term>,
+        passed_over: impl Fn(MetavarId) -> bool,
+    ) -> bool {
         let mut read = BTreeSet::new();
         let mut pending = terms.into_iter().cloned().collect::<Vec<_>>();
         while let Some(next) = pending.pop() {
             let open = next.any_metavar(&mut |id| {
-                if !read.insert(id) {
+                if passed_over(id) || !read.insert(id) {
                     return false;
                 }
                 match self.metavar_solution(id) {
