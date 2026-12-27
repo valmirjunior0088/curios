@@ -6,22 +6,21 @@
 
 ## What is wrong today
 
-At `0a4d4a0382`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
+At `0aecdb7db1`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
 
 | Crate | Lines | Files | Takes of the workspace | Takes of others |
 | --- | --- | --- | --- | --- |
-| `curios-core` | 21,539 | 61 | `algebra`, `archive`, `common`, `num`, `tracing` | |
-| `curios-cert` | 11,791 | 28 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
-| `curios-analysis` | 10,182 | 25 | `algebra`, `archive`, `common`, `core`, `num`, `tracing` | |
-| `curios-common` | 4,107 | 32 | `archive`, `unicode` | `sha2`, `stacker` |
-| `curios-num` | 1,427 | 8 | `archive` | `num-bigint`, `num-traits` |
-| `curios-algebra` | 1,095 | 11 | `num` | |
+| `curios-core` | 19,757 | 57 | `archive`, `common`, `num`, `tracing` | |
+| `curios-cert` | 11,542 | 28 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
+| `curios-analysis` | 8,780 | 25 | `archive`, `common`, `core`, `num`, `tracing` | |
+| `curios-common` | 4,118 | 32 | `archive`, `unicode` | `sha2`, `stacker` |
+| `curios-num` | 1,235 | 7 | `archive` | `num-bigint`, `num-traits` |
 | `curios-tracing` | 601 | 4 | | `tracing`, `tracing-core` |
 | `curios-archive` | 524 | 8 | `archive-derive` | `rkyv` |
-| `curios-unicode` | 431 | 4 | | |
+| `curios-unicode` | 467 | 5 | | |
 | `curios-archive-derive` | 285 | 1 | | |
 
-That is 51,982 lines in ten crates, and thirty-five crates of others beneath them. One of the ten writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
+That is 47,309 lines in nine crates, and thirty-five crates of others beneath them. One of the nine writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
 
 ### Code the closure links and no judgment reads
 
@@ -67,10 +66,6 @@ A recursion through a definition that is no list operation is no longer known to
 - **`stacker`, with `psm`**, which grows the native stack for a walk whose depth is its data's (`recurse`, `grown`, `curios-common/src/recurse.rs`). `psm` switches stacks in assembly. Without it a walk keeps frames of its own, which [Depth is bought with stack, not with hand-rolled frames](../../design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md) turns down, or a stage runs on a thread spawned with a large stack, where depth has a ceiling.
 
 - **`tracing` and `tracing-core`, with two crates beneath them**, which the closure links for instrumentation alone: `curios-tracing` is 601 lines over them — its macros, the site each writes, the judgment `judged!` opens and the recorder's trait — written in 27 files of `curios-core`, `curios-cert` and `curios-analysis`, and a site evaluates nothing unless a recorder listens. Leaving them takes a facility of the workspace's own, which is more code to trust, or instrumentation behind a feature, which makes the certifier tested another than the one shipped.
-
-## Beside it
-
-[The ring's equations and the theory leave the trusted base](../arithmetic/102-the-rings-equations-and-the-theory-leave-the-trusted-base.md) takes what is left of the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. This specification names nothing of what it removes, and a defect met on its ground is filed as any finding is.
 
 ## Where the reading stands
 

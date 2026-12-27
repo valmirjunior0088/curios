@@ -130,8 +130,6 @@ const STATED: Stated = Stated {
         (Growth::Tests, "erase"),
     ],
     past: &[
-        (Growth::CodomainSummed, "elaborate", RING_IN_CONVERSION),
-        (Growth::CodomainSummed, "certify", RING_IN_CONVERSION),
         (Growth::Lists, "elaborate", GENERATED_PROGRAMS),
         (Growth::Projections, "certify", GENERATED_PROGRAMS),
         (Growth::StructLiterals, "elaborate", GENERATED_PROGRAMS),
@@ -157,12 +155,9 @@ const STATED: Stated = Stated {
         (Growth::ListMatchPatterns, "elaborate", MATCHES_NEST),
         (Growth::ListMatchPatterns, "certify", MATCHES_NEST),
         (Growth::ListMatchPatterns, "erase", MATCHES_NEST),
+        (Growth::GuardChain, "elaborate", GENERATED_PROGRAMS),
     ],
 };
-
-/// The specification that holds `CodomainSummed`'s cost.
-const RING_IN_CONVERSION: &str =
-    "arithmetic/102, The ring's equations and the theory leave the trusted base";
 
 /// Why a growth fails the measurement at a stage that counts its work, by the stage's label.
 #[derive(Debug, PartialEq)]
