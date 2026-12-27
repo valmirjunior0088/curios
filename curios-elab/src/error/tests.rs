@@ -126,6 +126,7 @@ fn two_locals_of_one_name_are_spelled_apart_wherever_a_report_shows_them() {
                 ))),
                 shape: None,
                 open: None,
+                derivable: None,
             },
         ),
         (

@@ -197,6 +197,33 @@ fn a_missing_payload_witness_names_the_payload_and_the_premise_to_add() {
     assert!(report.contains("satisfy Spell(Holder) { .. }"), "{report}");
 }
 
+/// A witness missed at a type the program declares is told how it is derived: whole where the type takes no argument, and by its body's form where it takes one, since the witness is stated at variables of its own. A type another package declares and a concept nothing derives are told of none.
+#[test]
+fn a_missing_witness_the_compiler_writes_is_offered() {
+    let refused = |goal: &str| {
+        error(&format!(
+            "use /std/{{Nat, List, Io}}\nuse /std/ops/{{Eql, Add}}\nstruct Point: Type {{ x: Nat }}\ninduct Held(A: Type): Type | held(A) end\nlet needs(use {goal}) -> Nat => 1;\nlet asked: Nat = needs();\n/std/print(\"\")\n"
+        ))
+    };
+    let whole = "derive one with `satisfy Eql(Point) { .. }`";
+    let applied = "derive one with a `satisfy` whose body is `{ .. }`";
+
+    for (goal, told) in [
+        ("Eql(Point)", Some(whole)),
+        ("Eql(Held(Nat))", Some(applied)),
+        ("Eql(/std/Serial/Parity)", None),
+        ("Eql(Io(Nat))", None),
+        ("Add(Point)", None),
+    ] {
+        let report = refused(goal);
+        assert!(report.contains("no witness"), "{goal}: {report}");
+        match told {
+            Some(told) => assert!(report.contains(told), "{goal}: {report}"),
+            None => assert!(!report.contains("derive one"), "{goal}: {report}"),
+        }
+    }
+}
+
 // The lowered module carries the declaration as the same anonymous definition a written witness produces, with the `derive` transient in body position — under the telescope where it has one, so the premises are in scope when the body is checked.
 #[test]
 fn a_derived_witness_lowers_to_the_derive_transient() {

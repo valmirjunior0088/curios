@@ -784,6 +784,13 @@ pub enum Need {
     Joining(Box<Joining>),
 }
 
+/// How a program states a witness the compiler writes the body of, where one is missing: by the goal itself, or, where its type takes arguments, by that type at variables of the witness's own, which the report has no names for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Derivable {
+    Whole,
+    Applied,
+}
+
 /// The half of a missing-witness report that names an argument its key holds open, computed when nothing inferred that argument and a witness of the concept agrees with the key at every argument that is known: what the reader owes is the argument, not a witness.
 #[derive(Debug)]
 pub struct OpenKey {
@@ -1388,6 +1395,7 @@ macro_rules! parts {
                 need,
                 shape: _,
                 open: _,
+                derivable: _,
             } => {
                 $visit(Part::Term(goal));
                 if let Some(keyed) = keyed {
@@ -2219,6 +2227,8 @@ pub enum Error {
         shape: Option<Box<ShapeDiagnosis>>,
         /// Present when the goal's key holds an argument nothing inferred and a witness answers the key where it is known: the report names the argument. Boxed for the reason `shape` is.
         open: Option<Box<OpenKey>>,
+        /// Present where the program may declare the witness and the compiler writes its body.
+        derivable: Option<Derivable>,
     },
     /// Declarations that need one another and can be no recursion: each reads another of them before it can finish, by a name it writes or by the witness a goal of its resolves to, and a type stands among them beside a definition or a type of another kind, which are no one item Core holds. Definitions that need one another are one recursion, and so are types of one kind, found and never written. Refused at its first member in source order, naming every member and what each needs of the next, so the refusal is stated in the language's own terms.
     DeclarationCycle {
@@ -3311,7 +3321,17 @@ impl Error {
             need,
             shape,
             open,
+            derivable: None,
         }
+    }
+
+    /// This report saying how the program derives the witness, where it is one of a missing witness; any other says what it says already.
+    pub fn derivable(mut self, derived: Option<Derivable>) -> Self {
+        if let Self::NoWitness { derivable, .. } = &mut self {
+            *derivable = derived;
+        }
+
+        self
     }
 
     /// The cycle through the declarations `members`, in source order, each needing of the next what `needs` says, from the first round: each definition and each former of each by its name, and a witness, which has none, by the type it is declared at.

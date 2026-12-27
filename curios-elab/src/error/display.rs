@@ -7,10 +7,10 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, EnclosingArm, ErasedSite,
-        Error, Followed, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
-        RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, Watched,
-        Whose, WrittenLiteral, asked_apart,
+        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, Derivable, EnclosingArm,
+        ErasedSite, Error, Followed, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage,
+        PatternShape, RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit,
+        Unread, Watched, Whose, WrittenLiteral, asked_apart,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -2925,6 +2925,7 @@ impl Displayed<'_> {
                 need,
                 shape,
                 open: None,
+                derivable,
             } => {
                 let needed = needed_by(callee, role.as_deref(), spelling);
                 let written = match need {
@@ -3075,6 +3076,16 @@ impl Displayed<'_> {
                                 ));
                             }
                         }
+                    }
+                }
+                match derivable {
+                    None => {}
+                    Some(Derivable::Whole) => f.stating(format_args!(
+                        "derive one with `satisfy {} {{ .. }}`",
+                        goal.spelled(spelling)
+                    )),
+                    Some(Derivable::Applied) => {
+                        f.stating("derive one with a `satisfy` whose body is `{ .. }`")
                     }
                 }
             }

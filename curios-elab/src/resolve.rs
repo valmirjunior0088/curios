@@ -18,11 +18,11 @@ pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments
 
 use {
     super::{
-        BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, LiftEdges, Mode,
-        Need, Occurrence, Offer, OpenKey, Outcome, ParkedWork, Passage, Reported, Reporting,
-        ShapeDiagnosis, Witness, attempt_discharge, called_at, convert_outcome, declared, differ,
-        elaborate, normalize, normalize_whole, pending, reduce_with, resolved_for_display,
-        zonk_solved_term_metas,
+        BoundAt, Callee, Context, Derivable, EmbeddingDiagnosis, Error, HeldFrames, Joining,
+        LiftEdges, Mode, Need, Occurrence, Offer, OpenKey, Outcome, ParkedWork, Passage, Reported,
+        Reporting, ShapeDiagnosis, Witness, attempt_discharge, called_at, convert_outcome,
+        declared, derives, differ, elaborate, normalize, normalize_whole, pending, reduce_with,
+        resolved_for_display, zonk_solved_term_metas,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName, recurse},
@@ -36,6 +36,7 @@ use {
     std::{
         collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
         ops::ControlFlow,
+        slice,
     },
 };
 
@@ -132,7 +133,8 @@ pub fn no_witness_error(
                 }
                 (None, keyed) => (wanted, keyed),
             };
-            Error::no_witness(wanted, keyed, callee, role, need, shape, open)
+            let derivable = diagnose_derivation(reporting, &goal, module.as_ref());
+            Error::no_witness(wanted, keyed, callee, role, need, shape, open).derivable(derivable)
         },
     )
 }
@@ -225,6 +227,39 @@ fn diagnose_shape(
         bare,
         declarable,
     )))
+}
+
+/// How a program derives the witness `goal` wants, where it stands in `module` and the orphan rule takes one declared there ([`may_declare`]): a witness the compiler writes ([`derives`]), of the goal as it is where the type takes no arguments, and otherwise of the type at variables of its own.
+fn diagnose_derivation(
+    context: &mut Reporting,
+    goal: &Term,
+    module: Option<&Qualifier>,
+) -> Option<Derivable> {
+    let module = module?;
+    let goal = reduce_with(context, goal).ok()?;
+    let (concept, _, params) = as_concept_app(context, &goal)?;
+    let key = reduce_with(context, params.first()?).ok()?;
+    let head = HeadKey::of_whnf(&key)?;
+    // A witness declared at the key already is one of another dictionary, or waits for a premise: a second is no answer.
+    if !derives(context, &concept, &key, module)
+        || !may_declare(context, module, &concept, slice::from_ref(&head))
+        || context.witness_declared(&concept, &WitnessKey::from([head]))
+    {
+        return None;
+    }
+
+    let applied = match &*key {
+        Subterm::InductType(InductType {
+            params, indices, ..
+        }) => !params.is_empty() || !indices.is_empty(),
+        Subterm::StructType(StructType { params, .. }) => !params.is_empty(),
+        _ => return None,
+    };
+
+    Some(match applied {
+        true => Derivable::Applied,
+        false => Derivable::Whole,
+    })
 }
 
 /// `goal` as resolution looks it up: its concept at each parameter its key reads, reduced to its weak head as the key reads it, and at the rest as they stand. `None` where `goal` is no concept's application, and where the budget refuses a reduction, which the report then does not state.

@@ -29,8 +29,8 @@ use {
     curios_analysis::Invert,
     curios_common::{
         CmpDerivation, ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
-        OrdDerivation, Plicity, ProofSyntax, SpellDerivation, StringSyntax, Symbol, SyntaxName,
-        SyntaxRegistry,
+        OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol,
+        SyntaxName, SyntaxRegistry,
     },
     curios_core::{
         Atom, Bound, Build, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
@@ -48,6 +48,24 @@ fn derivation_for<'r>(syntax: &'r SyntaxRegistry, concept: &Global) -> Option<De
     syntax
         .derivation_rows()
         .find(|derivation| derivation.concept_field().concept.qualifier() == concept)
+}
+
+/// Whether the compiler writes a witness of `concept` at `key`, weak-head normal, for whoever declares it in `module`: a concept of the roster, at a declaration whose representation is open there. Whether what the declaration holds has witnesses of its own is the derivation's to ask.
+pub fn derives(context: &Context, concept: &Global, key: &Term, module: &Qualifier) -> bool {
+    let declared = match &**key {
+        Subterm::InductType(InductType { name, .. }) => context
+            .induct_decl(name)
+            .map(|decl| (name, decl.rep_public())),
+        Subterm::StructType(StructType { name, .. }) if context.concept(name).is_none() => context
+            .struct_decl(name)
+            .map(|decl| (name, decl.rep_public)),
+        _ => None,
+    };
+
+    derivation_for(&context.syntax(), concept).is_some()
+        && declared.is_some_and(|(name, rep_public)| {
+            rep_public || module.is_within(&context.island_of(name))
+        })
 }
 
 /// Check a `Derive` transient against its expected type, writing the body the declaration asked for.
