@@ -1,6 +1,6 @@
 //! Descriptions run side by side through `/std/Io`'s public surface: waiting on a handle, a timer or a cell and resuming, a scope and its children, the combinators and the branches they cancel, brackets released on every exit, and the deadlock the host reports.
 
-use {crate::test_support::*, curios_native::test_support::*};
+use {crate::test_support::*, curios_common::fill, curios_native::test_support::*};
 
 /// A host whose monotonic clock climbs one second per reading, so a sleeper's deadline is passed by the scripted ramp rather than by waiting.
 fn ticking() -> (MockHost, MockIo) {
@@ -380,6 +380,34 @@ fn timeout_gives_the_answer_of_a_body_that_never_waits_however_late() {
     )
     .expect("expected result");
     assert_eq!(io.output(), b"42");
+}
+
+/// A timeout counts from when it runs, and neither from when it is made nor from its body's first wait: what the body does before it waits is time as its wait is. The clock moves a second at each reading, so a body that reads it and then sleeps a moment is past half a second, and one that only sleeps is not past ten.
+#[test]
+fn a_timeout_counts_what_its_body_does_before_it_waits() {
+    for (after, answer) in [("millis(500)", "none"), ("secs(10)", "answered")] {
+        let (system, io) = ticking();
+        run_text(
+            &fill!(
+                r#"
+                use /std/{Io, Option, Str}
+                use /std/time/{Duration, Instant}
+                let late() -> Io(Str) =>
+                    let _ = Instant/now()!;
+                    let () = Io/sleep(Duration/of_millis(50))!;
+                    Io/pure("answered");
+                let program() -> Io({}) =>
+                    let came = Io/timeout(Duration/of_${after}, late())!;
+                    /std/print(Option/unwrap_or(came, "none"));
+                program()
+                "#,
+                after
+            ),
+            system,
+        )
+        .expect("expected result");
+        assert_eq!(io.output(), answer.as_bytes(), "{after}");
+    }
 }
 
 // The deadline passes first: the two-second timer wakes and wins, and the fifty-second body, which holds a bracket, is cancelled while it sleeps — its release runs before the timeout answers `none`.
