@@ -1218,6 +1218,7 @@ macro_rules! parts {
                 head_type: read,
                 reduced,
                 no_arms: _,
+                fields: _,
             }
             | Self::NotATupleType {
                 expected: read,
@@ -1972,6 +1973,8 @@ pub enum Error {
         /// What `head_type` came to where the match read it.
         reduced: Box<Reported>,
         no_arms: bool,
+        /// The labels of the fields the scrutinee has, where it is a structure read where the match stands and its arms name constructors.
+        fields: Option<Vec<String>>,
     },
     /// A strict proposition was eliminated into a relevant (data) result — a large elimination that would observe which inhabitant it was, breaking proof irrelevance. Permitted only for an empty or singleton proposition.
     LargeElimOfProp {
@@ -2987,11 +2990,13 @@ impl Error {
         head_type: U,
         reduced: V,
         no_arms: bool,
+        fields: Option<Vec<String>>,
     ) -> Self {
         Self::NotAInductType {
             head_type: Box::new(Reported::from(head_type)),
             reduced: Box::new(Reported::from(reduced)),
             no_arms,
+            fields,
         }
     }
 

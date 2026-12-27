@@ -1805,6 +1805,7 @@ impl Displayed<'_> {
                 head_type,
                 reduced,
                 no_arms,
+                fields,
             } => {
                 f.text("not an inductive type");
                 f.stating(match no_arms {
@@ -1817,6 +1818,12 @@ impl Displayed<'_> {
                 ));
                 if !readable(reduced.held()) {
                     f.stating("which is not known here to be an inductive type");
+                }
+                if let Some(fields) = fields {
+                    f.stating("a structure has no constructors, and is matched by its fields");
+                    if !fields.is_empty() {
+                        f.stating(format_args!("fields in order: {}", codes(fields)));
+                    }
                 }
             }
             Error::SortDecided { prop, at_decider } => {

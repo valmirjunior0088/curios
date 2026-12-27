@@ -483,6 +483,42 @@ fn a_tuple_pattern_over_a_type_that_does_not_reduce_says_so() {
     }
 }
 
+/// Constructor arms over a structure are told that it has none and what its fields are, since what they are written for is what one of them holds: a failure's `why`, where they are written over the failure. A structure that is private where the match stands names no field, and a type that is no structure is told of none.
+#[test]
+fn constructor_arms_over_a_structure_are_told_its_fields() {
+    let rule = "constructor arms match a value of an inductive type";
+    let told = error(
+        r#"
+        use /std/{Io, Str}
+        let said(e: Io/Error) -> Str => match e | not_found() => "none" | _ => "other" end;
+        /std/print(said(Io/Error/of(Io/Error/not_found())))
+        "#,
+    );
+    assert!(
+        told.contains(&format!(
+            "{rule}\n│  scrutinee: `Io/Error`\n│  a structure has no constructors, and is matched by its fields\n│  fields in order: `why`, `subject`"
+        )),
+        "{told}"
+    );
+
+    for held in [
+        "pub mod m { pub struct P: Type { x: /std/Nat } pub let p: P = P { x = 1 }; }",
+        "pub mod m { pub let p: /std/Nat = 1; }",
+    ] {
+        let told = error(&fill!(
+            r#"
+            ${held}
+            /std/print(match m/p | some(_) => "some" end)
+            "#,
+            held
+        ));
+        assert!(
+            told.contains(rule) && !told.contains("fields in order"),
+            "{told}"
+        );
+    }
+}
+
 /// A constructor's arm, a match with no arms and a structure's pattern over a type that reduces to no former say what is not known of it, as a tuple's does.
 #[test]
 fn a_pattern_over_a_type_that_does_not_reduce_says_what_is_not_known() {

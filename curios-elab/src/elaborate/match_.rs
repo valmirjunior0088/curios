@@ -6,15 +6,16 @@ mod convoy;
 use convoy::*;
 
 use {
-    super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
+    super::{Expectation, Fill, Misaligned, Mode, align, elaborate, record_keyword, stands_at},
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, HeldFrames,
-        InductCase, Outcome, Passed, ScrutineeCase, SolutionMark, SortReader, TypedUse, check_as,
-        check_is_sort, comes_to, contradicted_guard, decided_sort_of, differ, enter_catch_all,
-        enter_induct_case, equal_to_value, expect, hold_at_one_instance, hold_prop, is_prop,
-        matched_on, may_be_at_one_instance, mismatch, pending, quality_of, read_through_unnamed,
-        reduce_with, refine_case, refuted_guard, resolved_for_display, solve_case_indices,
-        stuck_on_metavar, subsume_outcome, undetermined_type, zonk_solved_term_metas,
+        InductCase, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark, SortReader,
+        TypedUse, check_as, check_is_sort, comes_to, contradicted_guard, decided_sort_of, differ,
+        enter_catch_all, enter_induct_case, equal_to_value, expect, hold_at_one_instance,
+        hold_prop, is_prop, matched_on, may_be_at_one_instance, mismatch, pending, quality_of,
+        read_through_unnamed, reduce_with, refine_case, refuted_guard, resolved_for_display,
+        solve_case_indices, stuck_on_metavar, subsume_outcome, undetermined_type,
+        zonk_solved_term_metas,
     },
     curios_analysis::{Invert, constructed, contracted, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -226,6 +227,24 @@ fn refused_scrutinee(
             )
         },
     )
+}
+
+/// The labels of the fields of `type_`, in order, where it is a structure whose fields may be read here: what arms that name constructors are likely written for is what one of them holds. `None` for any other type, and for a structure that is private here.
+fn fields_read_here(context: &Context, type_: &Term) -> Option<Vec<String>> {
+    let Subterm::StructType(StructType { name, .. }) = &**type_ else {
+        return None;
+    };
+    let structure = context.struct_decl(name)?;
+    let read = matches!(record_keyword(context, name), RecordKeyword::Struct)
+        && !context.closed_representation(name, structure.rep_public);
+
+    read.then(|| {
+        let labels = structure.fields().labels().into_iter();
+        labels
+            .filter(|label| !label.is_empty())
+            .map(str::to_string)
+            .collect()
+    })
 }
 
 /// The goal a match's arms inhabit, `written` being the goal lowering minted or a rebuilt match holds: the expected type where the match is checked, which each arm inhabits at its case with the scrutinee standing for it, and where it is inferred the written goal checked as a type, which the arms then solve. A match whose arms answer types that depend on their case is therefore checked, as a `let` or a signature checks it.
@@ -1832,10 +1851,16 @@ impl NominalSplit {
                 if let Some(undetermined) = undetermined_type(context, &head, &head_type, used) {
                     return Err(undetermined);
                 }
+                let fields = match vacuous {
+                    true => None,
+                    false => fields_read_here(context, &head_type),
+                };
                 return Err(refused_scrutinee(
                     context,
                     [&written, &head_type],
-                    move |written, reduced| Error::not_a_induct_type(written, reduced, vacuous),
+                    move |written, reduced| {
+                        Error::not_a_induct_type(written, reduced, vacuous, fields)
+                    },
                 ));
             }
         };
