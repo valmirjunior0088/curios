@@ -6,7 +6,7 @@ use {
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
         ExitAsked, Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow,
-        SerialOp, SerialParity, Settled, StdioMode, TtySize, Waited,
+        SerialOp, SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited,
     },
     std::{
         collections::{BTreeSet, HashMap, VecDeque},
@@ -1785,13 +1785,15 @@ impl HostOps for MockHost {
         self.files.rename(&from, &to)
     }
 
-    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, Failure> {
+    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, TreeFailure> {
         a_path(&path)?;
-        match whole {
+        // Nothing in the scripted disk is refused beneath a directory it lists, so what fails is the path handed over.
+        let names = match whole {
             true => self.files.walk(&path),
             false => self.files.list(&path),
-        }
-        .map(|names| names.into_iter().map(Vec::into_boxed_slice).collect())
+        }?;
+
+        Ok(names.into_iter().map(Vec::into_boxed_slice).collect())
     }
 
     fn dir_create(&self, path: Box<[u8]>, _private: bool) -> Result<(), Failure> {
@@ -1799,12 +1801,13 @@ impl HostOps for MockHost {
         self.files.create_dir(&path)
     }
 
-    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), Failure> {
+    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), TreeFailure> {
         a_path(&path)?;
         match whole {
             true => self.files.remove_tree(&path),
             false => self.files.remove_dir(&path),
         }
+        .map_err(TreeFailure::from)
     }
 
     fn proc_cwd(&self) -> Result<Box<[u8]>, Failure> {

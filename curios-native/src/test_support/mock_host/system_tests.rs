@@ -100,6 +100,7 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
     assert_eq!(host.file_rename(nul(), Box::from(*b"b")), refused);
     assert_eq!(host.file_rename(Box::from(*b"b"), nul()), refused);
     for whole in [false, true] {
+        let refused = Err(Failure::ZeroByte.into());
         assert_eq!(host.dir_list(nul(), whole).map(drop), refused);
         assert_eq!(host.dir_remove(nul(), whole), refused);
     }
@@ -145,14 +146,14 @@ fn the_root_directory_exists_holds_absolute_paths_and_cannot_be_removed() {
     );
     assert_eq!(
         host.dir_remove(Box::from(*b"/"), false),
-        Err(Failure::NotEmpty)
+        Err(Failure::NotEmpty.into())
     );
 
     assert_eq!(host.file_remove(Box::from(*b"/x/f")), Ok(()));
     assert_eq!(host.dir_remove(Box::from(*b"/x"), false), Ok(()));
     assert_eq!(
         host.dir_remove(Box::from(*b"/"), false),
-        Err(Failure::Other(EBUSY))
+        Err(Failure::Other(EBUSY).into())
     );
 }
 
@@ -165,11 +166,11 @@ fn a_directory_removed_whole_takes_what_is_beneath_it_and_nothing_beside() {
 
     assert_eq!(
         host.dir_remove(Box::from(*b"x/f"), true),
-        Err(Failure::NotDirectory)
+        Err(Failure::NotDirectory.into())
     );
     assert_eq!(
         host.dir_remove(Box::from(*b"z"), true),
-        Err(Failure::NotFound)
+        Err(Failure::NotFound.into())
     );
     assert_eq!(host.dir_remove(Box::from(*b"x"), true), Ok(()));
     assert_eq!(host.file_stat(Box::from(*b"x")), Err(Failure::NotFound));
@@ -577,6 +578,6 @@ fn a_directory_listed_whole_answers_every_path_beneath_it() {
         .collect();
 
     assert_eq!(listed(b"data"), Ok(expected));
-    assert_eq!(listed(b"data/b.txt"), Err(Failure::NotDirectory));
-    assert_eq!(listed(b"nowhere"), Err(Failure::NotFound));
+    assert_eq!(listed(b"data/b.txt"), Err(Failure::NotDirectory.into()));
+    assert_eq!(listed(b"nowhere"), Err(Failure::NotFound.into()));
 }

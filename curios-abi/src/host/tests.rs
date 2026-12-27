@@ -69,7 +69,8 @@ fn result_records_keep_their_labels() {
         labels(HostOp::FileStat),
         ["status", "kind", "size", "mtime_secs", "mtime_nanos"]
     );
-    assert_eq!(labels(HostOp::DirList), ["status", "names"]);
+    assert_eq!(labels(HostOp::DirList), ["status", "entry", "names"]);
+    assert_eq!(labels(HostOp::DirRemove), ["status", "entry"]);
     assert_eq!(labels(HostOp::ProcCwd), ["status", "path"]);
     assert_eq!(
         labels(HostOp::ProcSpawn),

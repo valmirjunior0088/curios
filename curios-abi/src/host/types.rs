@@ -168,6 +168,24 @@ impl fmt::Display for Failure {
     }
 }
 
+/// Why a row that walks a tree failed, and at which entry of it: a removal of a directory with all it holds is refused something beneath the directory as often as the directory, and what failed is said of that and of nothing else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeFailure {
+    pub failure: Failure,
+    /// The entry's path beneath the directory the row was handed, as a listing of the tree names it and in the bytes its directories hold, so never an empty one. `None` where what failed is the path the row was handed.
+    pub entry: Option<Box<[u8]>>,
+}
+
+/// A failure of the path the row was handed.
+impl From<Failure> for TreeFailure {
+    fn from(failure: Failure) -> Self {
+        Self {
+            failure,
+            entry: None,
+        }
+    }
+}
+
 /// Why a host cannot answer a row that has no failure lane — memory it cannot find, entropy it cannot draw, a poll the system refuses. The call is refused, naming this, rather than answered with a value the host does not have; a row whose failures a guest handles has [`Failure`] instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal(pub String);

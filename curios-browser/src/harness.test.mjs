@@ -786,6 +786,25 @@ main()
   assert.equal(stdout, ".: permission denied");
 });
 
+test("a walk and a removal of a directory are denied at the path handed over", async () => {
+  for (const asked of [
+    'let _ = /std/fs/walk(Path/of_str("a"))!; Io/Try/pure(())',
+    '/std/fs/remove_dir(Path/of_str("a"))',
+  ]) {
+    const { stdout, trap } = await execute(`
+use /std/{Show, Path, print, Io}
+let asked() -> Io/Try(Io/Error, {}) => ${asked};
+let main() -> /std/Io({}) =>
+    let r = Io/Try/run(asked())!;
+    match r | success(_) => print("done") | failure(e) => print(Show/show(e)) end;
+main()
+`);
+
+    assert.equal(trap, null);
+    assert.equal(stdout, "a: permission denied");
+  }
+});
+
 test("a program that reads its arguments is refused by the row, which has none to hand it", async () => {
   await stopped(
     `

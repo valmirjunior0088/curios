@@ -1,4 +1,4 @@
-use /std/{Nat, Int, Bool, List, Option, Path, Str, Io, Show}
+use /std/{Nat, Int, Bool, Bytes, List, Option, Path, Str, Io, Show}
 use /std/ops/{Eql}
 use /std/time/{Timestamp}
 use /std/internal/{Status, naming, temporary_path}
@@ -58,6 +58,13 @@ pub struct Metadata: pub Type {
 let answered(path: Path, code: Nat) -> Io/Try(Io/Error, {}) =>
     naming(Io/Error/path(path), Status/succeeded(code));
 
+-- What `code` says of a walk of the tree at `path`: it is said of the `entry` beneath it the walk stopped at, and of `path` where it stopped at none.
+let walked(path: Path, code: Nat, entry: Option(Bytes)) -> Io/Try(Io/Error, {}) =>
+    match entry
+    | some(beneath) => answered(Path/join(path, Path/of_bytes(beneath)), code)
+    | none() => answered(path, code)
+    end;
+
 --- What is at this path: `ok` beside its kind, one of `/sys/file_kind`'s codes, its size in bytes and when its contents last changed, or the status of the failure.
 foreign file_stat(Bytes) -> {status: Nat, kind: Nat, size: Nat, mtime_secs: Int, mtime_nanos: Nat};
 
@@ -116,13 +123,13 @@ pub let is_file(path: Path) -> Io/Try(Io/Error, Bool) =>
 pub let is_dir(path: Path) -> Io/Try(Io/Error, Bool) =>
     kind_is(path, (k) => k == Kind/directory());
 
---- The names in the directory at this path, or where the flag is set every path beneath it, relative to it: `ok` beside them, or the status of the failure.
-foreign dir_list(Bytes, Bool) -> {status: Nat, names: List(Bytes)};
+--- The names in the directory at this path, or where the flag is set every path beneath it, relative to it: `ok` beside them, or the status of the failure beside the entry beneath the directory it was met at, where it was at one.
+foreign dir_list(Bytes, Bool) -> {status: Nat, entry: Option(Bytes), names: List(Bytes)};
 
 --- The entries' names, each a `Path` that `Path/join` puts back under `path`.
 pub let list(path: Path) -> Io/Try(Io/Error, List(Path)) =>
     let reply = dir_list(Path/to_bytes(path), false)!;
-    let () = answered(path, reply.status)!;
+    let () = walked(path, reply.status, reply.entry)!;
     Io/Try/pure(List/map(reply.names, Path/of_bytes));
 
 --- Create the directory at this path, its owner's alone where the flag is set: `ok`, or the status of the failure.
@@ -155,13 +162,13 @@ pub let temp_dir(
     | failure(failed) => Io/Try/raise(failed)
     end;
 
---- Remove the directory at this path, with everything it holds where the flag is set and only an empty one where it is not: `ok`, or the status of the failure.
-foreign dir_remove(Bytes, Bool) -> Nat;
+--- Remove the directory at this path, with everything it holds where the flag is set and only an empty one where it is not: `ok`, or the status of the failure beside the entry beneath the directory it was met at, where it was at one.
+foreign dir_remove(Bytes, Bool) -> {status: Nat, entry: Option(Bytes)};
 
 --- Remove the empty directory at `path`.
 pub let remove_dir(path: Path) -> Io/Try(Io/Error, {}) =>
-    let status = dir_remove(Path/to_bytes(path), false)!;
-    answered(path, status);
+    let reply = dir_remove(Path/to_bytes(path), false)!;
+    walked(path, reply.status, reply.entry);
 
 --- Remove the file at this path: `ok`, or the status of the failure.
 foreign file_remove(Bytes) -> Nat;
@@ -204,18 +211,18 @@ pub let create_dir_all(path: Path) -> Io/Try(Io/Error, {}) =>
     | (failure(failed), _) => Io/Try/raise(failed)
     end;
 
---- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. A symbolic link is listed and never followed, so a walk ends however the links point: the host lists each directory from the one it opened it in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk.
+--- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. A symbolic link is listed and never followed, so a walk ends however the links point: the host lists each directory from the one it opened it in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk, and names the entry it was met at.
 pub let walk(path: Path) -> Io/Try(Io/Error, List(Path)) =>
     let reply = dir_list(Path/to_bytes(path), true)!;
-    let () = answered(path, reply.status)!;
+    let () = walked(path, reply.status, reply.entry)!;
     Io/Try/pure(List/map(reply.names, (name) => Path/join(path, Path/of_bytes(name))));
 
---- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one, as `rm -r` removes a tree: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere.
+--- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one, as `rm -r` removes a tree: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere. The first failure ends the removal and names the entry it was met at, and what was removed before it stays so.
 pub let remove_all(path: Path) -> Io/Try(Io/Error, {}) =>
     let m = lstat(path)!;
     match m.kind
     | directory() =>
-        let status = dir_remove(Path/to_bytes(path), true)!;
-        answered(path, status)
+        let reply = dir_remove(Path/to_bytes(path), true)!;
+        walked(path, reply.status, reply.entry)
     | _ => remove_file(path)
     end;

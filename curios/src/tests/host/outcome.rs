@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_abi::{ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later},
+    curios_abi::{ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later, TreeFailure},
     curios_common::fill,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     std::{
@@ -190,6 +190,71 @@ fn a_tree_is_walked_with_no_name_of_it_asked_about() {
         ),
         0
     );
+}
+
+/// A host refused `entry` by every walk of a tree, or the tree itself where that is none, every other row answered as `behind` does.
+struct Stopping {
+    behind: MockHost,
+    entry: Option<&'static [u8]>,
+}
+
+impl Stopping {
+    fn stopped(&self) -> TreeFailure {
+        TreeFailure {
+            failure: Failure::PermissionDenied,
+            entry: self.entry.map(Box::from),
+        }
+    }
+}
+
+impl HostFront for Stopping {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn dir_list(&self, _path: Box<[u8]>, _whole: bool) -> Result<Vec<Box<[u8]>>, TreeFailure> {
+        Err(self.stopped())
+    }
+
+    fn dir_remove(&self, _path: Box<[u8]>, _whole: bool) -> Result<(), TreeFailure> {
+        Err(self.stopped())
+    }
+}
+
+/// A walk and a removal stopped beneath the directory they were handed say so of the entry that stopped them, joined onto that directory as a walk joins one, and of the directory where it is what stopped them.
+#[test]
+fn a_walk_stopped_at_an_entry_is_told_of_that_entry() {
+    for asked in [
+        r#"let _ = fs/walk(Path/of_str("data"))!; Io/Try/pure(())"#,
+        r#"fs/remove_all(Path/of_str("data"))"#,
+    ] {
+        for (entry, told) in [
+            (Some(&b"sub/b.txt"[..]), "data/sub/b.txt: permission denied"),
+            (None, "data: permission denied"),
+        ] {
+            let (behind, io) = MockHost::builder().files([("data/sub/b.txt", "b")]).build();
+            let source = fill!(
+                r#"
+                use /std/{Io, Path, Show, fs, print}
+                let asked() -> Io/Try(Io/Error, {}) => ${asked};
+                let main() -> Io({}) =>
+                    let r = Io/Try/run(asked())!;
+                    match r | success(_) => print("done") | failure(e) => print(Show/show(e)) end;
+                main()
+                "#,
+                asked
+            );
+            let compiled = compile(&source).expect("the fixture compiles");
+
+            assert_eq!(
+                compiled.run(Stopping { behind, entry }, ForeignBindings::empty()),
+                Ok(0)
+            );
+            assert_eq!(io.output(), told.as_bytes(), "{asked}");
+        }
+    }
 }
 
 #[test]

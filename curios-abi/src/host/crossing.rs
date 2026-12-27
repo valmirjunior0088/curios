@@ -1,6 +1,6 @@
 //! How each Rust type a host's row is written in crosses the wire — the knowledge the table's rows read off their types rather than spell as columns.
 //!
-//! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, the values it fills them with, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and the values it crosses with ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as do `Result<Option<T>, Failure>`, a stream whose `None` is its end, and `Option<T>`, a lookup whose `None` is absence; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`ExitAsked`] crosses nothing, its call returning and the run keeping its code. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
+//! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, the values it fills them with, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and the values it crosses with ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as do `Result<Option<T>, Failure>`, a stream whose `None` is its end, and `Option<T>`, a lookup whose `None` is absence; `Result<T, TreeFailure>` puts the entry a walk of a tree stopped at between the two; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`ExitAsked`] crosses nothing, its call returning and the run keeping its code. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
 //!
 //! A reply crosses as values of its own types, one a slot, with no list between: a lone value, a tuple, or either behind a status ([`AfterStatus`]). The runtime writes them into wasm values, and reads off those same types the wire types it answers the row at, so a payload whose slots state others is refused where its row is linked: this leaf names no wasm value.
 //!
@@ -9,8 +9,8 @@
 use {
     super::{
         ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat, Handle,
-        Held, Mode, Refusal, SerialFlow, SerialOp, SerialParity, StdioMode, TtySize, WireBool,
-        WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireList, WireNat, WireOption,
+        Held, Mode, Refusal, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure, TtySize,
+        WireBool, WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireList, WireNat, WireOption,
         WireResults, WireReturn, WireType, Wired,
     },
     crate::StatusCodes,
@@ -126,6 +126,12 @@ pub enum PayloadSlots<L> {
     ),
 }
 
+/// The slot of a status, ahead of whatever a reply carries behind it.
+const STATUS: (&str, WireType) = ("status", WireType::Nat);
+
+/// The slot of the entry a walk of a tree stopped at.
+const ENTRY_AT: (&str, WireType) = ("entry", <Option<Box<[u8]>>>::WIRE);
+
 fn labelled((label, wire_type): (&'static str, WireType)) -> (String, WireType) {
     (label.to_string(), wire_type)
 }
@@ -144,21 +150,36 @@ impl<L> PayloadSlots<L> {
         }
     }
 
-    /// The results a reply crosses as that carries a status: the status first, alone where the payload has no slot, then the payload's slots, a lone value under the name `label` gives it.
-    fn after_status(self, label: L) -> WireResults {
-        let status = ("status".to_string(), WireType::Nat);
-
+    /// The slots behind a status, a lone value under the name `label` gives it.
+    fn behind_a_status(self, label: L) -> Vec<(String, WireType)> {
         match self {
-            PayloadSlots::None => WireResults::single(status.1),
-            PayloadSlots::Value(wire_type, name) => {
-                WireResults::record(status, labelled((name(label), wire_type)), Vec::new())
-            }
-            PayloadSlots::Fields(first, second, rest) => WireResults::record(
-                status,
-                labelled(first),
-                [second].into_iter().chain(rest).map(labelled).collect(),
-            ),
+            PayloadSlots::None => Vec::new(),
+            PayloadSlots::Value(wire_type, name) => vec![labelled((name(label), wire_type))],
+            PayloadSlots::Fields(first, second, rest) => [first, second]
+                .into_iter()
+                .chain(rest)
+                .map(labelled)
+                .collect(),
         }
+    }
+
+    /// The results a reply crosses as that carries a status: the status first, alone where the payload has no slot, then the payload's slots.
+    fn after_status(self, label: L) -> WireResults {
+        let mut slots = self.behind_a_status(label).into_iter();
+
+        match slots.next() {
+            None => WireResults::single(STATUS.1),
+            Some(first) => WireResults::record(labelled(STATUS), first, slots.collect()),
+        }
+    }
+
+    /// The results a reply crosses as that says where a walk of a tree stopped: the status, the entry, then the payload's slots.
+    fn after_entry(self, label: L) -> WireResults {
+        WireResults::record(
+            labelled(STATUS),
+            labelled(ENTRY_AT),
+            self.behind_a_status(label),
+        )
     }
 }
 
@@ -430,6 +451,8 @@ pub enum ReplyShape<L> {
     Alone(WireResults),
     /// A status, then a payload's slots.
     AfterStatus(PayloadSlots<L>),
+    /// A status, the entry a walk of a tree stopped at, then a payload's slots.
+    AfterEntry(PayloadSlots<L>),
 }
 
 impl<L> ReplyShape<L> {
@@ -438,6 +461,7 @@ impl<L> ReplyShape<L> {
         match self {
             ReplyShape::Alone(results) => WireReturn::Answers(results),
             ReplyShape::AfterStatus(slots) => WireReturn::Answers(slots.after_status(label)),
+            ReplyShape::AfterEntry(slots) => WireReturn::Answers(slots.after_entry(label)),
         }
     }
 }
@@ -531,6 +555,49 @@ impl<T: WirePayload> WireReply for Option<T> {
             Some(value) => with_payload(StatusCodes::OK, Some(value)),
             None => with_payload::<T>(Failure::NotFound.code(), None),
         }
+    }
+}
+
+/// A walk's status, the entry it stopped at, which is none where it stopped at none, and the payload's values or its padding.
+fn walked<T: WirePayload>(reply: Result<T, TreeFailure>) -> (u64, Option<Box<[u8]>>, T::Values) {
+    match reply {
+        Ok(value) => (StatusCodes::OK, None, value.values()),
+        Err(TreeFailure { failure, entry }) => (failure.code(), entry, T::padding()),
+    }
+}
+
+/// The removal of a tree: a status, and the entry it stopped at.
+impl WireReply for Result<(), TreeFailure> {
+    type Label = ();
+    type Values = AfterStatus<Option<Box<[u8]>>>;
+
+    fn shape() -> ReplyShape<()> {
+        ReplyShape::AfterEntry(<() as WirePayload>::slots())
+    }
+
+    fn encode(self) -> Encoded<Self::Values> {
+        let (status, payload, ()) = walked(self);
+
+        Encoded::Reply(AfterStatus { status, payload })
+    }
+}
+
+/// The listing of a tree: a status, the entry it stopped at, and the names.
+impl WireReply for Result<Vec<Box<[u8]>>, TreeFailure> {
+    type Label = &'static str;
+    type Values = AfterStatus<(Option<Box<[u8]>>, Vec<Box<[u8]>>)>;
+
+    fn shape() -> ReplyShape<&'static str> {
+        ReplyShape::AfterEntry(<Vec<Box<[u8]>> as WirePayload>::slots())
+    }
+
+    fn encode(self) -> Encoded<Self::Values> {
+        let (status, entry, names) = walked(self);
+
+        Encoded::Reply(AfterStatus {
+            status,
+            payload: (entry, names),
+        })
     }
 }
 

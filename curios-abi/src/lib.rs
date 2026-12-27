@@ -16,8 +16,9 @@ pub use host::{
     Failure, FileKind, FileStat, ForeignFunction, ForeignStore, Handle, HandleSlot, Held,
     HostFront, HostOp, HostOps, I32Carrier, I64Carrier, LANE_IN, Later, LongsCarrier, Mode, NEVER,
     Namespace, PANIC, PayloadSlots, Refusal, ReplyShape, ResultShape, RowReply, RunAs, SerialFlow,
-    SerialOp, SerialParity, Settled, StdioMode, TEST_REPORT, Termination, TtySize, Waited,
-    WireBool, WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireLeaf, WireList, WireNat,
-    WireOperand, WireOption, WirePayload, WireReference, WireReply, WireResults, WireReturn,
-    WireScalar, WireShape, WireSignature, WireType, Wired, WordsCarrier, host_answers, test_report,
+    SerialOp, SerialParity, Settled, StdioMode, TEST_REPORT, Termination, TreeFailure, TtySize,
+    Waited, WireBool, WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireLeaf, WireList,
+    WireNat, WireOperand, WireOption, WirePayload, WireReference, WireReply, WireResults,
+    WireReturn, WireScalar, WireShape, WireSignature, WireType, Wired, WordsCarrier, host_answers,
+    test_report,
 };

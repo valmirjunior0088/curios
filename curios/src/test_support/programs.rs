@@ -6,7 +6,7 @@ use {
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat,
         Handle, HostOp, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
-        StdioMode, TtySize, Waited, for_each_host_op,
+        StdioMode, TreeFailure, TtySize, Waited, for_each_host_op,
     },
     curios_common::{Qualifier, Source, SourceName},
     curios_core::DEFAULT_BUDGET,

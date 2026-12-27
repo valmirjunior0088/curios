@@ -531,6 +531,126 @@ fn a_tree_is_listed_whole_with_a_link_in_it_as_itself() {
     assert_eq!(names, expected);
 }
 
+/// A listing and a removal of a tree say which entry stopped them, in the bytes its directories hold, and a removal has removed what came before it; a tree that is not there stops them at no entry. The superuser is refused by no permission, so nothing is asked where it runs this.
+#[test]
+fn a_tree_that_stops_a_walk_says_at_which_entry() {
+    #[cfg(target_os = "linux")]
+    const LOCKED: &[u8] = b"\xfflocked";
+    #[cfg(not(target_os = "linux"))]
+    const LOCKED: &[u8] = "verrouillé".as_bytes();
+
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-open", "stopped-tree");
+    let locked = dir.join("tree").join(std::ffi::OsStr::from_bytes(LOCKED));
+    std::fs::create_dir_all(&locked).expect("a fresh tree");
+    std::fs::write(dir.join("tree/first"), b"x").expect("a file in the tree");
+    std::fs::write(locked.join("kept"), b"x").expect("a file beneath a directory of the tree");
+    let tree = || Box::from(dir.join("tree").as_os_str().as_bytes());
+    let allow = |mode| {
+        std::fs::set_permissions(&locked, unix::fs::PermissionsExt::from_mode(mode))
+            .expect("its owner says who may")
+    };
+    let refused = |entry: &[u8]| TreeFailure {
+        failure: Failure::PermissionDenied,
+        entry: Some(entry.into()),
+    };
+
+    allow(0o000);
+    assert_eq!(host.dir_list(tree(), true), Err(refused(LOCKED)));
+    allow(0o555);
+    assert_eq!(
+        host.dir_remove(tree(), true),
+        Err(refused(&[LOCKED, b"/kept"].concat()))
+    );
+    assert!(!dir.join("tree/first").exists());
+    allow(0o755);
+    assert_eq!(host.dir_remove(tree(), true), Ok(()));
+    assert!(!dir.join("tree").exists());
+
+    let gone = Failure::NotFound;
+    assert_eq!(host.dir_list(tree(), true), Err(gone.into()));
+    assert_eq!(host.dir_remove(tree(), true), Err(gone.into()));
+}
+
+/// A directory its owner may read and not search is listed and, empty, removed with its tree: reading it and removing it each ask no leave to search it.
+#[test]
+fn an_empty_directory_nobody_may_search_is_listed_and_removed() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-open", "read-alone");
+    let empty = dir.join("tree/empty");
+    std::fs::create_dir_all(&empty).expect("a directory of the tree");
+    std::fs::set_permissions(&empty, unix::fs::PermissionsExt::from_mode(0o400))
+        .expect("its owner says who may");
+    let tree = || Box::from(dir.join("tree").as_os_str().as_bytes());
+
+    assert_eq!(host.dir_list(tree(), true), Ok(vec![Box::from(*b"empty")]));
+    assert_eq!(host.dir_remove(tree(), true), Ok(()));
+    assert!(!dir.join("tree").exists());
+}
+
+/// An entry another process removes while a walk runs is passed over by a removal, which asked for no more, and stops a listing at it.
+#[test]
+fn an_entry_gone_meanwhile_stops_a_listing_and_no_removal() {
+    for (passes_gone, answered) in [
+        (true, Ok(())),
+        (
+            false,
+            Err(TreeFailure {
+                failure: Failure::NotFound,
+                entry: Some(Box::from(*b"b")),
+            }),
+        ),
+    ] {
+        let dir = Temporary::new("runtime-open", "gone-meanwhile");
+        std::fs::create_dir_all(dir.join("b")).expect("a directory of the tree");
+        for file in ["a", "c"] {
+            std::fs::write(dir.join(file), b"x").expect("a file in the tree");
+        }
+        let root = entered(rustix::fs::CWD, dir.as_os_str().as_bytes())
+            .expect("the tree opens")
+            .expect("it is a directory");
+        let mut met = Vec::new();
+
+        let walked = walk_tree(root, passes_gone, |_, _, name, _| {
+            if name == b"a" {
+                std::fs::remove_dir(dir.join("b")).expect("removed by another");
+            }
+            met.push(name.to_vec());
+
+            Ok(())
+        });
+
+        assert_eq!(walked, answered, "passes over what is gone: {passes_gone}");
+        let expected: &[&[u8]] = match passes_gone {
+            true => &[b"a", b"c"],
+            false => &[b"a"],
+        };
+        assert_eq!(met, expected);
+    }
+}
+
+/// A symbolic link handed to a removal is removed as itself, whatever it leads to, and a file is no directory to remove.
+#[test]
+fn a_removal_handed_a_link_removes_the_link_and_a_file_is_refused() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-open", "removed-link");
+    std::fs::create_dir_all(dir.join("outside")).expect("a directory beside the link");
+    std::fs::write(dir.join("outside/kept"), b"x").expect("a file in it");
+    unix::fs::symlink("outside", dir.join("link")).expect("a link to it");
+    let named = |name: &str| Box::from(dir.join(name).as_os_str().as_bytes());
+
+    assert_eq!(host.dir_remove(named("link"), true), Ok(()));
+    assert!(!dir.join("link").is_symlink());
+    assert!(dir.join("outside/kept").exists());
+    assert_eq!(
+        host.dir_remove(named("outside/kept"), true),
+        Err(Failure::NotDirectory.into())
+    );
+}
+
 /// A path is the bytes the host holds, never decoded on the way: the name `dir_list` hands back opens as the file it names, exactly as `file_stat` finds it. The file is made with the standard library on the raw bytes, so the row under test is the only one asked to read them back. The name is the hardest one the filesystem takes — bytes that are not UTF-8 at all where they are allowed, and a non-ASCII name where they are not, since APFS refuses an undecodable one with `EILSEQ`.
 #[test]
 fn open_takes_a_listed_name_back_as_the_bytes_it_was_given() {

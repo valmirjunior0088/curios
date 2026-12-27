@@ -390,9 +390,10 @@ export async function run(config) {
     file_link_stat: () => [status.PERMISSION_DENIED, 0n, 0n, 0n, 0n],
     file_remove: denied,
     file_rename: denied,
-    dir_list: deniedList,
+    // A denial is of the path handed over, and so of no entry beneath it, which is null.
+    dir_list: () => [status.PERMISSION_DENIED, null, bridge.list_new(0)],
     dir_create: denied,
-    dir_remove: denied,
+    dir_remove: () => [status.PERMISSION_DENIED, null],
     proc_cwd: deniedBytes,
     // No process creation either. A spawn answers the child and its three streams, so its denial pads four handles.
     proc_spawn: () => [status.PERMISSION_DENIED, null, null, null, null],

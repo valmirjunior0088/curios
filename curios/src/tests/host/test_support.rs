@@ -3,7 +3,7 @@
 use {
     curios_abi::{
         ChildExit, ChildHandles, Failure, FileStat, Handle, HostFront, HostOp, HostOps, Later,
-        Mode, SerialFlow, SerialOp, SerialParity, StdioMode, TtySize,
+        Mode, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure, TtySize,
     },
     curios_native::test_support::*,
     std::future,
@@ -46,9 +46,7 @@ impl HostFront for Failing {
         FileStat: fn file_stat(path: Box<[u8]>) -> FileStat;
         FileRemove: fn file_remove(path: Box<[u8]>) -> ();
         FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> ();
-        DirList: fn dir_list(path: Box<[u8]>, whole: bool) -> Vec<Box<[u8]>>;
         DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> ();
-        DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> ();
         ProcCwd: fn proc_cwd() -> Box<[u8]>;
         TtyTake: fn tty_take(h: Handle, leave: Box<[u8]>) -> ();
         TtySize: fn tty_size(h: Handle) -> TtySize;
@@ -65,6 +63,20 @@ impl HostFront for Failing {
         ProcSpawn: fn proc_spawn(argv: Vec<Box<[u8]>>, cwd: Option<Box<[u8]>>, env: Vec<Box<[u8]>>, stdin: StdioMode, stdout: StdioMode, stderr: StdioMode) -> ChildHandles;
         ProcWait: fn proc_wait(child: Handle) -> ChildExit;
         ProcKill: fn proc_kill(child: Handle) -> ();
+    }
+
+    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, TreeFailure> {
+        match self.row {
+            HostOp::DirList => Err(self.failure.into()),
+            _ => self.behind.dir_list(path, whole),
+        }
+    }
+
+    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), TreeFailure> {
+        match self.row {
+            HostOp::DirRemove => Err(self.failure.into()),
+            _ => self.behind.dir_remove(path, whole),
+        }
     }
 
     fn serial_drain(&self, h: Handle) -> Later<Result<(), Failure>> {

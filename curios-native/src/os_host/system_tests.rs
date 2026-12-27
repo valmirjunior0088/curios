@@ -63,6 +63,7 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
     assert_eq!(host.file_rename(nul(), Box::from(*b"b")), refused);
     assert_eq!(host.file_rename(Box::from(*b"b"), nul()), refused);
     for whole in [false, true] {
+        let refused = Err(Failure::ZeroByte.into());
         assert_eq!(host.dir_list(nul(), whole).map(drop), refused);
         assert_eq!(host.dir_remove(nul(), whole), refused);
     }
