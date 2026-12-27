@@ -59,3 +59,19 @@ fn small_suspension_programs_do_not_expand_into_callback_families() {
         }
     }
 }
+
+/// A program that prints carries no way to write a path: a print that fails names its own stream, so it shows why the write failed and nothing of what an operation may have been asked of.
+#[test]
+fn a_program_that_prints_carries_no_way_to_write_a_path() {
+    let wat = wat("/std/print(/std/Nat/to_str(/std/List/length(/std/Proc/args()!)))");
+    let carried = functions(&wat)
+        .iter()
+        .map(|function| function.name)
+        .filter(|name| {
+            ["/Path", "(Path)", "/Subject", "(Subject)"]
+                .iter()
+                .any(|named| name.contains(named))
+        })
+        .collect::<Vec<_>>();
+    assert!(carried.is_empty(), "{carried:?}");
+}
