@@ -3,7 +3,7 @@
 //! Each accessor enumerates one structural dimension of a right-hand side — its atom operands, its owned sub-blocks, the values its sub-blocks bind — in deterministic evaluation order. Consumers drive their own worklists over these.
 
 use {
-    super::{Atom, BlockId, FunctionId, Module, Rhs, Statement, Terminator, ValueId},
+    super::{Atom, Block, BlockId, FunctionId, Module, Rhs, Statement, Terminator, ValueId},
     std::collections::BTreeSet,
 };
 
@@ -111,6 +111,73 @@ pub fn control_blocks(module: &Module, root: BlockId) -> Vec<BlockId> {
         }
     }
     blocks
+}
+
+/// How many dispatches and calls [`only_chooses`] reads before it answers no. A dispatch is two nodes to the CPS optimizer, a branch and the binding of its arms, so four stay within what its inliner copies into every call however many there are (`MULTI_SITE_INLINE_FLOOR`). `Bool/xor` called through its witness is four.
+const CHOICES: usize = 4;
+
+/// Whether `function` computes nothing and only chooses, as `&&`, `||` and a program's own conjunction do: its body, and each arm of what it dispatches on, holds at most one statement, another name for a value, a dispatch on a truth value or a call of a function that only chooses, and answers what that answers, or what it was handed; and it is small ([`CHOICES`]). Such a function is copied into each call of it, so an argument one of its arms leaves unread is one the CPS optimizer places in the arm that reads it.
+pub fn only_chooses(module: &Module, function: FunctionId) -> bool {
+    let mut choices = 0;
+    let Some(definition) = module.function(function) else {
+        return false;
+    };
+    let mut blocks = vec![definition.body];
+    while let Some(block) = blocks.pop() {
+        let Some(Block {
+            statements,
+            terminator: Terminator::Return(answered),
+        }) = module.block(block)
+        else {
+            return false;
+        };
+        let statement = match statements.as_slice() {
+            [] => continue,
+            [statement] => module.statement(*statement),
+            _ => return false,
+        };
+        let Some(Statement::Let { result, rhs }) = statement else {
+            return false;
+        };
+        if *answered != Atom::Value(*result) {
+            return false;
+        }
+        match rhs {
+            Rhs::Alias(_) => continue,
+            Rhs::SwitchBool {
+                if_false, if_true, ..
+            } => blocks.extend([*if_false, *if_true]),
+            Rhs::Apply {
+                callee: Atom::Function(callee),
+                ..
+            } => {
+                let Some(callee) = module.function(*callee) else {
+                    return false;
+                };
+                blocks.push(callee.body);
+            }
+            Rhs::Apply { .. }
+            | Rhs::Operation { .. }
+            | Rhs::Sequence { .. }
+            | Rhs::Product { .. }
+            | Rhs::Construct { .. }
+            | Rhs::Project { .. }
+            | Rhs::MatchVariant { .. }
+            | Rhs::Switch { .. }
+            | Rhs::UnconsSequence { .. }
+            | Rhs::Cell { .. }
+            | Rhs::Box { .. }
+            | Rhs::Foreign { .. }
+            | Rhs::Intrinsic { .. }
+            | Rhs::Suspension { .. } => return false,
+        }
+        choices += 1;
+        if choices > CHOICES {
+            return false;
+        }
+    }
+
+    true
 }
 
 /// Count every reference to `function` inside its own region, including nested function bodies.

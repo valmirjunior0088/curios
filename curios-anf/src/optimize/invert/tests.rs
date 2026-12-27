@@ -347,20 +347,86 @@ fn a_host_call_after_the_call_keeps_its_order_in_the_loop() {
     assert!(loops(&printed), "{printed}");
 }
 
-/// `f(x, a) = (a < 7) && f(x - 1, a)`: the recursion stops at the first level whose `a < 7` decides, where its loop would run every level.
+/// A function of two truth values defined beside `f`, or bound in its step arm where `bound` says so, that dispatches on its first and answers `if_false` or its second.
+fn chosen(
+    builder: &mut Builder,
+    bound: bool,
+    if_false: impl FnOnce(&mut Builder, ValueId) -> Atom,
+) -> FunctionId {
+    let by = builder.reserve_function();
+    let [first, second] = ["p", "q"].map(|name| builder.value(Some(name.into())));
+    builder.open_block();
+    builder.open_block();
+    let answer = if_false(builder, second);
+    let if_false = builder.seal_block(Terminator::Return(answer));
+    builder.open_block();
+    let if_true = builder.seal_block(Terminator::Return(Atom::Value(second)));
+    let answer = builder.let_value(
+        None,
+        Rhs::SwitchBool {
+            scrutinee: Atom::Value(first),
+            if_false,
+            if_true,
+        },
+    );
+    let body = builder.seal_block(Terminator::Return(Atom::Value(answer)));
+    builder.define_function(by, Some("by".into()), vec![first, second], body);
+    match bound {
+        true => builder.let_functions(vec![by]),
+        false => builder.hoist_functions(vec![by]),
+    }
+
+    by
+}
+
+/// `f(x, a) = by(a < 7, f(x - 1, a))`: where `by` is a conjunction, the recursion stops at the first level whose `a < 7` decides, where its loop would run every level; where `by` reads its second on both arms, every level runs.
 #[test]
-fn a_recursion_only_some_runs_of_its_arm_read_is_left_as_written() {
-    let printed = optimized(Peel::Nat, |builder, arm| {
-        let answer = call(
-            builder,
-            arm.f,
-            vec![Atom::Value(arm.tail), Atom::Value(arm.a)],
-        );
-        let seven = nat(builder, 7);
-        let below = operation(builder, Operation::NatLt, Atom::Value(arm.a), seven);
-        operation(builder, Operation::BoolAnd, below, answer)
-    });
-    assert!(!loops(&printed), "{printed}");
+fn a_recursion_closed_by_a_function_that_may_not_read_it_is_left_as_written() {
+    for bound in [false, true] {
+        for both in [false, true] {
+            let printed = optimized(Peel::Nat, |builder, arm| {
+                let by = chosen(builder, bound, |builder, second| match both {
+                    true => {
+                        let one = nat(builder, 1);
+                        affine(builder, Atom::Value(second), one)
+                    }
+                    false => nat(builder, 0),
+                });
+                let answer = call(
+                    builder,
+                    arm.f,
+                    vec![Atom::Value(arm.tail), Atom::Value(arm.a)],
+                );
+                let seven = nat(builder, 7);
+                let below = operation(builder, Operation::NatLt, Atom::Value(arm.a), seven);
+                call(builder, by, vec![below, answer])
+            });
+            assert_eq!(loops(&printed), both, "bound: {bound}\n{printed}");
+        }
+    }
+}
+
+/// A function that computes may be called and not copied, and its argument is then run ahead of the call whatever its arms read, so the recursion it closes loses nothing to a loop; bound in the arm that calls it, it is read as the arm's own.
+#[test]
+fn a_recursion_closed_by_a_function_that_computes_is_a_loop_whatever_its_arms_read() {
+    for bound in [false, true] {
+        let printed = optimized(Peel::Nat, |builder, arm| {
+            let by = chosen(builder, bound, |builder, _| {
+                let asked = ask(builder, arm.poll);
+                let one = nat(builder, 1);
+                affine(builder, asked, one)
+            });
+            let answer = call(
+                builder,
+                arm.f,
+                vec![Atom::Value(arm.tail), Atom::Value(arm.a)],
+            );
+            let seven = nat(builder, 7);
+            let below = operation(builder, Operation::NatLt, Atom::Value(arm.a), seven);
+            call(builder, by, vec![below, answer])
+        });
+        assert_eq!(loops(&printed), !bound, "bound: {bound}\n{printed}");
+    }
 }
 
 /// `f(x, a) = let r = f(x - 1, a); match a < 7 | true => r * 3 + 1 | false => …`, its other arm `r * 5 + 2` where `both`, and `a` where not.

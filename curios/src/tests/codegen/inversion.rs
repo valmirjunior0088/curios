@@ -111,6 +111,37 @@ fn every_recursion_on_one_peel_is_a_loop_and_keeps_no_twin() {
     }
 }
 
+/// A recursion on one peel closed by `&&`, by `||` or by a program's own conjunction stops at the first level its first operand decides, so it is no loop over every level, where one closed by a function that reads both is.
+#[test]
+fn a_recursion_a_conjunction_closes_runs_no_level_past_the_one_that_decides() {
+    for (closed, every) in [
+        ("m == a && held(m, a)", false),
+        ("m == a || held(m, a)", false),
+        ("both(m == a, held(m, a))", false),
+        ("turned(m == a, held(m, a))", true),
+    ] {
+        let (anf, _) = optimized(&fill!(
+            r#"
+            use /std/{Nat, List, Bool, Io, Proc, print}
+            let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
+            let turned(a: Bool, b: Bool) -> Bool => match a | true => Bool/not(b) | false => Bool/not(b) end;
+            let held(n: Nat, a: Nat) -> Bool => match n | 0 => true | m + 1 => ${closed} end;
+            let program() -> Io({}) =>
+                let arguments = Proc/args()!;
+                print(Bool/to_str(held(List/length(arguments), 7)));
+            program()
+            "#,
+            closed
+        ));
+        let bodies = bodies_of(&anf, "/held");
+        assert!(!bodies.is_empty(), "`held` is in the program:\n{anf}");
+        assert!(
+            bodies.iter().all(|&body| is_loop(&anf, body) == every),
+            "`{closed}` runs every level: {every}\n{anf}"
+        );
+    }
+}
+
 /// A recursion copied for the constructor it is handed is a loop as the recursion is: the copy binds the literal ahead of its dispatch, and what the arms it did not take captured is no use of anything. The second style is one the program picks as it runs, which copies nothing.
 #[test]
 fn a_recursion_copied_for_a_literal_constructor_is_a_loop() {

@@ -8,7 +8,7 @@
 //!
 //! **The envelope, structural in ANF.** The function's body is statements that only name or build a value ([`builds`]) and one dispatch it returns: a natural's `Switch` on a parameter whose one case is `0`, or an `UnconsSequence` on a parameter. Among the step arm's own statements is a self-call handed, in the peeled parameter's place, the predecessor the arm computes ahead of it (`n - 1`) or the suffix the peel binds, and every other parameter in its own place, or anything where the function never reads the parameter, as an erased type or proof is handed on as `unit`. It is the only reference the function's region makes to itself, every run of the arm reads its answer, and the dispatch and the predecessor are the only reads of the peeled parameter, which the loop leaves at its outermost value. Outside the envelope the pass is a no-op, never a miscompile.
 //!
-//! **Every run reads the answer.** A call whose answer only some runs of the arm read is one the lowering places where it is read ([`curios-cps`'s README](../../../curios-cps/README.md#a-droppable-computation-runs-where-it-is-read)), so the recursion stops at the first level that does not read it, as `x == y && eql(xs, ys)` stops at the first unequal pair; its loop would run every level. So the arm's answer is read, and so is what the definition of a value read reads, chased across the arm's statements and its arms alike ([`Demand`]); the call's answer must be among it.
+//! **Every run reads the answer.** A call whose answer only some runs of the arm read is one the lowering places where it is read ([`curios-cps`'s README](../../../curios-cps/README.md#a-droppable-computation-runs-where-it-is-read)), so the recursion stops at the first level that does not read it, as `x == y && eql(xs, ys)` stops at the first unequal pair; its loop would run every level. So the arm's answer is read, and so is what the definition of a value read reads, chased across the arm's statements and its arms alike, and into the functions it calls that only choose among what they are handed, whose every run may read some arguments alone, as `&&`'s reads its first ([`Demand`]); the call's answer must be among it.
 //!
 //! **What runs in another order.** The recursion runs every level's statements ahead of its call from the outermost level in, then the base, then every level's statements after its call from the innermost out; the loop runs the base, then each level whole from the innermost out. The base and what follows each call keep their order, and the statements ahead of a call, which run later than they did, are held to perform nothing observable ([`Summary`]). The statements ahead of the dispatch, which every level ran, the loop runs once, ahead of the base: they read no parameter whose value changes from one level to the next, so each level built what the first did. Nothing runs earlier than a value it could depend on: the base reads only what the function was handed and what those statements built of it, and a statement ahead of the call only its own level's, so a proof erased from either still holds where it runs.
 
@@ -18,8 +18,8 @@ mod tests;
 use {
     crate::{
         Analysis, Atom, Block, BlockId, Case, Constant, Function, FunctionId, Keys, Module,
-        Operation, Rhs, Semantics, SequenceGrain, SequenceOp, Statement, StatementId, Summary,
-        Terminator, ValueId, control_blocks, self_references,
+        Operation, Rhs, SequenceGrain, SequenceOp, Statement, StatementId, Summary, Terminator,
+        ValueId, control_blocks, only_chooses, self_references,
     },
     curios_common::recurse,
     curios_num::Natural,
@@ -77,8 +77,9 @@ pub fn invert_structural_recursion(module: &mut Module) {
 
     // Read where a recursion has the envelope's shape, and only then.
     let mut facts = None;
+    let mut taken = Taken::new();
     for function in targets {
-        if let Some(inversion) = Inversion::of(module, &mut facts, function) {
+        if let Some(inversion) = Inversion::of(module, &mut facts, &mut taken, function) {
             inversion.apply(module);
         }
     }
@@ -113,6 +114,7 @@ impl Inversion {
     fn of(
         module: &Module,
         facts: &mut Option<(Analysis, Summary)>,
+        taken: &mut Taken,
         function: FunctionId,
     ) -> Option<Self> {
         let definition = module.function(function)?;
@@ -188,7 +190,8 @@ impl Inversion {
         };
         let call = arm.statements[position];
         let ahead = &arm.statements[..position];
-        let Read::Values(read) = Demand::of(module, step).block(step) else {
+        let asked = BTreeSet::from([hypothesis]);
+        let Read::Values(read) = Demand::of(module, taken, step, asked).block(step) else {
             return None;
         };
         if !read.contains(&hypothesis) {
@@ -477,14 +480,20 @@ impl Inversion {
     }
 }
 
-/// What every run of a step arm reads, chased through the definitions of what it reads: a value, and what its definition reads; of an operation its first operand can decide, that first alone ([`Semantics::decided_by_first`]); of a dispatch, its scrutinee and what every one of its arms reads; of a call of a function the arm binds, what its body reads, as a guarded match's fallthrough is read where its arms call it.
-struct Demand<'m> {
+/// Whether every run of each function reads each of its parameters, by its place, asked once of a function through the pass: an inversion changes no function's answers.
+type Taken = BTreeMap<FunctionId, Vec<bool>>;
+
+/// Which of the values asked about every run of a block reads, chased through the definitions of what it reads: a value, and what its definition reads; of a dispatch, its scrutinee and what every one of its arms reads; of a call, every argument, but the ones a function that only chooses may leave unread ([`only_chooses`]), as `and(a, b)` reads `a` alone, and where the block binds the function, what its body reads, as a guarded match's fallthrough is read where its arms call it.
+struct Demand<'m, 't> {
     module: &'m Module,
-    /// The right-hand side binding each value of the arm's region: its blocks, and the bodies of the functions it binds.
+    taken: &'t mut Taken,
+    /// The values asked about, a function's parameters among them where the region binds it.
+    asked: BTreeSet<ValueId>,
+    /// The right-hand side binding each value of the region: its blocks, and the bodies of the functions it binds.
     definitions: BTreeMap<ValueId, &'m Rhs>,
-    /// The functions the arm's region binds.
+    /// The functions the region binds.
     bound: BTreeSet<FunctionId>,
-    /// The functions whose bodies are being read, a recursion among them reading nothing more.
+    /// The bound functions whose bodies are being read, a recursion among them reading every argument and nothing more.
     entered: BTreeSet<FunctionId>,
     read: BTreeMap<ValueId, Read>,
 }
@@ -520,12 +529,17 @@ impl Read {
     }
 }
 
-impl<'m> Demand<'m> {
-    /// The demand of the arm `step`.
-    fn of(module: &'m Module, step: BlockId) -> Self {
+impl<'m, 't> Demand<'m, 't> {
+    /// The demand of the block `region` for the values `asked`.
+    fn of(
+        module: &'m Module,
+        taken: &'t mut Taken,
+        region: BlockId,
+        mut asked: BTreeSet<ValueId>,
+    ) -> Self {
         let mut definitions = BTreeMap::new();
         let mut bound = BTreeSet::new();
-        let mut regions = vec![step];
+        let mut regions = vec![region];
         while let Some(region) = regions.pop() {
             for block in control_blocks(module, region) {
                 let Some(block) = module.block(block) else {
@@ -541,6 +555,7 @@ impl<'m> Demand<'m> {
                                 if bound.insert(function)
                                     && let Some(definition) = module.function(function)
                                 {
+                                    asked.extend(&definition.params);
                                     regions.push(definition.body);
                                 }
                             }
@@ -552,6 +567,8 @@ impl<'m> Demand<'m> {
         }
         Self {
             module,
+            taken,
+            asked,
             definitions,
             bound,
             entered: BTreeSet::new(),
@@ -562,18 +579,28 @@ impl<'m> Demand<'m> {
     /// What every run of `block` reads: what it returns.
     fn block(&mut self, block: BlockId) -> Read {
         match self.module.block(block).map(|block| &block.terminator) {
-            Some(Terminator::Return(Atom::Value(value))) => self.value(*value),
-            Some(Terminator::Return(_)) => Read::Values(BTreeSet::new()),
+            Some(Terminator::Return(atom)) => self.atom(atom),
             Some(Terminator::Halt { .. } | Terminator::Unreachable) | None => Read::All,
         }
     }
 
-    /// What reading `value` reads: itself, and what its definition reads.
+    /// What reading `atom` reads: nothing, of what is no value.
+    fn atom(&mut self, atom: &Atom) -> Read {
+        match atom {
+            Atom::Value(value) => self.value(*value),
+            _ => Read::Values(BTreeSet::new()),
+        }
+    }
+
+    /// What reading `value` reads: itself where it is asked about, and what its definition reads.
     fn value(&mut self, value: ValueId) -> Read {
         if let Some(read) = self.read.get(&value) {
             return read.clone();
         }
-        let itself = Read::Values(BTreeSet::from([value]));
+        let itself = match self.asked.contains(&value) {
+            true => Read::Values(BTreeSet::from([value])),
+            false => Read::Values(BTreeSet::new()),
+        };
         let read = match self.definitions.get(&value).copied() {
             Some(rhs) => itself.join(recurse(|| self.rhs(rhs))),
             None => itself,
@@ -582,45 +609,81 @@ impl<'m> Demand<'m> {
         read
     }
 
-    fn rhs(&mut self, rhs: &'m Rhs) -> Read {
-        let operands = match rhs {
-            Rhs::Operation {
-                operation,
-                operands,
-            } if Semantics::decided_by_first(*operation).is_some() => {
-                operands.iter().take(1).copied().collect()
-            }
-            _ => rhs.operands(),
+    /// What every run of all of `atoms` reads.
+    fn every<'a>(&mut self, atoms: impl IntoIterator<Item = &'a Atom>) -> Read {
+        atoms
+            .into_iter()
+            .fold(Read::Values(BTreeSet::new()), |read, atom| {
+                read.join(self.atom(atom))
+            })
+    }
+
+    /// Whether every run of `function`, which the region does not bind, reads each of its parameters: read off its own body where it only chooses, in which a call of it, or of one whose body is being read, reads every argument. One that computes is said to read them all, since it may be called and not copied, and its arguments are run ahead of the call then, whatever its arms read.
+    fn taken_by(&mut self, function: FunctionId, params: &[ValueId], body: BlockId) -> Vec<bool> {
+        if let Some(taken) = self.taken.get(&function) {
+            return taken.clone();
+        }
+        self.taken.insert(function, vec![true; params.len()]);
+        if !only_chooses(self.module, function) {
+            return vec![true; params.len()];
+        }
+        let asked = params.iter().copied().collect();
+        let taken = match Demand::of(self.module, self.taken, body, asked).block(body) {
+            Read::All => vec![true; params.len()],
+            Read::Values(read) => params.iter().map(|param| read.contains(param)).collect(),
         };
-        let mut read = Read::Values(BTreeSet::new());
-        for operand in operands {
-            if let Atom::Value(operand) = operand {
-                read = read.join(self.value(operand));
-            }
-        }
-        match rhs {
-            Rhs::Apply {
-                callee: Atom::Function(callee),
-                ..
-            } if self.bound.contains(callee) && !self.entered.contains(callee) => {
-                let Some(function) = self.module.function(*callee) else {
-                    return read;
+        self.taken.insert(function, taken.clone());
+        taken
+    }
+
+    /// What every run of a call of `callee` on `arguments` reads.
+    fn call(&mut self, callee: FunctionId, arguments: &[Atom]) -> Read {
+        let Some(definition) = self.module.function(callee) else {
+            return self.every(arguments);
+        };
+        let (body, taken) = match self.bound.contains(&callee) {
+            true if !self.entered.insert(callee) => return self.every(arguments),
+            true => {
+                let body = self.block(definition.body);
+                self.entered.remove(&callee);
+                let taken = match &body {
+                    Read::All => return Read::All,
+                    Read::Values(read) => definition
+                        .params
+                        .iter()
+                        .map(|param| read.contains(param))
+                        .collect(),
                 };
-                self.entered.insert(*callee);
-                let body = self.block(function.body);
-                self.entered.remove(callee);
-                read.join(body)
+                (body, taken)
             }
-            _ => {
-                let arms = rhs.sub_blocks();
-                if arms.is_empty() {
-                    return read;
-                }
-                let every = arms
-                    .into_iter()
-                    .fold(Read::All, |every, arm| every.meet(self.block(arm)));
-                read.join(every)
-            }
+            false => (
+                Read::Values(BTreeSet::new()),
+                self.taken_by(callee, &definition.params, definition.body),
+            ),
+        };
+        let read = arguments
+            .iter()
+            .zip(taken)
+            .filter_map(|(argument, taken)| taken.then_some(argument));
+        body.join(self.every(read))
+    }
+
+    fn rhs(&mut self, rhs: &'m Rhs) -> Read {
+        if let Rhs::Apply {
+            callee: Atom::Function(callee),
+            arguments,
+        } = rhs
+        {
+            return self.call(*callee, arguments);
         }
+        let read = self.every(&rhs.operands());
+        let arms = rhs.sub_blocks();
+        if arms.is_empty() {
+            return read;
+        }
+        let every = arms
+            .into_iter()
+            .fold(Read::All, |every, arm| every.meet(self.block(arm)));
+        read.join(every)
     }
 }
