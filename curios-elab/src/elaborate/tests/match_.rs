@@ -5,9 +5,9 @@ use {
     crate::*,
     curios_common::Plicity,
     curios_core::{
-        Atom, Build, Carrier, Cases, Free, GroundSort, InductArm, InductDecl, Intrinsic, Level,
-        Many, Match, Scope, Subterm, Telescope, Term, Two, UniverseConstraintOrigin,
-        UniverseContext, UniverseRole, test_support::BuildMatch,
+        Atom, Build, Carrier, Cases, Exhaustion, Free, GroundSort, InductArm, InductDecl,
+        Intrinsic, Level, Many, Match, Scope, Subterm, Telescope, Term, Two,
+        UniverseConstraintOrigin, UniverseContext, UniverseRole, test_support::BuildMatch,
     },
     curios_surface::embed,
 };
@@ -362,6 +362,19 @@ fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
         elaborated(&on_bool(truth(false), Term::hole(0))),
         Err(Error::InArms { arms, .. }) if matches!(arms.as_slice(), [EnclosingArm::Dead(_)])
     ));
+}
+
+// Whether a guard rules its arm out is no answer where the guard was not computed to its end: a budget spent asking is handed up as spent, and never as a guard that says nothing. The control computes the same guard on the declaration's budget.
+#[test]
+fn a_guard_the_budget_does_not_reach_hands_the_spent_budget_up() {
+    let mut context = context();
+    let guard = Term::intrinsic(Intrinsic::nat_le(nat_lit(3), nat_lit(2)));
+
+    let spent = context.aside(1, |context| refuted_guard(context, &guard, &truth(true)));
+    assert!(matches!(spent, Err(error) if error.is_exhausted()));
+
+    let asked = refuted_guard(&mut context, &guard, &truth(true));
+    assert!(matches!(asked, Ok(Some(DeadArm::Guard { .. }))));
 }
 
 // A match elaboration built, on a value whose case an arm around it says, is given back as it was built where elaboration built that arm too: outside the arm conversion tells the two apart. Under an arm a program wrote it is the arm it takes, which conversion holds one with it there.

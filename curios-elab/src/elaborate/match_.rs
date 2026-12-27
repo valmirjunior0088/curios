@@ -646,12 +646,12 @@ fn in_arm<R>(
     body: impl FnOnce(&mut Context, &mut Option<Rc<DeadArm>>) -> Result<R, Error>,
 ) -> Result<R, Error> {
     let mut ruled_out = None;
-    let mut contradicted = None;
+    let mut around = Ok(None);
     let answered = context.with_frame(|context| {
         let answered = body(context, &mut ruled_out);
         if answered.is_err() && ruled_out.is_none() {
             let arm = context.hold_frames();
-            contradicted = context.aside(DEAD_ARM_ALLOWANCE, |context| {
+            around = context.aside(DEAD_ARM_ALLOWANCE, |context| {
                 contradicted_guard(context, &arm)
             });
         }
@@ -660,17 +660,19 @@ fn in_arm<R>(
     });
 
     answered.map_err(|error| {
-        let dead = ruled_out.or_else(|| {
-            context
-                .aside(DEAD_ARM_ALLOWANCE, |context| {
+        let dead = match ruled_out {
+            Some(dead) => Ok(Some(dead)),
+            None => around.and_then(|around| {
+                let own = context.aside(DEAD_ARM_ALLOWANCE, |context| {
                     refuted_guard(context, head, value)
-                })
-                .or(contradicted)
-                .map(Rc::new)
-        });
+                })?;
+
+                Ok(own.or(around).map(Rc::new))
+            }),
+        };
         match dead {
-            Some(dead) => error.in_dead_arm(&dead),
-            None => error,
+            Ok(Some(dead)) => error.in_dead_arm(&dead),
+            Ok(None) | Err(_) => error,
         }
     })
 }
@@ -753,9 +755,9 @@ fn refuses_the_arm(error: &Error) -> bool {
         && !matches!(error.raised(), Error::Poisoned | Error::Unfinished)
 }
 
-/// Whether a guard says the arm at `value` of a match on `head` is never taken: its own, or one around it, asked in a frame opened again as the arm's was.
+/// Whether a guard says the arm at `value` of a match on `head` is never taken: its own, or one around it, asked in a frame opened again as the arm's was. It is the declaration's verdict that asks, on the declaration's budget, so a guard that spends it is the refusal.
 fn guarded_out(context: &mut Context, head: &Term, value: &Term) -> Result<bool, Error> {
-    if refuted_guard(context, head, value).is_some() {
+    if refuted_guard(context, head, value)?.is_some() {
         return Ok(true);
     }
 
@@ -763,7 +765,7 @@ fn guarded_out(context: &mut Context, head: &Term, value: &Term) -> Result<bool,
         open_arm(context, head, value)?;
         let arm = context.hold_frames();
 
-        Ok(contradicted_guard(context, &arm).is_some())
+        Ok(contradicted_guard(context, &arm)?.is_some())
     })
 }
 

@@ -1,7 +1,7 @@
 use {
     super::{Fill, Misaligned, align, check_part, method_call},
     crate::{
-        BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, Error, Expectation, FunctionTyped,
+        BoundAt, Context, DEAD_ARM_ALLOWANCE, DeadArm, Entailed, Error, Expectation, FunctionTyped,
         HeldFrames, Mode, ParkedWork, Trivial, TypedUse, attempt_witness_goal, callee,
         check_is_sort, contradicted_guard, elaborate, entail, entail_law, expect_elaborated,
         is_prop, overruled_guard, pending, reduce_with, refuted_guard, resolve_witness_goal,
@@ -339,7 +339,7 @@ pub fn attempt_discharge(
     Ok(scope_waits)
 }
 
-/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first. Whether its own guard is always another case is asked on the frames beneath the arm ([`refuted_guard`]): the arm restates every equation around it in its own frame, so with that frame withheld none would answer. Whether it contradicts a guard around it is asked on the frames as far as its own ([`contradicted_guard`]). Where no arm says so, whether the guards contradict one another is asked once, on all the frames the slot was born under ([`overruled_guard`]). Each is asked as if no other frame stood ([`Context::standing_alone_on`]), since a guard set aside stands as it is spelled and computes to nothing. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
+/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so ([`dead_guard`]). The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
 fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     let Some(entry) = context.metavar_entry(slot) else {
         return;
@@ -349,31 +349,38 @@ fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     }
 
     let frames = entry.frames().clone();
+    match dead_guard(context, &frames) {
+        Ok(Some(dead)) => context.note_dead_arm(slot, dead),
+        Ok(None) | Err(_) => {}
+    }
+}
+
+/// Why the arm a bound given up under `frames` was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first. Whether its own guard is always another case is asked on the frames beneath the arm ([`refuted_guard`]): the arm restates every equation around it in its own frame, so with that frame withheld none would answer. Whether it contradicts a guard around it is asked on the frames as far as its own ([`contradicted_guard`]). Where no arm says so, whether the guards contradict one another is asked once, on all the frames the slot was born under ([`overruled_guard`]). Each is asked as if no other frame stood ([`Context::standing_alone_on`]), since a guard set aside stands as it is spelled and computes to nothing. The first question that spends its allowance ends the search.
+fn dead_guard(context: &mut Context, frames: &HeldFrames) -> Result<Option<DeadArm>, Error> {
     let arms = frames.arms();
     if arms.is_empty() {
-        return;
+        return Ok(None);
     }
     for (arm, guard, case) in arms {
         let dead = context.aside(DEAD_ARM_ALLOWANCE, |context| {
-            context
-                .standing_alone_on(&arm.outside(), |context| {
-                    refuted_guard(context, &guard, &case)
-                })
-                .or_else(|| {
+            let own = context.standing_alone_on(&arm.outside(), |context| {
+                refuted_guard(context, &guard, &case)
+            })?;
+            match own {
+                Some(dead) => Ok(Some(dead)),
+                None => {
                     context.standing_alone_on(&arm, |context| contradicted_guard(context, &arm))
-                })
-        });
-        if let Some(dead) = dead {
-            context.note_dead_arm(slot, dead);
-            return;
+                }
+            }
+        })?;
+        if dead.is_some() {
+            return Ok(dead);
         }
     }
-    let dead = context.aside(DEAD_ARM_ALLOWANCE, |context| {
-        context.standing_alone_on(&frames, overruled_guard)
-    });
-    if let Some(dead) = dead {
-        context.note_dead_arm(slot, dead);
-    }
+
+    context.aside(DEAD_ARM_ALLOWANCE, |context| {
+        context.standing_alone_on(frames, overruled_guard)
+    })
 }
 
 /// Retry a parked discharge standing on the frames it was parked under ([`attempt_discharge`]), parking it again while it still waits.

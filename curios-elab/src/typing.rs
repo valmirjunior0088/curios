@@ -28,7 +28,7 @@ use {
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Enter, Entry, Exhaustion, Extent, Free,
         Func, FuncType, Global, HeadKey, Intrinsic, Keys, Mention, Metavar, MetavarId,
-        MetavarOrigin, MetavarSpine, Names, Quality, ReduceError, Reducer, Sort, Subterm,
+        MetavarOrigin, MetavarSpine, Names, Probe, Quality, ReduceError, Reducer, Sort, Subterm,
         Telescope, Term, Traverse, Universes, Visit, former_marks,
     },
     curios_surface::{Lowered, Method, Node, Transient, embed},
@@ -2408,16 +2408,26 @@ pub fn comes_to(context: &mut Context, head: &Term) -> Result<Term, Error> {
 }
 
 /// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or on the frames beneath it: under it the guard is the arm's case, whatever it computes to.
-pub fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option<DeadArm> {
-    let case = comes_to(context, head).ok()?;
-    another_case(context, &case, value, &[]).ok()?.then(|| {
-        never_asked(
-            context,
-            Whose::Own,
-            [head, &case, value],
-            called_parts(context, &case),
-        )
-    })
+///
+/// A budget spent asking is handed up, here as by [`contradicted_guard`] and [`overruled_guard`]: that the guard was not computed says nothing of the arm, and whether that refuses a declaration or is said beside a report is the asker's to know.
+pub fn refuted_guard(
+    context: &mut Context,
+    head: &Term,
+    value: &Term,
+) -> Result<Option<DeadArm>, Error> {
+    let Some(case) = comes_to(context, head).probed()? else {
+        return Ok(None);
+    };
+    if another_case(context, &case, value, &[]).probed()? != Some(true) {
+        return Ok(None);
+    }
+
+    Ok(Some(never_asked(
+        context,
+        Whose::Own,
+        [head, &case, value],
+        called_parts(context, &case),
+    )))
 }
 
 /// Why no value takes `arm`, whose scrutinee `head` always comes to `case` and never to `asked`, the case it assumes, `called` being each part of `case` that a match without the arm would compute again. A scrutinee written as a value is no guard: what it comes to is what the reader wrote, so it is told once, beside the case it never is. It is asked of `head` as written, since a local that names a value is a guard that is always it.
@@ -2447,7 +2457,10 @@ pub fn never_asked(
 /// Why the arm whose frame is the innermost of `arm` is never taken, where a guard around it says so, with the case that guard always is there: an equation the arm withholds, since what the arm solved moves its scrutinee, and which computes to another case than the one its own arm assumed ([`overturned`]). Where the solution leaves the scrutinee naming no local, a proof resting on that guard fails in the arm, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::solve` does). Asked with the frames of `arm` in force.
 ///
 /// The arm may be left out where the equation is proved outside it, which is how the case is closed when no arm names it (`Compiler::overturned`, `elaborate/matrix.rs`). What an arm around assumed and recorded nothing of closes none.
-pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<DeadArm> {
+pub fn contradicted_guard(
+    context: &mut Context,
+    arm: &HeldFrames,
+) -> Result<Option<DeadArm>, Error> {
     // One that recorded nothing is withheld nowhere: the arm moved it where the frames outside spell it otherwise.
     let outside = arm.outside();
     let mut moved = arm.unrecorded();
@@ -2462,24 +2475,28 @@ pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<Dea
         .map(|entry| (entry.written, true));
     let moved = moved.into_iter().map(|assumed| (assumed, false));
     for ((guard, asked), recorded) in withheld.chain(moved) {
-        if let Ok(Some((handed, case))) = overturned(context, &outside, &guard, &asked) {
-            let excuses = recorded
-                && context
-                    .standing_alone_on(&outside, |context| {
-                        equal_in_its_arm(context, &handed, &asked)
-                    })
-                    .is_ok_and(|equation| equation.is_some());
+        let overturned = overturned(context, &outside, &guard, &asked).probed()?;
+        let Some((handed, case)) = overturned.flatten() else {
+            continue;
+        };
+        let excuses = recorded
+            && context
+                .standing_alone_on(&outside, |context| {
+                    equal_in_its_arm(context, &handed, &asked)
+                })
+                .probed()?
+                .flatten()
+                .is_some();
 
-            return Some(never_asked(
-                context,
-                Whose::Around { excuses },
-                [&guard, &case, &asked],
-                called_parts(context, &case),
-            ));
-        }
+        return Ok(Some(never_asked(
+            context,
+            Whose::Around { excuses },
+            [&guard, &case, &asked],
+            called_parts(context, &case),
+        )));
     }
 
-    None
+    Ok(None)
 }
 
 /// The case `guard`, which an arm in force on the frames of `held` assumed to be `asked`, comes to where the context stands, further in, where that is another, beside the guard as it was read there ([`handed_back`]). `None` where it comes to that case, to none, or cannot be read so.
@@ -2554,7 +2571,7 @@ fn past_a_recursion(context: &mut Context, guard: Term) -> Result<Term, Error> {
 }
 
 /// Why no value takes an arm whose guards cannot all be what their arms assume: the innermost guard in force that the others decide otherwise, read with its own equation withheld and every other in view, with the case they give it. No checker leaves an arm out for it, each answering a guard by the innermost equation that speaks of it, so it is said beside a bound given up and excuses nothing, where [`contradicted_guard`] excuses an arm elaboration built.
-pub fn overruled_guard(context: &mut Context) -> Option<DeadArm> {
+pub fn overruled_guard(context: &mut Context) -> Result<Option<DeadArm>, Error> {
     let height = context.scrutinee_height();
     let guards = context
         .visible_scrutinee_entries()
@@ -2564,23 +2581,24 @@ pub fn overruled_guard(context: &mut Context) -> Option<DeadArm> {
         let spelled = context.certifier_spelling(&guard);
         let otherwise =
             context.with_equation_withheld(height, name.depth(), name.equation(), |context| {
-                let case = reduce_with(context, &spelled).ok()?;
+                let Some(case) = reduce_with(context, &spelled).probed()? else {
+                    return Ok(None);
+                };
+                let another = another_case(context, &case, &asked, &[]).probed()?;
 
-                another_case(context, &case, &asked, &[])
-                    .ok()?
-                    .then_some(case)
-            });
+                Ok::<_, Error>((another == Some(true)).then_some(case))
+            })?;
         if let Some(case) = otherwise {
-            return Some(never_asked(
+            return Ok(Some(never_asked(
                 context,
                 Whose::Around { excuses: false },
                 [&guard, &case, &asked],
                 called_parts(context, &case),
-            ));
+            )));
         }
     }
 
-    None
+    Ok(None)
 }
 
 /// The spellings a scrutinee that is no variable is met by, each with the term it was registered from: as written, and resolved through a concept dispatch where it has one.
