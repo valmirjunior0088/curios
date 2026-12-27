@@ -58,6 +58,7 @@ use {
     std::{
         collections::{HashMap, HashSet, VecDeque},
         mem,
+        rc::Rc,
     },
 };
 
@@ -617,6 +618,8 @@ fn recalled(
 }
 
 /// `problem` decided as a run of its own: answered from the table of comparisons where it is there for this path ([`recalled`]), and filed there where the run reached a verdict of the two terms alone ([`Context::remember_same`]), with the pairs its derivation unfolded. A mismatch the run gives a reason for is filed nowhere, since the reason is what a refusal reports.
+///
+/// **A mismatch files each pair it was reached through** ([`Owed::apart_with_it`]), and not the one asked about alone. Two operations stacked `n` high that differ at the foot are apart at each of their `n` stories, and a question of the two one story up meets the next pair answered; with the outermost alone on file it would walk to the foot again, as would each question of a table of such atoms.
 fn remembered_run(
     context: &mut Context,
     problem: Problem,
@@ -640,21 +643,42 @@ fn remembered_run(
     let binders = read_binders(&problem.binders, conversion.key());
     let asked = context.asked_at();
     context.begin_unfolded();
-    let outcome = Convert::new(problem, handed, extent, site).outcome(context);
-    let unfolded = context.end_unfolded();
+    let mut run = Convert::new(problem, handed, extent, site);
+    let outcome = run.outcome(context);
+    let unfolded = Rc::<[(Term, Term)]>::from(context.end_unfolded());
     let verdict = match &outcome {
         Ok(Outcome::Converts) => Some(true),
         Ok(Outcome::Mismatch(None)) => Some(false),
         Ok(Outcome::Mismatch(Some(_)) | Outcome::Blocked(_)) | Err(_) => None,
     };
     if let Some(verdict) = verdict {
+        if !verdict {
+            for (posed, binders) in run.owed.apart_with_it() {
+                let conversion = Conversion {
+                    by: posed.by,
+                    this: posed.this,
+                    that: posed.that,
+                    relation: posed.relation,
+                };
+                let binders = read_binders(&binders, &conversion);
+                context.remember_same(
+                    &asked,
+                    Keyed::new(conversion),
+                    Converted {
+                        verdict: Some(false),
+                        binders,
+                        unfolded: unfolded.clone(),
+                    },
+                );
+            }
+        }
         context.remember_same(
             &asked,
             conversion,
             Converted {
                 verdict: Some(verdict),
                 binders,
-                unfolded: unfolded.into(),
+                unfolded,
             },
         );
     }
@@ -924,20 +948,25 @@ struct Owed {
     places: HashMap<Keyed<Posed>, usize>,
     /// What the problem at each place posed when it was taken up.
     owes: Vec<Vec<usize>>,
+    /// The binders the problem at each place was posed under.
+    binders: Vec<Binders>,
     /// The place of the problem in hand.
     now: Option<usize>,
     /// Whether a problem was posed again: where none was, none needs itself.
     again: bool,
+    /// The place of the problem whose step found it apart, which ended the run.
+    refused: Option<usize>,
 }
 
 impl Owed {
-    /// The problem in hand owes `problem`. Answers whether it was posed for the first time.
-    fn pose(&mut self, problem: Keyed<Posed>) -> bool {
+    /// The problem in hand owes `problem`, posed under `binders`. Answers whether it was posed for the first time.
+    fn pose(&mut self, problem: Keyed<Posed>, binders: &Binders) -> bool {
         let next = self.owes.len();
         let place = *self.places.entry(problem).or_insert(next);
         let first = place == next;
         if first {
             self.owes.push(Vec::new());
+            self.binders.push(binders.clone());
         }
         self.again |= !first;
         if let Some(now) = self.now {
@@ -951,8 +980,34 @@ impl Owed {
     fn wait(&mut self, problem: &Problem) {
         let waiting = posed(problem);
         if self.now.is_none() || self.places.get(&waiting).copied() != self.now {
-            self.pose(waiting);
+            self.pose(waiting, &problem.binders);
         }
+    }
+
+    /// The step of the problem in hand found it apart.
+    fn refuse(&mut self) {
+        self.refused = self.now;
+    }
+
+    /// The problem a step found apart, and each posed before it that owes it, through whatever it posed: every one of them holds only where that one does, so each is as apart as it is. Each beside the binders it was posed under, and none where no step found one apart.
+    fn apart_with_it(self) -> Vec<(Posed, Binders)> {
+        let Some(refused) = self.refused else {
+            return Vec::new();
+        };
+        let mut apart = vec![false; refused + 1];
+        apart[refused] = true;
+        // A problem is posed after the one it was first posed by, so one walk back from the refused one meets each after all it owes.
+        for place in (0..refused).rev() {
+            apart[place] = self.owes[place]
+                .iter()
+                .any(|owed| *owed <= refused && apart[*owed]);
+        }
+
+        self.places
+            .into_iter()
+            .filter(|(_, place)| *place <= refused && apart[*place])
+            .map(|(posed, place)| (posed.key().clone(), self.binders[place].clone()))
+            .collect()
     }
 
     /// `problem`, one the run posed, is the problem in hand.
@@ -1276,7 +1331,7 @@ impl Convert {
     ) -> Self {
         let mut run = Self::under(problem.binders.clone(), problem.pairs.clone(), extent, site);
         run.handed = handed;
-        run.owed.pose(posed(&problem));
+        run.owed.pose(posed(&problem), &problem.binders);
         run.pending.push_back(problem);
 
         run
@@ -1373,7 +1428,7 @@ impl Convert {
             relation,
             pairs: self.pairs.clone(),
         });
-        if !self.owed.pose(posed) {
+        if !self.owed.pose(posed, &self.binders) {
             return;
         }
 
@@ -3695,6 +3750,7 @@ impl Convert {
                 });
             }
             if !taken? {
+                self.owed.refuse();
                 return Ok(false);
             }
         }

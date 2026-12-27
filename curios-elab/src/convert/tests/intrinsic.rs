@@ -49,6 +49,39 @@ fn a_question_asked_again_in_a_quiet_stretch_costs_a_transition() {
     assert!(context.consumed().units() - spent > second);
 }
 
+/// A refusal answers each pair it was reached through, and not the pair asked about alone: of two operations stacked sixty high and apart at the foot, a story more is told apart off the stories beneath it, at one cost however many they are, where the first asking walked to the foot.
+#[test]
+fn a_refusal_answers_every_pair_it_was_reached_through() {
+    let mut context = context();
+    let [x, y, by] = ["x", "y", "by"].map(|hint| {
+        let name = context.fresh(Some(hint));
+        context.assume(&name, &Term::intrinsic(Intrinsic::NatType));
+        Term::free_var(&name)
+    });
+    let story = |under: &Term| Term::intrinsic(Intrinsic::nat_mul(under.clone(), by.clone()));
+    let stacked =
+        |foot: &Term, height: usize| (0..height).fold(foot.clone(), |foot, _| story(&foot));
+    let (mut this, mut that) = (stacked(&x, 60), stacked(&y, 60));
+
+    let mut asked = |this: &Term, that: &Term| {
+        let before = context.consumed().units();
+        assert_eq!(same_uncommitted(&mut context, this, that), Ok(false));
+        context.consumed().units() - before
+    };
+    let walked = asked(&this, &that);
+    let costs = [(); 3].map(|()| {
+        (this, that) = (story(&this), story(&that));
+        asked(&this, &that)
+    });
+
+    assert_eq!(costs, [costs[0]; 3], "a story more costs one story");
+    assert!(
+        costs[0] * 10 < walked,
+        "where the first asking walked sixty: {} against {walked}",
+        costs[0]
+    );
+}
+
 #[test]
 fn intrinsic_nat_add_recurses_into_operands() {
     let mut context = context();

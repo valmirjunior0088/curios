@@ -820,11 +820,11 @@ fn a_problem_that_needs_itself_is_told_from_one_owed_twice() {
         ),
     ] {
         let mut owed = Owed::default();
-        owed.pose(posed(&problem(0)));
+        owed.pose(posed(&problem(0)), &Binders::default());
         for (taken, poses) in steps {
             owed.take_up(&problem(taken));
             for name in poses {
-                owed.pose(posed(&problem(name)));
+                owed.pose(posed(&problem(name)), &Binders::default());
             }
         }
 
@@ -832,7 +832,7 @@ fn a_problem_that_needs_itself_is_told_from_one_owed_twice() {
     }
 
     let mut waits = Owed::default();
-    waits.pose(posed(&problem(0)));
+    waits.pose(posed(&problem(0)), &Binders::default());
     waits.take_up(&problem(0));
     waits.wait(&problem(0));
     assert!(!waits.closes_on_itself(), "one that waits as it was posed");
