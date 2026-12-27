@@ -334,6 +334,123 @@ fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
     }
 }
 
+// **A record over a row that goes on at one less is judged by the row's own body.** The row calls itself at the successor a nested match opened, so each unfolding uncovers it again at a fresh number: met inside itself, it is read by what its body holds and unfolded no more. A row of the record itself is refused still.
+#[test]
+fn a_record_over_a_row_that_goes_on_at_a_nested_successor_is_judged_by_the_rows_body() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        let Row(X: Type, n: Nat) -> Type =>
+            match n
+            | 0 => {}
+            | j + 1 => {X, match j | 0 => {} | m + 1 => Row(X, m + 1) end}
+            end;
+
+        struct Table(X: Type): Type { n: Nat, cells: Row(X, n) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("cells: Row(X, n)", "cells: Row(Table(X), n)")])
+    .by_elaborator_in("/Table", |error| matches!(error, Error::HoldsItself { .. }));
+}
+
+// **So is one over a row that goes on at one less and names nothing its arm opened.** Each turn is a pair whatever the number is, and calls the row at `n - 1` in the arm past `0`: what keeps the walk from climbing is that an arm was opened, and not what the call names.
+#[test]
+fn a_record_over_a_row_whose_arm_names_nothing_is_judged_by_the_rows_body() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        let Row(X: Type, n: Nat) -> Type => {X, match n | 0 => {} | _ => Row(X, n - 1) end};
+
+        struct Table(X: Type): Type { n: Nat, cells: Row(X, n) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("cells: Row(X, n)", "cells: Row(Table(X), n)")])
+    .by_elaborator_in("/Table", |error| matches!(error, Error::HoldsItself { .. }));
+}
+
+// **A row that computes is what it comes to.** `Turn` hands its two types on the other way round at each turn, so its body holds both, and at a written number it holds the one its last turn answers: `Nat` at `2`, and the record at `1`. At a number nothing says, it is read by its body.
+#[test]
+fn a_record_over_a_row_at_a_written_number_is_judged_by_what_the_row_comes_to() {
+    let program = control(
+        r#"
+        use /std/{Nat}
+
+        let Turn(A: Type, B: Type, n: Nat) -> Type =>
+            match n | 0 => A | j + 1 => {Nat, Turn(B, A, j)} end;
+
+        struct S(n: Nat): Type { x: Turn(Nat, S(n), 2) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    for held in ["S(n), 1)", "S(n), n)"] {
+        program
+            .refused(&[("S(n), 2)", held)])
+            .by_elaborator_in("/S", |error| matches!(error, Error::HoldsItself { .. }));
+    }
+}
+
+// **What a call met inside itself does with an argument beyond holding it is the strict walk's to refuse.** The walk above reads such a call by which parameters its body holds, and a parameter the body applies or takes apart is none of them, so it finds no record there: a function applied at the row's second turn, and a type inside the value a type is computed from. The strict walk meets the call there or a turn before, and reads its arguments by what every turn does with them, at both polarities here, so the record is refused as not strictly positive, and never reaches the other.
+//
+// The row stands at a successor of a variable, where its second turn is under a match that waits. At a numeral every turn computes, no call is met, and the record stands among the fields, held by itself.
+#[test]
+fn a_record_a_met_call_applies_or_takes_apart_is_refused_as_not_strictly_positive() {
+    let rows = control(
+        r#"
+        use /std/{Nat}
+
+        let Row(F: (Nat) -> Type, G: (Nat) -> Type, n: Nat) -> Type =>
+            match n
+            | 0 => {}
+            | j + 1 => {F(j), match j | 0 => {} | m + 1 => Row(G, F, m + 1) end}
+            end;
+
+        struct S(n: Nat): Type { cells: Row((_) => Nat, (_) => Nat, n + 1) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    rows.refused(&[("(_) => Nat, n + 1", "(_) => S(n), n + 1")])
+        .by_elaborator_in("/S", |error| {
+            matches!(error, Error::NotStrictlyPositive { .. })
+        });
+    rows.refused(&[("(_) => Nat, n + 1", "(_) => S(n), 3")])
+        .by_elaborator_in("/S", |error| matches!(error, Error::HoldsItself { .. }));
+
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Code: Type
+        | ty(T: Type)
+        | pair(a: Code, b: Code)
+        end
+
+        let El(c: Code) -> Type => match c | ty(T) => T | pair(a, b) => {El(a), El(b)} end;
+
+        struct S: Type { x: El(Code/pair(Code/ty(Nat), Code/ty(Nat))) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Code/pair(Code/ty(Nat)", "Code/pair(Code/ty(S)")])
+    .by_elaborator_in("/S", |error| {
+        matches!(error, Error::NotStrictlyPositive { .. })
+    });
+}
+
 // **A record that holds itself through a match beside a recursion's call is refused where it is declared.** The field's type is a match stuck on `n` whose arms answer `S(n)` and a call of `R`, which answers `S(n)` again: the walk reads each arm, so the path reaches `S` by either. The control holds itself through `Option` in each arm, and stands.
 #[test]
 fn a_record_holding_itself_through_a_stuck_match_and_a_recursion_is_refused() {

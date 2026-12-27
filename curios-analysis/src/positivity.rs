@@ -199,6 +199,8 @@ pub fn positivity_vectors<D: Driver>(
         structures: BTreeMap::new(),
         members: HashMap::new(),
         forms: HashMap::new(),
+        forcing: Vec::new(),
+        ahead_of_an_arm: 0,
         refused: None,
     };
     for name in names
@@ -223,7 +225,7 @@ pub fn positivity_vectors<D: Driver>(
 ///
 /// A structure is climbed as a recursive group is ([`climb`]), each of its fields and each of the group's members finding what it holds under what the others are known to hold so far, which is nothing at first: so a structure holds itself where the structures its finding names lead back to it, each by its own finding, whichever of the set is read first and whatever a member no field calls would hold. What a finding names is finite, a structure of the program or a binder that stands for the whole climb, a parameter of the structure or of the member read; an arm's binder is its `match`'s own, which nothing is handed an argument at, and is none. A structure outside the set is read off its declaration as the driver holds it. One judged earlier names none of the set but in the arguments it is handed, so it is read for the parameters it holds alone, and not at all where it is handed none; one not judged yet ([`Driver::judged`]) the strict walk has refused already.
 ///
-/// A node one field's walk has entered is not entered again, told apart by its address and held so the address stays the node's, as the strict-positivity walk's [`Entered`] is: a node a second path reaches holds what it held on the first, and a field typed by a tower of tuples, each level naming the one below twice, is walked in its size and not in its paths.
+/// A node one field's walk has entered is not entered again, told apart by its address and held so the address stays the node's, as the strict-positivity walk's [`Entered`] is. On one path it may be a call read by its member's body and on another one unfolded, and either way what it holds was read, so a second path has nothing to add; and a field typed by a tower of tuples, each level naming the one below twice, is walked in its size and not in its paths.
 struct Holding<'d, 'e, D: Driver> {
     driver: &'e mut D,
     declarations: Declarations<'d>,
@@ -233,6 +235,10 @@ struct Holding<'d, 'e, D: Driver> {
     structures: BTreeMap<Global, Rc<OpenedStructure>>,
     members: HashMap<Keyed<RecursionAt>, Rc<Vec<Peeled>>>,
     forms: HashMap<Term, Rc<Form>>,
+    /// The members of a recursion the walk is already inside, innermost last, from the field or the body it began at.
+    forcing: Vec<Member>,
+    /// How many of `forcing` the walk entered ahead of the last arm it opened: those whose call is read by the member's body where it is met again ([`Holding::position_within`]).
+    ahead_of_an_arm: usize,
     /// The first reduction the driver refused, kept for [`positivity_vectors`] to report.
     refused: Option<D::Error>,
 }
@@ -412,7 +418,7 @@ impl<D: Driver> Holding<'_, '_, D> {
             let mut climbed = estimates.clone();
             for ((_, type_), field) in fields.iter().zip(&mut climbed) {
                 let mut reach = Reach::over(params.clone(), *relevant);
-                holding.position(type_, &mut reach);
+                holding.outset(type_, &mut reach);
                 field.join(reach, params);
             }
             climbed
@@ -450,7 +456,7 @@ impl<D: Driver> Holding<'_, '_, D> {
             let mut climbed = estimates.clone();
             for (Peeled { params, body, .. }, member) in members.iter().zip(&mut climbed) {
                 let mut reach = Reach::over(params.clone(), relevant);
-                holding.position(body, &mut reach);
+                holding.outset(body, &mut reach);
                 member.join(reach, params);
             }
             climbed
@@ -504,6 +510,15 @@ impl<D: Driver> Holding<'_, '_, D> {
         Some(form)
     }
 
+    /// Walk `type_`, a field's type or a member's body, into `reach` on a path of its own: what it holds is kept for whoever asks it, so it rests on no member the asking walk is inside.
+    fn outset(&mut self, type_: &Term, reach: &mut Reach) {
+        let path = mem::take(&mut self.forcing);
+        let ahead_of_an_arm = mem::take(&mut self.ahead_of_an_arm);
+        self.position(type_, reach);
+        self.forcing = path;
+        self.ahead_of_an_arm = ahead_of_an_arm;
+    }
+
     /// Walk the field-only position `type_` into `reach`, past every node it entered.
     fn position(&mut self, type_: &Term, reach: &mut Reach) {
         recurse(|| self.position_within(type_, reach))
@@ -523,26 +538,51 @@ impl<D: Driver> Holding<'_, '_, D> {
         {
             return;
         }
+        // A member the path entered ahead of an arm it opened is not forced again: a call in an arm may be at what the arm took apart, so each turn may open an arm of its own and uncover the call one level deeper. With no arm opened since, the call computes at what it is handed, as a type a program writes out does, and a recursion that ends has an end there.
+        let member = rec_member(self.driver, type_);
+        if let Some(called) = member
+            .as_ref()
+            .filter(|member| self.forcing[..self.ahead_of_an_arm].contains(member))
+        {
+            self.meet(type_, called, reach);
+            return;
+        }
         let Some(form) = self.form(type_) else {
             return;
         };
-        let Form { type_, parts } = &*form;
-        // A recursive call reduction left folded, stuck on what it is handed, answers what its body answers at some instance: a structure the body meets is met here, and an argument at a parameter the body holds continues the path, as an argument at a parameter a structure holds does. An argument past the member's leading lambdas, or a field's own past a field ([`placed`]), is read as held, nothing stating what is made of it, as positivity's walk reads it at `Mixed`.
-        if let Some(called) = rec_member(self.driver, type_) {
-            let members = self.members_hold(called.recursion(), reach.relevant);
-            let member = &members[called.index()];
-            reach.structures.extend(&member.structures);
-            let (_, steps) = call_path(type_);
-            for (place, argument) in placed(&steps) {
-                let continues = place
-                    .and_then(|place| member.params.get(place).copied())
-                    .unwrap_or(true);
-                if continues {
-                    self.position(argument, reach);
-                }
-            }
+        if let Some(called) = rec_member(self.driver, &form.type_) {
+            self.meet(&form.type_, &called, reach);
             return;
         }
+        let entered = member.is_some();
+        self.forcing.extend(member);
+        self.read(&form, reach);
+        if entered {
+            self.forcing.pop();
+        }
+    }
+
+    /// Read `type_`, a call of the member `called`, by what the member's body holds.
+    fn meet(&mut self, type_: &Term, called: &Member, reach: &mut Reach) {
+        // A recursive call reduction left folded, stuck on what it is handed, answers what its body answers at some instance: a structure the body meets is met here, and an argument at a parameter the body holds continues the path, as an argument at a parameter a structure holds does. An argument past the member's leading lambdas, or a field's own past a field ([`placed`]), is read as held, nothing stating what is made of it, as positivity's walk reads it at `Mixed`.
+        //
+        // What a parameter is applied to, or taken apart into, is not recorded: the strict walk met this call, or one it is an unfolding of, by a summary that bounds every unfolding ([`Summary`]), so it read such an argument at `Mixed` and refused the set.
+        let members = self.members_hold(called.recursion(), reach.relevant);
+        let member = &members[called.index()];
+        reach.structures.extend(&member.structures);
+        let (_, steps) = call_path(type_);
+        for (place, argument) in placed(&steps) {
+            let continues = place
+                .and_then(|place| member.params.get(place).copied())
+                .unwrap_or(true);
+            if continues {
+                self.position(argument, reach);
+            }
+        }
+    }
+
+    /// Read a position by its form, which is no call of a member.
+    fn read(&mut self, Form { type_, parts }: &Form, reach: &mut Reach) {
         match &**type_ {
             Subterm::Var(var) => {
                 if let Some(free) = var.as_free()
@@ -554,7 +594,11 @@ impl<D: Driver> Holding<'_, '_, D> {
             // Of a function, the result eta applies both sides to fresh binders at, its domain no part of either. A stuck `match` is the arms it reduces to, as the walk for positivity reads one: every instance of the record's parameters takes one of them.
             Subterm::TupleType(_) => self.positions(parts, reach),
             Subterm::FuncType(_) if reach.relevant => self.positions(parts, reach),
-            Subterm::Match(_) if type_.reach() == 0 => self.positions(parts, reach),
+            Subterm::Match(_) if type_.reach() == 0 => {
+                let outside = mem::replace(&mut self.ahead_of_an_arm, self.forcing.len());
+                self.positions(parts, reach);
+                self.ahead_of_an_arm = outside;
+            }
             Subterm::StructType(StructType {
                 name,
                 params: arguments,
