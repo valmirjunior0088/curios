@@ -123,12 +123,12 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
             name,
             at,
             binders,
-            cases,
+            bare,
             ..
         } => {
             let class = match binders.as_slice() {
-                // What a constructor holds is a part of the value, and not what the `let` would run.
-                [binder] if cases.is_empty() => class(binder),
+                // What a pattern takes out of the value is a part of it, and not what the `let` would run.
+                [binder] if *bare => class(binder),
                 _ => None,
             };
             let action = matches!(class, Some(SiteClass::Action | SiteClass::Stranded));

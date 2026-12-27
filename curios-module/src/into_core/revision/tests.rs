@@ -759,10 +759,11 @@ fn zeros_of(unit: &PreparedText) -> Vec<String> {
                     pattern,
                     value,
                     binders,
+                    bare,
                     cases,
                 } => (
                     format!(
-                        "let {name:?} {binders:?} {:?} {:?} {:?}",
+                        "let {name:?} {bare} {binders:?} {:?} {:?} {:?}",
                         placed(*pattern),
                         placed(*value),
                         cases.iter().map(|at| placed(*at)).collect::<Vec<_>>()

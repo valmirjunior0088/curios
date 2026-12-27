@@ -37,6 +37,8 @@ pub enum Unread {
         pattern: Option<Extent>,
         value: Option<Extent>,
         binders: Vec<WrittenBinder>,
+        /// Whether its pattern is its one binder, a name or a `_`, so that what the binder binds is the whole value: a pattern that takes the value apart binds parts of it, however few.
+        bare: bool,
         /// Where each part of its pattern that holds the value to a case stands, a constructor or a structure that writes one within: whether what follows reads that case is elaboration's to say. One written nowhere has no place, and is taken to be read.
         cases: Vec<Option<Extent>>,
     },

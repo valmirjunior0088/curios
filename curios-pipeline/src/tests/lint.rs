@@ -554,6 +554,37 @@ pub let kept(@F: (Type) -> Type, ${premise}x: F(Nat)) -> F(Nat) =>
     }
 }
 
+/// An action a pattern takes out of a value is no action of its `let`, however few its binders: a `!` would run the tuple, which is none.
+#[test]
+fn an_action_taken_out_of_a_value_is_not_its_lets_to_run() {
+    for (bound, told) in [
+        (
+            "said = print(\"a\")",
+            "`said` is an action this program never runs\n  run it with `!`, or delete it",
+        ),
+        (
+            "(said,) = (print(\"a\"),)",
+            "nothing reads this `let`, and its value runs no action\n  delete it",
+        ),
+    ] {
+        let unit = unit_of(&fill!(
+            "use /std/{Io, print}
+
+pub let greet() -> Io({}) =>
+    let ${bound};
+    print(\"ran\\n\");
+",
+            bound
+        ));
+
+        assert_eq!(
+            lints_of(&unit),
+            [format!("unused-let: unused let\n  {told}")],
+            "{bound}"
+        );
+    }
+}
+
 /// A `Test` bound and never run is reported as an `Io` is: no list of types decides it, and an assertion dropped this way would let its test pass. It is an action of the region it stands in, whose monad `Test` is.
 #[test]
 fn a_test_bound_and_never_run_is_reported() {

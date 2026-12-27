@@ -285,6 +285,8 @@ struct LetCandidate {
     /// Where the value is placed ([`Lowered::place`]).
     value: Option<curios_core::Extent>,
     places: Vec<usize>,
+    /// Whether the pattern is its one binder, a name or a `_`.
+    bare: bool,
     /// Where each part of the pattern that holds the value to a case stands ([`held_cases`]).
     cases: Vec<Option<Span>>,
 }
@@ -446,6 +448,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     .and_then(|span| self.context.extent(span)),
                 value: let_.value,
                 binders: let_.places.iter().map(binder).collect(),
+                bare: let_.bare,
                 cases: let_
                     .cases
                     .iter()
@@ -485,6 +488,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             pattern: whole_pattern(&binding.binder),
             value: value.place(),
             places,
+            bare: matches!(&binding.binder, Pattern::Binder(_) | Pattern::Wildcard(_)),
             cases: held_cases(&binding.binder),
         });
     }
