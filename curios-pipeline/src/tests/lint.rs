@@ -273,6 +273,61 @@ pub let greet() -> Io({}) =>
     );
 }
 
+/// An action is told of the `!` where one runs it, and that none does everywhere else: in a function that answers no action, in one that answers an action nothing embeds it in, and in a top-level value, which is no function's body. A `Test` and a `Try` take an `Io` by the edge the library declares, and what a region headed by a variable takes is its function's premise, which is not known to be missing.
+#[test]
+fn an_action_bound_where_no_bang_stands_is_told_so() {
+    let run = "run it with `!`, or delete it";
+    let stranded =
+        "no `!` runs it here: delete it, or bind it in a function whose answer sequences it";
+
+    for (declared, tail, way_out) in [
+        (
+            "(n: /std/Nat) -> /std/Io(/std/Nat) =>",
+            "/std/Io/pure(n)",
+            run,
+        ),
+        (
+            "(n: /std/Nat) -> /std/Test(/std/Nat) =>",
+            "/std/Test/pure(n)",
+            run,
+        ),
+        (
+            "(n: /std/Nat) -> /std/Io/Try(/std/Str, /std/Nat) =>",
+            "/std/Io/Try/pure(n)",
+            run,
+        ),
+        (
+            "(@M: (Type) -> Type, use /std/ops/Monad(M), n: /std/Nat) -> M(/std/Nat) =>",
+            "/std/ops/Monad/pure(n)",
+            run,
+        ),
+        ("(n: /std/Nat) -> /std/Nat =>", "n", stranded),
+        (
+            "(n: /std/Nat) -> /std/Option(/std/Nat) =>",
+            "/std/Option/some(n)",
+            stranded,
+        ),
+        (": /std/Io({}) =", "/std/print(\"b\")", stranded),
+    ] {
+        let unit = unit_of(&fill!(
+            "pub let kept${declared}
+    let said = /std/print(\"a\");
+    ${tail};
+",
+            declared,
+            tail
+        ));
+
+        assert_eq!(
+            lints_of(&unit),
+            [format!(
+                "unused-let: unused let\n  `said` is an action this program never runs\n  {way_out}"
+            )],
+            "{declared}"
+        );
+    }
+}
+
 /// A `Test` bound and never run is reported as an `Io` is: no list of types decides it, and an assertion dropped this way would let its test pass. It is an action of the region it stands in, whose monad `Test` is.
 #[test]
 fn a_test_bound_and_never_run_is_reported() {
@@ -293,7 +348,7 @@ pub let dropped() -> Test({}) =>
     );
 }
 
-/// A fallible operation answers a `Try` over `Io`, a struct of one field holding an action, and is one.
+/// A fallible operation answers a `Try` over `Io`, a struct of one field holding an action, and is one. Nothing embeds it in an `Io`, which would lose its failure, so no `!` runs it in a function that answers one.
 #[test]
 fn a_fallible_action_bound_and_never_run_is_an_action() {
     let unit = unit_of(
@@ -308,7 +363,7 @@ pub let greet() -> Io({}) =>
     assert_eq!(
         lints_of(&unit),
         [
-            "unused-let: unused let\n  `read` is an action this program never runs\n  run it with `!`, or delete it"
+            "unused-let: unused let\n  `read` is an action this program never runs\n  no `!` runs it here: delete it, or bind it in a function whose answer sequences it"
         ]
     );
 }

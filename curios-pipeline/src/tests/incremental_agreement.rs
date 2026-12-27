@@ -458,7 +458,7 @@ pub let make() -> Outer({}) => Outer { inner = Inner { run = Io/pure(()) } };
     assert_eq!(
         lints_of(&whole),
         [
-            "unused-let: unused let\n  `dropped` is an action this program never runs\n  run it with `!`, or delete it"
+            "unused-let: unused let\n  `dropped` is an action this program never runs\n  no `!` runs it here: delete it, or bind it in a function whose answer sequences it"
         ]
     );
     assert_eq!(lints_of(&over), lints_of(&whole));

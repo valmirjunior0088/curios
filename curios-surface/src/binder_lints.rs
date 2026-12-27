@@ -15,6 +15,8 @@ pub enum SiteClass {
     Unit,
     /// An action: a value a `!` would run where the site stands — one whose type reduces to `Io`, to a struct that wraps one in one field and has a `Monad` of its own, or to an application of the monad of the region a `let` stands in.
     Action,
+    /// An action no `!` runs where it is bound, as far as that is known there: outside a function's body, or where the region is no monad's or is of one nothing embeds the action in.
+    Stranded,
 }
 
 /// The lints `sites` come to: each reported, a `_` only where it binds `{}`, less every binder `read` holds of — one a proof the elaborator wrote reads, which is used though no written name reaches it — and every one of `cases`, the binders of the rows `unused-case` reports whole. A `let` none of whose binders is read either way does nothing, whatever its value: it is reported whole, once, and its binders are none of `unused-binder`'s. `class` says what a binder binds where elaboration decided it, which words the way out.
@@ -60,7 +62,9 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
         Unread::Binder { name, at, binder } => {
             let way_out = match class(binder) {
                 Some(SiteClass::Unit) => "write `()` in its name's place",
-                Some(SiteClass::Action) | None => "write `_` in its name's place",
+                Some(SiteClass::Action | SiteClass::Stranded) | None => {
+                    "write `_` in its name's place"
+                }
             };
             let mut lint = Lint::unused(LintKind::UnusedBinder, *at, "binder", name, way_out);
             // A `_` before a name keeps a declaration unused and no binder, which `_` alone does: what another language's habit expects is said where it fails.
@@ -83,8 +87,11 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
         }
         // A `let` that does nothing, underlined at its pattern: its value runs no action, so it is deleted with nothing lost — or, where it holds an action, run as was likely meant.
         Unread::Let { name, at, binders } => {
-            let action =
-                matches!(binders.as_slice(), [binder] if class(binder) == Some(SiteClass::Action));
+            let class = match binders.as_slice() {
+                [binder] => class(binder),
+                _ => None,
+            };
+            let action = matches!(class, Some(SiteClass::Action | SiteClass::Stranded));
             let mut said = Said::line("unused let");
             match (name, action) {
                 (Some(name), true) => {
@@ -104,9 +111,12 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
                     said.stating("nothing reads this `let`, and its value runs no action");
                 }
             }
-            said.stating(match action {
-                true => "run it with `!`, or delete it",
-                false => "delete it",
+            said.stating(match class {
+                Some(SiteClass::Action) => "run it with `!`, or delete it",
+                Some(SiteClass::Stranded) => {
+                    "no `!` runs it here: delete it, or bind it in a function whose answer sequences it"
+                }
+                Some(SiteClass::Unit) | None => "delete it",
             });
             Lint {
                 kind: LintKind::UnusedLet,

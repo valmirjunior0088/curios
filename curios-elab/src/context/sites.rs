@@ -1,13 +1,13 @@
 //! The written sites an elaboration opened, each with the type it was opened at: what is classified where the site's declaration files its record, which the binder lints it is filed with are worded by ([`SiteClass`], [`site_lints`]).
 //!
-//! **A class is a lint's question, which never changes a verdict.** It is decided under an allowance of its own ([`LINT_ALLOWANCE`]), separate from the declaration's budget, which it leaves as it found it; whatever it solves is rolled back and nothing is credited; and an allowance run out is no class. What it reads of other declarations — a struct's fields, whether a monad is one — joins the declaration's trace, so a record a recompile keeps is still true of what it read.
+//! **A class is a lint's question, which never changes a verdict.** It is decided under an allowance of its own ([`LINT_ALLOWANCE`]), separate from the declaration's budget, which it leaves as it found it; whatever it solves is rolled back and nothing is credited; and an allowance run out is no class. What it reads of other declarations — a struct's fields, whether a monad is one, whether one is embedded in another — joins the declaration's trace, so a record a recompile keeps is still true of what it read.
 //!
 //! **Where a site is opened.** A `let`'s binder where `elaborate_let` binds it, against the region its block is checked at; a lambda's parameter where its type is checked; a match pattern's binder where the matrix compiler binds it, by a `let` of its own, as a slot ([`Context::note_pattern_site`]); and a match pattern's `_` where the matrix compiler reads the column it stands at, at the type the column carries off the one it was taken out of, and otherwise at its type inferred under the allowance as a class is decided ([`Context::open_column_site`]). An arm's whole `_` holds no place and opens nothing.
 
 use {
     crate::{
         Context, HeldFrames, LINT_ALLOWANCE, Mode, Resolved, SettledPlace, Traces, elaborate,
-        recorded, reduce_with, site_lints, zonk_solved_term_metas,
+        is_action, may_be_lost, recorded, reduce_with, site_lints, zonk_solved_term_metas,
     },
     curios_core::{
         Bound, Definitions, Extent, Free, Global, HeadKey, Subterm, Term, WitnessKey, WrittenBinder,
@@ -61,8 +61,11 @@ struct Opened {
 /// What a site is opened as, which says what its class is asked for.
 #[derive(Debug, Clone)]
 pub enum Binding {
-    /// A `let`'s binder, which may hold an action: its type is reduced, through the one field of a struct and against the region its block is checked at, where it is (`Some`).
-    Let(Option<Term>),
+    /// A `let`'s binder, which may hold an action: its type is reduced, through the one field of a struct and against the region its block is checked at, where it is (`Some`). `sequences` is whether a `!` may stand there ([`Context::sequences`]), read where the site opens, since the frames that say so have closed where it is classed.
+    Let {
+        region: Option<Term>,
+        sequences: bool,
+    },
     /// A parameter, or a pattern's binder, which a lint asks only whether it binds `{}`: read off its type as it stands, so deciding it reads no declaration and adds nothing to what its declaration's reuse depends on. A `{}` spelled through an alias has no class.
     Slot,
 }
@@ -190,7 +193,10 @@ impl Context<'_> {
                 .contains(&(self.declaration(), place))
         }) {
             true => Binding::Slot,
-            false => Binding::Let(region.cloned()),
+            false => Binding::Let {
+                region: region.cloned(),
+                sequences: self.sequences(),
+            },
         }
     }
 
@@ -472,7 +478,9 @@ impl Context<'_> {
         let mut classes = BTreeMap::<(Option<Global>, u32), Option<SiteClass>>::new();
         for site in opened {
             let class = match &site.binding {
-                Binding::Let(region) => self.class_of(&site.type_, region.as_ref()),
+                Binding::Let { region, sequences } => {
+                    self.class_of(&site.type_, region.as_ref(), *sequences)
+                }
                 Binding::Slot => Self::slot_class(&zonk_solved_term_metas(self, &site.type_)),
             };
             classes
@@ -492,12 +500,24 @@ impl Context<'_> {
     }
 
     /// The class of a site opened at `type_`, decided under [`LINT_ALLOWANCE`] with the declaration's budget set aside, and whatever it solved rolled back.
-    fn class_of(&mut self, type_: &Term, region: Option<&Term>) -> Option<SiteClass> {
+    fn class_of(
+        &mut self,
+        type_: &Term,
+        region: Option<&Term>,
+        sequences: bool,
+    ) -> Option<SiteClass> {
         self.aside(LINT_ALLOWANCE, |context| {
             let mark = context.solution_mark();
             let type_ = zonk_solved_term_metas(context, type_);
             let region = region.map(|region| zonk_solved_term_metas(context, region));
-            let class = context.classify(&type_, region.as_ref());
+            let class = match context.classify(&type_, region.as_ref()) {
+                Some(SiteClass::Action)
+                    if !sequences || context.strands(&type_, region.as_ref()) =>
+                {
+                    Some(SiteClass::Stranded)
+                }
+                class => class,
+            };
             context.rollback_solutions(mark);
             context.end_solutions(mark);
             sample!(SITES_CLASSIFY, context.typing.spend.consumed().units());
@@ -508,7 +528,7 @@ impl Context<'_> {
 
     /// Whether `type_` is an `Io`, or a structure that wraps one in its one field and has a `Monad` of its own: an action wherever it stands, no region having to say so, which nothing but a `!` takes an answer from.
     pub(crate) fn holds_an_io(&mut self, type_: &Term) -> bool {
-        self.class_of(type_, None) == Some(SiteClass::Action)
+        self.class_of(type_, None, true) == Some(SiteClass::Action)
     }
 
     /// What a slot of `type_` is to a lint: `{}` where it is written so, and nothing else asked of it.
@@ -567,6 +587,37 @@ impl Context<'_> {
             });
 
         field.is_some_and(|field| self.wraps_an_io(&field, depth - 1))
+    }
+
+    /// Whether no `!` is known to run an action of type `type_` in `region`, the type a `!` there reads its monad off: the region is no monad's, or it is of another monad than the action, in which no declared edge embeds that one.
+    ///
+    /// **It asks what a `!` asks, and by the heads alone.** An edge that stands and does not fit the two as they are applied is what the `!`, once written, reports. What is not known here strands nothing: no region, one headed by a variable, whose edges its function takes as premises, a type whose reading is refused, and a witness the parser may not have read ([`may_be_lost`]).
+    fn strands(&mut self, type_: &Term, region: Option<&Term>) -> bool {
+        let Some(region) = region else {
+            return false;
+        };
+        let Ok(region) = reduce_with(self, region) else {
+            return false;
+        };
+        match is_action(self, &region) {
+            Ok(true) => {}
+            Ok(false) => return true,
+            Err(_) => return false,
+        }
+        let Ok(type_) = reduce_with(self, type_) else {
+            return false;
+        };
+        let (Some(own), Some(here)) = (HeadKey::of_whnf(&type_), HeadKey::of_whnf(&region)) else {
+            return false;
+        };
+        if own == here {
+            return false;
+        }
+        let lift = Global::Authored(self.syntax().lift.lift.concept.qualifier());
+        let heads = [own, here];
+
+        !self.witness_declared(&lift, &WitnessKey::from(heads.clone()))
+            && !may_be_lost(self, &lift, &heads)
     }
 
     /// Whether a `Monad` witness is declared at `head`: what makes a region headed by it one a `!` sequences in.
