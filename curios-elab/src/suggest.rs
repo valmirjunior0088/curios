@@ -1,8 +1,8 @@
 //! Candidate suggestions for unsolved written goals — the `? ≈` lines of a goal report.
 //!
-//! Two families, both computed by machinery elaboration already runs. *Local fits*: a scope binder whose type may stand at the goal type, asked as `check` asks it and with nothing committed, and a constructor the goal's indices admit (the shared `invert_indices` unifier match elaboration runs for omitted arms, here for the opposite verdict). *Application fits*: a function from the goal's scope, the entry module's definitions, the globals the module already references, or the bindings its `use` declarations imported, whose call is accepted at the goal: read as the author's paste of it is, by the inference any call has, with a hole for each explicit argument, so arguments it solves display filled (`mk(3)`). An explicit slot left open is then offered each scope binder in turn, and the first the call may hold is taken — `Eq/sym(h)` for `Eq()(7, k)` from `h : Eq()(k, 7)` — since a lemma's proof argument is never determined by the goal and almost always *is* a hypothesis in scope. Suggestions are observation-only text the compiler re-checks when the author pastes them, so a wrong candidate costs nothing and checking semantics are untouched.
+//! Two families, both computed by machinery elaboration already runs. *Local fits*: a scope binder whose type may stand at the goal type, asked as `check` asks it and with nothing committed, and a constructor the goal's indices admit (the shared `invert_indices` unifier match elaboration runs for omitted arms, here for the opposite verdict). *Application fits*: a function from the goal's scope, the entry module's definitions, the globals the module already references, the bindings its `use` declarations imported, or the module the goal's type is declared in, whose call is accepted at the goal: read as the author's paste of it is, by the inference any call has, with a hole for each explicit argument, so arguments it solves display filled (`mk(3)`). An explicit slot left open is then offered each scope binder in turn, and the first the call may hold is taken — `Eq/sym(h)` for `Eq()(7, k)` from `h : Eq()(k, 7)` — since a lemma's proof argument is never determined by the goal and almost always *is* a hypothesis in scope. Suggestions are observation-only text the compiler re-checks when the author pastes them, so a wrong candidate costs nothing and checking semantics are untouched.
 //!
-//! A fit is kept only when it says something: a candidate whose head has explicit parameters, none of which the goal pinned or the scope filled, is `Eq/sym(?)` — true of every equation, and an arity rather than a suggestion — so it is dropped. A head whose result is one of its own parameters meets every goal once that parameter is solved to it, so `List/get(?, i)` is dropped too, and such a head is kept only with every explicit argument written. And a call left undecided is kept when what it waits for is exactly the explicit slots still open: `Eq/cong(?, ih)` has its hypothesis placed and its function genuinely unknown, which is the refinement a reader wants, where the same hole-free candidate would have had to convert outright. Pool 1 admits a holed constructor on the same reasoning.
+//! A fit is kept only when it says something: a candidate whose head has explicit parameters, none of which the goal pinned or the scope filled, is `Eq/sym(?)` — true of every equation, and an arity rather than a suggestion — so it is dropped. A head whose result is one of its own parameters meets every goal once that parameter is solved to it, so `List/get(?, i)` is dropped too, and such a head is kept only with every explicit argument written. So is one of the module of the goal's type that nothing else brings: with a hole left it says only that the module has it, and with none it is what makes a value of that type out of what is held, `/std/Path/of_str(s)`. And a call left undecided is kept when what it waits for is exactly the explicit slots still open: `Eq/cong(?, ih)` has its hypothesis placed and its function genuinely unknown, which is the refinement a reader wants, where the same hole-free candidate would have had to convert outright. Pool 1 admits a holed constructor on the same reasoning.
 //!
 //! Every attempt is asked as a report asks ([`Context::asking`]), its solutions rolled back, and a hit is materialized (committed solutions spliced) *before* rollback — the pinned values the display shows would otherwise die with the transaction. Any error skips its candidate: the pass is infallible. Attempts are capped at [`ATTEMPTS`] per goal and the rendered list at [`CANDIDATES`], ranked complete-first, then fewest holes, then pool order.
 //!
@@ -34,13 +34,16 @@ const CANDIDATES: usize = 3;
 /// The attempt cap per goal across the application-fit pools — a hard bound on error-path work, not a completeness promise.
 const ATTEMPTS: usize = 128;
 
+/// The rank of what the module of the goal's type declares and no other pool holds: the last among fits as complete, after every one of a name its reader has at hand.
+const BESIDE: usize = 6;
+
 /// What a goal's report offers: the candidates that fit it, and — where the goal is a bound — what the procedure that would have filled it says of it.
 pub struct Suggestions {
     pub candidates: Vec<Lowered>,
     pub answer: Option<Answer>,
 }
 
-/// A found fit: the display term, its residual hole count, and its pool rank (scope values, constructors, scope functions, module definitions, referenced globals, imported bindings — in that order).
+/// A found fit: the display term, its residual hole count, and its pool rank (scope values, constructors, scope functions, module definitions, referenced globals, imported bindings, and what else the module of the goal's type declares — in that order).
 struct Candidate {
     term: Lowered,
     holes: usize,
@@ -142,11 +145,21 @@ fn suggest_in_scope(
     }
 
     // Pool 1 — constructor and struct-literal fits on the reduced goal type.
-    if let Ok(reduced) = reduce_with(context, goal_type) {
-        constructor_fits(context, goal_type, &reduced, &hole, &mut candidates);
+    let reduced = reduce_with(context, goal_type).ok();
+    if let Some(reduced) = &reduced {
+        constructor_fits(context, goal_type, reduced, &hole, &mut candidates);
     }
+    // What makes a value of the type is asked for only where no value in scope stands at the goal as it is: past one, `/std/Str/to_lower(s)` says of a text held only that there are functions of a text.
+    let made = candidates.iter().all(|candidate| candidate.pool != 0);
+    let family = match reduced.as_deref() {
+        Some(
+            Subterm::InductType(InductType { name, .. })
+            | Subterm::StructType(StructType { name, .. }),
+        ) if made => Some(*name),
+        _ => None,
+    };
 
-    // Pools 2–5 — application fits: scope binders with function types, then the module's own definitions, then the globals its items reference, then the bindings its `use` declarations imported. The imports come last so the attempt cap truncates them first: a program imports far more than it mentions.
+    // Pools 2–6 — application fits: scope binders with function types, then the module's own definitions, then the globals its items reference, then the bindings its `use` declarations imported, then what else the module of the goal's type declares. The imports are tried last so the attempt cap truncates them first: a program imports far more than it mentions.
     let mut attempts = 0usize;
     for (name, _) in telescope {
         if attempts >= ATTEMPTS {
@@ -160,6 +173,7 @@ fn suggest_in_scope(
             goal_type,
             &hole,
             &bound,
+            false,
         ) {
             candidates.push(Candidate {
                 term,
@@ -173,7 +187,7 @@ fn suggest_in_scope(
         .iter()
         .filter_map(|(name, _)| context.member_named(name).copied())
         .collect::<BTreeSet<_>>();
-    for (pool, name) in module_pool(context, written, entry, owner) {
+    for (pool, name) in module_pool(context, written, entry, owner, family.as_ref()) {
         // A fit is pasted as it is written, so a declaration its reader writes by no name is offered in none.
         if members.contains(&name) || !context.reader_writes(&name) {
             continue;
@@ -183,7 +197,15 @@ fn suggest_in_scope(
         }
         attempts += 1;
         let head = Lowered::written(name);
-        let fit = apply_fit(context, telescope, &head, goal_type, &hole, &bound);
+        let fit = apply_fit(
+            context,
+            telescope,
+            &head,
+            goal_type,
+            &hole,
+            &bound,
+            pool == BESIDE,
+        );
         if let Some((term, holes)) = fit {
             candidates.push(Candidate { term, holes, pool });
         }
@@ -235,7 +257,9 @@ fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
     answer.ok().flatten()
 }
 
-/// Pools 3 to 5: the unit's own definitions, then every other global its items reference, then every binding in scope of the owning definition through a `use` that neither earlier pool holds, each a name the context holds a type for. The goal's owning definition is excluded.
+/// Pools 3 to 6: the unit's own definitions, then every other global its items reference, then every binding in scope of the owning definition through a `use` that neither earlier pool holds, each a name the context holds a type for, then what else is declared beside `family`, the goal's type, in the unit in scope that declares it ([`Context::declared_beside`]). The goal's owning definition is excluded.
+///
+/// `family` is `None` for a type no declaration names, an intrinsic's or a function's, which stands in no module. One the unit itself declares brings nothing: what stands beside it is among the unit's own definitions.
 ///
 /// `written` is read for the names it declares and the names its terms mention, never for a type: an item that wrote a goal is among them as it elaborated, in a state of its own, and its type is the context's to give, as every other item's is ([`Context::publish_held`]).
 fn module_pool(
@@ -243,6 +267,7 @@ fn module_pool(
     written: &[Item],
     entry: Option<&Entrypoint>,
     owner: Option<&Global>,
+    family: Option<&Global>,
 ) -> Vec<(usize, Global)> {
     let mut pool = Vec::new();
     let mut own = BTreeSet::new();
@@ -301,6 +326,18 @@ fn module_pool(
             pool.push((5, *global));
         }
     }
+
+    // The module of the goal's type is a few names, and they are what makes a value of it, so they are tried ahead of the others, each at the rank it has: the attempt cap leaves them in however many names the unit declares and imports.
+    let beside = family
+        .map_or_else(Vec::new, |family| context.declared_beside(family))
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+    for global in &beside {
+        if !referenced.contains(global) && !imported.contains(global) {
+            pool.push((BESIDE, *global));
+        }
+    }
+    pool.sort_by_key(|(_, global)| !beside.contains(global));
 
     pool
 }
@@ -485,7 +522,7 @@ fn hidden(context: &Context, call: &Term, slot: usize) -> Argued {
 
 /// One application attempt: the call of `head`, read as the author's paste of it is ([`read_call`]). Every explicit argument is a hole at first, so what the goal pins it pins: `mk(3)` against `Eq()(3, 3)` with a `k : Nat` in scope stays `mk(3)`, not `mk(k)`. Each explicit slot the goal left open, in slot order, is then offered the scope's binders, in binding order, and takes the first that fits: one the call holds with nothing left waiting, read at the goal or, where the goal waits for a slot still open, with nothing expected of it, and with which a call decided without it is still decided. A later hypothesis that would also have fit is not a second candidate, since the cap is three lines and the reader can see the scope.
 ///
-/// Answers the candidate with its hole count where the call is decided but for its holes. Its hidden slots are left out, to be filled again on paste, but a bound nothing proves where the goal stands, which spells `bound`; an open explicit slot spells the shared `hole`, which holds a hidden one's place as `@_`.
+/// Answers the candidate with its hole count where the call is decided but for its holes. Its hidden slots are left out, to be filled again on paste, but a bound nothing proves where the goal stands, which spells `bound`; an open explicit slot spells the shared `hole`, which holds a hidden one's place as `@_`. `wholly` asks for every explicit argument written, as a head whose result is its own parameter is asked for.
 fn apply_fit(
     context: &mut Context,
     telescope: &[(Free, Term)],
@@ -493,6 +530,7 @@ fn apply_fit(
     goal_type: &Term,
     hole: &Lowered,
     bound: &Lowered,
+    wholly: bool,
 ) -> Option<(Lowered, usize)> {
     let asked = asked_by(context, head)?;
     let explicit = asked
@@ -568,7 +606,7 @@ fn apply_fit(
     if holes == 0 && unfilled {
         return None;
     }
-    if asked.answers_a_parameter && (written < explicit || !read.waiting.is_empty()) {
+    if (wholly || asked.answers_a_parameter) && (written < explicit || !read.waiting.is_empty()) {
         return None;
     }
 

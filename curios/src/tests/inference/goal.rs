@@ -209,3 +209,80 @@ fn a_report_inside_a_witness_leaves_out_what_a_call_over_it_gives_back() {
 
     assert!(report.contains("g : Gap(alike(a, b.0))"), "{report}");
 }
+
+/// The program whose `made` takes `held` and leaves a value of `due` as `answer`, under a `use` of `imports`.
+fn made(imports: &str, held: &str, due: &str, answer: &str) -> String {
+    fill!(
+        r#"
+        use /std/{${imports}}
+        let made(held: ${held}) -> ${due} => ${answer};
+        /std/print("ok")
+        "#,
+        imports,
+        held,
+        due,
+        answer,
+    )
+}
+
+/// A goal is offered what the module of its type makes of what is held, whether or not a `use` brought the module, under the name its reader writes it by there, and however many names the program imports ahead of it. Each offer compiles where the goal stood.
+#[test]
+fn a_goal_is_offered_what_its_types_module_makes_of_what_is_held() {
+    for (imports, held, due, offered) in [
+        ("Str, Path", "Str", "Path", "Path/of_str(held)"),
+        ("Str", "Str", "/std/Path", "/std/Path/of_str(held)"),
+        (
+            "Bytes",
+            "Bytes",
+            "/std/Str",
+            "/std/Str/of_bytes_lossy(held)",
+        ),
+        (
+            "Str, List, Map, Char, Path",
+            "Str",
+            "Path",
+            "Path/of_str(held)",
+        ),
+    ] {
+        let report = error(&made(imports, held, due, "?"));
+        assert!(report.contains(&format!("? ≈ {offered}\n")), "{report}");
+        assert_eq!(run(&made(imports, held, due, offered)), b"ok");
+    }
+}
+
+/// Where a value in scope stands at the goal as it is, nothing is made for it, and a function of the program's own keeps its line.
+#[test]
+fn a_goal_a_value_in_scope_meets_is_offered_nothing_its_types_module_makes() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        let pad(_: Nat, text: /std/Str) -> /std/Str => text;
+        let made(held: /std/Str) -> /std/Str => ?;
+        /std/print("ok")
+        "#,
+    );
+
+    assert!(report.contains("? ≈ held\n"), "{report}");
+    assert!(report.contains("? ≈ pad(?, held)\n"), "{report}");
+    assert!(!report.contains("≈ /std/Str/"), "{report}");
+}
+
+/// What no `use` brought is offered only with every explicit argument written, a bound of it open where nothing proves it: `/std/Str/repeat(?, held)` would say of a number held only that the module has it. An intrinsic's type is declared in no module, so a `Nat` is offered nothing the program has not named.
+#[test]
+fn a_goal_is_offered_no_unimported_call_with_an_argument_left_open() {
+    let imported = error(&made("Str", "/std/Nat", "Str", "?"));
+    assert!(imported.contains("? ≈ Str/repeat(?, held)\n"), "{imported}");
+    let unimported = error(&made("Bool", "/std/Nat", "/std/Str", "?"));
+    assert!(!unimported.contains("repeat("), "{unimported}");
+
+    let bounded = error(&made("Nat", "Nat", "/std/tcp/Port", "?"));
+    assert!(
+        bounded.contains("? ≈ /std/tcp/Port/of_nat(held, @?)\n"),
+        "{bounded}"
+    );
+
+    let imported = error(&made("Str", "Str", "/std/Nat", "?"));
+    assert!(imported.contains("? ≈ Str/"), "{imported}");
+    let unimported = error(&made("Bool", "/std/Str", "/std/Nat", "?"));
+    assert!(!unimported.contains('≈'), "{unimported}");
+}
