@@ -254,3 +254,11 @@ fn comments_past_the_last_character_close_the_output() {
 fn a_group_a_comment_arrives_at_the_end_of_stays_flat() {
     assert_eq!(placed(call(), "f(a, b) -- after", 80), "f(a, b) -- after");
 }
+
+/// A mark that carries the cursor over a parenthesis leaves it for the document to write: written, it is that one, and the next is the original's next, with the comment that follows it.
+#[test]
+fn a_parenthesis_a_mark_went_past_is_the_one_the_document_writes_next() {
+    let document = flat([reached(1), pure("("), reached(1), pure("(a) b)")]);
+
+    assert_eq!(placed(document, "(( -- c\na) b)", 80), "(( -- c\n  a) b)");
+}

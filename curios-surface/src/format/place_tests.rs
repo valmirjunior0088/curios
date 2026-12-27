@@ -234,7 +234,58 @@ fn a_comment_keeps_its_place_in_core_text_from_every_position() {
     );
 }
 
-/// How many positions the sweep below steps over between two it tries. The whole of the tree is some fifty thousand positions and two formats each, which is an acceptance measurement rather than a test; a stride prime to every line count walks a different residue through every file.
+/// A line that ends in an opener the tree records, behind another opener: of a lambda or a tuple type's function in a call, a list and a tuple type, of a list in a tuple, and of a lambda behind the parenthesis the grammar asks for around what a call, a projection and an operator begin with, alone, in a call, and one inside another. A canonical file breaks after few of these, so each is written broken.
+const OPENINGS: [&str; 9] = [
+    "let opened: Shape =\n    f((\n        x: Nat) => x);\n",
+    "let opened: Shape =\n    [(\n        x: Nat) => x];\n",
+    "let opened: Type =\n    {(\n        Nat) -> Nat, Nat};\n",
+    "let opened: Shape =\n    ([\n        first], second);\n",
+    "let opened: Shape =\n    ((\n        x: Nat) => x)(second);\n",
+    "let opened: Shape =\n    ((\n        x: Nat) => x)(second)(third);\n",
+    "let opened: Shape =\n    ((\n        x: Nat) => x).field;\n",
+    "let opened: Shape =\n    f(((\n        x: Nat) => x)(second));\n",
+    "let opened: Shape =\n    (((\n        x: Nat) => x)(second) + third) * fourth;\n",
+];
+
+/// A comment written after the last of the openers a line ends in stays after it, riding the line or on the next, whatever parentheses stand before it: it belongs to what that opener opens.
+#[test]
+fn a_comment_after_an_opener_stays_after_it_whatever_the_openers_open() {
+    let wandering = OPENINGS
+        .iter()
+        .flat_map(|source| {
+            let lines = lines(source);
+            [(1, true), (2, false)]
+                .into_iter()
+                .filter_map(|position| misplaced("a.crs", &lines, position, Format::default()))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+
+    assert!(
+        wandering.is_empty(),
+        "{} openings do not keep their comment:\n\n{}",
+        wandering.len(),
+        wandering.join("\n\n")
+    );
+}
+
+/// A comment written after a parenthesis that only groups goes ahead of the term that begins with it: the tree records no such parenthesis, so nothing says that the comment stood inside. A second run leaves it there.
+#[test]
+fn a_comment_after_a_parenthesis_that_only_groups_goes_ahead_of_the_term() {
+    for (held, after) in [
+        ("first + second", " * third"),
+        ("first + second", "!"),
+        ("1", ".0"),
+    ] {
+        let written = format!("let opened: Shape =\n    ( -- why\n        {held}){after};\n");
+        let placed = format!("let opened: Shape =\n    -- why\n    ({held}){after};\n");
+
+        assert_eq!(formatted(&written), placed);
+        assert_eq!(formatted(&placed), placed);
+    }
+}
+
+/// How many positions the sweep below steps over between two it tries. The whole of the tree is some ninety thousand positions, tried again at every admitted format, which is an acceptance measurement rather than a test; a stride prime to every line count walks a different residue through every file.
 const STRIDE: usize = 251;
 
 /// Whether `line` opens a top-level item as a canonical source writes one: a head word at column zero.

@@ -387,6 +387,9 @@ struct Cursor {
     arrived: usize,
     /// The document wrote a character the original does not hold next — a literal spelled another way — so the cursor waits where it is for the next [`Printer::Mark`].
     held: bool,
+    /// What a mark carried the cursor over, from what the document has yet to write of it up to the mark at `marked`. A term that begins with another begins where that one does, inside a parenthesis that only groups it, and the document writes that parenthesis after the outer term's mark: it is the one behind the cursor, and not the next the original holds.
+    unwritten: usize,
+    marked: usize,
 }
 
 impl Cursor {
@@ -395,6 +398,8 @@ impl Cursor {
             offset: 0,
             arrived: 0,
             held: false,
+            unwritten: 0,
+            marked: 0,
         };
         cursor.settle(original);
 
@@ -430,8 +435,44 @@ impl Cursor {
         original.text[self.offset..].chars().next()
     }
 
+    /// The offset past `written` in what a mark carried the cursor over, where only blanks, comments and what the document may leave out stand before it there.
+    fn behind(&self, written: char, original: &Original<'_>) -> Option<usize> {
+        let mut offset = self.unwritten;
+
+        while offset < self.marked {
+            let rest = &original.text[offset..self.marked];
+            let blanks = rest.len() - rest.trim_start().len();
+            if blanks > 0 {
+                offset += blanks;
+                continue;
+            }
+            if let Ok(at) = original
+                .comments
+                .binary_search_by_key(&offset, |comment| comment.at)
+            {
+                offset = original.comments[at].end;
+                continue;
+            }
+
+            let next = rest.chars().next()?;
+            offset += next.len_utf8();
+            if next == written {
+                return Some(offset);
+            }
+            if !(original.dropped)(next) {
+                return None;
+            }
+        }
+
+        None
+    }
+
     /// Bring the cursor to where `written` stands in the original, over what the document left out on the way.
     fn approach(&mut self, written: char, original: &Original<'_>) {
+        if self.behind(written, original).is_some() {
+            return;
+        }
+
         while !self.held {
             match self.next(original) {
                 Some(next) if next == written => return,
@@ -476,6 +517,13 @@ impl Cursor {
 
     /// Step past `written` where the original holds it next.
     fn pass(&mut self, written: char, original: &Original<'_>) {
+        if let Some(past) = self.behind(written, original) {
+            self.unwritten = past;
+            return;
+        }
+        // Whatever the document writes else, it has left out the rest of what a mark went past.
+        self.unwritten = self.marked;
+
         if !self.held && self.next(original) == Some(written) {
             self.offset += written.len_utf8();
             self.settle(original);
@@ -484,6 +532,15 @@ impl Cursor {
 
     /// The document holds the original up to `at`: a hold ends, and a cursor behind it moves up.
     fn reach(&mut self, at: usize, original: &Original<'_>) {
+        // A cursor that was held stood in a literal spelled another way, which the document has written.
+        if self.held {
+            self.unwritten = self.marked;
+        } else if self.offset < at {
+            if self.unwritten >= self.marked {
+                self.unwritten = self.offset;
+            }
+            self.marked = at;
+        }
         self.held = false;
         self.offset = self.offset.max(at);
         self.settle(original);
