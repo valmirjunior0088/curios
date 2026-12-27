@@ -1766,10 +1766,8 @@ impl HostOps for OsHost {
 
             // A non-blocking connect answers at once: `Ok` when the kernel completed it synchronously, as loopback often does, `EINPROGRESS` when it is under way — the socket is re-filed as connecting for a watch to wait on and `socket_finish_connect` to settle — and its refusal otherwise, on which the socket drops. `EINPROGRESS` and `EALREADY` have no `ErrorKind`, so they are matched by errno; an interrupted connect continues asynchronously by POSIX and is filed the same way.
             let (resource, answer) = match socket.connect(&SockAddr::from(address)) {
-                Ok(()) => (Some(OsResource::Connected(socket)), Ok(())),
-                Err(error) if is_errno(&error, rustix::io::Errno::ISCONN) => {
-                    (Some(OsResource::Connected(socket)), Ok(()))
-                }
+                Ok(()) => connected(socket),
+                Err(error) if is_errno(&error, rustix::io::Errno::ISCONN) => connected(socket),
                 Err(error)
                     if is_errno(&error, rustix::io::Errno::INPROGRESS)
                         || is_errno(&error, rustix::io::Errno::ALREADY)
@@ -1801,7 +1799,7 @@ impl HostOps for OsHost {
             let (resource, answer) = match socket.take_error() {
                 Ok(Some(error)) | Err(error) => (None, Err(failure_from_error(error))),
                 Ok(None) => match socket.peer_addr() {
-                    Ok(_) => (Some(OsResource::Connected(socket)), Ok(())),
+                    Ok(_) => connected(socket),
                     Err(error) if is_errno(&error, rustix::io::Errno::NOTCONN) => (
                         Some(OsResource::Connecting(socket)),
                         Err(Failure::WouldBlock),
@@ -2825,6 +2823,28 @@ fn flush_tls<Data>(conn: &mut ConnectionCommon<Data>, mut socket: &Socket) -> Re
     }
 
     Ok(())
+}
+
+/// What a connect that was made comes to: the connected socket, or `ConnectionRefused` where the socket is its own peer, and is dropped.
+///
+/// The system picks the port a connect is made from, and may pick the very one it is made to, where nobody listens on this machine: the two openings then meet and the socket is connected to itself, reading back what it writes. A program that asks again until its server is up comes to that within some thousands of tries. Nobody listened, which is what a refusal says. It is closed by a reset, since the port it stands on is the one the server is to listen at: closed as any other, it would leave the system holding that port for a minute, and the server refused it.
+fn connected(socket: Arc<Socket>) -> (Option<OsResource>, Result<(), Failure>) {
+    // An end the system no longer names is of a connection already over, which its first read says.
+    let itself = matches!(
+        (socket.local_addr(), socket.peer_addr()),
+        (Ok(here), Ok(there)) if here == there
+    );
+
+    match itself {
+        true => {
+            let refused = socket
+                .set_linger(Some(std::time::Duration::ZERO))
+                .map_or_else(failure_from_error, |()| Failure::ConnectionRefused);
+
+            (None, Err(refused))
+        }
+        false => (Some(OsResource::Connected(socket)), Ok(())),
+    }
 }
 
 /// End `socket`'s sending half, leaving it to read what its peer still sends. A connection that is over by then, as one its peer reset is, has nobody to be told of the end: the system answers `ENOTCONN`, which is said as `BrokenPipe`, what a write there comes to once the reset itself was told.

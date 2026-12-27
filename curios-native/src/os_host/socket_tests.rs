@@ -635,6 +635,40 @@ fn a_refused_connect_reports_and_drops_the_socket() {
     assert_eq!(host.handle_read(client, 8), Err(Failure::Closed));
 }
 
+/// A socket connected to itself found nobody listening, and says so: the system may make a connect from the port it is made to, as this one is by binding it there first, and the two openings meet. The port is free at once for the server that is to listen there.
+#[test]
+fn a_connect_that_reaches_itself_is_refused() {
+    let host = OsHost::with_args(vec![]);
+    let client = host.socket_open(Box::from(*b"127.0.0.1:0")).unwrap();
+    let here = locked(&client, |held| match &held.resource {
+        Some(OsResource::Unconnected(socket)) => {
+            let any = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
+            socket.bind(&SockAddr::from(any)).expect("a loopback port");
+            socket
+                .local_addr()
+                .expect("a bound address")
+                .as_socket()
+                .expect("an IP address")
+        }
+        _ => panic!("the socket is filed as unconnected"),
+    })
+    .expect("the socket is filed");
+
+    let blob = here.to_string().into_bytes();
+    let outcome = match host.socket_connect(client.clone(), blob.clone().into()) {
+        Err(Failure::WouldBlock) => {
+            assert!(awaited(&host, &client, false, true));
+            host.socket_finish_connect(client.clone())
+        }
+        other => other,
+    };
+
+    assert_eq!(outcome, Err(Failure::ConnectionRefused));
+    assert_eq!(host.handle_read(client, 8), Err(Failure::Closed));
+    let listener = host.socket_listen(blob.into());
+    host.handle_close(listener.expect("the port is free"));
+}
+
 /// A flush pushes what `rustls` holds: after a TLS upgrade and before any write, the client's hello waits inside `rustls`, and flushing is what puts it on the wire. A standard stream holds nothing here, and a kind no write reaches, as a listener, and an unknown handle are `NotFound`.
 #[test]
 fn a_flush_pushes_what_rustls_holds() {
