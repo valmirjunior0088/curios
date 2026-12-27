@@ -51,6 +51,27 @@ impl Spend {
         self.cut.set(false);
     }
 
+    /// Spend of `allowance` for what is asked aside from this one's judgments: what overtakes this attempt overtakes it too.
+    pub fn aside(&self, allowance: u64) -> Self {
+        Self {
+            overtaken: self.overtaken.clone(),
+            ..Self::new(allowance)
+        }
+    }
+
+    /// Go on from what was asked on `aside`, one [`Spend::aside`] made: where it was cut short, so is this.
+    pub fn resume(&self, aside: &Self) {
+        if aside.is_cut() {
+            self.cut_short();
+        }
+    }
+
+    /// Afford nothing more, the attempt under way overtaken.
+    fn cut_short(&self) {
+        self.cut.set(true);
+        self.remaining.set(0);
+    }
+
     /// Whether the attempt under way was cut short: what it concludes is no conclusion of its declaration.
     pub fn is_cut(&self) -> bool {
         self.cut.get()
@@ -69,8 +90,7 @@ impl Spend {
         if let Some(overtaken) = &self.overtaken
             && overtaken.load(Ordering::Relaxed)
         {
-            self.cut.set(true);
-            self.remaining.set(0);
+            self.cut_short();
         }
 
         match self.remaining.get().checked_sub(cost.get()) {
@@ -121,6 +141,11 @@ impl Spend {
         self.remaining.set(self.budget);
         self.depth.set(0);
         self.peak_depth.set(0);
+    }
+
+    /// The units each declaration may spend.
+    pub fn budget(&self) -> u64 {
+        self.budget
     }
 
     /// What the declaration being elaborated has consumed so far.

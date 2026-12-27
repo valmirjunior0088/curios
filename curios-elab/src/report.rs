@@ -512,10 +512,10 @@ fn parting(
         above = pair;
         reduced_above = came;
     }
-    // Two numbers a law holds equal are what parted, wherever inside them the comparison stopped: the innermost such pair, since the ones around it are equal by it.
+    // Two numbers a law holds equal are what parted, wherever inside them the comparison stopped: the innermost such pair, since the ones around it are equal by it. Where the report's budget ends ahead of the answer the pair is told as apart, which it is.
     let by_law = candidates
         .iter()
-        .rposition(|([this, that], _)| equal_by_law(reporting, this, that));
+        .rposition(|([this, that], _)| equal_by_law(reporting, this, that).unwrap_or(false));
     if let Some(index) = by_law {
         let (pair, unfolded) = &candidates[index];
         if let Some(parted) = shown_apart(reporting, pair.each_ref(), unfolded.clone()) {

@@ -271,22 +271,24 @@ impl Facts {
         Respelling::of(&self.spelled)
     }
 
-    /// The operands written beneath the operands as stated, each beside its reduct ([`name_within`]): what a report names an atom by where no operand as stated spells it. Asked once the search is over and only for a report, since what it reduces changes how a search reads what it has yet to: the head of a recursive call, opened, leaves the call read as its unfolding from then on.
-    pub fn beneath(&self, context: &mut Context) -> Result<Vec<(Term, Term)>, Error> {
-        let mut named = Vec::new();
-        let (mut looked, mut read) = (HashSet::new(), HashSet::new());
-        for (_, stated) in &self.spelled {
-            name_within(context, stated, &mut named, &mut looked, &mut read)?;
-        }
-        Ok(named)
+    /// Each reduct an operand was read through, beside the operand as stated.
+    pub fn spelled(&self) -> &[(Term, Term)] {
+        &self.spelled
+    }
+}
+
+/// The operands written beneath those `spelled` holds as stated, each beside its reduct ([`name_within`]): what a report names an atom by where no operand as stated spells it. Asked as a report is made, since the words it finds are a report's alone. An operand whose reading fails names nothing beneath it, but for a spent budget, which is handed up.
+pub fn names_beneath(
+    context: &mut Context,
+    spelled: &[(Term, Term)],
+) -> Result<Vec<(Term, Term)>, Error> {
+    let mut named = Vec::new();
+    let (mut looked, mut read) = (HashSet::new(), HashSet::new());
+    for (_, stated) in spelled {
+        name_within(context, stated, &mut named, &mut looked, &mut read).probed()?;
     }
 
-    /// Every spelling a report writes a counterexample's atoms through, a spelling before any that would stand for the same reduct after it: the operands as stated, then the names beneath them ([`Facts::beneath`]), where a reading of them runs out leaving them out.
-    pub fn report_spellings(&self, context: &mut Context) -> Vec<(Term, Term)> {
-        let mut spellings = self.spelled.clone();
-        spellings.extend(self.beneath(context).unwrap_or_default());
-        spellings
-    }
+    Ok(named)
 }
 
 /// Reducts, each beside the operand stated in its place, in the order they are written back: an outer reduct before one inside it. A reduct spelled twice takes its first spelling: two equal reducts would each hold the other, and every reduct inside them, unreplaced. Ordered once, for every term written through it.

@@ -3,21 +3,21 @@
 //! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it. What the check of a proof the procedure wrote said is the one thing said otherwise ([`Conclusion::Rejected`]): it is about the compiler, so it is said where the check stands, in Curios/Core proper, as a certifier refusal is.
 
 use {
-    super::{Facts, Origin, Rational, Respelling},
+    super::{Facts, Origin, Rational, Respelling, names_beneath},
     crate::{
-        Atoms, Binders, Context, Integral, Monomial, Opened, Polynomial, Reported, goal_shown,
-        reduce_with, synth_neutral, zonk_solved_term_metas,
+        Atoms, Binders, Context, Error, HeldFrames, Integral, Monomial, Opened, Polynomial,
+        Reported, goal_shown, is_prop, reduce_with, synth_neutral, zonk_solved_term_metas,
     },
     curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
-    curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Proj, Subterm, Term},
+    curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Probe, Proj, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
     std::{rc::Rc, slice},
 };
 
-/// Why the procedure proved nothing.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// Why the procedure proved nothing: what its search left, and what the report of it has yet to ask (`Asks`), which a refusal nobody shows never asks.
+#[derive(Clone, Debug, Default)]
 pub struct Refusal {
     /// The facts it considered, each spelled as the comparison it states, beside where it came from. That a natural is at least zero, and what an operation defines, are left out: they hold of every program, and naming them buries the facts a reader can act on.
     considered: Vec<(Origin, Reported)>,
@@ -37,6 +37,23 @@ pub struct Refusal {
     goal: Option<Box<Reported>>,
     /// The flow out of the judgment of the bound that concluded with this refusal, where a hearing drew one ([`Held::flow_out`](curios_tracing::Held::flow_out)): what the judgment of the hole the bound leaves ends, reading the refusal beneath itself.
     flow: Option<u64>,
+    /// What the report asks past what the search left, until it is made ([`Refusal::show`]): none where the bound was not searched.
+    asks: Option<Box<Asks>>,
+    /// Whether the budget the report asked on was spent before each question had its answer.
+    unanswered: bool,
+}
+
+/// What the report of a refused search asks that reading what the search left does not answer, held as [`Pending`](crate::Pending) holds any other report's: computing it where the search refuses would spend the budget the bound is judged on, for words that may never be read.
+#[derive(Clone, Debug)]
+struct Asks {
+    /// The frames the bound was searched on, which its questions are asked on: the reader of a report that holds another's refusal stands elsewhere.
+    frames: HeldFrames,
+    /// The statements the reader passed over that mention a local the bound does, each beside where it came from: which of them are propositions is asked.
+    passed: Vec<(Origin, Reported)>,
+    /// Each reduct an operand was read through, beside the operand as stated: what an atom is written as, and beneath which its other names are looked for ([`names_beneath`]).
+    spelled: Vec<[Reported; 2]>,
+    /// Each atom a counterexample gives a value of its own, whatever products it values beside them, in the order the atoms were read: two of them apart may be equal by a law of the ring ([`equal_by_a_law`]).
+    valued: Vec<(Reported, Rational)>,
 }
 
 /// One of the two sides of a conjunction.
@@ -106,11 +123,19 @@ impl Valued {
         }
     }
 
+    /// The integer the search found, where it found one and no literal has been written for it.
+    fn integer(&self) -> Option<&Integer> {
+        match self {
+            Valued::Number(number) => number.integer(),
+            Valued::Literal(_) => None,
+        }
+    }
+
     /// The value of `atom` as a report shows it: an integer an atom of `Int` takes as its literal, which is signed.
     fn show(&mut self, context: &mut Context, atom: &Term) {
         if let Valued::Number(number) = self
             && let Some(integer) = number.integer()
-            && carrier_at(context, atom) == Some(Integral::Integer)
+            && matches!(carrier_at(context, atom), Ok(Some(Integral::Integer)))
         {
             *self = Valued::Literal(Lowered::num_lit(Numeral::Integer(integer.clone())));
         }
@@ -121,8 +146,6 @@ impl Valued {
 pub enum SearchOutcome {
     /// Values that satisfy the facts and falsify the goal, or none where the search that would name them ran out of its cap.
     Counterexample(Option<Vec<(Monomial, Rational)>>),
-    /// Two atoms the values found hold apart and a law of the ring holds equal ([`equal_calls`]).
-    Equal([Term; 2]),
     Exhausted(usize),
     Unwritten,
     Rejected(Said),
@@ -164,6 +187,10 @@ impl Refusal {
 
     pub fn flow(&self) -> Option<u64> {
         self.flow
+    }
+
+    pub fn unanswered(&self) -> bool {
+        self.unanswered
     }
 
     /// This refusal as the conclusion of the judgment `flow` leads out of: the outermost bound's, a conjunct's refusal handed up through its conjunction's.
@@ -243,7 +270,7 @@ impl Refusal {
             .chain(self.goal.as_deref())
     }
 
-    /// [`Refusal::terms`], each to be written over.
+    /// [`Refusal::terms`], each to be written over, and those the report has yet to ask of (`Asks`).
     pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         let Self {
             considered,
@@ -251,6 +278,7 @@ impl Refusal {
             conclusion,
             conjunct,
             goal,
+            asks,
             ..
         } = self;
         let (values, wanted, law): (&mut [(Reported, Valued)], &mut [Reported], &mut [Reported]) =
@@ -273,10 +301,44 @@ impl Refusal {
             .chain(law)
             .chain(conjunct.as_deref_mut())
             .chain(goal.as_deref_mut())
+            .chain(asks.iter_mut().flat_map(|asks| {
+                let Asks {
+                    frames: _,
+                    passed,
+                    spelled,
+                    valued,
+                } = &mut **asks;
+
+                passed
+                    .iter_mut()
+                    .flat_map(|(from, statement)| from.terms_mut().chain([statement]))
+                    .chain(spelled.iter_mut().flatten())
+                    .chain(valued.iter_mut().map(|(atom, _)| atom))
+            }))
     }
 
-    /// Show every term the refusal spells as a report shows a term ([`goal_shown`]), the context standing where the report's reader does. A refusal is made while its bound is tried, in an attempt that may be dropped, so its terms are shown where the report that holds it is made, after its atoms are respelled ([`Refusal::respelled`]), which reads them as they are held.
+    /// Ask what the report asks past what the search left, and show every term the refusal spells as a report shows a term ([`goal_shown`]), the context standing where the report's reader does. A refusal is made while its bound is tried, in an attempt that may be dropped, so both wait for the report that holds it.
+    ///
+    /// The questions are asked on the frames the bound was searched on, and on a budget of their own: a value long to compute takes nothing from what the rest of the report is shown on.
     pub(crate) fn show(&mut self, context: &mut Context) {
+        if let Some(asks) = self.asks.take() {
+            let Asks {
+                frames,
+                passed,
+                spelled,
+                valued,
+            } = *asks;
+            let spelled = spelled
+                .iter()
+                .map(|[reduct, stated]| (reduct.held().clone(), stated.held().clone()))
+                .collect::<Vec<_>>();
+            let asked = context.aside_whole(|context| {
+                context.standing_on(&frames, |context| {
+                    self.ask(context, passed, &spelled, &valued)
+                })
+            });
+            self.unanswered = asked.is_err();
+        }
         if let Conclusion::Counterexample(values) = &mut self.conclusion {
             for (atom, value) in values {
                 value.show(context, atom.held());
@@ -287,74 +349,113 @@ impl Refusal {
         }
     }
 
-    /// The refusal with the atoms its search named written through `spelled`, each reduct as the operand stated beside it, in one pass ([`Respelling`]): an outer reduct is replaced before one inside it, whichever reading found either.
-    pub(super) fn respelled(self, spelled: &[(Term, Term)]) -> Self {
-        let respelling = Respelling::of(spelled);
-        self.rewritten(|atom| respelling.write(atom))
-    }
+    /// Ask which of the statements `passed` over are propositions, what else the atoms of the values the search found are written as ([`names_beneath`]), whether a law of the ring holds two of those atoms equal ([`equal_by_a_law`]), and, where none is known to, whether a program takes the values ([`confirmed`]): the last two, which may take longest to compute, after the others, so that they cost the report no answer but their own. A failure is a spent budget's, and what was answered before it stands: the values are then told as the search found them.
+    fn ask(
+        &mut self,
+        context: &mut Context,
+        passed: Vec<(Origin, Reported)>,
+        spelled: &[(Term, Term)],
+        valued: &[(Reported, Rational)],
+    ) -> Result<(), Error> {
+        // Held and not returned on, since the values are written whatever it left unanswered.
+        let told = passed.into_iter().try_for_each(|(from, statement)| {
+            if is_prop(context, statement.held())
+                .probed()?
+                .unwrap_or(false)
+            {
+                self.unread.push((from, statement));
+            }
 
-    /// The refusal with each atom its search named as `write` writes it: a counterexample's, or the two a law holds equal.
-    pub(super) fn rewritten(mut self, mut write: impl FnMut(&Term) -> Term) -> Self {
-        match &mut self.conclusion {
-            Conclusion::Counterexample(values) => {
-                for (atom, _) in values {
-                    atom.rewrite(&mut write);
-                }
-            }
-            Conclusion::Equal(equal) => {
-                for call in &mut equal.calls {
-                    call.rewrite(&mut write);
-                }
-            }
-            _ => {}
+            Ok::<_, Error>(())
+        });
+        if valued.is_empty() && !matches!(self.conclusion, Conclusion::Counterexample(_)) {
+            return told;
         }
-        self
+
+        let named = names_beneath(context, spelled);
+        // In one pass through every spelling the report has, so an outer reduct is replaced before one inside it whichever reading found either: the operands as stated, then the names beneath them.
+        let spellings = spelled
+            .iter()
+            .chain(named.iter().flatten())
+            .cloned()
+            .collect::<Vec<_>>();
+        let respelling = Respelling::of(&spellings);
+        let equal = equal_by_a_law(context, valued);
+        // No program takes values two atoms of which a law holds equal, so nothing else is asked of them.
+        if let Ok(Some(calls)) = equal {
+            let syntax = context.syntax();
+            self.conclusion = Conclusion::Equal(Box::new(EqualCalls {
+                calls: calls.map(|call| respelling.write(&call).into()),
+                law: [syntax.entailment.prove, syntax.equality.cong].map(Reported::declaration),
+            }));
+
+            return told.and(named.map(drop));
+        }
+        let Conclusion::Counterexample(values) = &mut self.conclusion else {
+            // No value is named, so what the atoms are written as is told of none.
+            return told.and(equal.map(drop));
+        };
+        // Where the budget ended ahead of the law, two of the values may be apart that no program parts: nothing confirms them.
+        let taken = match equal {
+            Ok(_) => confirmed(context, values),
+            Err(error) => Err(error),
+        };
+        self.confirmed = matches!(taken, Ok(true));
+        if self.confirmed {
+            leave_out_what_follows(values);
+        }
+        for (atom, value) in values {
+            if let Valued::Number(number) = &*value {
+                let told = given(context, atom.held(), number);
+                (*atom, *value) = told;
+            }
+            atom.rewrite(|atom| respelling.write(atom));
+        }
+
+        told.and(named.map(drop)).and(taken.map(drop))
     }
 
-    /// The report of a search over `facts`, read over `atoms`, that ended in `outcome`, beside `passed`, the propositions the reader passed over that mention the bound.
+    /// The refusal of a search over `facts`, read over `atoms`, that ended in `outcome` where the context stands, `passed` being the statements the reader passed over that mention a local the bound does.
     pub(super) fn of(
-        context: &Context,
+        context: &mut Context,
         facts: &Facts,
         atoms: &Atoms,
         outcome: SearchOutcome,
         absurd: bool,
-        confirmed: bool,
-        passed: Vec<(Origin, Term)>,
+        passed: Vec<(Origin, Reported)>,
     ) -> Self {
-        let considered = considered(facts);
-        let outcome = match outcome {
-            SearchOutcome::Counterexample(Some(assignment)) => {
-                counterexample(context, atoms, &assignment, confirmed)
-            }
+        let outcome = outcome.factored();
+        let valued = valued(atoms, &outcome);
+        let conclusion = match outcome {
+            SearchOutcome::Counterexample(Some(assignment)) => counterexample(atoms, &assignment),
             SearchOutcome::Counterexample(None) => Conclusion::Undecided,
-            SearchOutcome::Equal(calls) => {
-                let syntax = context.syntax();
-                Conclusion::Equal(Box::new(EqualCalls {
-                    calls: calls.map(Reported::from),
-                    law: [syntax.entailment.prove, syntax.equality.cong].map(Reported::declaration),
-                }))
-            }
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
             SearchOutcome::Unwritten => Conclusion::Unwritten,
             SearchOutcome::Rejected(checked) => Conclusion::of_unchecked(context, checked),
         };
+        let spelled = facts
+            .spelled()
+            .iter()
+            .map(|(reduct, stated)| [reduct.clone().into(), stated.clone().into()])
+            .collect();
+
         Refusal {
-            considered,
+            considered: considered(facts),
             unread: facts
                 .unread()
                 .iter()
                 .filter(|(from, _)| from.is_reported())
-                .cloned()
-                .chain(passed)
-                .map(|(from, statement)| (from, statement.into()))
+                .map(|(from, statement)| (from.clone(), statement.clone().into()))
                 .collect(),
-            conclusion: outcome,
+            conclusion,
             absurd,
-            confirmed,
-            conjunct: None,
-            halves: Vec::new(),
-            goal: None,
-            flow: None,
+            asks: Some(Box::new(Asks {
+                frames: context.hold_frames(),
+                passed,
+                spelled,
+                valued,
+            })),
+            ..Refusal::default()
         }
     }
 }
@@ -387,7 +488,7 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
 }
 
 /// What the procedure that proves a bound from the facts in scope says of a written goal that is a bound, for the goal's report: the procedure is what would have filled the goal had it been left out, so it answers the goal too.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum Answer {
     /// The bound holds, by reduction or from the facts in scope, which are named as a refusal names those it considered.
     Follows(Vec<(Origin, Reported)>),
@@ -468,51 +569,70 @@ impl SearchOutcome {
         });
         SearchOutcome::Counterexample(Some(assignment))
     }
-
-    /// The outcome, or the first two of a counterexample's atoms it gives values apart and a law of the ring holds equal, which no program tells apart ([`equal_calls`]): the search reads each call as a number of its own, and applies no law inside one.
-    pub fn held_to_laws(self, context: &mut Context, atoms: &Atoms) -> Self {
-        let SearchOutcome::Counterexample(Some(assignment)) = &self else {
-            return self;
-        };
-        let values = assignment
-            .iter()
-            .filter_map(|(monomial, value)| match monomial.atoms() {
-                [atom] => Some((*atom, value)),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        for (index, (this, value)) in values.iter().enumerate() {
-            for (that, other) in &values[index + 1..] {
-                let [first, second] =
-                    [this.min(that), this.max(that)].map(|atom| atoms.term(*atom));
-                if value != other && equal_calls(context, first, second) {
-                    return SearchOutcome::Equal([first.clone(), second.clone()]);
-                }
-            }
-        }
-        self
-    }
 }
 
-/// Whether `this` and `that`, two numbers no computation makes one, are equal at every value by the laws of the ring: both of one carrier, and one polynomial over the atoms they are read at. Asked for a report, so a reading its budget refuses says that nothing is known of the two.
-pub fn equal_by_law(context: &mut Context, this: &Term, that: &Term) -> bool {
-    let Some(carrier) = carrier_at(context, this) else {
-        return false;
+/// Each atom `outcome` gives a value of its own where it is a counterexample, in the order the atoms were read.
+fn valued(atoms: &Atoms, outcome: &SearchOutcome) -> Vec<(Reported, Rational)> {
+    let SearchOutcome::Counterexample(Some(assignment)) = outcome else {
+        return Vec::new();
     };
-    if carrier_at(context, that) != Some(carrier) {
-        return false;
+    let mut values = assignment
+        .iter()
+        .filter_map(|(monomial, value)| match monomial.atoms() {
+            [atom] => Some((*atom, value)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    values.sort_by_key(|(atom, _)| *atom);
+
+    values
+        .into_iter()
+        .map(|(atom, value)| (atoms.term(atom).clone().into(), value.clone()))
+        .collect()
+}
+
+/// The first two of `valued`, the atoms a counterexample gives a value, that it gives values apart and a law of the ring holds equal, which no program tells apart ([`equal_calls`]): the search reads each call as a number of its own, and applies no law inside one. A spent budget is handed up, since it says nothing of the pairs left.
+fn equal_by_a_law(
+    context: &mut Context,
+    valued: &[(Reported, Rational)],
+) -> Result<Option<[Term; 2]>, Error> {
+    for (index, (this, value)) in valued.iter().enumerate() {
+        for (that, other) in &valued[index + 1..] {
+            if value != other && equal_calls(context, this.held(), that.held())? {
+                return Ok(Some([this.held().clone(), that.held().clone()]));
+            }
+        }
+    }
+
+    Ok(None)
+}
+
+/// Whether `this` and `that`, two numbers no computation makes one, are known equal at every value by the laws of the ring: both of one carrier, and one polynomial over the atoms they are read at. A spent budget is handed up, since it says nothing of the two.
+pub fn equal_by_law(context: &mut Context, this: &Term, that: &Term) -> Result<bool, Error> {
+    let Some(carrier) = carrier_at(context, this)? else {
+        return Ok(false);
+    };
+    if carrier_at(context, that)? != Some(carrier) {
+        return Ok(false);
     }
     let mut atoms = Atoms::default();
-    let [this, that] = [this, that].map(|side| {
-        let reading = atoms.read(context, carrier, side).ok()?;
-        Polynomial::of(context, &reading).ok()
-    });
+    let mut read = |side: &Term| -> Result<Option<Polynomial>, Error> {
+        let Some(reading) = atoms.read(context, carrier, side).probed()? else {
+            return Ok(None);
+        };
 
-    this.is_some() && this == that
+        Polynomial::of(context, &reading)
+            .probed()
+            .map_err(|refusal| Error::reduce_exhausted(side.clone(), refusal))
+    };
+    let this = read(this)?;
+    let that = read(that)?;
+
+    Ok(this.is_some() && this == that)
 }
 
 /// Whether `this` and `that` are one function, or one operation, at arguments each the same or equal by a law of the ring ([`equal_by_law`]), so that the two are equal whatever the function is. Two terms of any other form are not asked about, and two proofs an operation holds of its bound are one.
-fn equal_calls(context: &mut Context, this: &Term, that: &Term) -> bool {
+fn equal_calls(context: &mut Context, this: &Term, that: &Term) -> Result<bool, Error> {
     let [this, that] = [this, that].map(|side| zonk_solved_term_metas(context, side));
     let pairs = match (&*this, &*that) {
         (Subterm::Apply(this), Subterm::Apply(that))
@@ -525,7 +645,7 @@ fn equal_calls(context: &mut Context, this: &Term, that: &Term) -> bool {
         }
         (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
             let Some(operands) = written_congruence(this, that) else {
-                return false;
+                return Ok(false);
             };
             let bound = this.bound_slot();
             operands
@@ -535,23 +655,23 @@ fn equal_calls(context: &mut Context, this: &Term, that: &Term) -> bool {
                 .map(|(_, Obligation { this, that, .. })| (this, that))
                 .collect()
         }
-        _ => return false,
+        _ => return Ok(false),
     };
 
-    pairs.iter().all(|(this, that)| {
-        this == that
-            || equal_by_law(context, this, that)
-            || recurse(|| equal_calls(context, this, that))
-    })
+    for (this, that) in &pairs {
+        let equal = this == that
+            || equal_by_law(context, this, that)?
+            || recurse(|| equal_calls(context, this, that))?;
+        if !equal {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
 }
 
-/// Each atom's term and value, where every unknown is an atom, and [`Conclusion::Undecided`] where one is a product. An atom is the reduct the view read, written as its operands state it once every spelling a report has is known ([`Refusal::respelled`]). `confirmed` says that a program takes the values: where none is known to, every atom is named, to show what the search read. Each is said as its reader writes it ([`given`]).
-fn counterexample(
-    context: &Context,
-    atoms: &Atoms,
-    assignment: &[(Monomial, Rational)],
-    confirmed: bool,
-) -> Conclusion {
+/// Each atom's term and value, where every unknown is an atom, and [`Conclusion::Undecided`] where one is a product. An atom is the reduct the view read and its value the number the search found: both are written as their reader would write them once the report is made ([`Refusal::ask`]).
+fn counterexample(atoms: &Atoms, assignment: &[(Monomial, Rational)]) -> Conclusion {
     if assignment
         .iter()
         .any(|(monomial, _)| monomial.atoms().len() != 1)
@@ -564,25 +684,34 @@ fn counterexample(
         .map(|(monomial, value)| (monomial.atoms()[0], value))
         .collect::<Vec<_>>();
     values.sort_by_key(|(atom, _)| *atom);
-    let values = values
-        .into_iter()
-        .map(|(atom, value)| (atoms.term(atom).clone(), value))
-        .collect::<Vec<_>>();
-    // An operation of the carriers' arithmetic over another atom — `List/length(xs) - 1` beside `List/length(xs)` — is what the operation makes of that one, and in values a program takes, its value follows from theirs: named beside them, the two read as a contradiction to a reader who does not know how the operation is defined. Where no program takes the values, the atom is what shows it, `Nat/pow(2, n) = 1` beside `n = 1`, and stays. A call is no such operation, whatever it names inside it: the search reads it as an unknown of its own, and so does its reader.
-    let held = |atom: &Term| {
-        confirmed
-            && matches!(&**atom, Subterm::Intrinsic(_))
-            && values
-                .iter()
-                .any(|(other, _)| other != atom && atom.replace_term(other, atom) != *atom)
-    };
+
     Conclusion::Counterexample(
         values
-            .iter()
-            .filter(|(atom, _)| !held(atom))
-            .map(|(atom, value)| given(context, atom, value))
+            .into_iter()
+            .map(|(atom, value)| {
+                (
+                    atoms.term(atom).clone().into(),
+                    Valued::Number(value.clone()),
+                )
+            })
             .collect(),
     )
+}
+
+/// Leave out of `values`, which a program takes, each that follows from the others. An operation of the carriers' arithmetic over another atom — `List/length(xs) - 1` beside `List/length(xs)` — is what the operation makes of that one: named beside it, the two read as a contradiction to a reader who does not know how the operation is defined. Where no program takes the values, the atom is what shows it, `Nat/pow(2, n) = 1` beside `n = 1`, and stays. A call is no such operation, whatever it names inside it: the search reads it as an unknown of its own, and so does its reader.
+fn leave_out_what_follows(values: &mut Vec<(Reported, Valued)>) {
+    let atoms = values
+        .iter()
+        .map(|(atom, _)| atom.held().clone())
+        .collect::<Vec<_>>();
+    values.retain(|(atom, _)| {
+        let atom = atom.held();
+
+        !matches!(&**atom, Subterm::Intrinsic(_))
+            || !atoms
+                .iter()
+                .any(|other| other != atom && atom.replace_term(other, atom) != *atom)
+    });
 }
 
 /// `atom` at `value`, the number a counterexample gives it, as a reader writes the two: the character or the byte the number is read off beside its literal, where it is one's, and any other atom beside the number, which a report made of it reads at the atom's type ([`Valued::show`]).
@@ -631,35 +760,30 @@ fn byte_at(value: &Integer) -> Option<u8> {
     u8::try_from(&count).ok()
 }
 
-/// The carrier `atom` is a number of, read off its type where what it is says one. A reading the report's budget refuses says none, and the number is then told as the search found it, which it is.
-fn carrier_at(context: &mut Context, atom: &Term) -> Option<Integral> {
-    let Ok(Some(type_)) = synth_neutral(context, &Binders::default(), &Opened::default(), atom)
-    else {
-        return None;
+/// The carrier `atom` is a number of, read off its type where what it is says one. A spent budget is handed up.
+fn carrier_at(context: &mut Context, atom: &Term) -> Result<Option<Integral>, Error> {
+    let type_ = synth_neutral(context, &Binders::default(), &Opened::default(), atom)
+        .probed()
+        .map_err(|refusal| Error::reduce_exhausted(atom.clone(), refusal))?
+        .flatten();
+    let Some(type_) = type_ else {
+        return Ok(None);
     };
-    let Ok(carrier) = reduce_with(context, &type_) else {
-        return None;
-    };
+    let carrier = reduce_with(context, &type_).probed()?;
 
-    Integral::of(&carrier)
+    Ok(carrier.as_ref().and_then(Integral::of))
 }
 
-/// Whether a program is sure to take `outcome`'s values, where it is a counterexample: each is an integer, no unknown is a product, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.
+/// Whether a program is sure to take `values`, what a counterexample gives its atoms: each is an integer, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.
 ///
-/// What this does not confirm a report says as the search found it, since the search reads each atom as a number of its own: `x - y` at one past `x` is a value no program takes, and a call whose argument is given no value may take its value or may not. Asked once the search is over and only for a report, as what a report names an atom by is ([`Facts::beneath`]); a reduction that fails confirms nothing.
-pub fn confirmed(context: &mut Context, atoms: &Atoms, outcome: &SearchOutcome) -> bool {
-    let SearchOutcome::Counterexample(Some(assignment)) = outcome else {
-        return false;
-    };
-    let values = assignment
+/// What this does not confirm a report says as the search found it, since the search reads each atom as a number of its own: `x - y` at one past `x` is a value no program takes, and a call whose argument is given no value may take its value or may not. A reduction that fails confirms nothing, but for one the budget refuses, which says nothing of the values and is handed up.
+fn confirmed(context: &mut Context, values: &[(Reported, Valued)]) -> Result<bool, Error> {
+    let values = values
         .iter()
-        .map(|(monomial, value)| match monomial.atoms() {
-            [atom] => Some((atoms.term(*atom).clone(), value.integer()?.clone())),
-            _ => None,
-        })
+        .map(|(atom, value)| Some((atom.held().clone(), value.integer()?.clone())))
         .collect::<Option<Vec<_>>>();
     let Some(values) = values else {
-        return false;
+        return Ok(false);
     };
 
     // Each variable at its value, as a literal of the carrier its binder is typed at.
@@ -667,14 +791,14 @@ pub fn confirmed(context: &mut Context, atoms: &Atoms, outcome: &SearchOutcome) 
     for (term, value) in &values {
         if let Subterm::Var(var) = &**term
             && let Some(free) = var.as_free()
-            && let Some(literal) = literal(context, free, value)
+            && let Some(literal) = literal(context, free, value)?
         {
             solutions.push((*free, literal));
         }
     }
 
     let mut given: Vec<(Term, &Integer)> = Vec::new();
-    values.iter().all(|(term, value)| {
+    for (term, value) in &values {
         let closed = term.substitute(&solutions);
         // A character's code is a number a program gives it only where a character has it, and a byte's only where a byte counts it.
         let of_none = match &**term {
@@ -682,18 +806,23 @@ pub fn confirmed(context: &mut Context, atoms: &Atoms, outcome: &SearchOutcome) 
             _ => character_read(context, term).is_some() && character_at(value).is_none(),
         };
         if of_none || !any_value(term) {
-            return reduce_with(context, &closed)
-                .ok()
-                .and_then(|reduced| integer(&reduced))
-                .is_some_and(|reduced| reduced == *value);
+            let reduced = reduce_with(context, &closed).probed()?;
+            if reduced.as_ref().and_then(integer).as_ref() != Some(value) {
+                return Ok(false);
+            }
+            continue;
         }
         let alone = matches!(&**term, Subterm::Var(_))
             || given
                 .iter()
                 .all(|(other, held)| *other != closed || *held == value);
+        if !alone {
+            return Ok(false);
+        }
         given.push((closed, value));
-        alone
-    })
+    }
+
+    Ok(true)
 }
 
 /// Whether a program may give `term` any value of its type, whatever it gives a term of another spelling: a local, a call or a field of one, the length of a list that is one, and the number of a byte that is one.
@@ -708,18 +837,24 @@ fn any_value(term: &Term) -> bool {
     }
 }
 
-/// `value` as a literal of the carrier `free` is assumed at, a `Nat` or an `Int`, and none at any other or at a value the carrier does not hold.
-fn literal(context: &mut Context, free: &Free, value: &Integer) -> Option<Term> {
-    let type_ = context.assumption(free)?.clone();
-    match &*reduce_with(context, &type_).ok()? {
-        Subterm::Intrinsic(Intrinsic::NatType) => Some(Term::intrinsic(Intrinsic::Nat(Nat::new(
-            Natural::try_from(value).ok()?,
-        )))),
+/// `value` as a literal of the carrier `free` is assumed at, a `Nat` or an `Int`, and none at any other or at a value the carrier does not hold. A spent budget is handed up.
+fn literal(context: &mut Context, free: &Free, value: &Integer) -> Result<Option<Term>, Error> {
+    let Some(type_) = context.assumption(free).cloned() else {
+        return Ok(None);
+    };
+    let Some(carrier) = reduce_with(context, &type_).probed()? else {
+        return Ok(None);
+    };
+
+    Ok(match &*carrier {
+        Subterm::Intrinsic(Intrinsic::NatType) => Natural::try_from(value)
+            .ok()
+            .map(|value| Term::intrinsic(Intrinsic::Nat(Nat::new(value)))),
         Subterm::Intrinsic(Intrinsic::IntType) => {
             Some(Term::intrinsic(Intrinsic::Int(value.clone())))
         }
         _ => None,
-    }
+    })
 }
 
 /// The integer a `Nat` or `Int` literal is.

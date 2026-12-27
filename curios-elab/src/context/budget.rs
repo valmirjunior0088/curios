@@ -1,7 +1,6 @@
 //! The context's doors to the budget a judgment spends, the trace of what it asks, and the posture it stands in.
 
 use {
-    super::Spend,
     crate::{Answered, Context, Question},
     curios_common::Qualifier,
     curios_core::{Cost, Global, ReduceError, Trace},
@@ -63,13 +62,20 @@ impl<'s> Context<'s> {
         self.typing.caches.begin_declaration();
     }
 
-    /// `ask` on an `allowance` of its own, the declaration's budget set aside and after it what it was: for a question whose answer is no verdict, a lint's or a report's, so what it takes is taken from no judgment.
+    /// `ask` on an `allowance` of its own, the declaration's budget set aside and after it what it was: for a question whose answer is no verdict, a lint's or a report's, so what it takes is taken from no judgment. An attempt overtaken meanwhile is cut short in it as anywhere ([`Spend::aside`](super::Spend::aside)).
     pub(crate) fn aside<R>(&mut self, allowance: u64, ask: impl FnOnce(&mut Self) -> R) -> R {
-        let budget = mem::replace(&mut self.typing.spend, Spend::new(allowance));
+        let aside = self.typing.spend.aside(allowance);
+        let budget = mem::replace(&mut self.typing.spend, aside);
         let answered = ask(self);
-        self.typing.spend = budget;
+        let aside = mem::replace(&mut self.typing.spend, budget);
+        self.typing.spend.resume(&aside);
 
         answered
+    }
+
+    /// [`Context::aside`] on an allowance as large as a declaration's budget: for what a report asks that may be long to compute, so that what it takes is taken from nothing else the report shows.
+    pub(crate) fn aside_whole<R>(&mut self, ask: impl FnOnce(&mut Self) -> R) -> R {
+        self.aside(self.typing.spend.budget(), ask)
     }
 
     /// The module the declaration being elaborated is declared in (empty for the root): the one the member under way is, where a group elaborates, and otherwise the item's. `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).

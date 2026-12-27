@@ -416,6 +416,30 @@ fn an_overtaken_attempt_is_cut_short_and_does_not_stand() {
     assert!(context.needs_nothing());
 }
 
+/// What is asked on a budget of its own is cut short with the attempt it is asked in, and the attempt with it, though it spends nothing afterwards. The control, overtaken by nobody, is neither.
+#[test]
+fn what_an_overtaken_attempt_asks_aside_is_cut_short_with_it() {
+    let mut context = context();
+    let [a, _] = unit_of_two(&mut context);
+    let overtaken = Arc::new(AtomicBool::new(false));
+    context.attempt(&[a]);
+    context.race(Some(Arc::clone(&overtaken)));
+    assert!(
+        context
+            .aside(8, |context| context.spend(Cost::STEP))
+            .is_ok()
+    );
+    assert!(context.needs_nothing());
+
+    overtaken.store(true, Ordering::Relaxed);
+    assert!(
+        context
+            .aside(8, |context| context.spend(Cost::STEP))
+            .is_err()
+    );
+    assert!(!context.needs_nothing());
+}
+
 /// A proof the elaborator writes applies no name of its own unit until the unit's walk offers them, and then every one that elaborated, wherever each is written.
 #[test]
 fn a_proof_applies_a_name_of_its_unit_once_the_walk_offers_them() {

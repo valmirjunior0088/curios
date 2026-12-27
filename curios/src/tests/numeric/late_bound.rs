@@ -450,6 +450,74 @@ fn a_bound_whose_scope_is_never_solved_leaves_the_report_to_what_it_waits_on() {
     }
 }
 
+/// A bound refused while its scope waits, and proved once the scope is known, pays for no report of the first refusal: it is taken under the budget it takes where the scope is known before it, though the values the refused search found hold a call that computes past the whole of that budget. A bound refused in the end is told its refusal, which says that its report ran out, and not that the budget did: the values are asked of last, so the fact the search could not read is told all the same.
+#[test]
+fn a_bound_refused_and_then_proved_pays_for_no_report() {
+    let program = |rest: &str| {
+        fill!(
+            r#"
+            ${HEADER}
+            let leaves(n: Nat, a: Nat) -> Nat =>
+                match n
+                | 0 => a
+                | k + 1 => leaves(k, a + a) + leaves(k, a + a + 1)
+                end;
+            let picked(late: Bool, n: Nat) -> Bool =>
+                match late
+                | true => leaves(n, 1) < 6
+                | false => true
+                end;
+            ${rest}
+            Io/pure(())
+            "#,
+            HEADER,
+            rest,
+        )
+    };
+    let ordered = |before: &str, after: &str| {
+        program(&fill!(
+            r#"
+            let held(@late: Bool) -> Bool => late;
+            let row(
+                n: Nat,
+                deep: Holds(20 <= n),
+                given: (b: Bool) -> Holds(picked(b, n)),
+            ) -> Nat =>
+                let b = held();
+                ${before}
+                let _h: Holds(picked(b, n)) = given(b);
+                let _p: Holds(leaves(n, 1) < 6) = prove();
+                ${after}
+                0;
+            "#,
+            before,
+            after,
+        ))
+    };
+    let same = "let _same: Eq()(b, true) = Eq/refl();";
+    for (before, after) in [(same, ""), ("", same)] {
+        let program = ordered(before, after);
+        typecheck_within(1 << 20, &program).unwrap_or_else(|error| panic!("{program}\n{error}"));
+    }
+
+    let refused = r#"
+            induct Even: (Nat) -> Prop
+            | zero(): (0)
+            | twice(n: Nat, e: Even(n)): (n + 2)
+            end
+            let row(n: Nat, deep: Holds(20 <= n), even: Even(n)) -> Holds(leaves(n, 1) < 6) => prove();
+            "#;
+    let report = typecheck_within(1 << 20, &program(refused)).expect_err("no fact bounds the call");
+    assert!(
+        report.contains("nothing discharged `Holds(leaves(n, 1) < 6)`")
+            && report.contains("the search finds it failing at")
+            && report.contains("this report ran out of its budget")
+            && report.contains("not read: a hypothesis, `even`")
+            && !report.contains("budget spent"),
+        "{report}"
+    );
+}
+
 // --- A case that waits on its scope. ---
 
 /// The programs whose `case` is left to no arm over `facts`, each a name beside what it states of `n`: with `n` written where it is bound, with a line that gives it ahead of the case, and with that line after it, so that the case is first searched while `n` is unsolved.

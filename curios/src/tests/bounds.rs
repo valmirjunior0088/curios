@@ -1854,6 +1854,40 @@ fn a_refused_bound_gives_no_values_apart_to_calls_a_law_makes_equal() {
     }
 }
 
+/// Where the report's budget ends ahead of the question whether a law makes two calls equal, the values that part them are told as the search's and never as a program's, and the report says that it ran out: two sums apart in their order alone, over a product of twenty sums, whose polynomial costs more to write out than the budget holds. Over a product of two the law is found under the same budget.
+#[test]
+fn a_refused_bound_whose_law_is_not_reached_says_its_report_ran_out() {
+    let report = |factors: usize| {
+        let names = (0..factors)
+            .map(|at| format!("x{at}: Nat, "))
+            .collect::<String>();
+        let product = (0..factors)
+            .map(|at| format!("(x{at} + y)"))
+            .collect::<Vec<_>>()
+            .join(" * ");
+        let program = format!(
+            "{HEADER}\nlet row(f: (Nat) -> Nat, a: Nat, y: Nat, {names}held: Holds(f({product} + a) < 10)) -> Holds(f(a + {product}) < 10) => prove();\nIo/pure(())"
+        );
+        typecheck_within(1 << 20, &program).expect_err("the bound is refused")
+    };
+
+    let found = report(2);
+    assert!(
+        found.contains("are equal by a law of their arguments") && !found.contains("ran out"),
+        "{found}"
+    );
+
+    let unreached = report(20);
+    assert!(
+        unreached.contains("the search finds it failing at")
+            && unreached.contains("each atom is read as a number of its own")
+            && unreached.contains("this report ran out of its budget")
+            && !unreached.contains("it fails at")
+            && !unreached.contains("budget spent"),
+        "{unreached}"
+    );
+}
+
 /// A text and a character are shown whole in what a refused bound says: no line reads the proof either holds of itself, and a code or a byte's number a bound fails at is its literal. A code no character has is no value a program gives one, so it stands as the number the search found. A program's own structure is read by its fields as ever.
 #[test]
 fn a_refused_bound_reads_no_field_of_a_text_or_a_character() {

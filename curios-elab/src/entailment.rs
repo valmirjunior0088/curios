@@ -916,16 +916,14 @@ fn linear(
     };
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
     sample!("entailment::derived", derived);
-    // A counterexample's atoms named in one pass through every spelling the report has, so an outer reduct is replaced before one inside it whichever reading found either: the operands as stated, and the operands written beneath them, which are asked only now the search is over. A reading that runs out leaves its spellings out.
+    // What the search left is held, and what the report asks past it waits until a report is made ([`Refusal::show`]): a bound may be proved yet, by what is asked after the search or once its scope is known, and then nobody reads why this search refused it.
     let refused = |context: &mut Context, atoms: &Atoms, outcome: SearchOutcome| {
-        let outcome = outcome.factored().held_to_laws(context, atoms);
-        let confirmed = confirmed(context, atoms, &outcome);
         // The decision a guard would write, as the bound states it, so a guard is written as the claim is and never as its reduct, which unfolds what the claim names.
         let decided = match goal {
             Goal::Decision(decision) => Some(stated.unwrap_or(decision).clone()),
             Goal::Absurd | Goal::Disjunction(_) => None,
         };
-        // A statement the reader passed over is named where it mentions a local the bound does and is a proposition, its sort asked here alone: `Even(x)` beside `x < 5`, and never `x : Nat`, or an equation over a type parameter, which says nothing of `x`.
+        // A statement the reader passed over may be named where it mentions a local the bound does: `Even(x)` beside `x < 5`, and never `x : Nat`, or an equation over a type parameter, which says nothing of `x`. Whether it is a proposition is the report's to ask.
         let locals = Names::new(
             zonk_solved_term_metas(context, bound)
                 .mentions()
@@ -936,18 +934,18 @@ fn linear(
         let passed_over = facts.passed().iter();
         for (origin, statement) in passed_over.filter(|(origin, _)| origin.is_reported()) {
             let statement = zonk_solved_term_metas(context, statement);
-            if statement.mentions_any(&locals) && is_prop(context, &statement)? {
-                passed.push((origin.clone(), statement));
+            if statement.mentions_any(&locals) {
+                passed.push((origin.clone(), statement.into()));
             }
         }
-        let refusal = Refusal::of(context, &facts, atoms, outcome, absurd, confirmed, passed)
-            .of_goal(decided);
-        let spellings = facts.report_spellings(context);
-        Ok::<_, Error>(Entailed::Refused(refusal.respelled(&spellings)))
+
+        Entailed::Refused(
+            Refusal::of(context, &facts, atoms, outcome, absurd, passed).of_goal(decided),
+        )
     };
     let certificate = match searched {
         Ok(certificate) => certificate,
-        Err(outcome) => return refused(context, &atoms, outcome),
+        Err(outcome) => return Ok(refused(context, &atoms, outcome)),
     };
     // What the certificate proves: the bound, and of a disjunction its last side.
     let statement = match goal {
@@ -979,14 +977,14 @@ fn linear(
         Written::Proof(candidate) => {
             candidate.map_core(|operand| embed(&zonk_solved_term_metas(context, operand)))
         }
-        Written::Unwritten => return refused(context, &atoms, SearchOutcome::Unwritten),
+        Written::Unwritten => return Ok(refused(context, &atoms, SearchOutcome::Unwritten)),
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.
     sample!("entailment::written", candidate.distinct_nodes());
     match check(context, &candidate, bound)? {
         Ok(proof) => Ok(Entailed::Proved(proof)),
         // A certificate whose proof does not check is the procedure's mistake, surfaced as the refusal it has to be and named as what it is.
-        Err(checked) => refused(context, &atoms, SearchOutcome::Rejected(checked)),
+        Err(checked) => Ok(refused(context, &atoms, SearchOutcome::Rejected(checked))),
     }
 }
 

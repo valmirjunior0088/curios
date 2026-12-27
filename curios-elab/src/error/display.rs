@@ -503,6 +503,9 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         }
         Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Undecided => {}
     }
+    if refusal.unanswered() {
+        said.stating("this report ran out of its budget, and may leave something out");
+    }
 }
 
 /// What a report says beside a bound that holds: the facts in scope it follows from, under the heading a refusal that wrote a proof gives them. A bound that holds by reduction alone, with no fact in scope, says nothing beside the fit that proves it.
