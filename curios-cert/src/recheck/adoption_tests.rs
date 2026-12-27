@@ -341,7 +341,7 @@ const LOOPING: &str = r#"
 induct /Absurd: pub Prop
 end
 
-#{proof = true}
+#{rec = /loop, proof = true}
 let /loop: #{node = InductType} /Absurd() =
     /loop;
 "#;

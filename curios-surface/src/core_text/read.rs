@@ -59,6 +59,8 @@ pub enum Refusal {
     Undeclared(String),
     /// A recursion's name met again past the end of its members.
     PartedRecursion(String),
+    /// A declaration that names itself, and states no recursion it is a member of.
+    UnstatedRecursion(String),
     /// A recursion whose members are not declared by one word.
     MixedRecursion,
     /// A closing term the text states a type for other than the one its question puts it at, spelled here.
@@ -90,6 +92,10 @@ impl fmt::Display for ReadError {
             Refusal::PartedRecursion(name) => write!(
                 formatter,
                 "the recursion `{name}` ended before this declaration, and a recursion's members stand together"
+            ),
+            Refusal::UnstatedRecursion(name) => write!(
+                formatter,
+                "`{name}` names itself, and nothing before it says it is a recursion's member, as `#{{rec = {name}}}` does"
             ),
             Refusal::MixedRecursion => write!(
                 formatter,

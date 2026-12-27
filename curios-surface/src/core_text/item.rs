@@ -54,21 +54,25 @@ pub fn to_core(
             written.push(recursion_read(&members, &mut reader)?);
             continue;
         }
-        match item {
+        let alone = match item {
             CoreItem::Let(definition) => {
-                let definition = definition_read(definition, &mut reader)?;
-                written.push(Item::Let(Box::new(definition)));
+                Item::Let(Box::new(definition_read(definition, &mut reader)?))
             }
             CoreItem::Induct(_) | CoreItem::Struct(_) | CoreItem::Concept(_) => {
-                written.push(Item::Nominal(nominals_read(&[item], &mut reader)?))
+                Item::Nominal(nominals_read(&[item], &mut reader)?)
             }
-            CoreItem::Test(test) => {
-                written.push(Item::Let(Box::new(test_read(test, &mut reader)?)))
-            }
+            CoreItem::Test(test) => Item::Let(Box::new(test_read(test, &mut reader)?)),
             CoreItem::Foreign(foreign) => {
-                written.push(Item::Foreign(Box::new(foreign_read(foreign, &mut reader)?)))
+                Item::Foreign(Box::new(foreign_read(foreign, &mut reader)?))
             }
+        };
+        if let Some(name) = names_itself(&alone) {
+            return Err(ReadError::at(
+                Refusal::UnstatedRecursion(name.faithful().to_string()),
+                written_at(item),
+            ));
         }
+        written.push(alone);
     }
     let definitions = Definitions {
         items: written.into(),
@@ -145,6 +149,17 @@ fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Defini
     let value = core_read(&test.body, reader)?;
 
     Ok(Definition::test(test.core.name, value, tested, declaration))
+}
+
+/// The declaration of `alone`, an item whose text states no recursion, that names itself in its type or its value: a recursion all the same, whose member's name is bound by the item that holds it, where this one's stands for nothing declared yet. `None` for a nominal item, which binds the names it declares.
+///
+/// **Asked here, where such a declaration is made.** Elaboration closes each that names itself into a recursion, so a text alone writes one, and the certifier finds the name undeclared only where a rule types it: in an arm no value takes, none does.
+fn names_itself(alone: &Item) -> Option<Global> {
+    alone
+        .schemes()
+        .into_iter()
+        .find(|(name, _, stated)| stated.iter().any(|term| term.mentions_declaration(name)))
+        .map(|(name, ..)| name)
 }
 
 /// The recursion `item` states it is a member of, by the name `#{rec = /even}` gives it, beside where that is stated: a definition's or a nominal declaration's, nothing else being a member of one.

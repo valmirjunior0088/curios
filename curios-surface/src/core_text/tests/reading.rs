@@ -457,6 +457,40 @@ fn a_recursion_is_the_declarations_that_name_it_together() {
     );
 }
 
+/// A declaration that names itself is a recursion, and one whose text does not say so is refused at its name: a definition by its value, in an arm no value takes as anywhere else, or by its type, and a `foreign` by its type. Stated, it is read, and a family binds its own name.
+#[test]
+fn a_declaration_that_names_itself_states_its_recursion() {
+    let read = |text: &str| {
+        let file = text
+            .parse::<CoreFile>()
+            .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
+        to_core(&file, &FormScope::over(SYNTAX, []))
+            .map(|_| ())
+            .map_err(|error| {
+                let at = error
+                    .span
+                    .map(|span| text[span.start..span.end].to_string());
+                (error.refusal, at)
+            })
+    };
+    let refused = Err((
+        Refusal::UnstatedRecursion("/f".to_string()),
+        Some("/f".to_string()),
+    ));
+    let untaken = "let /f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match 0 | 0 => n | k + 1 => /f(k) end;\n";
+
+    for text in [
+        untaken,
+        "let /f: #NatType = /f;\n",
+        "let /f: /h(/f) = 1;\n",
+        "foreign /f(/h(/f)) -> #NatType;\n",
+    ] {
+        assert_eq!(read(text), refused, "{text}");
+    }
+    assert_eq!(read(&["#{rec = /f}\n", untaken].concat()), Ok(()));
+    assert_eq!(read("induct /T: Type\n| more(rest: /T)\nend\n"), Ok(()));
+}
+
 /// A `foreign` is what a call of it takes and answers, under its scheme, and reads back as itself; it holds no host's name, and a witness's identity, which spells no path a host could be asked for, is no name of one.
 #[test]
 fn a_foreign_reads_back_as_what_a_call_takes_and_answers() {
