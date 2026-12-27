@@ -5,11 +5,11 @@ use {
     crate::{test_support::*, tests::test_support::*, *},
     curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
     curios_cert::{Alongside, certify_definitions},
-    curios_common::{Qualifier, RootKind, test_support::*},
+    curios_common::{Qualifier, RootKind, SyntaxName, test_support::*},
     curios_core::{
         Build, Definition, Exhaustion, Free, Global, Intrinsic, Item, ItemRun, Places, Term,
     },
-    curios_elab::{Error, Established, Reading, test_support::*},
+    curios_elab::{Error, Established, Question, Reading, test_support::*},
     curios_module::{
         Overlay, PreparedText, RootSource, SYNTAX, UnitSource, into_core_unit,
         into_core_with_prelude,
@@ -271,6 +271,31 @@ fn an_operator_of_no_witness_is_told_in_the_library() {
         report.contains("no witness") && report.contains("Add(Bool)"),
         "{report}"
     );
+}
+
+/// A proof asks for no lemma it has no use for, so an edit of one reaches only the declarations that have: `/std/Nat/log2/bounds` proves its bounds from the facts in scope, by the theorem their sum is proved by, and neither its bounds nor its facts hold a truncated subtraction or a magnitude.
+#[test]
+fn a_proof_that_reads_no_subtraction_and_no_magnitude_asks_for_no_lemma_of_either() {
+    with_prelude(|prelude| {
+        let [_, std] = prelude else {
+            panic!("the prelude has two roots")
+        };
+        let name = Global::Authored(Qualifier::from(["std", "Nat", "log2", "bounds"]));
+        let trace = std.traces().of(&name).expect("the declaration's trace");
+        let asked = |lemma: SyntaxName| {
+            let lemma = Global::Authored(lemma.qualifier());
+
+            trace
+                .asked()
+                .iter()
+                .any(|(question, _)| *question == Question::Signature(lemma))
+        };
+        let entailment = SYNTAX.entailment;
+
+        assert!(asked(entailment.linear.whole), "it proves a bound by a sum");
+        assert!(!asked(entailment.natural.add_back));
+        assert!(!asked(entailment.integer.abs_at_least));
+    });
 }
 
 /// A unit supplied whole under `prefix`, holding one declaration.

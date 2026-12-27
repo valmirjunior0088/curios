@@ -1020,10 +1020,6 @@ impl<'a> Reader<'a> {
             integer.bound.le_of_eq,
             context.syntax().equality.sym,
         ];
-        if !in_scope(context, &names) {
-            return Ok(false);
-        }
-
         let mut pending: Vec<Term> = Vec::new();
         for atom in self.met(target) {
             let node = self.atoms.term(atom).clone();
@@ -1033,7 +1029,11 @@ impl<'a> Reader<'a> {
             }
         }
 
-        let read = !pending.is_empty();
+        // Asked for only here, so a declaration none of whose proofs reads a magnitude has not read its lemmas.
+        if pending.is_empty() || !in_scope(context, &names) {
+            return Ok(false);
+        }
+
         let zero = Integral::Integer.literal(0u32);
         for node in pending {
             self.read.defined.signed.push(node.clone());
@@ -1066,7 +1066,7 @@ impl<'a> Reader<'a> {
                 reader.magnitude(context, a, holds, proof)
             })?;
         }
-        Ok(read)
+        Ok(true)
     }
 
     /// The two cases of `guard`, each read by `read` under whether the guard holds and a proof of it: as facts where the scope decides the guard, and otherwise as a split the search opens where it needs it.
@@ -1216,9 +1216,6 @@ impl<'a> Reader<'a> {
             natural.sub_le,
             context.syntax().equality.sym,
         ];
-        if !in_scope(context, &names) {
-            return Ok(false);
-        }
         let mut pending: Vec<(Term, Term)> = Vec::new();
         for atom in self.met(target) {
             if let Subterm::Intrinsic(Intrinsic::NatSub(a, b)) = &**self.atoms.term(atom) {
@@ -1230,7 +1227,11 @@ impl<'a> Reader<'a> {
             }
         }
 
-        let read = !pending.is_empty();
+        // Asked for only here, as a magnitude's are.
+        if pending.is_empty() || !in_scope(context, &names) {
+            return Ok(false);
+        }
+
         for (a, b) in pending {
             self.read.defined.subtracted.push((a.clone(), b.clone()));
             let guard = Term::intrinsic(Intrinsic::NatLe(b.clone(), a.clone()));
@@ -1272,7 +1273,7 @@ impl<'a> Reader<'a> {
                 }
             }
         }
-        Ok(read)
+        Ok(true)
     }
 
     /// The case of `a - b` that does not truncate: `b <= a`, and `b + (a - b) = a` by `add_back`, each from `proof`, of `b <= a`.
