@@ -24,5 +24,5 @@
 - **A `_` prefix that keeps a binder**, a second spelling of `_` that silences the finding while keeping a name nothing reads; and **one that keeps a module**, which held a subtree no declaration in it chose to keep.
 - **Reporting an unused value by its type** — `#[must_use]`, a shape of `Io` — which misses every description it does not name, and asks a declaration to opt in.
 - **A result discarded after `!` reported**, as Flix's `@MustUse`, Rust's `must_use` and Kotlin's return value checker report one: `/std` drops a `Try`'s outcome on purpose, and a lint reporting a deliberate drop needs a suppression this decision forbids.
-- **An arm the elaborator proves is never taken reported**: exhaustiveness makes a program write such an arm, and a refuted proof discharges it — `Option/get`'s `| none() => match ok end` — so it is a finding only where the language lets the arm go unwritten.
+- **An arm the elaborator proves is never taken reported**: a program may write one for a case the facts refute, as `Option/get`'s `| none() => match ok end`, and asking the facts at every written arm would charge every match for the cases its reader already decided.
 - **A lint that stops compilation**: a lint is not a refusal.
