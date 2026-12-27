@@ -16,7 +16,7 @@
 //!
 //! **A run's costs or one declaration's judgments, never both.** [`Recorded`] says which sites a recorder takes: under [`Recorded::Costs`] every span and sample but a judgment's, the allocator's readings and the tallies riding each slice, and under [`Recorded::Judgments`] the slices holding a question alone, nothing counted. A judgment writes its question, which a cost measured around it would count, and a run's every span would bury one declaration's tree, so neither is recorded into the other's stream.
 //!
-//! **A stream is a whole prefix of its run.** Each packet is flushed as it is written, so a run that is killed has filed all it did up to its last whole packet; and the first write that fails ends the stream, the run going on, so a disk that filled leaves a file read the same way, never one with packets missing from its middle.
+//! **A stream is a whole prefix of its run.** Each packet is flushed as it is written, so a run that is killed has filed all it did up to its last whole packet; and the first write that fails ends the stream, the run going on, so a disk that filled leaves a file read the same way, never one with packets missing from its middle. What the write failed with is kept for whoever asked for the trace to tell ([`Perfetto::cut`]), since the file alone reads as a killed run's.
 
 use {
     crate::{
@@ -42,7 +42,7 @@ use {
         panic::{self, AssertUnwindSafe},
         path::PathBuf,
         process,
-        sync::Mutex,
+        sync::{Arc, Mutex, OnceLock},
         thread::{self, Thread, ThreadId},
         time::Instant,
     },
@@ -543,7 +543,7 @@ pub struct Perfetto {
 }
 
 impl Perfetto {
-    /// A writer of the trace to `destination`, refused where the destination does not open: a file that cannot be made is worth refusing, because a caller asked for a trace and would otherwise get a silent compile. A write that fails *after* that ends the stream rather than raising — a span callback has no caller to return to, and taking a compilation down because a disk filled would be a worse failure than losing the rest of a measurement.
+    /// A writer of the trace to `destination`, refused where the destination does not open: a file that cannot be made is worth refusing, because a caller asked for a trace and would otherwise get a silent compile. A write that fails *after* that ends the stream rather than raising — a span callback has no caller to return to, and taking a compilation down because a disk filled would be a worse failure than losing the rest of a measurement. Its caller tells of it once the run is over ([`Perfetto::cut`]).
     pub fn new(destination: Destination) -> io::Result<Self> {
         let writer: Box<dyn Write + Send> = match destination {
             Destination::Stream(writer) => writer,
@@ -566,12 +566,20 @@ impl Perfetto {
         })?;
 
         Ok(Self {
-            out: Out(Some(writer)),
+            out: Out {
+                writer: Some(writer),
+                cut: Arc::default(),
+            },
             process,
             counted: false,
             tallies: &[],
             threads: HashMap::new(),
         })
+    }
+
+    /// What the write that ended the stream failed with, and nothing while every packet is written: taken before the sink is handed to a recorder, and read once the run is over.
+    pub fn cut(&self) -> Arc<OnceLock<io::Error>> {
+        Arc::clone(&self.out.cut)
     }
 
     /// The sequence of `thread`, opened the first time it records.
@@ -910,25 +918,26 @@ fn sequenced(id: u32) -> trace_packet::OptionalTrustedPacketSequenceId {
     trace_packet::OptionalTrustedPacketSequenceId::TrustedPacketSequenceId(id)
 }
 
-/// Where packets go, and `None` once a write to it failed: nothing is written after the first write that fails.
-struct Out(Option<Box<dyn Write + Send>>);
+/// Where packets go, and what a write to it failed with: nothing is written after the first write that fails.
+struct Out {
+    /// None once a write failed.
+    writer: Option<Box<dyn Write + Send>>,
+    cut: Arc<OnceLock<io::Error>>,
+}
 
 impl Out {
-    /// One packet, written as a `Trace` of that packet alone, which a stream of them concatenates into one `Trace`, and flushed before the step after it runs, since a buffer is lost to anything that ends the process without unwinding — a stack overflow, an abort, a `SIGKILL` — and those are the runs whose last packets are worth the most. The first write that fails drops the writer, and nothing is written after it.
+    /// One packet, written as a `Trace` of that packet alone, which a stream of them concatenates into one `Trace`, and flushed before the step after it runs, since a buffer is lost to anything that ends the process without unwinding — a stack overflow, an abort, a `SIGKILL` — and those are the runs whose last packets are worth the most. The first write that fails drops the writer, and nothing is written after it, so its failure is the one kept.
     fn put(&mut self, packet: TracePacket) {
-        let Some(writer) = &mut self.0 else {
+        let Some(writer) = &mut self.writer else {
             return;
         };
         let bytes = Trace {
             packet: vec![packet],
         }
         .encode_to_vec();
-        if writer
-            .write_all(&bytes)
-            .and_then(|()| writer.flush())
-            .is_err()
-        {
-            self.0 = None;
+        if let Err(error) = writer.write_all(&bytes).and_then(|()| writer.flush()) {
+            self.writer = None;
+            let _ = self.cut.set(error);
         }
     }
 }

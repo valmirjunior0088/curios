@@ -179,9 +179,17 @@ pub fn taken_once(measurement: &Measurement, trace: Option<&Path>) -> Result<(),
                 .map_err(|error| format!("{}: {error}", path.display()))
         })
         .transpose()?;
+    let cut = perfetto.as_ref().map(Perfetto::cut);
     env::set_current_dir(root())
         .map_err(|error| format!("the workspace's root cannot be entered: {error}"))?;
     taking(TALLIES, perfetto, measurement.take);
 
-    Ok(())
+    // The file alone reads as the trace of a taking that stopped there.
+    match (trace, cut.as_ref().and_then(|cut| cut.get())) {
+        (Some(path), Some(error)) => Err(format!(
+            "{}: the trace was cut short: {error}",
+            path.display()
+        )),
+        _ => Ok(()),
+    }
 }

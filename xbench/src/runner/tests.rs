@@ -186,6 +186,24 @@ fn a_taking_asked_for_a_trace_writes_every_phase_to_it() {
     assert_eq!(timeline.named(PHASE).count(), 2);
 }
 
+/// A taking whose trace could not be written whole is refused, since the file reads as the trace of one that stopped there.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_taking_whose_trace_was_cut_short_is_refused() {
+    let taken = taken_once(
+        &of_phases(|| {
+            phase(&[], || ());
+        }),
+        Some(Path::new("/dev/full")),
+    );
+
+    let refused = taken.expect_err("the disk is full");
+    assert!(
+        refused.starts_with("/dev/full: the trace was cut short: "),
+        "{refused}"
+    );
+}
+
 /// A taking asked for no trace writes none, however many phases it runs.
 #[test]
 fn a_taking_asked_for_no_trace_runs_every_phase_in_memory() {

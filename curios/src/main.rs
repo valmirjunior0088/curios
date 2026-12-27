@@ -54,6 +54,7 @@ use {
         iter,
         path::{Path, PathBuf},
         process::ExitCode,
+        sync::{Arc, OnceLock},
     },
 };
 
@@ -69,12 +70,31 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 ///
 /// The stream is filed rather than piped because a hung run is the case profiling exists for, and a pipe dies with the interrupt that ends one. Standard output is also the *product* of most subcommands — a program's own output under `run`, an answer under `wonder` — so a trace on it would corrupt the thing being profiled.
 ///
-/// A failure to open is reported and the invocation proceeds. The alternative is refusing to compile because a measurement could not be filed, which inverts which of the two the caller asked for. Success says nothing: the caller named the path, so it has nothing to be told.
-fn install_recorder(stream: PathBuf, recorded: Recorded) {
-    if let Err(error) =
-        Perfetto::new(Destination::File(stream)).and_then(|perfetto| install(perfetto, recorded))
-    {
-        said(format!("recording unavailable: {error}"));
+/// A failure to open is reported and the invocation proceeds. The alternative is refusing to compile because a measurement could not be filed, which inverts which of the two the caller asked for. Success says nothing: the caller named the path, so it has nothing to be told. A stream that stops taking what is written to it is told as the command ends, by what this answers ([`CutShort`]).
+fn install_recorder(stream: PathBuf, recorded: Recorded) -> Option<CutShort> {
+    let installed = Perfetto::new(Destination::File(stream)).and_then(|perfetto| {
+        let cut = CutShort(perfetto.cut());
+
+        install(perfetto, recorded).map(|()| cut)
+    });
+
+    match installed {
+        Ok(cut) => Some(cut),
+        Err(error) => {
+            said(format!("recording unavailable: {error}"));
+            None
+        }
+    }
+}
+
+/// The stream a recording is filed at, said to be cut short as the command ends where a write to it failed: the file alone reads as the recording of a run that stopped there.
+struct CutShort(Arc<OnceLock<io::Error>>);
+
+impl Drop for CutShort {
+    fn drop(&mut self) {
+        if let Some(error) = self.0.get() {
+            said(format!("recording cut short: {}", OsError(error)));
+        }
     }
 }
 
@@ -87,7 +107,7 @@ fn beside(diagnoses: Vec<Diagnosis>) {
 
 /// The judgments `--judgments` asked for, said to be unwritten as the command ends where no checker judged the declaration asked: a path written wrong, or a declaration only an archived unit holds, writes nothing, and a stream holding no judgment would otherwise read as one in which nothing was asked.
 ///
-/// **Said as the command ends, however it ends**, a refusal included: whether the declaration was judged is about the invocation, and a command leaves at any of its refusals.
+/// **Said as the command ends, however it ends of itself**, a refusal included: whether the declaration was judged is about the invocation, and a command leaves at any of its refusals.
 struct Unheard(Judgments);
 
 impl Drop for Unheard {
@@ -260,16 +280,16 @@ fn dispatch() -> Result<(), Failure> {
 
     // After parsing, because the destination is one of the arguments; before dispatch, because everything worth measuring is downstream of it.
     // The guest's map is the other half of a profile's ask, written where a sampler looks for it.
-    let map = match &cli.recording {
-        Some(Recording::Profile(stream)) => {
-            install_recorder(stream.clone(), Recorded::Costs(TALLIES));
-            GuestMap::Written
-        }
-        Some(Recording::Judgments { stream, .. }) => {
-            install_recorder(stream.clone(), Recorded::Judgments);
-            GuestMap::Unwritten
-        }
-        None => GuestMap::Unwritten,
+    let (map, _cut_short) = match &cli.recording {
+        Some(Recording::Profile(stream)) => (
+            GuestMap::Written,
+            install_recorder(stream.clone(), Recorded::Costs(TALLIES)),
+        ),
+        Some(Recording::Judgments { stream, .. }) => (
+            GuestMap::Unwritten,
+            install_recorder(stream.clone(), Recorded::Judgments),
+        ),
+        None => (GuestMap::Unwritten, None),
     };
     // The first start of the process, so none is refused; the engine itself is built where a command first runs or compiles a module.
     start_engine(map).expect("the engine is started once, here, before any use");

@@ -602,7 +602,7 @@ impl Write for Filling {
     }
 }
 
-// The first write that fails ends the stream and the run goes on: nothing is written after it, so the file is a whole prefix of the run, read up to its last whole packet as a killed run's is, never a stream with packets missing from its middle.
+// The first write that fails ends the stream and the run goes on: nothing is written after it, so the file is a whole prefix of the run, read up to its last whole packet as a killed run's is, never a stream with packets missing from its middle. What the write failed with is kept for whoever asked for the trace. The control is a destination with room for all of it, which keeps nothing.
 #[test]
 fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
     let filling = Filling {
@@ -611,17 +611,15 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
         refused: Arc::default(),
         after: Arc::default(),
     };
-    let ran = trace(
-        Perfetto::new(Destination::Stream(Box::new(filling.clone())))
-            .expect("a stream destination opens"),
-        Recorded::Costs(&[]),
-        || {
-            for _ in 0..200 {
-                profile!("fills", group = "the disk");
-            }
-            "returned"
-        },
-    );
+    let perfetto = Perfetto::new(Destination::Stream(Box::new(filling.clone())))
+        .expect("a stream destination opens");
+    let cut = perfetto.cut();
+    let ran = trace(perfetto, Recorded::Costs(&[]), || {
+        for _ in 0..200 {
+            profile!("fills", group = "the disk");
+        }
+        "returned"
+    });
 
     assert_eq!(ran, "returned");
     assert!(*filling.refused.lock().expect("refusal lock"));
@@ -632,6 +630,17 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
     );
     Trace::decode(filling.taken.lock().expect("buffer lock").as_slice())
         .expect("what was written is a whole prefix");
+    assert_eq!(
+        cut.get().map(ToString::to_string).as_deref(),
+        Some("the destination is full")
+    );
+
+    let whole = Buffer::default().perfetto();
+    let cut = whole.cut();
+    trace(whole, Recorded::Costs(&[]), || {
+        profile!("fills", group = "the disk");
+    });
+    assert!(cut.get().is_none());
 }
 
 // What a judgment concluded is known only once its rule returns, so it is recorded onto the span while the slice is open and written where the slice ends, the question where it begins.

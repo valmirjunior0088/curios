@@ -349,6 +349,22 @@ fn a_run_that_judged_nothing_declaring_the_path_asked_says_so() {
     );
 }
 
+// A stream that stopped taking what was written to it is said to be cut short as the command ends, and the command goes on: the file alone reads as the recording of a run that stopped there. The control is a stream that takes it all, of which nothing is said.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_recording_a_write_failed_on_is_said_to_be_cut_short() {
+    let root = Temporary::new("profile", "cut-short");
+    let whole = root.join("stream.pftrace");
+    let cut = "recording cut short: no space is left on the device";
+    for (stream, says) in [(Path::new("/dev/full"), true), (whole.as_path(), false)] {
+        let output = judged(&root, stream, "/three", JUDGED);
+        assert!(output.status.success(), "{output:?}");
+
+        let said = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(said.contains(cut), says, "{}: {said}", stream.display());
+    }
+}
+
 /// A match on an equality whose arm leaves out `refl`'s payload, which `Eq` declares as `z`, and one on an option whose arm names `some`'s payload `v`.
 const ARMS: &str = "use /std/{Eq, Nat, Option}\n\npub let turned(a: Nat, b: Nat, p: Eq()(a, b)) -> Eq()(b, a) => match p | refl() => Eq/refl() end;\n\npub let held(o: Option(Nat)) -> Nat => match o | some(v) => v | none() => 0 end;\n";
 
