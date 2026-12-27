@@ -56,7 +56,7 @@ The prover's decision states this already of the cases it opens itself: [a split
 - **The facts that bear on a bound are asked first**, those of the variables it names, and every fact only where they do not prove it: over a record of forty checked fields, a tenth of the work.
 - **What one arm matched is looked for in another's fact as it is written, and then in what a call there computes to**, so a check says as much as a function of a whole record as of the field handed over.
 - **Nothing is asked while anything waits.** A bound refused in a scope that still holds an unsolved variable is asked again by the search once it is solved, as it is today, and so by this asking only where its refusal stands.
-- **The askings of a declaration share one allowance**, a tenth of its budget and beside it, restored with it: so a declaration spends at most a tenth more than its budget, however many bounds it has, and one run out is said beside the refusal.
+- **The askings of a declaration share one allowance**, a tenth of its budget and beside it, restored with it (decided by the user on 2026-12-27): so a declaration spends at most a tenth more than its budget, however many bounds it has, and one run out is said beside the refusal.
 - **A bound asked again is asked for no product**, so one that needs two arms' facts and a product of them is refused.
 - **A recursion's own result is no hypothesis** while the recursion is elaborated, since whether it ends is not known yet: a proof that names it is given up.
 
