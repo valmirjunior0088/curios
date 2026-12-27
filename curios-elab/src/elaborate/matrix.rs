@@ -26,9 +26,9 @@ use {
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape, Resolved,
-        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect_as, quality_of,
-        reduce_with, stuck_on_metavar, tuple_literal, undetermined_type, written_place,
-        zonk_solved_term_metas,
+        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect_as,
+        literal_carriers, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
+        undetermined_type, written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -1434,9 +1434,11 @@ impl<'m> Compiler<'m> {
         instead: Option<String>,
     ) -> Error {
         let pattern = self.written(context, row);
+        let carriers = literal_carriers(context);
         let refusal = refused_scrutinee(
             context,
             [scrutinee.written(), scrutinee.type_()],
+            move |type_| literal_takes(literal, type_, carriers),
             move |written, reduced| Error::MatrixLiteralColumn {
                 pattern,
                 literal,
@@ -3586,6 +3588,26 @@ fn elaborated_column(context: &mut Context, column: &Column) -> Result<(Term, Te
     }
 }
 
+/// Whether a pattern that writes `literal` takes a value of `type_`, a type reduced, apart, as the refusal of one tells its reader ([`Error::MatrixLiteralColumn`]): `carriers` are the structures a text and a character are ([`literal_carriers`]).
+fn literal_takes(literal: WrittenLiteral, type_: &Subterm, carriers: [Global; 2]) -> bool {
+    let [text, character] = carriers;
+    match (literal, type_) {
+        (
+            WrittenLiteral::Numeral | WrittenLiteral::Successor | WrittenLiteral::Character,
+            Subterm::Intrinsic(Intrinsic::NatType),
+        )
+        | (
+            WrittenLiteral::Numeral | WrittenLiteral::Character,
+            Subterm::Intrinsic(Intrinsic::ByteType),
+        )
+        | (WrittenLiteral::Numeral, Subterm::Intrinsic(Intrinsic::BoolType))
+        | (WrittenLiteral::Signed, Subterm::Intrinsic(Intrinsic::IntType)) => true,
+        (WrittenLiteral::String, Subterm::StructType(type_)) => type_.name == text,
+        (WrittenLiteral::Character, Subterm::StructType(type_)) => type_.name == character,
+        _ => false,
+    }
+}
+
 /// Hold a struct pattern's head, written `head` and resolved to `structure`, to the structure the type of `column` is, refusing it where that structure's representation is closed here: a pattern that takes a structure apart opens its representation whether or not it reads a field, as a match of a family does, and is refused before its fields are counted.
 fn held_to_structure(
     context: &mut Context,
@@ -3618,7 +3640,7 @@ fn held_to_structure(
             })
         }
         _ => {
-            let head = head.to_string();
+            let (head, structure) = (head.to_string(), *structure);
             let used = TypedUse::Structure(head.clone());
             if let Some(undetermined) = undetermined_type(context, &term, &type_, used) {
                 return Err(undetermined);
@@ -3627,6 +3649,7 @@ fn held_to_structure(
             Err(refused_scrutinee(
                 context,
                 [&written, &type_],
+                move |type_| matches!(type_, Subterm::StructType(type_) if type_.name == structure),
                 move |written, reduced| Error::MatrixStructHead {
                     head,
                     scrutinee: Box::new(written.into()),
@@ -3656,6 +3679,7 @@ fn held_to_tuple(context: &mut Context, column: &Column, written: usize) -> Resu
             Err(refused_scrutinee(
                 context,
                 [&inferred, &type_],
+                move |type_| matches!(type_, Subterm::TupleType(type_) if type_.telescope.len() == written),
                 move |scrutinee, reduced| Error::MatrixTupleArity {
                     written,
                     scrutinee: Box::new(scrutinee.into()),

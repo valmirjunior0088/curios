@@ -237,8 +237,14 @@ fn given_instead(
         return answers(reporting, inferred, expected).then_some(Given::Action);
     }
 
-    if let Some(constructor) = holding(reporting, inferred, expected) {
-        return Some(Given::Holding(constructor));
+    let held = holding(reporting, inferred, |reporting, held| {
+        let apart = reporting
+            .asking_comparison(|context| differ(context, &Term::type_ground(), held, expected));
+
+        apart == Ok(false)
+    });
+    if held.is_some() {
+        return held;
     }
 
     // The operation of the language that makes an `Io` of a value, where its reader has a name for it: a library's own actions are made by what the library states.
@@ -253,10 +259,14 @@ fn given_instead(
     answers(reporting, expected, inferred).then_some(Given::Answer(pure))
 }
 
-/// The constructor of the family `type_` is that holds a value of the type `due`, by its tag, where exactly one does: one whose one plain part is of a type the family takes as a parameter, as `some(A)` of an `Option(A)` is, and that parameter is `due` in `type_`.
+/// The constructor of the family `type_` is that holds a value of the type due ([`Given::Holding`]), where exactly one does: one whose one plain part is of a type the family takes as a parameter, as `some(A)` of an `Option(A)` is, and that parameter, reduced, is one `due` answers for.
 ///
 /// **It is read off the declaration, and off a parameter alone.** A program's own family is read as the library's is. A part whose type the declaration writes itself is one case of what the family means, as a text is of a `Json`, where one at a parameter is what whoever wrote the type put there. `None` where a `match` may not take the part out: a family its reader cannot open ([`opens`]), a proposition, and one that takes an index, which may rule the constructor out; and where the parameter is still open.
-fn holding(reporting: &mut Reporting, type_: &Term, due: &Term) -> Option<String> {
+pub fn holding(
+    reporting: &mut Reporting,
+    type_: &Term,
+    due: impl Fn(&mut Reporting, &Term) -> bool,
+) -> Option<Given> {
     let reduced = reduce_forced(reporting, type_.clone()).ok()?;
     let Subterm::InductType(family) = &*reduced else {
         return None;
@@ -299,18 +309,13 @@ fn holding(reporting: &mut Reporting, type_: &Term, due: &Term) -> Option<String
             continue;
         };
         let held = reduce_forced(reporting, held.clone()).ok()?;
-        if stuck_on_metavar(reporting, &held) {
-            continue;
-        }
-        let apart = reporting
-            .asking_comparison(|context| differ(context, &Term::type_ground(), &held, due));
-        if apart == Ok(false) {
+        if !stuck_on_metavar(reporting, &held) && due(reporting, &held) {
             constructors.push(tag.as_string());
         }
     }
 
     match constructors.len() {
-        1 => constructors.pop(),
+        1 => constructors.pop().map(Given::Holding),
         _ => None,
     }
 }
@@ -578,7 +583,7 @@ fn value_of(context: &Context, term: &Term) -> Option<Term> {
 }
 
 /// The two structures a literal spells: a text, `"…"`, and a character, `'…'`.
-fn literal_carriers(context: &Context) -> [Global; 2] {
+pub fn literal_carriers(context: &Context) -> [Global; 2] {
     let syntax = context.syntax();
 
     [syntax.string.string, syntax.character.character]

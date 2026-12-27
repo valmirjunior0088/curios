@@ -197,6 +197,46 @@ fn a_pattern_held_to_an_action_is_told_what_hands_over_its_answer() {
     }
 }
 
+/// A pattern held to a value one constructor of whose type holds what the pattern takes apart is told of that constructor, as a mismatch is, whether the pattern is of a tuple, of no fields, of a structure, of a number, of a text or of a list. Nothing is said where what is held is of another shape, and where two constructors hold it.
+#[test]
+fn a_pattern_held_to_what_a_constructor_holds_is_told_to_take_it_out() {
+    for (type_, pattern, constructor) in [
+        ("Option({Nat, Nat})", "(_, _)", Some("some")),
+        ("Option({})", "()", Some("some")),
+        ("Result(Str, Point)", "Point { x = _ }", Some("success")),
+        ("Option(Nat)", "0", Some("some")),
+        ("Option(Str)", "\"a\"", Some("some")),
+        ("Option(List(Nat))", "[]", Some("some")),
+        ("Option(Nat)", "(_, _)", None),
+        ("Option({Nat, Nat})", "(_, _, _)", None),
+        ("Option(Str)", "0", None),
+        ("Result(Nat, Nat)", "0", None),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Str, List, Option, Result, Io}
+
+            struct Point: pub Type { x: Nat }
+            let _f(a: ${type_}) -> Nat => match a | ${pattern} => 0 end;
+
+            Io/pure(())
+            "#,
+            type_,
+            pattern,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+        let told = constructor.map(|constructor| {
+            format!("its `{constructor}(_)` holds a value of the type expected, take it out with a `match`")
+        });
+        assert!(
+            error.contains(&format!("`{type_}`"))
+                && told.as_ref().is_none_or(|told| error.contains(told))
+                && error.contains("holds a value of the type expected") == told.is_some(),
+            "unexpected report of `{pattern}` at `{type_}`: {error}"
+        );
+    }
+}
+
 #[test]
 fn a_type_given_where_something_of_another_type_belongs_is_told_by_its_two_sides_alone() {
     // A proposition and a type where a number belongs: neither is `Nat`, so nothing of either was expected, and the report says no more than what was inferred and what was expected.

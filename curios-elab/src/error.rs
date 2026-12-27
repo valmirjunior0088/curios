@@ -996,7 +996,7 @@ pub enum Callee {
     Structure(Global),
 }
 
-/// What was given in the place of what was expected ([`Error::TypeMismatch`]), where a mismatch can tell that the one is what the other is had by, or is written like it.
+/// What was given in the place of what was expected ([`Error::TypeMismatch`], and [`Error::Instead`] of a pattern), where a report can tell that the one is what the other is had by, or is written like it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Given {
     /// A proposition, where a proof of it was expected: `Eq()(a, b)` in the seat of its own proof.
@@ -1046,7 +1046,7 @@ macro_rules! parts {
             Self::Located { extent: _, error }
             | Self::InDeclaration { names: _, error }
             | Self::KeptFolded { folded: _, error }
-            | Self::OfAnAction { error }
+            | Self::Instead { given: _, error }
             | Self::InScope { scope: _, error } => $visit(Part::Context(error)),
             Self::InArms { arms, error } => {
                 for arm in arms {
@@ -2382,8 +2382,9 @@ pub enum Error {
         folded: Folded,
         error: Box<Error>,
     },
-    /// A refusal of a pattern by the type of the value it takes apart, where that value is an action (`Context::holds_an_io`): the report says what hands over its answer, as a mismatch of an action does ([`Given::Action`]).
-    OfAnAction {
+    /// A refusal of a pattern by the type of the value it takes apart, where that value is had from the one given: the report says how, as a mismatch does ([`Given`]).
+    Instead {
+        given: Given,
         error: Box<Error>,
     },
     /// A refusal that found no cases or fields of `member`, raised inside the item that declares it: the report says the member is being declared there, where it is its item's binder, named as the report names that binder, and nothing reads what it holds.
@@ -2526,7 +2527,7 @@ variants!(Error {
     InArms,
     CheckedAs,
     KeptFolded,
-    OfAnAction,
+    Instead,
     BeingDeclared,
     InScope,
     Batch,

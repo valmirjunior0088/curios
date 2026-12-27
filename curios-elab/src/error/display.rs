@@ -37,10 +37,31 @@ fn codes<T: fmt::Display>(items: impl IntoIterator<Item = T>) -> String {
         .join(", ")
 }
 
-/// Say onto `f` what takes the answer of an action that stands where its answer was due.
-fn action_given(f: &mut Said) {
-    f.stating("an action was given where its result was expected");
-    f.stating("run it with `!`, inside another action");
+/// Say onto `f` what `given` is, which stands where another value was due, and how that one is had from it: of a type mismatch, and of a pattern held to a value it does not take apart.
+fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
+    match given {
+        Given::Proposition => {
+            f.stating("a proposition was given where a proof of it was expected");
+        }
+        Given::Type => {
+            f.stating("a type was given where a value of it was expected");
+        }
+        Given::Action => {
+            f.stating("an action was given where its result was expected");
+            f.stating("run it with `!`, inside another action");
+        }
+        Given::Answer(pure) => {
+            f.stating("a value was given where an action with that result was expected");
+            f.stating(format_args!("make it one with `{}`", spelling.symbol(pure)));
+        }
+        Given::Text => {
+            f.stating("a string was given where a character was expected");
+            f.stating("write a character between single quotes, `'a'`");
+        }
+        Given::Holding(constructor) => f.stating(format_args!(
+            "its `{constructor}(_)` holds a value of the type expected, take it out with a `match`"
+        )),
+    }
 }
 
 /// The article a sentence writes before `spelled`, a type or a monad as a report spells it.
@@ -1196,28 +1217,8 @@ impl Displayed<'_> {
                     ));
                 }
                 // The collision every beginner meets once: a type handed over where a value of it belonged — `Eq/cong(f, Eq()(a, b))` with the statement in the proof's seat. The mismatch line already says `Prop` against `Eq()(…)`, but only to a reader who knows a proposition is a type and a proof is its inhabitant, which is the very thing they have not learned yet. One sentence names the level confusion; the `Type` twin is the same mistake with a type where a value belonged.
-                match given {
-                    Some(Given::Proposition) => {
-                        f.stating("a proposition was given where a proof of it was expected");
-                    }
-                    Some(Given::Type) => {
-                        f.stating("a type was given where a value of it was expected");
-                    }
-                    Some(Given::Action) => action_given(f),
-                    Some(Given::Answer(pure)) => {
-                        f.stating(
-                            "a value was given where an action with that result was expected",
-                        );
-                        f.stating(format_args!("make it one with `{}`", spelling.symbol(pure)));
-                    }
-                    Some(Given::Text) => {
-                        f.stating("a string was given where a character was expected");
-                        f.stating("write a character between single quotes, `'a'`");
-                    }
-                    Some(Given::Holding(constructor)) => f.stating(format_args!(
-                        "its `{constructor}(_)` holds a value of the type expected, take it out with a `match`"
-                    )),
-                    None => {}
+                if let Some(given) = given {
+                    given_said(f, given, spelling);
                 }
                 if *among_arms {
                     f.stating(
@@ -3312,9 +3313,9 @@ impl Displayed<'_> {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
                 f.stating(site_said(site, spelling));
             }
-            Error::OfAnAction { error } => {
+            Error::Instead { given, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
-                action_given(f);
+                given_said(f, given, spelling);
             }
             Error::KeptFolded { folded, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);

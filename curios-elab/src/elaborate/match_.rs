@@ -8,14 +8,14 @@ use convoy::*;
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, record_keyword, stands_at},
     crate::{
-        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, HeldFrames,
+        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, Given, HeldFrames,
         InductCase, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark, SortReader,
         TypedUse, check_as, check_is_sort, comes_to, contradicted_guard, decided_sort_of, differ,
         enter_catch_all, enter_induct_case, equal_to_value, expect, hold_at_one_instance,
-        hold_prop, is_prop, locals_outside_spines, matched_on, may_be_at_one_instance, mismatch,
-        pending, quality_of, read_outside_spines, read_through_unnamed, reduce_with, refine_case,
-        refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar, subsume_outcome,
-        undetermined_type, zonk_solved_term_metas,
+        hold_prop, holding, is_prop, locals_outside_spines, matched_on, may_be_at_one_instance,
+        mismatch, pending, quality_of, read_outside_spines, read_through_unnamed, reduce_with,
+        refine_case, refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar,
+        subsume_outcome, undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, constructed, contracted, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -211,27 +211,32 @@ impl Scrutinee {
     }
 }
 
-/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown as its reader can write it ([`resolved_for_display`]), and said of an action where that type is one's ([`Error::OfAnAction`]). Every pattern refused by the type of what it takes apart is refused here.
+/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown as its reader can write it ([`resolved_for_display`]), and with how what the pattern takes apart is had from the value where it is ([`Error::Instead`]): a `!` where the value is an action, and a `match` where one constructor holds a value whose type, reduced, the pattern `takes` ([`holding`]). Every pattern refused by the type of what it takes apart is refused here but one of truth values or of bytes, whose column is held to its carrier and is told a mismatch as any term is.
 pub fn refused_scrutinee(
     context: &mut Context,
     [written, reduced]: [&Term; 2],
+    takes: impl Fn(&Subterm) -> bool + 'static,
     refuse: impl FnOnce(Term, Term) -> Error + 'static,
 ) -> Error {
     pending(
         context,
         [written, reduced],
         move |reporting, [written, reduced]| {
-            let action = reporting.holds_an_io(&reduced);
+            let given = match reporting.holds_an_io(&reduced) {
+                true => Some(Given::Action),
+                false => holding(reporting, &reduced, |_, held| takes(held)),
+            };
             let refused = refuse(
                 resolved_for_display(reporting, &written),
                 resolved_for_display(reporting, &reduced),
             );
 
-            match action {
-                true => Error::OfAnAction {
+            match given {
+                Some(given) => Error::Instead {
+                    given,
                     error: Box::new(refused),
                 },
-                false => refused,
+                None => refused,
             }
         },
     )
@@ -1032,6 +1037,7 @@ impl SequenceSplit {
                         return Err(refused_scrutinee(
                             context,
                             [&written, &head_type],
+                            |type_| matches!(type_, Subterm::Intrinsic(Intrinsic::ListType(_))),
                             Error::not_list_type,
                         ));
                     }
@@ -1899,6 +1905,8 @@ impl NominalSplit {
                 return Err(refused_scrutinee(
                     context,
                     [&written, &head_type],
+                    // What is refused here is no family, so no constructor of it holds anything.
+                    |_| false,
                     move |written, reduced| {
                         Error::not_a_induct_type(written, reduced, vacuous, fields)
                     },
