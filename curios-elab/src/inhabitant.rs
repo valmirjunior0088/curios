@@ -11,9 +11,9 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Advance, Apply, Bound, Build, Carrier, Cases, Cost, Entry, Exhaustion, Free, Func,
-        FuncType, Global, InductType, Intrinsic, Match, Nat, Quality, ReduceError, StructType,
-        Subterm, Telescope, Term, TupleType,
+        Advance, Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, Exhaustion, Free,
+        Func, FuncType, Global, InductType, Intrinsic, Match, Nat, Quality, ReduceError,
+        StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Binary, Floating},
     curios_surface::embed,
@@ -43,13 +43,26 @@ pub fn inhabitant(
     let Some(value) = search.member(context, type_, body)? else {
         return Ok(None);
     };
-    // One a value tried and left rested on is no parameter of the one found.
-    let mut carriers = search.carriers;
-    carriers.retain(|(_, name, _)| value.mentions_free(name));
+
+    literal(context, &search.carriers, &value, type_)
+}
+
+/// The function literal of `value`, a term at `type_`, over each of `carriers` it rests on, elaborated: `None` where `value` is none of `type_`.
+fn literal(
+    context: &mut Context,
+    carriers: &[(Plicity, Free, Term)],
+    value: &Term,
+    type_: &Term,
+) -> Result<Option<Term>, Error> {
+    let carriers = carriers
+        .iter()
+        .filter(|(_, name, _)| value.mentions_free(name))
+        .cloned()
+        .collect::<Vec<_>>();
 
     fitted(
         context,
-        &Term::func_marked(carriers.clone(), value),
+        &Term::func_marked(carriers.clone(), value.clone()),
         &Term::func_type_marked(carriers, type_.clone()),
     )
 }
@@ -168,10 +181,10 @@ impl Search<'_> {
         body: &Term,
     ) -> Result<Option<Term>, Error> {
         recurse(|| match &**body {
-            Subterm::Match(Match { cases, .. }) => {
+            Subterm::Match(Match { head, cases, .. }) => {
                 let around = self.unmet.len();
                 let mut found = Ok(None);
-                for arm in self.arms(context, cases) {
+                for arm in self.arms(context, head, cases)? {
                     found = self.answered(context, type_, &arm);
                     if !matches!(found, Ok(None)) {
                         break;
@@ -211,30 +224,60 @@ impl Search<'_> {
                 let answer = zonk_solved_term_metas(context, body);
                 match self.is_barred(&answer) {
                     true => Ok(None),
-                    false => fitted(context, &answer, type_),
+                    false => {
+                        let literal = literal(context, &self.carriers, &answer, type_)?;
+                        Ok(literal.map(|_| answer))
+                    }
                 }
             }
         })
     }
 
-    /// Each arm of `cases`, opened at what stands for each of its binders.
-    fn arms(&mut self, context: &mut Context, cases: &Cases) -> Vec<Term> {
-        match cases {
+    /// Each arm of `cases`, a match on `head`, opened at what stands for each of its binders ([`Search::standing`]).
+    fn arms(
+        &mut self,
+        context: &mut Context,
+        head: &Term,
+        cases: &Cases,
+    ) -> Result<Vec<Term>, Error> {
+        Ok(match cases {
             Cases::Bool {
                 false_case,
                 true_case,
             } => vec![false_case.clone(), true_case.clone()],
             Cases::Switch { keys, default } => keys.bodies().chain([default]).cloned().collect(),
-            Cases::Induct { cases, default, .. } => cases
-                .iter()
-                .map(|(_, arm)| {
-                    let binders = self.standing(context, arm.arity());
-                    arm.open(&binders.iter().collect::<Vec<_>>())
-                })
-                .chain(default.clone())
-                .collect(),
+            Cases::Induct { cases, default, .. } => {
+                let family = taken_apart(context, head)?;
+                let mut arms = Vec::new();
+                for (tag, arm) in cases {
+                    let payload = family
+                        .as_ref()
+                        .map(|family| payload_of(context, family, tag))
+                        .transpose()?;
+                    let mut cursor = payload.as_ref().map(Telescope::cursor);
+                    let mut binders = Vec::new();
+                    for _ in 0..arm.arity() {
+                        let domain = cursor
+                            .as_ref()
+                            .and_then(Cursor::entry)
+                            .map(|entry| entry.domain);
+                        let binder = self.standing(context, domain.as_ref())?;
+                        if let Some(cursor) = &mut cursor {
+                            cursor.advance(binder.clone());
+                        }
+                        binders.push(binder);
+                    }
+                    arms.push(arm.open(&binders.iter().collect::<Vec<_>>()));
+                }
+
+                arms.into_iter().chain(default.clone()).collect()
+            }
             Cases::FreeMonoid { carrier } => {
-                let binders = self.standing(context, carrier.cons_domains().len());
+                let binders = carrier
+                    .cons_domains()
+                    .iter()
+                    .map(|domain| self.standing(context, Some(domain)))
+                    .collect::<Result<Vec<_>, _>>()?;
                 match carrier {
                     Carrier::Nat {
                         empty_case,
@@ -254,18 +297,21 @@ impl Search<'_> {
                     ],
                 }
             }
-        }
+        })
     }
 
-    /// A name for each of `count` binders of an arm, which no answer may hold.
-    fn standing(&mut self, context: &mut Context, count: usize) -> Vec<Term> {
-        (0..count)
-            .map(|_| {
-                let name = context.fresh(None);
-                self.unmet.push(name);
-                Term::free_var(&name)
-            })
-            .collect()
+    /// What stands for an arm's binder at `domain`, so that what the arm answers names nothing the arm binds: a value of its type, and a name no answer may hold where it has none or its type is not known.
+    fn standing(&mut self, context: &mut Context, domain: Option<&Term>) -> Result<Term, Error> {
+        if let Some(domain) = domain
+            && !self.is_barred(domain)
+            && let Some(value) = self.value(context, domain)?
+        {
+            return Ok(value);
+        }
+        let name = context.fresh(None);
+        self.unmet.push(name);
+
+        Ok(Term::free_var(&name))
     }
 
     /// A value of `type_`: for a proposition the prover's, then one its formers build, then one the scope gives.
@@ -469,13 +515,7 @@ impl Search<'_> {
             .cloned()
             .collect::<Vec<_>>();
         for tag in tags {
-            let payload = context
-                .induct_facet(&family.name, &family.universes, |at| {
-                    at.payload(&tag, &family.params)
-                        .expect("a tag of the declaration's own order")
-                })
-                .expect("a family a type names is declared")
-                .map_err(Error::from)?;
+            let payload = payload_of(context, family, &tag)?;
             let (holes, targets) = holes(context, &payload);
             let target = Term::induct_type_at(
                 family.name,
@@ -833,6 +873,43 @@ fn fields_of(context: &mut Context, record: &StructType) -> Result<Telescope<()>
         })
         .expect("a structure a type names is declared")
         .map_err(Error::from)
+}
+
+/// The payload of the constructor `tag` of `family`, a family a type names, at its instance, ending in what the constructor targets.
+fn payload_of(
+    context: &mut Context,
+    family: &InductType,
+    tag: &Atom,
+) -> Result<Telescope<Vec<Term>>, Error> {
+    context
+        .induct_facet(&family.name, &family.universes, |at| {
+            at.payload(tag, &family.params)
+                .expect("a constructor of a declared family")
+        })
+        .expect("a family a type names is declared")
+        .map_err(Error::from)
+}
+
+/// The instance of its family that `head`, what a match takes apart, stands at: `None` where typing it alone does not say, a name an arm binds among what it holds.
+fn taken_apart(context: &mut Context, head: &Term) -> Result<Option<InductType>, Error> {
+    let head = embed(&zonk_solved_term_metas(context, head));
+    let mark = context.solution_mark();
+    let typed = context.with_oracle(|context| elaborate(context, &head, Mode::Infer));
+    let type_ = match typed {
+        Ok((_, type_)) => Ok(Some(zonk_solved_term_metas(context, &type_))),
+        Err(refusal) if refusal.is_exhausted() => Err(refusal),
+        Err(_) => Ok(None),
+    };
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+    let Some(type_) = type_?.filter(|type_| !type_.has_metavar()) else {
+        return Ok(None);
+    };
+
+    Ok(match &*reduce_with(context, &type_)? {
+        Subterm::InductType(family) => Some(family.clone()),
+        _ => None,
+    })
 }
 
 /// A hole for each entry of `telescope`, and what it ends in at them.

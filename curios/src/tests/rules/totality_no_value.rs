@@ -669,3 +669,47 @@ fn a_member_answering_an_earlier_one_has_a_value() {
     .refused(&[("| true => Positive { n = 7 }", "| true => other(n)")])
     .for_no_value("/one");
 }
+
+// An arm's answer that uses what the arm binds is a value with a value of its type put for each: `0` for the `v` of `some(v)`, `0` and `[]` for a list's head and tail, and for an action one that stands for any. One that holds of `v` only under a guard is none, `0` not meeting it, and neither is one whose binder has no value to put, an `a: A` of a type the caller chooses.
+#[test]
+fn what_an_arm_binds_is_given_a_value() {
+    for (source, prints, edits, at) in [
+        (
+            "use /std/{Nat, Option}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub let first(f: (Nat) -> Option(Nat), n: Nat) -> Positive =>\n    match f(n) | some(v) => Positive { n = v + 1 } | none() => first(f, n + 1) end;\n/std/print(\"first\")\n",
+            "first",
+            vec![(
+                "Positive { n = v + 1 }",
+                "match 0 < v | true => Positive { n = v } | false => first(f, n + 1) end",
+            )],
+            "/first",
+        ),
+        (
+            "use /std/{Nat, List}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub let head(f: (Nat) -> List(Nat), n: Nat) -> Positive =>\n    match f(n) | [x, ..xs] => Positive { n = x + List/length(xs) + 1 } | [] => head(f, n + 1) end;\n/std/print(\"head\")\n",
+            "head",
+            vec![("Positive { n = x + List/length(xs) + 1 }", "head(f, x)")],
+            "/head",
+        ),
+        (
+            "use /std/{Nat, Option, Io}\nuse /std/Bool/{Holds}\nstruct Act: Type { run: Io({}), n: Nat, @ok: Holds(0 < n) }\npub let act(f: (Nat) -> Option(Io({})), n: Nat) -> Act =>\n    match f(n) | some(run) => Act { run = run, n = 7 } | none() => act(f, n + 1) end;\n/std/print(\"act\")\n",
+            "act",
+            vec![(
+                "Act { run = run, n = 7 }",
+                "Act { run = run, n = act(f, 7).n }",
+            )],
+            "/act",
+        ),
+        (
+            "use /std/{Nat, Option}\npub let gen(@A: Type, f: (Nat) -> Option(A), n: Nat) -> Option(A) =>\n    match f(n) | some(a) => Option/some(a) | none() => gen(f, n + 1) end;\n/std/print(\"gen\")\n",
+            "gen",
+            vec![
+                ("n: Nat) -> Option(A)", "n: Nat) -> A"),
+                ("Option/some(a)", "a"),
+            ],
+            "/gen",
+        ),
+    ] {
+        control(source, prints.as_bytes())
+            .refused(&edits)
+            .for_no_value(at);
+    }
+}
