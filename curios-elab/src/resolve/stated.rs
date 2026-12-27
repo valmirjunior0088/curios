@@ -4,8 +4,9 @@
 
 use {
     super::{
-        OpenedWitness, Probe, Reached, WitnessSignature, as_concept_app, commit_match, flex_head,
-        key_beneath, keyed, open_witness, read_witness_signature, superclass_projections,
+        KeyedBy, OpenedWitness, Probe, Reached, WitnessSignature, as_concept_app, commit_match,
+        flex_head, key_beneath, keyed, open_witness, read_witness_signature,
+        superclass_projections,
     },
     crate::{Context, Error, reduce_with, stuck_on_metavar, zonk_solved_term_metas},
     curios_common::Plicity,
@@ -389,7 +390,7 @@ impl FunctionAsked {
                     continue;
                 }
                 let param = reduce_with(context, param)?;
-                let Some(head) = key_beneath(context, &param)? else {
+                let KeyedBy::Head(head) = key_beneath(context, &param)? else {
                     return Ok(None);
                 };
                 heads.insert(position, head);

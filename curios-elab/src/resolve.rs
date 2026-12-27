@@ -3,7 +3,7 @@
 //! 1. **Local scope, direct** — the `use` binders in Γ, innermost-first; first match wins (shadowing, like names).
 //! 2. **Local scope, superclass projection** — projections of local `use` binders through the (acyclic) superclass graph, breadth-first by depth; two matches at the same minimal depth are ambiguous.
 //! 3. **Global table** — pure lookup by `(concept, tuple of the rigid heads of every parameter)`; a hit instantiates the witness's telescope (fresh metavariables for `@` binders, recursive goals for `use` premises) and unifies its result type against the goal. No projections here.
-//! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves. The source of an embedding that no part of the item names is its target ([`OpenEmbedding`]), asked once the item is read whole.
+//! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves. A function open so beneath its binder, `(A) => ?F(Bool, A)`, spells no key until what gives `?F` is read, and parks it too. The source of an embedding that no part of the item names is its target ([`OpenEmbedding`]), asked once the item is read whole.
 //!
 //! **A premise that cannot be decided yet parks the goal where it is asked.** Its type may wait on a metavariable though the goal's does not, `Key(Pick(?b))` against `Key(Nat)`, and may come to be the goal's once that solves. What stands after it answers only where it does not, so an answer taken meanwhile would move with the order a call's arguments are written in.
 //!
@@ -246,9 +246,10 @@ fn diagnose_open(context: &mut Reporting, goal: &Term) -> Option<Box<OpenKey>> {
     let mut known = Vec::with_capacity(params.len());
     for (_, param) in keyed(context, &concept_name, &params) {
         let head = reduce_with(context, param).ok()?;
-        known.push(match &*head {
-            Subterm::Metavar(_) => None,
-            _ => Some(HeadKey::of_whnf(&head)?),
+        known.push(match key_beneath(context, &head).ok()? {
+            KeyedBy::Head(head) => Some(head),
+            KeyedBy::Open => None,
+            KeyedBy::Nothing => return None,
         });
     }
     let position = known.iter().position(Option::is_none)?;
@@ -894,17 +895,20 @@ pub fn resolve_witness(
     }
     // None stands there, or the goal spells no key: a parameter that is a function is read beneath its binders, where its body may compute a former it does not name.
     let mut heads = Vec::with_capacity(reduced.len());
+    let mut open = false;
     for head in &reduced {
         match key_beneath(context, head)? {
-            Some(head) => heads.push(head),
-            None => {
-                heads.clear();
-                break;
-            }
+            KeyedBy::Head(head) => heads.push(head),
+            KeyedBy::Open => open = true,
+            KeyedBy::Nothing => return Ok(Resolution::NoMatch),
         }
     }
+    // Open beneath its binder, `(A) => ?F(Bool, A)`, a function has no key until the argument that gives `F` is read, and "none" is no answer meanwhile.
+    if open {
+        return Ok(Resolution::Flex);
+    }
+    // A concept with nothing to key on.
     if heads.is_empty() {
-        // A non-keyable parameter head, or a concept with nothing to key on.
         return Ok(Resolution::NoMatch);
     }
     let key = WitnessKey::from(heads);
@@ -955,6 +959,15 @@ pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<
     Ok(matches!(found, Some(Resolution::Solved(_))))
 }
 
+/// What a goal's parameter gives the goal's key.
+enum KeyedBy {
+    Head(HeadKey),
+    /// Nothing yet: it is stuck on a metavariable, and what solves that gives it a head.
+    Open,
+    /// Nothing at all, as a family that is a variable of the scope has no head.
+    Nothing,
+}
+
 /// The key of a goal's parameter at its weak-head form `head`, a function read beneath its binders.
 ///
 /// [`HeadKey::of_whnf`] reads a function's body as it stands, since weak-head reduction stops at a binder, and the body spells its former only where it was written as one. One that reaches the former through a definition, `(A) => f(Nat, A)`, names the definition; and one a closed run built, which evaluates what it substitutes, applies the former's value and names nothing, where the same function built by substitution names the former. Read at its own weak-head form beneath the binders, the body gives the key conversion holds the goal to, whichever reduction spelled the function.
@@ -962,11 +975,17 @@ pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<
 /// A type of the item being declared is the item's local there, which spells no key, and is keyed as the declaration it will be ([`member_applied`]): a witness declared at it is found unfinished, and the two are told as the cycle they are. A definition of its group is keyed so as well, and no witness is declared at one.
 ///
 /// Asked only where no witness stands at the key the goal spells, so a goal that names its former reads the table and nothing more.
-fn key_beneath(context: &mut Context, head: &Term) -> Result<Option<HeadKey>, Error> {
+fn key_beneath(context: &mut Context, head: &Term) -> Result<KeyedBy, Error> {
     let Subterm::Func(func) = &**head else {
-        return Ok(HeadKey::of_whnf(head).or_else(|| {
+        let key = HeadKey::of_whnf(head).or_else(|| {
             member_applied(context.group_members(), head).map(|(name, _)| HeadKey::Nominal(*name))
-        }));
+        });
+
+        return Ok(match key {
+            Some(key) => KeyedBy::Head(key),
+            None if stuck_on_metavar(context, head) => KeyedBy::Open,
+            None => KeyedBy::Nothing,
+        });
     };
 
     context.with_frame(|context| {

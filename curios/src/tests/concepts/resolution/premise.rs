@@ -634,7 +634,9 @@ fn a_premise_in_scope_gives_a_call_no_family_its_arguments_leave_out() {
 
     let report = error(&source("G(Bool, A)", "Nat", "inner()"));
     assert!(
-        report.contains("no witness\n│  wanted: `Monad((A) => ?(Bool, A))`"),
+        report.contains("the 1st argument of the witness wanted")
+            && report.contains("was not inferred")
+            && report.contains("`inner(@...)`"),
         "{report}"
     );
     assert_eq!(run(&source("G(Bool, A)", "Nat", "inner(@G)")), b"ok");

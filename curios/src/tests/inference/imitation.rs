@@ -371,6 +371,72 @@ fn an_argument_states_the_function_past_a_premise_over_another_family() {
     }
 }
 
+// A goal may apply the family it is about beneath a binder, `Monad((A: Type) => F(Bool, A))`, and what `F` is may be an argument's to say: the goal waits for it as one that names its function bare does, on whichever side of the argument the premise is written.
+#[test]
+fn a_goal_over_a_family_open_beneath_its_binder_waits_for_the_argument_that_gives_it() {
+    for (premise, region, action) in [
+        ("F(A, Bool)", "F(Nat, Bool)", "back()"),
+        ("F(Bool, A)", "F(Bool, Nat)", "fwd()"),
+    ] {
+        let source = families(&fill!(
+            r#"
+            let before(
+                @F: (Type, Type) -> Type,
+                use Monad((A: Type) => ${premise}),
+                m: ${region},
+            ) -> ${region} => m;
+            let after(
+                @F: (Type, Type) -> Type,
+                m: ${region},
+                use Monad((A: Type) => ${premise}),
+            ) -> ${region} => m;
+            print(Nat/to_str(before(${action}).0 + after(${action}).0))
+            "#,
+            premise,
+            region,
+            action
+        ));
+
+        assert_eq!(run(&source), b"2", "{premise}");
+    }
+}
+
+// Where nothing gives the family the report says which argument was left out: that there is no witness is not known.
+#[test]
+fn a_goal_over_a_family_nothing_gives_is_told_the_argument() {
+    let report = error(&families(
+        r#"
+        let inner(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
+        print(Nat/to_str(inner()))
+        "#,
+    ));
+
+    assert!(
+        report.contains("the 1st argument of the witness wanted")
+            && report.contains("was not inferred")
+            && report.contains("`inner(@...)`"),
+        "{report}"
+    );
+    assert!(!report.contains("no witness"), "{report}");
+}
+
+// `(X: Type) => F(X)` is `F`, so a goal over either waits for the argument that gives `F`, and a premise states the function of both alike: at the first argument of a `Back`, where a guess would take the last.
+#[test]
+fn a_goal_over_a_function_written_through_its_binder_is_one_over_the_function() {
+    for function in ["F", "(X: Type) => F(X)"] {
+        let source = families(&fill!(
+            r#"
+            let within(@F: (Type) -> Type, @A: Type, _m: F(A), use Monad(${function})) -> Nat => 1;
+            let by(@S: Type, use Monad((X: Type) => Back(X, S)), v: Back(Nat, S)) -> Nat => within(v);
+            print(Nat/to_str(by(back())))
+            "#,
+            function
+        ));
+
+        assert_eq!(run(&source), b"1", "{function}");
+    }
+}
+
 // A premise answers for a type its function is, so one over the same family that is not the region's is passed over, however near it is written: a declared witness answers past it, and so does a premise farther out. Alone, it answers nothing.
 #[test]
 fn a_premise_that_does_not_fit_the_region_is_passed_over() {
