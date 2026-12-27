@@ -22,6 +22,7 @@ mod host;
 mod inference;
 mod instrumented;
 mod laws;
+mod lints;
 mod map;
 mod matching;
 mod nesting;

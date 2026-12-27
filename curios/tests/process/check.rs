@@ -401,6 +401,20 @@ fn an_unused_dependency_is_reported_for_the_package_entire() {
     );
     assert!(!text.contains("`shape`"), "{text}");
 
+    // The way out, followed: without its row the package is accepted and nothing is told.
+    write(
+        &root,
+        "app/curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n\n[dependencies]\nshape = { path = \"../shape\" }\n"
+        ),
+    );
+    let mended = curios(&app, &["check"], "");
+    assert!(mended.status.success(), "{}", stdout(&mended));
+    assert!(mended.stdout.is_empty(), "{}", stdout(&mended));
+
     // A file is checked as its unit and says nothing about the package's rows.
     let one = curios(&app, &["check", "lib.crs"], "");
     assert!(one.status.success(), "{}", stdout(&one));
