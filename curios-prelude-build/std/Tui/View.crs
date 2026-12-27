@@ -5,7 +5,7 @@ pub use Point/{let Point}
 use /std/{Nat, Str, Option}
 use /std/Tui/{Style, Glyph, Line}
 
---- What a terminal shows, as a description every reading folds over (what it draws, `Frame/of_view`, and where it puts the cursor, `cursor`), so the two cannot disagree.
+--- What a terminal shows, as a description every reading folds over (what it draws, `Frame/of`, and where it puts the cursor, `cursor`), so the two cannot disagree.
 pub induct View: pub Type
 --- `w` by `h` of one glyph in `style`.
 | filled(glyph: Glyph, style: Style, w: Nat, h: Nat)
@@ -59,9 +59,9 @@ pub let height(v: View) -> Nat =>
 pub let blank(w: Nat, h: Nat) -> View =>
     View/filled(Glyph/space, Style/plain, w, h);
 
---- `s` as one line in `style`, every character it holds shown, as `Line/of_str` shows it.
+--- `s` as one line in `style`, every character it holds shown, as `Line/of` shows it.
 pub let text(style: Style, s: Str) -> View =>
-    View/line(style, Line/of_str(s));
+    View/line(style, Line/of(s));
 
 --- A view of exactly `w` by `h`, built by `fit`: what a pane answers for the room it is given. It holds the view it fits, which is shown cropped or padded to that size.
 pub struct Sized(w: Nat, h: Nat): Type {

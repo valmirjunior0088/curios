@@ -69,7 +69,7 @@ pub let all(
     actions: List(Try(E, A)),
 ) -> Try(E, Sized(A, List/length(actions))) =>
     let failed: Future(E) = Future/new()!;
-    let guards = Sized/map(Sized/of_list(actions), (x: Try(E, A)) => guarded(failed, x));
+    let guards = Sized/map(Sized/of(actions), (x: Try(E, A)) => guarded(failed, x));
     let answers = first_failure(failed, Io/all(guards.list))!;
     pure(Sized { list = answers.list });
 

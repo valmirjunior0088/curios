@@ -126,7 +126,7 @@ pub let try_of_str(s: Str) -> Option(Uuid) =>
     | false => Option/none()
     | true =>
         let b = try_of_digits(List/filter(chars, (c) => c != '-'))!;
-        let sixteen = Sized/try_of_bytes(16, b)!;
+        let sixteen = Sized/try_of(16, b)!;
         Option/some(Uuid { sixteen = sixteen })
     end;
 

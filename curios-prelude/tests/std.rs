@@ -515,9 +515,9 @@ const PROPERTIES: [&str; 2] = [
     r#"
     let answer(c: Char) -> Str =>
         Str/join([
-            Spell/spell(GraphemeBreak/of_char(c)),
-            Spell/spell(IndicConjunctBreak/of_char(c)),
-            Spell/spell(EastAsianWidth/of_char(c)),
+            Spell/spell(GraphemeBreak/of(c)),
+            Spell/spell(IndicConjunctBreak/of(c)),
+            Spell/spell(EastAsianWidth/of(c)),
             Spell/spell(Char/is_extended_pictographic(c)),
             Spell/spell(Char/is_emoji_presentation(c)),
             Spell/spell(Char/is_cased(c)),

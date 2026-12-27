@@ -161,7 +161,7 @@ fn answered(declaration: &Declaration) -> Option<&Qualifier> {
     }
 }
 
-/// A conversion of `/std` can fail exactly where its name says `try_`: `of_T` and `to_T` are total or take the proof of their bound, and `try_of_T` and `try_to_T` decide it, answering an `Option`, or a `Result` where the refusal says more. A conversion to the very type it answers, `Result/to_option` or `Option/to_result`, answers it by its name.
+/// A conversion of `/std` can fail exactly where its name says `try_`: `of`, `of_T` and `to_T` are total or take the proof of their bound, and `try_of`, `try_of_T` and `try_to_T` decide it, answering an `Option`, or a `Result` where the refusal says more. A conversion to the very type it answers, `Result/to_option` or `Option/to_result`, answers it by its name.
 #[test]
 fn a_conversion_answers_an_option_or_a_result_exactly_where_its_name_says_try() {
     let records = documentation();
@@ -176,9 +176,11 @@ fn a_conversion_answers_an_option_or_a_result_exactly_where_its_name_says_try() 
             let (tried, plain) = name
                 .strip_prefix("try_")
                 .map_or((false, name), |plain| (true, plain));
+            // `of` alone names no type, so what it answers is held to its name as it stands.
             let Some(target) = plain
                 .strip_prefix("of_")
                 .or_else(|| plain.strip_prefix("to_"))
+                .or_else(|| (plain == "of").then_some(""))
             else {
                 continue;
             };

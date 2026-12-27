@@ -3,7 +3,7 @@ use /std/{Nat, Str, List, Test}
 use /std/Tui/{Style, Frame, View, Pane}
 
 let shown(@w: Nat, @h: Nat, v: View/Sized(w, h)) -> Str =>
-    Str/join(Frame/to_lines(Frame/of_view(v)), "/");
+    Str/join(Frame/to_lines(Frame/of(v)), "/");
 
 let shares(cs: List(Pane/Constraint), avail: Nat) -> Str =>
     Str/join(List/map(Pane/Constraint/distribute(cs, avail).list, Nat/to_str), ",");

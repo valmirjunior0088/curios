@@ -170,7 +170,7 @@ foreign tls_start_server(Handle, Handle) -> Nat;
 let upgraded(cfg: Handle, socket: Socket) -> Io(Bool) =>
     let status = tls_start_server(socket.handle, cfg)!;
     Io/pure(
-        match Status/of_code(status) | settled(ok()) => true | _ => false end);
+        match Status/of(status) | settled(ok()) => true | _ => false end);
 
 --- A server's TLS configuration from this certificate chain and this key: `ok` beside its handle, or the status of the failure.
 foreign tls_server_config(Bytes, Bytes) -> {status: Nat, handle: Handle};

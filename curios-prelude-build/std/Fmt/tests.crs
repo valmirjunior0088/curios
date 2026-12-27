@@ -44,7 +44,7 @@ test containers_write_their_elements_as_the_elements_write_themselves =>
     let one: Result(Str, Nat) = Result/success(1);
     let two: Result(Str, Nat) = Result/failure("two");
     let ages = Map/of_list([("b", 2), ("a", 1)]);
-    let pair: List/Sized(Str, 2) = List/Sized/of_list(["x", "y"]);
+    let pair: List/Sized(Str, 2) = List/Sized/of(["x", "y"]);
     Test/equal(
         [
             Fmt/render("% % % %")(Option/some(1))(one)(two)(("lone",)),
@@ -54,7 +54,7 @@ test containers_write_their_elements_as_the_elements_write_themselves =>
         ["some(1) success(1) failure(two) (lone,)",
             "Result/success(1) Result/failure(\"two\") (\"lone\",)",
             "{a: 1, b: 2} Map/of_list([(\"a\", 1), (\"b\", 2)])",
-            "[x, y] Sized/of_list([\"x\", \"y\"])"]);
+            "[x, y] Sized/of([\"x\", \"y\"])"]);
 
 -- Its values stand in an `Option`, a `Result`, a tuple of one and a `Map`, each of which shows them.
 induct Held: Type

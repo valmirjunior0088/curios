@@ -468,7 +468,7 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
         r#"
         let take(v: List/Sized(Io(Nat), List/length(List/map([1, 2, 3], spin)))) -> Nat => List/length(v.list);
 
-        /std/print(Nat/to_str(take(List/Sized/of_list(List/map([1, 2, 3], spin)))))
+        /std/print(Nat/to_str(take(List/Sized/of(List/map([1, 2, 3], spin)))))
         "#,
         r#"
         concept Joint(T: Type): Type {
@@ -500,7 +500,7 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
                 Io/pure(List/Sized/cons(x, rest))
             end;
 
-        let counted() -> Nat => List/length(List/Sized/of_list(List/map([1, 2, 3], spin)).list);
+        let counted() -> Nat => List/length(List/Sized/of(List/map([1, 2, 3], spin)).list);
 
         let main() -> Io(Nat) =>
             let answers = all_counted(List/map([4, 5, 6], (n: Nat) => Io/pure(n)))!;

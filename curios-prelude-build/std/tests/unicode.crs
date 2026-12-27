@@ -4,17 +4,17 @@ use /std/Char/{GraphemeBreak, IndicConjunctBreak, EastAsianWidth}
 
 test a_character_s_classes_are_the_database_s =>
     Test/all([
-        Test/equal(GraphemeBreak/of_char('a'), GraphemeBreak/other()),
-        Test/equal(GraphemeBreak/of_char('\r'), GraphemeBreak/cr()),
-        Test/equal(GraphemeBreak/of_char('́'), GraphemeBreak/extend()),
-        Test/equal(GraphemeBreak/of_char('🇫'), GraphemeBreak/regional_indicator()),
-        Test/equal(GraphemeBreak/of_char('가'), GraphemeBreak/lv()),
-        Test/equal(IndicConjunctBreak/of_char('्'), IndicConjunctBreak/linker()),
-        Test/equal(IndicConjunctBreak/of_char('क'), IndicConjunctBreak/consonant()),
-        Test/equal(EastAsianWidth/of_char('a'), EastAsianWidth/narrow()),
-        Test/equal(EastAsianWidth/of_char('日'), EastAsianWidth/wide()),
-        Test/equal(EastAsianWidth/of_char('🚀'), EastAsianWidth/wide()),
-        Test/equal(EastAsianWidth/of_char('€'), EastAsianWidth/ambiguous()),
+        Test/equal(GraphemeBreak/of('a'), GraphemeBreak/other()),
+        Test/equal(GraphemeBreak/of('\r'), GraphemeBreak/cr()),
+        Test/equal(GraphemeBreak/of('́'), GraphemeBreak/extend()),
+        Test/equal(GraphemeBreak/of('🇫'), GraphemeBreak/regional_indicator()),
+        Test/equal(GraphemeBreak/of('가'), GraphemeBreak/lv()),
+        Test/equal(IndicConjunctBreak/of('्'), IndicConjunctBreak/linker()),
+        Test/equal(IndicConjunctBreak/of('क'), IndicConjunctBreak/consonant()),
+        Test/equal(EastAsianWidth/of('a'), EastAsianWidth/narrow()),
+        Test/equal(EastAsianWidth/of('日'), EastAsianWidth/wide()),
+        Test/equal(EastAsianWidth/of('🚀'), EastAsianWidth/wide()),
+        Test/equal(EastAsianWidth/of('€'), EastAsianWidth/ambiguous()),
         Test/assert("🚀 is presented as an emoji", Char/is_emoji_presentation('🚀')),
         Test/assert("☀ is not presented as an emoji", Bool/not(Char/is_emoji_presentation('☀'))),
         Test/assert("☀ is extended pictographic", Char/is_extended_pictographic('☀'))]);

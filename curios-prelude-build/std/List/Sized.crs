@@ -13,7 +13,7 @@ pub struct Sized(T: Type, n: Nat): pub Type {
 }
 
 --- `l` at the length it turns out to have.
-pub let of_list(@T: Type, l: List(T)) -> Sized(T, List/length(l)) =>
+pub let of(@T: Type, l: List(T)) -> Sized(T, List/length(l)) =>
     Sized { list = l };
 
 --- Two whose lists are equal are equal, since the count is a proof and proofs do not differ.
@@ -99,5 +99,5 @@ satisfy (@T: Type, @n: Nat, use Show(T)) -> Show(Sized(T, n)) {
 }
 
 satisfy (@T: Type, @n: Nat, use Spell(T)) -> Spell(Sized(T, n)) {
-    spell(v) => Fmt/render("Sized/of_list(%)")(Spell/spell(v.list)),
+    spell(v) => Fmt/render("Sized/of(%)")(Spell/spell(v.list)),
 }

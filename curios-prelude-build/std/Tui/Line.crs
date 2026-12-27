@@ -47,7 +47,7 @@ let shown(cluster: Str) -> List(Glyph) =>
     end;
 
 --- `s` as a terminal draws it, every character it holds shown: a control as its picture — a line break among them, which `Pane/paragraph` breaks at before a line is made — and a cluster that draws as nothing left out.
-pub let of_str(s: Str) -> Line =>
+pub let of(s: Str) -> Line =>
     Line { glyphs = List/flatten(List/map(Str/graphemes(s), shown)) };
 
 -- The longest start of `glyphs` that fits `room` columns.

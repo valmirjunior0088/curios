@@ -3,7 +3,7 @@ use /std/{Nat, Str, List, Test}
 use /std/Tui/{Line}
 
 let width(s: Str) -> Nat =>
-    Line/width(Line/of_str(s));
+    Line/width(Line/of(s));
 
 let shown(lines: List(Line)) -> Str =>
     Str/join(List/map(lines, Line/text), "/");
@@ -17,29 +17,29 @@ test a_line_is_as_wide_as_a_terminal_draws_it =>
 -- A control reaches a terminal as its picture and never as itself: an Escape, a bell and a line break show as `␛`, `␇` and `␊`, so text that would set a window title draws as the characters it holds; a C1 control shows as the replacement character.
 test a_control_is_shown_as_its_picture =>
     Test/all([
-        Test/equal(Line/text(Line/of_str("a\u{1B}]0;x\u{7}\nb")), "a␛]0;x␇␊b"),
-        Test/equal(Line/text(Line/of_str("\u{9B}")), "�"),
+        Test/equal(Line/text(Line/of("a\u{1B}]0;x\u{7}\nb")), "a␛]0;x␇␊b"),
+        Test/equal(Line/text(Line/of("\u{9B}")), "�"),
         Test/equal(width("\u{7F}"), 1)]);
 
 -- A cluster that draws as nothing takes no glyph: a zero-width space between two letters leaves the two.
 test what_draws_as_nothing_is_left_out =>
-    Test/equal(Line/text(Line/of_str("a\u{200B}b")), "ab");
+    Test/equal(Line/text(Line/of("a\u{200B}b")), "ab");
 
 -- A wide glyph that would straddle the edge is dropped whole, so truncating to three columns keeps one ideograph and leaves the line two columns wide rather than one and a half.
 test truncate_never_splits_a_wide_glyph =>
     Test/equal(
         shown([
-            Line/truncate(Line/of_str("abcdef"), 3),
-            Line/truncate(Line/of_str("abc"), 10),
-            Line/truncate(Line/of_str("日本"), 3),
-            Line/truncate(Line/of_str("abc"), 0)]),
+            Line/truncate(Line/of("abcdef"), 3),
+            Line/truncate(Line/of("abc"), 10),
+            Line/truncate(Line/of("日本"), 3),
+            Line/truncate(Line/of("abc"), 0)]),
         "abc/abc/日/");
 
 test wrap_packs_words_up_to_the_width =>
-    Test/equal(shown(Line/wrap(Line/of_str("the quick brown fox"), 9)), "the quick/brown fox");
+    Test/equal(shown(Line/wrap(Line/of("the quick brown fox"), 9)), "the quick/brown fox");
 
 -- A word wider than the pane is a line of its own rather than being split; a view crops it at the pane, which keeps the one coercion in one place.
 test wrap_leaves_an_over_wide_word_on_its_own_line =>
     Test/equal(
-        shown(Line/wrap(Line/of_str("a stupendously long word"), 6)),
+        shown(Line/wrap(Line/of("a stupendously long word"), 6)),
         "a/stupendously/long/word");

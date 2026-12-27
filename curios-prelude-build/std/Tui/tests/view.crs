@@ -3,7 +3,7 @@ use /std/{Nat, Str, Option, Test}
 use /std/Tui/{Style, Frame, View}
 
 let shown(v: View) -> Str =>
-    Str/join(Frame/to_lines(Frame/of_view(View/fit(v, View/width(v), View/height(v)))), "/");
+    Str/join(Frame/to_lines(Frame/of(View/fit(v, View/width(v), View/height(v)))), "/");
 
 let row(s: Str, w: Nat) -> View =>
     View/sized(View/text(Style/plain, s), w, 1);
@@ -58,10 +58,10 @@ test over_clips_a_patch_at_the_edge =>
 
 -- A tile is read under the bounds the frame's own type decides, which a literal discharges.
 test a_tile_is_read_under_the_frame_s_own_bounds =>
-    let f = Frame/of_view(View/fit(View/above(row("ab", 2), row("cd", 2)), 2, 2));
+    let f = Frame/of(View/fit(View/above(row("ab", 2), row("cd", 2)), 2, 2));
     Test/assert(
         "the tile at the frame's corner is the one placed there",
-        Frame/get(f, 1, 1) == Frame/get(Frame/of_view(View/fit(row("d", 1), 1, 1)), 0, 0));
+        Frame/get(f, 1, 1) == Frame/get(Frame/of(View/fit(row("d", 1), 1, 1)), 0, 0));
 
 -- A cursor asked for inside a view stands where the view is placed: shifted past what stands beside it and above it, and carried over a patch's offset. Past the edge of a view sized smaller, or of the base an overlay is clipped to, nothing asks for it, so it never stands in the view beside.
 test a_cursor_stands_where_its_view_is_placed =>

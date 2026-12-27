@@ -451,7 +451,7 @@ fn a_run_the_facts_refute_is_left_unwritten() {
         let sum(r: List/Sized(Nat, 3)) -> Nat =>
             match r.list | [a, b, c] => a + b + c end;
 
-        /std/print(Nat/to_str(sum(List/Sized/of_list([1, 2, 3]))))
+        /std/print(Nat/to_str(sum(List/Sized/of([1, 2, 3]))))
         "#,
         b"6",
     )

@@ -33,7 +33,7 @@ test the_fold_runs_every_event_through_update =>
     Test/all([
         Test/equal(model, 1),
         Test/equal(asked.quit, false),
-        Test/equal(Frame/to_lines(Frame/of_view(counter.view(model)(3, 1))), ["1  "])]);
+        Test/equal(Frame/to_lines(Frame/of(counter.view(model)(3, 1))), ["1  "])]);
 
 -- `quit` stops the fold where it is issued; the events after it are not seen.
 test quit_stops_the_fold_early =>

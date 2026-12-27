@@ -13,9 +13,9 @@ test set_writes_an_element_at_the_same_length =>
     let w: Sized(Nat, 3) = Sized/set(v, 1, 25);
     Test/all([Test/equal(w.list, [10, 25, 30]), Test/equal(Sized/get(w, 1), 25)]);
 
--- A list is already counted by `List/length`, so `of_list` keeps the list it was given and takes that length as the index.
-test of_list_keeps_its_list_at_the_lists_own_length =>
-    let v: Sized(Nat, 3) = Sized/of_list([1, 2, 3]);
+-- A list is already counted by `List/length`, so `of` keeps the list it was given and takes that length as the index.
+test of_keeps_its_list_at_the_lists_own_length =>
+    let v: Sized(Nat, 3) = Sized/of([1, 2, 3]);
     Test/equal(v.list, [1, 2, 3]);
 
 -- Equal lengths are in the types, so `zip` demands no proof and `replicate` builds the second operand at exactly the first's length.

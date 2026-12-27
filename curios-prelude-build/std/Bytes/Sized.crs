@@ -13,11 +13,11 @@ pub struct Sized(n: Nat): pub Type {
 }
 
 --- `b` at the length it turns out to have.
-pub let of_bytes(b: Bytes) -> Sized(Bytes/length(b)) =>
+pub let of(b: Bytes) -> Sized(Bytes/length(b)) =>
     Sized { bytes = b };
 
 --- `b` as a run of `n` bytes, or `none` where it holds another count of them.
-pub let try_of_bytes(n: Nat, b: Bytes) -> Option(Sized(n)) =>
+pub let try_of(n: Nat, b: Bytes) -> Option(Sized(n)) =>
     match Bytes/length(b) == n
     | true => Option/some(Sized { bytes = b })
     | false => Option/none()
@@ -75,7 +75,7 @@ satisfy (@n: Nat) -> Show(Sized(n)) {
     show(a) => Show/show(a.bytes),
 }
 
---- As the call over its bytes that makes it: `Sized/of_bytes(0x[145, 145, …])`.
+--- As the call over its bytes that makes it: `Sized/of(0x[145, 145, …])`.
 satisfy (@n: Nat) -> Spell(Sized(n)) {
-    spell(a) => Fmt/render("Sized/of_bytes(#)")(a.bytes),
+    spell(a) => Fmt/render("Sized/of(#)")(a.bytes),
 }

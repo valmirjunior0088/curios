@@ -244,7 +244,7 @@ pub let next_grapheme(
     @here: Holds(at.offset < Bytes/length(s.bytes)),
 ) -> {past: At(s), progress: Holds(at.offset < past.offset)} =>
     let first = next(s, at);
-    let opening = GraphemeBreak/of_char(first.char);
+    let opening = GraphemeBreak/of(first.char);
     forward(
         (p: At(s)) =>
             (
@@ -257,7 +257,7 @@ pub let next_grapheme(
                 match try_next(s, p)
                 | none() => (past = p, progress = beyond)
                 | some(step) =>
-                    let class = GraphemeBreak/of_char(step.char);
+                    let class = GraphemeBreak/of(step.char);
                     match grapheme/breaks(before, step.char, class, run)
                     | true => (past = p, progress = beyond)
                     | false =>

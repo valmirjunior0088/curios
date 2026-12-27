@@ -17,8 +17,8 @@ test the_version_4_example_is_its_random_bits_versioned =>
     Test/equal(
         Uuid/to_str(
             versioned(
-                Sized/of_bytes(0x[0x91, 0x91, 0x08, 0xF7, 0x52, 0xD1, 0x43, 0x20, 0x9B, 0xAC, 0xF8,
-                    0x47, 0xDB, 0x41, 0x48, 0xA8]),
+                Sized/of(0x[0x91, 0x91, 0x08, 0xF7, 0x52, 0xD1, 0x43, 0x20, 0x9B, 0xAC, 0xF8, 0x47,
+                    0xDB, 0x41, 0x48, 0xA8]),
                 0x40)),
         "919108f7-52d1-4320-9bac-f847db4148a8");
 
@@ -28,13 +28,13 @@ test the_version_7_example_is_its_moment_and_its_random_bits =>
         Uuid/to_str(
             at_time(
                 +1645557742000797608,
-                Sized/of_bytes(0x[0x18, 0xC4, 0xDC, 0x0C, 0x0C, 0x07, 0x39, 0x8F]))),
+                Sized/of(0x[0x18, 0xC4, 0xDC, 0x0C, 0x0C, 0x07, 0x39, 0x8F]))),
         "017f22e2-79b0-7cc3-98c4-dc0c0c07398f");
 
 -- A moment before 1970 is read as 1970: its milliseconds and their fraction are zero.
 test a_moment_before_1970_is_read_as_1970 =>
     Test/equal(
-        Uuid/to_str(at_time(-5, Sized/of_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0]))),
+        Uuid/to_str(at_time(-5, Sized/of(0x[0, 0, 0, 0, 0, 0, 0, 0]))),
         "00000000-0000-7000-8000-000000000000");
 
 -- The canonical text reads back as the UUID it writes, its digits in either case, and a text of another length, with a hyphen out of place or with a character that is no digit reads as none.
@@ -64,10 +64,8 @@ test a_random_uuid_is_of_version_4_and_two_are_two =>
 test a_uuid_made_now_is_of_version_7_and_sorts_by_its_moment =>
     let made = Uuid/now()!;
     let earlier =
-        at_time(
-            +1645557742000000000,
-            Sized/of_bytes(0x[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]));
-    let later = at_time(+1645557742000000250, Sized/of_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0]));
+        at_time(+1645557742000000000, Sized/of(0x[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]));
+    let later = at_time(+1645557742000000250, Sized/of(0x[0, 0, 0, 0, 0, 0, 0, 0]));
     Test/all([
         Test/equal(bits(made, 6, 4), Option/some(7)),
         Test/equal(bits(made, 8, 6), Option/some(2)),

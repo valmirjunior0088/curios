@@ -75,5 +75,5 @@ let _every_code_the_database_names_is_a_case: Holds(
     True/qed();
 
 --- `c`'s class.
-pub let of_char(c: Char) -> GraphemeBreak =>
+pub let of(c: Char) -> GraphemeBreak =>
     of_code(unicode/class(/sys/unicode/grapheme_break, /sys/grapheme_break/missing, c));

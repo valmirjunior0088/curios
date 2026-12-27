@@ -43,8 +43,6 @@ pub let wave(style: Style, points: List(Flt), lo: Flt, hi: Flt) -> Pane =>
             style,
             List/map(
                 List/range(0, h),
-                (y) =>
-                    Line/of_str(
-                        Str/flatten(List/map(strokes, (s) => stroke(s.0, s.1, h - 1 - y))))),
+                (y) => Line/of(Str/flatten(List/map(strokes, (s) => stroke(s.0, s.1, h - 1 - y))))),
             w,
             h);

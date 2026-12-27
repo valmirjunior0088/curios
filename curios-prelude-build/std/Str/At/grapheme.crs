@@ -26,7 +26,7 @@ pub let opening(next: Char, class: GraphemeBreak) -> Run =>
 
 --- The run once `next`, of class `class`, is the character before.
 pub let after(run: Run, next: Char, class: GraphemeBreak) -> Run =>
-    let conjunct = IndicConjunctBreak/of_char(next);
+    let conjunct = IndicConjunctBreak/of(next);
     Run {
         pictographic =
             Char/is_extended_pictographic(next)
@@ -65,7 +65,7 @@ pub let breaks(before: GraphemeBreak, next: Char, class: GraphemeBreak, run: Run
     -- GB9b.
     | before == GraphemeBreak/prepend() => false
     -- GB9c.
-    | run.linked && IndicConjunctBreak/of_char(next) == IndicConjunctBreak/consonant() => false
+    | run.linked && IndicConjunctBreak/of(next) == IndicConjunctBreak/consonant() => false
     -- GB11.
     | before == GraphemeBreak/zwj() && run.joined_pictographic
         && Char/is_extended_pictographic(next) => false

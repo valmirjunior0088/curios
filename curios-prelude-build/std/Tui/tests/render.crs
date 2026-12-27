@@ -20,7 +20,7 @@ let none_at: Option(View/Point) =
 
 -- With no previous frame, the screen is cleared and every tile written, one move at the start and one style for the run.
 test a_first_frame_clears_and_writes_every_tile =>
-    let f = Frame/of_view(row(Style/plain, "ab", 2));
+    let f = Frame/of(row(Style/plain, "ab", 2));
     Test/equal(
         spelled(Tui/render(Option/none(), f, none_at, true)),
         "^[[?2026h^[[?25l^[[2J^[[1;1H^[[0mab^[[0m^[[?2026l");
@@ -28,10 +28,10 @@ test a_first_frame_clears_and_writes_every_tile =>
 -- Against a previous frame, only the tile that differs is written, with one move to it.
 test a_diff_writes_only_the_changed_tile =>
     let before =
-        Frame/of_view(
+        Frame/of(
             View/fit(View/above(line(Style/plain, "ab", 2), line(Style/plain, "cd", 2)), 2, 2));
     let after =
-        Frame/of_view(
+        Frame/of(
             View/fit(View/above(line(Style/plain, "ab", 2), line(Style/plain, "cX", 2)), 2, 2));
     Test/equal(
         spelled(Tui/render(Option/some(before), after, Option/none(), true)),
@@ -39,14 +39,14 @@ test a_diff_writes_only_the_changed_tile =>
 
 -- An unchanged frame writes only the bracket.
 test an_unchanged_frame_writes_only_the_bracket =>
-    let f = Frame/of_view(row(Style/plain, "ab", 2));
+    let f = Frame/of(row(Style/plain, "ab", 2));
     Test/equal(
         spelled(Tui/render(Option/some(f), f, none_at, true)),
         "^[[?2026h^[[?25l^[[0m^[[?2026l");
 
 -- A wide glyph is written once and its second column not at all; after it the renderer moves to the next tile rather than trusting the terminal to have measured the glyph as it does, so a terminal that disagrees misplaces that glyph alone.
 test a_glyph_terminals_may_measure_otherwise_is_followed_by_a_move =>
-    let f = Frame/of_view(row(Style/plain, "日a", 3));
+    let f = Frame/of(row(Style/plain, "日a", 3));
     Test/equal(
         spelled(Tui/render(Option/none(), f, Option/none(), true)),
         "^[[?2026h^[[?25l^[[2J^[[1;1H^[[0m日^[[1;3Ha^[[0m^[[?2026l");
@@ -55,34 +55,33 @@ test a_glyph_terminals_may_measure_otherwise_is_followed_by_a_move =>
 test a_style_change_is_written_whole =>
     let bold = Style { ..Style/plain, fg = Tui/Color/red, bold = true };
     let f =
-        Frame/of_view(
-            View/fit(View/beside(View/text(Style/plain, "a"), View/text(bold, "b")), 2, 1));
+        Frame/of(View/fit(View/beside(View/text(Style/plain, "a"), View/text(bold, "b")), 2, 1));
     Test/equal(
         spelled(Tui/render(Option/none(), f, none_at, true)),
         "^[[?2026h^[[?25l^[[2J^[[1;1H^[[0ma^[[0;31;1mb^[[0m^[[?2026l");
 
 -- A terminal that does not show a frame whole is written no bracket around one.
 test a_frame_is_bracketed_only_where_the_terminal_shows_it_whole =>
-    let f = Frame/of_view(row(Style/plain, "ab", 2));
+    let f = Frame/of(row(Style/plain, "ab", 2));
     Test/equal(spelled(Tui/render(Option/some(f), f, none_at, false)), "^[[?25l^[[0m");
 
 -- A cursor is placed and shown after the tiles, and hidden while they are written.
 test the_cursor_is_placed_after_the_tiles =>
-    let f = Frame/of_view(row(Style/plain, "ab", 2));
+    let f = Frame/of(row(Style/plain, "ab", 2));
     Test/equal(
         spelled(Tui/render(Option/some(f), f, Option/some(View/Point { x = 1, y = 0 }), true)),
         "^[[?2026h^[[?25l^[[0m^[[1;2H^[[?25h^[[?2026l");
 
 -- A cursor asked for past the frame's edge is clipped there: it stays hidden.
 test a_cursor_past_the_frame_stays_hidden =>
-    let f = Frame/of_view(row(Style/plain, "ab", 2));
+    let f = Frame/of(row(Style/plain, "ab", 2));
     Test/equal(
         spelled(Tui/render(Option/some(f), f, Option/some(View/Point { x = 2, y = 0 }), true)),
         "^[[?2026h^[[?25l^[[0m^[[?2026l");
 
 -- Text that holds controls reaches the terminal as their pictures: no bell, no line break and no Escape but the renderer's own sequences' is written, so a label cannot set a window title or move the cursor.
 test text_holding_controls_writes_none_of_them =>
-    let f = Frame/of_view(row(Style/plain, "a\u{1B}]0;x\u{7}\nb", 9));
+    let f = Frame/of(row(Style/plain, "a\u{1B}]0;x\u{7}\nb", 9));
     let written = Tui/render(Option/none(), f, Option/none(), true);
     Test/all([
         Test/equal(Frame/to_lines(f), ["a␛]0;x␇␊b"]),
@@ -111,7 +110,7 @@ let set(row: List(Str), at: Nat, value: Str) -> List(Str) =>
 
 -- `cluster` written where the screen's cursor stands, the cursor past the columns it takes.
 let put(s: Screen, cluster: Str) -> Screen =>
-    let columns = Line/width(Line/of_str(cluster));
+    let columns = Line/width(Line/of(cluster));
     let written =
         List/map(
             List/indexed(s.cells),
@@ -174,7 +173,7 @@ let replay(start: Screen, written: Bytes) -> Screen =>
 test what_the_renderer_writes_takes_a_terminal_to_the_frame =>
     let frame =
         (top: Str, bottom: Str) =>
-            Frame/of_view(
+            Frame/of(
                 View/fit(
                     View/above(
                         line(Style/plain, top, 4),

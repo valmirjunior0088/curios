@@ -53,7 +53,7 @@ let settle(h: Handle) -> Io/Try(Io/Error, {}) =>
 --- `h` connected to `addr`: at once, or once the connect the host started has settled.
 let connected(h: Handle, addr: Bytes) -> Io/Try(Io/Error, {}) =>
     let status = socket_connect(h, addr)!;
-    match Status/of_code(status)
+    match Status/of(status)
     | blocked() => settle(h)
     | _ => Status/succeeded(status)
     end;

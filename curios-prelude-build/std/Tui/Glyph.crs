@@ -45,7 +45,7 @@ let selects_emoji(c: Char) -> Bool =>
 
 -- Whether `c` takes two columns where it stands in a cluster.
 let wide_in_cluster(c: Char) -> Bool =>
-    match EastAsianWidth/of_char(c)
+    match EastAsianWidth/of(c)
     | wide() | fullwidth() => true
     | _ => Char/is_emoji_presentation(c) || selects_emoji(c)
     end;
@@ -55,7 +55,7 @@ let columns(chars: List(Char)) -> Nat =>
     match chars
     | [] => 0
     | [first, .._] =>
-        let opening = GraphemeBreak/of_char(first);
+        let opening = GraphemeBreak/of(first);
         match
         | List/any(chars, wide_in_cluster) => 2
         | opening == GraphemeBreak/extend() || opening == GraphemeBreak/zwj()

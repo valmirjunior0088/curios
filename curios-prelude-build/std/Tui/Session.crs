@@ -189,7 +189,7 @@ let drawn_at(w: Nat, h: Nat, shown: Option(Shown)) -> Option(Frame(w, h)) =>
 
 --- `v` written as the difference from the frame the terminal shows where the size is unchanged, and whole where it is not or no frame is known to be shown, the terminal's cursor where `v` asks for it or hidden. A write that fails is raised, and leaves the terminal's screen unknown, so the next draw is whole.
 pub let draw(@w: Nat, @h: Nat, s: Session, v: View/Sized(w, h)) -> Io/Try(Io/Error, {}) =>
-    let frame = Frame/of_view(v);
+    let frame = Frame/of(v);
     let before: Option(Frame(w, h)) =
         Box/change(s.kept, (kept: Kept) =>
             (

@@ -3,7 +3,7 @@ use /std/{Nat, Bool, Str, Char, Option, Test}
 use /std/Tui/{Style, Frame, View, Pane, Key, Listing, Field, Focus}
 
 let shown(@w: Nat, @h: Nat, v: View/Sized(w, h)) -> Str =>
-    Str/join(Frame/to_lines(Frame/of_view(v)), "/");
+    Str/join(Frame/to_lines(Frame/of(v)), "/");
 
 let named(name: Str) -> Pane =>
     (w, h) => View/fit(View/text(Style/plain, name), w, h);
@@ -84,7 +84,7 @@ test a_listing_shows_its_items_through_a_function =>
 test a_listing_with_nothing_selected_highlights_no_row =>
     let marked = Style { ..Style/plain, reverse = true };
     let first_row_marked(l: Listing(Str)) -> Bool =>
-        match Frame/get(Frame/of_view(Listing/view(l, itself, Style/plain, marked)(5, 2)), 0, 0)
+        match Frame/get(Frame/of(Listing/view(l, itself, Style/plain, marked)(5, 2)), 0, 0)
         | glyph(_, style) => style.reverse
         | continuation() => false
         end;
@@ -98,7 +98,7 @@ test a_listing_with_nothing_selected_highlights_no_row =>
 test a_field_edits_at_its_cursor_and_places_the_terminal_s =>
     let f =
         Field/handle(
-            Field/handle(Field/of_str("ab"), press(Key/Code/left())),
+            Field/handle(Field/of("ab"), press(Key/Code/left())),
             press(Key/Code/char('X')));
     let drawn = Field/view(f, Style/plain)(5, 1);
     let past = Field/handle(Field/handle(f, press(Key/Code/right())), press(Key/Code/right()));
@@ -112,7 +112,7 @@ test a_field_edits_at_its_cursor_and_places_the_terminal_s =>
 
 -- A field moves and cuts a cluster at a time: a letter with its combining mark is one step and one cut, and a character put in lands before the cluster, never inside it.
 test a_field_moves_and_cuts_by_cluster =>
-    let f = Field/of_str("aé");
+    let f = Field/of("aé");
     let left = Field/handle(f, press(Key/Code/left()));
     Test/all([
         Test/equal(Field/handle(left, press(Key/Code/char('X'))).text, "aXé"),
@@ -121,7 +121,7 @@ test a_field_moves_and_cuts_by_cluster =>
 
 -- The keys readline gives Ctrl and Alt: A and E to either end, K and U the text cut to either end, W the word before the cursor cut, and Alt with B and F a word back and on.
 test a_field_answers_the_readline_keys =>
-    let f = Field/of_str("one two three");
+    let f = Field/of("one two three");
     let ctrl = (i: Field, c: Char) => Field/handle(i, Key/with_ctrl(Key/Code/char(c)));
     let alt = (i: Field, c: Char) => Field/handle(i, Key/with_alt(Key/Code/char(c)));
     let at = (i: Field) => Str/At/to_offset(i.cursor);
@@ -137,7 +137,7 @@ test a_field_answers_the_readline_keys =>
 
 -- A paste is put in at the cursor whole, the cursor after it.
 test a_paste_is_put_in_whole =>
-    let f = Field/insert(Field/handle(Field/of_str("ad"), press(Key/Code/left())), "bc");
+    let f = Field/insert(Field/handle(Field/of("ad"), press(Key/Code/left())), "bc");
     Test/all([Test/equal(f.text, "abcd"), Test/equal(Str/At/to_offset(f.cursor), 3)]);
 
 -- Tab moves the keys on round the ring and Shift with Tab back, from either end to the other.

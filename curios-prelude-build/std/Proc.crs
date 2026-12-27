@@ -126,7 +126,7 @@ foreign proc_env(Bytes) -> {status: Nat, value: Bytes};
 pub let env(name: Str) -> Io(Option(Bytes)) =>
     let reply = proc_env(Str/to_bytes(name))!;
     Io/pure(
-        match Status/of_code(reply.status)
+        match Status/of(reply.status)
         | settled(ok()) => Option/some(reply.value)
         | _ => Option/none()
         end);

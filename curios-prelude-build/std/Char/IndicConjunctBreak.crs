@@ -45,5 +45,5 @@ let _every_code_the_database_names_is_a_case: Holds(
     True/qed();
 
 --- `c`'s class.
-pub let of_char(c: Char) -> IndicConjunctBreak =>
+pub let of(c: Char) -> IndicConjunctBreak =>
     of_code(unicode/class(/sys/unicode/indic_conjunct_break, /sys/indic_conjunct_break/missing, c));

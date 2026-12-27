@@ -16,8 +16,7 @@ test a_literal_at_a_stated_length_is_read_under_it =>
 
 -- Bytes whose length only the run knows are taken at the length asked for, or not at all.
 test bytes_are_taken_at_the_length_asked_for_or_not_at_all =>
-    let three(b: Bytes) -> Option(Bytes) =>
-        Option/map(Sized/try_of_bytes(3, b), (run) => run.bytes);
+    let three(b: Bytes) -> Option(Bytes) => Option/map(Sized/try_of(3, b), (run) => run.bytes);
     Test/all([
         Test/equal(three(0x[1, 2, 3]), Option/some(0x[1, 2, 3])),
         Test/equal(three(0x[1, 2]), Option/none()),
@@ -42,4 +41,4 @@ test one_stands_for_its_bytes_as_a_key_and_in_a_report =>
         Test/equal(Map/try_get(held, high), Option/some("high")),
         Test/equal(Map/values(held), ["low", "high"]),
         Test/equal(Show/show(low), "0109"),
-        Test/equal(Spell/spell(low), "Sized/of_bytes(0x[1, 9])")]);
+        Test/equal(Spell/spell(low), "Sized/of(0x[1, 9])")]);

@@ -179,7 +179,7 @@ let drawn(v: View) -> List(List(Tile)) =>
     end;
 
 --- `s` drawn: the tiles every reading of a view agrees on. The view `s` fits is boxed once, at the size `s` is typed by.
-pub let of_view(@w: Nat, @h: Nat, s: View/Sized(w, h)) -> Frame(w, h) =>
+pub let of(@w: Nat, @h: Nat, s: View/Sized(w, h)) -> Frame(w, h) =>
     boxed(drawn(View/content(s)), w, h);
 
 --- `w` by `h` of blanks.
