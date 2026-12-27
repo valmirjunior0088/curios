@@ -844,6 +844,8 @@ pub let said(r: Result(Str, Str)) -> Str =>
 
 The alternatives of one arm match no value in common: an alternative that is a case of another is refused, and two that meet are refused, naming the value they share, so `(true, _) | (_, true)` is written `(true, _) | (false, true)`. Against the other arms, each alternative is held to the rules of [Binders beside patterns](#binders-beside-patterns).
 
+An arm's body is typed and compiled once for each of its alternatives, each time under that alternative's case, so a proof that holds case by case is written once. Arms nested in one another multiply: a body under three arms of four alternatives each is typed sixty-four times. A long body that does not need to know which alternative matched is written as a function ahead of the match, and the arm calls it.
+
 Alternatives stand at the top of an arm, and no pattern holds them: `some('a' | 'b')` is written `some('a') | some('b')`.
 
 ### Guards
