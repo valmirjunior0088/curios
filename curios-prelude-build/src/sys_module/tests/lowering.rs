@@ -47,6 +47,58 @@ fn a_relative_path_to_the_closed_root_names_nothing_in_scope() {
     }
 }
 
+// A unit is a name of no module, and the root lists each beside its own: a `use` that selects one there reaches the root it names, which no segment before the selector shows, so it is refused as the path written out is, in a module as at the top level, exported as well as kept. The same name selected as a binding is the program's own.
+#[test]
+fn a_use_that_selects_the_closed_root_is_refused_as_a_path_into_it_is() {
+    for line in [
+        "use /{sys}",
+        "use /{mod sys}",
+        "pub use /{sys}",
+        "pub use /{mod sys}",
+    ] {
+        for written in [
+            format!("{line} Type"),
+            format!("mod own {{\n    {line}\n}}\nType"),
+        ] {
+            let error = lower_with_prelude(&written).unwrap_err();
+            assert!(
+                error.contains("`sys` is internal to the standard library"),
+                "{written}: {error}"
+            );
+        }
+    }
+
+    for line in ["use /{sys}", "use /{let sys}", "pub use /{sys}"] {
+        lower_with_prelude(&format!(
+            "pub let sys : Type = Type;\nmod own {{\n    {line}\n    pub let mine : Type = sys;\n}}\nType"
+        ))
+        .unwrap_or_else(|error| panic!("{line}: {error}"));
+    }
+    lower_with_prelude("mod own {\n    use /{std}\n    pub let mine : Type = std/Nat;\n}\nType")
+        .unwrap();
+}
+
+// A glob of the root brings in what the program declares there and no unit, the ones it may name among them, since another unit is no declaration of the module that stands there.
+#[test]
+fn a_glob_of_the_root_brings_in_no_unit() {
+    for line in ["use /*", "pub use /*"] {
+        let own = |body: &str| {
+            format!(
+                "pub let mine : Type = Type;\npub mod own {{\n    {line}\n    pub let read : Type = {body};\n}}\nType"
+            )
+        };
+
+        lower_with_prelude(&own("mine")).unwrap_or_else(|error| panic!("{line}: {error}"));
+        for unit in ["sys", "std"] {
+            let error = lower_with_prelude(&own(&format!("{unit}/Nat"))).unwrap_err();
+            assert!(
+                error.contains(&format!("`{unit}` is not in scope")),
+                "{line}, {unit}: {error}"
+            );
+        }
+    }
+}
+
 // The interface (`pub use`) phase guards too: a user module cannot launder `sys` into its own public surface.
 #[test]
 fn rejects_sys_pub_use_reexport_from_user_code() {

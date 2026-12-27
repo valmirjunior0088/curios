@@ -260,6 +260,94 @@ fn a_file_no_unit_declares_compiles_loose_inside_a_package() {
     );
 }
 
+/// What a dependency shows is reached through it, whichever unit declares it: a package that depends on `mid` alone writes a path through the family `mid` re-exports of its own dependency, in a `use` it keeps and in one it exports, by a selector and by a glob. A unit it did not declare is refused by its own path, and where a `use` selects the unit itself, at the top level and in a module.
+#[test]
+fn a_dependencys_facade_is_walked_through_and_its_dependency_is_not_named() {
+    let compiler = format!("compiler = \"{}\"\n", env!("CARGO_PKG_VERSION"));
+    let row = |name: &str| format!("{name} = {{ path = \"{name}\" }}\n");
+
+    for (library, reached) in [
+        (
+            "use /mid/Shape/{dot}\npub let shown: /mid/Shape = dot();",
+            true,
+        ),
+        (
+            "pub use /mid/Shape/{dot}\npub let shown: /mid/Shape = dot();",
+            true,
+        ),
+        (
+            "pub use /mid/Shape/*\npub let shown: /mid/Shape = dot();",
+            true,
+        ),
+        ("pub let shown: /mid/Shape = /leaf/Shape/dot();", false),
+        (
+            "use /leaf/{Shape}\npub let shown: Shape = Shape/dot();",
+            false,
+        ),
+        (
+            "use /{leaf}\npub let shown: /mid/Shape = leaf/Shape/dot();",
+            false,
+        ),
+        (
+            "pub use /{leaf}\npub let shown: /mid/Shape = leaf/Shape/dot();",
+            false,
+        ),
+        (
+            "mod own {\n    use /{leaf}\n    pub let shown: /mid/Shape = leaf/Shape/dot();\n}\npub let shown: /mid/Shape = own/shown;",
+            false,
+        ),
+    ] {
+        let root = tree(
+            "facade",
+            &[
+                (
+                    "curios.toml",
+                    &format!("{compiler}name = \"app\"\n\n[dependencies]\n{}", row("mid")),
+                ),
+                ("lib.crs", library),
+                (
+                    "exe.crs",
+                    "/std/print(match /app/shown | dot() => \"dot\" | line() => \"line\" end)",
+                ),
+                (
+                    "mid/curios.toml",
+                    &format!(
+                        "{compiler}name = \"mid\"\n\n[dependencies]\n{}",
+                        row("leaf")
+                    ),
+                ),
+                ("mid/lib.crs", "pub use /leaf/{Shape}\n"),
+                (
+                    "mid/leaf/curios.toml",
+                    &format!("{compiler}name = \"leaf\"\n"),
+                ),
+                (
+                    "mid/leaf/lib.crs",
+                    "pub induct Shape: pub Type\n| dot()\n| line()\nend\n",
+                ),
+            ],
+        );
+
+        match reached {
+            true => assert_eq!(run(&root, None), b"dot", "{library}"),
+            false => {
+                let (entry, units) = resolved(&root, None);
+                let (entrypoint, loader, _source) =
+                    open_entrypoint(&entry, None).expect("the entry parses");
+                let error = Fold::new(&Judging::default(), &units, None)
+                    .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
+                    .map(|_| ())
+                    .expect_err(library)
+                    .to_string();
+                assert!(
+                    error.contains("`leaf` is mounted by this compilation"),
+                    "{library}: {error}"
+                );
+            }
+        }
+    }
+}
+
 /// Another unit is no declaration of the module that stands at the root, so a program's top level reaches one by its slash alone, as every module does: the standard library, a dependency and the package's own library, in a term and in a `use`. What a `use` brought in is a name of the module's own.
 #[test]
 fn another_unit_is_reached_by_its_slash_alone_at_the_top_level_too() {
@@ -280,6 +368,10 @@ fn another_unit_is_reached_by_its_slash_alone_at_the_top_level_too() {
         ("/std/print(app/said())", Err("app")),
         ("use dep/{said}\n/std/print(said())", Err("dep")),
         ("use std/*\nprint(\"x\")", Err("std")),
+        (
+            "mod own {\n    use /*\n    pub let one: /std/Str = dep/said();\n}\n/std/print(own/one)",
+            Err("dep"),
+        ),
     ] {
         let root = tree(
             "slash_alone",

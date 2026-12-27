@@ -999,9 +999,11 @@ impl<'a> Context<'a> {
     ///
     /// **The path the reader wrote, never the one it resolved to.** A re-export means the two differ: `/b/m` may be `pub use /c/{mod m}`, so resolving `use /b/m/{x}` lands in `/c`, and a record of the *target* would say the program never reached `/b`, the one dependency it names. What a declared dependency is answerable to is what the reader spelled, which is also the only thing they can change.
     fn note_written(&self, name: &Name) {
-        let root = match name.is_abs() {
-            true => Qualifier::from([name.head()]),
-            false => self.prefix,
+        let root = match (name.is_abs(), name.qualifier().segments().first()) {
+            (true, Some(head)) => Qualifier::from([head.as_str()]),
+            // The root itself, whose own declarations are what `use /*` brings in.
+            (true, None) => Qualifier::empty(),
+            (false, _) => self.prefix,
         };
         if let Some(mount) = Mount::owning(self.reach.mounts(), &root) {
             self.consult(|| Consulted::Mount(mount.prefix));
@@ -1545,8 +1547,10 @@ impl<'a> Context<'a> {
             // The root the path names is its head; a re-export the walk passes through past it is the facade's to give.
             let first = upto.min(1);
             let mut reached = self.walk_children(Qualifier::empty(), &segments[..first])?;
+            for head in &segments[..first] {
+                self.guarded(head, name)?;
+            }
             let root = reached.last().copied().unwrap_or_else(Qualifier::empty);
-            self.guarded(&root, name, first)?;
             reached.extend(self.walk_children(root, &segments[first..upto])?);
             reached
         } else {
@@ -1564,25 +1568,23 @@ impl<'a> Context<'a> {
         Ok(resolved)
     }
 
-    // Refuse a reach into a root this unit may not name, `module` being what `name` resolved to up to its segment `after`: the refusal of a name that does not resolve, for the reason the reach gives ([`out_of_reach`]).
-    fn guarded(&self, module: &Qualifier, name: &Name, after: usize) -> Result<(), Error> {
-        let Some(missing) = self.reach.refused(module.segments()) else {
+    // Refuse a reach into a root this unit may not name: `head`, the first segment of the absolute path `name`, as a name that does not resolve is refused, for the reason the reach gives ([`out_of_reach`]).
+    fn guarded(&self, head: &str, name: &Name) -> Result<(), Error> {
+        let root = Qualifier::from([head]);
+        let Some(missing) = self.reach.refused(root.segments()) else {
             return Ok(());
         };
 
-        // What was reached for under the root: the module the path stepped to next, or, where the root is all that resolved, the segment written after it — a module where more follow, and either a module or a binding where it is the name's last.
+        // What was reached for under the root: the segment written after it, a module where more follow, and either a module or a binding where it is the name's last.
         let written = name.qualifier().segments();
-        let wanted = match module.segments().get(1) {
-            Some(next) => Some((next.as_str(), curios_core::Sought::Module)),
-            None => written.get(after).map(|next| {
-                let sought = match after + 1 == written.len() {
-                    true => curios_core::Sought::Either,
-                    false => curios_core::Sought::Module,
-                };
+        let wanted = written.get(1).map(|next| {
+            let sought = match written.len() {
+                2 => curios_core::Sought::Either,
+                _ => curios_core::Sought::Module,
+            };
 
-                (next.as_str(), sought)
-            }),
-        };
+            (next.as_str(), sought)
+        });
 
         Err(Error::unresolved(
             out_of_reach(
@@ -1590,12 +1592,20 @@ impl<'a> Context<'a> {
                 self.table,
                 self.reach,
                 &self.prefix,
-                module.segments(),
+                root.segments(),
                 missing,
                 wanted,
             ),
             false,
         ))
+    }
+
+    // Refuse the module a `use` selects by the last segment of `name`, out of `parent`, where it is a unit this one may not name: `use /{sys}` names the root it reaches as `/sys/Nat` does, and no guard of the steps before it sees it.
+    fn selected(&self, parent: &Qualifier, name: &Name) -> Result<(), Error> {
+        match parent.is_root() {
+            true => self.guarded(name.last(), name),
+            false => Ok(()),
+        }
     }
 
     // The module each segment of `name` before its last reaches, in order, and that last segment.
@@ -1632,9 +1642,15 @@ impl<'a> Context<'a> {
         }
     }
 
-    // Import both the module and binding slots of `label` — used by glob and the `Both` group item. Either or both may be absent.
-    fn import_dual_label(&mut self, parent: &Qualifier, label: &str) -> Result<UseResolved, Error> {
+    // Import both the module and binding slots of `label` — used by glob and the `Both` group item. Either or both may be absent, a module `left` leaves out among them.
+    fn import_dual_label(
+        &mut self,
+        parent: &Qualifier,
+        label: &str,
+        left: bool,
+    ) -> Result<UseResolved, Error> {
         let (module, binding) = self.steps(parent, label);
+        let module = module.filter(|_| !left);
 
         let mut result = UseResolved {
             module: None,
@@ -1781,6 +1797,7 @@ impl<'a> Context<'a> {
         let result = (|| {
             let (reached, label) = self.resolve_parent_steps(name)?;
             let parent = reached.last().copied().unwrap_or_else(Qualifier::empty);
+            self.selected(&parent, name)?;
             let target = self.import_module_label(&parent, &label)?;
             self.note_written(name);
             Ok((reached, target))
@@ -1819,8 +1836,11 @@ impl<'a> Context<'a> {
         let result = (|| {
             let (reached, label) = self.resolve_parent_steps(name)?;
             let parent = reached.last().copied().unwrap_or_else(Qualifier::empty);
-            let resolved = self.import_dual_label(&parent, &label)?;
+            // A unit this one may not name is passed over as a private module is, for a binding of the label, and refused where there is none.
+            let refused = self.selected(&parent, name);
+            let resolved = self.import_dual_label(&parent, &label, refused.is_err())?;
             if resolved.module.is_none() && resolved.binding.is_none() {
+                refused?;
                 return Err(self.unresolved_step(
                     &parent,
                     &label,
@@ -1876,7 +1896,9 @@ impl<'a> Context<'a> {
             let imported = labels
                 .into_iter()
                 .map(|label| {
-                    let resolved = self.import_dual_label(&module, &label)?;
+                    // The root lists every unit beside its own declarations, and is asked for those alone.
+                    let unit = module.is_root() && self.reach.mounted(&module.with(&label));
+                    let resolved = self.import_dual_label(&module, &label, unit)?;
                     Ok((label, resolved))
                 })
                 .collect::<Result<Vec<_>, Error>>()?;

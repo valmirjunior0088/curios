@@ -10,6 +10,7 @@ use {
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         rc::Rc,
+        slice,
     },
 };
 
@@ -1406,11 +1407,17 @@ fn resolvable(
     };
 
     let mut out = Vec::new();
+    // The root lists every unit beside what the module that stands there declares, and a glob of it reads those declarations alone.
+    let unit = |label: &str| provider.is_root() && reach.mounted(&provider.with(label));
 
     match &use_.group {
         UseGroup::Glob => {
             // By label, so the selector a round refuses first is the first the names give.
-            let mut children = interface.children.iter().collect::<Vec<_>>();
+            let mut children = interface
+                .children
+                .iter()
+                .filter(|(label, _)| !unit(label))
+                .collect::<Vec<_>>();
             children.sort_by(|left, right| left.0.cmp(right.0));
             for (label, entry) in children {
                 out.push((Ns::Module, label.clone(), entry.target));
@@ -1425,7 +1432,9 @@ fn resolvable(
             for item in items {
                 match item {
                     GroupItem::Mod(label) => {
-                        if let Some(entry) = interface.children.get(label.as_str()) {
+                        if let Some(entry) = interface.children.get(label.as_str())
+                            && unnameable(reach, &provider, label.as_str()).is_none()
+                        {
                             out.push((Ns::Module, label.to_string(), entry.target));
                         }
                     }
@@ -1435,7 +1444,9 @@ fn resolvable(
                         }
                     }
                     GroupItem::Both(label) => {
-                        if let Some(entry) = interface.children.get(label.as_str()) {
+                        if let Some(entry) = interface.children.get(label.as_str())
+                            && unnameable(reach, &provider, label.as_str()).is_none()
+                        {
                             out.push((Ns::Module, label.to_string(), entry.target));
                         }
                         if let Some(entry) = interface.bindings.get(label.as_str()) {
@@ -1448,6 +1459,14 @@ fn resolvable(
     }
 
     out
+}
+
+// Why `label` of `provider` may not be selected as a module, where it is a unit the one being compiled may not name: only the root lists any, and no guard of the path before the selector sees it.
+fn unnameable(reach: Reach<'_>, provider: &Qualifier, label: &str) -> Option<curios_core::Missing> {
+    match provider.is_root() {
+        true => reach.refused(&[label.to_string()]),
+        false => None,
+    }
 }
 
 // The `Option` view of `resolve_provider`, for callers where non-resolution is benign: a selector that does not resolve *yet* during the fixed point, or a chain hop that simply does not exist. The terminal `classify_dead` pass calls `resolve_provider` directly to surface the precise error instead.
@@ -1525,14 +1544,19 @@ fn classify_dead(
                         GroupItem::Both(label) => (label, true, true),
                     };
 
-                    let module_ok = !in_module || interface.children.contains_key(label.as_str());
+                    let unnameable = match in_module {
+                        true => unnameable(reach, &provider, label.as_str()),
+                        false => None,
+                    };
+                    let module_held =
+                        unnameable.is_none() && interface.children.contains_key(label.as_str());
+                    let module_ok = !in_module || module_held;
                     let binding_ok = !in_binding || interface.bindings.contains_key(label.as_str());
 
                     // `{x}` resolves if either namespace filled; `{mod x}` / `{let x}` require their own namespace.
                     let resolved = match item {
                         GroupItem::Both(_) => {
-                            interface.children.contains_key(label.as_str())
-                                || interface.bindings.contains_key(label.as_str())
+                            module_held || interface.bindings.contains_key(label.as_str())
                         }
                         GroupItem::Mod(_) => module_ok,
                         GroupItem::Let(_) => binding_ok,
@@ -1546,11 +1570,23 @@ fn classify_dead(
                             GroupItem::Let(_) => curios_core::Sought::Binding,
                             GroupItem::Both(_) => curios_core::Sought::Either,
                         };
-                        let error = match cyclic {
-                            true => Error::CyclicReExport {
+                        let error = match (unnameable, cyclic) {
+                            (Some(missing), _) => Error::unresolved(
+                                out_of_reach(
+                                    public,
+                                    table,
+                                    reach,
+                                    &use_.module,
+                                    &[label.to_string()],
+                                    missing,
+                                    None,
+                                ),
+                                false,
+                            ),
+                            (None, true) => Error::CyclicReExport {
                                 label: label.to_string(),
                             },
-                            false => Error::unresolved(
+                            (None, false) => Error::unresolved(
                                 unresolved(
                                     public,
                                     table,
@@ -1631,7 +1667,7 @@ fn producer(
     None
 }
 
-// Walk a `use` source path to its provider module, following re-export targets. Each segment is a child its parent shows this module ([`visible_child`]): a public one, or one of any visibility where the module stands within that parent, as it does within itself for a relative path's first; where nothing read is, it is the one an item the parser could not read may have declared there ([`Held::supposed`]). Each resolved hop is guarded so a consumer that did not declare it cannot follow a re-export into an internal root (`sys`) by any spelling. On failure, returns the precise error at the offending segment, using the direct-interface table to tell private from absent; `provider` is the `Option` view for callers where that is benign.
+// Walk a `use` source path to its provider module, following re-export targets. Each segment is a child its parent shows this module ([`visible_child`]): a public one, or one of any visibility where the module stands within that parent, as it does within itself for a relative path's first; where nothing read is, it is the one an item the parser could not read may have declared there ([`Held::supposed`]). The root an absolute path names is its head, and is guarded as every written path's is; a re-export the walk passes through past it is the facade's to give. On failure, returns the precise error at the offending segment, using the direct-interface table to tell private from absent; `provider` is the `Option` view for callers where that is benign.
 fn resolve_provider(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
@@ -1654,29 +1690,22 @@ fn resolve_provider(
             false,
         )
     };
-    // Refuse a hop into a root this unit may not name, `next` being the segment the path steps to from there.
-    let reachable = |reached: &Qualifier, next: Option<&String>| {
-        let Some(missing) = reach.refused(reached.segments()) else {
-            return Ok(());
-        };
-        let wanted = reached
-            .segments()
-            .get(1)
-            .or(next)
-            .map(|wanted| (wanted.as_str(), curios_core::Sought::Module));
+    // The refusal of `head`, a root this unit may not name, `next` being the segment the path steps to from there.
+    let unreachable = |head: &String, missing: curios_core::Missing, next: Option<&String>| {
+        let wanted = next.map(|wanted| (wanted.as_str(), curios_core::Sought::Module));
 
-        Err(Error::unresolved(
+        Error::unresolved(
             out_of_reach(
                 public,
                 table,
                 reach,
                 module,
-                reached.segments(),
+                slice::from_ref(head),
                 missing,
                 wanted,
             ),
             false,
-        ))
+        )
     };
 
     let (mut current, walk) = if name.is_abs() {
@@ -1709,13 +1738,17 @@ fn resolve_provider(
         (start, &segments[1..])
     };
 
-    reachable(&current, walk.first())?;
     for (index, segment) in walk.iter().enumerate() {
         match child(&current, segment) {
             Some(target) => current = target,
             None => return Err(step(&current, segment)),
         }
-        reachable(&current, walk.get(index + 1))?;
+        if index == 0
+            && name.is_abs()
+            && let Some(missing) = reach.refused(slice::from_ref(segment))
+        {
+            return Err(unreachable(segment, missing, walk.get(1)));
+        }
     }
 
     Ok(current)

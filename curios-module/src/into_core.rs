@@ -101,7 +101,7 @@ mod tests;
 ///
 /// **Two lists rather than one, because a prefix a unit cannot name still exists.** It is in the fold — elaboration and erasure are seeded from it — and it owns names whose spelling decides which unit declares them. So `mounts` stays complete for every question about *what a name is*, and `visible` answers the one question about *who may write it*. Collapsing them would either hide a mount from `Mount::owning`, which decides coherence, or make an undeclared prefix indistinguishable from a prefix nobody mounted, which is the diagnostic this type exists to keep.
 ///
-/// Carried as one value because it is threaded through the whole of resolution: the walk that follows a `use` to its provider asks both questions at every hop, and two parallel parameters through ten functions drift.
+/// Carried as one value because it is threaded through the whole of resolution: a path is guarded by one and its refusal worded by the other, and two parallel parameters through ten functions drift.
 #[derive(Clone, Copy)]
 pub struct Reach<'a> {
     mounts: &'a [Mount],
@@ -124,15 +124,15 @@ impl<'a> Reach<'a> {
         self.mounts.iter().any(|mount| mount.prefix == *module)
     }
 
-    /// Why this unit may not write a reference that *resolves into* `resolved`, where it may not: its root is a prefix this unit cannot name.
+    /// Why this unit may not write the absolute path `written`, where it may not: its head is a prefix this unit cannot name.
     ///
-    /// `resolved` is the segments of the qualifier the reference resolved to — not the raw spelled path — so absolute and relative spellings are guarded identically. A target inside a visible prefix, or inside the reader's own, passes through.
+    /// `written` is the path as it is spelled, not what it resolves to: what a facade re-exports of a unit this one did not declare is the facade's to give, and a relative path names no unit. A path under a visible prefix, or under the reader's own, passes through.
     ///
     /// **Visibility is the whole rule, and the root's kind only chooses the wording.** `/sys` is closed because no unit but the standard library declares a dependency on it, and the standard library does — the rule a package's manifest already states, with no privilege comparison between roots beside it. Whether the prefix is a closed root decides which reason a reader is given — that the root is internal rather than "declare it" — because telling a program to declare `/sys` would be advice it cannot take.
     ///
     /// **The prefix stays discoverable and the reference is refused**, rather than the prefix being hidden and the name reported unbound. A hidden prefix makes `use /sys/{Nat}` read as a typo; a refused one says which unit holds the name and why this one may not write it, which is the difference between a diagnostic and a riddle. The refusal is the one a name that does not resolve gets ([`out_of_reach`]), for this reason, so it names what the unit may write instead as any such refusal does.
-    fn refused(&self, resolved: &[String]) -> Option<curios_core::Missing> {
-        let root = resolved.first()?;
+    fn refused(&self, written: &[String]) -> Option<curios_core::Missing> {
+        let root = written.first()?;
 
         let prefix = Qualifier::from([root.as_str()]);
         // Not a mount at all: an ordinary name under the compilation root, or one that will fail to resolve on its own terms.

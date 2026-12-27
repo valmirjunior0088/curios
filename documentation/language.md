@@ -1030,7 +1030,7 @@ A path is reachable where the rule holds at each of its hops, and the root's sub
 
 `struct`, `induct` and `concept` take a second `pub`, before their sort, which exposes their representation under the same rule. A private representation is open throughout its module's subtree, so an abstraction may be built across several files without exporting how.
 
-A glob, `use M/*` or `pub use M/*`, imports what `M` exports and never a private declaration of its subtree, which is reached only by naming it.
+A glob, `use M/*` or `pub use M/*`, imports what `M` exports and never a private declaration of its subtree, which is reached only by naming it. `use /*` imports what a program declares at the root, and none of the units mounted there.
 
 A public interface mentions only what its consumers reach. Why: [Privacy is scoped to a subtree](design/surface/privacy-is-scoped-to-a-subtree.md).
 
