@@ -2,7 +2,7 @@
 //!
 //! What the thirty-two-mebibyte initial heap buys: under death-birth churn an unsized heap stays small beside what the program allocates and the collector recopies the live set continually; sized, those collections are gone, the allocation-free `churn` does not move — the empirical pin on its exit from the churn class — and `trees` gains little, because an all-live tree must outgrow any constant.
 
-use {super::*, curios::test_support::*, curios_native::Compiled};
+use {super::*, curios::test_support::*, curios_native::Compiled, std::iter};
 
 /// The cross-language workloads, read from the corpus so the probes measure the programs the cross-language measurement times.
 const CHAIN: &str = include_str!(concat!(
@@ -228,43 +228,78 @@ let entry() -> /std/Io({}) =>
 entry()
 "#;
 
+/// The keys of [`SPINES_KEYED`] with the map removed: the same generator and the same key a step, its length added up where the map would take it.
+const KEYS_ALONE: &str = r#"use /std/{Str, Nat, Io, Bytes}
+
+let walk(n: Nat, x: Nat, acc: Nat) -> Nat =>
+    match n
+    | 0 => acc
+    | k + 1 =>
+        let y = 75 * x % 65537;
+        walk(k, y, (acc + Bytes/length(KEY)) % 1000003)
+    end;
+
+let entry() -> /std/Io({}) =>
+    let arguments = /std/Proc/args()!;
+    let input = /std/List/first(arguments);
+    match input
+    | some(bytes) =>
+        match Str/try_of_bytes(bytes)
+        | success(s) =>
+            match Nat/try_of_str(Str/trim(s))
+            | some(n) => /std/print(Str/concat(Nat/to_str(walk(n, (n + 1) % 65537, 0)), "\n"))
+            | none() => /std/print("bad input\n")
+            end
+        | failure(_) => /std/print("invalid utf-8\n")
+        end
+    | none() => /std/print("no input\n")
+    end;
+
+entry()
+"#;
+
 /// The `spines` half read over its keys' width, the floor's other side: a key past an immediate makes every node of the map a heap object, so the live set the collector recopies grows with the map, and a heap that holds a map of immediates at its plateau holds a map of text past its knee.
 ///
 /// # What this measures
 ///
-/// `cargo xbench measure spines_key_width_measurements` takes it. Four programs, `spines` as it is (`nat`) and over `Bytes` keys of three, five and ten bytes (`bytes3`, `Bytes/of_nat(y * 251)`; `bytes5`, `Bytes/of_nat(y * 70001)`; `text10`, `Str/to_bytes(Nat/to_str(y * 70001))`), each read at 4 000, 12 000, 25 000 and 75 000 inserts as [`decomposed`] reads a run: the slope between two sizes, at 4 000 and 12 000 inserts and at 25 000 and 75 000, is the difference of their medians over the inserts between them, and the collections each size makes are counted in a run of their own.
+/// `cargo xbench measure spines_key_width_measurements` takes it. Seven programs: `spines` as it is (`nat`), `spines` over `Bytes` keys of three, five and ten bytes (`bytes3`, `Bytes/of_nat(y * 251)`; `bytes5`, `Bytes/of_nat(y * 70001)`; `text10`, `Str/to_bytes(Nat/to_str(y * 70001))`), and for each of those three widths a control (`bytes3 key`, `bytes5 key`, `text10 key`) that builds the same keys and adds up their lengths with no map, so what an insert costs is told from what its key does; each read at 4 000, 12 000, 25 000 and 75 000 inserts as [`decomposed`] reads a run: the slope between two sizes, at 4 000 and 12 000 inserts and at 25 000 and 75 000, is the difference of their medians over the inserts between them, and the collections each size makes are counted in a run of their own.
 ///
 /// # Its records
 ///
 /// `cargo xbench report spines_key_width_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
 pub fn spines_key_width_measurements() {
-    let programs = [
-        ("nat", SPINES.to_string()),
-        (
-            "bytes3",
-            SPINES_KEYED.replace("KEY", "Bytes/of_nat(y * 251)"),
-        ),
-        (
-            "bytes5",
-            SPINES_KEYED.replace("KEY", "Bytes/of_nat(y * 70001)"),
-        ),
-        (
-            "text10",
-            SPINES_KEYED.replace("KEY", "Str/to_bytes(Nat/to_str(y * 70001))"),
-        ),
+    // Each width's key, and what its control prints at 8.
+    let keys = [
+        ("bytes3", "Bytes/of_nat(y * 251)", "24\n"),
+        ("bytes5", "Bytes/of_nat(y * 70001)", "32\n"),
+        ("text10", "Str/to_bytes(Nat/to_str(y * 70001))", "77\n"),
     ];
+    let programs = iter::once(("nat".to_string(), SPINES.to_string(), "28\n")).chain(
+        keys.into_iter().flat_map(|(label, key, lengths)| {
+            [
+                (label.to_string(), SPINES_KEYED.replace("KEY", key), "28\n"),
+                (
+                    format!("{label} key"),
+                    KEYS_ALONE.replace("KEY", key),
+                    lengths,
+                ),
+            ]
+        }),
+    );
 
-    let compiled = programs.map(|(label, source)| {
-        let compiled = compiled_of(&source);
-        let anchor = run_at(&compiled, 8);
-        assert_eq!(anchor, b"28\n", "{label}(8) anchor");
+    let compiled = programs
+        .map(|(label, source, anchor)| {
+            let compiled = compiled_of(&source);
+            let output = run_at(&compiled, 8);
+            assert_eq!(output, anchor.as_bytes(), "{label}(8) anchor");
 
-        (label, compiled)
-    });
+            (label, compiled)
+        })
+        .collect::<Vec<_>>();
     let runs = compiled
         .iter()
         .flat_map(|(label, compiled)| {
-            [4_000, 12_000, 25_000, 75_000].map(|inserts| (*label, compiled, inserts))
+            [4_000, 12_000, 25_000, 75_000].map(|inserts| (label.as_str(), compiled, inserts))
         })
         .collect::<Vec<_>>();
     decomposed(5, &runs);
