@@ -136,6 +136,12 @@ let _an_encoding_opens_with_the_low_byte(
 ) -> Eq()(Bytes/try_get(Bytes/of_nat(k + 1), 0), Option/some(Byte/low(k + 1))) =>
     Eq/refl();
 
+-- And it goes on with the encoding of the rest, by the encoding's law.
+let _an_encoding_goes_on_with_the_rest(
+    k: Nat,
+) -> Eq()(Bytes/of_nat(k + 1), 0x[Byte/low(k + 1), ..Bytes/of_nat((k + 1) / 256)]) =>
+    Bytes/of_nat_cons(k + 1);
+
 -- Two numbers of one encoding are one, by the encoding's injection.
 let _two_numbers_of_one_encoding_are_one(
     a: Nat,

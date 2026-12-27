@@ -120,6 +120,19 @@ let as_walked(n: Nat, k: Nat) -> Eq()(from(n, k), walk(n)) =>
         end
     end;
 
+--- A positive number's encoding is its low byte ahead of the encoding of the rest: `of_nat(n)` is `0x[Byte/low(n), ..of_nat(n / 256)]`.
+pub let of_nat_cons(
+    n: Nat,
+    @positive: Holds(0 < n),
+) -> Eq()(of_nat(n), 0x[Byte/low(n), ..of_nat(n / 256)]) =>
+    match n == 0
+    | true => match prove(@False) end
+    | false =>
+        Eq/trans(
+            as_walked(n, 8),
+            Eq/cong((z: Bytes) => 0x[Byte/low(n), ..z], Eq/sym(as_walked(n / 256, 8))))
+    end;
+
 -- A cons has no length of zero: the comparison that decides the two lengths refutes the equation.
 let no_cons(k: Byte, p: Bytes, e: Eq()(0, length(0x[k, ..p]))) -> False =>
     Eq/subst((m: Nat) => Holds(0 == m), e, True/qed());
