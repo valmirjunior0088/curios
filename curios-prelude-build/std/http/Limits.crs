@@ -5,7 +5,7 @@ use /std/ops/{Eql}
 pub struct Limits: pub Type {
     --- The longest start line.
     line: Nat,
-    --- The head: the start line and the fields. A chunked body's trailer section is held to this bound too.
+    --- The head: the start line and the fields. A chunked body's trailer section is held to this bound too, and so is what its chunks hold besides their data, past what chunks of their sizes need.
     head: Nat,
     --- The longest body.
     content: Nat,

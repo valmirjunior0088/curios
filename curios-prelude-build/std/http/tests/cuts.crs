@@ -54,19 +54,21 @@ let past(b: Bytes, k: Nat) -> Bytes =>
     | none() => 0x[]
     end;
 
--- A chunked body read as `fed` reads one piece, its chunks taken one after another, `content` what they have held so far.
+-- A chunked body read as `fed` reads one piece, its chunks taken one after another, `content` what they have held so far and `said` what they have said beside it.
 let fed_chunks(
     limits: Limits,
     content: Bytes,
+    said: Nat,
     chunking: read/Chunking,
     held: Bytes,
     segments: List(Bytes),
 ) -> Fed(Bytes) =>
-    match read/chunk(limits, Bytes/length(content), chunking, held)
-    | took(data(data), used, @within) =>
+    match read/chunk(limits, Bytes/length(content), said, chunking, held)
+    | took(data(data, now), used, @within) =>
         fed_chunks(
             limits,
             0x[..content, ..data],
+            now,
             read/unchunked,
             Bytes/drop(held, used, @within),
             segments)
@@ -76,7 +78,8 @@ let fed_chunks(
     | more(next) =>
         match segments
         | [] => Fed/wanting()
-        | [segment, ..later] => fed_chunks(limits, content, next, 0x[..held, ..segment], later)
+        | [segment, ..later] =>
+            fed_chunks(limits, content, said, next, 0x[..held, ..segment], later)
         end
     end;
 
@@ -103,7 +106,7 @@ let head(limits: Limits) -> (List(Bytes)) -> Fed(Bytes) =>
             segments);
 
 let chunked(limits: Limits) -> (List(Bytes)) -> Fed(Bytes) =>
-    (segments) => fed_chunks(limits, 0x[], read/unchunked, 0x[], segments);
+    (segments) => fed_chunks(limits, 0x[], 0, read/unchunked, 0x[], segments);
 
 let stated(n: Nat) -> (List(Bytes)) -> Fed(Bytes) =>
     (segments) =>
@@ -278,3 +281,28 @@ test a_chunked_bodys_content_is_bounded_across_its_chunks =>
                 chunked(small),
                 wire(Str/concat("11\r\n", bees(17))),
                 Fed/refused(Refusal/content_too_large())))]);
+
+-- What a body says beside its content is counted over all of its chunks: extensions that each fit their line are refused once together they pass the head's bound, at every cut alike, and a body in chunks of one octet is not. Whitespace ahead of an extension is read past.
+test what_a_chunked_body_says_beside_its_content_is_bounded =>
+    let wordy = Limits { ..small, chunk_line = 32 };
+    let padded(n: Nat) -> Bytes =>
+        let chunk = Str/flatten(["1;", bees(28), "\r\nb\r\n"]);
+        Str/to_bytes(Str/concat(Str/flatten(List/replicate(n, chunk)), "0\r\n\r\n"));
+    let single =
+        Str/to_bytes(Str/concat(Str/flatten(List/replicate(32, "1\r\nb\r\n")), "0\r\n\r\n"));
+    Test/all([
+        Test/assert(
+            "two padded chunks are within the bound",
+            whole_at_every_cut(chunked(wordy), padded(2), Fed/whole(Str/to_bytes("bb"), 0x[]))),
+        Test/assert(
+            "a third passes it",
+            whole_at_every_cut(
+                chunked(wordy),
+                padded(3),
+                Fed/refused(Refusal/malformed("a chunked body holds too much besides its data")))),
+        Test/assert(
+            "chunks of one octet each say nothing beside it",
+            whole_at_every_cut(chunked(wordy), single, Fed/whole(Str/to_bytes(bees(32)), 0x[]))),
+        Test/equal(
+            chunked(small)([Str/to_bytes("2 ;a\r\nhi\r\n0\r\n\r\n")]),
+            Fed/whole(Str/to_bytes("hi"), 0x[]))]);

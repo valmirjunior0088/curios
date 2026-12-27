@@ -1,4 +1,4 @@
-use /std/{Bytes, Result, Io}
+use /std/{Nat, Bytes, Result, Io}
 use /std/http/{Limits, Refusal, Framing, read}
 
 -- One piece of a body read through `r`, or how it went unread, holding the bytes that had arrived.
@@ -20,23 +20,24 @@ let piece(
         Io/pure(Result/failure(Io/Reader/Stop/failed(held, e)))
     end;
 
--- The rest of a chunked body whose content so far is `content`, taken a chunk at a time: a chunk leaves the reader as it is decoded, and what arrived after it stays held.
+-- The rest of a chunked body whose content so far is `content`, with `said` octets counted beside it (`read/chunk`), taken a chunk at a time: a chunk leaves the reader as it is decoded, and what arrived after it stays held.
 let chunks(
     @S: Type,
     use Io/Read(S),
     limits: Limits,
     r: Io/Reader(S),
     content: Bytes,
+    said: Nat,
 ) -> Io(Result(Io/Reader/Stop(Bytes, Refusal), Bytes)) =>
     let read =
         Io/Try/run(
             Io/Reader/take(
                 r,
                 (chunking: read/Chunking, held: Bytes) =>
-                    read/chunk(limits, Bytes/length(content), chunking, held),
+                    read/chunk(limits, Bytes/length(content), said, chunking, held),
                 read/unchunked))!;
     match read
-    | success(data(data)) => chunks(limits, r, 0x[..content, ..data])
+    | success(data(data, now)) => chunks(limits, r, 0x[..content, ..data], now)
     | success(last()) => Io/pure(Result/success(content))
     | failure(refused(why)) => Io/pure(Result/failure(Io/Reader/Stop/refused(why)))
     | failure(ended(_)) => Io/pure(Result/failure(Io/Reader/Stop/ended(content)))
@@ -54,7 +55,7 @@ pub let body(
     match framing
     | none() => Io/pure(Result/success(0x[]))
     | length(n) => piece(r, ((): {}, held: Bytes) => read/length(limits, n, held))
-    | chunked() => chunks(limits, r, 0x[])
+    | chunked() => chunks(limits, r, 0x[], 0)
     | close() =>
         let read = piece(r, ((): {}, held: Bytes) => read/until_close(limits, held))!;
         Io/pure(

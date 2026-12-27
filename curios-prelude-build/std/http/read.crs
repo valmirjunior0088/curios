@@ -1,6 +1,6 @@
 use /std/{Bytes, Byte, Nat, Bool, Option, Result, Spell, prove, Io}
 use /std/ops/{Eql}
-use /std/http/{Limits, Refusal, Framing, Field}
+use /std/http/{Limits, Refusal, Framing, Field, octets}
 use /std/Bool/{Holds}
 
 let is(b: Bytes, i: Nat, byte: Nat) -> Bool =>
@@ -147,6 +147,13 @@ let hex(byte: Byte) -> Option(Nat) =>
     | _ => Option/none()
     end;
 
+-- Whether `b`, what follows a chunk's digits, is an extension: a `;`, past the whitespace a reader takes no notice of there (RFC 9112 §7.1.1), and no control octet from there on.
+let extension(b: Bytes) -> Bool =>
+    match octets/trim(b)
+    | 0x[first, .._] => Byte/to_nat(first) == ';' && Bytes/all(b, Field/Value/admits)
+    | 0x[] => false
+    end;
+
 -- `chunk_size` from `i`, past `digits` digits that make `value`.
 let chunk_size_from(line: Bytes, i: Nat, value: Nat, digits: Nat) -> Option(Nat) =>
     match Bool/holds(i < Bytes/length(line))
@@ -157,15 +164,14 @@ let chunk_size_from(line: Bytes, i: Nat, value: Nat, digits: Nat) -> Option(Nat)
         match hex(byte)
         | some(d) => chunk_size_from(line, i + 1, value * 16 + d, digits + 1)
         | none() =>
-            match Byte/to_nat(byte) == ';' && digits != 0
-                && Bytes/all(Bytes/drop(line, i), Field/Value/admits)
+            match digits != 0 && extension(Bytes/drop(line, i))
             | true => Option/some(value)
             | false => Option/none()
             end
         end
     end;
 
--- A chunk's size, read from its size line: hexadecimal digits, one or more, then nothing or an extension, which begins with `;` and holds no control octet. Anything else is no size line.
+-- A chunk's size, read from its size line: hexadecimal digits, one or more, then nothing or an extension, which begins with `;`, whitespace ahead of it or none, and holds no control octet. Anything else is no size line.
 let chunk_size(line: Bytes) -> Option(Nat) =>
     chunk_size_from(line, 0, 0, 0);
 
@@ -185,8 +191,8 @@ pub let unchunked: Chunking =
 
 --- What a chunked body holds next.
 pub induct Chunk: pub Type
---- A chunk's data, which is never empty.
-| data(Bytes)
+--- A chunk's data, which is never empty, and what the body has said beside its content by the chunk's end (`beside`).
+| data(content: Bytes, said: Nat)
 --- The body's end: its last chunk and the trailer section after it, read past and dropped.
 | last()
 end
@@ -207,10 +213,16 @@ satisfy Spell(Chunk) {
 let carried(ending: Bool) -> Nat =>
     match ending | true => 1 | false => 0 end;
 
+-- What a chunked body has said beside its content once a chunk of `size` octets has come under a size line of `at`, `said` being what it had said before: the line and the two line ends, past the sixteen octets and twice its data that every chunk is allowed. A body in chunks of one octet each says nothing by this count, and one that pads them with extensions or with zeros soon does.
+let beside(said: Nat, at: Nat, size: Nat) -> Nat =>
+    let all = said + at + 4;
+    all - Nat/min(all, 16 + 2 * size);
+
 -- A chunk's size line searched from `i` on, `ending` saying whether the octet before `i` is a carriage return: the chunk it states once it ends, more wanted until then. Its length is measured as a head's is, by what is known to be the line's.
 let size_from(
     limits: Limits,
     before: Nat,
+    said: Nat,
     i: Nat,
     ending: Bool,
     held: Bytes,
@@ -224,7 +236,7 @@ let size_from(
     | some(inside) =>
         let byte = Byte/to_nat(Bytes/get(held, i));
         match ending && byte == '\n'
-        | false => size_from(limits, before, i + 1, byte == '\r', held)
+        | false => size_from(limits, before, said, i + 1, byte == '\r', held)
         | true =>
             let at = i - 1;
             -- The line's bound is asked first: its peer chooses how long it is, and a match computes all it matches.
@@ -239,9 +251,13 @@ let size_from(
                     match size
                     | 0 => trailers_from(limits, at, i + 1, i + 1, false, held)
                     | _ =>
-                        match before + size <= limits.content
-                        | false => Io/Reader/Step/refused(Refusal/content_too_large())
-                        | true => data_from(at, size, held)
+                        match
+                        | before + size > limits.content =>
+                            Io/Reader/Step/refused(Refusal/content_too_large())
+                        | beside(said, at, size) > limits.head =>
+                            Io/Reader/Step/refused(
+                                Refusal/malformed("a chunked body holds too much besides its data"))
+                        | _ => data_from(said, at, size, held)
                         end
                     end
                 end
@@ -250,13 +266,21 @@ let size_from(
     end;
 
 -- A chunk whose size line ends at `at` and states `size`: its data once it and the line end after it have arrived.
-let data_from(at: Nat, size: Nat, held: Bytes) -> Io/Reader/Step(held, Chunking, Refusal, Chunk) =>
+let data_from(
+    said: Nat,
+    at: Nat,
+    size: Nat,
+    held: Bytes,
+) -> Io/Reader/Step(held, Chunking, Refusal, Chunk) =>
     match at + 2 + size + 2 <= Bytes/length(held)
     | false => Io/Reader/Step/more(Chunking/data(at, size))
     | true =>
         match is(held, at + 2 + size, '\r') && is(held, at + 3 + size, '\n')
         | false => Io/Reader/Step/refused(Refusal/malformed("a chunk is followed by a line end"))
-        | true => Io/Reader/Step/took(Chunk/data(Bytes/slice(held, at + 2, size)), at + 4 + size)
+        | true =>
+            Io/Reader/Step/took(
+                Chunk/data(Bytes/slice(held, at + 2, size), beside(said, at, size)),
+                at + 4 + size)
         end
     end;
 
@@ -288,30 +312,36 @@ let trailers_from(
         end
     end;
 
---- The next chunk of a chunked body (RFC 9112 §7.1), `before` octets of its content having been read: a chunk's data, or the body's end. The state records where to resume, so each look reads only the octets that arrived since the last, re-reading a size line it completes. A malformed size line, a chunk not followed by a line end, a size line past `limits.chunk_line`, a trailer section past `limits.head` and content past `limits.content` are refused.
+--- The next chunk of a chunked body (RFC 9112 §7.1), `before` octets of its content having been read and `said` octets counted beside it: a chunk's data, or the body's end. Both are `0` for the first chunk, and `said` is then what the last `data` held. The state records where to resume, so each look reads only the octets that arrived since the last, re-reading a size line it completes. A malformed size line, a chunk not followed by a line end, a size line past `limits.chunk_line`, a trailer section past `limits.head`, chunks that hold more than that besides the content, and content past `limits.content` are refused.
 ---
 --- A body is its chunks taken one after another, each a piece of its own, so whoever reads it holds what it has taken so far, and loses that where it is abandoned before the last.
 pub let chunk(
     limits: Limits,
     before: Nat,
+    said: Nat,
     chunking: Chunking,
     held: Bytes,
 ) -> Io/Reader/Step(held, Chunking, Refusal, Chunk) =>
     match chunking
-    | size_line(searched, ending) => size_from(limits, before, searched, ending, held)
-    | data(at, size) => data_from(at, size, held)
+    | size_line(searched, ending) => size_from(limits, before, said, searched, ending, held)
+    | data(at, size) => data_from(said, at, size, held)
     | trailers(at, line, searched, ending) =>
         trailers_from(limits, at, line, searched, ending, held)
     end;
 
--- The rest of a chunked body whose content so far is `content`, from bytes that will not grow, and what follows it.
-let chunks(limits: Limits, content: Bytes, held: Bytes) -> Result(Refusal, {Bytes, Bytes}) =>
-    match chunk(limits, Bytes/length(content), unchunked, held)
+-- The rest of a chunked body whose content so far is `content`, with `said` octets counted beside it, from bytes that will not grow, and what follows it.
+let chunks(
+    limits: Limits,
+    content: Bytes,
+    said: Nat,
+    held: Bytes,
+) -> Result(Refusal, {Bytes, Bytes}) =>
+    match chunk(limits, Bytes/length(content), said, unchunked, held)
     | more(_) => Result/failure(Refusal/incomplete())
     | refused(why) => Result/failure(why)
     | took(last(), used, @within) => Result/success((content, Bytes/drop(held, used, @within)))
-    | took(data(data), used, @within) =>
-        chunks(limits, 0x[..content, ..data], Bytes/drop(held, used, @within))
+    | took(data(data, now), used, @within) =>
+        chunks(limits, 0x[..content, ..data], now, Bytes/drop(held, used, @within))
     end;
 
 --- A whole body from bytes that will not grow, as `framing` delimits it, and what follows it: nothing, the octets of a stated length, a chunked body's content, or everything held where the close frames it. A body that has not all arrived is `incomplete`, and one past `limits.content` is refused.
@@ -324,7 +354,7 @@ pub let whole(limits: Limits, framing: Framing, held: Bytes) -> Result(Refusal, 
         | refused(why) => Result/failure(why)
         | took(taken, used, @within) => Result/success((taken, Bytes/drop(held, used, @within)))
         end
-    | chunked() => chunks(limits, 0x[], held)
+    | chunked() => chunks(limits, 0x[], 0, held)
     | close() =>
         match until_close(limits, held)
         | refused(why) => Result/failure(why)
