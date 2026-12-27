@@ -25,11 +25,11 @@ enum Shaped {
     Pair,
     /// `(word, numbers, number)`, a row of one constructor, whose word is no tag.
     Flagged,
-    /// A list of so many leaves.
+    /// A list of so many elements, each of the kind the module's lists hold.
     List(usize),
     /// A list of two numbers, which nothing takes apart.
     Numbers,
-    /// A closure from a leaf to a leaf.
+    /// A closure from one element of a list to another.
     Closure,
 }
 
@@ -101,6 +101,8 @@ enum Then {
 struct Drawing {
     module: Module,
     rng: Rng,
+    /// What every list of objects in the module holds, and what a closure takes and answers.
+    element: Shaped,
     leaf: RowId,
     fork: RowId,
     flagged: RowId,
@@ -231,7 +233,7 @@ impl Drawing {
             }
             Leaf | Fork | Flagged => self.row(kind).1.to_vec(),
             Pair => vec![Fork, List(2)],
-            List(length) => vec![Leaf; length],
+            List(length) => vec![self.element; length],
             Numbers => vec![Number; 2],
             Closure => panic!("a closure is made by a node that ends a block"),
         };
@@ -305,11 +307,12 @@ impl Drawing {
             8 | 9 => {
                 let (list, length) = self.pick_list(scope);
                 let args = vec![list, self.below(scope, length)];
-                self.operation(scope, Leaf, Intrinsic::ListGet, args);
+                self.operation(scope, self.element, Intrinsic::ListGet, args);
             }
             10 | 11 => {
                 let (list, length) = self.pick_list(scope);
-                let args = vec![list, self.below(scope, length), self.pick(scope, Leaf)];
+                let element = self.element;
+                let args = vec![list, self.below(scope, length), self.pick(scope, element)];
                 self.operation(scope, List(length), Intrinsic::ListSet, args);
             }
             12 | 13 => self.whole_list(scope),
@@ -354,7 +357,8 @@ impl Drawing {
         let start = self.rng.below(length);
         let (answer, op, args) = match self.rng.below(6) {
             0 if length < 3 => {
-                let args = vec![list, self.pick(scope, Leaf)];
+                let element = self.element;
+                let args = vec![list, self.pick(scope, element)];
                 (length + 1, Intrinsic::ListAppend, args)
             }
             1 => {
@@ -387,7 +391,13 @@ impl Drawing {
                 return self.operation(scope, Number, Intrinsic::NatAdd, vec![scaled, of]);
             }
             List(length) => (0..length)
-                .map(|index| (Intrinsic::ListGet, Leaf, vec![of.clone(), literal(index)]))
+                .map(|index| {
+                    (
+                        Intrinsic::ListGet,
+                        self.element,
+                        vec![of.clone(), literal(index)],
+                    )
+                })
                 .collect::<Vec<_>>(),
             Numbers => (0..2)
                 .map(|index| (Intrinsic::ListGet, Number, vec![of.clone(), literal(index)]))
@@ -619,8 +629,9 @@ impl Drawing {
                 return_to,
             });
         }
-        let args = self.picks(&mut scope, &[Leaf]);
-        self.resumed(scope, then, &[Leaf], |return_to| Node::ApplyFun {
+        let element = self.element;
+        let args = self.picks(&mut scope, &[element]);
+        self.resumed(scope, then, &[element], |return_to| Node::ApplyFun {
             callee: Callee::Closure(closure),
             args,
             return_to,
@@ -631,7 +642,7 @@ impl Drawing {
     fn nested(&mut self, scope: Scope, then: &Then) -> NodeId {
         let closure = self.rng.one_in(2);
         let (params, answers, recursive, fuel) = match closure {
-            true => (vec![Leaf], vec![Leaf], false, 0),
+            true => (vec![self.element], vec![self.element], false, 0),
             false => (self.kinds(), self.kinds(), self.rng.one_in(2), 1),
         };
         let left = mem::replace(&mut self.fuel, fuel);
@@ -765,8 +776,22 @@ impl Drawing {
                 _ => {}
             }
         }
-        let payload = shape.payload.iter().copied();
-        stated.slots = payload.filter(|_| rng.one_in(4)).collect();
+        let mut slots = BTreeSet::new();
+        for node in shape.place.keys() {
+            if let Node::LetValue {
+                value: ValueExpr::Row(row, atoms),
+                ..
+            } = &module[*node]
+            {
+                let tag = match written_constructor(module, *row, atoms) {
+                    Constructor::Tagged(tag) => Some(tag),
+                    Constructor::Only => None,
+                    Constructor::Computed => continue,
+                };
+                slots.extend((0..atoms.len()).map(|index| (*row, tag, index)));
+            }
+        }
+        stated.slots = slots.into_iter().filter(|_| rng.one_in(4)).collect();
         stated
     }
 }
@@ -783,19 +808,22 @@ fn drawn(seed: u64) -> Drawing {
     };
     let (leaf, fork) = (row("Leaf", Slot::Tag, 3), row("Fork", Slot::Tag, 4));
     let flagged = row("Flagged", Slot::Nat, 3);
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    // The first draws of near seeds are near.
+    for _ in 0..8 {
+        rng.below(2);
+    }
+    let element = rng.of(&[Leaf, Fork, Flagged, Numbers]);
     let mut drawing = Drawing {
         module,
-        rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
+        rng,
+        element,
         leaf,
         fork,
         flagged,
         fuel: 0,
         into: BTreeMap::new(),
     };
-    // The first draws of near seeds are near.
-    for _ in 0..8 {
-        drawing.rng.below(2);
-    }
     let mut scope = Scope::default();
     for _ in 0..drawing.rng.below(3) {
         drawing.fuel = 1;
