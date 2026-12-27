@@ -98,7 +98,7 @@ fn a_descent_beside_arguments_permuted_without_shrinking_is_held() {
     );
 }
 
-/// A recursion refused for having no value is told why it is not shown to end: what going round it hands each parameter back, and a note stands at each call of it saying what the call hands each parameter of its callee, in three grades: smaller than a parameter, at most one, and of no known size. `Found` has a value, a number over 7, that the search for one does not build, so each program may write its base cases.
+/// A recursion refused for having no value is told why it is not shown to end: what going round it hands each parameter back, and a note stands at each call of it saying what the call hands each parameter of its callee, in three grades: smaller than a parameter, at most one, and of no known size. `Found` has a value, a number over 7, that the search for one does not build, and `known` answers it where a number is zero and nowhere else, so each program may write its base cases and shows no value by them.
 #[test]
 fn a_loop_is_named_by_what_each_call_hands_on() {
     for (written, round, calls) in [
@@ -108,13 +108,13 @@ fn a_loop_is_named_by_what_each_call_hands_on() {
             vec!["`spin` calls `spin` here, `n` at most `n`"],
         ),
         (
-            "pub let swap(a: Nat, b: Nat) -> Found => match a | 0 => known | k + 1 => swap(b, k + 2) end;",
+            "pub let swap(a: Nat, b: Nat) -> Found => match a | 0 => known(a) | k + 1 => swap(b, k + 2) end;",
             "`a` comes back at most `b` and `b` of no known size",
             vec!["`swap` calls `swap` here, `a` at most `b` and `b` of no known size"],
         ),
         // Each call is smaller in one argument and the two composed in neither, so the circuit is both calls.
         (
-            "pub let f(x: Nat, y: Nat) -> Found => match x | 0 => known | p + 1 => match y | 0 => known | q + 1 => let _: Found = f(p, y + 1); f(x + 1, q) end end;",
+            "pub let f(x: Nat, y: Nat) -> Found => match x | 0 => known(x) | p + 1 => match y | 0 => known(y) | q + 1 => let _: Found = f(p, y + 1); f(x + 1, q) end end;",
             "`x` comes back of no known size and `y` of no known size",
             vec![
                 "`f` calls `f` here, `x` smaller than `x` and `y` of no known size",
@@ -127,7 +127,7 @@ fn a_loop_is_named_by_what_each_call_hands_on() {
             use /std/{Nat}
             use /std/Bool/{True, Holds}
             induct Found: Prop | found(n: Nat, big: Holds(7 < n)) end
-            let known: Found = Found/found(8, True/qed());
+            let known(n: Nat, @_: Holds(n == 0)) -> Found => Found/found(8, True/qed());
             ${written}
             /std/print("unreachable")
             "#,
@@ -198,8 +198,8 @@ fn a_member_reaching_a_siblings_loop_names_the_siblings_circuit() {
         use /std/{Nat}
         use /std/Bool/{True, Holds}
         induct Found: Prop | found(n: Nat, big: Holds(7 < n)) end
-        let known: Found = Found/found(8, True/qed());
-        pub let down(n: Nat) -> Found => match n | 0 => known | p + 1 => stay(p) end;
+        let known(n: Nat, @_: Holds(n == 0)) -> Found => Found/found(8, True/qed());
+        pub let down(n: Nat) -> Found => match n | 0 => known(n) | p + 1 => stay(p) end;
         let stay(n: Nat) -> Found => match n | 0 => down(0) | _ + 1 => stay(n) end;
         /std/print("unreachable")
         "#,

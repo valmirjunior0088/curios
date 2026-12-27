@@ -221,7 +221,10 @@ impl Settling {
         }
 
         (0..self.names.len())
-            .map(|member| self.inhabited(context, &group, member).map(Some))
+            .map(|member| {
+                self.inhabited(context, &group, member, &bodies[member])
+                    .map(Some)
+            })
             .collect()
     }
 
@@ -231,9 +234,10 @@ impl Settling {
         context: &mut Context,
         group: &RecGroup,
         member: usize,
+        body: &Term,
     ) -> Result<Term, Error> {
         let type_ = zonk_solved_term_metas(context, &self.types[member]);
-        if let Some(found) = inhabitant(context, &self.names[member..], &type_)? {
+        if let Some(found) = inhabitant(context, &self.names[member..], &type_, body)? {
             return Ok(found);
         }
 

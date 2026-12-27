@@ -11,8 +11,9 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Advance, Bound, Build, Cost, Entry, Exhaustion, Free, FuncType, Global, InductType,
-        Intrinsic, Nat, Quality, ReduceError, StructType, Subterm, Telescope, Term, TupleType,
+        Advance, Apply, Bound, Build, Carrier, Cases, Cost, Entry, Exhaustion, Free, Func,
+        FuncType, Global, InductType, Intrinsic, Match, Nat, Quality, ReduceError, StructType,
+        Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Binary, Floating},
     curios_surface::embed,
@@ -22,11 +23,12 @@ use {
 /// How often one search chooses an entry again. A proof that rests on several entries is asked at every choice of them together, `n^k` for `k` entries of `n` values each, so a type that has no value would otherwise spend the declaration's budget before it was refused.
 const CHOSEN_AGAIN: usize = 1024;
 
-/// The inhabitant of a member at `type_`: a function literal over the carriers of effects its value rests on, elaborated, holding no hole. `None` where none is found. It names none of `barred`, the member's own local and those of the members after it, which have no value yet.
+/// The inhabitant of a member at `type_` of body `body`: a function literal over the carriers of effects its value rests on, elaborated, holding no hole. `None` where none is found. It names none of `barred`, the member's own local and those of the members after it, which have no value yet.
 pub fn inhabitant(
     context: &mut Context,
     barred: &[Free],
     type_: &Term,
+    body: &Term,
 ) -> Result<Option<Term>, Error> {
     let mut search = Search {
         barred,
@@ -36,8 +38,9 @@ pub fn inhabitant(
         applying: Vec::new(),
         made: HashMap::new(),
         chosen_again: 0,
+        unmet: Vec::new(),
     };
-    let Some(value) = search.value(context, type_)? else {
+    let Some(value) = search.member(context, type_, body)? else {
         return Ok(None);
     };
     // One a value tried and left rested on is no parameter of the one found.
@@ -104,6 +107,8 @@ struct Search<'b> {
     made: HashMap<Term, Term>,
     /// How often an entry was chosen again, [`CHOSEN_AGAIN`] at most.
     chosen_again: usize,
+    /// What the arms being read bind and no value stands for, each a name an answer may not hold.
+    unmet: Vec<Free>,
 }
 
 /// What filling the entries of a telescope came to.
@@ -122,9 +127,145 @@ enum Step {
 }
 
 impl Search<'_> {
-    /// Whether `term` names a member no value may.
+    /// Whether `term` names what no value may: a member, or what an arm binds.
     fn is_barred(&self, term: &Term) -> bool {
-        self.barred.iter().any(|name| term.mentions_free(name))
+        self.barred
+            .iter()
+            .chain(&self.unmet)
+            .any(|name| term.mentions_free(name))
+    }
+
+    /// A value of what a member at `type_` of body `body` answers under its parameters: one of the type, and failing that one its text shows ([`Search::answered`]).
+    fn member(
+        &mut self,
+        context: &mut Context,
+        type_: &Term,
+        body: &Term,
+    ) -> Result<Option<Term>, Error> {
+        let reduced = reduce_with(context, type_)?;
+        if let Subterm::FuncType(FuncType { telescope }) = &*reduced
+            && let Subterm::Func(Func { telescope: lambda }) = &**body
+            && lambda.len() == telescope.len()
+        {
+            return self.function(context, telescope, |search, context, binders, answer| {
+                search.member(context, answer, &lambda.open(binders))
+            });
+        }
+        if let Some(value) = self.value(context, type_)? {
+            return Ok(Some(value));
+        }
+
+        self.answered(context, type_, body)
+    }
+
+    /// The first of what the arms of `body` answer that is a value of `type_`, read past a block's bindings and a lambda applied on the spot to what each stands for.
+    ///
+    /// **An arm's answer is a value only where it is one of the parameters alone.** What the arm's guard establishes holds in the arm, so an answer typed under it and not without it is none.
+    fn answered(
+        &mut self,
+        context: &mut Context,
+        type_: &Term,
+        body: &Term,
+    ) -> Result<Option<Term>, Error> {
+        recurse(|| match &**body {
+            Subterm::Match(Match { cases, .. }) => {
+                let around = self.unmet.len();
+                let mut found = Ok(None);
+                for arm in self.arms(context, cases) {
+                    found = self.answered(context, type_, &arm);
+                    if !matches!(found, Ok(None)) {
+                        break;
+                    }
+                }
+                self.unmet.truncate(around);
+
+                found
+            }
+            Subterm::Let(block) => {
+                let mut values = Vec::<Term>::new();
+                for binding in block.bindings() {
+                    let value = binding
+                        .value()
+                        .instantiate(&values.iter().collect::<Vec<_>>());
+                    values.push(value);
+                }
+
+                self.answered(
+                    context,
+                    type_,
+                    &block.tail().open(&values.iter().collect::<Vec<_>>()),
+                )
+            }
+            Subterm::Apply(Apply { head, arguments })
+                if let Subterm::Func(Func { telescope }) = &**head
+                    && telescope.len() == arguments.len() =>
+            {
+                let arguments = arguments
+                    .iter()
+                    .map(|argument| &argument.term)
+                    .collect::<Vec<_>>();
+
+                self.answered(context, type_, &telescope.open(&arguments))
+            }
+            _ => {
+                let answer = zonk_solved_term_metas(context, body);
+                match self.is_barred(&answer) {
+                    true => Ok(None),
+                    false => fitted(context, &answer, type_),
+                }
+            }
+        })
+    }
+
+    /// Each arm of `cases`, opened at what stands for each of its binders.
+    fn arms(&mut self, context: &mut Context, cases: &Cases) -> Vec<Term> {
+        match cases {
+            Cases::Bool {
+                false_case,
+                true_case,
+            } => vec![false_case.clone(), true_case.clone()],
+            Cases::Switch { keys, default } => keys.bodies().chain([default]).cloned().collect(),
+            Cases::Induct { cases, default, .. } => cases
+                .iter()
+                .map(|(_, arm)| {
+                    let binders = self.standing(context, arm.arity());
+                    arm.open(&binders.iter().collect::<Vec<_>>())
+                })
+                .chain(default.clone())
+                .collect(),
+            Cases::FreeMonoid { carrier } => {
+                let binders = self.standing(context, carrier.cons_domains().len());
+                match carrier {
+                    Carrier::Nat {
+                        empty_case,
+                        cons_case,
+                    } => vec![empty_case.clone(), cons_case.open(&[&binders[0]])],
+                    Carrier::Bytes {
+                        empty_case,
+                        cons_case,
+                    }
+                    | Carrier::List {
+                        empty_case,
+                        cons_case,
+                        ..
+                    } => vec![
+                        empty_case.clone(),
+                        cons_case.open(&[&binders[0], &binders[1]]),
+                    ],
+                }
+            }
+        }
+    }
+
+    /// A name for each of `count` binders of an arm, which no answer may hold.
+    fn standing(&mut self, context: &mut Context, count: usize) -> Vec<Term> {
+        (0..count)
+            .map(|_| {
+                let name = context.fresh(None);
+                self.unmet.push(name);
+                Term::free_var(&name)
+            })
+            .collect()
     }
 
     /// A value of `type_`: for a proposition the prover's, then one its formers build, then one the scope gives.
@@ -212,7 +353,11 @@ impl Search<'_> {
             Subterm::Sort(sort) if matches!(sort.quality, Quality::Type) => {
                 Ok(Some(Term::tuple_type_unit()))
             }
-            Subterm::FuncType(FuncType { telescope }) => self.function(context, telescope),
+            Subterm::FuncType(FuncType { telescope }) => {
+                self.function(context, telescope, |search, context, _, answer| {
+                    search.value(context, answer)
+                })
+            }
             Subterm::TupleType(TupleType { telescope }) => {
                 Ok(self.entries(context, telescope, None)?.map(Term::tuple))
             }
@@ -238,11 +383,12 @@ impl Search<'_> {
         }
     }
 
-    /// A lambda over `telescope`, its parameters given while what it answers is built.
+    /// A lambda over `telescope`, its parameters given while `build` builds what it answers, handed those and the type.
     fn function(
         &mut self,
         context: &mut Context,
         telescope: &Telescope<Term>,
+        build: impl FnOnce(&mut Self, &mut Context, &[&Term], &Term) -> Result<Option<Term>, Error>,
     ) -> Result<Option<Term>, Error> {
         let around = self.opened.len();
         let answered = context.with_frame(|context| {
@@ -253,7 +399,11 @@ impl Search<'_> {
             }
             let answer = cursor.body().expect("a cursor past every entry");
 
-            let value = self.value(context, &answer)?;
+            let binders = self.opened[around..]
+                .iter()
+                .map(|(_, binder, _)| Term::free_var(binder))
+                .collect::<Vec<_>>();
+            let value = build(self, context, &binders.iter().collect::<Vec<_>>(), &answer)?;
 
             Ok::<_, Error>(value.map(|value| zonk_solved_term_metas(context, &value)))
         });

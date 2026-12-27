@@ -261,7 +261,7 @@ fn a_recursion_answering_a_type_of_which_no_value_is_built_is_refused() {
     }
 }
 
-// What the rule costs, each beside the spelling that is accepted: a loop generic in what it answers is written answering an `Option`, or handed a value of what it answers; a record whose only values zero does not reach is written answering an `Option` of it; a value a proof holds is handed as a value; data that never ends is not written, a constructor that ends giving it a value.
+// What the rule costs, each beside the spelling that is accepted: a loop generic in what it answers is written answering an `Option`, or handed a value of what it answers; a record whose bound an answer meets only where a guard holds is written answering an `Option` of it; a value a proof holds is handed as a value; data that never ends is not written, a constructor that ends giving it a value.
 #[test]
 fn what_the_rule_costs_is_written_another_way() {
     for (source, prints, edits, at) in [
@@ -275,13 +275,13 @@ fn what_the_rule_costs_is_written_another_way() {
             "/iterate",
         ),
         (
-            "use /std/{Nat, Option}\nuse /std/Bool/{True, Holds}\nstruct Positive : Type { n : Nat, ok : Holds(0 < n) }\npub let grow(p : Nat) -> Option(Positive) =>\n    match Nat/rem(p, 3) == 0 | true => Option/some(Positive { n = 1, ok = True/qed() }) | false => grow(p + 1) end;\n/std/print(\"grow\")\n",
+            "use /std/{Nat, Option, prove}\nuse /std/Bool/{Holds}\nstruct Positive : Type { n : Nat, ok : Holds(0 < n) }\npub let grow(p : Nat) -> Option(Positive) =>\n    match 0 < p | true => Option/some(Positive { n = p, ok = prove() }) | false => grow(p + 1) end;\n/std/print(\"grow\")\n",
             "grow",
             vec![
                 ("-> Option(Positive) =>", "-> Positive =>"),
                 (
-                    "Option/some(Positive { n = 1, ok = True/qed() })",
-                    "Positive { n = 1, ok = True/qed() }",
+                    "Option/some(Positive { n = p, ok = prove() })",
+                    "Positive { n = p, ok = prove() }",
                 ),
             ],
             "/grow",
@@ -606,4 +606,66 @@ fn a_search_that_chooses_again_stops_short_of_every_choice() {
         "Holds(a + b + c + d + e + g + 1 < a)",
     )])
     .for_no_value("/f");
+}
+
+// What an arm of a loop answers is a value where the type and the scope give none: `Positive { n = 7 }`, whose bound `0` does not meet, and a list of two, which no search of the type builds. Each is refused with that arm taken out. An answer that holds only under its arm's guard is no value, `n` as a `Positive` where `0 < n`, and neither is one that names the loop.
+#[test]
+fn what_an_arm_answers_is_a_value() {
+    let positive = "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub let up(n: Nat) -> Positive =>\n    match n == 7 | true => Positive { n = 7 } | false => up(n + 1) end;\n/std/print(\"up\")\n";
+    for (source, prints, edits, at) in [
+        (
+            positive,
+            "up",
+            vec![("| true => Positive { n = 7 }", "| true => up(n + 2)")],
+            "/up",
+        ),
+        (
+            positive,
+            "up",
+            vec![
+                ("match n == 7", "match 0 < n"),
+                ("Positive { n = 7 }", "Positive { n = n }"),
+            ],
+            "/up",
+        ),
+        (
+            positive,
+            "up",
+            vec![("Positive { n = 7 }", "Positive { n = up(n).n }")],
+            "/up",
+        ),
+        (
+            "use /std/{Nat, List}\npub let settle(n: Nat) -> List/Sized(Nat, 2) =>\n    match n == 7\n    | true => List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()))\n    | false => settle(n + 1)\n    end;\n/std/print(\"settle\")\n",
+            "settle",
+            vec![(
+                "| true => List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()))",
+                "| true => settle(n + 2)",
+            )],
+            "/settle",
+        ),
+    ] {
+        control(source, prints.as_bytes())
+            .refused(&edits)
+            .for_no_value(at);
+    }
+}
+
+/// A value may name a member before its own, which has one by then: `one` shows its value in an arm and `other` answers `one`, in either order of writing. Two that show none each answer the other, and neither is a value.
+#[test]
+fn a_member_answering_an_earlier_one_has_a_value() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        struct Positive: Type { n: Nat, @ok: Holds(0 < n) }
+        pub let one(n: Nat) -> Positive => match n == 7 | true => Positive { n = 7 } | false => other(n + 1) end;
+        pub let other(n: Nat) -> Positive => one(n + 1);
+
+        /std/print("one")
+        "#,
+        b"one",
+    )
+    .refused(&[("| true => Positive { n = 7 }", "| true => other(n)")])
+    .for_no_value("/one");
 }
