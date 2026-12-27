@@ -1,6 +1,6 @@
 # The certifier judges what it is handed
 
-**Adopted.** The certifier is handed a finished declaration and judges it. It should know nothing of how a declaration is stored, nor that an earlier build judged one. Today it knows both, and so does `curios-core` beneath it. Some 3,260 lines that state no rule are read by whoever reads the trusted base, and a mistake in them has let a proof of `False` stand. Rid of them, the trusted base is what judges and nothing else, and a note of what was read cannot leave out what was read.
+The certifier is handed a finished declaration and judges it. It should know nothing of how a declaration is stored, nor that an earlier build judged one. Today it knows both, and so does `curios-core` beneath it. Some 3,260 lines that state no rule are read by whoever reads the trusted base, and a mistake in them has let a proof of `False` stand. Rid of them, the trusted base is what judges and nothing else, and a note of what was read cannot leave out what was read.
 
 **Its next step is a delivery**, stage 1. It waits on nothing.
 
@@ -65,4 +65,4 @@ Whoever lends the scope loads what is asked, notes what was asked over the answe
 
 ## Verification and retirement
 
-After each stage: the tests of every crate it touched, and the compiler's incremental and corpus tests. [The certifier's closure](100-the-certifiers-closure-holds-what-a-judgment-reads.md) lists `order.rs` and weighs `trace.rs` and the walk over a baseline: filing this takes those points out of it. When the last stage taken has landed, the seam is stated in `curios-cert/README.md`, what a build believes in `cached-verdicts.md`, and this file goes.
+After each stage: the tests of every crate it touched, and the compiler's incremental and corpus tests. [The certifier's closure](201-the-certifiers-closure-holds-what-a-judgment-reads.md) lists `order.rs` and weighs `trace.rs` and the walk over a baseline: filing this takes those points out of it. When the last stage taken has landed, the seam is stated in `curios-cert/README.md`, what a build believes in `cached-verdicts.md`, and this file goes.

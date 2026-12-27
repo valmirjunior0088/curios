@@ -78,4 +78,4 @@ The rule by which a fact answers may then leave the trusted base. Five of the bo
 
 **Verification.** `/std` before and after, term by term: the same but where a step is written. The certifier's code unchanged. The elaborator's work over nests of 10, 20 and 40 facts, by count, with the bound the second stage states.
 
-**Not this.** Facts followed until the budget runs out, entries of [soundness](../soundness/000-findings.md) and [compilation](../compilation/000-findings.md), since nothing is refused before the budget is spent; and the equations between a value and its case, which are [An arm is handed the index equations no variable solves](../arithmetic/104-an-arm-is-handed-the-index-equations-no-variable-solves.md)'s.
+**Not this.** Facts followed until the budget runs out, entries of [soundness](../soundness/000-findings.md) and [compilation](../compilation/000-findings.md), since nothing is refused before the budget is spent; and the equations between a value and its case, which are [An arm learns what its index equations say a step at a time](../arithmetic/100-an-arm-learns-what-its-index-equations-say-a-step-at-a-time.md)'s.

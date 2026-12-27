@@ -1,6 +1,6 @@
 # The crate that lowers is named for it and holds nothing else
 
-**Adopted.** The first stage of the compiler lowers what an author wrote to Curios/Core, and its crate is called `curios-module`, after the module system it once was. Some 12,600 of its 14,000 lines are the lowering. The rest gathered there because the crate stood first: the reading of files, the names the compiler knows, and what the documentation is made from. Named and cut for what it does, it is found by whoever looks for the lowering, and `curios-package` no longer links the whole of it to find a file.
+The first stage of the compiler lowers what an author wrote to Curios/Core, and its crate is called `curios-module`, after the module system it once was. Some 12,600 of its 14,000 lines are the lowering. The rest gathered there because the crate stood first: the reading of files, the names the compiler knows, and what the documentation is made from. Named and cut for what it does, it is found by whoever looks for the lowering, and `curios-package` no longer links the whole of it to find a file.
 
 **Its next step is a delivery**, stage 1. It is taken once `loops-owe-a-value`, `facts-in-classes` and the housekeeping line are on `main`, since it moves files the three of them change.
 
@@ -25,7 +25,7 @@ Lines are neither blank nor comment, outside tests, read at `c1f21e5a8a`.
 - **The verbs**: `curios-emit` emits WebAssembly and `curios-cps` calls it the emitter. The step of `curios-emit` that makes the machine graph (`machine.rs`) builds it, and writes nothing yet. `curios-erase` erases. `frames.rs` rewrites. A rule that binds every stage says "a stage".
 - **`Lift` and `Lower` stay at the host boundary.** They are the Component Model's own pair, and name no stage.
 - **Resolution, the audit of what is exposed, the unused-declaration lint and what a place in a file names stay**: they run with the lowering, or read what it recorded and keeps to itself. The last (`mention.rs`) would need eight doors opened for 386 lines.
-- **The type of the registry stays where it is.** `SyntaxRegistry` stands in `curios-common`, 794 lines the certifier links and never reads, and [the certifier's closure](soundness/100-the-certifiers-closure-holds-what-a-judgment-reads.md) decides what leaves there.
+- **The type of the registry stays where it is.** `SyntaxRegistry` stands in `curios-common`, 794 lines the certifier links and never reads, and [the certifier's closure](soundness/201-the-certifiers-closure-holds-what-a-judgment-reads.md) decides what leaves there.
 
 ## Open
 
