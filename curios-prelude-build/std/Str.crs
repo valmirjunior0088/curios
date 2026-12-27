@@ -506,7 +506,7 @@ pub let join(parts: List(Str), sep: Str) -> Str =>
     List/balanced(
         List/length(parts),
         "",
-        (i, ok) => List/get(@Str, parts, i, @ok),
+        (i) => List/get(@Str, parts, i.number),
         (l, r) => concat(concat(l, sep), r));
 
 --- Bytes are what lies before `k` followed by what lies from `k` on.

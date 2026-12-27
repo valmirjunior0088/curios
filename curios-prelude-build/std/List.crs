@@ -259,7 +259,7 @@ let span(
     @A: Type,
     n: Nat,
     empty: A,
-    single: (i: Nat, Holds(i < n)) -> A,
+    single: (i: Nat/Below(n)) -> A,
     combine: (A, A) -> A,
     lo: Nat,
     count: Nat,
@@ -278,19 +278,19 @@ let span(
             combine(
                 span(n, empty, single, combine, lo, half),
                 combine(
-                    single(lo + half, prove()),
+                    single(Nat/Below/of(lo + half)),
                     span(n, empty, single, combine, lo + half + 1, half)))
         end
-    | 0 < count => single(lo, prove())
+    | 0 < count => single(Nat/Below/of(lo))
     | _ => empty
     end;
 
---- `n` singles combined as a balanced tree, so `combine` nests to a depth logarithmic in `n` rather than `n`. Each single is requested with the proof that its index is below `n`, so a caller indexing `n` elements needs no default.
+--- `n` singles combined as a balanced tree, so `combine` nests to a depth logarithmic in `n` rather than `n`. Each single is asked for at its place, a number below `n`, so a caller indexing `n` elements needs no default.
 pub let balanced(
     @A: Type,
     n: Nat,
     empty: A,
-    single: (i: Nat, Holds(i < n)) -> A,
+    single: (i: Nat/Below(n)) -> A,
     combine: (A, A) -> A,
 ) -> A =>
     span(n, empty, single, combine, 0, n);

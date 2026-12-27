@@ -25,8 +25,8 @@ let number(t: Bytes, at: Nat, @fits: Holds(at + 3 <= Bytes/length(t))) -> Nat =>
 -- The place of the record holding `key`, or `none` where none does: a search by halves over `records` records that ascend and never meet, reading each one's first and last key by `first` and `last` — a scalar, or a pair of them as one number.
 let find(
     records: Nat,
-    first: (i: Nat, Holds(i < records)) -> Nat,
-    last: (i: Nat, Holds(i < records)) -> Nat,
+    first: (i: Nat/Below(records)) -> Nat,
+    last: (i: Nat/Below(records)) -> Nat,
     key: Nat,
 ) -> Option(Nat/Below(records)) =>
     Nat/descend(
@@ -38,13 +38,11 @@ let find(
             | true =>
                 let mid = (span.lo + span.hi) / 2;
                 let _ = Nat/DivMod/of(span.lo + span.hi, 2);
-                let inside: Holds(mid < records) = prove();
+                let place = Nat/Below/of(@records, mid);
                 match
-                | key < first(mid, inside) =>
-                    again(Span(records) { lo = span.lo, hi = mid }, prove())
-                | last(mid, inside) < key =>
-                    again(Span(records) { lo = mid + 1, hi = span.hi }, prove())
-                | _ => Option/some(Nat/Below/of(mid))
+                | key < first(place) => again(Span(records) { lo = span.lo, hi = mid }, prove())
+                | last(place) < key => again(Span(records) { lo = mid + 1, hi = span.hi }, prove())
+                | _ => Option/some(place)
                 end
             end,
         Span(records) { lo = 0, hi = records });
@@ -55,8 +53,8 @@ pub let class(table: Bytes, missing: Nat, c: Char) -> Nat =>
     let _ = Nat/DivMod/of(Bytes/length(table), 7);
     match find(
         runs,
-        (i, _) => number(table, 7 * i),
-        (i, _) => number(table, 7 * i + 3),
+        (i) => number(table, 7 * i.number),
+        (i) => number(table, 7 * i.number + 3),
         Char/to_nat(c))
     | some(found) =>
         let room: Holds(7 * found.number + 7 <= Bytes/length(table)) = prove();
@@ -243,8 +241,8 @@ pub let mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char
     let _ = Nat/DivMod/of(Bytes/length(table), 17);
     match find(
         records,
-        (i, _) => number(table, 17 * i),
-        (i, _) => number(table, 17 * i + 3),
+        (i) => number(table, 17 * i.number),
+        (i) => number(table, 17 * i.number + 3),
         Char/to_nat(c))
     | none() => Str/of_char(c)
     | some(found) =>
@@ -340,8 +338,8 @@ pub let decomposition(
     let _ = Nat/DivMod/of(Bytes/length(entries), 7);
     match find(
         count,
-        (i, _) => number(entries, 7 * i),
-        (i, _) => number(entries, 7 * i),
+        (i) => number(entries, 7 * i.number),
+        (i) => number(entries, 7 * i.number),
         Char/to_nat(c))
     | none() => Option/none()
     | some(found) =>
@@ -391,8 +389,8 @@ pub let composite(
     let _ = Nat/DivMod/of(Bytes/length(table), 9);
     match find(
         count,
-        (i, _) => pair_key(table, i),
-        (i, _) => pair_key(table, i),
+        (i) => pair_key(table, i.number),
+        (i) => pair_key(table, i.number),
         Char/to_nat(a) * 0x110000 + Char/to_nat(b))
     | none() => Option/none()
     | some(found) =>

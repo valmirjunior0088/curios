@@ -360,7 +360,7 @@ pub let join(parts: List(Bytes), sep: Bytes) -> Bytes =>
     List/balanced(
         List/length(parts),
         0x[],
-        (i, ok) => List/get(@Bytes, parts, i, @ok),
+        (i) => List/get(@Bytes, parts, i.number),
         (l, r) => 0x[..l, ..sep, ..r]);
 
 -- What `split` has left to cut, and the pieces cut so far, the last first.
