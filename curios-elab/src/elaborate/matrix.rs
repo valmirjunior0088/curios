@@ -26,7 +26,7 @@ use {
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape, Resolved,
-        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect_as,
+        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect, expect_as,
         literal_carriers, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
         undetermined_type, written_place, zonk_solved_term_metas,
     },
@@ -3611,6 +3611,24 @@ fn literal_takes(literal: WrittenLiteral, type_: &Subterm, carriers: [Global; 2]
     }
 }
 
+/// The type of `column`, elaborated to `term` at `inferred`, reduced where a pattern of the one type `named` is held to it. Where nothing has said what that type is ([`undetermined_type`]), the pattern says it, as an annotation there would: `()` is `{}`'s pattern and no other's, and a structure's of no parameter names the one type it is. So it is asked only where the match was refused for its type, and no type anything else states is held to it here.
+fn stated(
+    context: &mut Context,
+    column: &Column,
+    [term, inferred]: [&Term; 2],
+    used: TypedUse,
+    named: Lowered,
+) -> Result<Term, Error> {
+    let type_ = reduce_with(context, inferred)?;
+    if undetermined_type(context, term, &type_, used).is_none() {
+        return Ok(type_);
+    }
+    let (named, _) = elaborate(context, &named, Mode::Infer)?;
+    expect(context, &column.term, inferred, &named)?;
+
+    reduce_with(context, inferred)
+}
+
 /// Hold a struct pattern's head, written `head` and resolved to `structure`, to the structure the type of `column` is, refusing it where that structure's representation is closed here: a pattern that takes a structure apart opens its representation whether or not it reads a field, as a match of a family does, and is refused before its fields are counted.
 fn held_to_structure(
     context: &mut Context,
@@ -3625,7 +3643,18 @@ fn held_to_structure(
     };
 
     let (term, written) = elaborated_column(context, column)?;
-    let type_ = reduce_with(context, &written)?;
+    let used = TypedUse::Structure(head.to_string());
+    // A structure of any parameter is as many types as it takes arguments, and its pattern says none of them.
+    let one = context
+        .struct_decl(structure)
+        .is_some_and(|declaration| declaration.param_count() == 0);
+    let type_ = match one {
+        true => {
+            let named = Lowered::struct_type(*structure, Vec::<Lowered>::new());
+            stated(context, column, [&term, &written], used.clone(), named)?
+        }
+        false => reduce_with(context, &written)?,
+    };
     match &*type_ {
         Subterm::StructType(StructType { name, .. }) if name == structure => {
             let name = *name;
@@ -3644,7 +3673,6 @@ fn held_to_structure(
         }
         _ => {
             let (head, structure) = (head.to_string(), *structure);
-            let used = TypedUse::Structure(head.clone());
             if let Some(undetermined) = undetermined_type(context, &term, &type_, used) {
                 return Err(undetermined);
             }
@@ -3666,7 +3694,15 @@ fn held_to_structure(
 /// Hold a tuple pattern of `written` fields to the tuple the type of `column` is, which has as many: a tuple's arity is part of its type, so a pattern narrower than its tuple would drop a field no reader sees dropped, and `()` matches the value of `{}` alone.
 fn held_to_tuple(context: &mut Context, column: &Column, written: usize) -> Result<Held, Error> {
     let (term, inferred) = elaborated_column(context, column)?;
-    let type_ = reduce_with(context, &inferred)?;
+    let used = TypedUse::Tuple(written);
+    // Only the pattern of no field is the pattern of one type.
+    let type_ = match written {
+        0 => {
+            let unit = Lowered::tuple_type_unit();
+            stated(context, column, [&term, &inferred], used.clone(), unit)?
+        }
+        _ => reduce_with(context, &inferred)?,
+    };
     match &*type_ {
         Subterm::TupleType(TupleType { telescope }) if telescope.len() == written => Ok(Held {
             term,
@@ -3674,7 +3710,6 @@ fn held_to_tuple(context: &mut Context, column: &Column, written: usize) -> Resu
             reduced: type_,
         }),
         _ => {
-            let used = TypedUse::Tuple(written);
             if let Some(undetermined) = undetermined_type(context, &term, &type_, used) {
                 return Err(undetermined);
             }

@@ -141,11 +141,6 @@ fn a_value_read_at_a_type_nothing_settled_is_refused_for_its_type() {
             "constructor arms match",
         ),
         (
-            "P",
-            "match t | P { x } => x end",
-            "a `P` pattern takes apart",
-        ),
-        (
             "Pair",
             "match t | (a, _) => a end",
             "a tuple pattern of 2 fields takes apart",
@@ -166,6 +161,52 @@ fn a_value_read_at_a_type_nothing_settled_is_refused_for_its_type() {
             assert_eq!(run(&program(&call)), b"ok", "{call}");
         }
     }
+}
+
+/// A pattern that is one type's alone says that type where nothing else does: `()` is `{}`'s, and a pattern of a structure of no parameter is that structure's. What else states a type is held to, and is refused where the pattern is another's.
+#[test]
+fn a_pattern_of_one_type_says_it_where_nothing_else_does() {
+    let program = |scope: &str, call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Io, Proc, print}
+            struct P: Type { x: Nat }
+            struct Kept(A: Type): Type { kept: A }
+            let read(@S: Type, k: (S) -> Nat) -> Nat => 1;
+            let ended() -> Io({}) =>
+                ${scope}
+                print("past");
+            let used() -> Nat => ${call};
+            print("ok")
+            "#,
+            scope,
+            call
+        )
+    };
+    let after = |pattern: &str| format!("let {pattern} = Proc/exit(3)!;");
+
+    for (pattern, body) in [("()", "1"), ("P { x }", "x")] {
+        let read = format!("read((t) => match t | {pattern} => {body} end)");
+        assert_eq!(run(&program(&after(pattern), &read)), b"ok", "{pattern}");
+    }
+
+    // A type stated is the one the pattern is held to.
+    let report = error(&program("let P { x }: Kept(Nat) = Proc/exit(3)!;", "1"));
+    assert!(!report.contains("undetermined type"), "{report}");
+
+    // A pattern of more types than one says none, and the type is asked for where the value is bound: a tuple's fields say none of their types, nor does a structure's name what it is given.
+    for (pattern, told) in [
+        ("(a, _)", "a tuple pattern of 2 fields takes apart"),
+        ("Kept { kept }", "a `Kept` pattern takes apart"),
+    ] {
+        let report = error(&program(&after(pattern), "1"));
+        assert!(
+            report.contains("undetermined type") && report.contains(told),
+            "{pattern}: {report}"
+        );
+    }
+    let kept = "let Kept { kept }: Kept(Nat) = Proc/exit(3)!; let _: Nat = kept;";
+    assert_eq!(run(&program(kept, "1")), b"ok");
 }
 
 // No type may be written beside a name a pattern binds, so a value read through one is refused for the type of what the pattern matches, whether the pattern takes a tuple, a structure or a constructor apart. Written on the lambda's parameter, which each pattern here matches, that type is what the program wanted.
@@ -425,29 +466,4 @@ fn a_choice_refused_at_the_drain_is_reported_where_it_is_written() {
             "{value}:\n{report}"
         );
     }
-}
-
-// `()` takes nothing apart, so where nothing decided what its value is, what is offered is the one type it is the pattern of, written beside it.
-#[test]
-fn a_unit_pattern_nothing_types_is_refused_with_the_type_to_write() {
-    let program = |pattern: &str| {
-        fill!(
-            r#"
-            use /std/{Io}
-            let wait() -> Io({}) =>
-                let ${pattern} = Io/never()!;
-                Io/pure(());
-            /std/print("ok")
-            "#,
-            pattern
-        )
-    };
-    let report = error(&program("()"));
-    assert!(
-        report.contains(
-            "undetermined type\n│  a tuple pattern of 0 fields takes apart a value whose type is not known here\n│  write its type beside the pattern, `let (): {} = ...;`\n│  or supply the implicit argument `A` of `Io/never` explicitly, `Io/never(@...)`"
-        ),
-        "{report}"
-    );
-    assert_eq!(run(&program("(): {}")), b"ok");
 }

@@ -447,7 +447,7 @@ pub let total(value: {Nat, {Nat, Nat}}, point: Point) -> Nat =>
     a + b + x + y + color;
 ```
 
-Such a pattern projects, and matches nothing at run time. A structure pattern names the structure its binder is; a head naming another structure, or nothing, is refused. A tuple pattern writes every field of its tuple, `_` for one it does not read: `(a, b)` takes apart a pair, and a triple is refused. A label it writes is the tuple's at that position, as a literal's is, and one that differs is refused; one arm may write labels another leaves out. A pattern of one field takes its comma as the literal does, `(a,)` and `(only = a,)`. `()`, which writes none, is the pattern of `{}`, as `()` is its value: `let () = print("hi")!;`.
+Such a pattern projects, and matches nothing at run time. A structure pattern names the structure its binder is; a head naming another structure, or nothing, is refused. A tuple pattern writes every field of its tuple, `_` for one it does not read: `(a, b)` takes apart a pair, and a triple is refused. A label it writes is the tuple's at that position, as a literal's is, and one that differs is refused; one arm may write labels another leaves out. A pattern of one field takes its comma as the literal does, `(a,)` and `(only = a,)`. `()`, which writes none, is the pattern of `{}`, as `()` is its value: `let () = print("hi")!;`. Where nothing else says what type is taken apart, a pattern of one type says it, `()` that it is `{}`, and the pattern of a structure of no parameter that it is that structure: `let () = Proc/exit(3)!;`.
 
 A structure pattern writes its fields by label, as its literal does, and may leave any of them out, whatever another arm writes: it reads a value its literal builds whole.
 
