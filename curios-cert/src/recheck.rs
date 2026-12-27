@@ -454,7 +454,7 @@ fn open_sort<B: Bound>(value: &B, sorts: usize) -> Option<Error> {
 ///
 /// A declaration's universe scheme promises that every level it mentions is ground or one of the parameters it declares, so a use site fully determines it. [`universe_residue`] above checks half of that promise — no unsolved metavariable — and this checks the other half: no parameter index past the declaration's own count. `closed` sees a `UniverseContext`'s constraints and not a level sitting in a term, so the two are the same omission at different depths.
 ///
-/// It is a soundness rule rather than a tidiness one because of what instantiation does with an out-of-range index: `instantiate_universes` substitutes what the instance supplies and leaves any other index as it stands, so a parameter past the scheme reaches the use site naming the use site's own parameter of that index. That is a capture: `Type.{param 1}` in a one-parameter scheme stays `Type.{param 1}` at the instance `[v]`, a level of the reader's that the scheme never had, and every cumulativity question after that is answered about it.
+/// Asked where the declaration stands and not left to its readers: `instantiate_universes` refuses a parameter the instance states no level for, since left as it stands it would name the reader's own parameter of that index. So a declaration naming one past its scheme would be accepted where it is written and refused wherever it is read.
 ///
 /// Flat: a level names only the parameters of the declaration it stands in, so the bound is that declaration's count wherever the level stands. Metavariables are left to [`universe_residue`] so the two diagnostics stay distinct.
 fn universe_escape<B: Bound>(value: &B, parameter_count: usize) -> Option<Error> {
