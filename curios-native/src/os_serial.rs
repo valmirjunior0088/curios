@@ -39,10 +39,17 @@ const TIOCMBIC: Opcode = rustix::ioctl::opcode::write::<std::ffi::c_int>(b't', 1
 const TIOCM_DTR: std::ffi::c_int = 0x002;
 const TIOCM_RTS: std::ffi::c_int = 0x004;
 
+/// The control mode that holds a parity bit at one level, space where the parity is even and mark where it is odd. Linux alone has it, and no frame of the row's asks for it.
+#[cfg(target_os = "linux")]
+const HELD_PARITY: ControlModes = ControlModes::CMSPAR;
+#[cfg(not(target_os = "linux"))]
+const HELD_PARITY: ControlModes = ControlModes::empty();
+
 /// The control modes a frame is written in: what an open clears before setting its own, and what it reads back.
 const FRAME: ControlModes = ControlModes::CSIZE
     .union(ControlModes::PARENB)
     .union(ControlModes::PARODD)
+    .union(HELD_PARITY)
     .union(ControlModes::CSTOPB)
     .union(ControlModes::CRTSCTS);
 

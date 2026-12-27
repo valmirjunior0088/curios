@@ -47,6 +47,41 @@ fn a_serial_open_is_refused_a_frame_the_device_did_not_take() {
     );
 }
 
+/// A parity bit the port's last user held at one level is a counted one again after an open: `CMSPAR` left set would send every character of an even frame with a zero for its parity. The far end is held open across the open, since a pseudo-terminal keeps its settings only while it is.
+#[test]
+fn a_serial_open_clears_the_held_parity_it_finds() {
+    let (_near, name) = pseudo_terminal();
+    let far = rustix::fs::open(
+        name.as_slice(),
+        rustix::fs::OFlags::RDWR | rustix::fs::OFlags::NOCTTY,
+        rustix::fs::Mode::empty(),
+    )
+    .expect("the far end");
+    let held = || {
+        tcgetattr(&far)
+            .expect("its settings")
+            .control_modes
+            .contains(ControlModes::CMSPAR)
+    };
+
+    let mut left = tcgetattr(&far).expect("its settings");
+    left.control_modes |= ControlModes::CMSPAR;
+    tcsetattr(&far, OptionalActions::Now, &left).expect("the settings left behind");
+    assert!(held());
+
+    let host = OsHost::with_args(vec![]);
+    host.serial_open(
+        name.into(),
+        9600,
+        8,
+        SerialParity::None,
+        1,
+        SerialFlow::None,
+    )
+    .unwrap();
+    assert!(!held());
+}
+
 /// A drain answers once the port has sent what it accepted — at once on a pseudo-terminal, whose far end has no wire to wait on — with the output arrived rather than discarded. Only a port has output to wait for. Linux alone, since `tcdrain` on a macOS pseudo-terminal can wait for good.
 #[test]
 fn a_serial_drain_answers_once_the_output_has_left() {
