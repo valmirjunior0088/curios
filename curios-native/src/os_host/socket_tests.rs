@@ -714,6 +714,28 @@ fn a_finished_socket_ends_for_its_peer_and_still_reads() {
     host.handle_close(listener);
 }
 
+/// A finish of a connection its peer has reset says that nobody reads it, as a write there does, and not the system's number for a socket that is not connected.
+#[test]
+fn a_finish_after_a_reset_says_that_the_reader_has_gone() {
+    let host = OsHost::with_args(vec![]);
+    let (listener, client, server) = loopback_pair(&host);
+
+    // One told to linger for no time resets its connection as it closes, on every system.
+    locked(&client, |held| match &held.resource {
+        Some(OsResource::Connected(socket)) => socket.set_linger(Some(std::time::Duration::ZERO)),
+        _ => panic!("the client is filed as connected"),
+    })
+    .expect("the client is filed")
+    .expect("the option set");
+    host.handle_close(client);
+    assert!(awaited(&host, &server, true, false));
+
+    assert_eq!(host.handle_finish(server.clone()), Err(Failure::BrokenPipe));
+
+    host.handle_close(server);
+    host.handle_close(listener);
+}
+
 /// A TLS stream's finish ends its sending half alone, its closure alert ahead of the end: a client that finishes before its handshake is over still makes it, and reads its peer to the end the peer's own alert tells, where an end without one is the failure of a stream cut short.
 #[test]
 fn a_finished_tls_stream_still_reads_its_peer_to_the_end() {

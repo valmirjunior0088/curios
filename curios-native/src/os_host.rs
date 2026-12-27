@@ -2827,11 +2827,14 @@ fn flush_tls<Data>(conn: &mut ConnectionCommon<Data>, mut socket: &Socket) -> Re
     Ok(())
 }
 
-/// End `socket`'s sending half, leaving it to read what its peer still sends.
+/// End `socket`'s sending half, leaving it to read what its peer still sends. A connection that is over by then, as one its peer reset is, has nobody to be told of the end: the system answers `ENOTCONN`, which is said as `BrokenPipe`, what a write there comes to once the reset itself was told.
 fn finish(socket: &Socket) -> Result<(), Failure> {
     socket
         .shutdown(std::net::Shutdown::Write)
-        .map_err(failure_from_error)
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotConnected => Failure::BrokenPipe,
+            _ => failure_from_error(error),
+        })
 }
 
 /// End a TLS stream's sending half, once its handshake is over, since neither end makes one with a socket that sends nothing more, and what the peer sends is still to be read: its closure alert, drained as [`flush_tls`] drains, and then the socket's own. `rustls` queues the alert once however often it is asked, so a call retried after `WouldBlock` drains what the first one left.
