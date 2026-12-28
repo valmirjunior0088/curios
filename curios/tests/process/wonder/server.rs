@@ -275,6 +275,23 @@ fn the_server_publishes_from_the_buffer_and_clears() {
     );
 }
 
+/// A notification the server drops, its params being no such notification's, costs the session nothing where nobody reads standard error any more either: what is asked after it is answered, and the session ends as any other does.
+#[test]
+fn a_notification_dropped_with_nobody_reading_the_log_ends_no_session() {
+    let root = temporary("server-log");
+    fs::create_dir_all(&root).unwrap();
+
+    let mut editor = Editor::launch(&root);
+    drop(editor.child.stderr.take());
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    editor.send(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{}}"#);
+
+    let output = editor.finish();
+    assert!(output.status.success(), "{output:?}");
+}
+
 /// A save is answered from the disk as it stands, which may have moved under a file no editor holds since the last check read it: `helper.crs` is rewritten to a declaration that does not check while `scratch.crs`, which reads it, stays as it was, and the save that follows publishes the refusal.
 #[test]
 fn a_save_after_the_disk_moved_under_a_closed_file_is_answered_again() {

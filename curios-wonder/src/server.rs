@@ -593,7 +593,10 @@ impl Server {
     /// A notification whose params do not deserialize is dropped, with a line on stderr for the editor's log: it has no reply to fail, and the session is not what is wrong.
     fn notified(&mut self, notification: lsp_server::Notification) -> Result<(), String> {
         let lsp_server::Notification { method, params } = notification;
-        let dropped = |error: &serde_json::Error| eprintln!("{method}: {error}; ignored");
+        let dropped = |error: &serde_json::Error| {
+            // A log nobody reads any more is no reason to end the session.
+            let _ = writeln!(io::stderr(), "{method}: {error}; ignored");
+        };
         match method.as_str() {
             DidOpenTextDocument::METHOD => {
                 let Ok(params) = serde_json::from_value::<DidOpenTextDocumentParams>(params)
