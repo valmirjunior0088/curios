@@ -444,21 +444,18 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Every key a witness of `concept` stands under, with the module declaring it: the registered ones, then the ones the unit declares and has not elaborated or saw refused, a key once — the raw material for reachability questions over one concept's edges (the missing-embedding chain report), the same whichever witnesses have elaborated.
+    /// Every key a witness of `concept` stands under, with the module declaring it, in key order and a key once: the registered ones, and the ones the unit declares and has not elaborated or saw refused — the raw material for reachability questions over one concept's edges (the missing-embedding chain report). In key order over them all, so the list is the same whichever witnesses have elaborated, which a recompile's have where a whole compile's have not.
     pub(crate) fn witness_keys(&self, concept: &Global) -> Vec<(WitnessKey, Qualifier)> {
-        let registered = self.typing.program.witness_keys(concept).into_iter();
-        let declared = self
+        let mut listed = self
             .underway
             .witnesses
             .keys(concept)
-            .filter(|(key, _)| !self.typing.program.witness_registered(concept, key))
-            .map(|(key, module)| (*key, *module));
-        let mut listed = BTreeSet::new();
+            .map(|(key, module)| (*key, *module))
+            .collect::<BTreeMap<_, _>>();
+        // Where a witness is registered at a key as well, the one registered is the one that stands there.
+        listed.extend(self.typing.program.witness_keys(concept));
 
-        registered
-            .chain(declared)
-            .filter(|(key, _)| listed.insert(*key))
-            .collect()
+        listed.into_iter().collect()
     }
 
     /// [`Program::beside_in_scope`](crate::Program::beside_in_scope), listed once for each name ([`Listed`](super::Listed)).

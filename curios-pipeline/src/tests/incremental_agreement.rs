@@ -454,6 +454,44 @@ pub let weigh(n: Nat, _x: Slow(n, Box(Nat))) -> Nat => n;
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
+/// A refusal names one chain of embeddings where two are as short, whichever of their edges had elaborated: a whole compile refuses `bad` with the edges written after it still to come, and a recompile has every edge, being kept.
+#[test]
+fn a_chain_of_embeddings_named_by_a_refusal_is_the_whole_compiles() {
+    let base = |added: &str| {
+        fill!(
+            "use /std/{Nat}
+use /std/ops/{Monad}
+use /std/ops/Monad/{Lift}
+
+pub struct From(A: Type): pub Type { value: A }
+pub struct Left(A: Type): pub Type { value: A }
+pub struct Right(A: Type): pub Type { value: A }
+pub struct To(A: Type): pub Type { value: A }
+
+satisfy Monad(From) { pure(@_, a) => From { value = a }, bind(@_, @_, m, f) => f(m.value) }
+satisfy Monad(Left) { pure(@_, a) => Left { value = a }, bind(@_, @_, m, f) => f(m.value) }
+satisfy Monad(Right) { pure(@_, a) => Right { value = a }, bind(@_, @_, m, f) => f(m.value) }
+satisfy Monad(To) { pure(@_, a) => To { value = a }, bind(@_, @_, m, f) => f(m.value) }
+
+satisfy Lift(From, Right) { lift(@_, m) => Right { value = m.value } }
+satisfy Lift(Right, To) { lift(@_, m) => To { value = m.value } }
+${added}
+satisfy Lift(From, Left) { lift(@_, m) => Left { value = m.value } }
+satisfy Lift(Left, To) { lift(@_, m) => To { value = m.value } }
+",
+            added
+        )
+    };
+    let edited = base("pub let bad(m: From(Nat)) -> To(Nat) => let n = m!; To { value = n };");
+    let baseline = unit_of(&base(""));
+
+    let refused = recompile_over(&edited, &baseline)
+        .map(|_| ())
+        .expect_err("no embedding of `From` in `To` is declared");
+    assert!(refused.contains("declared embeddings chain"), "{refused}");
+    answers_as_the_whole_compile_does(&edited, &baseline);
+}
+
 /// A binder nothing reads is worded by what its value is, read off a structure the baseline keeps and the declaration's judgment read nothing of: the lint is the whole compile's.
 #[test]
 fn a_lint_reading_a_kept_structure_alone_is_the_whole_compiles() {
