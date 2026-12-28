@@ -15,7 +15,7 @@ use {
     curios_common::recurse,
     curios_num::{Integer, Natural},
     curios_tracing::profile,
-    std::{cmp::Ordering, fmt, ops::Range},
+    std::{cmp::Ordering, collections::BTreeMap, fmt, ops::Range},
 };
 
 /// The rows one stage of a bound's search may derive before it is passed over, or refuses where it is the last: a count in the theory's units, never the host's.
@@ -248,7 +248,8 @@ struct Row {
     /// Canonically ordered, no zero coefficient.
     terms: Vec<(Monomial, Integer)>,
     constant: Integer,
-    multipliers: Vec<Natural>,
+    /// The multiplier of each input row it was derived from, by that row's place: none is nought, so a row holds what it was made of and nothing of the rest.
+    multipliers: BTreeMap<usize, Natural>,
 }
 
 impl Row {
@@ -259,7 +260,7 @@ impl Row {
             .iter()
             .map(|(_, coefficient)| coefficient.magnitude())
             .chain([self.constant.magnitude()])
-            .chain(self.multipliers.iter().cloned())
+            .chain(self.multipliers.values().cloned())
             .fold(Natural::from(0u32), |gcd, value| gcd.gcd(&value));
         if divisor <= Natural::from(1u32) {
             return;
@@ -270,7 +271,7 @@ impl Row {
             *coefficient = coefficient.div(&by).expect(exact);
         }
         self.constant = self.constant.div(&by).expect(exact);
-        for multiplier in &mut self.multipliers {
+        for multiplier in self.multipliers.values_mut() {
             *multiplier = multiplier.div(&divisor).expect(exact);
         }
     }
@@ -304,15 +305,18 @@ impl Row {
         terms.sort_by(|(left, _), (right, _)| left.cmp(right));
 
         let (a_natural, b_natural) = (a.magnitude(), b.magnitude());
+        let mut multipliers = up
+            .multipliers
+            .iter()
+            .map(|(place, multiplier)| (*place, multiplier * &b_natural))
+            .collect::<BTreeMap<_, _>>();
+        for (place, multiplier) in &down.multipliers {
+            *multipliers.entry(*place).or_insert_with(Natural::zero) += multiplier * &a_natural;
+        }
         Row {
             terms,
             constant: up.constant.clone() * b + down.constant.clone() * a,
-            multipliers: up
-                .multipliers
-                .iter()
-                .zip(&down.multipliers)
-                .map(|(u, d)| u.clone() * b_natural.clone() + d.clone() * a_natural.clone())
-                .collect(),
+            multipliers,
         }
     }
 
@@ -361,13 +365,10 @@ struct Level {
 /// Search `forms`, each read `form <= 0`, spending at most `budget` derived rows and leaving what is left of it.
 pub fn refute(forms: &[LinearForm], budget: &mut usize) -> Search {
     profile!("entailment::refute");
-    let width = forms.len();
-    let mut rows = forms
+    let mut derived = forms
         .iter()
         .enumerate()
-        .map(|(index, form)| {
-            let mut multipliers = vec![Natural::from(0u32); width];
-            multipliers[index] = Natural::from(1u32);
+        .map(|(place, form)| {
             let mut terms = form
                 .terms
                 .iter()
@@ -377,27 +378,35 @@ pub fn refute(forms: &[LinearForm], budget: &mut usize) -> Search {
             Row {
                 terms,
                 constant: form.constant.clone(),
-                multipliers,
+                multipliers: BTreeMap::from([(place, Natural::one())]),
             }
         })
         .collect::<Vec<_>>();
+    let mut rows: Vec<Row> = Vec::new();
     let mut levels: Vec<Level> = Vec::new();
 
     loop {
-        match settle(&mut rows) {
-            Some(multipliers) => return Search::Refuted(multipliers),
+        match settle(&mut rows, derived) {
+            Some(mut multipliers) => {
+                // A form the combination takes nothing of is summed no times.
+                let each = (0..forms.len())
+                    .map(|place| multipliers.remove(&place).unwrap_or_else(Natural::zero))
+                    .collect();
+                return Search::Refuted(each);
+            }
             None if rows.is_empty() => break,
             None => {}
         }
         let unknown = next_unknown(&rows);
-        let (mut upper, mut lower, mut derived) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut upper, mut lower, mut others) = (Vec::new(), Vec::new(), Vec::new());
         for row in rows {
             match row.coefficient(&unknown).map(|c| c > Integer::from(0)) {
                 Some(true) => upper.push(row),
                 Some(false) => lower.push(row),
-                None => derived.push(row),
+                None => others.push(row),
             }
         }
+        derived = Vec::new();
         for up in &upper {
             for down in &lower {
                 if *budget == 0 {
@@ -412,7 +421,7 @@ pub fn refute(forms: &[LinearForm], budget: &mut usize) -> Search {
             unknown,
             rows: upper,
         });
-        rows = derived;
+        rows = others;
     }
 
     let values = assign(&levels);
@@ -444,11 +453,12 @@ fn value_of<'a>(values: &'a [(Monomial, Rational)], unknown: &Monomial) -> Optio
         .map(|(_, value)| value)
 }
 
-/// Divide every row exactly, drop the ones that say nothing, keep the stronger of two with one left side, and answer the multipliers of a row that is a false constant.
-fn settle(rows: &mut Vec<Row>) -> Option<Vec<Natural>> {
+/// Take `derived` in after `rows`, which were taken in before: divide each exactly, drop the ones that say nothing, keep the stronger of two with one left side, and answer the multipliers of a row that is a false constant.
+///
+/// **A row is paid for once.** Each of `rows` is divided as far as it goes and no two have one left side, and eliminating an unknown moves none of those it leaves. So `derived` alone is divided and compared, where doing it over at every unknown costs the rows times the unknowns, and a search over the products of some facts has nearly as many of either.
+fn settle(rows: &mut Vec<Row>, derived: Vec<Row>) -> Option<BTreeMap<usize, Natural>> {
     let zero = Integer::from(0);
-    let mut kept: Vec<Row> = Vec::with_capacity(rows.len());
-    for mut row in rows.drain(..) {
+    for mut row in derived {
         if row.terms.is_empty() {
             if row.constant > zero {
                 return Some(row.multipliers);
@@ -456,47 +466,33 @@ fn settle(rows: &mut Vec<Row>) -> Option<Vec<Natural>> {
             continue;
         }
         row.reduce();
-        match kept.iter_mut().find(|other| other.terms == row.terms) {
+        match rows.iter_mut().find(|other| other.terms == row.terms) {
             // `Σ + c <= 0` with the larger `c` is the stronger row. An equal one keeps the earlier, derived from fewer.
             Some(other) if row.constant > other.constant => *other = row,
             Some(_) => {}
-            None => kept.push(row),
+            None => rows.push(row),
         }
     }
-    *rows = kept;
     None
 }
 
 /// The unknown whose elimination derives the fewest rows beyond those it removes, ties broken by the order of monomials.
 fn next_unknown(rows: &[Row]) -> Monomial {
-    let mut unknowns: Vec<(Monomial, usize, usize)> = Vec::new();
-    for row in rows {
-        for (monomial, coefficient) in &row.terms {
-            let index = match unknowns.iter().position(|(known, ..)| known == monomial) {
-                Some(index) => index,
-                None => {
-                    unknowns.push((monomial.clone(), 0, 0));
-                    unknowns.len() - 1
-                }
-            };
-            match *coefficient > Integer::from(0) {
-                true => unknowns[index].1 += 1,
-                false => unknowns[index].2 += 1,
-            }
+    let mut unknowns = BTreeMap::<&Monomial, (usize, usize)>::new();
+    for (monomial, coefficient) in rows.iter().flat_map(|row| &row.terms) {
+        let (up, down) = unknowns.entry(monomial).or_default();
+        match *coefficient > Integer::from(0) {
+            true => *up += 1,
+            false => *down += 1,
         }
     }
     // Eliminating an unknown bounded `up` times above and `down` times below derives `up · down` rows and removes `up + down`.
     let growth = |up: usize, down: usize| (up * down) as i128 - (up + down) as i128;
+    // Read in the order of the monomials, so the first of several with the fewest is the one a tie goes to.
     unknowns
         .into_iter()
-        .min_by(
-            |(left, left_up, left_down), (right, right_up, right_down)| {
-                growth(*left_up, *left_down)
-                    .cmp(&growth(*right_up, *right_down))
-                    .then_with(|| left.cmp(right))
-            },
-        )
-        .map(|(unknown, ..)| unknown)
+        .min_by_key(|(_, (up, down))| growth(*up, *down))
+        .map(|(unknown, _)| unknown.clone())
         .expect("a row with a term names an unknown")
 }
 

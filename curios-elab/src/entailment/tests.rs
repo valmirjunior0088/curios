@@ -88,6 +88,22 @@ fn a_fact_scaled_by_a_literal_enters_the_certificate_with_that_multiplier() {
     }
 }
 
+/// A refutation says of every form it was handed how many times it takes it: here none of the bound on the other unknown, and none of the weaker of two bounds on one side.
+#[test]
+fn a_form_a_refutation_takes_nothing_of_has_the_multiplier_nought() {
+    // x <= 0, y <= 5, 1 <= x, and x <= 3.
+    let forms = [
+        form(&[(1, 0)], 0),
+        form(&[(1, 1)], -5),
+        form(&[(-1, 0)], 1),
+        form(&[(1, 0)], -3),
+    ];
+    match search(&forms) {
+        Search::Refuted(found) => assert_eq!(found, multipliers(&[1, 0, 1, 0])),
+        _ => panic!("no number is at most nought and at least one"),
+    }
+}
+
 #[test]
 fn every_multiplier_of_a_certificate_is_needed() {
     // The byte certificate, each multiplier lowered by one in turn: the combination is no longer a false constant. The grid checks that both checkers refuse the proof a corrupted certificate stands for.
