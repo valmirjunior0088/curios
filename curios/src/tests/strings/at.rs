@@ -101,7 +101,7 @@ fn stepping_reads_each_character_where_rust_does() {
                 end;
             let backward(at: Str/At(text)) -> Str =>
                 match Str/At/try_prev(text, at)
-                | some(p) => Str/concat(mark(p.past, p.char), backward(p.past))
+                | some(p) => Str/concat(mark(p.before, p.char), backward(p.before))
                 | none() => Str/concat(Nat/to_str(Str/At/to_offset(at)), ";")
                 end;
 

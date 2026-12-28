@@ -23,18 +23,18 @@ test next_steps_over_codepoints_of_every_width =>
 test prev_steps_back_over_codepoints_of_every_width =>
     let s = "a€😀";
     let third = Str/At/prev(s, Str/At/finish(s));
-    let second = Str/At/prev(s, third.past);
-    let first = Str/At/prev(s, second.past);
+    let second = Str/At/prev(s, third.before);
+    let first = Str/At/prev(s, second.before);
     Test/equal(
         Str/join(
             [
                 Nat/to_str(Char/to_nat(third.char)),
-                Nat/to_str(Str/At/to_offset(third.past)),
+                Nat/to_str(Str/At/to_offset(third.before)),
                 Nat/to_str(Char/to_nat(second.char)),
-                Nat/to_str(Str/At/to_offset(second.past)),
+                Nat/to_str(Str/At/to_offset(second.before)),
                 Nat/to_str(Char/to_nat(first.char)),
-                Nat/to_str(Str/At/to_offset(first.past)),
-                Bool/to_str(Option/is_none(Str/At/try_prev(s, first.past)))],
+                Nat/to_str(Str/At/to_offset(first.before)),
+                Bool/to_str(Option/is_none(Str/At/try_prev(s, first.before)))],
             ","),
         "128512,4,8364,1,97,0,true");
 

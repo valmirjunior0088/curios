@@ -166,9 +166,9 @@ pub struct Prev(@s: Str, at: At(s)): pub Type {
     --- The character before `at`.
     char: Char,
     --- The position before it.
-    past: At(s),
+    before: At(s),
     --- Why that lies before `at`.
-    @progress: Holds(past.offset < at.offset),
+    @progress: Holds(before.offset < at.offset),
 }
 
 --- The character at `at` and the position past it.
@@ -213,7 +213,7 @@ pub let prev(s: Str, at: At(s), @here: Holds(0 < at.offset)) -> Prev(at) =>
         let left = Bytes/drop/length(s.bytes, back.at.offset, @back.at.within);
         Prev {
             char = lead(Str/after(s, back.at).valid, prove()),
-            past = back.at,
+            before = back.at,
             @progress = back.below }
     end;
 
@@ -271,9 +271,9 @@ pub let try_next_grapheme(
 pub let try_prev_grapheme(
     s: Str,
     at: At(s),
-) -> Option({past: At(s), progress: Holds(past.offset < at.offset)}) =>
+) -> Option({before: At(s), progress: Holds(before.offset < at.offset)}) =>
     forward(
-        (_: At(s)) => Option({past: At(s), progress: Holds(past.offset < at.offset)}),
+        (_: At(s)) => Option({before: At(s), progress: Holds(before.offset < at.offset)}),
         (p, again) =>
             match p.offset < at.offset
             | false => Option/none()
@@ -281,7 +281,7 @@ pub let try_prev_grapheme(
                 let cluster = next_grapheme(s, p);
                 match cluster.past.offset < at.offset
                 | true => again(cluster.past, cluster.progress)
-                | false => Option/some((past = p, progress = prove()))
+                | false => Option/some((before = p, progress = prove()))
                 end
             end,
         start(s));

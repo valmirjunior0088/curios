@@ -34,7 +34,7 @@ let moved(i: Field, at: Str/At(i.text)) -> Field =>
 -- Where the cluster before `at` begins, or `at` where none is before it.
 let back(s: Str, at: Str/At(s)) -> Str/At(s) =>
     match Str/At/try_prev_grapheme(s, at)
-    | some(b) => b.past
+    | some(b) => b.before
     | none() => at
     end;
 
@@ -61,10 +61,10 @@ let word_back(s: Str, at: Str/At(s)) -> Str/At(s) =>
                 match Str/At/try_prev_grapheme(s, here)
                 | none() => here
                 | some(b) =>
-                    let blank = spaced(s, b.past);
+                    let blank = spaced(s, b.before);
                     match in_word && blank
                     | true => here
-                    | false => again(b.past, b.progress)(in_word || Bool/not(blank))
+                    | false => again(b.before, b.progress)(in_word || Bool/not(blank))
                     end
                 end,
         at)(
@@ -143,9 +143,9 @@ let scrolled(s: Str, at: Str/At(s), room: Nat) -> Str/At(s) =>
                 match Str/At/try_prev_grapheme(s, here)
                 | none() => here
                 | some(b) =>
-                    let wider = used + columns(Str/between(s, b.past, here));
+                    let wider = used + columns(Str/between(s, b.before, here));
                     match wider <= room
-                    | true => again(b.past, b.progress)(wider)
+                    | true => again(b.before, b.progress)(wider)
                     | false => here
                     end
                 end,

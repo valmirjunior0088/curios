@@ -192,7 +192,7 @@ pub let back_over(s: Str, from: At(s), pred: (Char) -> Bool) -> At(s) =>
             | true =>
                 let p = At/prev(s, at);
                 match pred(p.char)
-                | true => again(p.past, p.progress)
+                | true => again(p.before, p.progress)
                 | false => at
                 end
             | false => at

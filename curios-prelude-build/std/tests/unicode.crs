@@ -35,11 +35,11 @@ test a_cluster_is_stepped_over_whole_either_way =>
             Test/equal(
                 Option/map(
                     Str/At/try_prev_grapheme(s, cluster.past),
-                    (back) => Str/At/to_offset(back.past)),
+                    (back) => Str/At/to_offset(back.before)),
                 Option/some(0)),
             Test/equal(
                 Option/map(
                     Str/At/try_prev_grapheme(s, start),
-                    (back) => Str/At/to_offset(back.past)),
+                    (back) => Str/At/to_offset(back.before)),
                 Option/none())])
     end;
