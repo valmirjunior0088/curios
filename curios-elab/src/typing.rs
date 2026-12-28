@@ -3,11 +3,11 @@ mod tests;
 
 use {
     super::{
-        AwaitId, Beside, Binders, Context, DeadArm, ESCAPE_ALLOWANCE, Error, Expectation,
+        AwaitId, Beside, Binders, BoundAt, Context, DeadArm, ESCAPE_ALLOWANCE, Error, Expectation,
         HeldConversion, HeldFrames, Mode, OpenEmbedding, Opened, Outcome, ParkedChoice,
         ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, Sides,
-        SortReader, Sought, Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness,
-        callee, compare_answers, convert_outcome, elaborate, elaborate_func_settle,
+        SortReader, Sought, Spines, Unfit, Unread, UnsortedSlot, Waiting, Watched, Whose, align,
+        answer_witness, callee, compare_answers, convert_outcome, elaborate, elaborate_func_settle,
         equal_in_its_arm, escape_of, escaped, hold_spines, mismatch, mismatch_at, mismatch_waited,
         no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
         reduce_forced, reduces_to_false, resolved_for_display, retry_discharge, retry_witness,
@@ -1233,12 +1233,48 @@ impl Context<'_> {
         self.hold_shapes()
     }
 
+    /// Seek the proof of each omitted slot whose sort was open where it was made ([`UnsortedSlot`]) and has come to a proposition's, as one that was a bound from the start is sought ([`retry_discharge`]), and answer whether any was. One whose sort is open still is asked again at the next round, and one that is a value is unification's, as it was.
+    fn seek_unsorted(&mut self) -> Result<bool, Error> {
+        let mut sought = false;
+        for unsorted in self.take_unsorted() {
+            if self.metavar_solution(unsorted.slot).is_some() {
+                continue;
+            }
+            let frames = self
+                .metavar_entry(unsorted.slot)
+                .map(|entry| entry.frames().clone())
+                .expect("an omitted slot has a birth record");
+            let quality =
+                self.standing_on(&frames, |context| quality_of(context, &unsorted.type_))?;
+            match quality {
+                Some(Quality::Prop) => {
+                    let UnsortedSlot {
+                        slot,
+                        type_,
+                        origin,
+                    } = unsorted;
+                    self.note_proposition(slot);
+                    retry_discharge(self, slot, type_, BoundAt::Argument, origin, frames)?;
+                    sought = true;
+                }
+                Some(Quality::Meta(_)) => self.note_unsorted(unsorted),
+                Some(Quality::Type | Quality::Param(_)) | None => {}
+            }
+        }
+
+        Ok(sought)
+    }
+
     /// Retry everything parked to a fixpoint, taking what no term awaited as a term's completion takes its own and then the source of an embedding nothing named ([`Context::name_source`]), then a function over types whose goal nothing completed ([`Sought::Guess`]), and report any survivor as a mismatch at its origin.
     fn drain_store(&mut self) -> Result<(), Error> {
         profile!("typing::drain_store");
         let mut taken = BTreeSet::new();
         loop {
             self.retry_parked()?;
+            // Each slot is sought once, so this ends.
+            if self.seek_unsorted()? {
+                continue;
+            }
 
             let remaining = self.take_parked();
             if remaining.is_empty() {

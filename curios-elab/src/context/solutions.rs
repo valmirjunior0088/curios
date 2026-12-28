@@ -39,7 +39,7 @@ pub struct MetaEntry {
     solution: Option<Term>,
     /// Ordinary inference holes may be solved by conversion. A recursive elaboration slot is filled only where its recursion is elaborated and a placeholder only by the problem parked behind it; conversion treats either, unfilled, as a blocking dependency ([`Solutions::owner_fills`]).
     kind: MetaKind,
-    /// Whether `result` is a proposition, decided once where an omitted implicit is minted. It is what tells a *bound* nothing discharged — `Holds(i < n)`, the whole of why a call was refused — from a type argument nothing determined, `@T: Type`, which never was an obligation; the report reads differently for the two, and zonk, which raises it, holds the context immutably and cannot ask the sort itself.
+    /// Whether `result` is a proposition, decided where an omitted implicit is minted, or at the item's drain where the sort was open there ([`UnsortedSlot`]). It is what tells a *bound* nothing discharged — `Holds(i < n)`, the whole of why a call was refused — from a type argument nothing determined, `@T: Type`, which never was an obligation; the report reads differently for the two, and zonk, which raises it, holds the context immutably and cannot ask the sort itself.
     proposition: bool,
     /// What `result` reduced to when the mint — or a later attempt at a parked discharge — asked whether it was decided, kept when that is an inductive type: the reduct — `False` — is what the unsolved report says beside the bound's spelling, and the report cannot reduce for itself.
     reduct: Option<Term>,
@@ -384,6 +384,7 @@ pub struct ParkedMark {
     moved_len: usize,
     open: usize,
     shaped_len: usize,
+    unsorted_len: usize,
 }
 
 /// `serial` out of what `index` holds under `key`, and the key with it where nothing else stands under it.
@@ -464,6 +465,16 @@ pub struct ShapedLiteral {
     pub metavar: Metavar,
 }
 
+/// An omitted `@` slot of type `type_` whose sort nothing had decided where the slot was made, so that whether it is a bound to prove or a value to infer was not known there: `h` of `(@P: Sort, @h: P, _: (P) -> Nat)`, ahead of the argument that says what `P` is. Kept for the item's drain ([`Solutions::take_unsorted`]), beside the call it was left out of.
+///
+/// In a list and not parked: a parked problem is counted among what a term waits for, and nearly every such slot is a value unification fills.
+#[derive(Debug, Clone)]
+pub struct UnsortedSlot {
+    pub slot: MetavarId,
+    pub type_: Term,
+    pub origin: Lowered,
+}
+
 impl ParkedProblem {
     /// This problem as a check with a choice of its own, where it is one ([`Waiting::of`]).
     fn as_choice(&self) -> Option<ParkedChoice> {
@@ -527,6 +538,8 @@ pub struct Solutions {
     held_log: Vec<(MetavarId, Held)>,
     /// The literals that gave a metavariable its shape since the last drain. A product is sized where it is held to its metavariable, and the drain reads it again once every field is settled.
     shaped: Vec<ShapedLiteral>,
+    /// The omitted slots whose sort was open where they were made, since the last drain.
+    unsorted: Vec<UnsortedSlot>,
     /// How many metavariables have been born.
     births: u64,
     /// The first born of those solved since the innermost [`BirthMark`] in force was taken: one figure, so a term asks what it settled of what stood before it without reading what it solved.
@@ -594,6 +607,7 @@ impl Solutions {
             reading: None,
             held_log: Vec::new(),
             shaped: Vec::new(),
+            unsorted: Vec::new(),
             births: 0,
             informed: None,
             rec_slot_names: BTreeMap::new(),
@@ -971,6 +985,16 @@ impl Solutions {
         mem::take(&mut self.shaped)
     }
 
+    /// Record an omitted slot whose sort is open: what the item's drain asks again ([`Solutions::take_unsorted`]).
+    pub fn note_unsorted(&mut self, unsorted: UnsortedSlot) {
+        self.unsorted.push(unsorted);
+    }
+
+    /// Take the omitted slots whose sort was open where they were made, since the last drain.
+    pub fn take_unsorted(&mut self) -> Vec<UnsortedSlot> {
+        mem::take(&mut self.unsorted)
+    }
+
     /// Mint the next metavariable id.
     pub fn mint(&mut self) -> MetavarId {
         self.next_metavar.fresh()
@@ -1318,6 +1342,7 @@ impl Solutions {
             moved_len: self.moved_log.len(),
             open: self.open,
             shaped_len: self.shaped.len(),
+            unsorted_len: self.unsorted.len(),
         };
         self.open += 1;
 
@@ -1383,6 +1408,7 @@ impl Solutions {
             }
         }
         self.shaped.truncate(mark.shaped_len);
+        self.unsorted.truncate(mark.unsorted_len);
     }
 
     /// Unwind every solution committed since the watermark and every link made since, with every change to what waits, removing the unwound ids from the wake signals. The façade clears the caches.

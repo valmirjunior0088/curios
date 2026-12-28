@@ -644,6 +644,45 @@ fn an_implicit_solves_to_what_a_type_comes_to_past_a_binder() {
     assert_eq!(run(&source("G(n, k)", "n: Nat", "1")), b"0");
 }
 
+/// A proof left out ahead of the argument that says what it is a proof of is sought once that is known, where its parameter is declared at `Sort` as where it is declared at `Prop`: from nothing, and from the guard of the arm the call stands in. One that is false is refused as a bound, and a value left out so is an argument nothing infers.
+#[test]
+fn a_proof_left_out_ahead_of_its_proposition_is_sought_at_either_sort() {
+    let program = |sort: &str, body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            use /std/Bool/{Holds}
+            let given(@P: ${sort}, @h: P, _: (P) -> Nat) -> Nat => 1;
+            let f(n: Nat) -> Nat => ${body};
+            /std/print("")
+            "#,
+            sort,
+            body
+        )
+    };
+
+    for sort in ["Sort", "Prop"] {
+        for body in [
+            "given((_: Holds(1 < 2)) => 1)",
+            "match n < 5 | true => given((_: Holds(n < 6)) => 1) | false => 0 end",
+        ] {
+            assert_eq!(typecheck(&program(sort, body)), Ok(()), "{sort}: `{body}`");
+        }
+        for body in [
+            "given((_: Holds(2 < 1)) => 1)",
+            "match n < 5 | true => 0 | false => given((_: Holds(n < 6)) => 1) end",
+        ] {
+            let refusal = error(&program(sort, body));
+            assert!(
+                refusal.contains("undischarged bound"),
+                "{sort}: `{body}`: {refusal}"
+            );
+        }
+    }
+    let refusal = error(&program("Sort", "given((_: Nat) => 1)"));
+    assert!(refusal.contains("was not inferred"), "{refusal}");
+}
+
 /// What a type comes to past a binder is told as its value, and never as the body that comes to it: `Cell(k)` is `Nat` for every `k`, by a `match` on another name.
 #[test]
 fn an_implicit_solved_past_a_binder_is_told_as_the_value_it_comes_to() {

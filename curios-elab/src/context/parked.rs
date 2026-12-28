@@ -5,6 +5,7 @@ use {
     crate::{
         AwaitId, Context, Conversion, Converted, Error, HeldFrames, Met, ParkedChoice,
         ParkedConversion, ParkedProblem, ParkedWork, ReaderScope, Scoped, ShapedLiteral, Sought,
+        UnsortedSlot,
     },
     curios_common::Keyed,
     curios_core::{
@@ -242,6 +243,16 @@ impl<'s> Context<'s> {
     /// [`Solutions::take_shaped`](super::Solutions::take_shaped).
     pub(crate) fn take_shaped(&mut self) -> Vec<ShapedLiteral> {
         self.underway.attempt.solutions.take_shaped()
+    }
+
+    /// [`Solutions::note_unsorted`](super::Solutions::note_unsorted).
+    pub(crate) fn note_unsorted(&mut self, unsorted: UnsortedSlot) {
+        self.underway.attempt.solutions.note_unsorted(unsorted);
+    }
+
+    /// [`Solutions::take_unsorted`](super::Solutions::take_unsorted).
+    pub(crate) fn take_unsorted(&mut self) -> Vec<UnsortedSlot> {
+        self.underway.attempt.solutions.take_unsorted()
     }
 
     /// Park blocked work: hold the local frames as they stand around it and record which unsolved metavariables could unblock it.

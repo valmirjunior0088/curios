@@ -2,17 +2,17 @@ use {
     super::{Fill, Misaligned, align, check_part, method_call},
     crate::{
         BoundAt, Context, DEAD_ARM_ALLOWANCE, DeadArm, Entailed, Error, Expectation, FunctionTyped,
-        HeldFrames, Mode, ParkedWork, Trivial, TypedUse, attempt_witness_goal, callee,
-        check_is_sort, contradicted_guard, elaborate, entail, entail_law, expect_elaborated,
-        is_prop, overruled_guard, pending, reduce_with, refuted_guard, resolve_witness_goal,
-        resolved_for_display, stuck_on_metavar, transitively_ground, trivially_inhabited,
-        undetermined_type, zonk_solved_term_metas,
+        HeldFrames, Mode, ParkedWork, Trivial, TypedUse, UnsortedSlot, attempt_witness_goal,
+        callee, check_is_sort, contradicted_guard, elaborate, entail, entail_law,
+        expect_elaborated, is_prop, overruled_guard, pending, quality_of, reduce_with,
+        refuted_guard, resolve_witness_goal, resolved_for_display, stuck_on_metavar,
+        transitively_ground, trivially_inhabited, undetermined_type, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
         Advance, Apply, ArgumentSite, Bound, Build, CalleeId, Cursor, Entry, Extent, Free, Func,
-        FuncType, InductType, Intrinsic, Level, MetavarId, One, Probe, Scope, Sort, StructType,
-        Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
+        FuncType, InductType, Intrinsic, Level, MetavarId, One, Probe, Quality, Scope, Sort,
+        StructType, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, Method, Node, ProofAsked, Transient},
     curios_tracing::profile,
@@ -215,7 +215,7 @@ pub fn insert_implicit_argument(
         Trivial::Reduct(reduced) => reduced,
     };
 
-    // Whether the slot is a bound or a value is decided here, where the sort can still be asked, and kept on the birth record for the report an unsolved one becomes — with what the bound reduced to, when that is an inductive type the report can name.
+    // Whether the slot is a bound or a value is decided here where its sort is, and kept on the birth record for the report an unsolved one becomes — with what the bound reduced to, when that is an inductive type the report can name. Where a later argument is yet to say the sort, the slot is asked again as the item drains ([`UnsortedSlot`]).
     let proposition = is_prop(context, type_).probed()?.unwrap_or(false);
     let waiting = proposition && waits_on_metavariable(context, &reduced);
     let mut scope_waits = false;
@@ -257,6 +257,13 @@ pub fn insert_implicit_argument(
             },
             origin.clone(),
         );
+    }
+    if !proposition && let Some(Some(Quality::Meta(_))) = quality_of(context, type_).probed()? {
+        context.note_unsorted(UnsortedSlot {
+            slot,
+            type_: type_.clone(),
+            origin: origin.clone(),
+        });
     }
     Ok(hole)
 }

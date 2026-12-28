@@ -56,7 +56,7 @@ mod solutions;
 use solutions::*;
 pub use solutions::{
     AwaitId, BirthMark, BoundAt, MetaEntry, ParkedChoice, ParkedConversion, ParkedMark,
-    ParkedProblem, ParkedWork, Scoped, ShapedLiteral, Sides, Waiting,
+    ParkedProblem, ParkedWork, Scoped, ShapedLiteral, Sides, UnsortedSlot, Waiting,
 };
 
 mod spend;
