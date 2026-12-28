@@ -102,6 +102,7 @@ use {
         Classified, Established, Helping, Published, Witness, ZonkPass, zonk,
         zonk_solved_term_metas,
     },
+    curios_analysis::Graded,
     curios_common::{Qualifier, SyntaxRegistry},
     curios_core::{
         Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
@@ -630,8 +631,13 @@ impl<'s> Context<'s> {
         }))
     }
 
-    /// Publish `item`, an item a candidate made, as its elaboration published it ([`Context::publish`]), the registry entries it holds being the ones its elaboration rebuilt, with what that elaboration concluded of each of its definitions, as `classified` holds it by name: what the declarations that read it read of it.
-    pub(crate) fn publish_adopted(&mut self, item: &Item, classified: &[(Global, Classified)]) {
+    /// Publish `item`, an item a candidate made, as its elaboration published it ([`Context::publish`]), the registry entries it holds being the ones its elaboration rebuilt, with what that elaboration concluded of each of its definitions, as `classified` holds it by name: what the declarations that read it read of it. `graded` is the recursion it is, where that is not shown to end: what a refusal that stops at it says why by.
+    pub(crate) fn publish_adopted(
+        &mut self,
+        item: &Item,
+        classified: &[(Global, Classified)],
+        graded: Option<&Graded>,
+    ) {
         let mut published = Published {
             item: item.clone(),
             induct_decls: Vec::new(),
@@ -691,11 +697,19 @@ impl<'s> Context<'s> {
                 .expect("a record concludes of each definition its item makes");
             self.record_classified(name, type_, filed);
         }
+        if let Some(graded) = graded {
+            self.record_graded(types.iter().map(|(name, _)| *name), graded.clone());
+        }
         self.withhold_unfounded(item);
     }
 
     /// Publish `item`, of a declaration a unit compiled over a baseline keeps, as the baseline holds it, with what its record concluded of each of its definitions, as `classified` holds it by name: its registry entries registered, as the walk registers a held declaration's, a witness it declares entered at its key, and the item published as one taken from a record is ([`Context::publish_adopted`]), consed with every declaration the unit's declarations read.
-    pub(crate) fn publish_kept(&mut self, item: &Item, classified: &[(Global, Classified)]) {
+    pub(crate) fn publish_kept(
+        &mut self,
+        item: &Item,
+        classified: &[(Global, Classified)],
+        graded: Option<&Graded>,
+    ) {
         // The unit registered no concept of a kept declaration's as it started, and the baseline answers none, so each is registered here for the first time.
         for (name, nominal) in item.nominals() {
             if let Some(concept) = nominal.concept() {
@@ -704,13 +718,18 @@ impl<'s> Context<'s> {
             }
         }
         self.register_witnesses(item);
-        self.publish_adopted(item, classified);
+        self.publish_adopted(item, classified, graded);
     }
 
     /// Publish `item`, which another thread finished, with what its elaboration concluded of each of its definitions: as an item taken from a cabinet is, and each witness it declares entered at its key.
-    pub(crate) fn publish_crossed(&mut self, item: &Item, classified: &[(Global, Classified)]) {
+    pub(crate) fn publish_crossed(
+        &mut self,
+        item: &Item,
+        classified: &[(Global, Classified)],
+        graded: Option<&Graded>,
+    ) {
         self.register_witnesses(item);
-        self.publish_adopted(item, classified);
+        self.publish_adopted(item, classified, graded);
     }
 
     /// Enter each witness `item` declares at its key, where nothing here elaborated its signature: at the signature `item` holds, which publishing replaces with the one consed.

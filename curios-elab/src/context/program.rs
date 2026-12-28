@@ -4,12 +4,16 @@
 
 use {
     crate::{Classified, Error, Established, Vectors, Witness},
+    curios_analysis::Graded,
     curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField, Sort,
         StructDecl, Subterm, Term, Totality, UniverseContext, Variance, WitnessKey,
     },
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        rc::Rc,
+    },
 };
 
 /// The declaration registries and the witness table. `Context` holds exactly one of these.
@@ -31,6 +35,8 @@ pub struct Program<'s> {
     waiting: BTreeSet<Global>,
     /// The definitions of the unit published by their types alone, each holding a written goal: bound to nothing, so nothing unfolds one, which a refusal that rests on one says.
     unfilled: BTreeSet<Global>,
+    /// The recursion of each definition of the unit that is not shown to end, as it was graded, and the definition's place in it: why nothing unfolds one, which a refusal that rests on one says.
+    graded: BTreeMap<Global, (Rc<Graded>, usize)>,
     /// How each definition of the unit applies its parameters, where it applies one every use of which is seen.
     applications: BTreeMap<Global, Applications>,
     /// Each finished definition's variance vector with how many arguments one spine applies it in full by, kept for a definition irrelevant in some level: any other is compared level by level, which is what a name with no entry answers.
@@ -329,10 +335,26 @@ impl<'s> Program<'s> {
         self.unfilled.contains(name)
     }
 
+    /// Record that `names`, each at its place in the recursion `graded` is of, are not shown to end.
+    pub fn record_graded(&mut self, names: impl IntoIterator<Item = Global>, graded: Graded) {
+        let graded = Rc::new(graded);
+        let members = names.into_iter().enumerate();
+        self.graded
+            .extend(members.map(|(place, name)| (name, (Rc::clone(&graded), place))));
+    }
+
+    /// The recursion of the unit `name` is of, as it was graded, and its place in it, where it is not shown to end.
+    pub fn graded(&self, name: &Global) -> Option<(&Graded, usize)> {
+        self.graded
+            .get(name)
+            .map(|(graded, place)| (&**graded, *place))
+    }
+
     /// Take out everything recorded of the definition `name`: what an attempt that is undone leaves, since the next records nothing where it concludes nothing.
     pub fn forget_definition(&mut self, name: &Global) {
         self.totality.remove(name);
         self.unfilled.remove(name);
+        self.graded.remove(name);
         self.waiting.remove(name);
         self.applications.remove(name);
         self.variances.remove(name);

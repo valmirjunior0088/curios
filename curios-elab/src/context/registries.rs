@@ -2,6 +2,7 @@
 
 use {
     crate::{Answered, Classified, Context, Declared, Error, Question, Vectors, Witness},
+    curios_analysis::Graded,
     curios_common::{Mount, Qualifier, SyntaxName},
     curios_core::{
         Applications, Atom, Build, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
@@ -139,6 +140,20 @@ impl<'s> Context<'s> {
     /// [`Program::is_unfilled`](crate::Program::is_unfilled). A report's alone: it words a refusal, and decides nothing a declaration that stands would have read.
     pub(crate) fn is_unfilled(&self, name: &Global) -> bool {
         self.typing.program.is_unfilled(name)
+    }
+
+    /// [`Program::record_graded`](crate::Program::record_graded).
+    pub(crate) fn record_graded(
+        &mut self,
+        names: impl IntoIterator<Item = Global>,
+        graded: Graded,
+    ) {
+        self.typing.program.record_graded(names, graded);
+    }
+
+    /// [`Program::graded`](crate::Program::graded). A report's alone, as [`Self::is_unfilled`] is, and what a record keeps for one.
+    pub(crate) fn graded(&self, name: &Global) -> Option<(&Graded, usize)> {
+        self.typing.program.graded(name)
     }
 
     /// [`Program::forget_definition`](crate::Program::forget_definition).

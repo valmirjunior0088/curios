@@ -165,7 +165,7 @@ impl Publisher<'_> {
             .iter()
             .filter_map(|name| Some((*name, over.traces.classified(name)?.clone())))
             .collect::<Vec<_>>();
-        context.publish_kept(item, &classified);
+        context.publish_kept(item, &classified, over.traces.graded(&names[0]));
         context.published_kept(&names);
 
         Some(
@@ -1622,7 +1622,10 @@ impl<'a> Demand<'a> {
             }
 
             sample!("demand::adopted", record.len());
-            context.publish_adopted(&item, &record.concluded().classified);
+            let Concluded {
+                classified, graded, ..
+            } = record.concluded();
+            context.publish_adopted(&item, classified, graded.as_deref());
             self.publisher().publish_formers(context, item.reaches());
             self.compare(context, &item);
             self.survivors.keep(ItemStamp(declaration), item);
@@ -1876,6 +1879,14 @@ impl<'a> Demand<'a> {
                 .collect(),
             Outcome::Held { .. } | Outcome::Refused(_) | Outcome::Withheld => Vec::new(),
         };
+        let graded = match &outcome {
+            Outcome::Kept(elaborated) => elaborated
+                .declared_names()
+                .iter()
+                .find_map(|name| context.graded(name))
+                .map(|(graded, _)| Box::new(graded.clone())),
+            Outcome::Held { .. } | Outcome::Refused(_) | Outcome::Withheld => None,
+        };
 
         Ok(Stood {
             outcome,
@@ -1887,6 +1898,7 @@ impl<'a> Demand<'a> {
                 binders,
                 resolved,
                 exposed,
+                graded,
             },
             mark,
         })

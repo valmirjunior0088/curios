@@ -428,7 +428,10 @@ impl<'a> Demand<'a> {
         sample!(DEMAND_TAKEN, crossing.item.bytes.as_slice().len());
         let item = (self.reader)(&crossing.item).expect(WRITTEN);
         let record = crossing.record();
-        context.publish_crossed(&item, &record.concluded().classified);
+        let Concluded {
+            classified, graded, ..
+        } = record.concluded();
+        context.publish_crossed(&item, classified, graded.as_deref());
         self.publisher().publish_formers(context, item.reaches());
         self.compare(context, &item);
         self.survivors.keep(ItemStamp(declaration), item);
@@ -601,7 +604,11 @@ impl<'a> Demand<'a> {
                 .expect("a finished declaration names finished ones");
             let leader = self.led(&self.placed(&crossing.members));
             let item = (self.reader)(&crossing.item).expect(WRITTEN);
-            context.publish_crossed(&item, &crossing.record().concluded().classified);
+            let record = crossing.record();
+            let Concluded {
+                classified, graded, ..
+            } = record.concluded();
+            context.publish_crossed(&item, classified, graded.as_deref());
             self.stands_finished(context, leader);
             pending.extend(&crossing.reached);
         }

@@ -45,6 +45,7 @@ pub struct CircuitCall {
 
 /// A part a circuit's call runs or calls: its member, by the name its group binds it at, the path of the field lambda it is in the record the member's leading lambdas answer, empty for those lambdas, and its parameters, the member's and then the field lambda's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[curios_archive::archived]
 pub struct CircuitPart {
     pub member: Option<String>,
     pub path: Vec<usize>,
@@ -53,13 +54,15 @@ pub struct CircuitPart {
 
 /// A parameter of a part a circuit names: the name its binder was written with, where one was, and whether it is hidden, a call filling it where its reader writes nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[curios_archive::archived]
 pub struct CircuitParam {
     pub name: Option<String>,
     pub hidden: bool,
 }
 
-/// A group graded: every call its members' parts make, as one walk found and graded them, with what a report names each by. Its verdict is read off it ([`Graded::totality`]), and so is why it does not descend ([`Graded::undescended`]), which asks nothing of the checker and so never runs out.
-#[derive(Debug, Clone)]
+/// A group graded: every call its members' parts make, as one walk found and graded them, with what a report names each by. Its verdict is read off it ([`Graded::totality`]), and so is why it does not descend ([`Graded::undescended`]), which asks nothing of the checker and so never runs out. So a declaration keeps one with what its elaboration concluded, and a circuit is made of it where a report names one: making one closes every call path of the group, which nothing pays where nothing is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[curios_archive::archived]
 pub struct Graded {
     parts: Vec<GradedPart>,
     calls: Vec<Call>,
@@ -68,7 +71,8 @@ pub struct Graded {
 }
 
 /// A part of a graded group, by the member it is of.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[curios_archive::archived]
 struct GradedPart {
     member: usize,
     named: CircuitPart,

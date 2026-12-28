@@ -68,7 +68,11 @@ fn group() -> Item {
 #[test]
 fn a_groups_members_are_read_as_the_tables_nodes() {
     let mut context = context();
-    context.publish_adopted(&group(), &["A", "f", "g"].map(|path| (name(path), total())));
+    context.publish_adopted(
+        &group(),
+        &["A", "f", "g"].map(|path| (name(path), total())),
+        None,
+    );
 
     let type_of = |path| {
         context
@@ -141,7 +145,7 @@ fn a_unit_in_scope_is_read_as_the_tables_nodes() {
         (constructor, "own_constructor", made.type_),
         (name("f"), "own_member", rec.member(1).type_),
     ] {
-        context.publish_adopted(&definition(own, type_), &[(name(own), total())]);
+        context.publish_adopted(&definition(own, type_), &[(name(own), total())], None);
 
         let identity = |name| {
             context

@@ -25,7 +25,7 @@ pub struct Stopped {
 /// Why nothing unfolds a definition.
 #[derive(Clone, Debug)]
 pub enum Held {
-    /// Its recursion is not shown to end, for the reason its grading gives where it is in the declaration refused: another's calls are written where the report does not stand.
+    /// Its recursion is not shown to end, for the reason its grading gives where it is of the unit refused: another unit's calls are written where the report does not stand.
     Loop(Option<Box<Undescended>>),
     /// A goal is written in it.
     Goal,
@@ -236,10 +236,11 @@ impl Stop {
             }),
         };
 
-        let graded = || {
-            let member = context.looping(&local?)?;
-
-            Some((&*member.graded, member.place))
+        let graded = || match local {
+            Some(local) => context
+                .looping(&local)
+                .map(|member| (&*member.graded, member.place)),
+            None => context.graded(&definition),
         };
         let held = match goal {
             true => Held::Goal,

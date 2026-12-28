@@ -12,7 +12,7 @@ use {
         Context, Error, Opened, SettledPlace, ZonkPass, inhabitant, is_proof_in, no_value,
         zonk_solved_term_metas,
     },
-    curios_analysis::{Graded, codomain, graded, group_totality},
+    curios_analysis::{Graded, codomain, graded},
     curios_common::strongly_connected,
     curios_core::{
         Bound, Definition, Enter, Extent, Free, Global, Item, MetavarId, RecGroup, RecMember,
@@ -112,11 +112,19 @@ pub fn record_definition_totalities(
 /// Runs as the item is published, where its terms are final and meta-free, so no metavariable can be solved to a partial term after the fact. Everything the item mentions outside itself has finished, a declaration elaborating after what it reads, so its verdict is recorded and is a closure already, and the walk stops there: at a predecessor unit's definition, which is why the standard library is not analyzed again on every compilation, and at an earlier declaration's of this unit alike. Among the members of one group the closure is iterated, since each may mention the others. A declaration that holds a written goal is published by its types alone, and its verdict waits: what reads it waits with it, unless it is partial already.
 pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error> {
     profile!("classify_totality");
+    let definitions = item.definitions();
     let group = match item {
         Item::Let(_) | Item::Nominal(_) | Item::Foreign(_) => Totality::Total,
-        Item::Rec(rec) => group_totality(context, rec.group())?,
+        Item::Rec(rec) => {
+            let graded = graded(context, rec.group())?;
+            let totality = graded.totality();
+            if !totality.is_total() {
+                context.record_graded(definitions.iter().map(|held| held.name), graded);
+            }
+
+            totality
+        }
     };
-    let definitions = item.definitions();
     let totalities = verdicts(context, &definitions, group, Definition::closed_over)?;
 
     for (name, totality) in totalities {

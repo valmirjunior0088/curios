@@ -2,6 +2,7 @@
 
 use {
     super::test_support::*,
+    crate::test_support::*,
     curios_common::fill,
     curios_core::{Item, RecMemberScopes},
     curios_unit::Unit,
@@ -191,4 +192,63 @@ fn an_edit_beside_a_recursion_keeps_it() {
 
     assert_eq!(pair_of(&baseline), pair_of(&beside));
     assert_ne!(pair_of(&baseline), pair_of(&inside));
+}
+
+/// A refusal in a declaration an edit reaches says why a recursion the baseline keeps is not shown to end, each call that goes round it placed where the edited text writes it, as the whole compile says it: over a baseline in hand and over one restored from what a store holds of it, and where the edit moved the recursion down its text.
+#[test]
+fn a_kept_recursion_is_told_with_the_calls_that_go_round_it() {
+    let text = |above: &str, value: &str| {
+        fill!(
+            "use /std/{Nat, Eq}
+
+${above}pub let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
+
+pub let used() -> Eq()(g(${value}), g(0)) => Eq/refl();
+",
+            above,
+            value,
+        )
+    };
+    let baseline = unit_of(&text("", "0"));
+
+    for (above, line) in [("", "; 3:"), ("pub let other: Nat = 1;\n\n", "; 5:")] {
+        let edited = text(above, "1");
+        let Err(whole) = compile_modules(&mounted("lib", &edited)) else {
+            panic!("`g` at two numbers is not one term");
+        };
+        let call = whole
+            .lines()
+            .find(|line| line.contains("`g` calls `g` here"))
+            .unwrap_or_else(|| panic!("the call that goes round `g` is told: {whole}"));
+
+        assert!(call.contains(line), "{whole}");
+        for baseline in [&baseline, &restored(&baseline)] {
+            assert_eq!(
+                Some(&whole),
+                recompile_over(&edited, baseline).err().as_ref()
+            );
+        }
+    }
+}
+
+/// A recursion of a unit in scope is told of with no reason, its calls being written in a text its reader does not have.
+#[test]
+fn a_recursion_of_a_unit_in_scope_is_told_with_no_reason() {
+    let looping =
+        "pub let g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;\n";
+    let unit = unit_of(looping);
+    let checked = checked_after(
+        "let _used: /std/Eq()(/lib/g(1), /lib/g(0)) = /std/Eq/refl();\n\n/std/Io/pure(())",
+        &[&unit],
+    );
+    let Err(refused) = checked.verdict else {
+        panic!("`g` at two numbers is not one term");
+    };
+    let report = String::from(refused);
+
+    assert!(
+        report.contains("`/lib/g` is not shown to end, so nothing unfolds it"),
+        "{report}"
+    );
+    assert!(!report.contains("around the calls below"), "{report}");
 }

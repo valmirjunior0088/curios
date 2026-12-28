@@ -21,6 +21,7 @@ pub fn closure_limit(members: usize) -> usize {
 
 /// One graded call inside a group: from member `caller` to member `callee`, with the size relation its arguments bear to the caller's parameters.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
 pub struct Call {
     pub caller: usize,
     pub callee: usize,

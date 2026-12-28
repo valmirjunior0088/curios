@@ -367,6 +367,51 @@ fn a_missing_witness_is_told_of_the_recursion_its_type_waits_on() {
     untold(&program("(Nat) -> Nat"), "no witness");
 }
 
+/// A refusal in a declaration after the recursion's says why it is not shown to end as one inside it does, each call that goes round it noted where it is written: a mismatch that stops at it, and a bound that reaches it through another definition.
+#[test]
+fn a_later_declaration_is_told_why_a_recursion_is_not_shown_to_end() {
+    for (declared, headed) in [
+        (
+            "let used() -> /std/Eq()(g(0), 0) => /std/Eq/refl();",
+            "type mismatch",
+        ),
+        ("let used() -> Nat => need(past(0));", "undischarged bound"),
+    ] {
+        told(
+            &needing(declared),
+            &[
+                headed,
+                "is not shown to end, so nothing unfolds it",
+                "around the calls below no argument comes back smaller: `n` comes back at most `n`",
+                "├─ `g` calls `g` here, `n` at most `n`; ",
+            ],
+        );
+    }
+}
+
+/// A recursion whose calls compose to more paths than the check follows says so, and is noted where it is declared, since no call is to blame alone: seven arguments, each handed on smaller, once turned round and once with two of them swapped, come to a path for each of their 5040 orders.
+#[test]
+fn a_recursion_with_too_many_call_paths_is_noted_where_it_is_declared() {
+    told(
+        &needing(
+            r#"
+            let turned(a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, f: Nat, h: Nat) -> Nat =>
+                match (a, b, c, d, e, f, h)
+                | (a + 1, b + 1, c + 1, d + 1, e + 1, f + 1, h + 1) =>
+                    turned(b, c, d, e, f, h, a) + turned(b, a, c, d, e, f, h)
+                | _ => 0
+                end;
+            let used() -> Holds(turned(1, 1, 1, 1, 1, 1, 1) < 3) => prove();
+            "#,
+        ),
+        &[
+            "`turned` is not shown to end, so nothing unfolds it",
+            "its calls compose to more call paths than the check follows",
+            "├─ its recursion is here; ",
+        ],
+    );
+}
+
 /// What comes off both sides of a refused comparison stopped neither, two sums that add the call alike or two lists that open or close with it, and what the constructors of a side answer for did not: a successor is no nought and an element no end, whatever the call is worth, and two lists whose first elements are apart are apart whatever follows. None is told of a recursion. Two calls at other arguments, or one an operation reads and does not add, may be one at some value, and are.
 #[test]
 fn a_call_both_sides_add_alike_is_not_told_of() {

@@ -15,6 +15,7 @@ mod tests;
 
 use {
     crate::{Answered, Question},
+    curios_analysis::Graded,
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted},
     curios_core::{
         Abroad, Applications, Extent, Free, Global, Order, ParameterField, ReadersOf, Sharing,
@@ -61,6 +62,8 @@ pub struct Concluded {
     pub resolved: Vec<(Extent, Resolved)>,
     /// Each field of a kept representation its signatures write ([`Exposed`]). Placed as `lints` are.
     pub exposed: Vec<Exposed>,
+    /// The recursion it is, as it was graded, where it is not shown to end: what a refusal in a later declaration of the unit that stops at one of its definitions says why by. Its calls are placed as `lints` are, so a unit compiled after this one is handed none, and is told of the recursion with no reason. Boxed, since most declarations hold none and each one's record is stored.
+    pub graded: Option<Box<Graded>>,
 }
 
 /// `types` as a declaration's record keeps them ([`Concluded::settled`], [`Concluded::binders`]): their locals numbered in the order they first appear, the types read in turn, each under its hint. A local's number is how many its declaration had minted before it, so the same types read off two elaborations that minted differently are other terms, where a record kept for what it says is one.
@@ -371,6 +374,17 @@ impl Traces {
             .iter()
             .find_map(|(definition, classified)| (definition == name).then_some(classified))
     }
+
+    /// The recursion the definition `name` is of, as it was graded, where a record the unit holds keeps one ([`Concluded::graded`]).
+    pub fn graded(&self, name: &Global) -> Option<&Graded> {
+        let declaration = self.concluding.get(name)?;
+
+        self.declarations
+            .get(declaration)?
+            .concluded
+            .graded
+            .as_deref()
+    }
 }
 
 /// Which parts of a name a declaration's questions read: a set over the parts a [`Question`] can ask.
@@ -678,6 +692,7 @@ struct TabledTrace {
     binders: Vec<(WrittenBinder, Term)>,
     resolved: Vec<TabledResolved>,
     exposed: Vec<Exposed>,
+    graded: Option<Box<Graded>>,
     made: Option<TabledMade>,
 }
 
@@ -735,6 +750,7 @@ impl TabledTrace {
                 })
                 .collect::<Result<_, String>>()?,
             exposed: self.exposed,
+            graded: self.graded,
         };
 
         Ok((name(self.name)?, trace, concluded, made))
@@ -902,6 +918,7 @@ impl TraceTable {
                         })
                         .collect(),
                     exposed: concluded.exposed.clone(),
+                    graded: concluded.graded.clone(),
                     made,
                 }
             })
