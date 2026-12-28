@@ -23,16 +23,16 @@ use {
         Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized, refused_entry,
     },
     crate::{
-        ClosedDefinition, Context, Declared, Error, Established, GoalReport, GoalSite, Published,
-        Readers, RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to, body_levels, check,
-        check_as, check_concept_registry, check_is_sort, classify_totality, compared_levels,
-        decide_polarities, definition_vectors, file_settled_places, finalize_definition,
-        finalize_signature, goals_written, group_levels, hold_prop, member_applied,
-        premise_answering, record_definition_totalities, record_superclasses, record_variances,
-        recursive_vectors, reduce_with, register_witness, report_goals, result_sort_only_metas,
-        sort_family_levels, state_proof_binders, stuck_on_goal, superclass_targets,
-        test_program_tail, zonk_arity, zonk_entry, zonk_published, zonk_solved_term_metas,
-        zonk_sort,
+        Closed, ClosedDefinition, Context, Declared, Error, Established, GoalReport, GoalSite,
+        Published, Readers, RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to,
+        body_levels, check, check_as, check_concept_registry, check_is_sort, classify_totality,
+        compared_levels, decide_polarities, definition_vectors, file_settled_places,
+        finalize_definition, finalize_signature, goals_written, group_levels, hold_prop,
+        member_applied, premise_answering, record_definition_totalities, record_superclasses,
+        record_variances, recursive_vectors, reduce_with, register_witness, report_goals,
+        result_sort_only_metas, sort_family_levels, state_proof_binders, stuck_on_goal,
+        superclass_targets, test_program_tail, zonk_arity, zonk_entry, zonk_published,
+        zonk_solved_term_metas, zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -592,10 +592,8 @@ fn elaborate_module_def(
                 let body =
                     own_methods_read(context, def.name, &zonk_solved_term_metas(context, &body));
                 context.drain_parked()?;
-                let inhabitant = settling
-                    .close(context, std::slice::from_ref(&body))?
-                    .remove(0);
-                Ok::<_, Error>((zonk_solved_term_metas(context, &body), inhabitant))
+                let mut closed = settling.close(context, std::slice::from_ref(&body))?;
+                Ok::<_, Error>((closed.bodies.remove(0), closed.inhabitants.remove(0)))
             })
         })?,
     };
@@ -1549,17 +1547,16 @@ fn elaborate_members(
     }
     context.retry_parked()?;
     context.drain_parked()?;
-    let inhabitants = settling.close(context, &bodies)?;
+    let Closed {
+        bodies,
+        inhabitants,
+    } = settling.close(context, &bodies)?;
 
     // Materialized before the group closes: what a solution spells as a member's slot becomes the member's local here, while the group's binder can still close over it.
     let types = types
         .iter()
         .map(|type_| zonk_solved_term_metas(context, type_))
         .collect();
-    let bodies = bodies
-        .iter()
-        .map(|body| zonk_solved_term_metas(context, body))
-        .collect::<Vec<_>>();
     // Asked while a signature reads the members it calls through their slots: past this frame a member is a name with no value.
     let mut unfolded = Vec::new();
     for (type_, body) in read.iter().zip(&bodies) {

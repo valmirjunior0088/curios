@@ -196,7 +196,7 @@ fn a_members_type_cannot_fold_to_a_proposition() {
     );
 }
 
-// A recursive slot is the one solution the occurs check does not hold, and a signature reads a member through its slot, so a body reading a sibling at its signature, or an implicit solved from one, names a slot inside the solution that fills it. A walk through solutions stops at a filled slot, which stands for its member; walked into, such a program overflowed the elaborator's stack. In the first two programs `f` and `g` read each other through `id`, whose `@A` is solved from the sibling; in the third the type itself needs the value it types.
+// A recursive slot is the one solution the occurs check does not hold, and a signature reads a member through its slot, so a body reading a sibling at its signature, or an implicit solved from one, names a slot inside the solution that fills it. A walk through solutions stops at a filled slot, which stands for its member; walked into, such a program overflowed the elaborator's stack. In the first two programs `f` and `g` read each other through `id`, whose `@A` is solved from the sibling; in the third and the last the type itself needs the value it types. Solved, `val`'s body names `T` nowhere, so the two end and `val` is a function; written `@T(2)`, it calls `T`, which calls `val`, and nothing unfolds either.
 #[test]
 fn a_slot_reached_from_its_own_solution_is_judged() {
     let program = |members: &str, tail: &str| {
@@ -235,9 +235,17 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
         "f(3)(3)",
         "expected: `T(2)`",
     );
+    assert_eq!(
+        run(&program(
+            "def T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end;
+        def val: T(2) = id((x) => x + 1);",
+            "val(3)",
+        )),
+        b"4"
+    );
     refused(
         "def T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end;
-        def val: T(2) = id((x) => x + 1);",
+        def val: T(2) = id(@T(2), (x) => x + 1);",
         "val(3)",
         "`T` is not shown to end, so nothing unfolds it",
     );
@@ -369,5 +377,35 @@ fn a_recursive_type_named_as_a_lambdas_domain_is_refused_as_the_recursion_it_is(
 
         assert!(report.contains("evaluation cycle"), "{report}");
         assert!(report.contains("`T` evaluates itself"), "{report}");
+    }
+}
+
+/// A call of a sibling that only elaboration writes, in an implicit it solves or in the type a `let` keeps, does not keep a group from ending: spelled by what it comes to, it is no call. `T` names `val`, and `val`'s text names `T` nowhere, so the two end, and `T(0)` is `Nat` to what reads `val`.
+#[test]
+fn a_call_only_elaboration_writes_does_not_keep_a_group_from_ending() {
+    for (answer, taken) in [
+        ("Option(T(0))", "let _w = val(k + 5); Bool"),
+        ("Option(Option(T(0)))", "let _w = val(k + 5); Bool"),
+        (
+            "Option(Option(T(0)))",
+            "match val(k + 5) | none() => Bool | some(_) => Nat end",
+        ),
+    ] {
+        let read = answer.replace("T(0)", "Nat");
+        let source = fill!(
+            r#"
+            use /std/{Nat, Bool, Option, print}
+            def empty(@A: Type) -> Option(A) => Option/none();
+            def T(n: Nat) -> Type => match n | 0 => Nat | k + 1 => ${taken} end;
+            def val(_n: Nat) -> ${answer} => empty();
+            def read: ${read} = val(3);
+            print(match read | none() => "none" | some(_) => "some" end)
+            "#,
+            taken,
+            answer,
+            read
+        );
+
+        assert_eq!(run(&source), b"none", "{answer}, {taken}");
     }
 }

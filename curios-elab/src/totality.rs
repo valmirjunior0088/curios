@@ -9,18 +9,21 @@ mod tests;
 
 use {
     super::{
-        Context, Error, Opened, SettledPlace, ZonkPass, inhabitant, is_proof_in, no_value,
-        zonk_solved_term_metas,
+        Context, Error, LINT_ALLOWANCE, Opened, SettledPlace, ZonkPass, applied_head, inhabitant,
+        is_proof_in, no_value, reduce_with, zonk_naming_slots, zonk_solved_term_metas,
     },
     curios_analysis::{Graded, codomain, graded},
     curios_common::{recurse, strongly_connected},
     curios_core::{
-        Bound, Definition, Enter, Extent, Free, Global, Instance, Item, MetavarId, RecGroup,
-        RecMember, Subterm, Term, Totality,
+        Bound, Build, Definition, Enter, Extent, Free, Global, Instance, Item, MetavarId, Names,
+        RecGroup, RecMember, Subterm, Term, Totality, Traverse, Visit,
     },
     curios_surface::{Lowered, Node, Transient},
     curios_tracing::profile,
-    std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    std::{
+        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+        rc::Rc,
+    },
 };
 
 /// The verdict of each of `definitions`, one item's, whose own recursion comes to `group`, by the declarations `named` gives of each.
@@ -191,11 +194,21 @@ pub struct Settling {
     pub written: Vec<Lowered>,
 }
 
+/// What computing the calls only elaboration names may spend, all of a group's together, apart from its declaration's budget ([`Settling::filled_in_computed`]): as much as a lint's question, and one run out leaves the call it is at, and those after it, as calls.
+const FILLED_IN_ALLOWANCE: u64 = LINT_ALLOWANCE;
+
+/// What a group closes to ([`Settling::close`]).
+pub struct Closed {
+    /// Each member's body, what is solved of it materialized.
+    pub bodies: Vec<Term>,
+    /// What each member states as its inhabitant, where the recursion is not shown to end.
+    pub inhabitants: Vec<Option<Term>>,
+}
+
 impl Settling {
     /// Once every body is elaborated, and before a slot is filled: filling one wakes what waits on it, which must find it unfolded where it is. A group that does not descend is withheld for good, so nothing reads what a member is worth, and is refused where its members evaluate one another as they are initialized and erasure would compute neither ([`Settling::refuse_evaluation_cycle`]).
     pub fn settle(&self, context: &mut Context, bodies: &[Term]) -> Result<(), Error> {
-        let group = self.group(context, bodies);
-        let graded = graded(context, &group)?;
+        let graded = self.graded(context, bodies)?;
         let descends = graded.totality().is_total();
         context.note_descent(descends);
         if descends {
@@ -209,36 +222,147 @@ impl Settling {
         self.refuse_evaluation_cycle(context, bodies)
     }
 
-    /// Once what the bodies parked is retried, what each member states as its inhabitant ([`inhabitant()`]): none where the group descends, judged again over the bodies as they stand now, since a solution found since may have given a body a call and the answer is the certifier's over the terms the group closes to. Of a group that does not, one is found for each, naming the members before its own alone, whose levels close with the rest of the declaration's; the group is refused where a member has none ([`Error::NoValue`]).
-    pub fn close(
-        &self,
-        context: &mut Context,
-        bodies: &[Term],
-    ) -> Result<Vec<Option<Term>>, Error> {
-        let group = self.group(context, bodies);
-        let graded = graded(context, &group)?;
+    /// Once what the bodies parked is retried, the bodies the group closes to, and what each member states as its inhabitant ([`inhabitant()`]): none where the group descends, judged again over the bodies as they stand now, since what elaboration filled in may have given a body a call and the answer is the certifier's over the terms the group closes to. Where such a call is all that keeps the group from descending, it is spelled by what it comes to ([`Self::filled_in_computed`]). Of a group that does not, one is found for each, naming the members before its own alone, whose levels close with the rest of the declaration's; the group is refused where a member has none ([`Error::NoValue`]).
+    pub fn close(&self, context: &mut Context, bodies: &[Term]) -> Result<Closed, Error> {
+        let mut graded = self.graded(context, bodies)?;
+        let mut closed = bodies
+            .iter()
+            .map(|body| zonk_solved_term_metas(context, body))
+            .collect::<Vec<_>>();
+        if !graded.totality().is_total()
+            && let Some(computed) = self.filled_in_computed(context, bodies)
+        {
+            let again = self.graded(context, &computed)?;
+            if again.totality().is_total() {
+                (closed, graded) = (computed, again);
+            }
+        }
+        let bodies = closed;
         let descends = graded.totality().is_total();
         context.note_descent(descends);
         if descends {
-            return Ok(vec![None; self.names.len()]);
+            return Ok(Closed {
+                bodies,
+                inhabitants: vec![None; self.names.len()],
+            });
         }
-        self.refuse_evaluation_cycle(context, bodies)?;
+        self.refuse_evaluation_cycle(context, &bodies)?;
         // Nothing is asked of a declaration refused already: one that holds a goal, one whose levels no assignment meets, and one an argument of which nothing determined, each said as it closes. A search would give such an argument a value nobody wrote.
         let open = self
             .types
             .iter()
-            .chain(bodies)
+            .chain(&bodies)
             .any(|term| zonk_solved_term_metas(context, term).has_metavar());
         if open || context.holds_goals() || !context.universes().consistent() {
-            return Ok(vec![None; self.names.len()]);
+            return Ok(Closed {
+                bodies,
+                inhabitants: vec![None; self.names.len()],
+            });
         }
-
-        (0..self.names.len())
+        let inhabitants = (0..self.names.len())
             .map(|member| {
                 self.inhabited(context, &graded, member, &bodies[member])
                     .map(Some)
             })
-            .collect()
+            .collect::<Result<_, _>>()?;
+
+        Ok(Closed {
+            bodies,
+            inhabitants,
+        })
+    }
+
+    /// `bodies`, materialized, with each call of a member that only elaboration names in them spelled by what it comes to: `empty(@Option(Nat))` for `empty(@Option(T(0)))`, and a `let`'s type the same way. `None` where there is none to spell so, or where the members stand for nothing.
+    ///
+    /// **A body tells the two apart.** A call its text makes names the member, and one a type elaboration filled in holds reads it through its slot, as the signatures are read. One filled in once the slots hold the bodies names the member as well, and is taken for the text's. The call alone is spelled otherwise, and all around it stands as it was written.
+    ///
+    /// **A call is kept, and graded as one, where it comes to no such term**: where a binder of the body stands in it, where what it comes to names a member still, or where working that out spends the allowance ([`FILLED_IN_ALLOWANCE`]). Asked only of a group that would otherwise not be shown to end, so it costs nothing anywhere else, and no other group's terms follow what a call computes.
+    fn filled_in_computed(&self, context: &mut Context, bodies: &[Term]) -> Option<Vec<Term>> {
+        if self
+            .slots
+            .iter()
+            .any(|slot| context.is_withheld_rec_slot(*slot))
+        {
+            return None;
+        }
+        // Each slot under a name of its own, which the text cannot have written.
+        let filled = self
+            .slots
+            .iter()
+            .map(|_| context.fresh(None))
+            .collect::<Vec<_>>();
+        let bodies = bodies
+            .iter()
+            .map(|body| {
+                zonk_naming_slots(context, body, |id| {
+                    match self.slots.iter().position(|slot| *slot == id) {
+                        Some(member) => Some(filled[member]),
+                        None => context.rec_slot_name(id).copied(),
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        let named = filled
+            .iter()
+            .copied()
+            .zip(self.names.iter().map(Term::free_var))
+            .collect::<Vec<_>>();
+        let members = Names::new(self.names.iter().copied());
+
+        // In the order they stand in, so that which are worked out, where the allowance runs out, follows the text alone.
+        let mut calls = Vec::new();
+        let mut found = HashSet::new();
+        for body in &bodies {
+            body.walk(
+                &mut HashSet::new(),
+                |seen, term| {
+                    if !filled.iter().any(|name| term.mentions_free(name))
+                        || !seen.insert(term.identity())
+                    {
+                        return Enter::Skip(());
+                    }
+                    if term.reach() == 0
+                        && matches!(&**applied_head(term), Subterm::Var(var)
+                            if var.as_free().is_some_and(|name| filled.contains(name)))
+                        && found.insert(term.clone())
+                    {
+                        calls.push(term.clone());
+                    }
+                    Enter::Descend
+                },
+                |_, _, _| (),
+            );
+        }
+        let computed = context.aside(FILLED_IN_ALLOWANCE, |context| {
+            calls
+                .into_iter()
+                .filter_map(|call| {
+                    // One that cannot be worked out stays the call it is.
+                    let reduct = reduce_with(context, &call.substitute(&named)).ok()?;
+                    let reduct = zonk_solved_term_metas(context, &reduct);
+                    // A member short of its arguments is a function, and no call.
+                    let called = !matches!(&*reduct, Subterm::Func(_));
+                    (called && !reduct.mentions_any(&members)).then_some((call, reduct))
+                })
+                .collect::<HashMap<_, _>>()
+        });
+        if computed.is_empty() {
+            return None;
+        }
+
+        let computed = Rc::new(computed);
+        Some(
+            bodies
+                .iter()
+                .map(|body| {
+                    let computed = Rc::clone(&computed);
+                    let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
+                        computed.get(term).cloned()
+                    }));
+                    body.traverse(&mut visit).substitute(&named)
+                })
+                .collect(),
+        )
     }
 
     /// The inhabitant of the member at `member` of the group `graded`, the members as they close, which do not descend.
@@ -387,6 +511,13 @@ impl Settling {
                 false
             })
         });
+    }
+
+    /// Whether the group the members close to over `bodies` descends, and the calls that say so.
+    fn graded(&self, context: &mut Context, bodies: &[Term]) -> Result<Graded, Error> {
+        let group = self.group(context, bodies);
+
+        graded(context, &group)
     }
 
     /// The group the members close to over `bodies`, each as it stands now.

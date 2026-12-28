@@ -716,6 +716,15 @@ impl ZonkPass {
 
 /// Materialize the solutions already committed for term metavariables without rejecting holes that remain legitimately deferred. Universe levels are preserved verbatim: declaration finalization rewrites them only after this pass has exposed the levels hidden in solved term-meta solutions.
 pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
+    zonk_naming_slots(context, value, |id| context.rec_slot_name(id).copied())
+}
+
+/// [`zonk_solved_term_metas`], each filled recursive slot spelled by the name `named` gives it.
+pub fn zonk_naming_slots<B: Bound>(
+    context: &Context,
+    value: &B,
+    named: impl Fn(MetavarId) -> Option<Free>,
+) -> B {
     if !value.has_metavar() {
         return value.clone();
     }
@@ -827,9 +836,9 @@ pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
             continue;
         };
         // A filled recursive slot stands for its member, and the member is spelled by its name: substituting the *body* is what closes the cycle, since the body reaches the very solution being materialized. The member's local is what its group closes over (`RecItem::try_new`), so this is also the spelling the group's binder is waiting for. Its body is deliberately not walked — nothing in it needs materializing here, and walking it is the divergence.
-        if let Some(name) = context.rec_slot_name(id) {
+        if let Some(name) = named(id) {
             // The birth telescope is kept so the occurrence's spine still matches, as every entry here must. A member's name names no binder, so the spine is never read: a member's value does not depend on the slot's spine.
-            solutions.insert(id, (entry.telescope().clone(), Term::free_var(name)));
+            solutions.insert(id, (entry.telescope().clone(), Term::free_var(&name)));
             continue;
         }
         pending.extend(solution.metavars());
