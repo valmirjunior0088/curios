@@ -1,5 +1,6 @@
 -- `/std/Flt` against IEEE 754-2019: the total order `ord` follows, the decimal text `to_str` writes and `try_of_str` reads back, the ties, the narrowings, and what tells one float from another. Each claim a type may depend on is stated twice: as a `let` whose type is the claim, which the certifier checks by reducing it on every build, and as a test that runs it in the compiled program.
-use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, Spell, Toml, Map, Result, Bool}
+use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, Spell, Toml, Map, Result, Bool,
+    Bytes}
 use /std/Bool/{True}
 
 -- Three NaNs no literal spells: the signaling one of the least payload, the signaling one of payload 18, and the quiet one of payload 5.
@@ -224,6 +225,17 @@ test try_to_decimal_answers_the_number_to_str_writes =>
             decimal(+inf.0),
             decimal(+nan.0)],
         ["+25 e-1", "-1 e-3", "+1 e+22", "+1 e-1", "-0 e+0", "none", "none"]);
+
+-- `of_decimal` reads back what `try_to_decimal` answers, bit for bit: a zero of either sign, the least subnormal and the largest finite magnitude among them.
+test a_decimal_reads_back_as_the_float_it_was_answered_for =>
+    let bits(f: Flt) -> Bytes => Flt/to_le_bytes(f);
+    Test/all(
+        List/map(
+            [+2.5, -0.001, +1.0e22, +0.1, +0.0, -0.0, +5.0e-324, -1.7976931348623157e308],
+            (f) =>
+                Test/equal(
+                    Option/map(Flt/try_to_decimal(f), (d) => bits(Flt/of_decimal(d))),
+                    Option/some(bits(f)))));
 
 -- A NaN other than the default spells as the bytes that build it, and TOML keeps a NaN's sign both ways.
 test a_nan_spells_its_pattern_and_toml_keeps_its_sign =>

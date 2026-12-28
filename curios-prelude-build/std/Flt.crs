@@ -173,6 +173,28 @@ let fields(f: Flt) -> Fields =>
                 place(place(place(place(place(b6 % 0x10, at(5)), at(4)), at(3)), at(2)), at(1)),
                 at(0)));
 
+--- A number as decimal digits write it: `digits` times ten to the `exponent`, negated where `negative`. One number is written many ways, `10` at exponent zero and `1` at exponent one among them, and two are equal where they are written alike.
+pub struct Decimal: pub Type {
+    --- Whether it is below zero, or is the negative zero.
+    negative: Bool,
+    --- Its digits, read as one natural number.
+    digits: Nat,
+    --- The power of ten that scales them.
+    exponent: Int,
+}
+
+satisfy Eql(Decimal) {
+    ..
+}
+
+satisfy Eql/Lawful(Decimal) {
+    ..
+}
+
+satisfy Spell(Decimal) {
+    ..
+}
+
 -- The significand the fields of a finite float spell: the mantissa, under its hidden bit where the float is normal.
 let significand(parts: Fields) -> Nat =>
     match parts.exponent == 0
@@ -204,19 +226,21 @@ pub let to_str(f: Flt) -> Str =>
         Str/concat(sign, render(f_mant, parts.exponent, Nat/is_even(f_mant)))
     end;
 
---- The shortest decimal that reads back as `f`, as the number `to_str` writes: `digits` times ten to the `exponent`, negated where `negative`, and a zero of either sign no digits at exponent zero. `none` for an infinity or a NaN, which no decimal is.
-pub let try_to_decimal(f: Flt) -> Option({negative: Bool, digits: Nat, exponent: Int}) =>
+--- The shortest decimal that reads back as `f`, as the number `to_str` writes, a zero of either sign being `0` at exponent zero. `none` for an infinity or a NaN, which no decimal is.
+pub let try_to_decimal(f: Flt) -> Option(Decimal) =>
     let parts = fields(f);
     match parts.exponent
     | 0x7FF => Option/none()
-    | 0, parts.mantissa == 0 => Option/some((negative = parts.negative, digits = 0, exponent = +0))
+    | 0, parts.mantissa == 0 =>
+        Option/some(Decimal { negative = parts.negative, digits = 0, exponent = +0 })
     | _ =>
         let f_mant = significand(parts);
         let found = shortest(f_mant, parts.exponent, Nat/is_even(f_mant));
-        Option/some((
-            negative = parts.negative,
-            digits = List/fold(found.digits, 0, (digit, held) => held * 10 + digit),
-            exponent = found.point - Int/of_nat(List/length(found.digits))))
+        Option/some(
+            Decimal {
+                negative = parts.negative,
+                digits = List/fold(found.digits, 0, (digit, held) => held * 10 + digit),
+                exponent = found.point - Int/of_nat(List/length(found.digits)) })
     end;
 
 -- `n`'s hex digits ahead of `acc`, the digits below them already written.

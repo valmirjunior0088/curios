@@ -1,4 +1,5 @@
-use /std/{Nat, Str, Char, Byte, Bytes, Bool, List, Option, Tty, prove}
+use /std/{Nat, Str, Char, Byte, Bytes, Bool, List, Option, Spell, Tty, prove}
+use /std/ops/{Eql}
 use /std/Tui/{Key, Input, Reply, Mode}
 use /std/Bool/{False, Holds}
 
@@ -158,9 +159,29 @@ let sequence(b: Bytes, i: Nat) -> Option(Sequence) =>
 let parameter(p: Sequence, k: Nat) -> Option(Nat) =>
     Option/flatten(Option/bind(List/try_get(p.params, k), (subs) => List/first(subs)));
 
---- What a decode read, and what it left: `rest`, the bytes the chunk ends inside, of a sequence or of what may be a paste's end marker, and `pasting`, whether the chunk ends inside a paste.
-pub let Decoded: Type =
-    {inputs: List(Input), replies: List(Reply), rest: Bytes, pasting: Bool};
+--- What a decode read, and what it left.
+pub struct Decoded: pub Type {
+    --- The inputs read, in order.
+    inputs: List(Input),
+    --- The terminal's replies read, in order.
+    replies: List(Reply),
+    --- The bytes the chunk ends inside: of a sequence, or of what may be a paste's end marker.
+    rest: Bytes,
+    --- Whether the chunk ends inside a paste.
+    pasting: Bool,
+}
+
+satisfy Eql(Decoded) {
+    ..
+}
+
+satisfy Eql/Lawful(Decoded) {
+    ..
+}
+
+satisfy Spell(Decoded) {
+    ..
+}
 
 induct Step: Type
 | input(Input, Nat)
@@ -367,11 +388,11 @@ let resume_from(
     replies: List(Reply),
 ) -> Decoded =>
     let read(rest: Bytes, pasting: Bool, inputs: List(Input)) -> Decoded =>
-        (
+        Decoded {
             inputs = List/reverse(inputs),
             replies = List/reverse(replies),
             rest = rest,
-            pasting = pasting);
+            pasting = pasting };
     match Bool/holds(i < Bytes/length(bytes))
     | none() => read(0x[], pasting, inputs)
     | some(inside) =>

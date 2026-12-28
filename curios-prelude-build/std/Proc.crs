@@ -10,6 +10,7 @@ pub use Child/{let Child}
 mod Pipe
 
 use /std/{Byte, Bytes, Str, List, Option, Path, Io}
+use /std/ops/{Eql}
 use /std/internal/{Handle, Status, naming, read_to_end}
 
 --- How a child's standard stream is wired: shared with this process, piped to the parent, or attached to the null device.
@@ -59,6 +60,24 @@ pub let of_bytes(program: Path, args: List(Bytes)) -> Proc =>
 let asked(p: Proc) -> Io/Error/Subject =>
     Io/Error/program(p.program, p.cwd);
 
+--- What a program run to its end left: how it ended, and all it wrote.
+pub struct Outcome: pub Type {
+    --- How it ended.
+    exit: Exit,
+    --- What it wrote to its standard output.
+    stdout: Bytes,
+    --- What it wrote to its standard error.
+    stderr: Bytes,
+}
+
+satisfy Eql(Outcome) {
+    ..
+}
+
+satisfy Eql/Lawful(Outcome) {
+    ..
+}
+
 let fed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
     let () = Io/write(i, input)!;
     Io/finish(i);
@@ -77,19 +96,16 @@ let feed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
 let exchange(
     c: Child(Stdio/piped(), Stdio/piped(), Stdio/piped()),
     input: Bytes,
-) -> Io/Try(Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
+) -> Io/Try(Io/Error, Outcome) =>
     let ((), (stdout, stderr)) =
         Io/Try/both(
             feed(Child/stdin(c), input),
             Io/Try/both(read_to_end(Child/stdout(c)), read_to_end(Child/stderr(c))))!;
     let exit = Child/wait(c)!;
-    Io/Try/pure((exit = exit, stdout = stdout, stderr = stderr));
+    Io/Try/pure(Outcome { exit = exit, stdout = stdout, stderr = stderr });
 
 --- `p` run to its end with `input` written to its standard input, which then ends, and both outputs captured, and how it ended. The input is written while the outputs are read, so neither stalls the other. A child that stops reading before it has read all of `input` leaves the rest unread, which is no failure of the run: how it ended is its own to say. A run cancelled where it waits has written part of the input and read part of the outputs, and its child is killed with its scope.
-pub let run(
-    p: Proc,
-    input: Bytes,
-) -> Io/Try(Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
+pub let run(p: Proc, input: Bytes) -> Io/Try(Io/Error, Outcome) =>
     naming(
         asked(p),
         Io/Try/scope((s) =>

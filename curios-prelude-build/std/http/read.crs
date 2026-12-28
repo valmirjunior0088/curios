@@ -1,4 +1,4 @@
-use /std/{Bytes, Byte, Nat, Bool, Option, Result, Spell, prove, Io}
+use /std/{Bytes, Byte, Nat, Bool, Option, Result, Spell, Io}
 use /std/ops/{Eql}
 use /std/http/{Limits, Refusal, Framing, Field, octets}
 use /std/Bool/{Holds}
@@ -9,28 +9,34 @@ let is(b: Bytes, i: Nat, byte: Nat) -> Bool =>
     | none() => false
     end;
 
---- Where a search of `b` from `from` on found what it sought: an index at or after `from`, with `room` bytes of `b` from it on, so a cut there needs no bound decided again.
-pub let Found(b: Bytes, from: Nat, room: Nat) -> Type =>
-    {at: Nat, onward: Holds(from <= at), within: Holds(at + room <= Bytes/length(b))};
+--- Where a line end of `b` begins, at or after `from`: a cut there needs no bound decided again.
+pub struct LineEnd(b: Bytes, from: Nat): pub Type {
+    --- The index of its first byte.
+    at: Nat,
+    --- Why it is not before `from`.
+    @ordered: Holds(from <= at),
+    --- Why both its bytes lie within `b`.
+    @within: Holds(at + 2 <= Bytes/length(b)),
+}
 
 -- The search behind `line_end`, the index it began at carried down so the answer states it and the walk is a loop.
 let line_end_from(
     b: Bytes,
     from: Nat,
     i: Nat,
-    @onward: Holds(from <= i),
-) -> Option(Found(b, from, 2)) =>
+    @ordered: Holds(from <= i),
+) -> Option(LineEnd(b, from)) =>
     match Bool/holds(i + 1 < Bytes/length(b))
     | none() => Option/none()
     | some(room) =>
         match is(b, i, '\r') && is(b, i + 1, '\n')
-        | true => Option/some((at = i, onward = onward, within = prove()))
+        | true => Option/some(LineEnd { at = i })
         | false => line_end_from(b, from, i + 1)
         end
     end;
 
 --- Where the first line end at or after `i` begins in `b`, both its bytes within `b`, or `none`.
-pub let line_end(b: Bytes, i: Nat) -> Option(Found(b, i, 2)) =>
+pub let line_end(b: Bytes, i: Nat) -> Option(LineEnd(b, i)) =>
     line_end_from(b, i, i);
 
 --- How far a head's reading has come in the bytes held.

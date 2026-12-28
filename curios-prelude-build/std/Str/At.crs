@@ -151,24 +151,37 @@ pub let skip(
     let hopped = hop(Str/after(s, at), prove());
     (past = of_after(s, at, hopped.past), progress = prove());
 
---- The character at `at`, the position past it, and the proof that it lies past.
-pub let next(
-    s: Str,
-    at: At(s),
-    @here: Holds(at.offset < Bytes/length(s.bytes)),
-) -> {char: Char, past: At(s), progress: Holds(at.offset < past.offset)} =>
+--- What stands at a position that is not the end: the character there, and the position past it, which a walk forward recurs with, through [`forward`].
+pub struct Next(@s: Str, at: At(s)): pub Type {
+    --- The character at `at`.
+    char: Char,
+    --- The position past it.
+    past: At(s),
+    --- Why that lies past `at`.
+    @progress: Holds(at.offset < past.offset),
+}
+
+--- What stands before a position that is not the start: the character there, and the position before it, which a walk back recurs with, through [`backward`].
+pub struct Prev(@s: Str, at: At(s)): pub Type {
+    --- The character before `at`.
+    char: Char,
+    --- The position before it.
+    past: At(s),
+    --- Why that lies before `at`.
+    @progress: Holds(past.offset < at.offset),
+}
+
+--- The character at `at` and the position past it.
+pub let next(s: Str, at: At(s), @here: Holds(at.offset < Bytes/length(s.bytes))) -> Next(at) =>
     let left = Bytes/drop/length(s.bytes, at.offset, @at.within);
     let stepped = skip(s, at, @here);
-    (
+    Next {
         char = lead(Str/after(s, at).valid, prove()),
         past = stepped.past,
-        progress = stepped.progress);
+        @progress = stepped.progress };
 
---- The character at `at`, the position past it and the proof that it lies past, or `none` at the end of `s`.
-pub let try_next(
-    s: Str,
-    at: At(s),
-) -> Option({char: Char, past: At(s), progress: Holds(at.offset < past.offset)}) =>
+--- The character at `at` and the position past it, or `none` at the end of `s`.
+pub let try_next(s: Str, at: At(s)) -> Option(Next(at)) =>
     match at.offset < Bytes/length(s.bytes)
     | true => Option/some(next(s, at))
     | false => Option/none()
@@ -191,25 +204,21 @@ let floor(
         end
     end;
 
---- The character before `at`, the position before it, and the proof that it lies before.
-pub let prev(
-    s: Str,
-    at: At(s),
-    @here: Holds(0 < at.offset),
-) -> {char: Char, past: At(s), progress: Holds(past.offset < at.offset)} =>
+--- The character before `at` and the position before it.
+pub let prev(s: Str, at: At(s), @here: Holds(0 < at.offset)) -> Prev(at) =>
     match at.offset
     | 0 => match here end
     | j + 1 =>
         let back = floor(s, j, prove());
         let left = Bytes/drop/length(s.bytes, back.at.offset, @back.at.within);
-        (char = lead(Str/after(s, back.at).valid, prove()), past = back.at, progress = back.below)
+        Prev {
+            char = lead(Str/after(s, back.at).valid, prove()),
+            past = back.at,
+            @progress = back.below }
     end;
 
---- The character before `at`, the position before it and the proof that it lies before, or `none` at the start of `s`.
-pub let try_prev(
-    s: Str,
-    at: At(s),
-) -> Option({char: Char, past: At(s), progress: Holds(past.offset < at.offset)}) =>
+--- The character before `at` and the position before it, or `none` at the start of `s`.
+pub let try_prev(s: Str, at: At(s)) -> Option(Prev(at)) =>
     match 0 < at.offset
     | true => Option/some(prev(s, at))
     | false => Option/none()

@@ -9,8 +9,9 @@ pub let Ratio: Type =
     {numerator: Nat, denominator: Nat, positive: Holds(0 < denominator)};
 
 -- A number of `b` bits is below ten to the `b`, so one past either end of the finite floats is told from `d` and `e` before any power of ten is built.
---- The float nearest to `d` times ten to the `e`, correctly rounded with ties to even, negated when `negative`.
-pub let of_decimal(negative: Bool, d: Nat, e: Int) -> Flt =>
+--- The float nearest to `decimal`, correctly rounded with ties to even.
+pub let of_decimal(decimal: Flt/Decimal) -> Flt =>
+    let Flt/Decimal { negative, digits = d, exponent = e } = decimal;
     let zero = match negative | true => -0.0 | false => +0.0 end;
     match
     | d == 0 => zero
@@ -177,7 +178,7 @@ pub let decimal(negative: Bool) -> Parse(Str, Flt) =>
     | some(digits) =>
         let exponent = exponent_after('e', 'E', Str/length(written))!;
         let scaled = exponent + Int/of_nat(read.dropped) - Int/of_nat(Str/length(fraction));
-        Parse/pure(of_decimal(negative, digits, scaled))
+        Parse/pure(of_decimal(Flt/Decimal { negative, digits, exponent = scaled }))
     end;
 
 --- A whole number text, read to its end: a sign, then a special name, hex text, or — where `decimals` — decimal text.

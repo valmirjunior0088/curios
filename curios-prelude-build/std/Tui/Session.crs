@@ -104,12 +104,11 @@ let answered(
         | _ => Io/Try/pure(so_far)
         end
     | some(success(read)) =>
-        let all: Input/Decoded =
-            (
+        let all =
+            Input/Decoded {
+                ..read,
                 inputs = [..so_far.inputs, ..read.inputs],
-                replies = [..so_far.replies, ..read.replies],
-                rest = read.rest,
-                pasting = read.pasting);
+                replies = [..so_far.replies, ..read.replies] };
         match List/contains(read.replies, Reply/attributes())
         | true => Io/Try/pure(all)
         | false =>

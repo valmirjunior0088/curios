@@ -967,7 +967,7 @@ entry()
 
 const CAPTURED: &str = r#"
 use /std/{Io, Proc, Result, Show, Str, Nat, Bytes}
-let told(r: Result(Io/Error, {exit: Proc/Exit, stdout: Bytes, stderr: Bytes})) -> Str =>
+let told(r: Result(Io/Error, Proc/Outcome)) -> Str =>
     match r
     | success(ran) => Str/flatten([Nat/to_str(Bytes/length(ran.stdout)), " ", Show/show(ran.exit)])
     | failure(e) => Show/show(e)
