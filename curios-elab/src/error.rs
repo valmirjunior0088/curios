@@ -2750,6 +2750,11 @@ impl Error {
         stated
     }
 
+    /// Whether this is a mismatch that parted at two numbers a law of the ring holds equal ([`Parted::law`]). Such a pair is told of the law and of no definition it stops at: the law proves the two equal whatever a call in them comes to, so it is the way out with the definition as it is.
+    pub(crate) fn parted_by_law(&self) -> bool {
+        matches!(self, Self::TypeMismatch { parted: Some(parted), .. } if parted.law.is_some())
+    }
+
     /// Make every error this one holds what `build` makes of it: the one it says more of, a candidate's refusal, and each member of a batch.
     pub(crate) fn rebuild_held(&mut self, build: &mut dyn FnMut(Error) -> Error) {
         self.each_part_mut(&mut |part| {

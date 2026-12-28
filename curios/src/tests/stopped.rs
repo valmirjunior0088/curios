@@ -448,13 +448,48 @@ fn a_call_both_sides_add_alike_is_not_told_of() {
         ("[..h(0), a]", "[..h(1), b]"),
         ("[a, ..h(0)]", "[a, ..h(1)]"),
         ("[g(0), ..h(0)]", "[1, ..h(0)]"),
-        ("a + g(0)", "g(0) + a"),
+        ("a + g(0)", "g(1) + a"),
+        ("a + g(0) + b", "b + g(1) + a"),
         ("g(0) + a + b", "g(1) + b + a"),
     ] {
         let report = error(&program(this, that));
         assert!(
             report.contains("is not shown to end, so nothing unfolds it"),
             "{this} and {that}: {report}"
+        );
+    }
+}
+
+/// Two numbers a law makes one are told of the law and of no recursion a call in them waits on, wherever the call stands among what is added: the law proves the two whatever the call comes to, and what the report says proves them does.
+#[test]
+fn a_pair_a_law_makes_one_is_told_of_no_recursion() {
+    for (this, that) in [
+        ("a + g(0)", "g(0) + a"),
+        ("a + g(0) + b", "b + g(0) + a"),
+        ("g(0) + a + b", "g(0) + b + a"),
+    ] {
+        let program = |type_: &str, proof: &str| {
+            needing(&fill!(
+                r#"
+                let used(a: Nat, b: Nat, x: List/Sized(Nat, ${this})) -> ${type_} => ${proof};
+                "#,
+                this,
+                type_,
+                proof,
+            ))
+        };
+        let equal = format!("/std/Eq()({this}, {that})");
+        let carried = format!("List/Sized(Nat, {that})");
+        for (type_, proof) in [(equal.as_str(), "/std/Eq/refl()"), (carried.as_str(), "x")] {
+            untold(&program(type_, proof), "are equal by a law");
+        }
+        assert_eq!(run(&program(&equal, "prove()")), b"ran");
+        assert_eq!(
+            run(&program(
+                &carried,
+                "/std/Eq/subst((n) => List/Sized(Nat, n), prove(), x)"
+            )),
+            b"ran"
         );
     }
 }

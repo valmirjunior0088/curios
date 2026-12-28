@@ -206,8 +206,8 @@ fn mismatch_of(
             None => report,
         };
         let report = said_beside(reporting, report.among_arms(among_arms), beside);
-        // What tells of something else than two types has its own say of why.
-        if !matches!(report, Error::TypeMismatch { .. }) {
+        // What tells of something else than two types has its own say of why, and so has a pair a law makes one.
+        if !matches!(report, Error::TypeMismatch { .. }) || report.parted_by_law() {
             return report;
         }
 
@@ -1190,12 +1190,11 @@ impl Error {
         };
         error.rebuild_held(&mut |held| held.built(context));
 
-        // A refusal is made ready once, so what a type it states stops at is told here whatever refused it. A mismatch of two is told of where their comparison stopped as it is built ([`mismatch_of`]), and what says more of another error states no type of its own.
-        let stated = error
-            .stated_types()
-            .into_iter()
-            .cloned()
-            .collect::<Vec<_>>();
+        // A refusal is made ready once, so what a type it states stops at is told here whatever refused it. A mismatch of two is told of where their comparison stopped as it is built ([`mismatch_of`]), and what says more of another error states no type of its own. One a law answers for ([`Error::parted_by_law`]) is told of the law alone.
+        let stated = match error.parted_by_law() {
+            true => Vec::new(),
+            false => error.stated_types().into_iter().cloned().collect(),
+        };
         let mut reporting = Reporting(context);
         let stopped = stated.iter().find_map(|type_| {
             let stop = Look::new(&mut reporting).of(type_)?;
