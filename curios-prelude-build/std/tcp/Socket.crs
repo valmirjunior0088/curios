@@ -1,6 +1,5 @@
-use /std/{Nat, Bytes, Str, Bool, List, Result, Box, Io}
-use /std/Bool/{Holds}
-use /std/tcp/{Socket, owned, ports}
+use /std/{Bytes, Str, Bool, List, Result, Box, Io}
+use /std/tcp/{Socket, Port, owned}
 use /std/tcp/resolve/{resolve_each}
 use /std/time/{Duration}
 use /std/internal/{Handle, Status, naming}
@@ -122,8 +121,7 @@ let connect_each(
 let connecting(
     s: Io/Scope,
     host: Str,
-    port: Nat,
-    @below: Holds(port < ports),
+    port: Port,
     tls: Bool,
     stagger: Duration,
 ) -> Io/Try(Io/Error, Socket) =>
@@ -137,8 +135,7 @@ let connecting(
 pub let connect(
     s: Io/Scope,
     host: Str,
-    port: Nat,
-    @below: Holds(port < ports),
+    port: Port,
     stagger: Duration,
 ) -> Io/Try(Io/Error, Socket) =>
     connecting(s, host, port, false, stagger);
@@ -147,8 +144,7 @@ pub let connect(
 pub let connect_tls(
     s: Io/Scope,
     host: Str,
-    port: Nat,
-    @below: Holds(port < ports),
+    port: Port,
     stagger: Duration,
 ) -> Io/Try(Io/Error, Socket) =>
     connecting(s, host, port, true, stagger);

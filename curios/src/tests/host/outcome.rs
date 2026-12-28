@@ -265,7 +265,7 @@ fn a_walk_stopped_at_an_entry_is_told_of_that_entry() {
 
 #[test]
 fn a_device_row_s_failure_is_the_error_it_names() {
-    let open = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))"#;
+    let open = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(Serial/Baud/of(9600)))"#;
 
     each_fails(vec![
         (
@@ -294,7 +294,7 @@ fn a_device_row_s_failure_is_the_error_it_names() {
 #[test]
 fn a_serial_ports_flush_answers_the_failure_of_its_drain() {
     each_fails(vec![(
-        r#"let port = Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))!; Io/flush(port)"#,
+        r#"let port = Serial/open(s, Path/of_str("/dev/x"), Serial/config(Serial/Baud/of(9600)))!; Io/flush(port)"#,
         // A flush hands on what the host holds of the port's writes before the device's wait, which the port answers.
         denying(with_port(), HostOp::SerialDrain),
     )]);
@@ -302,8 +302,7 @@ fn a_serial_ports_flush_answers_the_failure_of_its_drain() {
 
 #[test]
 fn a_network_row_s_failure_is_the_error_it_names() {
-    let connect =
-        r#"let _ = tcp/Socket/connect(s, "h", 80, /std/time/Duration/zero)!; Io/Try/pure(())"#;
+    let connect = r#"let _ = tcp/Socket/connect(s, "h", tcp/Port/of(80), /std/time/Duration/zero)!; Io/Try/pure(())"#;
 
     each_fails(vec![
         (connect, denying(bare(), HostOp::DnsLookup)),
@@ -314,25 +313,25 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(with_peer(true), HostOp::SocketFinishConnect),
         ),
         (
-            r#"let _ = tcp/Socket/connect_tls(s, "h", 80, /std/time/Duration/zero)!; Io/Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect_tls(s, "h", tcp/Port/of(80), /std/time/Duration/zero)!; Io/Try/pure(())"#,
             denying(with_peer(false), HostOp::TlsStart),
         ),
         (
-            r#"let _ = tcp/Listener/listen(s, "h", 80)!; Io/Try/pure(())"#,
+            r#"let _ = tcp/Listener/listen(s, "h", tcp/Port/of(80))!; Io/Try/pure(())"#,
             denying(bare(), HostOp::SocketListen),
         ),
         (
-            r#"let l = tcp/Listener/listen(s, "h", 80)!;
+            r#"let l = tcp/Listener/listen(s, "h", tcp/Port/of(80))!;
                    let _ = tcp/Listener/accept(s, l)!;
                    Io/Try/pure(())"#,
             denying(bare(), HostOp::SocketAccept),
         ),
         (
-            r#"Io/Try/raise(tcp/Listener/serve_tls("h", 80, 0x[], 0x[], 8, (_) => Monad/pure(()))!)"#,
+            r#"Io/Try/raise(tcp/Listener/serve_tls("h", tcp/Port/of(80), 0x[], 0x[], 8, (_) => Monad/pure(()))!)"#,
             denying(bare(), HostOp::TlsServerConfig),
         ),
         (
-            r#"let c = tcp/Socket/connect(s, "h", 80, /std/time/Duration/zero)!; Io/finish(c)"#,
+            r#"let c = tcp/Socket/connect(s, "h", tcp/Port/of(80), /std/time/Duration/zero)!; Io/finish(c)"#,
             denying(with_peer(false), HostOp::HandleFinish),
         ),
     ]);
@@ -344,7 +343,7 @@ fn a_server_names_its_address_but_where_its_certificate_is_refused() {
     let source = r#"
         use /std/{Io, Show, print, tcp}
         let main() -> Io({}) =>
-            let ended = tcp/Listener/serve_tls("h", 80, 0x[], 0x[], 8, (_) => Io/pure(()))!;
+            let ended = tcp/Listener/serve_tls("h", tcp/Port/of(80), 0x[], 0x[], 8, (_) => Io/pure(()))!;
             print(Show/show(ended));
         main()"#;
 
@@ -386,7 +385,7 @@ impl HostFront for Unresolved {
 fn a_name_resolving_to_no_address_is_not_found() {
     assert_eq!(
         exit_code(
-            r#"let _ = tcp/Socket/connect(s, "h", 80, /std/time/Duration/zero)!; Io/Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect(s, "h", tcp/Port/of(80), /std/time/Duration/zero)!; Io/Try/pure(())"#,
             Unresolved { behind: bare() },
         ),
         2
@@ -759,9 +758,9 @@ fn told(program: &str) -> String {
 fn a_resource_used_past_its_scope_is_closed() {
     let read = r#"File/open(s, Path/of_str("a"), File/Mode/read())"#;
     let written = r#"File/open(s, Path/of_str("b"), File/Mode/write())"#;
-    let serial = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))"#;
+    let serial = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(Serial/Baud/of(9600)))"#;
     let child = r#"Proc/Child/spawn(s, Proc { ..Proc/of("x", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/piped() })"#;
-    let peer = r#"tcp/Socket/connect(s, "h", 80, /std/time/Duration/zero)"#;
+    let peer = r#"tcp/Socket/connect(s, "h", tcp/Port/of(80), /std/time/Duration/zero)"#;
     let uses = [
         (read, "Io/read(r, 8)"),
         (written, "Io/write(r, 0x[1])"),
@@ -776,7 +775,7 @@ fn a_resource_used_past_its_scope_is_closed() {
         (peer, "Io/read(r, 8)"),
         (peer, "Io/finish(r)"),
         (
-            r#"tcp/Listener/listen(s, "h", 80)"#,
+            r#"tcp/Listener/listen(s, "h", tcp/Port/of(80))"#,
             "Io/Try/scope((c) => Io/Try/bind(tcp/Listener/accept(c, r), (_) => Io/Try/pure(())))",
         ),
     ];

@@ -16,14 +16,14 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
     run_text(
         r#"
         use /std/{Str, Bytes, Show, Io, Proc}
-        use /std/tcp/{Socket}
+        use /std/tcp/{Socket, Port}
         use /std/ops/{Monad}
         let exchange(c: Socket) -> Io/Try(Io/Error, Bytes) =>
             let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
             let r = Io/Reader/new(c)!;
             Io/Reader/rest(r);
         let program() -> Io({}) =>
-            let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", 80, /std/time/Duration/zero)!; exchange(opened)))!;
+            let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", Port/of(80), /std/time/Duration/zero)!; exchange(opened)))!;
             match r
             | success(response) => Io/bind(Io/Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))

@@ -1,6 +1,6 @@
-use /std/{Nat, Str, Spell}
+use /std/{Str, Spell}
 use /std/ops/{Eql}
-use /std/tcp/{ports}
+use /std/tcp/{Port}
 
 --- The scheme, which decides the port when none is written and whether the connection is under TLS.
 pub induct Scheme: pub Type
@@ -25,11 +25,8 @@ satisfy Spell(Scheme) {
 }
 
 --- The port a scheme implies.
-pub let default_port(s: Scheme) -> Nat/Below(ports) =>
-    match s
-    | http() => Nat/Below/of(80)
-    | https() => Nat/Below/of(443)
-    end;
+pub let default_port(s: Scheme) -> Port =>
+    match s | http() => Port/of(80) | https() => Port/of(443) end;
 
 --- The scheme as a URL spells it.
 pub let to_str(s: Scheme) -> Str =>

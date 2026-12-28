@@ -1,0 +1,62 @@
+mod tests
+
+use /std/{Nat, Option, Hash, Show, Spell, Fmt}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/Bool/{Holds}
+
+--- The speed of a serial line, in bits a second. Which speeds a device runs at is its own, and `Serial/open` refuses one it does not.
+pub struct Baud: pub Type {
+    --- The number.
+    number: Nat,
+    --- Why a line may be set to it: a system's setting of 32 bits holds it, and it is not zero, which is how a line is hung up.
+    @settable: Holds(0 < number && number < Nat/pow(2, 32)),
+}
+
+satisfy Eql(Baud) {
+    ..
+}
+
+satisfy Eql/Lawful(Baud) {
+    ..
+}
+
+satisfy Cmp(Baud) {
+    ..
+}
+
+satisfy Ord(Baud) {
+    ..
+}
+
+satisfy Ord/Lawful(Baud) {
+    ..
+}
+
+satisfy Hash(Baud) {
+    ..
+}
+
+satisfy Hash/Key(Baud) {
+    ..
+}
+
+--- The number.
+satisfy Show(Baud) {
+    show(a) => Show/show(a.number),
+}
+
+--- As the call over its number that makes it: `Serial/Baud/of(9600)`.
+satisfy Spell(Baud) {
+    spell(a) => Fmt/render("Serial/Baud/of(#)")(a.number),
+}
+
+--- The speed `number`, under the evidence that a line may be set to it: a literal's is discharged where it is written, and a computed one's from the facts in scope.
+pub let of(number: Nat, @settable: Holds(0 < number && number < Nat/pow(2, 32))) -> Baud =>
+    Baud { number, @settable };
+
+--- The speed `number`, or `none` where no line is set to it.
+pub let try_of(number: Nat) -> Option(Baud) =>
+    match 0 < number && number < Nat/pow(2, 32)
+    | true => Option/some(of(number))
+    | false => Option/none()
+    end;

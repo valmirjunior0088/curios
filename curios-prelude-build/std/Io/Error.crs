@@ -1,8 +1,7 @@
 mod tests
 
 use /std/{Nat, Str, Option, Path, Show, Fmt}
-use /std/Bool/{Holds}
-use /std/tcp/{ports}
+use /std/tcp/{Port}
 
 --- Why a host operation failed: a named status, or `other` with the errno it carries.
 pub induct Reason: pub Type
@@ -141,7 +140,7 @@ pub induct Subject: pub Type
 --- A program to start, and the directory it was to start in where one is named. The system answers one code whichever of the two it could not use, so a failure names both.
 | program(Path, within: Option(Path))
 --- A host and a port, to connect to or to listen at.
-| address(host: Str, port: Nat, @below: Holds(port < ports))
+| address(host: Str, port: Port)
 end
 
 pub use Subject/*

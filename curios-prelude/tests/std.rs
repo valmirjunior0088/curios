@@ -70,6 +70,8 @@ claims! {
     io_try => ["Io", "Try"],
     program => ["Program"],
     cli => ["Cli"],
+    tcp_port => ["tcp", "Port"],
+    serial_baud => ["Serial", "Baud"],
     http => ["http"],
     http_client => ["http", "Client"],
     tui => ["Tui"],

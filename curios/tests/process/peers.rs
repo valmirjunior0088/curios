@@ -19,7 +19,7 @@ use {
 /// A server that holds as many connections at once as it is given arguments. Its handler holds a file open for as long as its peer stays, so a connection costs two descriptors, and says `open` once it has the file, or else what kept it from it.
 const SERVER: &str = r#"
 use /std/{Str, List, Show, File, Path, Proc, Io}
-use /std/tcp/{Listener, Socket}
+use /std/tcp/{Listener, Socket, Port}
 
 let handler(c: Socket) -> Io({}) =>
     let held =
@@ -41,7 +41,7 @@ let main() -> Io({}) =>
     match List/length(arguments)
     | 0 => /std/print("no connection to hold")
     | n + 1 =>
-        let why = Listener/serve("127.0.0.1", ${port}, n + 1, handler)!;
+        let why = Listener/serve("127.0.0.1", Port/of(${port}), n + 1, handler)!;
         /std/print(Show/show(why))
     end;
 main()
@@ -324,7 +324,7 @@ fn a_peer_that_never_pauses_does_not_outlast_a_timeout() {
         while met.write_all(&[b'a'; 1 << 16]).is_ok() {}
     });
     let connected = fill!(
-        r#"/std/tcp/Socket/connect(s, "127.0.0.1", ${port}, /std/time/Duration/zero)!"#,
+        r#"/std/tcp/Socket/connect(s, "127.0.0.1", /std/tcp/Port/of(${port}), /std/time/Duration/zero)!"#,
         port
     );
 

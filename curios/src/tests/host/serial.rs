@@ -16,7 +16,7 @@ fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
         let port: Path = Path/of_str("/dev/ttyUSB0");
         let custom: Serial/Config =
             Serial/Config {
-                baud = 9600,
+                baud = Serial/Baud/of(9600),
                 data_bits = Serial/DataBits/seven(),
                 parity = Serial/Parity/even(),
                 stop_bits = Serial/StopBits/two(),
@@ -27,7 +27,7 @@ fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
                 let _ = Serial/open(scope, port, c)!;
                 Io/Try/pure(()));
         let program() -> Io/Try(Io/Error, {}) =>
-            let _ = open_close(Serial/config(115200))!;
+            let _ = open_close(Serial/config(Serial/Baud/of(115200)))!;
             open_close(custom);
         let entry() -> /std/Io({}) =>
             match Io/Try/run(program())!
@@ -64,7 +64,7 @@ fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
             let _ = Io/flush(s)!;
             Io/Try/pure(Option/unwrap_or(line, 0x[]));
         let program() -> Io({}) =>
-            let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))!; exchange(opened)))!;
+            let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(Serial/Baud/of(115200)))!; exchange(opened)))!;
             match r
             | success(line) => Io/bind(Io/Try/run(Io/write(Proc/stdout, line)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))
@@ -91,7 +91,7 @@ fn a_scope_closes_its_port_without_a_drain() {
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             Io/Try/raise(Io/Error/of(Io/Error/not_found()));
         let program() -> Io({}) =>
-            let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))!; failing(opened)))!;
+            let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(Serial/Baud/of(115200)))!; failing(opened)))!;
             match r
             | success(_) => /std/print("drained")
             | failure(e) => /std/print(Show/show(e))
@@ -123,7 +123,7 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
             let line = Io/Reader/line(input)!;
             Io/Try/pure(Option/unwrap_or(line, 0x[]));
         let program() -> Io({}) =>
-            let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))!; reset(opened)))!;
+            let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(Serial/Baud/of(115200)))!; reset(opened)))!;
             match r
             | success(line) => Io/bind(Io/Try/run(Io/write(Proc/stdout, line)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))
@@ -142,22 +142,19 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
     );
 }
 
-// An unscripted device is `not_found`. A frame or a speed outside the row's ranges is one no `Serial/Config` holds: five data bits, a speed of zero and one past 32 bits are refused where they are written, and a speed read at run time is taken under a guard.
+// An unscripted device is `not_found`. A frame or a speed outside the row's ranges is one no `Serial/Config` holds: five data bits, a speed of zero and one past 32 bits are refused where they are written, and a speed read at run time is decided by `Baud/try_of`.
 #[test]
 fn opens_are_refused_by_name() {
     let source = r#"
         use /std/{Nat, Option, Str, Result, Show, Io, Path, Serial}
         let elsewhere: Path = Path/of_str("/dev/ttyACM9");
-        let _fastest: Serial/Config = Serial/config(4294967295);
+        let _fastest: Serial/Config = Serial/config(Serial/Baud/of(4294967295));
         let _read(speed: Nat) -> Option(Serial/Config) =>
-            match 0 < speed && speed < Nat/pow(2, 32)
-            | true => Option/some(Serial/config(speed))
-            | false => Option/none()
-            end;
+            Option/map(Serial/Baud/try_of(speed), Serial/config);
         let shown(@A: Type, r: Result(Io/Error, A)) -> Str =>
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
         let program() -> Io({}) =>
-            let missing = Io/Try/run(Io/Try/scope((scope) => let _ = Serial/open(scope, elsewhere, Serial/config(9600))!; Io/Try/pure(())))!;
+            let missing = Io/Try/run(Io/Try/scope((scope) => let _ = Serial/open(scope, elsewhere, Serial/config(Serial/Baud/of(9600)))!; Io/Try/pure(())))!;
             /std/print(shown(missing));
         program()
         "#;
@@ -171,7 +168,7 @@ fn opens_are_refused_by_name() {
     let framed = error(
         r#"
         use /std/{Io, Serial}
-        let framed: Serial/Config = Serial/Config { ..Serial/config(9600), data_bits = 5 };
+        let framed: Serial/Config = Serial/Config { ..Serial/config(Serial/Baud/of(9600)), data_bits = 5 };
         Io/pure(())
         "#,
     );
@@ -181,13 +178,13 @@ fn opens_are_refused_by_name() {
         let refused = error(&fill!(
             r#"
             use /std/{Io, Serial}
-            let set: Serial/Config = Serial/config(${speed});
+            let set: Serial/Config = Serial/config(Serial/Baud/of(${speed}));
             Io/pure(())
             "#,
             speed
         ));
         assert!(
-            refused.contains("of `Serial/config` was not discharged"),
+            refused.contains("of `Serial/Baud/of` was not discharged"),
             "{refused}"
         );
     }

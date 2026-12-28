@@ -1,0 +1,24 @@
+-- `/std/tcp/Port`: a number decided as a port as the program runs, and what a map and a report make of one.
+use /std/{Nat, Option, Map, Show, Spell, Test}
+use /std/tcp/{Port}
+
+test a_number_is_decided_as_the_program_runs =>
+    let read = (number: Nat) => Option/map(Port/try_of(number), (found) => found.number);
+    Test/all([
+        Test/equal(read(0), Option/some(0)),
+        Test/equal(read(65535), Option/some(65535)),
+        Test/equal(read(65536), Option/none())]);
+
+-- One compares, orders, shows and keys as its number, and spells as the call over it that makes it.
+test one_stands_for_its_number_as_a_key_and_in_a_report =>
+    let low = Port/of(80);
+    let high = Port/of(8080);
+    let held = Map/of_list([(high, "high"), (low, "low")]);
+    Test/all([
+        Test/equal(low, Port/of(80)),
+        Test/assert("two apart are unequal", low != high),
+        Test/assert("the smaller number comes first", low < high),
+        Test/equal(Map/try_get(held, high), Option/some("high")),
+        Test/equal(Map/values(held), ["low", "high"]),
+        Test/equal(Show/show(low), "80"),
+        Test/equal(Spell/spell(low), "Port/of(80)")]);

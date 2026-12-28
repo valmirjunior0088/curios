@@ -1,6 +1,5 @@
-use /std/{Nat, Str, Bytes, List, Io}
-use /std/Bool/{Holds}
-use /std/tcp/{ports}
+use /std/{Str, Bytes, List, Io}
+use /std/tcp/{Port}
 use /std/internal/{Status}
 
 --- Look this host and port up: `ok` beside every address found, or the status of the failure. The host answers it later, so the call suspends while the lookup runs.
@@ -9,10 +8,9 @@ foreign dns_lookup(Bytes, Nat) -> {status: Nat, addresses: List(Bytes)};
 --- Every address `host` resolves to, with `port`, as the socket operations take them and in the order to try them: IPv6 and IPv4 in turn, each in the system's order, `first` being the one the system puts first and `rest` those after it. The lookup waits by suspending. A name that resolves to no address names nothing a socket can reach, and is `not_found`; one the resolver could not look up is `lookup_failed`.
 pub let resolve_each(
     host: Str,
-    port: Nat,
-    @_: Holds(port < ports),
+    port: Port,
 ) -> Io/Try(Io/Error, {first: Bytes, rest: List(Bytes)}) =>
-    let reply = dns_lookup(Str/to_bytes(host), port)!;
+    let reply = dns_lookup(Str/to_bytes(host), port.number)!;
     let () = Status/succeeded(reply.status)!;
     match reply.addresses
     | [a, ..more] => Io/Try/pure((first = a, rest = more))
@@ -20,6 +18,6 @@ pub let resolve_each(
     end;
 
 --- The first address `host` resolves to, with `port`: what a listener binds.
-pub let resolve(host: Str, port: Nat, @below: Holds(port < ports)) -> Io/Try(Io/Error, Bytes) =>
+pub let resolve(host: Str, port: Port) -> Io/Try(Io/Error, Bytes) =>
     let found = resolve_each(host, port)!;
     Io/Try/pure(found.first);

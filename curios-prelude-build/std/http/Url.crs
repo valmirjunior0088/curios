@@ -5,16 +5,14 @@ pub use Scheme/{let Scheme}
 use /std/{Bytes, Byte, Char, Str, Nat, Bool, List, Option, Result, Parse, Spell, Fmt}
 use /std/ops/{Eql}
 use /std/http/{Field}
-use /std/tcp/{ports}
+use /std/tcp/{Port}
 use /std/Bool/{True, False, Holds}
 
---- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `try_of_str` or `of_str` read, `resolve` resolved or `with_query` rebuilt: it names a host, by a registered name or an address, held under one spelling of the many it may be written in, its port is one, no part of it holds a space, a control octet or an octet past ASCII, and its path and its query hold what RFC 3986 writes as itself there and every other octet as `%` and two hexadecimal digits, so it is written as it is held.
+--- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `try_of_str` or `of_str` read, `resolve` resolved or `with_query` rebuilt: it names a host, by a registered name or an address, held under one spelling of the many it may be written in, no part of it holds a space, a control octet or an octet past ASCII, and its path and its query hold what RFC 3986 writes as itself there and every other octet as `%` and two hexadecimal digits, so it is written as it is held.
 pub struct Url: Type {
     scheme: Scheme,
     host: Str,
-    port: Nat,
-    --- Why the port is one.
-    @below: Holds(port < ports),
+    port: Port,
     path: Str,
     --- As written after `?`, where there is one.
     query: Option(Str),
@@ -37,8 +35,8 @@ pub let host(u: Url) -> Str =>
     u.host;
 
 --- The port of `u`: the one written, or its scheme's where none was.
-pub let port(u: Url) -> Nat/Below(ports) =>
-    Nat/Below/of(u.port);
+pub let port(u: Url) -> Port =>
+    u.port;
 
 --- The path of `u`, `/` where none was written.
 pub let path(u: Url) -> Str =>
@@ -88,7 +86,7 @@ let significant(digits: Str) -> Nat =>
     end;
 
 -- The port after a `:`: its digits up to where the authority ends. No digit is no port written, as RFC 3986 §3.2.3 reads an empty one, and a number no port holds is refused here rather than at the connection.
-let port_number() -> Parse(Str, Option(Nat/Below(ports))) =>
+let port_number() -> Parse(Str, Option(Port)) =>
     let _ = Parse/str/expect(':')!;
     let digits = Parse/str/take_while(Char/is_ascii_digit)!;
     let next = Parse/str/peek()!;
@@ -103,7 +101,7 @@ let port_number() -> Parse(Str, Option(Nat/Below(ports))) =>
     | Str/is_empty(digits) => Parse/pure(Option/none())
     | 5 < significant(digits) => Parse/fail("a port is at most 65535")
     | let some(n) = Nat/try_of_str(digits) =>
-        match Nat/Below/try_of(ports, n)
+        match Port/try_of(n)
         | some(written) => Parse/pure(Option/some(written))
         | none() => Parse/fail("a port is at most 65535")
         end
@@ -111,7 +109,7 @@ let port_number() -> Parse(Str, Option(Nat/Below(ports))) =>
     end;
 
 -- The port written after a host, which ends the authority where there is none.
-let port_part() -> Parse(Str, Option(Nat/Below(ports))) =>
+let port_part() -> Parse(Str, Option(Port)) =>
     let next = Parse/str/peek()!;
     match next
     | some(c), Char/to_nat(c) == ':' => port_number()
@@ -306,7 +304,7 @@ let registered_name() -> Parse(Str, Str) =>
     end;
 
 -- A host and the port written after it (RFC 3986 §3.2): an IPv6 address in brackets, or a registered name, an IPv4 address among them. The one reading of an authority, a URL's and a `Host` field's.
-let authority() -> Parse(Str, {Str, Option(Nat/Below(ports))}) =>
+let authority() -> Parse(Str, {Str, Option(Port)}) =>
     let next = Parse/str/peek()!;
     let named =
         match next
@@ -316,7 +314,7 @@ let authority() -> Parse(Str, {Str, Option(Nat/Below(ports))}) =>
     let written = port_part()!;
     Parse/pure((named, written));
 
-let whole_authority() -> Parse(Str, {Str, Option(Nat/Below(ports))}) =>
+let whole_authority() -> Parse(Str, {Str, Option(Port)}) =>
     let read = authority()!;
     let () = Parse/eof()!;
     Parse/pure(read);
@@ -360,7 +358,7 @@ let url() -> Parse(Str, Url) =>
     -- A fragment is dropped, and is a part of the text read all the same: one holding what no part may is refused as the others are.
     let fragment = Parse/str/rest()!;
     let _ = part(fragment)!;
-    Parse/pure(Url { scheme = s, host = named, port = p.number, path = pa, query = q });
+    Parse/pure(Url { scheme = s, host = named, port = p, path = pa, query = q });
 
 --- `s` read as a URL, or why it is not: a scheme other than `http` and `https`, a missing host, one that is neither a registered name nor an IPv6 address in brackets (§3.2.2), a name that ends in a number and is no IPv4 address, as `example.255` and `256.1.1.1` are, user information before it, a port that is no number of at most 65535, a space, a control octet or an octet past ASCII, or a path or a query holding an octet RFC 3986 writes percent-encoded there or a `%` before anything but two hexadecimal digits (§2.1, §3.3, §3.4). A port left empty, as in `http://h:/`, is the scheme's.
 pub let try_of_str(s: Str) -> Result(Parse/Error, Url) =>
@@ -381,17 +379,17 @@ pub let of_str(s: Str, @ok: Valid(s)) -> Url =>
     | failure(_) => match ok end
     end;
 
-let port_str(s: Scheme, p: Nat) -> Str =>
-    match p == Scheme/default_port(s).number
+let port_str(s: Scheme, p: Port) -> Str =>
+    match p == Scheme/default_port(s)
     | true => ""
-    | false => Str/concat(":", Nat/to_str(p))
+    | false => Str/concat(":", Nat/to_str(p.number))
     end;
 
 let query_str(q: Option(Str)) -> Str =>
     match q | some(s) => Str/concat("?", s) | none() => "" end;
 
 -- The text of a URL of these parts, which `try_of_str` reads back where each is a URL's.
-let written(s: Scheme, named: Str, p: Nat, pa: Str, q: Option(Str)) -> Str =>
+let written(s: Scheme, named: Str, p: Port, pa: Str, q: Option(Str)) -> Str =>
     Str/flatten([Scheme/to_str(s), "://", named, port_str(s, p), pa, query_str(q)]);
 
 --- The URL as text.

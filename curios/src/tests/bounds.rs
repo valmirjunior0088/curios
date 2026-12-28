@@ -2696,14 +2696,14 @@ fn a_logarithm_of_zero_is_refused_where_it_is_written() {
     .expect("a length in bits is total");
 }
 
-/// A port is a number below how many there are, and one past the last is refused where it is written: `Socket/connect` at port 70000 names the bound nothing discharged, where it once reached the host and failed as a name that resolves to nothing. A number met as the program runs is refused as well, and taken under the guard its refusal names.
+/// A port is a number its sixteen bits hold, and one past them is refused where it is written: `Port/of(80800)` names the bound nothing discharged, where such a number once reached the host and failed as a name that resolves to nothing. A number met as the program runs is no port: its refusal names `Port/try_of`, which decides it, and a guard says it as well.
 #[test]
 fn a_port_past_sixteen_bits_is_refused_where_it_is_written() {
     let dialled = |body: &str| {
         typecheck(&fill!(
             r#"
             use /std/{Nat, Io}
-            use /std/tcp/{Socket, ports}
+            use /std/tcp/{Socket, Port}
             use /std/time/{Duration}
             let dial(s: Io/Scope, n: Nat) -> Io/Try(Io/Error, Socket) =>
                 ${body};
@@ -2712,57 +2712,80 @@ fn a_port_past_sixteen_bits_is_refused_where_it_is_written() {
             body
         ))
     };
-
-    for (port, asked) in [
-        (
-            "70000",
-            "nothing discharged `/std/Bool/Holds(70000 < ports)`",
-        ),
-        (
-            "65536",
-            "nothing discharged `/std/Bool/Holds(65536 < ports)`",
-        ),
-        ("n", "guard the call with `n < ports`"),
-    ] {
-        let refused = dialled(&fill!(
+    let at = |port: &str| {
+        dialled(&fill!(
             r#"Socket/connect(s, "example.com", ${port}, Duration/zero)"#,
             port
         ))
-        .expect_err("nothing says that it is a port");
+    };
+
+    for port in ["Port/of(80800)", "Port/of(65536)", "Port/of(n)"] {
+        let refused = at(port).expect_err("nothing says that it is a port");
         assert!(
-            refused.contains("of `Socket/connect` was not discharged"),
+            refused.contains("of `Port/of` was not discharged"),
             "{refused}"
         );
-        assert!(refused.contains(asked), "{refused}");
     }
+    let computed = at("n").expect_err("a number is no port");
+    assert!(computed.contains("`Port/try_of` makes it a"), "{computed}");
 
-    dialled(r#"Socket/connect(s, "example.com", 65535, Duration/zero)"#)
-        .expect("the last port is one");
-    dialled(
-        r#"match n < ports
-                | true => Socket/connect(s, "example.com", n, Duration/zero)
+    at("Port/of(65535)").expect("the last port is one");
+    for decided in [
+        r#"match Port/try_of(n)
+                | some(port) => Socket/connect(s, "example.com", port, Duration/zero)
+                | none() => Io/Try/raise(Io/Error/of(Io/Error/not_found()))
+                end"#,
+        r#"match n < Nat/pow(2, 16)
+                | true => Socket/connect(s, "example.com", Port/of(n), Duration/zero)
                 | false => Io/Try/raise(Io/Error/of(Io/Error/not_found()))
                 end"#,
-    )
-    .expect("a guard says that it is a port");
+    ] {
+        dialled(decided).expect("what the run decides is a port");
+    }
 }
 
-/// A port keeps its bound under a name, read off a URL whose representation the program cannot open; and a refused bound's report names the field of a field, and no value past what that field states.
+/// A port and a count beside it are two types, so the two exchanged are refused, naming the port, whether each is written as what it was meant for or both as numbers: a numeral is no port, since a call that exchanged two would pass by it.
+#[test]
+fn a_port_and_a_count_exchanged_are_refused() {
+    let serving = |arguments: &str| {
+        typecheck(&fill!(
+            r#"
+            use /std/{Io}
+            use /std/tcp/{Listener, Socket, Port}
+            let served(handler: (Socket) -> Io({})) -> Io(Io/Error) =>
+                Listener/serve("0.0.0.0", ${arguments}, handler);
+            Io/pure(())
+            "#,
+            arguments
+        ))
+    };
+
+    serving("Port/of(8080), 8").expect("the port, then the count");
+    for exchanged in ["8, Port/of(8080)", "8, 8080"] {
+        let refused = serving(exchanged).expect_err("a count is no port");
+        assert!(
+            refused.contains("expected: `Port`"),
+            "{exchanged}: {refused}"
+        );
+    }
+}
+
+/// A port's number keeps its bound under a name, read off a URL whose representation the program cannot open; and a refused bound's report names the field of a field, and no value past what that field states.
 #[test]
 fn a_number_named_ahead_of_its_bound_keeps_it() {
     typecheck(
         r#"
-        use /std/{Io}
-        use /std/tcp/{Socket}
+        use /std/{Nat, Io}
+        use /std/Bool/{Holds}
         use /std/http/{Url}
-        use /std/time/{Duration}
-        let dial(s: Io/Scope, u: Url) -> Io/Try(Io/Error, Socket) =>
+        let ask(n: Nat, @_: Holds(n < Nat/pow(2, 16))) -> Nat => n;
+        let read(u: Url) -> Nat =>
             let p = Url/port(u).number;
-            Socket/connect(s, "example.com", p, Duration/zero);
+            ask(p);
         Io/pure(())
         "#,
     )
-    .expect("the port is one under its name");
+    .expect("the number is a port's under its name");
 
     let refused = typecheck(
         r#"

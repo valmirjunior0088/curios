@@ -251,8 +251,8 @@ fn a_terminal_is_closed() {
 #[test]
 fn a_connection_is_closed() {
     swept(
-        "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect(s, "example.com", 80, /std/time/Duration/zero)"#),
+        "use /std/tcp/{Socket, Port}",
+        &opening(r#"Socket/connect(s, "example.com", Port/of(80), /std/time/Duration/zero)"#),
         || MockHost::builder().net([("example.com:80", "pong")]),
         true,
     );
@@ -262,8 +262,8 @@ fn a_connection_is_closed() {
 #[test]
 fn a_connection_that_waits_to_be_made_is_closed() {
     swept(
-        "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect(s, "example.com", 80, /std/time/Duration/zero)"#),
+        "use /std/tcp/{Socket, Port}",
+        &opening(r#"Socket/connect(s, "example.com", Port/of(80), /std/time/Duration/zero)"#),
         || {
             MockHost::builder()
                 .net([("example.com:80", "pong")])
@@ -279,10 +279,10 @@ fn a_connect_that_is_cut_keeps_nothing_in_a_scope_that_goes_on() {
     let compiled = compile(
         r#"
         use /std/{Io}
-        use /std/tcp/{Socket}
+        use /std/tcp/{Socket, Port}
         use /std/time/{Duration}
         let connecting(s: Io/Scope) -> Io/Try(Io/Error, Socket) =>
-            Socket/connect(s, "example.com", 80, Duration/zero);
+            Socket/connect(s, "example.com", Port/of(80), Duration/zero);
         let twice(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
             let _ = Io/timeout(Duration/of_millis(5), Io/Try/run(connecting(s)))!;
             let c = connecting(s)!;
@@ -314,8 +314,8 @@ fn a_connect_that_is_cut_keeps_nothing_in_a_scope_that_goes_on() {
 #[test]
 fn connections_tried_beside_each_other_are_closed() {
     swept(
-        "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect(s, "example.com", 80, /std/time/Duration/zero)"#),
+        "use /std/tcp/{Socket, Port}",
+        &opening(r#"Socket/connect(s, "example.com", Port/of(80), /std/time/Duration/zero)"#),
         || {
             MockHost::builder()
                 .resolving("example.com", ["first.example", "second.example"])
@@ -332,10 +332,10 @@ fn a_timeout_closes_every_address_under_way() {
     let compiled = compile(
         r#"
         use /std/{Str, Io}
-        use /std/tcp/{Socket}
+        use /std/tcp/{Socket, Port}
         use /std/time/{Duration}
         let connecting(s: Io/Scope, host: Str) -> Io/Try(Io/Error, Socket) =>
-            Socket/connect(s, host, 80, Duration/of_millis(250));
+            Socket/connect(s, host, Port/of(80), Duration/of_millis(250));
         let twice(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
             let _ = Io/timeout(Duration/of_millis(300), Io/Try/run(connecting(s, "silent.example")))!;
             let c = connecting(s, "example.com")!;
@@ -368,9 +368,9 @@ fn a_timeout_closes_every_address_under_way() {
 /// A connection made in a scope whose body writes a message and ends it, beside a branch that yields a pass for each of its arguments and then answers, which drops the scope wherever it waits by then.
 const CONNECTION_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc}
-    use /std/tcp/{Socket}
+    use /std/tcp/{Socket, Port}
     let ending(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
-        let c = Socket/connect(s, "example.com", 80, /std/time/Duration/zero)!;
+        let c = Socket/connect(s, "example.com", Port/of(80), /std/time/Duration/zero)!;
         let () = Io/write(c, 0x[0x61])!;
         Io/finish(c);
     let connected() -> Io({}) =>
@@ -416,8 +416,10 @@ fn a_connection_whose_finish_is_cut_is_still_closed() {
 #[test]
 fn a_tls_connection_is_closed() {
     swept(
-        "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect_tls(s, "secure.example", 443, /std/time/Duration/zero)"#),
+        "use /std/tcp/{Socket, Port}",
+        &opening(
+            r#"Socket/connect_tls(s, "secure.example", Port/of(443), /std/time/Duration/zero)"#,
+        ),
         || MockHost::builder().net([("secure.example:443", "pong")]),
         true,
     );
@@ -426,8 +428,8 @@ fn a_tls_connection_is_closed() {
 #[test]
 fn a_listener_is_closed() {
     swept(
-        "use /std/tcp/{Listener}",
-        &opening(r#"Listener/listen(s, "0.0.0.0", 8080)"#),
+        "use /std/tcp/{Listener, Port}",
+        &opening(r#"Listener/listen(s, "0.0.0.0", Port/of(8080))"#),
         MockHost::builder,
         true,
     );
@@ -436,9 +438,9 @@ fn a_listener_is_closed() {
 #[test]
 fn an_accepted_connection_is_closed() {
     swept(
-        "use /std/tcp/{Listener}",
+        "use /std/tcp/{Listener, Port}",
         &opening(
-            r#"Io/Try/bind(Listener/listen(s, "0.0.0.0", 8080), (l) => Listener/accept(s, l))"#,
+            r#"Io/Try/bind(Listener/listen(s, "0.0.0.0", Port/of(8080)), (l) => Listener/accept(s, l))"#,
         ),
         || MockHost::builder().inbound(["ping"]),
         true,
@@ -449,8 +451,8 @@ fn an_accepted_connection_is_closed() {
 #[test]
 fn served_connections_are_closed() {
     swept(
-        "use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
-        r#"Io/Try/raise(Listener/serve("0.0.0.0", 8080, 8, (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
+        "use /std/tcp/{Listener, Port}\n        use /std/ops/{Monad}",
+        r#"Io/Try/raise(Listener/serve("0.0.0.0", Port/of(8080), 8, (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
@@ -459,14 +461,14 @@ fn served_connections_are_closed() {
 /// A server over `serve` whose handler waits an hour, beside a branch that yields a pass for each of its arguments and then answers, which drops the server wherever it waits by then.
 const SERVER_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc}
-    use /std/tcp/{Listener, Socket}
+    use /std/tcp/{Listener, Socket, Port}
     use /std/time/{Duration}
     use /std/ops/{Monad}
     let handler(c: Socket) -> Io({}) =>
         Monad/lift(Io/sleep(Duration/of_secs(3600)));
     let served() -> Io({}) =>
         Io/bind(
-            Listener/serve("0.0.0.0", 8080, 8, handler),
+            Listener/serve("0.0.0.0", Port/of(8080), 8, handler),
             (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
@@ -500,11 +502,11 @@ fn a_server_cut_at_any_pass_leaves_no_connection_open() {
 #[test]
 fn served_tls_connections_and_their_configuration_are_closed() {
     swept(
-        "use /std/{Str}\n        use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
+        "use /std/{Str}\n        use /std/tcp/{Listener, Port}\n        use /std/ops/{Monad}",
         r#"Io/Try/raise(
                 Listener/serve_tls(
                     "0.0.0.0",
-                    8443,
+                    Port/of(8443),
                     Str/to_bytes("CERT"),
                     Str/to_bytes("KEY"),
                     8,
@@ -518,7 +520,9 @@ fn served_tls_connections_and_their_configuration_are_closed() {
 fn a_serial_port_is_closed() {
     swept(
         "use /std/{Serial, Path}",
-        &opening(r#"Serial/open(s, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))"#),
+        &opening(
+            r#"Serial/open(s, Path/of_str("/dev/ttyUSB0"), Serial/config(Serial/Baud/of(115200)))"#,
+        ),
         || MockHost::builder().serial([("/dev/ttyUSB0", vec!["OK\r\n"])]),
         true,
     );
@@ -627,7 +631,7 @@ fn a_sleep_leaves_no_deadline() {
 fn an_accept_lets_what_waits_beside_it_run() {
     let source = r#"
         use /std/{Io, print}
-        use /std/tcp/{Listener}
+        use /std/tcp/{Listener, Port}
         use /std/ops/{Monad}
         let three(s: Io/Scope, l: Listener) -> Io/Try(Io/Error, {}) =>
             let _ = Listener/accept(s, l)!;
@@ -636,7 +640,7 @@ fn an_accept_lets_what_waits_beside_it_run() {
             Io/Try/pure(());
         let program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
-                let l = Listener/listen(s, "0.0.0.0", 8080)!;
+                let l = Listener/listen(s, "0.0.0.0", Port/of(8080))!;
                 let first =
                     Io/select([
                         Io/bind(Io/Try/run(three(s, l)), (_) => Io/pure("every accept")),

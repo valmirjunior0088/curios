@@ -92,7 +92,7 @@ fn a_field_the_renderer_writes_itself_is_refused_where_it_is_written() {
 const SERVER: &str = r#"
     use /std/{Str, Bytes, Nat, Show, Io}
     use /std/ops/{Monad}
-    use /std/tcp/{Listener, Socket}
+    use /std/tcp/{Listener, Socket, Port}
     use /std/http/{Server, Request, Response, Url}
     let work(r: Request) -> Io/Try(Io/Error, Response) =>
         let said =
@@ -113,7 +113,7 @@ const SERVER: &str = r#"
         end;
     let session() -> Io/Try(Io/Error, {}) =>
         Io/Try/scope((s) =>
-            let l = Listener/listen(s, "0.0.0.0", 8080)!;
+            let l = Listener/listen(s, "0.0.0.0", Port/of(8080))!;
             let c = Listener/accept(s, l)!;
             let _ = Server/answer(Server/default, Url/Scheme/http(), handler)(c)!;
             Monad/lift(Io/close(c)));
@@ -416,7 +416,7 @@ fn a_reply_is_written_finished_and_read_past_before_the_close(server: &Compiled)
 const HOLDING: &str = r#"
     use /std/{Str, Bytes, Nat, Int, Show, Io}
     use /std/time/{Duration, Instant}
-    use /std/tcp/{Listener}
+    use /std/tcp/{Listener, Port}
     use /std/http/{Server, Request, Response, Url}
     let server: Server =
         Server { ..Server/default, quiet = Duration/of_secs(3) };
@@ -431,7 +431,7 @@ const HOLDING: &str = r#"
         end;
     let session() -> Io/Try(Io/Error, Nat) =>
         Io/Try/scope((s) =>
-            let l = Listener/listen(s, "0.0.0.0", 8080)!;
+            let l = Listener/listen(s, "0.0.0.0", Port/of(8080))!;
             let c = Listener/accept(s, l)!;
             let from = Instant/now()!;
             let () = Server/answer(server, Url/Scheme/http(), handler)(c)!;

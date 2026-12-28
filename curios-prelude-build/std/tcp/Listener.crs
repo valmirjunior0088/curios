@@ -1,6 +1,6 @@
 use /std/{Nat, Bytes, Str, Bool, Result, Box, Io}
 use /std/Bool/{Holds}
-use /std/tcp/{Socket, owned, ports}
+use /std/tcp/{Socket, Port, owned}
 use /std/tcp/resolve/{resolve}
 use /std/internal/{Handle, Status, naming}
 
@@ -19,12 +19,7 @@ let listening(addr: Bytes) -> Io/Try(Io/Error, Handle) =>
     Io/Try/pure(reply.handle);
 
 --- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket. A name is bound at the first address the system answers for it and at no other, so a listener at `localhost` may take no connection to `127.0.0.1`: where it matters which, give the address. One that is no address of this machine's is `address_not_here()`. One at `::` takes a connection to any address of this machine, an IPv4 one among them, and one at `0.0.0.0` to any IPv4 one alone.
-pub let listen(
-    s: Io/Scope,
-    host: Str,
-    port: Nat,
-    @below: Holds(port < ports),
-) -> Io/Try(Io/Error, Listener) =>
+pub let listen(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Listener) =>
     let h = naming(Io/Error/address(host, port), Io/Try/bind(resolve(host, port), listening))!;
     let closing = Io/defer(s, Io/close(h))!;
     Io/Try/pure(Listener { handle = h, closing = closing });
@@ -142,8 +137,7 @@ let ended(attempt: Io/Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
 let listened(
     s: Io/Scope,
     host: Str,
-    port: Nat,
-    @below: Holds(port < ports),
+    port: Port,
     connections: Nat,
     ready: (Socket) -> Io(Bool),
     handler: (Socket) -> Io({}),
@@ -155,8 +149,7 @@ let listened(
 --- Every connection to `host` at `port`, bound as `listen` binds it, handed to `handler` in a branch of its own, `connections` of them at once and no more: at that many none is accepted until one ends, and what connects meanwhile waits in the system's queue, told nothing. An accept that fails, as one does where the program is out of descriptors, is tried again when a connection ends, and ends the serving where none is open. The answer is why the serving stopped, that failure or the one that kept it from starting: a server stops for no other reason, so it has no other answer. A connection is closed once `handler` has answered and its peer told nothing, so a handler ends its message and its connection as `Socket`'s `Io/Finish` says. The serving runs in a scope of its own: a child of a scope around it is not waited for, and the listener is closed however the serving ends.
 pub let serve(
     host: Str,
-    port: Nat,
-    @below: Holds(port < ports),
+    port: Port,
     connections: Nat,
     @_: Holds(0 < connections),
     handler: (Socket) -> Io({}),
@@ -178,8 +171,7 @@ foreign tls_server_config(Bytes, Bytes) -> {status: Nat, handle: Handle};
 --- `serve` under TLS, every connection upgraded with `cert` and `key` before `handler` sees it. A connection whose upgrade cannot start is closed with nothing said, and `handler` never sees it. The handshake is made by the first read, write or finish of the connection, so a handshake that fails is that call's failure, in `handler`, and a peer that never makes it is waited on there: bound that call with `Io/timeout`, and each one after it too until one has gone through. A handler that answers without `Io/finish` leaves its peer a message cut short.
 pub let serve_tls(
     host: Str,
-    port: Nat,
-    @below: Holds(port < ports),
+    port: Port,
     cert: Bytes,
     key: Bytes,
     connections: Nat,
