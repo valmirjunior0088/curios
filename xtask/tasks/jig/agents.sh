@@ -9,7 +9,8 @@ cd "$(git rev-parse --show-toplevel)"
 wrong=$(mktemp)
 places=$(mktemp)
 agent_files=$(mktemp)
-trap 'rm -f "$wrong" "$places" "$agent_files"' EXIT
+listed=$(mktemp)
+trap 'rm -f "$wrong" "$places" "$agent_files" "$listed"' EXIT
 
 while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
     printf '%s\n' "$1" >> "$agent_files"
@@ -76,13 +77,16 @@ spans() {
 top=$(tracked | awk -F/ '{ print $1 }' | sort -u)
 
 while IFS= read -r file; do
-    globs "$file" | while IFS= read -r glob; do
+    # Each list is written whole before it is read: a file that cannot be opened ends the step, where a pipe would lose the failure.
+    globs "$file" > "$listed"
+    while IFS= read -r glob; do
         if [ -z "$(git ls-files -- ":(glob)$glob" | head -n 1)" ]; then
             echo "$file: the glob \`$glob\` matches no tracked file" >> "$wrong"
         fi
-    done
+    done < "$listed"
 
-    spans "$file" | while IFS= read -r text; do
+    spans "$file" > "$listed"
+    while IFS= read -r text; do
         case $text in
             *[[:space:]]* | *[\<\>*{}\$\|]* | *…*) continue ;;
         esac
@@ -104,7 +108,7 @@ while IFS= read -r file; do
         if ! git check-ignore "$path" "$path/-" > /dev/null; then
             echo "$file: the path \`$text\` is not in the tree" >> "$wrong"
         fi
-    done
+    done < "$listed"
 done < "$agent_files"
 
 if [ -s "$wrong" ]; then

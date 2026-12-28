@@ -8,7 +8,8 @@ cd "$(git rev-parse --show-toplevel)"
 
 wrong=$(mktemp)
 places=$(mktemp)
-trap 'rm -f "$wrong" "$places"' EXIT
+targets=$(mktemp)
+trap 'rm -f "$wrong" "$places" "$targets"' EXIT
 
 # Every tracked file and every directory holding one, a line each: what a link may lead to.
 git ls-files | awk -F/ '{ path = $1; print path; for (i = 2; i <= NF; i++) { path = path "/" $i; print path } }' | sort -u > "$places"
@@ -76,7 +77,10 @@ resolved() {
     }'
 }
 
-links "$@" | while read -r target file; do
+# Written whole before one is read: a file that cannot be opened ends the step, where a pipe would hand on what came before it and lose the failure.
+links "$@" > "$targets"
+
+while read -r target file; do
     path=${target%%#*}
     anchor=
     case $target in *#*) anchor=${target#*#} ;; esac
@@ -93,7 +97,7 @@ links "$@" | while read -r target file; do
     if [ -n "$anchor" ] && ! anchors "$named" | grep -qxF -- "$anchor"; then
         echo "$file: the link \`$target\` names no heading of \`$named\`" >> "$wrong"
     fi
-done
+done < "$targets"
 
 if [ -s "$wrong" ]; then
     cat "$wrong" >&2
