@@ -18,7 +18,7 @@ Shown on 2026-12-27 on Linux, by `run` at `c58303464a`, over a disk that answers
 ## The design
 
 - **A cut is over once what it cut has ended**, and work on a thread has no limit, as [the native host decides](../../../curios-native/README.md#a-reply-that-comes-later-is-a-handle-the-host-files) for every reply that comes later.
-- **What can be told to stop is**: a write stops between two pieces, what is left of it held by the stream as a cut write's is.
+- **A write that has begun is written whole**, and a cut of it waits for that: a `File/write_all` cut by a timeout leaves all of its text where it had begun to write, and nothing is ever held for a file, whose close would drop it.
 - **A read asks memory first.** Nothing says ahead of an open whether it will wait, so what names a path always goes to a thread. A read can ask: `preadv2` with `RWF_NOWAIT` answers on the host's thread what is in memory, and a file system that cannot promise that refuses it, so only a read that needs the disk goes to a thread. An end of file told that way is believed only where the file's size bears it out, since Linux 5.9 and 5.10 answer it wrongly, for which [Tokio withdrew the same step](https://github.com/tokio-rs/tokio/issues/3803).
 - **A file's place moves when its bytes are answered.** The host reads at the place it keeps for the handle, so a read that is cut has taken nothing.
 
@@ -26,6 +26,7 @@ Shown on 2026-12-27 on Linux, by `run` at `c58303464a`, over a disk that answers
 
 **Rejected.**
 
+- **A cut write stopped between two pieces**, its rest held for the next write: its cut answers sooner, and the file it was to be is left short as it closes.
 - **What only looks left running, and what changes the disk waited for**: a table of operations to keep, no answer for a device that acts as it is opened, and threads left behind, which a program that tries a dead disk again and again piles up: past 64 a healthy file was never answered.
 - **A limit on the threads of files**, at 64 or at 500, which lets that many stuck calls deny every other file.
 - **An open or a look answered from memory**, by `openat2` with `RESOLVE_CACHED`: it promises that the path is found without the disk and nothing of the file system's own open, which asks the server where the disk is another machine's. Shown on 2026-12-27 on the prototype, over a disk that answers for names and never for an open: a branch beating beside it was silent for good, and so it was beside a look at the file; on a thread, no beat was lost. **The same for the file systems known to be local**, a list to keep, whose one wrong entry holds the whole program.
@@ -36,7 +37,7 @@ Shown on 2026-12-27 on Linux, by `run` at `c58303464a`, over a disk that answers
 
 ## Stages
 
-3. **Reads, writes and the close of a regular file.** A file that took a write is closed on a thread, since a network disk writes back what is unwritten as it closes. Check: a copy of a large file beside a branch that ticks; two branches writing one file, each write whole; a read cut and made again answers the bytes the first would have; an end of file told wrongly from memory is not believed; a read of what is in memory hands nothing over.
+3. **Reads, writes and the close of a regular file.** A file that took a write is closed on a thread, since a network disk writes back what is unwritten as it closes. Check: a copy of a large file beside a branch that ticks; two branches writing one file, each write whole; a write cut as it begins, whole all the same; a read cut and made again answers the bytes the first would have; an end of file told wrongly from memory is not believed; a read of what is in memory hands nothing over.
 4. **An open under a lease waits for it.** An open refused so is asked again on a thread, this time waiting. Check: `File/write_all` of a file another process holds a read lease on succeeds once it is given up.
 
 ## Verification and retirement
