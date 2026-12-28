@@ -3125,3 +3125,34 @@ fn a_bound_is_proved_from_no_field_its_author_may_not_read() {
     }
     assert_eq!(typecheck(&source("Type", ["", "", METHOD])), Ok(()));
 }
+
+/// Two functions of one recursion each read what the module they are written in may, though both are elaborated as one: a bound of `second` is proved from no field of `Box`'s, whose module holds `first`.
+#[test]
+fn a_member_of_a_recursion_reads_what_its_own_module_may() {
+    let source = |representation: &str, last: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Bool, Io}
+        use /std/Bool/{Holds}
+        mod Box {
+            use /std/{Nat}
+            pub struct Box: ${representation} { port: Nat/Below(10) }
+            pub let at(b: Box) -> Nat => b.port.number;
+            pub let first(b: Box, k: Nat) -> Nat => match k | 0 => 0 | p + 1 => /second(b, p) end;
+        }
+        let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+        let second(b: /Box/Box, k: Nat) -> Nat =>
+            match k | 0 => 0 | p + 1 => told(/Box/at(b) < 10) + ${last} end;
+        Io/pure(())
+        "#,
+            representation,
+            last
+        )
+    };
+
+    for last in ["/Box/first(b, p)", "0"] {
+        let refused = typecheck(&source("Type", last)).expect_err("the field is private");
+        assert!(refused.contains("undischarged bound"), "{last}: {refused}");
+        assert_eq!(typecheck(&source("pub Type", last)), Ok(()), "{last}");
+    }
+}
