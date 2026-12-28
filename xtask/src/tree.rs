@@ -66,6 +66,8 @@ pub struct Tree {
     pub variables: BTreeMap<Name, Variable>,
     /// What the command line may give a run, by name.
     pub given: BTreeMap<Name, Given>,
+    /// What the command line may say of a run and gives no value for, each by its help.
+    pub switches: BTreeMap<Name, String>,
     pub produced: BTreeMap<Name, Produced>,
     pub tools: BTreeMap<Name, Tool>,
     pub data: BTreeMap<Name, Data>,
@@ -98,8 +100,9 @@ pub struct Step {
 /// One thing a step runs.
 #[derive(Debug)]
 pub enum Instruction {
-    /// A command: what a person would type, the program first, each item a word or a list ([`Item`]); the directory it runs in, from the repository's root, where it states one, `{ in = directory, do = items }`; and the environment it sets, each name's value one string, in the order written, `{ env = { NAME = "value" }, do = items }`.
+    /// A command: what a person would type, the program first, each item a word or a list ([`Item`]); the directory it runs in, from the repository's root, where it states one, `{ in = directory, do = items }`; the environment it sets, each name's value one string, in the order written, `{ env = { NAME = "value" }, do = items }`; and the switch it is marked with, `{.x?}`, where it runs only when that is given.
     Command {
+        switch: Option<Name>,
         items: Vec<Item>,
         directory: Option<Word>,
         env: Vec<(String, Word)>,
@@ -120,6 +123,7 @@ impl Instruction {
                 items,
                 directory,
                 env,
+                ..
             } => items
                 .iter()
                 .flat_map(Item::words)
@@ -141,6 +145,7 @@ impl Instruction {
                 items,
                 directory,
                 env,
+                ..
             } => items
                 .iter()
                 .flat_map(Item::fills)
@@ -163,6 +168,24 @@ impl Instruction {
         }
         .into_iter()
     }
+
+    /// The switch the instruction is marked with, where it runs only when that is given.
+    pub fn switch(&self) -> Option<&Name> {
+        match self {
+            Instruction::Command { switch, .. } => switch.as_ref(),
+            Instruction::Write { .. } => None,
+        }
+    }
+
+    /// Every flag and switch the instruction reads: those its braces name, and the one it is marked with.
+    fn given(&self) -> impl Iterator<Item = &Name> {
+        self.fills()
+            .filter_map(|fill| match fill {
+                Fill::Given(name) | Fill::Switch(name) => Some(name),
+                _ => None,
+            })
+            .chain(self.switch())
+    }
 }
 
 /// One item of a command: a string, which is one word, or a list, written once for each word of the one value it marks.
@@ -170,7 +193,7 @@ impl Instruction {
 pub enum Item {
     /// A string: `--all`, `{.tools.engine}`, `--target={!platform}`.
     Word(Word),
-    /// A list, `["--package", "{.app.package[]}"]`: its strings in order, once for each word of `value`, the value it marks `{.x[]}`, and nothing where that is no word.
+    /// A list, `["--package", "{.app.package[]}"]`: its strings in order, once for each word of `value`, the value it marks `{.x[]}`, and nothing where that is no word. A list marked with a switch, `["{.app.fast?}", "--release"]`, is written once where that is given and not otherwise, its mark no string of it.
     Each { value: Fill, words: Vec<Marked> },
 }
 
@@ -211,17 +234,18 @@ impl Item {
         match self {
             Item::Word(word) => word.written(),
             Item::Each { value, words } => {
-                let mark = format!("{{{}[]}}", value.written());
-                let strings = words
-                    .iter()
-                    .map(|marked| {
+                let mark = marking(value);
+                let first = matches!(value, Fill::Switch(_)).then(|| mark.clone());
+                let strings = first
+                    .into_iter()
+                    .chain(words.iter().map(|marked| {
                         marked
                             .around
                             .iter()
                             .map(Word::written)
                             .collect::<Vec<_>>()
                             .join(&mark)
-                    })
+                    }))
                     .collect::<Vec<_>>();
 
                 format!("[{}]", strings.join(" "))
@@ -384,6 +408,8 @@ pub enum Fill {
     Variable(Name),
     /// A value the command line gives a run.
     Given(Name),
+    /// Whether the command line gives a run the switch, which marks a list and is no word of one.
+    Switch(Name),
     /// A produced file's path.
     Produced(Name),
     /// A tool's executable, kept for the host the run is on.
@@ -399,10 +425,19 @@ impl Fill {
             Fill::Filled(name) => format!("!{name}"),
             Fill::Variable(name)
             | Fill::Given(name)
+            | Fill::Switch(name)
             | Fill::Produced(name)
             | Fill::Tool(name)
             | Fill::Data(name) => from_top(name),
         }
+    }
+}
+
+/// The mark a list holds for `value`: `{.x?}` for a switch, and `{.x[]}` for a value it is written once for each word of.
+fn marking(value: &Fill) -> String {
+    match value {
+        Fill::Switch(name) => format!("{{{}?}}", from_top(name)),
+        value => format!("{{{}[]}}", value.written()),
     }
 }
 
@@ -499,6 +534,7 @@ enum Kind {
     Task,
     Variable,
     Given,
+    Switch,
     Produced,
     Tool,
     Data,
@@ -541,6 +577,7 @@ impl Tree {
             groups: BTreeMap::new(),
             variables: BTreeMap::new(),
             given: BTreeMap::new(),
+            switches: BTreeMap::new(),
             produced: BTreeMap::new(),
             tools: BTreeMap::new(),
             data: BTreeMap::new(),
@@ -868,7 +905,15 @@ impl Tree {
                 for instruction in instructions.iter() {
                     if let Some(table) = instruction.as_inline_table() {
                         run.push(match table.contains_key("do") {
-                            true => command_of(file, table, instruction.span(), &item, &word)?,
+                            true => command_of(
+                                file,
+                                table,
+                                instruction.span(),
+                                &kinds,
+                                &tree.variables,
+                                &item,
+                                &word,
+                            )?,
                             false => write_of(
                                 file,
                                 table,
@@ -880,7 +925,7 @@ impl Tree {
                         });
                         continue;
                     }
-                    let items = instruction
+                    let list = instruction
                         .as_array()
                         .filter(|items| !items.is_empty())
                         .ok_or_else(|| {
@@ -889,8 +934,16 @@ impl Tree {
                                 "an instruction is a command, a list of words and lists or `{ in = directory, do = items }`, or a write, `{ write = path, contents = text }`".to_string(),
                             )
                         })?;
-                    let items = items.iter().map(&item).collect::<Result<Vec<_>, _>>()?;
+                    let (switch, items) = items_of(
+                        file,
+                        list,
+                        instruction.span(),
+                        &kinds,
+                        &tree.variables,
+                        &item,
+                    )?;
                     run.push(Instruction::Command {
+                        switch,
                         items,
                         directory: None,
                         env: Vec::new(),
@@ -900,10 +953,7 @@ impl Tree {
 
             // A flag is spelled as the last key of its name, so a step reading two of one spelling could not tell them apart on its command line.
             let mut spellings = BTreeMap::new();
-            for fill in run.iter().flat_map(Instruction::fills) {
-                let Fill::Given(name) = fill else {
-                    continue;
-                };
+            for name in run.iter().flat_map(Instruction::given) {
                 let last = name.last().expect("a flag is named");
                 if let Some(other) = spellings.insert(last, name)
                     && other != name
@@ -924,6 +974,15 @@ impl Tree {
                     step.span.clone(),
                     format!(
                         "step `{}` neither runs nor requires anything",
+                        from_top(&step.name)
+                    ),
+                ));
+            }
+            if requires.is_empty() && run.iter().all(|instruction| instruction.switch().is_some()) {
+                return Err(file.refuse(
+                    step.span.clone(),
+                    format!(
+                        "step `{}` does nothing where no switch is given, and would pass having run nothing",
                         from_top(&step.name)
                     ),
                 ));
@@ -987,16 +1046,13 @@ impl Tree {
         after
     }
 
-    /// The command-line variables a step's instructions use.
+    /// The flags and switches a step's instructions read.
     pub fn given_to(&self, step: usize) -> BTreeSet<Name> {
         self.steps[step]
             .run
             .iter()
-            .flat_map(Instruction::fills)
-            .filter_map(|fill| match fill {
-                Fill::Given(name) => Some(name.clone()),
-                _ => None,
-            })
+            .flat_map(Instruction::given)
+            .cloned()
             .collect()
     }
 
@@ -1128,8 +1184,8 @@ fn declare(
     Ok(())
 }
 
-/// The keys a value's table holds, besides which it holds none: a command whose output it is, `run`; another file's key, `read` and `key`; or a flag the command line gives, `flag`, its help; and the `else` of an output or a flag.
-const VALUE_KEYS: [&str; 5] = ["run", "read", "key", "flag", "else"];
+/// The keys a value's table holds, besides which it holds none: a command whose output it is, `run`; another file's key, `read` and `key`; a flag the command line gives, `flag`, its help; a switch it gives, `switch`, its help; and the `else` of an output or a flag.
+const VALUE_KEYS: [&str; 6] = ["run", "read", "key", "flag", "switch", "else"];
 
 /// Whether `item`, at a file's top, is a value rather than a task: a string or a list of words, or a table that states no `what` and holds a value's keys alone, a `run` among them a list of words rather than of instructions.
 fn valued(item: &toml_edit::Item) -> bool {
@@ -1162,7 +1218,7 @@ fn of_values(item: &toml_edit::Item) -> bool {
     })
 }
 
-/// Declare `item`, at `name`: a value, the command line's where it is a `flag` and a constant of the run otherwise, or a table of values, each declared at its path below `name`.
+/// Declare `item`, at `name`: a value, the command line's where it is a `flag` or a `switch` and a constant of the run otherwise, or a table of values, each declared at its path below `name`.
 fn values_of(
     file: &File<'_>,
     name: Name,
@@ -1181,20 +1237,25 @@ fn values_of(
 
         return Ok(());
     }
-    match item.get("flag") {
-        Some(_) => {
-            if name.last().is_some_and(|last| last == "help") {
-                return Err(file.refuse(
-                    span,
-                    "a flag is spelled as its name, and `--help` is the command line's own"
-                        .to_string(),
-                ));
-            }
+    let [flag, switch] = ["flag", "switch"].map(|key| item.get(key));
+    if (flag.is_some() || switch.is_some()) && name.last().is_some_and(|last| last == "help") {
+        return Err(file.refuse(
+            span,
+            "a flag is spelled as its name, and `--help` is the command line's own".to_string(),
+        ));
+    }
+    match (flag, switch) {
+        (Some(_), _) => {
             declare(kinds, file, &name, Kind::Given, span)?;
             let given = given_of(file, item)?;
             tree.given.insert(name, given);
         }
-        None => {
+        (None, Some(switch)) => {
+            declare(kinds, file, &name, Kind::Switch, span)?;
+            let help = switch_of(file, item, switch)?;
+            tree.switches.insert(name, help);
+        }
+        (None, None) => {
             declare(kinds, file, &name, Kind::Variable, span)?;
             let variable = variable_of(file, item)?;
             tree.variables.insert(name, variable);
@@ -1710,6 +1771,25 @@ fn given_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Given, Refusal> {
     })
 }
 
+/// The help of the switch `item` declares, `{ switch = help }`, which holds nothing beside it: a switch not given writes what it marks nowhere, so there is nothing for an `else` to state.
+fn switch_of(
+    file: &File<'_>,
+    item: &toml_edit::Item,
+    switch: &toml_edit::Item,
+) -> Result<String, Refusal> {
+    let table = item
+        .as_table_like()
+        .expect("a value holding `switch` is a table");
+    if let Some((key, _)) = table.iter().find(|(key, _)| *key != "switch") {
+        return Err(file.refuse(
+            table.key(key).and_then(|key| key.span()),
+            format!("a switch holds its help, `switch`, and nothing else, and `{key}` is not it"),
+        ));
+    }
+
+    text_of(file, switch, "switch")
+}
+
 /// The variable `item` declares.
 fn variable_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Variable, Refusal> {
     if let Some(words) = written_words(file, item) {
@@ -1865,11 +1945,28 @@ fn write_of(
     })
 }
 
+/// What a command's list holds: the switch it is marked with, where its first string is that mark ([`marked_with`]), and its items, at least one.
+fn items_of(
+    file: &File<'_>,
+    list: &Array,
+    span: Option<Range<usize>>,
+    kinds: &BTreeMap<Name, Kind>,
+    variables: &BTreeMap<Name, Variable>,
+    item: &dyn Fn(&toml_edit::Value) -> Result<Item, Refusal>,
+) -> Result<(Option<Name>, Vec<Item>), Refusal> {
+    let (switch, held) = marked_with(file, list, span, kinds, variables)?;
+    let items = held.into_iter().map(item).collect::<Result<_, _>>()?;
+
+    Ok((switch, items))
+}
+
 /// A command written as a table: its items, `do`; the directory it runs in, `in`, read from the repository's root as every path a step states is; and the environment it sets, `env`, a table of names, each value one string.
 fn command_of(
     file: &File<'_>,
     table: &toml_edit::InlineTable,
     span: Option<Range<usize>>,
+    kinds: &BTreeMap<Name, Kind>,
+    variables: &BTreeMap<Name, Variable>,
     item: &dyn Fn(&toml_edit::Value) -> Result<Item, Refusal>,
     word: &dyn Fn(&toml_edit::Value) -> Result<Word, Refusal>,
 ) -> Result<Instruction, Refusal> {
@@ -1881,7 +1978,7 @@ fn command_of(
             ),
         ));
     }
-    let items = table
+    let list = table
         .get("do")
         .and_then(toml_edit::Value::as_array)
         .filter(|items| !items.is_empty())
@@ -1890,10 +1987,8 @@ fn command_of(
                 span.clone(),
                 "a command's `do` is its items, a list of strings and lists".to_string(),
             )
-        })?
-        .iter()
-        .map(item)
-        .collect::<Result<Vec<_>, _>>()?;
+        })?;
+    let (switch, items) = items_of(file, list, span.clone(), kinds, variables, item)?;
 
     let env = match table.get("env") {
         None => Vec::new(),
@@ -1912,6 +2007,7 @@ fn command_of(
     };
 
     Ok(Instruction::Command {
+        switch,
         items,
         directory: directory_of(table, word)?,
         env,
@@ -1938,6 +2034,8 @@ enum Lexed {
     Piece(Piece),
     /// `{.x[]}`, which stands in a list alone.
     Mark(Fill),
+    /// `{.x?}`, which stands first in a list, or in a command, and is all its string holds.
+    Switch(Name),
 }
 
 /// What `text` writes, its braces resolved in `file`'s scope ([`braced`]).
@@ -1998,12 +2096,53 @@ fn word_of(
                     fill.written()
                 ),
             )),
+            Lexed::Switch(name) => Err(file.refuse(span.clone(), misplaced(&name))),
         })
         .collect::<Result<_, _>>()
         .map(Word)
 }
 
-/// The list a command holds, `["--package", "{.app.package[]}"]`: its strings, each the words around the places it marks, and the one value it marks, `{.x[]}`, however many times it marks it.
+/// The refusal of the switch `name`'s mark where it is not the whole of the first string of a list or a command.
+fn misplaced(name: &Name) -> String {
+    let mark = marking(&Fill::Switch(name.clone()));
+    format!(
+        "`{mark}` marks what is written only where `--{}` is given, and is the first string of the list or the command it marks, with nothing beside it: `[\"{mark}\", …]`",
+        name.last().expect("a switch is named")
+    )
+}
+
+/// The switch `list` is marked with, where its first string is that mark and nothing else, `["{.x?}", …]`, and what it holds beside the mark, at least one item.
+fn marked_with<'a>(
+    file: &File<'_>,
+    list: &'a Array,
+    span: Option<Range<usize>>,
+    kinds: &BTreeMap<Name, Kind>,
+    variables: &BTreeMap<Name, Variable>,
+) -> Result<(Option<Name>, Vec<&'a toml_edit::Value>), Refusal> {
+    let mut held = list.iter().collect::<Vec<_>>();
+    let Some(first) = held.first().filter(|first| first.is_str()) else {
+        return Ok((None, held));
+    };
+    let text = first.as_str().expect("the first item is a string");
+    let lexed = lexed(file, text, first.span(), kinds, variables)?;
+    let [Lexed::Switch(name)] = lexed.as_slice() else {
+        return Ok((None, held));
+    };
+    held.remove(0);
+    if held.is_empty() {
+        return Err(file.refuse(
+            span,
+            format!(
+                "a list marked `{}` holds what is written where it is given, and this one holds nothing",
+                marking(&Fill::Switch(name.clone()))
+            ),
+        ));
+    }
+
+    Ok((Some(name.clone()), held))
+}
+
+/// The list a command holds, `["--package", "{.app.package[]}"]`: its strings, each the words around the places it marks, and the one value it marks, `{.x[]}`, however many times it marks it, or the switch it is marked with, `{.x?}`.
 fn each_of(
     file: &File<'_>,
     list: &Array,
@@ -2011,9 +2150,10 @@ fn each_of(
     kinds: &BTreeMap<Name, Kind>,
     variables: &BTreeMap<Name, Variable>,
 ) -> Result<Item, Refusal> {
-    let mut value: Option<Fill> = None;
+    let (switch, held) = marked_with(file, list, span.clone(), kinds, variables)?;
+    let mut value = switch.map(Fill::Switch);
     let mut words = Vec::new();
-    for entry in list.iter() {
+    for entry in held {
         let text = entry.as_str().ok_or_else(|| {
             file.refuse(
                 entry.span(),
@@ -2032,14 +2172,17 @@ fn each_of(
                         return Err(file.refuse(
                             entry.span(),
                             format!(
-                                "a list is written once for each word of one value, and this one marks `{{{}[]}}` and `{{{}[]}}`",
-                                marked.written(),
-                                fill.written()
+                                "a list is marked once, and this one marks `{}` and `{}`",
+                                marking(marked),
+                                marking(&fill)
                             ),
                         ));
                     }
                     value = Some(fill);
                     around.push(Vec::new());
+                }
+                Lexed::Switch(name) => {
+                    return Err(file.refuse(entry.span(), misplaced(&name)));
                 }
             }
         }
@@ -2050,14 +2193,14 @@ fn each_of(
     let value = value.ok_or_else(|| {
         file.refuse(
             span,
-            "a list in a command is written once for each word of the value it marks, `{.x[]}`, and this one marks none".to_string(),
+            "a list in a command is written where the switch it is marked with is given, `{.x?}`, or once for each word of the value it marks, `{.x[]}`, and this one marks none".to_string(),
         )
     })?;
 
     Ok(Item::Each { value, words })
 }
 
-/// What one pair of braces stands for, `written` being what stands between them, in a string or a template alike: `{.x}` the one word the value is, refused here where the files say it is any other number of words and otherwise where a run fills it; `{.x[, ]}` its words joined by what the brackets hold; and `{.x[]}` a list's mark.
+/// What one pair of braces stands for, `written` being what stands between them, in a string or a template alike: `{.x}` the one word the value is, refused here where the files say it is any other number of words and otherwise where a run fills it; `{.x[, ]}` its words joined by what the brackets hold; `{.x[]}` a list's mark; and `{.x?}` a switch's.
 fn braced(
     file: &File<'_>,
     written: &str,
@@ -2065,8 +2208,24 @@ fn braced(
     variables: &BTreeMap<Name, Variable>,
     refuse: &dyn Fn(String) -> Refusal,
 ) -> Result<Lexed, Refusal> {
+    if let Some(name) = written.strip_suffix('?') {
+        return match fill_of(file, name, kinds, refuse)? {
+            Fill::Switch(name) => Ok(Lexed::Switch(name)),
+            _ => Err(refuse(format!(
+                "`{{{written}}}` marks what is written where a switch is given, and `{name}` is no switch"
+            ))),
+        };
+    }
+    // A switch is given or not, and has no words for any other form to stand for.
+    let valued = |name: &str| match fill_of(file, name, kinds, refuse)? {
+        Fill::Switch(switch) => Err(refuse(format!(
+            "`{name}` is a switch, which has no value: `[\"{}\", …]` is written where it is given",
+            marking(&Fill::Switch(switch))
+        ))),
+        fill => Ok(fill),
+    };
     let Some((name, bracketed)) = written.split_once('[') else {
-        let fill = fill_of(file, written, kinds, refuse)?;
+        let fill = valued(written)?;
         return match counted(&fill, variables) {
             Some(count) if count != 1 => Err(refuse(not_one_word(&fill, count))),
             _ => Ok(Lexed::Piece(Piece::Value(fill))),
@@ -2077,7 +2236,7 @@ fn braced(
             "`{{{written}}}` opens a bracket that does not close where the braces do"
         ))
     })?;
-    let fill = fill_of(file, name, kinds, refuse)?;
+    let fill = valued(name)?;
 
     Ok(match between {
         "" => Lexed::Mark(fill),
@@ -2088,11 +2247,11 @@ fn braced(
     })
 }
 
-/// How many words `fill` stands for, where the files say: a value the runner fills, a produced file, a tool and data are one each, and a command's output and a flag are what the run makes them.
+/// How many words `fill` stands for, where the files say: a value the runner fills, a produced file, a tool and data are one each, and a command's output, a flag and a switch are what the run makes them.
 fn counted(fill: &Fill, variables: &BTreeMap<Name, Variable>) -> Option<usize> {
     match fill {
         Fill::Variable(name) => variables.get(name).and_then(Variable::counted),
-        Fill::Given(_) => None,
+        Fill::Given(_) | Fill::Switch(_) => None,
         Fill::Filled(_) | Fill::Produced(_) | Fill::Tool(_) | Fill::Data(_) => Some(1),
     }
 }
@@ -2135,6 +2294,7 @@ fn fill_of(
             match kinds.get(&name) {
                 Some(Kind::Variable) => Ok(Fill::Variable(name)),
                 Some(Kind::Given) => Ok(Fill::Given(name)),
+                Some(Kind::Switch) => Ok(Fill::Switch(name)),
                 Some(Kind::Produced) => Ok(Fill::Produced(name)),
                 Some(Kind::Tool) => Ok(Fill::Tool(name)),
                 Some(Kind::Data) => Ok(Fill::Data(name)),
@@ -2186,6 +2346,7 @@ fn template_of(
                     fill.written()
                 )));
             }
+            Lexed::Switch(name) => return Err(refuse(misplaced(&name))),
         }
         rest = &rest[close + 1..];
     }

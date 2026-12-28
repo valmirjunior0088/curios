@@ -23,7 +23,7 @@ use {
 #[cfg(test)]
 mod tests;
 
-/// What the command line gave, by the name of the variable it fills.
+/// What the command line gave, by name: the values of a flag, and none for a switch, which is there or is not.
 pub type GivenValues = BTreeMap<Name, Vec<String>>;
 
 /// The values one run fills braces with.
@@ -47,7 +47,7 @@ impl<'a> Values<'a> {
         }
     }
 
-    /// The words a command is: each string one word, and each list its strings in order once for each word of the value it marks, `{.x[]}` standing for that word.
+    /// The words a command is: each string one word, and each list its strings in order once for each word of the value it marks, `{.x[]}` standing for that word, or once where the switch it is marked with is given.
     pub fn command(&self, items: &[Item]) -> Result<Vec<String>, String> {
         let mut command = Vec::new();
         for item in items {
@@ -69,6 +69,11 @@ impl<'a> Values<'a> {
         }
 
         Ok(command)
+    }
+
+    /// Whether the command line gave the switch `name`.
+    pub fn switched(&self, name: &Name) -> bool {
+        self.given.contains_key(name)
     }
 
     /// Where the produced file `name` is.
@@ -108,6 +113,11 @@ impl<'a> Values<'a> {
                     from_top(name)
                 )),
             },
+            // One word where it is given, which a list it marks is written once for, and none otherwise.
+            Fill::Switch(name) => Ok(match self.switched(name) {
+                true => vec![String::new()],
+                false => Vec::new(),
+            }),
             Fill::Filled(name) => Ok(vec![self.setting.filled[name].clone()]),
             Fill::Produced(name) => Ok(vec![self.path(name)?.to_string_lossy().into_owned()]),
             Fill::Tool(name) => Ok(vec![
@@ -123,7 +133,7 @@ impl<'a> Values<'a> {
         }
     }
 
-    /// Hold what the command line gave to the steps `scheduled`, before the first runs: each flag one of them reads is given or states an `else`, and one a string stands for one word of, `{.x}`, comes to exactly one. Every refusal is said, each after the step it holds back.
+    /// Hold what the command line gave to the steps `scheduled`, before the first runs: each flag one of them reads is given or states an `else`, where a switch may always be left out, and one a string stands for one word of, `{.x}`, comes to exactly one. Every refusal is said, each after the step it holds back.
     pub fn hold_flags(&self, scheduled: &[usize]) -> Result<(), String> {
         let mut refused = Vec::new();
         for &step in scheduled {
@@ -139,6 +149,9 @@ impl<'a> Values<'a> {
                 })
                 .collect::<BTreeSet<_>>();
             for name in self.tree.given_to(step) {
+                if self.tree.switches.contains_key(&name) {
+                    continue;
+                }
                 let one = single.contains(&name);
                 let fill = Fill::Given(name);
                 let refusal = match self.words(&fill) {

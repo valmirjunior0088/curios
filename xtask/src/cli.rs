@@ -2,7 +2,7 @@
 //!
 //! **A path the tree does not hold cannot be written.** Each group is a subcommand whose own subcommands are what it holds, so a path naming a step the group does not hold is the parser's own error, and `--help` at any depth lists what is there, each step and each group described by its own `what`.
 //!
-//! **The path chooses the steps, and a flag never does.** A step's subcommand takes the flags its commands read, each `--` and the last key of its name, any number of times, and required where it states no `else`; a group's takes none. So a flag the step asked for does not read is the parser's own error, and none reaches the steps a run takes after it.
+//! **The path chooses the steps, and a flag never does.** A step's subcommand takes the flags its commands read, each `--` and the last key of its name, any number of times, and required where it states no `else`, and the switches they are marked with, spelled the same, once and with no value; a group's takes none. So a flag the step asked for does not read is the parser's own error, and none reaches the steps a run takes after it.
 
 use {
     crate::{Given, GivenValues, Name, Setting, Tree, dotted},
@@ -69,35 +69,43 @@ fn task(tree: &Tree, name: &Name) -> Command {
     command
 }
 
-/// The flag `name`: spelled `--` and its name's last key, given any number of times, and required where it states no `else`.
+/// The flag `name`: spelled `--` and its name's last key, given any number of times, and required where it states no `else`; or, where it is a switch, given once at most, with no value.
 fn flag(tree: &Tree, name: &Name) -> Arg {
-    let Given { help, else_ } = &tree.given[name];
     let long = name.last().expect("a flag is named");
+    let arg = Arg::new(dotted(name)).long(long.clone());
+    if let Some(help) = tree.switches.get(name) {
+        return arg.help(help.clone()).action(ArgAction::SetTrue);
+    }
+    let Given { help, else_ } = &tree.given[name];
 
-    Arg::new(dotted(name))
-        .long(long.clone())
-        .value_name(long.to_uppercase())
+    arg.value_name(long.to_uppercase())
         .help(help.clone())
         .required(else_.is_none())
         .action(ArgAction::Append)
 }
 
-/// What `matches` asked for.
-pub fn asked(matches: &ArgMatches) -> Asked {
+/// What `matches`, of the command line `tree` reads as, asked for.
+pub fn asked(tree: &Tree, matches: &ArgMatches) -> Asked {
     let mut name = Vec::new();
     let mut given = GivenValues::new();
     let mut current = matches;
     while let Some((word, below)) = current.subcommand() {
         name.push(word.to_string());
         for id in below.ids() {
-            if below.value_source(id.as_str()) == Some(ValueSource::CommandLine)
-                && let Some(values) = below.get_many::<String>(id.as_str())
-            {
-                given.insert(
-                    id.as_str().split('.').map(str::to_string).collect(),
-                    values.cloned().collect(),
-                );
+            if below.value_source(id.as_str()) != Some(ValueSource::CommandLine) {
+                continue;
             }
+            let name = id.as_str().split('.').map(str::to_string).collect::<Name>();
+            let values = match tree.switches.contains_key(&name) {
+                true => Vec::new(),
+                false => below
+                    .get_many::<String>(id.as_str())
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .collect(),
+            };
+            given.insert(name, values);
         }
         current = below;
     }

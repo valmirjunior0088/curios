@@ -5,6 +5,9 @@ scripts.release = "xtask/tasks/release.sh"
 manifests = ["Cargo.toml", "curios-prelude-build/std/curios.toml"]
 bump.flag = "The release to cut: `patch`, `minor` or `major`, or the version itself"
 version.flag = "The version the release's tag names after `release/`"
+all.switch = "Remove the sessions' scratchpads under .claude/scratchpads too, those in use among them"
+# The directories git ignores that no build made: what sessions, learners and agents' own programs keep in the checkout, which `clean` leaves.
+held = [".claude", ".learn", ".agents", ".codex", ".antigravitycli"]
 # Where a release is published, as the workspace's manifest states it.
 repository.read = "Cargo.toml"
 repository.key = "workspace.package.repository"
@@ -190,8 +193,9 @@ run = [
 ]
 
 [clean]
-what = "Remove the build products git ignores, keeping untracked work, the worktrees under .claude/worktrees and the hunts' snapshots under .claude/snapshots"
-# `-X` removes what the ignore rules mark as a build product and nothing else: an untracked file is work no commit holds yet. A worktree under `.claude/worktrees` is ignored, and a nested checkout `-ff` would delete with whatever another session has not committed in it, so the negated pattern un-ignores it, which leaves it to `-X`. A snapshot under `.claude/snapshots` is ignored too, and a hunt running over it would lose its tree, its binaries and what its hunters wrote, so it is kept the same way.
+what = "Remove the build products git ignores, and leave untracked work and the directories sessions and learners work in, .claude and .learn among them"
+# `-X` removes what the ignore rules mark as a build product and nothing else: an untracked file is work no commit holds yet. A directory of `held` is ignored too, and a nested checkout `-ff` would delete with what has not been committed in it, so the negated patterns un-ignore it, which leaves it to `-X`: the directory, and by `**` what stands in it, since without the second whatever is ignored inside, a snapshot's `.wasm` or a scratch tree's `target`, would go. Leaving the paths out by `:(exclude)` instead removes the directories whole.
 run = [
-    ["git", "clean", "-Xffd", "--exclude", "!/.claude/worktrees", "--exclude", "!/.claude/snapshots"],
+    ["git", "clean", "-Xffd", ["--exclude", "!/{.held[]}", "--exclude", "!/{.held[]}/**"]],
+    ["{.all?}", "git", "clean", "-Xffd", "--", ".claude/scratchpads"],
 ]

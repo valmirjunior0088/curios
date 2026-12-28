@@ -179,3 +179,81 @@ fn an_else_is_words_of_an_output_or_a_flag() {
         .contains("`else` is no key of this variable")
     );
 }
+
+/// A list whose first string is a switch's mark, `{.x?}`, holds the strings after it and is written whole or not at all, its mark said where the task file writes it.
+#[test]
+fn a_list_marked_with_a_switch_holds_the_strings_after_its_mark() {
+    let items = items_of(
+        "fast.switch = \"Fast\"\nlist = [\"x\", \"y\"]",
+        "[\"echo\", [\"{.a.fast?}\", \"--release\", \"{.a.list[,]}\"]]",
+    );
+
+    let Item::Each { value, words } = &items[1] else {
+        panic!("the command's second item is a list");
+    };
+    assert_eq!(value, &Fill::Switch(name("a.fast")));
+    assert_eq!(words.len(), 2);
+    assert_eq!(items[1].written(), "[{.a.fast?} --release {.a.list[,]}]");
+}
+
+/// A switch's mark is the first string of the list or the command it marks and all that string holds, so it is refused anywhere else, in a write and a directory too.
+#[test]
+fn a_switch_s_mark_that_is_not_the_first_string_alone_is_refused() {
+    for command in [
+        "[\"echo\", \"{.a.fast?}\"]",
+        "[\"echo\", [\"--release\", \"{.a.fast?}\"]]",
+        "[\"echo\", [\"--release={.a.fast?}\"]]",
+        "[\"{.a.fast?}echo\"]",
+        "[\"{.a.fast?}\", \"echo\", \"{.a.fast?}\"]",
+        "{ in = \"{.a.fast?}\", do = [\"echo\"] }",
+        "{ write = \"out\", contents = \"{.a.fast?}\" }",
+    ] {
+        let refusal = command_refused("fast.switch = \"Fast\"", command);
+        assert!(
+            refusal.contains("`{.a.fast?}` marks what is written only where `--fast` is given, and is the first string of the list or the command it marks, with nothing beside it"),
+            "{command}: {refusal}"
+        );
+    }
+}
+
+/// A list or a command marked with a switch holds something for it to write, and a list is marked once, with a switch or with a value.
+#[test]
+fn a_switch_s_mark_over_nothing_or_beside_another_mark_is_refused() {
+    let values = "fast.switch = \"Fast\"\nlist = [\"x\", \"y\"]";
+
+    for command in ["[\"{.a.fast?}\"]", "[\"echo\", [\"{.a.fast?}\"]]"] {
+        let refusal = command_refused(values, command);
+        assert!(
+            refusal.contains("holds what is written where it is given, and this one holds nothing"),
+            "{command}: {refusal}"
+        );
+    }
+    let refusal = command_refused(values, "[\"echo\", [\"{.a.fast?}\", \"{.a.list[]}\"]]");
+    assert!(
+        refusal
+            .contains("a list is marked once, and this one marks `{.a.fast?}` and `{.a.list[]}`"),
+        "{refusal}"
+    );
+}
+
+/// A switch has no value for braces to stand for, and only a switch is asked whether it is given.
+#[test]
+fn a_switch_read_as_a_value_and_a_value_asked_for_as_a_switch_are_refused() {
+    let values =
+        "fast.switch = \"Fast\"\nlist = [\"x\", \"y\"]\nonly = { flag = \"Only\", else = [] }";
+
+    for item in ["\"{.a.fast}\"", "\"{.a.fast[, ]}\"", "[\"{.a.fast[]}\"]"] {
+        let refusal = command_refused(values, &format!("[\"echo\", {item}]"));
+        assert!(
+            refusal.contains("`.a.fast` is a switch, which has no value"),
+            "{item}: {refusal}"
+        );
+    }
+    for value in [".a.list", ".a.only", "!place"] {
+        let refusal = command_refused(values, &format!("[\"{{{value}?}}\", \"echo\"]"));
+        assert!(
+            refusal.contains(&format!("`{value}` is no switch")),
+            "{value}: {refusal}"
+        );
+    }
+}

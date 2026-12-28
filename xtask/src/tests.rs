@@ -4,10 +4,14 @@ use {
     crate::*,
     std::{
         collections::{BTreeMap, BTreeSet},
-        fs, iter,
+        env, fs, iter,
         path::{Path, PathBuf},
+        process::{self, Command},
     },
-    xtask::{Instruction, Item, Name, Piece, Step, Tool, Word, dotted, schedule, spelled},
+    xtask::{
+        GivenValues, Instruction, Item, Name, Piece, Setting, Step, Tool, Word, dotted, perform,
+        schedule, spelled,
+    },
 };
 
 /// The check workflow, whose jobs are the machines the steps run on.
@@ -104,7 +108,7 @@ fn scheduled(tree: &Tree, words: &str) -> Vec<usize> {
     let matches = command(&checkout().unwrap(), tree)
         .try_get_matches_from(["cargo xtask"].into_iter().chain(words.split(' ')))
         .unwrap_or_else(|error| panic!("cargo xtask {words}\n{error}"));
-    let Asked { name, .. } = asked(&matches);
+    let Asked { name, .. } = asked(tree, &matches);
 
     schedule(tree, &name)
 }
@@ -601,4 +605,63 @@ fn data_a_crate_s_build_names_is_pinned_at_the_version_it_names() {
         assert_eq!(pinned.version, named, "`data.{data}`");
         assert_eq!(pinned.beside.as_deref(), beside, "`data.{data}`");
     }
+}
+
+/// `clean` leaves the directories that hold people's work, `.claude` and `.learn` among them, with what git ignores inside one too, and removes every build product; with `--all` the scratchpads go as well, and never a worktree, a snapshot or the holder's name.
+#[test]
+fn clean_keeps_what_people_hold_and_removes_the_scratchpads_with_all() {
+    let root = env::temp_dir().join(format!("clean-{}", process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let products = ["target/x", "curios/.artifacts/x", "programs/out.wasm"];
+    let held = [
+        ".claude/leader",
+        ".claude/snapshots/s/m.wasm",
+        ".claude/worktrees/w/target/x",
+        ".learn/notes.md",
+        ".learn/first.wasm",
+        ".codex/config",
+        "untracked",
+    ];
+    let scratch = [
+        ".claude/scratchpads/q/notes.md",
+        ".claude/scratchpads/q/m.wasm",
+        ".claude/scratchpads/q/.artifacts/x",
+    ];
+    for file in products.iter().chain(&held).chain(&scratch) {
+        let file = root.join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "x").unwrap();
+    }
+    fs::write(root.join(".gitignore"), include_str!("../../.gitignore")).unwrap();
+    let made = Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(&root)
+        .status()
+        .unwrap();
+    let setting = Setting {
+        root: root.clone(),
+        ..checkout().unwrap()
+    };
+    // The task and its switch alone: a run of the whole tree first fetches the data the builds read.
+    let written = include_str!("../tasks.toml")
+        .parse::<toml_edit::DocumentMut>()
+        .unwrap();
+    let mut alone = toml_edit::DocumentMut::new();
+    for key in ["what", "all", "held", "clean"] {
+        alone.insert(key, written[key].clone());
+    }
+    let tree = Tree::parse(&setting, ("alone.toml", &alone.to_string()), &[]).unwrap();
+    let left = |files: &[&str]| files.iter().filter(|file| root.join(file).exists()).count();
+
+    let name = vec!["clean".to_string()];
+    let kept = perform(&setting, &tree, &name, &GivenValues::new());
+    let after = [left(&products), left(&held), left(&scratch)];
+    let all = GivenValues::from([(vec!["all".to_string()], Vec::new())]);
+    let cleared = perform(&setting, &tree, &name, &all);
+    let after_all = [left(&products), left(&held), left(&scratch)];
+    let _ = fs::remove_dir_all(&root);
+
+    assert!(made.success(), "no repository was made to clean");
+    assert_eq!((kept, after), (Ok(true), [0, held.len(), scratch.len()]));
+    assert_eq!((cleared, after_all), (Ok(true), [0, held.len(), 0]));
 }

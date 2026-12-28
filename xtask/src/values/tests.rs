@@ -340,3 +340,27 @@ fn data_stands_for_its_kept_directory() {
         ]
     );
 }
+
+/// A list marked with a switch is written whole where that is given and is no word where it is not, and the mark is a word of neither.
+#[test]
+fn a_list_marked_with_a_switch_is_written_only_where_that_is_given() {
+    let tree = step(
+        "fast.switch = \"Fast\"",
+        "[\"echo\", [\"{.a.fast?}\", \"--release\", \"-q\"], \"z\"]",
+    );
+
+    assert_eq!(words(&tree, &[]).unwrap(), ["echo", "z"]);
+    let Instruction::Command { items, .. } = &tree.steps[0].run[0] else {
+        panic!("the step runs a command");
+    };
+    assert_eq!(
+        Values::new(
+            &setting(),
+            &tree,
+            &GivenValues::from([(name("a.fast"), Vec::new())])
+        )
+        .command(items)
+        .unwrap(),
+        ["echo", "--release", "-q", "z"]
+    );
+}

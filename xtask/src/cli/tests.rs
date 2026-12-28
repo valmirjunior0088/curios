@@ -35,7 +35,7 @@ fn parsed(words: &[&str]) -> Result<Asked, clap::Error> {
 
     command(&setting(), &tree)
         .try_get_matches_from(["run"].into_iter().chain(words.iter().copied()))
-        .map(|matches| asked(&matches))
+        .map(|matches| asked(&tree, &matches))
 }
 
 /// The command line is named and versioned as its setting states, in its usage and its version alike.
@@ -139,7 +139,7 @@ fn a_flag_stating_no_else_is_required_and_no_word_stands_for_it() {
     let parsed = |words: &[&str]| {
         command(&setting(), &tree)
             .try_get_matches_from(["run"].into_iter().chain(words.iter().copied()))
-            .map(|matches| asked(&matches))
+            .map(|matches| asked(&tree, &matches))
     };
 
     assert!(
@@ -157,4 +157,34 @@ fn a_flag_stating_no_else_is_required_and_no_word_stands_for_it() {
             vec!["given".to_string()]
         )])
     );
+}
+
+/// A switch is given by its name with no value, once, to the step it marks something of and to no other, and may always be left out.
+#[test]
+fn a_switch_is_given_once_with_no_value() {
+    let tree = tree(&[(
+        "a",
+        "what = \"A\"\nfast.switch = \"Fast\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"], [\"{.a.fast?}\", \"echo\"]]\n[t]\nwhat = \"T\"\nrun = [[\"true\"]]\n",
+    )])
+    .unwrap();
+    let parsed = |words: &[&str]| {
+        command(&setting(), &tree)
+            .try_get_matches_from(["run"].into_iter().chain(words.iter().copied()))
+            .map(|matches| asked(&tree, &matches))
+    };
+
+    assert_eq!(parsed(&["a", "s"]).unwrap().given, GivenValues::new());
+    assert_eq!(
+        parsed(&["a", "s", "--fast"]).unwrap().given,
+        GivenValues::from([(name("a.fast"), Vec::new())])
+    );
+    for refused in [
+        &["a", "s", "--fast", "--fast"][..],
+        &["a", "s", "--fast=yes"],
+        &["a", "s", "--fast", "yes"],
+        &["a", "t", "--fast"],
+        &["a", "--fast"],
+    ] {
+        assert!(parsed(refused).is_err(), "{refused:?} was taken");
+    }
 }

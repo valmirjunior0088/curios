@@ -293,3 +293,25 @@ fn a_template_refuses_a_mark_and_a_value_of_two_words() {
         assert!(refusal.contains(reason), "{refusal}");
     }
 }
+
+/// A command marked with a switch runs where the run was given it and is passed over where it was not, the ones around it running either way.
+#[test]
+fn a_command_marked_with_a_switch_runs_only_where_that_is_given() {
+    let setting = scratch("switched");
+    let tree = tree(
+        &setting,
+        "stop.switch = \"Stop\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"], [\"{.a.stop?}\", \"false\"], { write = \"after\", contents = \"ran\" }]\n",
+    );
+    let given = GivenValues::from([(name("a.stop"), Vec::new())]);
+
+    let stopped = perform(&setting, &tree, &name("a.s"), &given);
+    let ran_past = setting.root.join("after").exists();
+    let passed = perform(&setting, &tree, &name("a.s"), &GivenValues::new());
+    let ran = setting.root.join("after").exists();
+    let _ = fs::remove_dir_all(&setting.root);
+
+    assert_eq!(stopped, Ok(false));
+    assert!(!ran_past, "the step went on past a command that failed");
+    assert_eq!(passed, Ok(true));
+    assert!(ran, "the command after the marked one did not run");
+}

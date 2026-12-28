@@ -226,3 +226,90 @@ fn a_step_reading_two_flags_of_one_spelling_is_refused() {
 fn an_instruction_neither_a_command_nor_a_write_is_refused() {
     assert!(run_refused("", "[\"true\"]").contains("an instruction is a command"));
 }
+
+/// A switch is declared by its help alone, and is spelled as its name, so `--help` is refused for one as for a flag.
+#[test]
+fn a_switch_is_its_help_and_nothing_else() {
+    let tree = tree(&[(
+        "a",
+        "what = \"A\"\nfast.switch = \"Skip the slow half\"\n[s]\nwhat = \"S\"\nrun = [[\"echo\", [\"{.a.fast?}\", \"--fast\"]]]\n",
+    )])
+    .unwrap();
+    assert_eq!(tree.switches[&name("a.fast")], "Skip the slow half");
+
+    for (declared, reason) in [
+        (
+            "fast = { switch = \"Fast\", else = [] }\n",
+            "and `else` is not it",
+        ),
+        ("fast = { switch = true }\n", "`switch` is a string"),
+        (
+            "help = { switch = \"Help\" }\n",
+            "`--help` is the command line's own",
+        ),
+    ] {
+        let refusal = run_refused(declared, "[[\"echo\"]]");
+        assert!(refusal.contains(reason), "{declared}: {refusal}");
+    }
+}
+
+/// A command is marked with a switch by its first string, in a list and in a table's `do` alike, and holds the items after it.
+#[test]
+fn a_command_is_marked_with_a_switch_by_its_first_string() {
+    let tree = tree(&[(
+        "a",
+        "what = \"A\"\nfast.switch = \"Fast\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"], [\"{.a.fast?}\", \"echo\", \"x\"], { in = \"d\", do = [\"{.a.fast?}\", \"echo\", \"x\"] }]\n",
+    )])
+    .unwrap();
+
+    let run = &tree.steps[0].run;
+    assert_eq!(run[0].switch(), None);
+    for marked in &run[1..] {
+        assert_eq!(marked.switch(), Some(&name("a.fast")));
+        let Instruction::Command { items, .. } = marked else {
+            panic!("the instruction is a command");
+        };
+        assert_eq!(
+            items.iter().map(Item::written).collect::<Vec<_>>(),
+            ["echo", "x"]
+        );
+    }
+}
+
+/// A step whose every command waits on a switch, and which requires nothing, would pass having run nothing, so it is refused; one that requires another has that to run.
+#[test]
+fn a_step_that_does_nothing_without_a_switch_is_refused() {
+    let declared = "fast.switch = \"Fast\"\n";
+    let run = "[[\"{.a.fast?}\", \"echo\"]]";
+
+    assert!(
+        run_refused(declared, run).contains("step `.a.s` does nothing where no switch is given"),
+        "{}",
+        run_refused(declared, run)
+    );
+    assert!(
+        tree(&[(
+            "a",
+            &format!("what = \"A\"\n{declared}[t]\nwhat = \"T\"\nrun = [[\"true\"]]\n[s]\nwhat = \"S\"\nrequires = [\".a.t\"]\nrun = {run}\n"),
+        )])
+        .is_ok(),
+        "a step that requires another was refused"
+    );
+}
+
+/// A switch and a flag of one spelling cannot be told apart on a step's command line, as two flags cannot.
+#[test]
+fn a_step_reading_a_flag_and_a_switch_of_one_spelling_is_refused() {
+    let refusal = refused(&[
+        (
+            "a",
+            "what = \"A\"\nfast.switch = \"Fast\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"], [\"{.a.fast?}\", \"echo\", [\"{.b.fast[]}\"]]]\n",
+        ),
+        (
+            "b",
+            "what = \"B\"\nfast = { flag = \"F\", else = [] }\n[t]\nwhat = \"T\"\nrun = [[\"echo\", [\"{.b.fast[]}\"]]]\n",
+        ),
+    ]);
+
+    assert!(refusal.contains("are both `--fast`"), "{refusal}");
+}

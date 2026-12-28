@@ -73,7 +73,7 @@ fn placed(
     })
 }
 
-/// Run one step's instructions in order — each command launched, each write's file written whole, its directory made where it is not — then hold the step to what it produces.
+/// Run one step's instructions in order — each command launched, but for one marked with a switch the run was not given, each write's file written whole, its directory made where it is not — then hold the step to what it produces.
 fn run(setting: &Setting, tree: &Tree, values: &Values<'_>, step: usize) -> Result<(), String> {
     // Each tool the step names that ships beside others, found first by every launch the step makes, its own nested ones included.
     let found = directories(setting, tree, step);
@@ -91,11 +91,18 @@ fn run(setting: &Setting, tree: &Tree, values: &Values<'_>, step: usize) -> Resu
     let step = &tree.steps[step];
 
     for instruction in &step.run {
+        if instruction
+            .switch()
+            .is_some_and(|switch| !values.switched(switch))
+        {
+            continue;
+        }
         let (command, directory, env) = match instruction {
             Instruction::Command {
                 items,
                 directory,
                 env,
+                ..
             } => (items, directory, env),
             Instruction::Write {
                 path,

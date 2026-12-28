@@ -149,7 +149,7 @@ fn main() -> ExitCode {
         }
     };
 
-    let Asked { name, given } = asked(&command(&setting, &tree).get_matches());
+    let Asked { name, given } = asked(&tree, &command(&setting, &tree).get_matches());
     let outcome = perform(&setting, &tree, &name, &given);
 
     match outcome {
