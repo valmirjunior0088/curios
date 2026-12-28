@@ -362,9 +362,11 @@ fn made(reporting: &mut Reporting, elaborated: Option<&Term>, sides: [&Term; 2])
 /// - of the type due, each function that takes the value given and nothing else its caller writes ([`takes_alone`]);
 /// - of the type held, the same, and only where one there goes back, from the type due to the one held or to one holding it. That module states what may be asked of its values as well, `Set/length` among it, and a conversion has its two directions in one module.
 ///
+/// The module of a type is read as its reader writes it, a function it takes from a file of its own among the rest ([`Context::in_module_of`]).
+///
 /// Each is read once, by the type its call on the value has with nothing due of it ([`called_alone`]): it answers the type due, or a type holding a value of it ([`holding`]), as `Path/try_to_str` does a text. One that answers the type due is named where it is the only one and its call is accepted on the value itself, for which a local stands: several are the reader's choice, and one with a bound left open is no way across alone. Where there is none to name, one that answers a type holding it is, where it is the only one. Nothing is asked where either type is a proposition or an action, or has no head yet, nor where the two have one head.
 ///
-/// **One that takes every value is not named beside one that answers a type holding it.** The second says that some value has none, so the first answers something else for those: `Str/of_bytes_lossy` a mark in the place of what is no text, and `Json/Number/exponent` a part of the number, where `Str/try_of_bytes` and `Json/Number/try_to_int` say so. One whose bound this value proves answers for this value, and is named ahead of both.
+/// **One that takes every value is not named beside one that answers a type holding it.** The second says that some value has none, so the first answers something else for those: `Str/of_bytes_lossy` a mark in the place of what is no text, and `Json/Number/exponent` a part of the number, where `Str/try_of_bytes` and `Json/Number/try_to_int` say so. One whose bound this value proves answers for this value, and is named ahead of both. So is a constructor of the type due, which keeps the value whole and answers nothing else for any: `Json/str` for a text, beside a `Json/decode` that reads one.
 ///
 /// **The value is read and never computed** ([`is_at_hand`]): one that computes is asked as any value of its type is, so a call is told of the function that takes every value, where the number it comes to would prove a bound.
 ///
@@ -425,6 +427,7 @@ fn making(
     let named = match whole.as_slice() {
         [(function, true)] => {
             let takes_every = !holding_one.is_empty()
+                && !constructs(reporting, &due, function)
                 && called_alone(reporting, *function, &held, &any)
                     .is_some_and(|call| call.accepted);
 
@@ -481,20 +484,32 @@ fn head_of_values(reporting: &mut Reporting, type_: &Term) -> Option<HeadKey> {
     Some(head)
 }
 
-/// The declarations beside the type `head` keys on, in its own module and by a unit in scope, that the reader writes: of a carrier, which `/sys` forms and declares nothing of the library's beside, those in the module that exports it under its own name ([`Context::in_module_of`]). None for a tuple, which has no name.
-fn beside_type(context: &mut Context, head: &HeadKey) -> Vec<Global> {
-    let beside = match head {
-        HeadKey::Nominal(name) => context.declared_beside(name),
-        carrier => {
-            let Some(former) = carrier_former(context.syntax().roots.sys, carrier) else {
-                return Vec::new();
-            };
-
-            context.in_module_of(&former)
-        }
+/// Whether `function` is a constructor of the family `head` keys on.
+fn constructs(context: &Context, head: &HeadKey, function: &Global) -> bool {
+    let HeadKey::Nominal(family) = head else {
+        return false;
+    };
+    let (Some(owner), Some(declaration)) = (family.qualifier(), context.induct_decl(family)) else {
+        return false;
     };
 
-    beside
+    declaration
+        .constructor_order()
+        .any(|tag| Global::Authored(owner.with(tag.as_str())) == *function)
+}
+
+/// What the units in scope hold in the module of the type `head` keys on ([`Context::in_module_of`]), of what the reader writes. None for a tuple, which has no name.
+fn beside_type(context: &mut Context, head: &HeadKey) -> Vec<Global> {
+    let former = match head {
+        HeadKey::Nominal(name) => Some(*name),
+        carrier => carrier_former(context.syntax().roots.sys, carrier),
+    };
+    let Some(former) = former else {
+        return Vec::new();
+    };
+
+    context
+        .in_module_of(&former)
         .iter()
         .filter(|function| context.reader_writes(function))
         .copied()

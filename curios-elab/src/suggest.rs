@@ -245,7 +245,7 @@ pub fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
     answer.ok().flatten()
 }
 
-/// Pools 3 to 6: the unit's own definitions, then every other global its items reference, then every binding in scope of the owning definition through a `use` that neither earlier pool holds, each a name the context holds a type for, then what else is declared beside `family`, the goal's type, in the unit in scope that declares it ([`Context::declared_beside`]). The goal's owning definition is excluded.
+/// Pools 3 to 6: the unit's own definitions, then every other global its items reference, then every binding in scope of the owning definition through a `use` that neither earlier pool holds, each a name the context holds a type for, then what else the units in scope hold in the module of `family`, the goal's type ([`Context::in_module_of`]). The goal's owning definition is excluded.
 ///
 /// `family` is `None` for a type no declaration names, an intrinsic's or a function's, which stands in no module. One the unit itself declares brings nothing: what stands beside it is among the unit's own definitions.
 ///
@@ -316,7 +316,7 @@ fn module_pool(
 
     // The module of the goal's type is a few names, and they are what makes a value of it, so they are tried ahead of the others, each at the rank it has: the attempt cap leaves them in however many names the unit declares and imports.
     let beside = family
-        .map(|family| context.declared_beside(family))
+        .map(|family| context.in_module_of(family))
         .iter()
         .flat_map(|beside| beside.iter().copied())
         .collect::<BTreeSet<_>>();

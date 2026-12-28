@@ -11,7 +11,6 @@ use {
     std::{
         collections::{BTreeMap, BTreeSet},
         mem,
-        rc::Rc,
     },
 };
 
@@ -487,17 +486,6 @@ impl<'s> Context<'s> {
         listed.extend(self.typing.program.witness_keys(concept));
 
         listed.into_iter().collect()
-    }
-
-    /// [`Program::beside_in_scope`](crate::Program::beside_in_scope), listed once for each name ([`Listed`](super::Listed)).
-    pub(crate) fn declared_beside(&mut self, name: &Global) -> Rc<[Global]> {
-        let program = &self.typing.program;
-        let listed = &mut self.underway.listed.declared;
-        let beside = listed
-            .entry(*name)
-            .or_insert_with(|| program.beside_in_scope(name).into());
-
-        Rc::clone(beside)
     }
 
     /// [`Program::insert_witness`](crate::Program::insert_witness), stamping the write on an actual insert — a new witness can change which pure elaborations succeed.

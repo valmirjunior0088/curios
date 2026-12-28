@@ -15,7 +15,7 @@ fn handed(held: &str, given: &str, due: &str) -> String {
     )
 }
 
-/// The function is had from the module of either type, and where none answers the type due the one that answers a type holding it is named, with that type. So is it beside one that takes every value to the type due, which answers something else for a value that has none: `of_bytes_lossy`, `Json/Number/exponent` and `Weekday/of_days_from_monday`. What is named compiles in the place of the value.
+/// The function is had from the module of either type, and where none answers the type due the one that answers a type holding it is named, with that type. So is it beside one that takes every value to the type due, which answers something else for a value that has none: `of_bytes_lossy`, `Json/Number/exponent` and `Weekday/of_days_from_monday`; a constructor, which keeps the value whole, is named all the same, `Json/str` beside `Json/decode`. A function its module takes from a file of its own is one of the module's, as `Set/to_list` and `Json/encode` are. What is named compiles in the place of the value.
 ///
 /// A numeral is the number it spells: one that `of` takes is told of `of`, and one past its limit of what decides it.
 #[test]
@@ -125,6 +125,27 @@ fn a_mismatch_names_the_one_function_that_makes_the_type_due() {
             "/std/Str",
             "/std/Path/try_to_str",
             "/std/Result(/std/Nat, /std/Str)",
+        ),
+        (
+            "/std/Set(/std/Nat)",
+            "held",
+            "/std/List(/std/Nat)",
+            "/std/Set/to_list",
+            "/std/List(/std/Nat)",
+        ),
+        (
+            "/std/Json",
+            "held",
+            "/std/Str",
+            "/std/Json/encode",
+            "/std/Str",
+        ),
+        (
+            "/std/Str",
+            "held",
+            "/std/Json",
+            "/std/Json/str",
+            "/std/Json",
         ),
     ] {
         let report = error(&handed(held, given, due));

@@ -20,7 +20,7 @@ pub fn spell(
         .next()
 }
 
-/// What the units in scope hold in the module `type_` gives its name to, by the paths `spellings` lists: in each module the reader's unit may name that exports the type under the module's own name, as `/std/Nat` exports `/sys/Nat/Nat`. A reader writes the type and what is in that module by one word, `Nat` and `Nat/to_str`. Each declaration once, in their order, whoever may write it, and none of the reader's own unit.
+/// What the units in scope hold in the module of `type_`, by the paths `spellings` lists: in the module that declares the type, in each that exports it under the module's own name, as `/std/Nat` exports `/sys/Nat/Nat`, and under the type itself, where its constructors stand, of the modules the reader's unit may name. A reader writes the type and what is in that module by one word, `Nat` and `Nat/to_str`, `Set` and `Set/to_list`, whichever file the module takes it from. Each declaration once, in their order, whoever may write it, and none of the reader's own unit.
 pub fn in_module_of(
     spellings: &Spellings,
     type_: &curios_core::Global,
@@ -35,10 +35,15 @@ pub fn in_module_of(
 
             !closed.iter().any(|closed| written.path.is_within(closed))
         })
-        .filter_map(|written| {
-            let (label, module) = written.path.segments().split_last()?;
+        .flat_map(|written| {
+            let declared = curios_core::Global::Authored(written.path) == *type_;
+            let segments = written.path.segments();
+            let module = segments
+                .split_last()
+                .filter(|(label, module)| declared || module.last() == Some(*label))
+                .map(|(_, module)| module);
 
-            (module.last() == Some(label)).then_some(module)
+            module.into_iter().chain(declared.then_some(segments))
         })
         .collect::<BTreeSet<_>>();
 

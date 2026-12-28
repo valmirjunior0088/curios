@@ -251,7 +251,7 @@ impl<'s> Context<'s> {
         self.underway.imports = imports;
     }
 
-    /// Install what the unit's reader writes ([`ReaderWrites`]) and what stands in the module a type gives its name to ([`InModuleOf`]): the driver's answers, made of the tables a report spells a name by, which the driver holds once the unit is lowered and a report reads only after its sides are reduced.
+    /// Install what the unit's reader writes ([`ReaderWrites`]) and what stands in the module of a type ([`InModuleOf`]): the driver's answers, made of the tables a report spells a name by, which the driver holds once the unit is lowered and a report reads only after its sides are reduced.
     pub fn set_reader(&mut self, writes: ReaderWrites<'s>, in_module_of: InModuleOf<'s>) {
         self.underway.reader = Reader {
             writes: Some(writes),
@@ -260,10 +260,10 @@ impl<'s> Context<'s> {
         self.underway.listed = Listed::default();
     }
 
-    /// What the units in scope hold in the module the type `type_` declares gives its name to ([`InModuleOf`]): what a report looks through for a function it may name, and no judgment does. None where no driver said. Listed once for each type ([`Listed`]).
+    /// What the units in scope hold in the module of the type `type_` declares ([`InModuleOf`]): what a report looks through for a function it may name, and no judgment does. None where no driver said. Listed once for each type ([`Listed`]).
     pub(crate) fn in_module_of(&mut self, type_: &Global) -> Rc<[Global]> {
         let Underway { reader, listed, .. } = &mut self.underway;
-        let beside = listed.named.entry(*type_).or_insert_with(|| {
+        let beside = listed.entry(*type_).or_insert_with(|| {
             let answers = reader.in_module_of.as_ref();
 
             answers

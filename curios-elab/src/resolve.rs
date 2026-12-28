@@ -611,7 +611,7 @@ fn parted_within(
     Some([action, region].map(|part| resolved_for_display(context, part).into()))
 }
 
-/// What takes an action of the monad `own` to one a region of the monad `region` sequences, both as functions of their value ([`monad_of`]): each function declared beside the action's family, in the family's own module and by a unit in scope, that the report's reader writes, that takes an action of the family and nothing else its caller writes ([`takes_alone`]), and that answers there an action of `region`, or, with `lift`, of a monad a declared edge of it carries into `region` ([`answered_on`]). `action` is the action's type, and `None` where an embedding written out records none, whose functions are asked of the family at a value of any type and their answers told as functions of it.
+/// What takes an action of the monad `own` to one a region of the monad `region` sequences, both as functions of their value ([`monad_of`]): each function a unit in scope holds in the module of the action's family ([`Context::in_module_of`]) that the report's reader writes, that takes an action of the family and nothing else its caller writes ([`takes_alone`]), and that answers there an action of `region`, or, with `lift`, of a monad a declared edge of it carries into `region` ([`answered_on`]). `action` is the action's type, and `None` where an embedding written out records none, whose functions are asked of the family at a value of any type and their answers told as functions of it.
 ///
 /// **Found by type.** The compiler names the language and no function of a library, so what a library's monad is taken along by is what its own declarations state, whichever library it is.
 ///
@@ -632,7 +632,7 @@ pub fn passages(
     let at_value = Term::apply(own.clone(), [Term::free_var(&value)]);
     let action = action.unwrap_or(&at_value);
     let functions = context
-        .declared_beside(name)
+        .in_module_of(name)
         .iter()
         .filter(|function| context.reader_writes(function))
         .copied()

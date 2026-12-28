@@ -341,7 +341,7 @@ pub fn erasure_refusal(
     )
 }
 
-/// What is answered of a unit's reader over the unit's `spellings`: what they write ([`ReaderWrites`]), by resolution in reverse ([`spell`]), and what stands in the module a type gives its name to ([`InModuleOf`]), by the paths it reads ([`in_module_of`]). The spellings are made by the first question of either, and by no elaboration that asks none.
+/// What is answered of a unit's reader over the unit's `spellings`: what they write ([`ReaderWrites`]), by resolution in reverse ([`spell`]), and what stands in the module of a type ([`InModuleOf`]), by the paths it reads ([`in_module_of`]). The spellings are made by the first question of either, and by no elaboration that asks none.
 fn reader_answers<'s>(
     spellings: impl FnOnce() -> Rc<Spellings> + 's,
 ) -> (ReaderWrites<'s>, InModuleOf<'s>) {
