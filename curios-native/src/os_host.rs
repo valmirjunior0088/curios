@@ -1,5 +1,7 @@
 use {
-    super::{DiskFile, Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
+    super::{
+        DiskFile, Running, SerialPort, Spawned, Writes, os_child, serial_devices, wake_joining,
+    },
     crate::{
         CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, failure_from_error,
         in_turns, left, lookup_address, serial_frame, serial_speed, stream_failure, worked,
@@ -810,6 +812,8 @@ pub struct OsHost {
     signals: OnceLock<()>,
     /// What the run over this host has to release, while which a terminating signal asks it to end.
     releases: Releases,
+    /// The writes of its files that have begun, which its end waits for.
+    writes: Arc<Writes>,
     /// The children the run's last wait was for that talk to their user, whose the keys are while one runs.
     listening: Arc<Listening>,
     /// Whether the thread that meets a terminating signal has been handed those children, at the first wait for one.
@@ -851,6 +855,7 @@ impl OsHost {
             terminals: Arc::default(),
             signals: OnceLock::new(),
             releases: Releases::default(),
+            writes: Arc::default(),
             listening: Arc::new(Listening::default()),
             keys: OnceLock::new(),
             bounded: [OnceLock::new(), OnceLock::new()],
@@ -1322,13 +1327,14 @@ pub fn standard_error_size() -> Option<(u16, u16)> {
         .map(|size| (size.ws_col, size.ws_row))
 }
 
-/// Hand on what the host still holds of the standard streams' writes, then give back every terminal still taken. A run drops the host after a trap is classified and before the process exits, so a program's end, by its answer, a trap or an `exit`, leaves no message it wrote to standard output or standard error unwritten that its reader would still take, and each terminal as the program found it, whether or not the program's own scope ran. What the run left unreleased is let go of first, since handing on may wait for a reader, and nothing is left to hear a signal that comes meanwhile.
+/// Hand on what the host still holds of the standard streams' writes, give back every terminal still taken, and then wait for the writes of files that have begun, which a disk may hold for as long as it likes: a signal ends the process there, nothing of the run being pending any more. A run drops the host after a trap is classified and before the process exits, so a program's end, by its answer, a trap or an `exit`, leaves no message it wrote to standard output or standard error unwritten that its reader would still take, and each terminal as the program found it, whether or not the program's own scope ran. What the run left unreleased is let go of first, since handing on may wait for a reader, and nothing is left to hear a signal that comes meanwhile.
 impl Drop for OsHost {
     fn drop(&mut self) {
         self.releases.abandoned();
         self.listen(&[]);
         self.hand_on_standard_at_end();
         give_back_all(&self.terminals);
+        self.writes.ended();
     }
 }
 
@@ -1918,6 +1924,8 @@ fn remove_empty(path: &[u8]) -> Result<(), TreeFailure> {
 
 impl HostOps for OsHost {
     fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Later<Result<Handle, Failure>> {
+        let writes = Arc::clone(&self.writes);
+
         on_a_path(move || {
             let path = path_of(&path)?;
 
@@ -1970,7 +1978,9 @@ impl HostOps for OsHost {
                     .map_err(std::io::Error::from)
                     .map_err(failure_from_error)?;
 
-                return Ok(mint(OsResource::File(Arc::new(DiskFile::new(file)))));
+                return Ok(mint(OsResource::File(Arc::new(DiskFile::new(
+                    file, writes,
+                )))));
             }
 
             Ok(mint(match kind.is_fifo() {

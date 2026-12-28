@@ -17,7 +17,7 @@ fn holding(name: &str, text: &[u8]) -> (Temporary, Arc<DiskFile>) {
         .open(dir.join("f"))
         .expect("the file opens");
 
-    (dir, Arc::new(DiskFile::new(file)))
+    (dir, Arc::new(DiskFile::new(file, Arc::default())))
 }
 
 /// What says that a reply can be looked at again.

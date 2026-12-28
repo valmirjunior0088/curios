@@ -322,6 +322,28 @@ fn a_watch_is_ready_for_what_it_asks() {
     host.handle_close(listener);
 }
 
+/// A host whose run stopped where it was, with nothing cut, ends once the writes that have begun have, so a file is whole after it.
+#[test]
+fn a_host_ends_once_the_writes_that_have_begun_have() {
+    let dir = Temporary::new("os-host", "begun-write");
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    let path = dir.join("f");
+    let length = 64 << 20;
+
+    let host = OsHost::with_args(vec![]);
+    let file = host
+        .file_open(path.clone().into_os_string().into_vec().into(), Mode::Write)
+        .come(&host)
+        .expect("the file opens");
+    let Answered::Later(write) = host.handle_write(file, vec![b'x'; length].into()) else {
+        panic!("a write of a file is answered later");
+    };
+    let _under_way = host.later(write.erased());
+    drop(host);
+
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), length as u64);
+}
+
 /// No reply is given to a run asked to end, though it is there already: the call is left to wait, which is where the run is told, and has its reply after.
 #[test]
 fn a_run_asked_to_end_waits_for_a_reply_that_is_there() {

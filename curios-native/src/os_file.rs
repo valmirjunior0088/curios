@@ -2,6 +2,8 @@
 //!
 //! **One operation at a time, in the order they are asked.** A file has one place its reads and its writes share, so each operation stands in a queue from where it is asked until its reply is its call's or its call is cut ([`Standing`]), and has the file while it stands first. What waits so holds no thread. A close stands last, its handle naming nothing from then on, so it is the close that closes the file and never whatever let go of it last.
 //!
+//! **A write that has begun is written whole, unless a signal ends the process first.** A cut waits for it, and so does the end of a host whose run stopped with no cancel, as by a panic ([`Writes::ended`]), since a process that ends stops its threads where they are.
+//!
 //! **A read asks memory first.** The bytes of a file are most often in memory already, and Linux answers those without waiting (`preadv2` with `RWF_NOWAIT`), on the thread that asks. A file system that cannot promise it refuses to, as tmpfs does, so only what needs the disk is handed to a thread. A write has no such door that opens: `pwritev2` with the same flag was refused at every write on btrfs and is not known to tmpfs, on Linux 7.3.
 
 use {
@@ -12,7 +14,7 @@ use {
         future,
         io::{Read, Write},
         os::fd::{AsFd, BorrowedFd},
-        sync::{Arc, Mutex},
+        sync::{Arc, Condvar, Mutex},
         task::{Context, Poll, Waker},
     },
 };
@@ -24,6 +26,51 @@ type Found = Option<Box<[u8]>>;
 pub struct DiskFile {
     file: std::fs::File,
     queue: Mutex<Queue>,
+    writes: Arc<Writes>,
+}
+
+/// How many writes have begun and are not over, among the files of one host.
+#[derive(Default)]
+pub struct Writes {
+    begun: Mutex<usize>,
+    /// Signalled as the last of them ends.
+    ended: Condvar,
+}
+
+/// Why the lock of a host's count of writes is never poisoned.
+const WRITES: &str = "no thread panics while it counts a write";
+
+/// A write that has begun, over as this is dropped.
+struct Begun(Arc<Writes>);
+
+impl Drop for Begun {
+    fn drop(&mut self) {
+        let mut begun = self.0.begun.lock().expect(WRITES);
+        *begun -= 1;
+        if *begun == 0 {
+            self.0.ended.notify_all();
+        }
+    }
+}
+
+impl Writes {
+    /// One more write, which has begun.
+    fn begin(self: Arc<Self>) -> Begun {
+        *self.begun.lock().expect(WRITES) += 1;
+
+        Begun(self)
+    }
+
+    /// Wait until every write that has begun is over. None begins meanwhile, since a write begins where its call is looked at, on the thread that waits here.
+    pub fn ended(&self) {
+        let begun = self.begun.lock().expect(WRITES);
+
+        drop(
+            self.ended
+                .wait_while(begun, |begun| *begun > 0)
+                .expect(WRITES),
+        );
+    }
 }
 
 /// The operations of a file that are not over, the first of them having it.
@@ -176,11 +223,12 @@ impl Standing {
 }
 
 impl DiskFile {
-    /// `file`, of which nothing has been asked.
-    pub fn new(file: std::fs::File) -> Self {
+    /// `file`, of which nothing has been asked, its writes counted among `writes`.
+    pub fn new(file: std::fs::File, writes: Arc<Writes>) -> Self {
         Self {
             file,
             queue: Mutex::default(),
+            writes,
         }
     }
 
@@ -227,8 +275,14 @@ impl DiskFile {
     /// Write the whole of `bytes`, which a cut waits for, since a write that is cut has given the file all of them.
     pub fn write(self: Arc<Self>, bytes: Box<[u8]>) -> Later<Result<(), Failure>> {
         Later::after(Told::default(), self.stand().first(), move |standing| {
-            worked(move || standing.write(&bytes))
-                .map(|wrote| wrote.flatten().map_err(failure_from_error))
+            let begun = Arc::clone(&standing.file.writes).begin();
+
+            worked(move || {
+                let _over_with_this = begun;
+
+                standing.write(&bytes)
+            })
+            .map(|wrote| wrote.flatten().map_err(failure_from_error))
         })
     }
 
