@@ -22,6 +22,8 @@ use {
 };
 
 /// The marking walk's questions, answered by this certifier's reading under the binders the walk has entered, at every assignment of the sorts the declaration leaves open.
+///
+/// **One name stands at another type at each assignment, and what was remembered under the last answers rightly.** A reduct may differ from one to the next: two values of `A` are one at `Prop` and two at `Type`, and a match on an equation of `(x, 0)` with `(y, 0)` fires at the first alone, spelled the same at both. What is asked is the sort of a type, which a reduct does not move, no proposition being a `Type`.
 struct Asking<'k, 's> {
     certifier: &'k mut Certifier<'s>,
     /// The scheme the declaration is generalized under, whose sorts each question is asked at every assignment of.
