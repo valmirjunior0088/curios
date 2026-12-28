@@ -37,11 +37,24 @@ let ends_with_separator(b: Bytes) -> Bool =>
     | none() => false
     end;
 
---- The components before the last separator, and the one after it, which every path has: empty after a trailing separator, and the whole path when there is none.
+--- `b` without the separators it ends in: empty where it holds nothing else.
+let trimmed(b: Bytes) -> Bytes =>
+    let (kept, _): {Bytes, Bytes} =
+        Bytes/fold(
+            b,
+            (0x[], 0x[]),
+            (byte, (kept, waiting)) =>
+                match byte == separator
+                | true => (kept, 0x[..waiting, byte])
+                | false => (0x[..kept, ..waiting, byte], 0x[])
+                end);
+    kept;
+
+--- The components before the last, and the last, which every path has: the separators a path ends in are passed over, and it is empty where the path holds nothing else.
 let components(b: Bytes) -> {before: List(Bytes), last: Bytes} =>
     let (done, current): {List(Bytes), Bytes} =
         Bytes/fold(
-            b,
+            trimmed(b),
             ([], 0x[]),
             (byte, (done, current)) =>
                 match byte == separator
@@ -59,17 +72,17 @@ pub let join(a: Path, b: Path) -> Path =>
     | _ => Path { 0x[..a.0, separator, ..b.0] }
     end;
 
---- The last component; empty after a trailing separator.
+--- The last component, past any separator the path ends in: `b` of `a/b/`, and empty for `/`.
 pub let name(p: Path) -> Path =>
     Path { components(p.0).last };
 
---- Everything before the last separator: `none` for a bare name, and `/` for a child of the root.
+--- Everything before the last component: `none` for a bare name and for `/`, and `/` for a child of the root.
 pub let parent(p: Path) -> Option(Path) =>
     let before = components(p.0).before;
     match before
     | [] => Option/none()
     | _ =>
-        let above = Bytes/join(before, 0x[separator]);
+        let above = trimmed(Bytes/join(before, 0x[separator]));
         Option/some(
             Path {
                 match Bytes/is_empty(above)

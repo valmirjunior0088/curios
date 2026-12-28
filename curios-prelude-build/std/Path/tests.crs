@@ -1,5 +1,5 @@
 -- The pure path algebra: bytes underneath, `/` as the one separator, and the functions a listing entry or a specification needs.
-use /std/{Str, Option, Path, Test}
+use /std/{Str, List, Option, Path, Test}
 
 let p(s: Str) -> Path =>
     Path/of_str(s);
@@ -18,6 +18,21 @@ test name_and_parent_split_on_the_last_separator =>
         Test/equal(Path/parent(p("a/b/c")), Option/some(p("a/b"))),
         Test/equal(Path/parent(p("c")), Option/none()),
         Test/equal(Path/parent(p("/c")), Option/some(p("/")))]);
+
+-- The separators a path ends in are no part of its name, so `dir/` is named as `dir` is, and climbing ends at the root, which has no parent. The path itself keeps them, for the host.
+test a_path_that_ends_in_a_separator_is_named_as_the_one_that_does_not =>
+    let row(path: Str, name: Str, parent: Option(Path)) -> List(Test({})) =>
+        [Test/equal(Path/name(p(path)), p(name)), Test/equal(Path/parent(p(path)), parent)];
+    Test/all([
+        ..row("d/a.b/", "a.b", Option/some(p("d"))),
+        ..row("d//", "d", Option/none()),
+        ..row("/c/", "c", Option/some(p("/"))),
+        ..row("a//b", "b", Option/some(p("a"))),
+        ..row("/", "", Option/none()),
+        ..row("//", "", Option/none()),
+        ..row("", "", Option/none()),
+        Test/equal(Path/extension(p("d/a.b/")), Option/some(p("b"))),
+        Test/equal(Path/to_bytes(p("d/")), Str/to_bytes("d/"))]);
 
 -- The extension is what follows the last `.` of a name, where that `.` is not its first byte: empty where the name ends on it, and bytes like the rest of a path. `..` names the directory above and has none.
 test the_extension_follows_the_last_dot_of_a_name =>
