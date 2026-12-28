@@ -13,12 +13,12 @@
 use {
     super::{converted, equation_of, global, stated},
     crate::{
-        Context, Error, abstract_occurrences, children, reduce_with, unfolded_with,
+        Context, Error, abstract_occurrences, children, is_prop, reduce_with, unfolded_with,
         zonk_solved_term_metas,
     },
     curios_analysis::another_case,
     curios_common::Plicity,
-    curios_core::{Apply, Atom, Bound, Build, Free, Global, Subterm, Term, value_former},
+    curios_core::{Apply, Atom, Bound, Build, Free, Global, Subterm, Term, Variant, value_former},
     curios_surface::{Lowered, embed},
     std::collections::HashSet,
 };
@@ -46,12 +46,22 @@ impl Equation {
     }
 }
 
+/// A part of two values one constructor built: the place it stands at, and what stands there in the arm's case and in the value.
+pub struct Part {
+    pub place: usize,
+    pub name: Term,
+    pub part: Term,
+}
+
 /// A fact as it reads so far: what `proof` proves, and how many rewrites it has left.
+#[derive(Clone)]
 pub struct Stated {
     pub of: usize,
     pub statement: Term,
     pub proof: Term,
     pub left: usize,
+    /// Whether its parts are facts of their own ([`Stated::parts`]), which say all it does.
+    pub apart: bool,
 }
 
 impl Stated {
@@ -75,6 +85,57 @@ impl Stated {
             case: case.clone(),
             proof: self.proof.clone(),
         }))
+    }
+
+    /// The parts of the two values the fact equates that are not one as written, where one constructor built both: `w` and `n`, of `some(n)` and `some(w)`, what an arm names ahead of what it is, so that an equation of the two puts the value for the name. None of two proofs, which are one value whatever each was built from.
+    pub fn parts(&self, context: &mut Context) -> Result<Vec<Part>, Error> {
+        let Some([carrier, side, case]) = self.sides(context)? else {
+            return Ok(Vec::new());
+        };
+        let (Subterm::Variant(side), Subterm::Variant(case)) = (&*side, &*case) else {
+            return Ok(Vec::new());
+        };
+        if side.tag != case.tag || is_prop(context, &carrier)? {
+            return Ok(Vec::new());
+        }
+
+        Ok(case
+            .payload
+            .iter()
+            .zip(&side.payload)
+            .enumerate()
+            .filter(|(_, (name, part))| name != part)
+            .map(|(place, (name, part))| Part {
+                place,
+                name: name.clone(),
+                part: part.clone(),
+            })
+            .collect())
+    }
+
+    /// The type of the two values the fact equates and the constructed value the first of them is, or `None` where it is none.
+    pub fn built(&self, context: &mut Context) -> Result<Option<(Term, Variant)>, Error> {
+        Ok(self
+            .sides(context)?
+            .and_then(|[carrier, side, _]| match &*side {
+                Subterm::Variant(side) => Some((carrier, side.clone())),
+                _ => None,
+            }))
+    }
+
+    /// The type of the two values the fact equates and the two, each as it reduces, or `None` where it is no equation.
+    fn sides(&self, context: &mut Context) -> Result<Option<[Term; 3]>, Error> {
+        let reduced = reduce_with(context, &self.statement)?;
+        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let Some([carrier, side, case]) = equation_of(family, &reduced) else {
+            return Ok(None);
+        };
+
+        Ok(Some([
+            carrier.clone(),
+            reduce_with(context, side)?,
+            reduce_with(context, case)?,
+        ]))
     }
 
     /// A proof of `goal` where the fact equates two values of different cases, `none()` and `some(1)`: the match on its proof, which leaves no arm to write.

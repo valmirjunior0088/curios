@@ -22,19 +22,21 @@
 //!
 //! **What the facts say of one another is asked last.** Where one fact's scrutinee stands in another, or in the bound, `fits(g(y))` beside `g(y)` at `some(x)`, the search reads two unrelated terms. Refused so, the bound is asked once more with each statement rewritten by the others' equations ([`rewritten`]), a fact's proof carried to what it is rewritten to and the bound's back from it. Both are carried inside the function, which is handed the arm's facts and nothing made of them.
 //!
+//! **Where one constructor built both sides of a fact, its parts are facts too** ([`Hypotheses::take_apart`]). Under `match wrap(n) | some(w)`, where `wrap(n)` computes to `some(n)`, the arm says that `w` is `n`: the match on the fact proves it, inside the function, or, where `w` was taken apart since and no variable is left to solve, the function that reads the part; and it is read and rewritten by as any other is. So two matches that name one value are read as naming one, and as naming the value, each fact taken apart as its arm says it and as the others rewrite it. They are asked with once the facts read so far have refused the bound as they stand, since a name put for its value is lost to a hypothesis written over the name; and before one long to compute is read to its end, which may take all there is to spend.
+//!
 //! **It answers a proof or leaves the refusal as it was found.** So does what does not check, and what names a member of the recursion it is asked in. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
-        Again, Carried, Entailed, Equation, REWRITES, Stated, Trivial, case_of, entail,
+        Again, Carried, Entailed, Equation, Part, REWRITES, Stated, Trivial, case_of, entail,
         equation_of, reflexivity_of, rewritten, stated, trivially_inhabited, unfoldings,
     },
     crate::{
         Context, Error, Mode, abstract_occurrences, children, elaborate, is_prop, reduce_with,
         zonk_solved_term_metas,
     },
-    curios_common::recurse,
-    curios_core::{Bound, Build, Exhaustion, Free, Global, Intrinsic, Probe, Subterm, Term},
+    curios_common::{Plicity, recurse},
+    curios_core::{Atom, Bound, Build, Exhaustion, Free, Global, Intrinsic, Probe, Subterm, Term},
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
     std::{collections::HashSet, mem},
@@ -92,10 +94,11 @@ pub fn from_hypotheses(
         }
         let equations = in_force(context);
         let locals = locals(context)?;
-        let ask = |context: &mut Context, facts: &[Fact]| {
+        let ask = |context: &mut Context, facts: &[Fact], parts: bool| {
             let proof = context.standing_on_nothing(|context| {
                 context.with_frame(|context| {
-                    Hypotheses::over(context, &locals, recorded).asked(context, facts, &bound)
+                    Hypotheses::over(context, &locals, recorded)
+                        .asked(context, facts, &bound, parts)
                 })
             })?;
             if proof.is_none() {
@@ -109,12 +112,12 @@ pub fn from_hypotheses(
             let bearing = bearing_on(facts, &bound);
             if !bearing.is_empty()
                 && bearing.len() < facts.len()
-                && let Some(proof) = ask(context, &bearing)?
+                && let Some(proof) = ask(context, &bearing, false)?
             {
                 return Ok(Some(proof));
             }
 
-            ask(context, facts)
+            ask(context, facts, true)
         };
 
         let part = context.first_allowance();
@@ -343,12 +346,13 @@ impl Hypotheses {
         }
     }
 
-    /// The function that proves `bound` from `facts`, none of which is in force where the context stands.
+    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too.
     fn asked(
         mut self,
         context: &mut Context,
         facts: &[Fact],
         bound: &Term,
+        parts: bool,
     ) -> Result<Option<Term>, Error> {
         for fact in facts {
             self.take(context, fact)?;
@@ -356,7 +360,7 @@ impl Hypotheses {
         let bound = self.spelled(context, bound)?;
         let proof = match self.proved(context, &bound)? {
             Some(proof) => proof,
-            None => match self.by_rewriting(context, &bound)? {
+            None => match self.by_rewriting(context, &bound, parts)? {
                 Some(proof) => proof,
                 None => return Ok(None),
             },
@@ -429,15 +433,57 @@ impl Hypotheses {
         Ok(Some((held, carrier)))
     }
 
-    /// A proof of `bound` from the facts rewritten by one another, or `None` where none stands in another nor in the bound, or the search refuses it so. What a fact is rewritten to is an equation as well, so they are read again until none says anything new: whichever of two a third is rewritten by first, the other is met in what it came to.
-    fn by_rewriting(&mut self, context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+    /// A proof of `bound` from the facts rewritten by one another, or `None` where none stands in another nor in the bound, or the search refuses it so. Where it does and `parts` says so, the bound is asked once more with what the facts say of the parts of their values ([`Hypotheses::take_apart`]), which rewrites a name in the bound that a hypothesis is still written over.
+    fn by_rewriting(
+        &mut self,
+        context: &mut Context,
+        bound: &Term,
+        parts: bool,
+    ) -> Result<Option<Term>, Error> {
         let (mut equations, mut facts) = self.equations(context)?;
+        // What a part says is no word of the fact it is part of, so each is a fact of its own to the equations.
+        let mut next = equations.len();
+        // What the facts say as their arms do. One rewritten may have lost a side by it: two that name one value come to say that their names are one, and no more what the value is.
+        let mut stated = facts.clone();
+        self.rewrite(context, &mut equations, &mut facts)?;
+        if let Some(proof) = self.proved_once_rewritten(context, &equations, &facts, bound)? {
+            return Ok(Some(proof));
+        }
+
+        if !parts {
+            return Ok(None);
+        }
+
+        // Those of what the arms say first, which the rest is rewritten by before its own are read: a part so known needs no proof carried from one fact to another.
+        let mut taken = self.take_apart(context, &mut equations, &mut stated, &mut next)?;
+        if taken.is_empty() {
+            taken = self.take_apart(context, &mut equations, &mut facts, &mut next)?;
+        }
+        if taken.is_empty() {
+            return Ok(None);
+        }
+        while !taken.is_empty() {
+            facts.append(&mut taken);
+            self.rewrite(context, &mut equations, &mut facts)?;
+            taken = self.take_apart(context, &mut equations, &mut facts, &mut next)?;
+        }
+
+        self.proved_once_rewritten(context, &equations, &facts, bound)
+    }
+
+    /// Each of `facts` rewritten by the others' `equations`. What a fact is rewritten to is an equation as well, so they are read again until none says anything new: whichever of two a third is rewritten by first, the other is met in what it came to. One taken apart is left as it is: it is no equation, its side being a value, and what it says its parts do.
+    fn rewrite(
+        &mut self,
+        context: &mut Context,
+        equations: &mut Vec<Equation>,
+        facts: &mut [Stated],
+    ) -> Result<(), Error> {
         let mut told = true;
         while mem::take(&mut told) {
-            for fact in &mut facts {
+            for fact in facts.iter_mut().filter(|fact| !fact.apart) {
                 let (statement, made) = rewritten(
                     context,
-                    &equations,
+                    equations,
                     Some(fact.of),
                     &fact.statement,
                     Carried::Onward,
@@ -447,39 +493,95 @@ impl Hypotheses {
                     continue;
                 }
                 let proof = made.iter().fold(fact.proof.clone(), |proof, rewrite| {
-                    rewrite.carried(&equations, proof)
+                    rewrite.carried(equations, proof)
                 });
                 let binder = context.fresh(None);
                 context.assume(&binder, &statement);
                 fact.proof = Term::free_var(&binder);
                 fact.statement = statement.clone();
                 self.rewritten.push((binder, statement, proof));
-                if let Some(equation) = fact.equation(context)?
-                    && !equations.iter().any(|known| known.states(&equation))
-                {
-                    equations.push(equation);
-                    told = true;
-                }
+                told |= tells(context, equations, fact)?;
             }
         }
+
+        Ok(())
+    }
+
+    /// A proof of `bound`, rewritten by `equations`, from what stands assumed, or from one of `facts` that equates two values of different cases.
+    fn proved_once_rewritten(
+        &self,
+        context: &mut Context,
+        equations: &[Equation],
+        facts: &[Stated],
+        bound: &Term,
+    ) -> Result<Option<Term>, Error> {
         let mut left = REWRITES;
-        let (asked, made) = rewritten(context, &equations, None, bound, Carried::Back, &mut left)?;
+        let (asked, made) = rewritten(context, equations, None, bound, Carried::Back, &mut left)?;
         if !(self.rewritten.is_empty() && made.is_empty())
             && let Some(proof) = self.proved(context, &asked)?
         {
             return Ok(Some(
                 made.iter()
                     .rev()
-                    .fold(proof, |proof, rewrite| rewrite.carried(&equations, proof)),
+                    .fold(proof, |proof, rewrite| rewrite.carried(equations, proof)),
             ));
         }
-        for fact in &facts {
+        for fact in facts {
             if let Some(proof) = fact.refuting(context, bound)? {
                 return Ok(Some(proof));
             }
         }
 
         Ok(None)
+    }
+
+    /// Take apart each of `facts` whose two sides one constructor built ([`Stated::parts`]), once each: its parts, facts of their own, told to `equations` and numbered from `next`. A part whose type names another part is no equation where the two are of two types, two proofs are one value and make none worth stating, and one nothing proves is no fact.
+    ///
+    /// Each is one rewrite further from what the arm said, so a value built of itself is taken apart no more often than a statement is rewritten.
+    fn take_apart(
+        &mut self,
+        context: &mut Context,
+        equations: &mut Vec<Equation>,
+        facts: &mut [Stated],
+        next: &mut usize,
+    ) -> Result<Vec<Stated>, Error> {
+        let mut taken = Vec::new();
+        for fact in facts.iter_mut().filter(|fact| !fact.apart && fact.left > 0) {
+            let parts = fact.parts(context)?;
+            fact.apart = !parts.is_empty();
+            for Part { place, name, part } in parts {
+                let Some(statement) = stated(context, &equation(context, &name, &part))? else {
+                    continue;
+                };
+                let statement = zonk_solved_term_metas(context, &statement);
+                if equates_proofs(context, &statement)? {
+                    continue;
+                }
+                let proof = match solved_part(context, fact, &statement)? {
+                    Some(proof) => proof,
+                    None => match read_part(context, fact, &statement, place)? {
+                        Some(proof) => proof,
+                        None => continue,
+                    },
+                };
+                let proof = zonk_solved_term_metas(context, &proof);
+                let binder = context.fresh(None);
+                context.assume(&binder, &statement);
+                self.rewritten.push((binder, statement.clone(), proof));
+                let part = Stated {
+                    of: *next,
+                    statement,
+                    proof: Term::free_var(&binder),
+                    left: fact.left - 1,
+                    apart: false,
+                };
+                *next += 1;
+                tells(context, equations, &part)?;
+                taken.push(part);
+            }
+        }
+
+        Ok(taken)
     }
 
     /// The equation each fact taken is, as its arm records it, and the statements to rewrite: the hypothesis, and for a test that failed, which is taken as its negation, the equation it is held again as.
@@ -510,6 +612,7 @@ impl Hypotheses {
                         statement: known.type_.clone(),
                         proof: Term::free_var(&known.binder),
                         left: REWRITES,
+                        apart: false,
                     }),
             );
             equations.push(Equation {
@@ -658,6 +761,118 @@ impl Hypotheses {
             )
         }))
     }
+}
+
+/// Whether `statement` equates two proofs, which are one value and rewrite nothing.
+fn equates_proofs(context: &mut Context, statement: &Term) -> Result<bool, Error> {
+    let reduced = reduce_with(context, statement)?;
+    let family = Global::Authored(context.syntax().equality.family.qualifier());
+    let [carrier, ..] = equation_of(family, &reduced).expect("a part is stated by an equation");
+    let carrier = carrier.clone();
+
+    is_prop(context, &carrier)
+}
+
+/// A proof of `statement`, that two parts of the values `fact` equates are one, by the match on its proof: where one of the two is a variable the match solves. It serves a part of whatever type, those the parts beside it decide among them.
+fn solved_part(
+    context: &mut Context,
+    fact: &Stated,
+    statement: &Term,
+) -> Result<Option<Term>, Error> {
+    let equality = context.syntax().equality;
+    let result = Lowered::hole(context.mint_metavar());
+    let matched = Lowered::induct_match_marked(
+        Global::Authored(equality.family.qualifier()),
+        embed(&fact.proof),
+        result,
+        [(
+            Atom::from("refl"),
+            Vec::<(Plicity, Free)>::new(),
+            Lowered::apply(super::global(equality.refl), Vec::<Lowered>::new()),
+        )],
+        None,
+    );
+
+    proved_as(context, statement, matched)
+}
+
+/// A proof of `statement`, that the parts at `place` of the values `fact` equates are one, by a congruence: the function that reads the part, of the two values. It asks no variable of either, so it serves a part whose name another match took apart since, and it serves none whose type the parts beside it decide, which such a function has no type for.
+///
+/// The function answers the part of the value the fact is of at every other constructor, which neither side was built by.
+fn read_part(
+    context: &mut Context,
+    fact: &Stated,
+    statement: &Term,
+    place: usize,
+) -> Result<Option<Term>, Error> {
+    let equality = context.syntax().equality;
+    let Some((carrier, side)) = fact.built(context)? else {
+        return Ok(None);
+    };
+    let decl = context
+        .induct_decl(&side.name)
+        .expect("a constructed value's family is declared");
+    let several = decl.constructor_order().count() > 1;
+    let marks = decl
+        .payload_plicities(&side.tag)
+        .expect("a constructed value's constructor is its family's");
+    let binders = marks
+        .iter()
+        .map(|_| context.fresh(None))
+        .collect::<Vec<_>>();
+    let value = context.fresh(None);
+    let result = Lowered::hole(context.mint_metavar());
+    let read = Lowered::induct_match_marked(
+        side.name,
+        Lowered::free_var(&value),
+        result,
+        [(
+            side.tag.clone(),
+            marks
+                .into_iter()
+                .zip(binders.iter().copied())
+                .collect::<Vec<_>>(),
+            Lowered::free_var(&binders[place]),
+        )],
+        several.then(|| embed(&side.payload[place])),
+    );
+    let read = Lowered::func([(value, embed(&carrier))], read);
+    // The fact goes from the value to the arm's case, and the statement from the arm's name to the part.
+    let turned = Lowered::apply(super::global(equality.sym), [embed(&fact.proof)]);
+    let congruence = Lowered::apply(super::global(equality.cong), [read, turned]);
+
+    proved_as(context, statement, congruence)
+}
+
+/// `proof` as a proof of `statement`, or `None` where it is none.
+fn proved_as(
+    context: &mut Context,
+    statement: &Term,
+    proof: Lowered,
+) -> Result<Option<Term>, Error> {
+    let answer = context.fresh(None);
+
+    stated(
+        context,
+        &Lowered::let_(&answer, embed(statement), proof, Lowered::free_var(&answer)),
+    )
+}
+
+/// Put the equation `fact` has come to among `equations`, where it is one they do not hold: whether it was.
+fn tells(
+    context: &mut Context,
+    equations: &mut Vec<Equation>,
+    fact: &Stated,
+) -> Result<bool, Error> {
+    let Some(equation) = fact.equation(context)? else {
+        return Ok(false);
+    };
+    if equations.iter().any(|known| known.states(&equation)) {
+        return Ok(false);
+    }
+    equations.push(equation);
+
+    Ok(true)
 }
 
 /// `Eq()(scrutinee, case)`.

@@ -4585,6 +4585,301 @@ fn a_bound_is_proved_where_a_guard_comes_to_another_constructor() {
     }
 }
 
+/// Two matches that each name a part of one value name one part: `wrap(n)` and `again(n)` compute to `some(n)`, so under `some(w)` of the one and `some(u)` of the other `w` is `u`, and each is `n`. It is so of a part inside a part, of a text as of a number, and whichever match stands around the other. Refused: what neither says, and two calls of two values.
+#[test]
+fn what_two_matches_say_of_one_value_proves_a_bound_over_both() {
+    let program = |outer: &str, inner: &str, bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, Option, Eq, prove}
+            use /std/Bool/{Holds}
+            let wrap(@A: Type, a: A) -> Option(A) => Option/some(a);
+            let again(@A: Type, a: A) -> Option(A) => Option/some(a);
+            let f(n: Nat, m: Nat, s: Str) -> Nat =>
+                match ${outer}
+                | none() => 0
+                | some(w) => match ${inner} | none() => 0 | some(u) => let _: ${bound} = prove(); 1 end
+                end;
+            /std/print("")
+            "#,
+            outer,
+            inner,
+            bound
+        )
+    };
+
+    for (outer, inner) in [("wrap(n)", "again(n)"), ("again(n)", "wrap(n)")] {
+        for bound in [
+            "Eq()(w, u)",
+            "Eq()(u, w)",
+            "Eq()(w, n)",
+            "Holds(w < u + 1)",
+            "Holds(w <= n)",
+        ] {
+            assert_eq!(
+                typecheck(&program(outer, inner, bound)),
+                Ok(()),
+                "`{outer}`, `{inner}`, `{bound}`"
+            );
+        }
+    }
+    for (outer, inner) in [
+        ("wrap(s)", "again(s)"),
+        ("wrap(wrap(n))", "again(again(n))"),
+    ] {
+        assert_eq!(
+            typecheck(&program(outer, inner, "Eq()(w, u)")),
+            Ok(()),
+            "`{outer}`, `{inner}`"
+        );
+    }
+    for (outer, inner, bound) in [
+        ("wrap(n)", "again(n)", "Eq()(w, u + 1)"),
+        ("wrap(n)", "again(n)", "Holds(w < u)"),
+        ("wrap(n)", "again(m)", "Eq()(w, u)"),
+    ] {
+        let refusal = error(&program(outer, inner, bound));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{outer}`, `{inner}`, `{bound}`: {refusal}"
+        );
+    }
+}
+
+/// A bound proved today by what the facts say of one another keeps its proof beside a match that names a part: `p` is written over `w`, which the match on `wrap(t)` says is `t`, so a bound that put `t` for `w` would be left with no hypothesis to state it. In each order the arms are matched in; the neighbour over the other text is refused.
+#[test]
+fn a_name_a_match_gives_a_part_is_kept_where_a_hypothesis_is_written_over_it() {
+    let arms = [
+        "match e(0) | false => 0 | true => INSIDE end",
+        "match e(1) | false => 0 | true => INSIDE end",
+        "match pick(e(small(e(1))), s(0), s(1)) | false => 0 | true => INSIDE end",
+    ];
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let program = |asked: &str| {
+            let body = order.iter().rev().fold(asked.to_string(), |body, &at| {
+                arms[at].replace("INSIDE", &body)
+            });
+            fill!(
+                r#"
+                use /std/{Nat, Bool, Option, Str}
+                use /std/Bool/{Holds}
+                let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+                let wrap(s: Str) -> Option(Str) => Option/some(s);
+                let pick(b: Bool, x: Bool, y: Bool) -> Bool => match b | true => x | false => y end;
+                let either(b: Bool, x: Str, y: Str) -> Str => match b | true => x | false => y end;
+                let small(b: Bool) -> Nat => match b | true => 0 | false => 1 end;
+                let f(e: (Nat) -> Bool, s: (Nat) -> Bool, ok: (Str) -> Bool, h: (t: Str) -> Holds(ok(t)), t: Str, v: Str) -> Nat =>
+                    match wrap(t)
+                    | none() => 0
+                    | some(w) => let _p: Holds(ok(w)) = h(w); ${body}
+                    end;
+                /std/print("")
+                "#,
+                body
+            )
+        };
+
+        typecheck(&program("told(ok(either(s(0), w, v)))"))
+            .unwrap_or_else(|refusal| panic!("{order:?}: {refusal}"));
+        let refusal = error(&program("told(ok(either(s(0), v, w)))"));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "{order:?}: {refusal}"
+        );
+    }
+}
+
+/// What an arm says of a part is read where the part's name was itself taken apart since, by a successor, at a literal, and as one part of two, and through two matches on one value whose name was. The neighbour is refused.
+#[test]
+fn a_part_is_read_where_its_name_was_taken_apart_since() {
+    let program = |body: &str, bound: &str| {
+        let body = body.replace("ASKED", &format!("let _: {bound} = prove(); 1"));
+        fill!(
+            r#"
+            use /std/{Nat, Option, Eq, prove}
+            use /std/Bool/{Holds}
+            let wrap(n: Nat) -> Option(Nat) => Option/some(n);
+            let again(n: Nat) -> Option(Nat) => Option/some(n);
+            induct Two: Type | none() | two(a: Nat, b: Nat) end
+            let make(a: Nat, b: Nat) -> Two => Two/two(a, b);
+            let f(g: (Nat) -> Nat, n: Nat, m: Nat) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+
+    for (body, holds, fails) in [
+        (
+            "match wrap(g(n)) | none() => 0 | some(w) => match w | 0 => 0 | k + 1 => ASKED end end",
+            ["Eq()(g(n), k + 1)", "Holds(k < g(n))"],
+            ["Eq()(g(n), k + 2)", "Holds(g(n) <= k)"],
+        ),
+        (
+            "match wrap(g(n)) | none() => 0 | some(w) => match w | 3 => ASKED | _ => 0 end end",
+            ["Eq()(g(n), 3)", "Holds(g(n) < 4)"],
+            ["Eq()(g(n), 4)", "Holds(g(n) < 3)"],
+        ),
+        (
+            "match make(g(n), m) | none() => 0 | two(a, b) => match a | 0 => 0 | k + 1 => ASKED end end",
+            ["Eq()(g(n), k + 1)", "Holds(b + k < m + g(n))"],
+            ["Eq()(g(n), k + 2)", "Holds(b + g(n) <= m + k)"],
+        ),
+        (
+            "match wrap(g(n)) | none() => 0 | some(w) => match again(g(n)) | none() => 0 | some(u) => match w | 0 => 0 | k + 1 => ASKED end end end",
+            ["Eq()(u, k + 1)", "Eq()(g(n), k + 1)"],
+            ["Eq()(u, k + 2)", "Eq()(g(n), u + 1)"],
+        ),
+    ] {
+        for bound in holds {
+            assert_eq!(
+                typecheck(&program(body, bound)),
+                Ok(()),
+                "`{body}`, `{bound}`"
+            );
+        }
+        for bound in fails {
+            let refusal = error(&program(body, bound));
+            assert!(
+                refusal.contains("undischarged bound"),
+                "`{body}`, `{bound}`: {refusal}"
+            );
+        }
+    }
+}
+
+/// A part is read beside one that is a type and one that is a proof, which state nothing a bound is proved from: with a variable left to solve, and where its name was itself taken apart since. The neighbour is refused.
+#[test]
+fn a_part_is_read_beside_a_type_and_beside_a_proof() {
+    let program = |body: &str, bound: &str| {
+        let body = body.replace("ASKED", &format!("let _: {bound} = prove(); 1"));
+        fill!(
+            r#"
+            use /std/{Nat, Eq, prove}
+            use /std/Bool/{Holds}
+            induct Any: Type | none() | any(A: Type, x: A, k: Nat) end
+            induct Small: Type | none() | small(n: Nat, below: Holds(n < 9)) end
+            let hold(@A: Type, x: A, k: Nat) -> Any => Any/any(A, x, k);
+            let make(n: Nat, below: Holds(n < 9)) -> Small => Small/small(n, below);
+            let f(g: (Nat) -> Nat, n: Nat, below: Holds(n < 9), low: Holds(g(n) < 9)) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+
+    for (body, holds, fails) in [
+        (
+            "match hold(n, n) | none() => 0 | any(_, _, k) => ASKED end",
+            "Eq()(k, n)",
+            "Eq()(k, n + 1)",
+        ),
+        (
+            "match hold(n, g(n)) | none() => 0 | any(_, _, k) => match k | 0 => 0 | i + 1 => ASKED end end",
+            "Eq()(g(n), i + 1)",
+            "Eq()(g(n), i + 2)",
+        ),
+        (
+            "match make(n, below) | none() => 0 | small(k, _) => ASKED end",
+            "Eq()(k, n)",
+            "Eq()(k, n + 1)",
+        ),
+        (
+            "match make(g(n), low) | none() => 0 | small(k, _) => match k | 0 => 0 | i + 1 => ASKED end end",
+            "Eq()(g(n), i + 1)",
+            "Eq()(g(n), i + 2)",
+        ),
+    ] {
+        assert_eq!(
+            typecheck(&program(body, holds)),
+            Ok(()),
+            "`{body}`, `{holds}`"
+        );
+        let refusal = error(&program(body, fails));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{body}`, `{fails}`: {refusal}"
+        );
+    }
+}
+
+/// What a match says of a part is read beside a guard too long to compute, which says nothing of the bound: the parts of the facts that are read are asked before that guard is read to its end, which would take all that asking again may spend. The neighbour is refused.
+#[test]
+fn a_part_is_read_beside_a_guard_too_long_to_compute() {
+    let program = |bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option, Eq, prove}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let long(n: Nat) -> Bool => match slow(100000000) | 0 => n < 5 | _ + 1 => false end;
+            let wrap(n: Nat) -> Option(Nat) => Option/some(n);
+            let again(n: Nat) -> Option(Nat) => Option/some(n);
+            let f(n: Nat, m: Nat) -> Nat =>
+                match long(m)
+                | false => 0
+                | true => match wrap(n)
+                    | none() => 0
+                    | some(w) => match again(n) | none() => 0 | some(u) => let _: ${bound} = prove(); 1 end
+                    end
+                end;
+            /std/print("")
+            "#,
+            bound
+        )
+    };
+
+    assert_eq!(typecheck_within(4_000_000, &program("Eq()(w, u)")), Ok(()));
+    let refusal = typecheck_within(4_000_000, &program("Eq()(w, u + 1)"))
+        .expect_err("the two are one, and not one apart");
+    assert!(refusal.contains("undischarged bound"), "{refusal}");
+}
+
+/// Each part of a value is read once, whatever the other parts say of what it holds: a match that names twelve cells of one value proves a bound over the last on what asking again may spend, where reading a cell's rest again for each cell put into it would double at every cell. One past what the cell is is refused as a bound, and not for its allowance.
+#[test]
+fn the_parts_of_a_deep_value_are_each_read_once() {
+    let program = |cells: usize, over: usize| {
+        let value = (0..cells)
+            .rev()
+            .fold("Cells/nil()".to_string(), |rest, at| {
+                format!("Cells/cons(n + {at}, {rest})")
+            });
+        let pattern = (0..cells).rev().fold("nil()".to_string(), |rest, at| {
+            format!("cons(a{at}, {rest})")
+        });
+        let last = cells - 1;
+        let bound = format!("Eq()(a{last}, n + {})", last + over);
+        fill!(
+            r#"
+            use /std/{Nat, Eq, prove}
+            induct Cells: Type | nil() | cons(Nat, Cells) end
+            let cells(n: Nat) -> Cells => ${value};
+            let f(n: Nat) -> Nat =>
+                match cells(n) | ${pattern} => let _: ${bound} = prove(); 1 | _ => 0 end;
+            /std/print("")
+            "#,
+            value,
+            pattern,
+            bound
+        )
+    };
+
+    for cells in [2, 6, 12] {
+        typecheck(&program(cells, 0)).unwrap_or_else(|refusal| panic!("{cells}: {refusal}"));
+    }
+    let refusal = error(&program(12, 1));
+    assert!(
+        refusal.contains("undischarged bound") && !refusal.contains("ran out of the"),
+        "{refusal}"
+    );
+}
+
 /// The case a guard comes to is read off what it is and never off how it is spelled: through a local, a name for its type or for a value, a field, a record built in place, a function of the whole record or a tuple. The arm a value does take, under each, is refused.
 #[test]
 fn a_guard_that_comes_to_another_constructor_is_known_through_any_name_for_it() {
