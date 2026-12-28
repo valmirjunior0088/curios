@@ -1007,20 +1007,19 @@ fn a_call_round_a_sibling_that_counts_down_does_not_descend() {
 
 /// `A` and `B` each name the other with nothing below, though neither calls itself; `omega` reads `A` by value and applies a proof to itself.
 const A_KNOT_ACROSS_MEMBERS: &str = r#"
-#{rec = /A}
+#{rec = /A, inhabitant = () => #{node = InductType} /std/Bool/True()}
 let /A: Prop = (x: /B) -> /std/Bool/False;
-#{rec = /A}
+#{rec = /A, inhabitant = () => #{node = InductType} /std/Bool/True()}
 let /B: Prop = /A;
-#{rec = /A}
 let /omega: (a: /A) -> /std/Bool/False = (a: /A) => a(a);
 let /knot : /std/Bool/False =
     /omega(/omega);
 /std/Bool/False
 "#;
 
-// A group is graded whole, so a cycle no member closes alone is one it does not descend on. Asked for a value of what it answers, `Prop`, `A` has none the certifier builds, so the group is refused and nothing unfolds either.
+// A group is graded whole, so a cycle no member closes alone is one it does not descend on. Each member states a value of `Prop`, so the group is accepted and unfolds nowhere: a proof of `A` is no function, and `omega`, which stands outside it, has nothing to apply.
 #[test]
-fn a_knot_across_members_is_refused_for_the_proposition_it_has_no_value_of() {
+fn a_knot_across_members_is_refused_where_it_is_applied() {
     let verdicts = core_text_refusals(&fill!(
         "${PROPOSITIONS}\n${KNOT}",
         PROPOSITIONS,
@@ -1028,10 +1027,10 @@ fn a_knot_across_members_is_refused_for_the_proposition_it_has_no_value_of() {
     ));
 
     assert!(
-        verdicts.iter().any(|verdict| matches!(
-            &verdict.error,
-            Error::NoValue { member, .. } if *member == global("A")
-        )),
+        refuses(&verdicts, Some("omega"), |error| matches!(
+            error,
+            Error::NotAFunction(_)
+        )) && !refuses(&verdicts, Some("A"), |_| true),
         "{verdicts:?}"
     );
 }
