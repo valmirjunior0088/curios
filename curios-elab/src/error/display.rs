@@ -61,6 +61,10 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
         Given::Holding(constructor) => f.stating(format_args!(
             "its `{constructor}(_)` holds a value of the type expected, take it out with a `match`"
         )),
+        Given::Computed(prove) => f.stating(format_args!(
+            "`{}()` proves it, from the facts in scope",
+            spelling.symbol(prove)
+        )),
         Given::Made(passage) => f.stating(passage_said(passage, spelling)),
     }
 }

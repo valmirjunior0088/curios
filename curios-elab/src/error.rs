@@ -1059,6 +1059,8 @@ pub enum Given {
     Text,
     /// A value of a family, where what one constructor of it holds was expected: an `Option(Nat)` in a number's seat. The constructor's tag, `some`.
     Holding(String),
+    /// A proof by computing alone, `Eq/refl()`, where the claim is proved by what fills an omitted bound: the declaration that asks for that, `/std/prove`.
+    Computed(Global),
     /// A value of another type, where one function takes it to the type expected, or to one holding a value of it: a `Nat` in a text's seat. The function, and what its call answers.
     Made(Box<Passage>),
 }
@@ -1073,7 +1075,8 @@ impl Given {
             | Self::Action
             | Self::Answer(_)
             | Self::Text
-            | Self::Holding(_) => None,
+            | Self::Holding(_)
+            | Self::Computed(_) => None,
         }
         .into_iter()
     }
@@ -1087,7 +1090,8 @@ impl Given {
             | Self::Action
             | Self::Answer(_)
             | Self::Text
-            | Self::Holding(_) => None,
+            | Self::Holding(_)
+            | Self::Computed(_) => None,
         }
         .into_iter()
     }

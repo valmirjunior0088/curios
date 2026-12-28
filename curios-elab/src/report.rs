@@ -11,9 +11,9 @@ mod tests;
 
 use {
     super::{
-        Beside, Context, CycleMember, Error, Escaping, Expectation, Given, HeldFrames,
+        Answer, Beside, Context, CycleMember, Error, Escaping, Expectation, Given, HeldFrames,
         LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation,
-        Reported, RouteStep, Sides, applied_head, contracted_at_head, contracted_redexes,
+        Reported, RouteStep, Sides, answered, applied_head, contracted_at_head, contracted_redexes,
         decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
         locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
         numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
@@ -226,7 +226,7 @@ fn mismatch_of(
     })
 }
 
-/// `report` saying what was given in the place of what was expected ([`given_instead`]), or the function that makes the one of the other ([`made`]), where it is a mismatch of two types: a report of another kind tells of something else.
+/// `report` saying what was given in the place of what was expected ([`given_instead`]), what proves the claim a proof by computing was refused at ([`proved_otherwise`]), or the function that makes the one of the other ([`made`]), where it is a mismatch of two types: a report of another kind tells of something else.
 fn with_given(
     reporting: &mut Reporting,
     mut report: Error,
@@ -241,6 +241,7 @@ fn with_given(
     } = &mut report
     {
         *given = given_instead(reporting, term, elaborated, shown.held(), sides)
+            .or_else(|| proved_otherwise(reporting, term, sides[1]))
             .or_else(|| made(reporting, elaborated, sides));
     }
 
@@ -310,6 +311,38 @@ fn of_one_type(reporting: &mut Reporting, this: &Term, that: &Term) -> bool {
         reporting.asking_comparison(|context| differ(context, &Term::type_ground(), this, that));
 
     apart == Ok(false)
+}
+
+/// That the claim `expected` is proved, where `term` is a proof by computing alone, `Eq/refl()` ([`Given::Computed`]): what fills an omitted bound proves it where the refusal stands, so the call that asks for that is written in its place. Such a proof compares two values as they compute and reads no fact of them, and that is what a match gives: under `match wrap(n) | some(w)`, `w` is `n` by the arm and not by computing.
+///
+/// Asked as [`made`] is, on a lint's allowance: one that ran out says nothing.
+fn proved_otherwise(reporting: &mut Reporting, term: &Lowered, expected: &Term) -> Option<Given> {
+    let syntax = reporting.syntax();
+    let refl = Global::Authored(syntax.equality.refl.qualifier());
+    let prove = Global::Authored(syntax.entailment.prove.qualifier());
+    let offered = is_call_of(term, &refl)
+        && reporting.proof_may_apply(&prove)
+        && reporting.reader_writes(&prove);
+    if !offered {
+        return None;
+    }
+
+    reporting.reporting(|context| {
+        context.aside(LINT_ALLOWANCE, |context| {
+            let follows = matches!(answered(context, expected), Some(Answer::Follows(_)));
+
+            (follows && !context.is_spent()).then_some(Given::Computed(prove))
+        })
+    })
+}
+
+/// Whether `term` is a call of `name`, as its author wrote it.
+fn is_call_of(term: &Lowered, name: &Global) -> bool {
+    let Node::Core(Subterm::Apply(Apply { head, .. })) = &**term else {
+        return false;
+    };
+
+    matches!(&**head, Node::Transient(Transient::Name(called)) if called == name)
 }
 
 /// The one function that takes a value of the first of `sides` to the second, the type due ([`Given::Made`]): asked as a report's own judgment, so what it needs of a declaration that has not finished is no need of the attempt's, and on a lint's allowance ([`LINT_ALLOWANCE`]), since a program is refused for the cost of what refused it. **One that ran out names nothing**: a function it could not ask to the end is no function that does not fit, so the one it has left is not the only one.

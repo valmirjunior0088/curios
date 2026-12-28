@@ -755,3 +755,50 @@ fn a_report_writes_a_hidden_argument_a_witness_it_leaves_out_waits_on() {
     let refusal = typecheck(&source(") -> Nat => beside(x)")).unwrap_err();
     assert!(refusal.contains("uninferred argument"), "{refusal}");
 }
+
+// A refused `Eq/refl()` names the call that proves the claim where the compiler finds a proof from the facts in scope: an arm's name for a part of a value, two arms' names for one, and a parameter. A claim that does not hold is told of nothing, and so is a proof that is no `Eq/refl()`.
+#[test]
+fn a_refused_proof_by_computing_names_the_proof_the_compiler_finds() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Option, Eq}
+            use /std/Bool/{Holds}
+            let wrap(n: Nat) -> Option(Nat) => Option/some(n);
+            let again(n: Nat) -> Option(Nat) => Option/some(n);
+            let f(g: (Nat) -> Nat, n: Nat, m: Nat, low: Holds(n <= 0), same: Eq()(m, m)) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+
+    for (body, proved) in [
+        (
+            "match wrap(g(n)) | none() => 0 | some(w) => let _: Eq()(w, g(n)) = Eq/refl(); 1 end",
+            true,
+        ),
+        (
+            "match wrap(g(n)) | none() => 0 | some(w) => match again(g(n)) | none() => 0 | some(u) => let _: Eq()(w, u) = Eq/refl(); 1 end end",
+            true,
+        ),
+        ("let _: Eq()(n, 0) = Eq/refl(); 1", true),
+        (
+            "match wrap(g(n)) | none() => 0 | some(w) => let _: Eq()(w, g(n) + 1) = Eq/refl(); 1 end",
+            false,
+        ),
+        (
+            "match wrap(g(n)) | none() => 0 | some(w) => let _: Eq()(w, g(n)) = same; 1 end",
+            false,
+        ),
+    ] {
+        let report = error(&program(body));
+        assert!(report.contains("type mismatch\n"), "{report}");
+        assert_eq!(
+            report.contains("\n│  `/std/prove()` proves it, from the facts in scope\n"),
+            proved,
+            "{report}"
+        );
+        assert_eq!(report.contains("prove()"), proved, "{report}");
+    }
+}

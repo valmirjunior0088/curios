@@ -223,7 +223,7 @@ fn suggest_in_scope(
 }
 
 /// What would have filled the goal says of it, where the goal is a bound: one at a proposition, asked as an omitted one is filled — its reduct's one inhabitant, then the procedure that proves a bound from the facts in scope — with nothing committed. That it holds, with the facts in scope a report names beside it, or the procedure's refusal; `None` where the goal is no proposition, or one the procedure reads nothing in and nothing proves.
-fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
+pub fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
     if !matches!(is_prop(context, goal_type), Ok(true)) {
         return None;
     }
