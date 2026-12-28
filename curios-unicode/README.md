@@ -18,6 +18,14 @@ The Unicode Character Database the toolchain pins, read once. The build script r
 
 **Rationale.** A class the database names and the enum lacks is refused where the crate compiles, so the build script holds no list of classes and nothing states one twice.
 
+### The three properties a cluster reads are packed as one table
+
+**Decision.** `/sys` carries `Grapheme_Cluster_Break`, `Indic_Conjunct_Break` and `Extended_Pictographic` as one table of runs, each run's code holding a scalar's three classes in one byte: the first in ones, the second in sixteens and the third in sixty-fours. The table is made from the three properties' runs where it is packed, and this crate's own lookups read those runs still. `/std/Char/ClusterBreak` reads the three by one search, and a question about one of them is a field of its answer.
+
+**Rationale.** The rules of UAX #29 read all three of every character, and a search is most of what a question costs, so three tables are three searches where one answers. The three change class at many of the same scalars, so the one table is smaller than the three beside each other.
+
+**Rejected.** The three tables kept beside the one, for a program that asks one alone: the database twice in the library, to save a search a step or two. A code numbering the combinations that occur: smaller by nothing, a run's code being a byte already, and a second table to say what each number means.
+
 ### A mapping is packed as records whose first target moves with the scalar
 
 **Decision.** A case mapping is read off the database's rows — upper and lower case the simple mapping of `UnicodeData.txt` with the unconditional rows of `SpecialCasing.txt` over it, folding the common and full rows of `CaseFolding.txt` — and written as records, each covering the scalars from its first to its last a step of one or two apart, each scalar becoming one to three: the record's first target moved as far as the scalar is from the record's first, then the others as written. `/sys` carries a record in seventeen bytes, a target the record does not have written as U+0000, so that every target slot holds a scalar value.

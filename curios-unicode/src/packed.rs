@@ -1,16 +1,31 @@
-//! The tables as `/sys` carries them: a property's a run of seven bytes a range, a mapping's a record of seventeen, a decomposition's an entry of seven naming a run of a table of scalars, three bytes each, a composite nine, and each class set the codes its classes are read by.
+//! The tables as `/sys` carries them: a property's a run of seven bytes a range, the three properties a grapheme cluster reads as one table of such runs, a mapping's a record of seventeen, a decomposition's an entry of seven naming a run of a table of scalars, three bytes each, a composite nine, and each class set the codes its classes are read by.
 
-use crate::{
-    ALPHABETIC, CANONICAL_DECOMPOSITION, CASE_IGNORABLE, CASED, COMBINING_CLASS,
-    COMPATIBILITY_DECOMPOSITION, COMPOSITION, CONTROL, DEFAULT_IGNORABLE, EAST_ASIAN_WIDTH,
-    EAST_ASIAN_WIDTH_MISSING, EMOJI_PRESENTATION, EXTENDED_PICTOGRAPHIC, EastAsianWidth, FOLD,
-    GRAPHEME_BREAK, GRAPHEME_BREAK_MISSING, GraphemeBreak, INDIC_CONJUNCT_BREAK,
-    INDIC_CONJUNCT_BREAK_MISSING, IndicConjunctBreak, LOWER, LOWERCASE, UPPER, UPPERCASE,
-    WHITE_SPACE,
+use {
+    crate::{
+        ALPHABETIC, CANONICAL_DECOMPOSITION, CASE_IGNORABLE, CASED, COMBINING_CLASS,
+        COMPATIBILITY_DECOMPOSITION, COMPOSITION, CONTROL, DEFAULT_IGNORABLE, EAST_ASIAN_WIDTH,
+        EAST_ASIAN_WIDTH_MISSING, EMOJI_PRESENTATION, EXTENDED_PICTOGRAPHIC, EastAsianWidth, FOLD,
+        GRAPHEME_BREAK, GRAPHEME_BREAK_MISSING, GraphemeBreak, INDIC_CONJUNCT_BREAK,
+        INDIC_CONJUNCT_BREAK_MISSING, IndicConjunctBreak, LOWER, LOWERCASE, UPPER, UPPERCASE,
+        WHITE_SPACE,
+    },
+    std::collections::BTreeMap,
 };
 
 /// How many bytes a run takes packed: its first scalar and its last, three bytes each, least significant first, then its class's code.
 pub const PACKED_RUN: usize = 7;
+
+/// What a code of `Indic_Conjunct_Break` is counted in where one byte holds a scalar's three classes: past every code of `Grapheme_Cluster_Break`, which is counted in ones.
+pub const PACKED_CONJUNCT: u8 = 16;
+
+/// What `Extended_Pictographic` is counted in there: past every code of the two classes below it.
+pub const PACKED_PICTOGRAPHIC: u8 = 64;
+
+const _: () = assert!(
+    GraphemeBreak::ALL.len() <= PACKED_CONJUNCT as usize
+        && IndicConjunctBreak::ALL.len() * PACKED_CONJUNCT as usize <= PACKED_PICTOGRAPHIC as usize,
+    "a byte holds a scalar's three classes apart"
+);
 
 /// How many bytes a mapping's record takes packed: its first scalar and its last, three bytes each, least significant first, the step between the scalars it covers, how many scalars each becomes, then three targets of three bytes each, a target the record does not have written as U+0000 so that every target is a scalar value.
 pub const PACKED_RECORD: usize = 17;
@@ -31,7 +46,7 @@ pub struct PackedTable {
 
 /// One property's classes as `/sys` names their codes.
 pub struct ClassCodes {
-    /// The `/sys` module that names them, which is the name of the property's table too.
+    /// The `/sys` module that names them, which is the property's name.
     pub property: &'static str,
     /// Each class's name and code, in the order of the codes.
     pub codes: Vec<(&'static str, u8)>,
@@ -54,6 +69,51 @@ fn classes<C: Copy>(table: &[(u32, u32, C)], code: impl Fn(C) -> u8) -> Vec<u8> 
             .iter()
             .map(|&(first, last, class)| (first, last, code(class))),
     )
+}
+
+/// The runs of the three properties UAX #29 reads of a scalar as the runs of one table, each run's code the three classes in one byte: `Grapheme_Cluster_Break`'s, `Indic_Conjunct_Break`'s counted in [`PACKED_CONJUNCT`], and [`PACKED_PICTOGRAPHIC`] where the scalar is `Extended_Pictographic`. Two scalars side by side share a run where they share all three.
+///
+/// A property's run adds its part of the code where it begins and takes it off past its last scalar, so one walk of those places in order reads every run.
+fn clusters() -> Vec<(u32, u32, u8)> {
+    assert_eq!(
+        [
+            GRAPHEME_BREAK_MISSING.code(),
+            INDIC_CONJUNCT_BREAK_MISSING.code()
+        ],
+        [0, 0],
+        "a scalar no run names adds nothing to a code"
+    );
+    let graphemes = GRAPHEME_BREAK
+        .iter()
+        .map(|&(first, last, class)| (first, last, class.code()));
+    let conjuncts = INDIC_CONJUNCT_BREAK
+        .iter()
+        .map(|&(first, last, class)| (first, last, PACKED_CONJUNCT * class.code()));
+    let pictographic = EXTENDED_PICTOGRAPHIC
+        .iter()
+        .map(|&(first, last)| (first, last, PACKED_PICTOGRAPHIC));
+
+    let mut moves: BTreeMap<u32, i16> = BTreeMap::new();
+    for (first, last, part) in graphemes.chain(conjuncts).chain(pictographic) {
+        *moves.entry(first).or_default() += i16::from(part);
+        *moves.entry(last + 1).or_default() -= i16::from(part);
+    }
+
+    let mut runs = Vec::new();
+    let (mut since, mut code) = (0, 0i16);
+    for (at, moved) in moves {
+        if moved == 0 {
+            continue;
+        }
+        if code != 0 {
+            let code = u8::try_from(code).expect("a scalar's three classes fit a byte");
+            runs.push((since, at - 1, code));
+        }
+        since = at;
+        code += moved;
+    }
+
+    runs
 }
 
 fn binary(table: &[(u32, u32)]) -> Vec<u8> {
@@ -81,24 +141,16 @@ fn records(table: &[(u32, u32, u8, &[u32])]) -> Vec<u8> {
         .collect()
 }
 
-/// Every property's table, packed for `/sys/unicode`.
+/// Every property's table, packed for `/sys/unicode`, the three a grapheme cluster reads as one.
 pub fn packed_tables() -> Vec<PackedTable> {
     vec![
         PackedTable {
-            name: "grapheme_break",
-            bytes: classes(GRAPHEME_BREAK, GraphemeBreak::code),
-        },
-        PackedTable {
-            name: "indic_conjunct_break",
-            bytes: classes(INDIC_CONJUNCT_BREAK, IndicConjunctBreak::code),
+            name: "cluster_break",
+            bytes: pack(clusters().into_iter()),
         },
         PackedTable {
             name: "east_asian_width",
             bytes: classes(EAST_ASIAN_WIDTH, EastAsianWidth::code),
-        },
-        PackedTable {
-            name: "extended_pictographic",
-            bytes: binary(EXTENDED_PICTOGRAPHIC),
         },
         PackedTable {
             name: "emoji_presentation",

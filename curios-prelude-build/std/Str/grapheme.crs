@@ -1,5 +1,5 @@
-use /std/{Bool, Char}
-use /std/Char/{GraphemeBreak, IndicConjunctBreak}
+use /std/{Bool}
+use /std/Char/{GraphemeBreak, IndicConjunctBreak, ClusterBreak}
 
 --- What the characters up to a candidate boundary leave that a rule of UAX #29 reads past the one character before it.
 pub struct Run: Type {
@@ -13,24 +13,22 @@ pub struct Run: Type {
     linked: Bool,
 }
 
---- What a cluster's first character leaves, `next` being it, of class `class`.
-pub let opening(next: Char, class: GraphemeBreak) -> Run =>
+--- What a cluster's first character leaves, `next` being its classes.
+pub let opening(next: ClusterBreak) -> Run =>
     after(
         Run {
             pictographic = false,
             joined_pictographic = false,
             odd_indicators = false,
             linked = false },
-        next,
-        class);
+        next);
 
---- The run once `next`, of class `class`, is the character before.
-pub let after(run: Run, next: Char, class: GraphemeBreak) -> Run =>
-    let conjunct = IndicConjunctBreak/of(next);
+--- The run once a character of the classes `next` is the character before.
+pub let after(run: Run, next: ClusterBreak) -> Run =>
+    let class = next.grapheme;
+    let conjunct = next.conjunct;
     Run {
-        pictographic =
-            Char/is_extended_pictographic(next)
-                || run.pictographic && class == GraphemeBreak/extend(),
+        pictographic = next.pictographic || run.pictographic && class == GraphemeBreak/extend(),
         joined_pictographic = run.pictographic && class == GraphemeBreak/zwj(),
         odd_indicators =
             class == GraphemeBreak/regional_indicator() && Bool/not(run.odd_indicators),
@@ -42,8 +40,9 @@ pub let after(run: Run, next: Char, class: GraphemeBreak) -> Run =>
 let alone(class: GraphemeBreak) -> Bool =>
     match class | cr() | lf() | control() => true | _ => false end;
 
---- Whether a cluster ends between a character of class `before` and `next`, of class `class`, the run up to `before` being `run`: the rules of UAX #29 in their order, the first that decides deciding.
-pub let breaks(before: GraphemeBreak, next: Char, class: GraphemeBreak, run: Run) -> Bool =>
+--- Whether a cluster ends between a character of class `before` and one of the classes `next`, the run up to `before` being `run`: the rules of UAX #29 in their order, the first that decides deciding.
+pub let breaks(before: GraphemeBreak, next: ClusterBreak, run: Run) -> Bool =>
+    let class = next.grapheme;
     match
     -- GB3.
     | before == GraphemeBreak/cr() && class == GraphemeBreak/lf() => false
@@ -65,10 +64,9 @@ pub let breaks(before: GraphemeBreak, next: Char, class: GraphemeBreak, run: Run
     -- GB9b.
     | before == GraphemeBreak/prepend() => false
     -- GB9c.
-    | run.linked && IndicConjunctBreak/of(next) == IndicConjunctBreak/consonant() => false
+    | run.linked && next.conjunct == IndicConjunctBreak/consonant() => false
     -- GB11.
-    | before == GraphemeBreak/zwj() && run.joined_pictographic
-        && Char/is_extended_pictographic(next) => false
+    | before == GraphemeBreak/zwj() && run.joined_pictographic && next.pictographic => false
     -- GB12 and GB13.
     | before == GraphemeBreak/regional_indicator() && class == GraphemeBreak/regional_indicator() =>
         Bool/not(run.odd_indicators)

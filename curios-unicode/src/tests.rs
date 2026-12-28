@@ -137,37 +137,78 @@ fn a_scalar_s_properties_are_the_database_s() {
     assert!(!is_white_space('\u{200B}'));
 }
 
+/// The packed table `/sys/unicode` names `name`, its runs read back from their seven bytes each.
+fn packed_runs(name: &str) -> Vec<(u32, u32, u8)> {
+    let tables = packed_tables();
+    let table = tables
+        .iter()
+        .find(|table| table.name == name)
+        .expect("a packed table of the name");
+
+    table
+        .bytes
+        .chunks(PACKED_RUN)
+        .map(|run| {
+            (
+                u32::from_le_bytes([run[0], run[1], run[2], 0]),
+                u32::from_le_bytes([run[3], run[4], run[5], 0]),
+                run[6],
+            )
+        })
+        .collect()
+}
+
 /// A packed table is its runs, seven bytes each, read back as they were written.
 #[test]
 fn a_packed_table_reads_back_as_its_runs() {
-    let read = |bytes: &[u8]| -> Vec<(u32, u32, u8)> {
-        bytes
-            .chunks(PACKED_RUN)
-            .map(|run| {
-                (
-                    u32::from_le_bytes([run[0], run[1], run[2], 0]),
-                    u32::from_le_bytes([run[3], run[4], run[5], 0]),
-                    run[6],
-                )
-            })
-            .collect()
-    };
     let tables = packed_tables();
-    let grapheme = &tables[0];
 
     assert!(
         tables
             .iter()
             .all(|table| table.bytes.len() % PACKED_RUN == 0)
     );
-    assert_eq!(grapheme.name, "grapheme_break");
     assert_eq!(
-        read(&grapheme.bytes),
-        GRAPHEME_BREAK
+        packed_runs("east_asian_width"),
+        EAST_ASIAN_WIDTH
             .iter()
             .map(|&(first, last, class)| (first, last, class.code()))
             .collect::<Vec<_>>()
     );
+}
+
+/// The one table the rules of a grapheme cluster read says of every scalar what the three properties' own runs say, and holds no run that could be one with the next.
+#[test]
+fn the_table_of_a_cluster_says_of_every_scalar_what_its_three_properties_do() {
+    let runs = packed_runs("cluster_break");
+
+    assert!(ascend_apart(
+        runs.iter().map(|&(first, last, _)| (first, last))
+    ));
+    assert!(
+        runs.windows(2)
+            .all(|pair| pair[0].1 + 1 < pair[1].0 || pair[0].2 != pair[1].2),
+        "two runs side by side share a code"
+    );
+
+    let packed = |scalar: char| {
+        let scalar = u32::from(scalar);
+        let after = runs.partition_point(|&(first, ..)| first <= scalar);
+        runs[..after]
+            .last()
+            .filter(|&&(_, last, _)| scalar <= last)
+            .map_or(0, |&(.., code)| code)
+    };
+    let wrong = ('\0'..=char::MAX)
+        .filter(|&scalar| {
+            packed(scalar)
+                != grapheme_break(scalar).code()
+                    + PACKED_CONJUNCT * indic_conjunct_break(scalar).code()
+                    + PACKED_PICTOGRAPHIC * u8::from(is_extended_pictographic(scalar))
+        })
+        .map(|scalar| format!("U+{:04X}", u32::from(scalar)))
+        .collect::<Vec<_>>();
+    assert!(wrong.is_empty(), "the table says otherwise of {wrong:?}");
 }
 
 /// What a mapping's records map `scalar` to, read as `/std` reads them: the record covering it, where `scalar` is one of the scalars it steps through, makes it the record's targets with the first moved as far as `scalar` is from the record's first; any other scalar stays itself.

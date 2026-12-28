@@ -41,7 +41,7 @@ use /std/{Char, Nat, Byte, Bytes, Bool, List, Option, Result, Eq, Show, Spell, O
     prove}
 use /std/ops/{Cmp, Ord, Eql}
 use /std/Bool/{Holds}
-use /std/Char/{GraphemeBreak}
+use /std/Char/{GraphemeBreak, ClusterBreak}
 
 --- Text: bytes certified as UTF-8.
 pub struct Str: pub Type {
@@ -175,7 +175,7 @@ pub let graphemes(s: Str) -> List(Str) =>
     match At/try_next(s, At/start(s))
     | none() => []
     | some(first) =>
-        let opening = GraphemeBreak/of(first.char);
+        let opening = ClusterBreak/of(first.char);
         At/forward(
             (p: At(s)) =>
                 (
@@ -189,26 +189,26 @@ pub let graphemes(s: Str) -> List(Str) =>
                     match At/try_next(s, p)
                     | none() => [between(s, from, p)]
                     | some(step) =>
-                        let class = GraphemeBreak/of(step.char);
-                        match grapheme/breaks(before, step.char, class, run)
+                        let classes = ClusterBreak/of(step.char);
+                        match grapheme/breaks(before, classes, run)
                         | true =>
                             [
                                 between(s, from, p),
                                 ..again(step.past, step.progress)(
                                     p,
-                                    class,
-                                    grapheme/opening(step.char, class))]
+                                    classes.grapheme,
+                                    grapheme/opening(classes))]
                         | false =>
                             again(step.past, step.progress)(
                                 from,
-                                class,
-                                grapheme/after(run, step.char, class))
+                                classes.grapheme,
+                                grapheme/after(run, classes))
                         end
                     end,
             first.past)(
             At/start(s),
-            opening,
-            grapheme/opening(first.char, opening))
+            opening.grapheme,
+            grapheme/opening(opening))
     end;
 
 --- The concatenation, in order.

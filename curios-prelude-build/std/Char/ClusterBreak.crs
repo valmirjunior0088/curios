@@ -1,0 +1,67 @@
+use /std/{Nat, List, Bool, Char}
+use /std/Char/{GraphemeBreak, IndicConjunctBreak, unicode}
+use /std/Bool/{True, Holds}
+
+--- What the rules of UAX #29 read of a character to segment text into extended grapheme clusters: its class under each of three properties of the Unicode Character Database.
+pub struct ClusterBreak: pub Type {
+    --- Its `Grapheme_Cluster_Break` class, which most rules read.
+    grapheme: GraphemeBreak,
+    --- Its `Indic_Conjunct_Break` class, which rule GB9c reads.
+    conjunct: IndicConjunctBreak,
+    --- Whether it is `Extended_Pictographic`, which rule GB11 reads.
+    pictographic: Bool,
+}
+
+-- A code is read as `curios-unicode` packs it: the `Grapheme_Cluster_Break` class in ones, the `Indic_Conjunct_Break` class in sixteens, and a sixty-four where the character is `Extended_Pictographic`.
+let _a_code_is_three_classes: Holds(
+    /sys/unicode/conjunct == 16 && /sys/unicode/pictographic == 64) =
+    True/qed();
+
+-- The class `/sys/grapheme_break` gives `code`.
+let grapheme_of(code: Nat) -> GraphemeBreak =>
+    match
+    | code == /sys/grapheme_break/cr => GraphemeBreak/cr()
+    | code == /sys/grapheme_break/lf => GraphemeBreak/lf()
+    | code == /sys/grapheme_break/control => GraphemeBreak/control()
+    | code == /sys/grapheme_break/extend => GraphemeBreak/extend()
+    | code == /sys/grapheme_break/zwj => GraphemeBreak/zwj()
+    | code == /sys/grapheme_break/regional_indicator => GraphemeBreak/regional_indicator()
+    | code == /sys/grapheme_break/prepend => GraphemeBreak/prepend()
+    | code == /sys/grapheme_break/spacing_mark => GraphemeBreak/spacing_mark()
+    | code == /sys/grapheme_break/l => GraphemeBreak/l()
+    | code == /sys/grapheme_break/v => GraphemeBreak/v()
+    | code == /sys/grapheme_break/t => GraphemeBreak/t()
+    | code == /sys/grapheme_break/lv => GraphemeBreak/lv()
+    | code == /sys/grapheme_break/lvt => GraphemeBreak/lvt()
+    | _ => GraphemeBreak/other()
+    end;
+
+-- Every code `/sys` names is a case of `grapheme_of`: a class the database gains is refused here until the ladder has its arm.
+let _every_code_of_grapheme_cluster_break_is_a_case: Holds(
+    List/all(/sys/grapheme_break/codes, (code: Nat) =>
+        code == /sys/grapheme_break/other || grapheme_of(code) != GraphemeBreak/other())) =
+    True/qed();
+
+-- The class `/sys/indic_conjunct_break` gives `code`.
+let conjunct_of(code: Nat) -> IndicConjunctBreak =>
+    match
+    | code == /sys/indic_conjunct_break/linker => IndicConjunctBreak/linker()
+    | code == /sys/indic_conjunct_break/consonant => IndicConjunctBreak/consonant()
+    | code == /sys/indic_conjunct_break/extend => IndicConjunctBreak/extend()
+    | _ => IndicConjunctBreak/none()
+    end;
+
+-- Every code `/sys` names is a case of `conjunct_of`: a class the database gains is refused here until the ladder has its arm.
+let _every_code_of_indic_conjunct_break_is_a_case: Holds(
+    List/all(/sys/indic_conjunct_break/codes, (code: Nat) =>
+        code == /sys/indic_conjunct_break/none || conjunct_of(code) != IndicConjunctBreak/none())) =
+    True/qed();
+
+--- `c`'s three classes, by one search of the table that holds them together.
+pub let of(c: Char) -> ClusterBreak =>
+    let missing = /sys/grapheme_break/missing + 16 * /sys/indic_conjunct_break/missing;
+    let code = unicode/class(/sys/unicode/cluster_break, missing, c);
+    ClusterBreak {
+        grapheme = grapheme_of(code % 16),
+        conjunct = conjunct_of(code / 16 % 4),
+        pictographic = 64 <= code };

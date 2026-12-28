@@ -18,6 +18,10 @@ pub use GraphemeBreak/{let GraphemeBreak}
 pub mod IndicConjunctBreak
 pub use IndicConjunctBreak/{let IndicConjunctBreak}
 
+--- What the rules of extended grapheme clusters read of a character: its three classes, by one question.
+pub mod ClusterBreak
+pub use ClusterBreak/{let ClusterBreak}
+
 --- A character's `East_Asian_Width` class (UAX #11).
 pub mod EastAsianWidth
 pub use EastAsianWidth/{let EastAsianWidth}
@@ -83,7 +87,7 @@ pub let is_ascii_whitespace(c: Char) -> Bool =>
 
 --- Whether `c` is `Extended_Pictographic`, which rule GB11 of UAX #29 reads to keep an emoji sequence in one cluster.
 pub let is_extended_pictographic(c: Char) -> Bool =>
-    unicode/held(/sys/unicode/extended_pictographic, c);
+    ClusterBreak/of(c).pictographic;
 
 --- Whether `c` presents as an emoji where nothing asks otherwise (`Emoji_Presentation`).
 pub let is_emoji_presentation(c: Char) -> Bool =>

@@ -32,8 +32,8 @@ use {
     curios_num::{Natural, Whole},
     curios_surface::{Intrinsic, Module, Term, TopItem},
     curios_unicode::{
-        PACKED_COMPOSITE, PACKED_ENTRY, PACKED_RECORD, PACKED_RUN, class_codes, packed_mappings,
-        packed_normalization, packed_tables,
+        PACKED_COMPOSITE, PACKED_CONJUNCT, PACKED_ENTRY, PACKED_PICTOGRAPHIC, PACKED_RECORD,
+        PACKED_RUN, class_codes, packed_mappings, packed_normalization, packed_tables,
     },
 };
 
@@ -859,7 +859,7 @@ fn code_modules() -> Vec<SysModule> {
         .collect()
 }
 
-/// The Unicode Character Database `curios-unicode` pins, as `/std/Char` reads it: `/sys/unicode` holds each property's table as `Bytes`, in runs of `run` bytes as [`PACKED_RUN`] states them, each mapping's in records of `record` bytes as [`PACKED_RECORD`] states them, each decomposition's in entries of `entry` bytes as [`PACKED_ENTRY`] states them beside the scalars they name, and the composites in records of `composite` bytes as [`PACKED_COMPOSITE`] states them; each class set's codes are a module of their own, named as the property's table is, holding each class's code at its name, the code of the class a scalar no run names as `missing`, and every code as `codes` — what the standard library's cases are held to, as `/sys/status/failures` holds `/std/Io/Error`'s. Nothing here spells a class, a run or a record.
+/// The Unicode Character Database `curios-unicode` pins, as `/std/Char` reads it: `/sys/unicode` holds each property's table as `Bytes`, in runs of `run` bytes as [`PACKED_RUN`] states them, the three a grapheme cluster reads as one table whose code counts the second's classes in `conjunct` and the third in `pictographic`, as [`PACKED_CONJUNCT`] and [`PACKED_PICTOGRAPHIC`] state them, each mapping's in records of `record` bytes as [`PACKED_RECORD`] states them, each decomposition's in entries of `entry` bytes as [`PACKED_ENTRY`] states them beside the scalars they name, and the composites in records of `composite` bytes as [`PACKED_COMPOSITE`] states them; each class set's codes are a module of their own, named for the property, holding each class's code at its name, the code of the class a scalar no run names as `missing`, and every code as `codes` — what the standard library's cases are held to, as `/sys/status/failures` holds `/std/Io/Error`'s. Nothing here spells a class, a run or a record.
 fn unicode_modules() -> Vec<SysModule> {
     let run = u64::try_from(PACKED_RUN).expect("a run's size fits a natural");
     let record = u64::try_from(PACKED_RECORD).expect("a record's size fits a natural");
@@ -872,6 +872,12 @@ fn unicode_modules() -> Vec<SysModule> {
         .map(|table| pub_let(table.name, bytes(), bytes_lit(table.bytes)))
         .chain([
             pub_let("run", nat(), nat_lit(run)),
+            pub_let("conjunct", nat(), nat_lit(u64::from(PACKED_CONJUNCT))),
+            pub_let(
+                "pictographic",
+                nat(),
+                nat_lit(u64::from(PACKED_PICTOGRAPHIC)),
+            ),
             pub_let("record", nat(), nat_lit(record)),
             pub_let("entry", nat(), nat_lit(entry)),
             pub_let("composite", nat(), nat_lit(composite)),

@@ -19,8 +19,9 @@ pub use normalization::canonical_decomposition;
 
 mod packed;
 pub use packed::{
-    ClassCodes, PACKED_COMPOSITE, PACKED_ENTRY, PACKED_RECORD, PACKED_RUN, PackedTable,
-    class_codes, packed_mappings, packed_normalization, packed_tables,
+    ClassCodes, PACKED_COMPOSITE, PACKED_CONJUNCT, PACKED_ENTRY, PACKED_PICTOGRAPHIC,
+    PACKED_RECORD, PACKED_RUN, PackedTable, class_codes, packed_mappings, packed_normalization,
+    packed_tables,
 };
 
 #[cfg(any(test, feature = "test-support"))]
