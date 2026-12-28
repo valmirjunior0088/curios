@@ -11,7 +11,7 @@
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs.
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
-//! - Where that leaves one too, the proof fields of each value the goal and the facts are read out of, at any depth: `s.port.below` of `let p = s.port.number;`, and `p.size.below` where a field of `p` says that `p.at` is below `p.size.number` ([`fields_beneath`]). A local's name is looked through to what it stands for.
+//! - Where that leaves one too, the proof fields of each value the goal and the facts are read out of, at any depth: `s.port.below` of `let p = s.port.number;`, and `p.size.below` where a field of `p` says that `p.at` is below `p.size.number` ([`fields_beneath`]). A local's name is looked through to what it stands for, and a call to the list's element or the fold it unfolds to.
 //! - Where every one of those does, a statement that one of two decisions comes out one way — `a || b` where it holds, `a && b` where it fails, a hypothesis's, a field's or a guard's — through its two cases, each read as a statement of its own, to any depth ([`disjunctions`]), and with them the proof fields of the values the cases name.
 //! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
 //!
@@ -740,7 +740,7 @@ impl<'a> Reader<'a> {
         let sides = target.map_or_else(Vec::new, |target| {
             vec![target.left.clone(), target.right.clone()]
         });
-        for term in named(sides, &mut HashSet::new(), |_| None) {
+        for term in named(sides, &mut HashSet::new(), None) {
             self.read.defined.opened.insert(term.clone());
             for Statement {
                 stated,
@@ -2393,7 +2393,7 @@ pub fn closed_read(context: &Context, term: &Term) -> Option<(Global, usize)> {
     None
 }
 
-/// What the proof fields of `term`, an application or a field read, state: nothing where a lookup gives it no type, or one that is neither a tuple's nor a structure's, and nothing where it is read out of a representation the item may not open ([`closed_read`]), since a proof the procedure writes makes no read its author could not.
+/// What the proof fields of `term`, a value [`named`] finds, state: nothing where a lookup gives it no type, or one that is neither a tuple's nor a structure's, and nothing where it is read out of a representation the item may not open ([`closed_read`]), since a proof the procedure writes makes no read its author could not.
 fn fields_of(context: &mut Context, term: &Term) -> Result<Vec<Statement>, Error> {
     if closed_read(context, term).is_some() {
         return Ok(Vec::new());
@@ -2413,14 +2413,12 @@ fn fields_of(context: &mut Context, term: &Term) -> Result<Vec<Statement>, Error
     Ok(fields(context, term, term, &type_)?.unwrap_or_default())
 }
 
-/// The applications and the field reads `work` names, each once and none that `seen` holds: the values a bound is read out of, whose fields state facts as a hypothesis's do. What an operation is over is looked into, and an argument, a read's head and what `stands_for` answers of a local.
+/// The applications and the field reads `work` names, each once and none that `seen` holds: the values a bound is read out of, whose fields state facts as a hypothesis's do. What an operation is over is looked into, and an argument and a read's head.
+///
+/// With `beneath`, the context [`fields_beneath`] reads in, a local is looked through to what it stands for, and an operation whose operands state what it answers ([`Intrinsic::stated_type`]) is a value too: the element or the fold a call unfolds to, which is a call no longer. Without it neither is, so the search over the bound as it is written reads what it names and nothing further in.
 ///
 /// A term is looked into once, however many times it is named: a chain of `let`s read by value is a graph whose tree doubles at every line.
-fn named(
-    mut work: Vec<Term>,
-    seen: &mut HashSet<Term>,
-    stands_for: impl Fn(&Free) -> Option<Term>,
-) -> Vec<Term> {
+fn named(mut work: Vec<Term>, seen: &mut HashSet<Term>, beneath: Option<&Context>) -> Vec<Term> {
     let mut found = Vec::new();
     while let Some(term) = work.pop() {
         if !seen.insert(term.clone()) {
@@ -2435,8 +2433,18 @@ fn named(
                 work.push(head.clone());
                 found.push(term.clone());
             }
-            Subterm::Intrinsic(intrinsic) => work.extend(intrinsic.operands().into_iter().cloned()),
-            Subterm::Var(var) => work.extend(var.as_free().and_then(&stands_for)),
+            Subterm::Intrinsic(intrinsic) => {
+                work.extend(intrinsic.operands().into_iter().cloned());
+                if beneath.is_some() && intrinsic.stated_type().is_some() {
+                    found.push(term.clone());
+                }
+            }
+            Subterm::Var(var) => {
+                let value = beneath
+                    .zip(var.as_free())
+                    .and_then(|(context, name)| context.var_reduct(name));
+                work.extend(value.cloned());
+            }
             _ => {}
         }
     }
@@ -2591,9 +2599,7 @@ pub fn fields_beneath(
     let mut seen = HashSet::new();
     let (mut looked, mut gained) = (0usize, false);
     while !operands.is_empty() {
-        let values = named(operands, &mut seen, |name| {
-            context.var_reduct(name).cloned()
-        });
+        let values = named(operands, &mut seen, Some(&*context));
         looked += values.len();
         let (read, kept) = (reader.read.facts.len(), reader.read.kept.len());
         for value in &values {

@@ -3598,6 +3598,77 @@ fn a_bound_is_proved_from_no_private_field_a_proof_by_cases_reads() {
     }
 }
 
+/// What a list's element or a fold's answer carries is a fact where a call unfolds to it: `at(xs, i)` is the number of `List/get(xs, i)`, below ten as it is where the read is written in place, and `most(xs, from)` that of a fold. One below what the type says is refused.
+#[test]
+fn a_proof_an_element_or_a_fold_carries_is_a_fact_where_a_call_unfolds_to_it() {
+    let program = |bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List, prove}
+            use /std/Bool/{Holds}
+            let at(xs: List(Nat/Below(10)), i: Nat, @ok: Holds(i < List/length(xs))) -> Nat => List/get(xs, i).number;
+            let last(xs: List(Nat/Below(10)), from: Nat/Below(10)) -> Nat/Below(10) => List/fold(xs, from, (x, _) => x);
+            let most(xs: List(Nat/Below(10)), from: Nat/Below(10)) -> Nat => last(xs, from).number;
+            let f(xs: List(Nat/Below(10)), from: Nat/Below(10), i: Nat, @ok: Holds(i < List/length(xs))) -> Nat =>
+                let _: Holds(${bound}) = prove(); 1;
+            /std/print("")
+            "#,
+            bound
+        )
+    };
+
+    for (proved, refused) in [
+        ("at(xs, i) < 10", "at(xs, i) < 9"),
+        ("most(xs, from) < 10", "most(xs, from) < 9"),
+        (
+            "at(xs, i) + most(xs, from) < 19",
+            "at(xs, i) + most(xs, from) < 18",
+        ),
+    ] {
+        assert_eq!(typecheck(&program(proved)), Ok(()), "{proved}");
+        let refusal = error(&program(refused));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "{refused}: {refusal}"
+        );
+    }
+}
+
+/// What a value states is read off the value as it unfolds: `most(bs, from)` folds with a function that reads the private `port`, so outside the module its bound is refused, though `last`'s own type says enough. The proof handed over reads nothing private, and is accepted; with the field open, none is needed.
+#[test]
+fn a_bound_is_proved_from_no_fold_that_reads_a_private_field() {
+    let source = |representation: &str, handed: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List, Io}
+            use /std/Bool/{Holds}
+            mod Box {
+                use /std/{Nat, List}
+                use /std/Bool/{Holds}
+                pub struct Box: ${representation} { port: Nat/Below(10) }
+                pub let last(bs: List(Box), from: Nat/Below(10)) -> Nat/Below(10) => List/fold(bs, from, (b, _) => b.port);
+                pub let most(bs: List(Box), from: Nat/Below(10)) -> Nat => last(bs, from).number;
+                pub let need(bs: List(Box), from: Nat/Below(10), @_: Holds(most(bs, from) < 10)) -> Nat => 0;
+            }
+            let row(bs: List(/Box/Box), from: Nat/Below(10)) -> Nat => /Box/need(bs, from${handed});
+            Io/pure(())
+            "#,
+            representation,
+            handed
+        )
+    };
+
+    let refused = typecheck(&source("Type", "")).expect_err("the field is private");
+    assert!(refused.contains("undischarged bound"), "{refused}");
+    for (representation, handed) in [("Type", ", @/Box/last(bs, from).below"), ("pub Type", "")] {
+        assert_eq!(
+            typecheck(&source(representation, handed)),
+            Ok(()),
+            "{representation}{handed}"
+        );
+    }
+}
+
 /// Two functions of one recursion each read what the module they are written in may, though both are elaborated as one: a bound of `second` is proved from no field of `Box`'s, whose module holds `first`.
 #[test]
 fn a_member_of_a_recursion_reads_what_its_own_module_may() {
