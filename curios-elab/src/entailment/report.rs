@@ -25,8 +25,8 @@ pub struct Refusal {
     considered: Vec<(Origin, Reported)>,
     /// The propositions in scope it could not read that may bear on the bound: each stating a decision the view does not open, and each it does not read at all that mentions a local the bound does.
     unread: Vec<(Origin, Reported)>,
-    /// The first guard in scope that was not computed on as much as the search may spend on one ([`Guards`](super::Guards)): it may prove the bound, so the refusal is the budget's.
-    uncomputed: Option<Uncomputed>,
+    /// The guards in scope that were not computed on as much as the search may spend on one ([`Guards`](super::Guards)): one may prove the bound, so the refusal is the budget's.
+    uncomputed: Option<Box<Uncomputed>>,
     /// What the search concluded.
     conclusion: Conclusion,
     /// Whether the bound was an empty proposition, which only a contradiction among the facts proves: a counterexample then shows them all holding, not a goal failing.
@@ -195,14 +195,14 @@ impl Refusal {
         &self.unread
     }
 
-    /// The guard that was not computed, where the bound may turn on one.
+    /// The guards that were not computed, where the bound may turn on one.
     pub fn uncomputed(&self) -> Option<&Uncomputed> {
-        self.uncomputed.as_ref()
+        self.uncomputed.as_deref()
     }
 
     /// [`Refusal::uncomputed`], left to whoever takes it to tell.
     pub fn take_uncomputed(&mut self) -> Option<Uncomputed> {
-        self.uncomputed.take()
+        self.uncomputed.take().map(|uncomputed| *uncomputed)
     }
 
     pub fn conclusion(&self) -> &Conclusion {
@@ -262,7 +262,7 @@ impl Refusal {
         self
     }
 
-    /// Say that `uncomputed` was not read: a search that ended in values, or read nothing in the bound, then ended for want of it.
+    /// Say that the guards of `uncomputed` were not read: a search that ended in values, or read nothing in the bound, then ended for want of them.
     pub(super) fn leave_uncomputed(&mut self, uncomputed: Uncomputed) {
         if matches!(
             self.conclusion,
@@ -270,7 +270,7 @@ impl Refusal {
         ) {
             *self = mem::take(self).unfinished();
         }
-        self.uncomputed = Some(uncomputed);
+        self.uncomputed = Some(Box::new(uncomputed));
     }
 
     /// A refusal of a proof that was written and did not check, `checked` being what its check said, with nothing else to say.
@@ -333,7 +333,11 @@ impl Refusal {
             .chain(law)
             .chain(self.conjunct.as_deref())
             .chain(self.goal.as_deref())
-            .chain(self.uncomputed.iter().map(|uncomputed| &*uncomputed.guard))
+            .chain(
+                self.uncomputed
+                    .iter()
+                    .flat_map(|uncomputed| &uncomputed.guards),
+            )
     }
 
     /// [`Refusal::terms`], each to be written over, and those the report has yet to ask of (`Asks`).
@@ -375,7 +379,7 @@ impl Refusal {
             .chain(
                 uncomputed
                     .iter_mut()
-                    .map(|uncomputed| &mut *uncomputed.guard),
+                    .flat_map(|uncomputed| &mut uncomputed.guards),
             )
             .chain(asks.iter_mut().flat_map(|asks| {
                 let Asks {

@@ -180,14 +180,26 @@ fn parted_line(
     ));
 }
 
-/// Say onto `said` which guard around a case no arm matches was not computed, what computing it is allowed, and the ways out: more units, where any would do, and `write`, the arm that covers the case whatever the guard comes to.
+/// Each guard that was not computed, as a report names it.
+fn uncomputed_named(uncomputed: &Uncomputed, spelling: &Rc<Spelling>) -> Vec<String> {
+    uncomputed
+        .guards
+        .iter()
+        .map(|guard| Code(guard.spelled(spelling)).to_string())
+        .collect()
+}
+
+/// Say onto `said` which guards around a case no arm matches were not computed, what computing one is allowed, and the ways out: more units, where any would do, and `write`, the arm that covers the case whatever they come to.
 fn uncomputed_said(said: &mut Said, uncomputed: &Uncomputed, write: &str, spelling: &Rc<Spelling>) {
-    let Uncomputed { guard, refusal } = uncomputed;
-    said.stating(format_args!(
-        "{}, matched around it, may rule this case out, but takes too long to compute",
-        Code(guard.spelled(spelling))
-    ));
-    refusal.say_spent(said);
+    let may = "matched around it, may rule this case out, but";
+    said.stating(match uncomputed_named(uncomputed, spelling).as_slice() {
+        [guard] => format!("{guard}, {may} takes too long to compute"),
+        guards => format!(
+            "{}, {may} at least one of them takes too long to compute",
+            series(guards, "and")
+        ),
+    });
+    uncomputed.refusal.say_spent(said);
     said.stating(write);
 }
 
@@ -464,12 +476,15 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             fact_said(from, statement, spelling)
         ));
     }
-    if let Some(Uncomputed { guard, refusal }) = refusal.uncomputed() {
-        said.stating(format_args!(
-            "not read: a guard, {}, which takes too long to compute",
-            Code(guard.spelled(spelling))
-        ));
-        refusal.say_spent(said);
+    if let Some(uncomputed) = refusal.uncomputed() {
+        said.stating(match uncomputed_named(uncomputed, spelling).as_slice() {
+            [guard] => format!("not read: a guard, {guard}, which takes too long to compute"),
+            guards => format!(
+                "not read: the guards {}, at least one of which takes too long to compute",
+                series(guards, "and")
+            ),
+        });
+        uncomputed.refusal.say_spent(said);
     }
     match refusal.conclusion() {
         Conclusion::Counterexample(assignment) if !assignment.is_empty() => {

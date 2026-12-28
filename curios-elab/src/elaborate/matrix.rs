@@ -985,7 +985,7 @@ struct Dispatch {
 
 /// What the arms around a dispatch assume where it is entered, which each leaf beneath it that no arm reaches asks of ([`Compiler::overturned`]).
 struct Around {
-    /// Each guard in force, once however many spellings it is recorded under.
+    /// Each guard in force, innermost first, once for each way its spellings are written.
     guards: Vec<Guard>,
     /// What the arms refine, each term beside its value.
     refined: HashSet<(Term, Term)>,
@@ -995,6 +995,8 @@ struct Around {
 struct Guard {
     /// The guard as its arm wrote it, and the case it assumed.
     written: (Term, Term),
+    /// The equation it is recorded as, by the depth of its frame and its number there: one written with a concept's operator is recorded under two spellings of one equation, as it is written and resolved through the witness.
+    equation: (usize, usize),
     /// The locals it names by value where the dispatch is entered.
     names: HashSet<Free>,
 }
@@ -1006,12 +1008,13 @@ impl Around {
             let mut met = HashSet::new();
             let written = context
                 .visible_scrutinee_entries()
-                .map(|(_, entry)| entry.written.clone())
-                .filter(|written| met.insert(written.clone()))
+                .map(|(name, entry)| ((name.depth(), name.equation()), entry.written.clone()))
+                .filter(|(_, written)| met.insert(written.clone()))
                 .collect::<Vec<_>>();
             let guards = written
                 .into_iter()
-                .map(|written| Guard {
+                .map(|(equation, written)| Guard {
+                    equation,
                     names: named_in(&context.certifier_spelling(&written.0)),
                     written,
                 })
@@ -1064,7 +1067,7 @@ enum Closing {
 enum Overturned {
     /// One rules it out: the arm that closes it, and the type it is at.
     Closed(Term, Term),
-    /// None that was computed does, beside the first that was not.
+    /// None that was computed does, beside those that were not.
     Open(Option<Uncomputed>),
 }
 
@@ -1516,11 +1519,11 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// A leaf no row reaches, entered as an arm of its case is: the zero-arm match on the contradiction the facts in scope prove where it stands, the proof an omitted bound at `False` is given ([`crate::entail`]), read at `mode`. Where the facts prove none and no guard around it rules it out ([`Compiler::overturned`]), `case` is handed the value the leaf stands for, as a pattern with `_` wherever no case was read, beside the first guard that was not computed, and says what the case's refusal is of.
+    /// A leaf no row reaches, entered as an arm of its case is: the zero-arm match on the contradiction the facts in scope prove where it stands, the proof an omitted bound at `False` is given ([`crate::entail`]), read at `mode`. Where the facts prove none and no guard around it rules it out ([`Compiler::overturned`]), `case` is handed the value the leaf stands for, as a pattern with `_` wherever no case was read, beside the guards that were not computed, and says what the case's refusal is of.
     ///
     /// **A case waits as an omitted bound at `False` does.** A proof stands however a metavariable is solved, and a refusal does not: where the scope the search read still holds an unsolved one, the leaf is closed over a slot at `False` born here, parked as a bound's discharge is and searched again as each is solved, so the arm stands and elaboration goes on. A slot nothing fills is reported as the case's refusal ([`Unreached`]). Where no work may park, inside an oracle, the case declines as a bound does.
     ///
-    /// **The facts and the guards are asked in turn, and again on more.** A guard may compute for as long as its program likes, and stands among the facts as well as around the leaf: each is read, and asked, on an allowance of its own, the first a guard may spend and then ten times as much at each asking, at last as much as the declaration's budget, until the leaf is closed or every guard is computed. So one that never ends keeps from closing the leaf neither a fact nor a guard that names none of its locals, and is computed no further than the asking that affords what does. Two guards that match on one local are compared arm by arm where either is reduced, in both checkers, so there the slow one is paid for by whoever asks of the quick one, and the quick one may be the one that runs out. That a guard was not computed is no answer, so a case is refused for it only at the limit its reader sets, and the refusal is then the budget's, which names the first such guard ([`Uncomputed`]). A case to name beside one found missing is not worth more than the first asking.
+    /// **The facts and the guards are asked in turn, and again on more.** A guard may compute for as long as its program likes, and stands among the facts as well as around the leaf: each is read, and asked, on an allowance of its own, the first a guard may spend and then ten times as much at each asking, at last as much as the declaration's budget, until the leaf is closed or every guard is computed. So one that never ends keeps from closing the leaf neither a fact nor a guard that names none of its locals, and is computed no further than the asking that affords what does. Two guards that match on one local are compared arm by arm where either is reduced, in both checkers, so there the slow one is paid for by whoever asks of the quick one, and the quick one may be the one that runs out. That a guard was not computed is no answer, so a case is refused for it only at the limit its reader sets, and the refusal is then the budget's, which names each such guard ([`Uncomputed`]). A case to name beside one found missing is not worth more than the first asking.
     ///
     /// Only a match that leaves a case to no arm reaches one, so a match that misses no arm asks nothing of the facts. The arm is written into the match and checked as one a reader wrote is: the certifier's rule for an arm left out stays inversion's.
     fn unreached(
@@ -1576,7 +1579,7 @@ impl<'m> Compiler<'m> {
         Err(case.refused(refusal).in_scope(context.reader_scope()))
     }
 
-    /// The leaf where the context stands, no arm of the match reaching it, closed by a guard around it that comes to another case there: under `match 0 < n | true`, the case of a match on `n` that puts `0` for it. Where no guard does, the first that was not computed.
+    /// The leaf where the context stands, no arm of the match reaching it, closed by a guard around it that comes to another case there: under `match 0 < n | true`, the case of a match on `n` that puts `0` for it. Where no guard does, those that were not computed.
     ///
     /// **The guard is proved where a dispatch is entered with it in force**, the innermost such one: that of the match, or one beneath, which a guard the match itself reads stands around, as `0 < n` does in `match (0 < n, n)`. A guard is an equation its arm assumed, and in a case that puts a value for the variables it names it computes, so nothing there says what the arm around assumed. Bound around the dispatch, `let h: Eq()(0 < n, true) = Eq/refl();`, it keeps what it states whatever the dispatch solves, and in the case it states `false = true`, which a match with no arm closes. A reader names a guard in the same way. It is stated with each local it names handed back by a function ([`overturned`]): a guard that names a type parameter names a local in every case, so its equation stands there too, and would answer for the guard as it is written. It is asked only of a leaf the facts leave open, so a match that is whole without it is written as it was.
     ///
@@ -1589,10 +1592,10 @@ impl<'m> Compiler<'m> {
         mode: &Mode,
         allowance: u64,
     ) -> Result<Overturned, Error> {
-        let mut spent = None;
         if self.dispatches.is_empty() {
-            return Ok(Overturned::Open(spent));
+            return Ok(Overturned::Open(None));
         }
+        let mut uncomputed = None::<Uncomputed>;
         let here = context.in_force_refinements();
         let refined = here
             .iter()
@@ -1616,6 +1619,7 @@ impl<'m> Compiler<'m> {
                 .filter(|(refinement, _)| !around.refined.contains(*refinement))
                 .map(|(_, (term, _))| term.clone())
                 .collect::<Vec<_>>();
+            let mut named = HashSet::new();
             for guard in &around.guards {
                 if !guard.may_have_moved(&moved, &refined) {
                     continue;
@@ -1638,17 +1642,23 @@ impl<'m> Compiler<'m> {
                         let Some(refusal) = error.refusal().cloned() else {
                             return Err(error);
                         };
-                        spent.get_or_insert_with(|| Uncomputed {
-                            guard: Box::new(written.clone().into()),
-                            refusal: Box::new(refusal),
-                        });
+                        // The spellings of one equation are one guard, named by the first that ran out.
+                        if named.insert(guard.equation) {
+                            uncomputed
+                                .get_or_insert_with(|| Uncomputed {
+                                    guards: Vec::new(),
+                                    refusal: Box::new(refusal),
+                                })
+                                .guards
+                                .push(written.clone().into());
+                        }
                         answered.insert(question);
                     }
                 }
             }
         }
 
-        Ok(Overturned::Open(spent))
+        Ok(Overturned::Open(uncomputed))
     }
 
     /// What `guard`, in force where the dispatch at `place` was entered on the frames of `held`, says of the leaf where the context stands.

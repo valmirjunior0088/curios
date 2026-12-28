@@ -261,12 +261,14 @@ pub enum Unreached {
     },
 }
 
-/// The first guard around a case no arm matches, or in scope of a bound nothing discharged, that was not computed on as much as its declaration's budget. It may rule the case out, or prove the bound, so a refusal that holds one is the budget's ([`Exhaustion`]), told as the case or the bound.
+/// The guards around a case no arm matches, or in scope of a bound nothing discharged, that were not computed on as much as their declaration's budget, each once. One may rule the case out, or prove the bound, so a refusal that holds any is the budget's ([`Exhaustion`]), told as the case or the bound.
+///
+/// **Which of several is the slow one is not known.** Two that match on one local are compared arm by arm where either is reduced, so a quick one may run out on another's account, and the report says no more than that one of them is slow.
 #[derive(Clone, Debug)]
 pub struct Uncomputed {
-    /// The guard as its arm wrote it.
-    pub guard: Box<Reported>,
-    /// The budget's refusal of it.
+    /// Each guard as its arm wrote it, never none.
+    pub guards: Vec<Reported>,
+    /// The budget's refusal of the first that was asked.
     pub refusal: Box<ReduceError>,
 }
 
@@ -279,7 +281,7 @@ impl Unreached {
         }
     }
 
-    /// The refusal of the case, over what the search said of the facts in scope. A guard the search did not compute may rule the case out as one asked about it may, and is told as one, once.
+    /// The refusal of the case, over what the search said of the facts in scope. A guard the search did not compute may rule the case out as one asked about it may, and is told as one where none of those ran out: what the search read is the same guards as the case left them, so the two told together would name one twice.
     pub fn refused(&self, mut refusal: Refusal) -> Error {
         let unread = refusal.take_uncomputed();
         let refusal = Box::new(refusal);
@@ -1455,8 +1457,10 @@ macro_rules! parts {
                 uncomputed,
             } => {
                 $visit(Part::Refusal(refusal));
-                if let Some(Uncomputed { guard, refusal: _ }) = uncomputed {
-                    $visit(Part::Term(guard));
+                if let Some(Uncomputed { guards, refusal: _ }) = uncomputed {
+                    for guard in guards {
+                        $visit(Part::Term(guard));
+                    }
                 }
             }
             Self::UndischargedBound {
@@ -2066,7 +2070,7 @@ pub enum Error {
         more: usize,
         indexed: bool,
         refusal: Box<Refusal>,
-        /// The guard around it that may rule it out and was not computed.
+        /// The guards around it that may rule it out and were not computed.
         uncomputed: Option<Uncomputed>,
     },
     /// A value only a guarded arm reaches: where its guards fail, no arm takes it. `value` is the value as a pattern, `guarded` the last arm that reaches it, as written, and `refusal` what the procedure that proves a bound said of the facts in scope where the guards fail.

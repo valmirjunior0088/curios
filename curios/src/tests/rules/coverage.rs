@@ -980,7 +980,68 @@ fn a_local_two_arms_know_the_case_of_leaves_the_others_unwritten() {
     .by_elaborator_in("/f", |error| matches!(error, Error::MatrixUncovered { .. }));
 }
 
-// Two guards that match on one local are compared arm by arm where either is reduced, so one that never ends at a case keeps the other from closing it, whether or not it names another local as well. The case is then a missing arm and no budget spent: the report names one guard, how to allow more and the arm to write. The control's guard ends, and the other closes the case.
+// A report names a guard once, though it is matched again through a definition or written with a concept's operator, and names none that no case of the match may move: `endless(m)` waits on `m` whatever `x` is.
+#[test]
+fn a_guard_is_named_once_and_only_where_a_case_may_move_it() {
+    let program = |[outside, inside]: [&str; 2]| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+
+            induct Msg: pub Type | ask() | tell() end
+
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let counted(x: Msg) -> Nat => match x | ask() => slow(100000000) | tell() => 0 end;
+            let endless(x: Msg) -> Bool => match counted(x) | 0 => true | _ + 1 => false end;
+            let f(x: Msg, m: Msg) -> Nat =>
+                match ${outside}
+                | true => ${inside}
+                | false => 0
+                end;
+
+            print("ok")
+            "#,
+            outside,
+            inside
+        )
+    };
+
+    for (guarded, named) in [
+        (
+            [
+                "endless(x)",
+                "let again = endless(x); match again | true => match x | tell() => 1 end end",
+            ],
+            "endless(x)",
+        ),
+        (
+            [
+                "endless(m)",
+                "match endless(x) | true => match x | tell() => 1 end | false => 0 end",
+            ],
+            "endless(x)",
+        ),
+        (
+            [
+                "endless(m)",
+                "match counted(x) <= 3 | true => match x | tell() => 1 end | false => 0 end",
+            ],
+            "counted(x) <= 3",
+        ),
+    ] {
+        let report = typecheck_within(2_000_000, &program(guarded))
+            .expect_err("no guard rules `ask()` out within the budget");
+        let told = format!(
+            "│  `{named}`, matched around it, may rule this case out, but takes too long to compute"
+        );
+        assert!(
+            report.contains(&told) && report.matches("may rule this case out").count() == 1,
+            "{report}"
+        );
+    }
+}
+
+// Two guards that match on one local are compared arm by arm where either is reduced, so one that never ends at a case keeps the other from closing it, whether or not it names another local as well. The case is then a missing arm and no budget spent: the report names both guards, says that at least one is slow and not which, how to allow more and the arm to write. The control's guard ends, and the other closes the case.
 #[test]
 fn a_guard_that_never_ends_over_the_matched_local_leaves_its_case_to_an_arm() {
     let program = |rounds: &str, [binder, argument]: [&str; 2]| {
@@ -1017,10 +1078,14 @@ fn a_guard_that_never_ends_over_the_matched_local_leaves_its_case_to_an_arm() {
 
         let report = typecheck_within(2_000_000, &program("100000000", named))
             .expect_err("the two guards are compared");
+        let told = format!(
+            "`urgent(x)` and `endless(x{})`, matched around it, may rule this case out, but at least one of them takes too long to compute",
+            named[1]
+        );
         assert!(
             report.contains("missing arm\n│  no arm matches `ask()`")
                 && report.matches("may rule this case out").count() == 1
-                && report.contains("takes too long to compute")
+                && report.contains(&told)
                 && report.contains("`--budget`")
                 && report.contains("write an arm for the case")
                 && !report.contains("budget spent"),

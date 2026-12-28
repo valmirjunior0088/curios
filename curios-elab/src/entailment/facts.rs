@@ -546,7 +546,7 @@ impl Split {
 
 /// The guards a search reads: what reading each may spend, and those that spent more, which it goes on without.
 ///
-/// **A guard may compute for as long as its program likes**, and a bound that has nothing to do with it is no less proved for it: so each is read on an allowance of its own, taken from no declaration's budget, and one that runs out states nothing. That it was not read is no answer, so where nothing settles the bound without it every guard is read again on more ([`Guards::read_on_more`]), and a refusal names the first that ran out of the last allowance ([`Refusal::uncomputed`](super::Refusal::uncomputed)).
+/// **A guard may compute for as long as its program likes**, and a bound that has nothing to do with it is no less proved for it: so each is read on an allowance of its own, taken from no declaration's budget, and one that runs out states nothing. That it was not read is no answer, so where nothing settles the bound without it every guard is read again on more ([`Guards::read_on_more`]), and a refusal names each that ran out of the last allowance ([`Refusal::uncomputed`](super::Refusal::uncomputed)).
 pub struct Guards {
     allowance: u64,
     /// Whether what ran out is read again on more: not where whoever asks reads again itself, or asks once.
@@ -601,11 +601,21 @@ impl Guards {
             return Err(error);
         };
         sample!("entailment::guard_passed_over", self.allowance);
+        // The spellings of one equation are one guard, named by the first that ran out.
+        let spelled_before = self
+            .passed
+            .iter()
+            .any(|passed| (passed.depth(), passed.equation()) == (name.depth(), name.equation()));
         self.passed.push(name.clone());
-        self.uncomputed.get_or_insert_with(|| Uncomputed {
-            guard: Box::new(written.clone().into()),
-            refusal: Box::new(refusal),
-        });
+        if !spelled_before {
+            self.uncomputed
+                .get_or_insert_with(|| Uncomputed {
+                    guards: Vec::new(),
+                    refusal: Box::new(refusal),
+                })
+                .guards
+                .push(written.clone().into());
+        }
 
         Ok(None)
     }
@@ -626,7 +636,7 @@ impl Guards {
         true
     }
 
-    /// The first guard passed over, where one was.
+    /// The guards passed over, where any was.
     pub fn uncomputed(self) -> Option<Uncomputed> {
         self.uncomputed
     }
