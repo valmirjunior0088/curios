@@ -922,7 +922,9 @@ fn note_embedding_site(context: &mut Context, wrapped: &Lowered, site: Embedding
     context.note_embedding_site(extent, site);
 }
 
-/// `action`, whatever its form, in a region whose weak-head type is `region`, elaborated by itself once and embedded to stand in its place, wrapped in `Monad/lift` where it is an action of a monad ([`is_action`]) that is not the region's ([`monads_differ`]): `None` where the region's monad is not read ([`monad_of`]), and the action is checked in it as written. Nothing is rolled back but the comparison: the action is elaborated once whichever way it is decided.
+/// `action`, whatever its form, in a region whose weak-head type is `region`, elaborated by itself once and handed on to stand in its place ([`Context::handed_on`]), wrapped in `Monad/lift` where it is an action of a monad ([`is_action`]) that is not the region's ([`monads_differ`]): `None` where the region's monad is not read ([`monad_of`]), and the action is checked in it as written. Nothing is rolled back but the comparison: the action is elaborated once whichever way it is decided.
+///
+/// **One whose type has no head a monad could be known by ([`MonadHead`]) is read again**, at the bind, since what is due there may say more of the action than its own type does: a `match` whose type is stuck on what it matches is of the region's monad arm by arm.
 fn elaborated_action(
     context: &mut Context,
     action: &Lowered,
@@ -934,13 +936,16 @@ fn elaborated_action(
         return Ok(None);
     };
     let (elaborated, written_action) = elaborate(context, action, Mode::Infer)?;
-    let embedded = embed(&elaborated);
-    let embedded = match action.extent().or(fallback) {
-        Some(extent) => Lowered::placed(extent, embedded),
-        None => embedded,
-    };
     let type_ = reduce_with(context, &written_action)?;
-    // A value of no monad's type is embedded as written, so the bind names it as a value, never as a lift.
+    let handed = match MonadHead::of_whnf(&type_) {
+        Some(_) => context.handed_on(elaborated, written_action.clone()),
+        None => elaborated,
+    };
+    let handed = match action.extent().or(fallback) {
+        Some(extent) => Lowered::placed(extent, embed(&handed)),
+        None => embed(&handed),
+    };
+    // A value of no monad's type is handed on as it is, so the bind names it as a value, never as a lift.
     let own = match is_action(context, &type_)? {
         true => monad_of(context, &type_, &Term::type_ground())?,
         false => None,
@@ -950,9 +955,9 @@ fn elaborated_action(
         None => false,
     };
     if !lifts {
-        return Ok(Some(embedded));
+        return Ok(Some(handed));
     }
-    let wrapped = lift_wrapped(context, &embedded, fallback);
+    let wrapped = lift_wrapped(context, &handed, fallback);
     let site = EmbeddingSite {
         action: written_action,
         region: written_region.clone(),

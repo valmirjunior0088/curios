@@ -190,7 +190,7 @@ pub enum Scoped {
 pub enum MetaKind {
     Inference,
     RecSlot,
-    /// A parked problem's stand-in for the term it will rebuild: a check's ([`ParkedWork::Checking`]). Only that problem fills it, with the term it rebuilt, so what stands in the tree is what the program wrote: conversion waits on a placeholder, and nothing re-expresses one in another context.
+    /// A check's stand-in for the term it rebuilds: one that waits ([`ParkedWork::Checking`]), or one made already, whose term is handed on. Only that check fills it, with the term it rebuilt, so what stands in the tree is what the program wrote: conversion waits on a placeholder, and nothing re-expresses one in another context.
     Placeholder,
 }
 

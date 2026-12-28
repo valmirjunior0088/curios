@@ -188,7 +188,25 @@ impl<'s> Context<'s> {
         self.solve_metavar(id, term);
     }
 
-    /// Fill a parked problem's placeholder with the term the problem rebuilt. Only the problem does, and once: conversion waits on a placeholder ([`Solutions::owner_fills`](super::Solutions::owner_fills)), and whatever runs a parked problem holds it out of the store, so a second fill would be a second elaboration of one written term.
+    /// `term`, elaborated at `type_` where the context stands, as a term yet to be elaborated takes it for a part: a placeholder it fills, which [`filled_placeholder`](Context::filled_placeholder) answers where that term is read. So what was judged once is handed on as judged, and costs its reader its type and not itself.
+    pub(crate) fn handed_on(&mut self, term: Term, type_: Term) -> Term {
+        let (placeholder, stand_in) = self.fresh_placeholder(type_, None);
+        self.fill_placeholder(placeholder, term);
+
+        stand_in
+    }
+
+    /// The term the placeholder `metavar` is an occurrence of was filled with, and its type, each as it reads there: `None` where nothing has filled it, and for a metavariable of another kind.
+    pub(crate) fn filled_placeholder(&self, metavar: &Metavar) -> Option<(Term, Term)> {
+        if self.metavar_entry(metavar.id)?.kind() != MetaKind::Placeholder {
+            return None;
+        }
+
+        self.resolve_metavar(metavar)
+            .zip(self.metavar_type_at(metavar))
+    }
+
+    /// Fill a placeholder with the term the check it stands for rebuilt: a parked problem's, or one made before the placeholder was ([`Context::handed_on`]). Nothing else does, and once: conversion waits on a placeholder ([`Solutions::owner_fills`](super::Solutions::owner_fills)), and whatever runs a parked problem holds it out of the store, so a second fill would be a second elaboration of one written term.
     pub(crate) fn fill_placeholder(&mut self, id: MetavarId, term: Term) {
         let entry = self
             .underway

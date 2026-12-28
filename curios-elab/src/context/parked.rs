@@ -275,7 +275,7 @@ impl<'s> Context<'s> {
         false
     }
 
-    /// Mint the placeholder metavariable for a parked checking problem: birthed like any hole — frozen Γ, identity spine — with no insertion provenance, and of its own kind, since its check is what fills it ([`MetaKind::Placeholder`]). If it survives unsolved, the item drain reports the parked problem at its origin before zonk could ever meet the placeholder.
+    /// Mint the placeholder metavariable for a parked checking problem, or for a check already made ([`Context::handed_on`]): birthed like any hole — frozen Γ, identity spine — with no insertion provenance, and of its own kind, since its check is what fills it ([`MetaKind::Placeholder`]). If it survives unsolved, the item drain reports the parked problem at its origin before zonk could ever meet the placeholder.
     pub(crate) fn fresh_placeholder(
         &mut self,
         result: Term,

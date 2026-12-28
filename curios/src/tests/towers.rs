@@ -258,6 +258,20 @@ fn a_closed_value_of_shared_parts_compiles_in_its_size() {
     assert_eq!(run(&written), b"1");
 }
 
+/// A tower in a callback of the action a `!` runs compiles at sixty lines: the action is elaborated ahead of the `bind` it is handed to, which reads its type and not the block again, whose lines hold types that double.
+#[test]
+fn a_sixty_line_tower_in_an_action_compiles() {
+    let mut source = String::from(
+        "use /std/{Io, Nat, print}\n\nlet run(@A: Type, body: () -> Io(A)) -> Io(A) => body();\nlet go() -> Io({}) =>\n    let n = run(() =>\n",
+    );
+    chain(&mut source, "        ", "x", 60, "(1, 1)", |before| {
+        format!("({before}, {before})")
+    });
+    source.push_str("        Io/pure(1))!;\n    print(Nat/to_str(n));\n\ngo()\n");
+
+    assert_eq!(compiles(&source), Ok(()));
+}
+
 /// A tower's `core-elab` rung prints. The type each `let` was elaborated at is a graph the rung prints as its tree — sixty lines of pairs are a type of 2⁶⁰ leaves — and a print bounded by its term's graph shows its beginning and elides the rest.
 #[test]
 fn a_towers_elaborated_rung_prints() {

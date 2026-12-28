@@ -5,7 +5,7 @@ use {
     },
     crate::{
         BoundAt, Context, Error, Mode, ParkedWork, SlotPositions, attempt_witness_goal, expect_as,
-        lowered_mention, reduce_with, stuck_on_metavar,
+        expect_elaborated, lowered_mention, reduce_with, stuck_on_metavar,
     },
     curios_common::Plicity,
     curios_core::{
@@ -22,8 +22,17 @@ pub fn elaborate_metavar(
 ) -> Result<(Term, Term), Error> {
     let id = metavar.id;
 
+    // A placeholder filled stands for a term whose check is made, so the term is answered as that check left it, at the type it was checked at, and only that type is held to the one asked.
+    if let Some((given, type_)) = context.filled_placeholder(metavar) {
+        if let Mode::Check(expectation) = &mode {
+            expect_elaborated(context, term, &given, &type_, expectation)?;
+        }
+
+        return Ok((given, type_));
+    }
+
     match mode {
-        // Birth: freeze the local context as Γ and record the type the hole is checked against. Births happen once per id; a later traversal checks the type the hole has where it stands, its recorded type read through this occurrence's spine, against `expected`, which may name binders a second traversal opened under new names, as an action under a `!` is read twice.
+        // Birth: freeze the local context as Γ and record the type the hole is checked against. Births happen once per id; a later traversal checks the type the hole has where it stands, its recorded type read through this occurrence's spine, against `expected`, which may name binders a second traversal opened under new names.
         Mode::Check(expectation) => {
             let expected = expectation.type_.clone();
             if let Some(entry) = context.metavar_entry(id) {

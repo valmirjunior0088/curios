@@ -42,7 +42,29 @@ fn a_flex_action_still_sequences_without_lifting() {
     assert_eq!(run(source), b"65");
 }
 
-/// An action under a `!` is read once for its monad and once for the bind, so a callback's parameter is opened twice: a monad of the callback's own, named after that parameter and found by inference, is the same monad at both.
+/// A `match` under a `!` whose type is stuck on what it matches is an action of the region's monad where each arm is one: `Fam(n)` is no monad's while `n` is open, and is `Io(Nat)` in either arm. The control states the type.
+#[test]
+fn a_match_whose_arms_alone_are_actions_is_run_under_a_bang() {
+    for bound in ["match n | 0 => act(n) | _ + 1 => act(n) end!", "stated(n)!"] {
+        let source = fill!(
+            r#"
+            use /std/{Io, Nat, print}
+            let Fam(n: Nat) -> Type => match n | 0 => Io(Nat) | _ + 1 => Io(Nat) end;
+            let act(n: Nat) -> Fam(n) => match n | 0 => Io/pure(1) | _ + 1 => Io/pure(2) end;
+            let stated(n: Nat) -> Io(Nat) => match n | 0 => act(n) | _ + 1 => act(n) end;
+            let go(n: Nat) -> Io({}) =>
+                let x = ${bound};
+                print(Nat/to_str(x));
+            go(3)
+            "#,
+            bound
+        );
+
+        assert_eq!(run(&source), b"2", "{bound}");
+    }
+}
+
+/// An action under a `!` whose type has a head is read once, for its monad, and handed to the bind as it came out: a monad of a callback's own, named after the callback's parameter and found by inference, stands under the one binder it was read under.
 #[test]
 fn a_callback_whose_monad_names_its_parameter_is_run_under_a_bang() {
     let source = r#"
