@@ -337,7 +337,7 @@ impl<'s> Context<'s> {
     ///
     /// **Outside every oracle nothing is remembered.** What elaboration says of a term it says of the places inside it too, their types and what their labels name, so an answer handed to a term written alike would leave its places with none; and one kept to its own node would almost never be asked for.
     ///
-    /// **Inside one, an answer is any equal term's**, since what a candidate is made of was elaborated where it was written, and its places were told there. What is admitted and for how long is [`Context::oracle_memoizable`]'s to say, and what may be handed on [`Context::oracle_shareable`]'s. Whether an island's privacy checks are live and whether reduction is plain are part of the key: a run under either answers no run under the other.
+    /// **Inside one, an answer is any equal term's**, since what a candidate is made of was elaborated where it was written, and its places were told there. What is admitted and for how long is [`Context::oracle_memoizable`]'s to say, and what may be handed on [`Context::oracle_shareable`]'s. Whether an island's privacy checks are live, whether reduction is plain and the innermost `use` member in scope are part of the key: a run under one answers no run under another.
     pub(crate) fn get_or_init_elaborated<E>(
         &mut self,
         term: &Lowered,
@@ -349,14 +349,15 @@ impl<'s> Context<'s> {
         }
         let privacy_checked = self.underway.posture.island().is_some();
         let plain = self.typing.asking.plain();
+        let premise = self.typing.frames.innermost_witness();
         let caches = &self.typing.caches;
-        if let Some(hit) = caches.oracle_get(term, expected, privacy_checked, plain) {
+        if let Some(hit) = caches.oracle_get(term, expected, privacy_checked, plain, premise) {
             return Ok(hit);
         }
         let result = compute(self)?;
         if self.oracle_shareable(term, expected, &result) {
             let caches = &mut self.typing.caches;
-            caches.oracle_insert(term, expected, privacy_checked, plain, &result);
+            caches.oracle_insert(term, expected, privacy_checked, plain, premise, &result);
         }
 
         Ok(result)

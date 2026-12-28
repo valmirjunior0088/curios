@@ -790,6 +790,34 @@ fn a_type_asked_again_reads_each_occurrence_of_a_name_by_itself() {
     }
 }
 
+// A type asked whether a later premise would let it check resolves each witness where it stands: a comparison under a `use` member of its own says nothing of the same comparison beside it, whichever of the two is written first.
+#[test]
+fn a_type_asked_again_resolves_each_witness_in_the_scope_it_stands_in() {
+    for held in [
+        "(use Eql(Foo)) -> Holds(a == b), Holds(a == b)",
+        "Holds(a == b), (use Eql(Foo)) -> Holds(a == b)",
+    ] {
+        let told = error(&fill!(
+            r#"
+            use /std/{Nat, print}
+            use /std/ops/{Eql}
+            use /std/Bool/{Holds}
+            struct Foo: pub Type { it: Nat }
+            let a: Foo = Foo { it = 1 };
+            let b: Foo = Foo { it = 2 };
+            let f(h: {${held}}, use Eql(Foo)) -> Nat => 0;
+            print("ok")
+            "#,
+            held
+        ));
+        assert!(
+            told.contains("premise written after its use")
+                && told.contains("the premise `Eql(Foo)`"),
+            "{held}: {told}"
+        );
+    }
+}
+
 // An entry reads what stands before it, so a type that needs a dictionary written after it is refused, and is told so where the later premise is the one it needs: a parameter's and a concept's field alike, and through the later premise's own superclass. Written in the other order each is accepted, and where no later premise answers, no witness is what it is told.
 #[test]
 fn a_type_that_needs_a_later_premise_is_told_where_it_stands() {

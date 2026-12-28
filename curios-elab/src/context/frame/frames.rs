@@ -442,6 +442,15 @@ impl<'s> Frames<'s> {
             .map(|(_, witness)| witness)
     }
 
+    /// The binder of the innermost `use` member in scope, which tells one witness scope from another. It answers for no member, so it counts as no read of the scope, as [`Frames::witness_scope`] does.
+    pub fn innermost_witness(&self) -> Option<Free> {
+        [self.top.as_deref(), Some(&self.base)]
+            .into_iter()
+            .flatten()
+            .find_map(|frame| frame.witnesses.before(i64::MAX))
+            .map(|(_, (name, _))| *name)
+    }
+
     /// Replace the type of each of `bindings`, existing assumptions of one frame, in place: the innermost binding of each name. Used where a recursion elaborates: a member is assumed at the type its signature elaborated to, then held at that type reading the group through its slots while the bodies are checked. Panics if a name has no prior assumption: the caller has assumed each earlier in the same frame.
     pub fn reassume_all(&mut self, bindings: Vec<(Free, Term)>) {
         let Some(&(first, _)) = bindings.first() else {

@@ -38,13 +38,14 @@ use {
     },
 };
 
-/// Key of one memoized `elaborate` call: the lowered term, the `Check` expected type (`None` for `Infer`), whether an island's representation-privacy checks were live, and whether reduction was plain. Validity under suppressed privacy is directional — an entry that passed strict checks would be valid under suppression, but not the reverse — so checked and suppressed runs each answer only their own partition. A run under plain reduction, which asks the elaborator's conversion nothing (`Context::plainly`), refuses what a judgment's run accepts by a fold or an equation its conversion decided, so a plain run and a judgment's each answer only their own partition as well.
+/// Key of one memoized `elaborate` call: the lowered term, the `Check` expected type (`None` for `Infer`), whether an island's representation-privacy checks were live, and whether reduction was plain. Validity under suppressed privacy is directional — an entry that passed strict checks would be valid under suppression, but not the reverse — so checked and suppressed runs each answer only their own partition. A run under plain reduction, which asks the elaborator's conversion nothing (`Context::plainly`), refuses what a judgment's run accepts by a fold or an equation its conversion decided, so a plain run and a judgment's each answer only their own partition as well. A witness a term leaves to resolution is looked for among the `use` members in scope first, so the innermost of them is part of the key: a binder is minted once, so it stands for every one outside it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct ElaborationKey {
     term: Lowered,
     expected: Option<Term>,
     privacy_checked: bool,
     plain: bool,
+    premise: Option<Free>,
 }
 
 impl ElaborationKey {
@@ -54,12 +55,14 @@ impl ElaborationKey {
         expected: Option<&Term>,
         privacy_checked: bool,
         plain: bool,
+        premise: Option<Free>,
     ) -> Keyed<Self> {
         Keyed::new(Self {
             term: term.clone(),
             expected: expected.cloned(),
             privacy_checked,
             plain,
+            premise,
         })
     }
 }
@@ -739,10 +742,17 @@ impl Caches {
         expected: Option<&Term>,
         privacy_checked: bool,
         plain: bool,
+        premise: Option<Free>,
     ) -> Option<(Term, Term)> {
         self.oracle
             .last()?
-            .get(&ElaborationKey::of(term, expected, privacy_checked, plain))
+            .get(&ElaborationKey::of(
+                term,
+                expected,
+                privacy_checked,
+                plain,
+                premise,
+            ))
             .cloned()
     }
 
@@ -752,11 +762,12 @@ impl Caches {
         expected: Option<&Term>,
         privacy_checked: bool,
         plain: bool,
+        premise: Option<Free>,
         result: &(Term, Term),
     ) {
         if let Some(table) = self.oracle.last_mut() {
             table.insert(
-                ElaborationKey::of(term, expected, privacy_checked, plain),
+                ElaborationKey::of(term, expected, privacy_checked, plain, premise),
                 result.clone(),
             );
         }
@@ -785,7 +796,7 @@ impl Caches {
         self.clear_elaborations();
     }
 
-    /// A name was *freshly* defined. A fresh definition can only unstick reductions that read this name's absence, and a stuck read always leaves the name free in the WHNF — so the reduction cache retains every entry whose result does not mention it instead of clearing. A name no lookup found absent unstuck nothing, and no reduct is read for it ([`Caches::note_absent`]): the definitions a declaration mints cost what they define, not what was remembered before them. No stamp: the sorts and the verdicts, which are held against one, are cleared here.
+    /// A name was *freshly* defined. A fresh definition can only unstick reductions that read this name's absence, and a stuck read always leaves the name free in the WHNF — so the reduction cache retains every entry whose result does not mention it instead of clearing. A name no lookup found absent unstuck nothing, and no reduct is read for it ([`Caches::note_absent`]): the definitions a declaration mints cost what they define, not what was remembered before them. No stamp: the sorts and the verdicts, which are held against one, are cleared here. What an oracle remembers stays: a question defines a local as it opens it, so no answer was taken of a term naming one not yet defined.
     pub fn retain_reductions_without(&mut self, name: &Mention) {
         if self.absent.get_mut().remove(name) {
             let lives = self
