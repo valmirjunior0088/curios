@@ -588,10 +588,10 @@ fn two_calls_met_again_as_they_were_spelled_are_not_asked_again() {
 }
 
 /// [`nested_premise`] where each call takes an implicit of its own, `@a0` and those after it, which the term at the foot names as well: what is solved around a call then says what the calls inside it are spelled with.
-fn nested_premise_of_its_own_implicits(size: usize) -> String {
+fn nested_premise_of_its_own_implicits(size: usize, lasts: [&str; 2]) -> String {
     let [lemma, used] = [
-        ("a", "through(f, e)", "false"),
-        ("c", "through(g, c)", "true"),
+        ("a", "through(f, e)", lasts[0]),
+        ("c", "through(g, c)", lasts[1]),
     ]
     .map(|(name, foot, last)| {
         let foot = (0..size).rev().fold(foot.to_string(), |inner, at| {
@@ -630,7 +630,22 @@ fn nested_premise_of_its_own_implicits(size: usize) -> String {
 /// Two calls that hold two literals in one place are two before any argument beside them is asked, so a premise of twelve calls, each with an implicit of its own beside the nest, gives a lemma its implicits within the budget. Asked after the nest, the literals are refused again for each way the nest is solved.
 #[test]
 fn two_calls_two_literals_tell_apart_do_not_ask_the_open_ones() {
-    assert_eq!(elaborates(&nested_premise_of_its_own_implicits(12)), Ok(()));
+    assert_eq!(
+        elaborates(&nested_premise_of_its_own_implicits(12, ["false", "true"])),
+        Ok(())
+    );
+}
+
+/// Two arguments with nothing left to solve that were refused once end the asking of any call that holds them, so a premise of twelve calls, each with an implicit of its own beside the nest and a last argument that computes to another literal, gives a lemma its implicits within the budget. Asked in its place after the nest, the pair is reached again for each way the nest is solved, and ten calls spend the budget.
+#[test]
+fn two_settled_arguments_refused_once_do_not_ask_the_open_ones_again() {
+    assert_eq!(
+        elaborates(&nested_premise_of_its_own_implicits(
+            12,
+            ["answers(false)", "answers(true)"]
+        )),
+        Ok(())
+    );
 }
 
 /// A guard's operators put nothing to the guards above it: a classifier of a hundred and sixty ranges, whose arms claim nothing, elaborates within a hundred thousand units. Each `<=` and `&&` resolves its witness at a goal that names no local once its metavariable is read, which no guard's equation says anything of.

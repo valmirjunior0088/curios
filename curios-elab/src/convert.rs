@@ -581,6 +581,69 @@ fn argument_converts(
     )
 }
 
+/// `conversion` with what is solved in it spelled, which is what a question asked with spines held remembers a pair by.
+fn as_solved(context: &Context, conversion: &Conversion) -> Keyed<Conversion> {
+    let solved = |term: &Term| zonk_solved_term_metas(context, term);
+
+    Keyed::new(Conversion {
+        by: match &conversion.by {
+            By::Type(type_) => By::Type(solved(type_)),
+            By::Lookup | By::Structure => conversion.by.clone(),
+        },
+        this: solved(&conversion.this),
+        that: solved(&conversion.that),
+        relation: conversion.relation,
+    })
+}
+
+/// The answer the question in hand remembers of `conversion`, a pair that did not agree as what it was `met` as, where it stands here ([`stands`]), and `None` where it remembers none. One taken so costs a step, and what takes it rests on the pairs it was reached by unfolding.
+fn disagreed(
+    context: &mut Context,
+    binders: &Binders,
+    pairs: &Pairs,
+    met: Met,
+    conversion: &Keyed<Conversion>,
+) -> Result<Option<Option<bool>>, ReduceError> {
+    let remembered = context
+        .disagreement(met, conversion)
+        .filter(|converted| stands(converted, conversion, binders, pairs))
+        .map(|converted| (converted.verdict, converted.unfolded.clone()));
+    let Some((verdict, unfolded)) = remembered else {
+        return Ok(None);
+    };
+    context.rest_on(&unfolded);
+    context.spend(Cost::STEP)?;
+
+    Ok(Some(verdict))
+}
+
+/// Whether two arguments with nothing left to solve, their type included, were refused where the question in hand asked them before ([`asked_once`]). Nothing solved beside them moves that answer. It is read off what the question remembers, so nothing is compared for it, and outside such a question nothing is remembered.
+fn refused_before(
+    context: &mut Context,
+    binders: &Binders,
+    pairs: &Pairs,
+    by: &By,
+    this: &Term,
+    that: &Term,
+) -> Result<bool, ReduceError> {
+    if !context.holds_spines() || context.any_unsolved([this, that].into_iter().chain(by.type_())) {
+        return Ok(false);
+    }
+
+    let conversion = as_solved(
+        context,
+        &Conversion {
+            by: by.clone(),
+            this: this.clone(),
+            that: that.clone(),
+            relation: Relation::Equal,
+        },
+    );
+    let answer = disagreed(context, binders, pairs, Met::Arguments, &conversion)?;
+
+    Ok(answer == Some(Some(false)))
+}
+
 /// What `ask` answers of the two sides of `conversion`, spelled with what is solved, in a question asked with spines held: whether they agree as what they are `met` as, by whatever that solves. A pair that did not agree is answered as it was until something in it is solved ([`HeldSpines`](crate::HeldSpines)).
 fn asked_once(
     context: &mut Context,
@@ -590,23 +653,8 @@ fn asked_once(
     conversion: Conversion,
     ask: impl FnOnce(&mut Context, &Conversion) -> Result<Option<bool>, ReduceError>,
 ) -> Result<Option<bool>, ReduceError> {
-    let solved = |term: &Term| zonk_solved_term_metas(context, term);
-    let conversion = Keyed::new(Conversion {
-        by: match &conversion.by {
-            By::Type(type_) => By::Type(solved(type_)),
-            By::Lookup | By::Structure => conversion.by.clone(),
-        },
-        this: solved(&conversion.this),
-        that: solved(&conversion.that),
-        relation: conversion.relation,
-    });
-    let remembered = context
-        .disagreement(met, &conversion)
-        .filter(|converted| stands(converted, &conversion, binders, pairs))
-        .map(|converted| (converted.verdict, converted.unfolded.clone()));
-    if let Some((verdict, unfolded)) = remembered {
-        context.rest_on(&unfolded);
-        context.spend(Cost::STEP)?;
+    let conversion = as_solved(context, &conversion);
+    if let Some(verdict) = disagreed(context, binders, pairs, met, &conversion)? {
         return Ok(verdict);
     }
 

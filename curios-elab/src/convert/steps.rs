@@ -7,7 +7,7 @@
 use {
     super::{
         Binders, Convert, Outcome, Pairs, Problem, Relation, apply_param_types, argument_by,
-        argument_converts, asked_once,
+        argument_converts, asked_once, refused_before,
     },
     crate::{Context, Conversion, Met, applied_head, reduce_forced, stepped},
     curios_analysis::{
@@ -72,7 +72,9 @@ impl Parts {
 
     /// Whether every pair converts, by whatever that solves. One that waits is asked again once those beside it have solved something, so the order they are written in decides nothing: `?f(?a)` says nothing of `?f`, and holds once `through(?f, ?a)` beside it has said what both are. A round that solves nothing ends it: what waits then waits on something the two calls do not say.
     ///
-    /// **Two literals end the asking before it begins** ([`two_literals`]). They are refused whatever the rest solve, so asked in their place they would be refused again for each way a call beside them is solved, and at each call that one holds. Read as they are written, they cost nothing. Any other pair with nothing left to solve keeps its place: what tells it apart may be long to compute, where one beside it is refused at once.
+    /// **Two literals end the asking before it begins** ([`two_literals`]). They are refused whatever the rest solve, so asked in their place they would be refused again for each way a call beside them is solved, and at each call that one holds. Read as they are written, they cost nothing.
+    ///
+    /// **So does a pair with nothing left to solve that this question refused before** ([`refused_before`]), which is looked up and not compared. A call is met again at each step of the one around it, with other of its metavariables solved, and what a nest beside such a pair solves is taken back each time the pair is reached. One not asked yet keeps its place: what tells it apart may be long to compute, where one beside it is refused at once.
     fn agree(
         self,
         context: &mut Context,
@@ -85,6 +87,11 @@ impl Parts {
             .any(|(_, this, that)| two_literals(this, that))
         {
             return Ok(Arguments::Differ);
+        }
+        for (by, this, that) in &paired {
+            if refused_before(context, binders, pairs, by, this, that)? {
+                return Ok(Arguments::Differ);
+            }
         }
         loop {
             let committed = context.solutions_committed();
