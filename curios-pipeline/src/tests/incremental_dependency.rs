@@ -308,6 +308,26 @@ pub let f: Nat =
     assert_stored_alike(&unit_after("lib", dependent, &[&moved]), &incremental);
 }
 
+/// An arm knows its case of a recursion another unit holds, by the verdict that unit published: `row` is accepted by its guard on `/dep`'s `count` while nothing unfolds it, and by what the call computes to once `/dep` makes it end.
+#[test]
+fn a_guard_on_another_units_recursion_is_judged_again_once_it_ends() {
+    let dependency = "use /std/{Nat}\n\npub let count(n: Nat) -> Nat => match n | 0 => 3 | k + 1 => count(k + 1) end;\n";
+    let dependent = "use /std/{Nat}
+use /std/Bool/{Holds}
+use /dep/{count}
+
+pub let need(n: Nat, @_: Holds(n < 9)) -> Nat => n;
+pub let row: Nat = match count(5) < 9 | true => need(count(5)) | false => 0 end;
+";
+    let before = unit_after("dep", dependency, &[]);
+    let baseline = unit_after("lib", dependent, &[&before]);
+    let moved = unit_after("dep", &dependency.replace("count(k + 1)", "count(k)"), &[]);
+
+    let incremental = recompile_after("lib", dependent, &baseline, &[&moved], &[true]);
+
+    assert_stored_alike(&unit_after("lib", dependent, &[&moved]), &incremental);
+}
+
 /// `/dep` holds `Wrap`, whose parameter is as positive as `Arrow`, which it holds, takes its own.
 const ARROW: &str = "pub induct Arrow(T: Type): pub Type
 | arrow(t: T)

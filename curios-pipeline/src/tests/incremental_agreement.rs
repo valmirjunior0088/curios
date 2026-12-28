@@ -682,6 +682,36 @@ fn a_loop_whose_type_lost_its_value_is_refused_over_a_baseline() {
     answers_as_the_whole_compile_does(&renamed, &baseline);
 }
 
+/// `count` calls itself at the number it was handed, so nothing unfolds it, and `row` is accepted by what each arm of its guard knows of the call.
+const GUARDED: &str = "use /std/{Nat, Eq, Bool}
+use /std/Bool/{Holds}
+
+pub let count(n: Nat) -> Nat => match n | 0 => 3 | k + 1 => count(k + 1) end;
+pub let need(n: Nat, @_: Holds(n < 9)) -> Nat => n;
+pub let failed(b: Bool, e: Eq()(b, false)) -> Nat => 0;
+pub let row: Nat = match count(5) < 9 | true => need(count(5)) | false => 0 end;
+";
+
+/// What an arm knows of a recursion goes with the recursion's verdict, which an edit of its body moves and the reader's text does not show. Where `count` comes to end, its call computes to `3`, and `row` stands on that; where it ceases to, `row` stands on its guard again. A claim the arm of `false` makes is refused once the call computes to a number below `9`, where the baseline had accepted it.
+#[test]
+fn a_guard_on_a_recursion_an_edit_makes_end_or_not_is_judged_again() {
+    let ends = GUARDED.replace("count(k + 1)", "count(k)");
+    answers_as_the_whole_compile_does(&ends, &unit_of(GUARDED));
+    answers_as_the_whole_compile_does(GUARDED, &unit_of(&ends));
+
+    let claimed = GUARDED.replace(
+        "| false => 0 end;",
+        "| false => failed(count(5) < 9, Eq/refl()) end;",
+    );
+    let baseline = unit_of(&claimed);
+    let ends = claimed.replace("count(k + 1)", "count(k)");
+    assert!(
+        recompile_over(&ends, &baseline).is_err(),
+        "a claim of an arm no value reaches was kept as the baseline held it"
+    );
+    answers_as_the_whole_compile_does(&ends, &baseline);
+}
+
 /// What a declaration rests on is asked again when an edit moves it, however far from the declaration it stands: each edit leaves `row`'s text alone and takes away what it was accepted by, and an edit beside it leaves `row` as it was.
 #[test]
 fn what_an_edit_takes_from_a_kept_declaration_is_refused_as_the_whole_compile_refuses_it() {
