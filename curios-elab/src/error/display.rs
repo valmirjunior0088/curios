@@ -2686,7 +2686,7 @@ impl Displayed<'_> {
                 f.text("`!` outside a function");
                 f.stating("`!` sequences in a function's body, a test's body and a program's final term included");
                 f.stating("a top-level value and a witness's value hold none");
-                f.stating("write the value as a function, `let name() -> T => …;`, and call it");
+                f.stating("write the value as a function, `def name() -> T => …;`, and call it");
             }
             Error::OperatorUndefined { symbol, type_ } => {
                 f.text("undefined operator");

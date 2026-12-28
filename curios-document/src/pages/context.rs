@@ -786,7 +786,7 @@ fn folding(text: &str, out: &mut Vec<Segment>) {
 /// The keyword a declaration is written with.
 pub fn keyword(kind: Kind) -> &'static str {
     match kind {
-        Kind::Definition => Keyword::Let,
+        Kind::Definition => Keyword::Def,
         Kind::Inductive => Keyword::Induct,
         Kind::Structure => Keyword::Struct,
         Kind::Concept => Keyword::Concept,

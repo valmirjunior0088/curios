@@ -781,7 +781,7 @@ fn print_pub(vis_pub: bool) -> Printer {
 fn print_group_item(item: &GroupItem) -> String {
     match item {
         GroupItem::Mod(s) => format!("{} {s}", Keyword::Mod.spelling()),
-        GroupItem::Let(s) => format!("{} {s}", Keyword::Let.spelling()),
+        GroupItem::Let(s) => format!("{} {s}", Keyword::Def.spelling()),
         GroupItem::Both(s) => s.to_string(),
     }
 }
@@ -1649,7 +1649,7 @@ impl<D: Layout> TreePrinter<D> {
         )
     }
 
-    /// A `let`'s body, and not the `;` it owes.
+    /// A `def` without the `;` it owes.
     fn let_member(self, item: TopLet<D>) -> Printer {
         flat([
             print_doc(item.doc),
@@ -1658,7 +1658,7 @@ impl<D: Layout> TreePrinter<D> {
                 &item.core,
                 flat([
                     print_pub(item.vis_pub),
-                    lead(&[Keyword::Let]),
+                    lead(&[Keyword::Def]),
                     D::declared(&item.core, item.label),
                     self.let_signature(item.signature, true),
                 ]),
@@ -2617,7 +2617,7 @@ pub fn print_top_item(item: &TopItem, flat_match: FlatMatch, sys: &'static str) 
 //
 // What a page shows of a declaration: everything before its body, printed from the same tree and by the same printers the formatter uses, so a signature on a page is the signature in the file. Each takes a reference and clones what it prints, since the printers consume what they are handed and a record is built beside the tree rather than from it; and each that prints a term takes the root its intrinsics are written under.
 
-/// The head of a `let` member: its visibility, name and signature, without the body.
+/// The head of a `def`: its visibility, name and signature, without the body.
 pub fn print_let_head(item: &TopLet, sys: &'static str) -> Printer {
     let printer = program(FlatMatch::DEFAULT, sys);
     let signature = match &item.signature {
@@ -2634,7 +2634,7 @@ pub fn print_let_head(item: &TopLet, sys: &'static str) -> Printer {
     };
     flat([
         print_pub(item.vis_pub),
-        lead(&[Keyword::Let]),
+        lead(&[Keyword::Def]),
         pure(item.label.to_string()),
         signature,
     ])

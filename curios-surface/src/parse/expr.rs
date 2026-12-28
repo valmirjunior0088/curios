@@ -736,7 +736,7 @@ pub fn parse_open_body<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Ter
 /// What refuses a `let` chain where a program reads a term.
 const CHAIN_IS_A_BODY: &[&str] = &[
     "a `let` chain stands only as a body: a function's, a lambda's, a `match` arm's, a test's or a top-level value's, a program's final term, or the tail of another chain",
-    "a value that sequences is a function, `let name() -> T => …;`, called where its value is needed",
+    "a value that sequences is a function, `def name() -> T => …;`, called where its value is needed",
 ];
 
 // A `let` where a program reads a term, refused by name at the word, and committed, since no other reading takes the word there.

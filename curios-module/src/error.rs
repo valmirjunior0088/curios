@@ -72,7 +72,7 @@ pub enum Error {
         constructor: String,
         family: String,
     },
-    /// A `Sort` written where no caller states it. A sort left open is a parameter of a top-level declaration, stated at each use of it, so the word stands in the signature of a top-level `let`, `induct` or `struct` and nowhere else.
+    /// A `Sort` written where no caller states it. A sort left open is a parameter of a top-level declaration, stated at each use of it, so the word stands in the signature of a `def`, an `induct` or a `struct` and nowhere else.
     SortOutsideSignature {
         /// What it was written in instead.
         site: &'static str,
@@ -335,7 +335,7 @@ impl Error {
             Error::SortOutsideSignature { site } => {
                 f.text("misplaced sort");
                 f.stating(format_args!("`Sort` stands in {site}"));
-                f.stating("it is left to a caller, so it is written in the signature of a top-level `let`, `induct` or `struct`");
+                f.stating("it is left to a caller, so it is written in the signature of a `def`, an `induct` or a `struct`");
             }
             Error::MatchAlternativeNames { name } => {
                 f.text("missing binder");

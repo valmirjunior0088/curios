@@ -143,7 +143,7 @@ pub fn parse_top_let<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, Top
                 tagging(
                     Some(tag),
                     // Committed for the body's reason: a definition read to the end of its body is a declaration and nothing else, the local reading being the same text failing the same way, so the `;` it owes is the item's own to report and the loop recovers past it.
-                    commit(parse_terminator("a `let`").and_drop(parse_whitespace)),
+                    commit(parse_terminator("a `def`").and_drop(parse_whitespace)),
                 )
                 .map(move |()| item.clone())
             })
