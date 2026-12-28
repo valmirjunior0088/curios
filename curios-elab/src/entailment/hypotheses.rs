@@ -10,7 +10,9 @@
 //!
 //! **A fact is handed over at the spelling its equation is recorded under**, by reflexivity, which the certifier answers from the equation as it is written. The nearest comes first, the order the search opens guards' splits in, and of two under one spelling the inner one alone, which answers for it. A test that failed is handed over as its negation holding, the form the search reads.
 //!
-//! **A proof a fact or the bound holds is handed over too.** `List/get(xs, i) < 10` holds a proof of `i < List/length(xs)`, which an arm outside gives and nothing does here. Each is put for a variable at the proposition its place states, and two proofs of one proposition are one value, so nothing is lost by it. The variable is there for the function to check, and the search reads no fact off it ([`Hypotheses::proved`]).
+//! **A proof a fact or the bound holds is handed over too.** `List/get(xs, i) < 10` holds a proof of `i < List/length(xs)`, which an arm outside gives and nothing does here. Each is put for a variable at the proposition its place states, and two proofs of one proposition are one value, so nothing is lost by it. The variable is there for the function to check, and the search reads no fact off it ([`Hypotheses::proved`]). Which variable is the place's to say and never the term's, since the fill proves every guard by one term. The type of a local is read so too, since an arm outside may have given the proof it holds.
+//!
+//! **But one that rests on an arm of the term's own stays there.** In `match x != 0 | true => 10 / x > 1 | false => false end` the proof that `x` is not zero is one in that arm alone, and handed over it would be a proof of nothing. So a proof in such an arm is put for a variable only where it proves its proposition where the bound stands too ([`Hypotheses::put`]).
 //!
 //! **A refused bound is asked nothing while anything waits.** One in a scope that holds an unsolved metavariable, or that holds one itself, is asked again once it is solved, and may be proved then as it would be with no asking of this kind: so it is asked here only where its refusal stands. The function it stands in is none of what it waits on, though a function that calls itself is a metavariable until its body is in: that body holds the bound. What names an unsolved metavariable, a member of the recursion among them, is no hypothesis.
 //!
@@ -32,11 +34,11 @@ use {
         equation_of, reflexivity_of, rewritten, stated, trivially_inhabited, unfoldings,
     },
     crate::{
-        Context, Error, Mode, abstract_occurrences, children, elaborate, is_prop, reduce_with,
-        zonk_solved_term_metas,
+        Context, Error, HeldFrames, Mode, PartAtType, children, elaborate, is_prop, reduce_with,
+        with_parts_at_types, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
-    curios_core::{Atom, Bound, Build, Exhaustion, Free, Global, Intrinsic, Probe, Subterm, Term},
+    curios_core::{Atom, Build, Exhaustion, Free, Global, Intrinsic, Probe, Subterm, Term},
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
     std::{collections::HashSet, mem},
@@ -97,7 +99,7 @@ pub fn from_hypotheses(
         let ask = |context: &mut Context, facts: &[Fact], parts: bool| {
             let proof = context.standing_on_nothing(|context| {
                 context.with_frame(|context| {
-                    Hypotheses::over(context, &locals, recorded)
+                    Hypotheses::over(context, &locals, &frames, recorded)?
                         .asked(context, facts, &bound, parts)
                 })
             })?;
@@ -296,16 +298,24 @@ fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
 }
 
 /// What the function takes: the locals, each proof put for a variable, and each fact.
-struct Hypotheses {
+struct Hypotheses<'f> {
     /// What was recorded where the asking began: what it elaborates on the way to the function is no part of the program but where the function holds it.
     recorded: usize,
+    /// The frames the bound stands on, where the function is applied.
+    around: &'f HeldFrames,
     parameters: Vec<Parameter>,
-    /// Each proof met, beside the variable put for it.
-    replaced: Vec<(Term, Free)>,
+    replaced: Vec<Replaced>,
     /// Each fact taken.
     taken: Vec<Taken>,
     /// Each fact rewritten, a local of the function's own: its binder, its statement and its proof over the parameters.
     rewritten: Vec<(Free, Term, Term)>,
+}
+
+/// A proof met, the proposition the place it stands at states, and the variable put for it there.
+struct Replaced {
+    proof: Term,
+    type_: Term,
+    binder: Free,
 }
 
 /// A fact taken: its scrutinee and its case, two terms of `carrier`, and the parameter that holds it.
@@ -316,29 +326,33 @@ struct Taken {
     held: Free,
 }
 
-impl Hypotheses {
-    /// `locals`, assumed where the context stands.
-    fn over(context: &mut Context, locals: &[(Free, Term)], recorded: usize) -> Self {
-        let parameters = locals
-            .iter()
-            .map(|(name, type_)| {
-                context.assume(name, type_);
-
-                Parameter {
-                    binder: *name,
-                    type_: type_.clone(),
-                    argument: Term::free_var(name),
-                }
-            })
-            .collect();
-
-        Self {
+impl<'f> Hypotheses<'f> {
+    /// `locals`, assumed where the context stands, for a bound that stands on the frames `around`.
+    fn over(
+        context: &mut Context,
+        locals: &[(Free, Term)],
+        around: &'f HeldFrames,
+        recorded: usize,
+    ) -> Result<Self, Error> {
+        let mut hypotheses = Self {
             recorded,
-            parameters,
+            around,
+            parameters: Vec::new(),
             replaced: Vec::new(),
             taken: Vec::new(),
             rewritten: Vec::new(),
+        };
+        for (name, type_) in locals {
+            let type_ = hypotheses.spelled(context, type_)?;
+            context.assume(name, &type_);
+            hypotheses.parameters.push(Parameter {
+                binder: *name,
+                type_,
+                argument: Term::free_var(name),
+            });
         }
+
+        Ok(hypotheses)
     }
 
     /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too.
@@ -371,7 +385,7 @@ impl Hypotheses {
         let proofs = self
             .replaced
             .iter()
-            .map(|(proof, binder)| (*binder, proof.clone()))
+            .map(|put| (put.binder, put.proof.clone()))
             .collect();
 
         context.with_asking_again(proofs, |context| {
@@ -623,59 +637,41 @@ impl Hypotheses {
         Ok((equations, facts))
     }
 
-    /// `term` with each proof it holds put for a variable at the proposition its place states, the ones that proposition holds before it. A proof under a binder of `term`'s is at no proposition a parameter could state, and stays.
+    /// `term` with each proof it holds put for a variable at the proposition its place states, the ones that proposition holds before it ([`Hypotheses::put`]). One whose proposition names a binder of `term`'s is at none a parameter could state, and stays.
     fn spelled(&mut self, context: &mut Context, term: &Term) -> Result<Term, Error> {
-        let mut read = HashSet::new();
-        let mut pending = vec![term.clone()];
-        while let Some(part) = pending.pop() {
-            if !read.insert(part.identity()) {
-                continue;
-            }
-            // Under a binder of `term`'s no part is asked its type, and where reduction refuses the question none is known: such a part is read into and put for nothing.
-            let typed = match part.reach() {
-                0 => context.parts_at_types(&part).probed().map_err(|error| {
-                    Error::from_reduce(error, |refusal| {
-                        Error::reduce_exhausted(part.clone(), refusal)
-                    })
-                })?,
-                _ => None,
-            };
-            for child in children(&part) {
-                let type_ = typed.as_deref().and_then(|typed| {
-                    typed
-                        .iter()
-                        .find(|(identity, _)| *identity == child.identity())
-                        .map(|(_, type_)| type_)
-                });
-                match type_ {
-                    // One that is a variable already, or proves a closed proposition, checks as it stands.
-                    Some(type_)
-                        if child.reach() == 0
-                            && !matches!(&*child, Subterm::Var(_))
-                            && type_.has_local_free()
-                            && is_prop(context, type_)? =>
-                    {
-                        self.put(context, &child, type_)?;
-                    }
-                    _ => pending.push(child),
-                }
-            }
-        }
-
-        Ok(abstract_occurrences(term, &self.replaced))
+        at_proofs(context, term, |context, placed| self.put(context, placed))
     }
 
-    /// Put `proof`, of `type_`, for a variable, where it is not already.
-    fn put(&mut self, context: &mut Context, proof: &Term, type_: &Term) -> Result<(), Error> {
-        if self.replaced.iter().any(|(met, _)| met == proof) {
-            return Ok(());
+    /// The variable put for a proof at the proposition its place states, one variable for the two wherever they are met. `None` where the proof stands in an arm of the term's own and is none where the bound stands, which is where the function would be handed it.
+    fn put(&mut self, context: &mut Context, placed: &PartAtType) -> Result<Option<Term>, Error> {
+        let PartAtType {
+            part,
+            type_,
+            in_arm,
+        } = *placed;
+        let met = self
+            .replaced
+            .iter()
+            .find(|put| put.proof == *part && put.type_ == *type_);
+        if let Some(put) = met {
+            return Ok(Some(Term::free_var(&put.binder)));
         }
-        let type_ = recurse(|| self.spelled(context, type_))?;
-        let binder = self.assume(context, type_, proof.clone());
-        // Ahead of the ones it holds, so that it is put for its variable whole.
-        self.replaced.insert(0, (proof.clone(), binder));
+        let handed_over = !in_arm
+            || context
+                .standing_alone_on(self.around, |context| is_proof_of(context, part, type_))?;
+        if !handed_over {
+            return Ok(None);
+        }
 
-        Ok(())
+        let stated = recurse(|| self.spelled(context, type_))?;
+        let binder = self.assume(context, stated, part.clone());
+        self.replaced.push(Replaced {
+            proof: part.clone(),
+            type_: type_.clone(),
+            binder,
+        });
+
+        Ok(Some(Term::free_var(&binder)))
     }
 
     fn assume(&mut self, context: &mut Context, type_: Term, argument: Term) -> Free {
@@ -695,7 +691,7 @@ impl Hypotheses {
         let proofs = self
             .replaced
             .iter()
-            .map(|(proof, binder)| (*binder, proof.clone()))
+            .map(|put| (put.binder, put.proof.clone()))
             .collect::<Vec<_>>();
 
         term.substitute(&proofs)
@@ -703,7 +699,7 @@ impl Hypotheses {
 
     /// `proof` of `bound` as a function of the parameters it names, applied to what each is where the bound stands: `None` where it names a member of the recursion being elaborated, or does not check as a function. The result is bound at the type the bound is asked at, so what the function answers is spelled as its place is.
     ///
-    /// The function is checked here, where no arm stands, and its arguments nowhere: a fact's reflexivity is answered by the equation as it is written, and conversion here answers a sum by an outer arm's equation before it looks the sum up as written.
+    /// The function is checked here, where no arm stands, and its arguments are not, a proof being one where it was put for a variable ([`Hypotheses::put`]): a fact's reflexivity is answered by the equation as it is written, and conversion here answers a sum by an outer arm's equation before it looks the sum up as written.
     fn applied(
         self,
         context: &mut Context,
@@ -712,12 +708,7 @@ impl Hypotheses {
     ) -> Result<Option<Term>, Error> {
         let proof = zonk_solved_term_metas(context, &proof);
         let ended = context.fresh(None);
-        let mut body = Term::let_(
-            &ended,
-            bound,
-            abstract_occurrences(&proof, &self.replaced),
-            Term::free_var(&ended),
-        );
+        let mut body = Term::let_(&ended, bound, proof, Term::free_var(&ended));
         for (binder, stated, proof) in self.rewritten.into_iter().rev() {
             if body.mentions_free(&binder) {
                 body = Term::let_(&binder, stated, proof, body);
@@ -756,6 +747,28 @@ impl Hypotheses {
             )
         }))
     }
+}
+
+/// `term` with what `put` answers of each proof it holds in the place of that one ([`with_parts_at_types`]). One that is a variable already, or proves a closed proposition, checks as it stands.
+fn at_proofs(
+    context: &mut Context,
+    term: &Term,
+    mut put: impl FnMut(&mut Context, &PartAtType) -> Result<Option<Term>, Error>,
+) -> Result<Term, Error> {
+    if !term.has_local_free() {
+        return Ok(term.clone());
+    }
+
+    with_parts_at_types(context, term, |context, placed| {
+        let asked = !matches!(&**placed.part, Subterm::Var(_))
+            && placed.type_.has_local_free()
+            && is_prop(context, placed.type_)?;
+
+        match asked {
+            true => put(context, placed),
+            false => Ok(None),
+        }
+    })
 }
 
 /// Whether `statement` equates two proofs, which are one value and rewrite nothing.
@@ -837,6 +850,11 @@ fn read_part(
     let congruence = Lowered::apply(super::global(equality.cong), [read, turned]);
 
     proved_as(context, statement, congruence)
+}
+
+/// Whether `proof` is one of `statement` where the context stands, with nothing it solves kept: what a proof that stands in an arm of a term's own is asked before it is handed to a function applied outside that arm.
+pub fn is_proof_of(context: &mut Context, proof: &Term, statement: &Term) -> Result<bool, Error> {
+    context.asking(|context| Ok(proved_as(context, statement, embed(proof))?.is_some()))
 }
 
 /// `proof` as a proof of `statement`, or `None` where it is none.

@@ -5511,6 +5511,28 @@ fn a_bound_refused_while_a_local_waits_is_proved_once_the_local_is_known() {
     }
 }
 
+/// A proof that rests on an arm of a fact's own is one in that arm alone, so nothing around the fact is proved by it: that `x` is not zero, which `10 / x > 1` rests on under the guard's own `x != 0`. What needs it is refused as a bound, and never as a proof the compiler got wrong.
+#[test]
+fn a_proof_that_rests_on_an_arm_of_a_fact_proves_nothing_around_it() {
+    for guard in [
+        "match x != 0 | true => 10 / x > 1 | false => false end",
+        "match x == 0 | true => false | false => 10 / x > 1 end",
+    ] {
+        let refusal = error(&fill!(
+            r#"
+            use /std/{Nat, Bool}
+            def f(x: Nat) -> Nat => match ${guard} | true => 20 / x | false => 0 end;
+            /std/print("")
+            "#,
+            guard
+        ));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
+            "under `{guard}`: {refusal}"
+        );
+    }
+}
+
 /// A function whose arm proves something of an index it solved, `n` being `k + 1` under `cons(k, r)`, holds a proof of nothing once it is opened at `y + z`, which no arm solves. What it is opened to is then read as no fact: a conjunct, a case or a failing side of it, so a bound the other facts prove is proved by them, and one that needs it is refused as unread and not as a proof the compiler got wrong. At a variable each is read whole, and so it is at a sum where the arm stands in a function of its own, whose call is what is read.
 #[test]
 fn a_fact_opened_at_an_expression_its_proofs_do_not_stand_at_is_not_read() {

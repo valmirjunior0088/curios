@@ -192,6 +192,91 @@ fn a_proof_the_goal_holds_is_bound_again_beside_the_side() {
     .by_elaborator_in("/windowed", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
+// A proof the goal holds in an arm of its own is one there alone: that `f(y)` is not zero, by the case of the goal's guard. It stays in its arm, where the guard is moved with it. The refusal matches an equation that moves nothing.
+#[test]
+fn a_proof_that_rests_on_an_arm_of_the_goal_stays_in_it() {
+    control(
+        r#"
+        use /std/{Bool, Eq, Nat}
+        use /std/Bool/{Holds}
+
+        def carry(f: (Nat) -> Nat, x: Nat, y: Nat, e: Eq()(f(x), f(y)), h: Holds(match f(x) != 0 | true => 10 / f(x) > 1 | false => false end)) -> Holds(match f(y) != 0 | true => 10 / f(y) > 1 | false => false end) =>
+            match e | refl() => h end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("e: Eq()(f(x), f(y))", "e: Eq()(f(x), f(f(y)))")])
+    .by_elaborator_in("/carry", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A proof under a binder of the goal's is bound again as one that stands outside is, whether the goal holds it there alone or beside. One whose proposition names the binder, `low`'s, stays under it, where it proves the proposition moved as well. The refusal matches an equation that moves nothing.
+#[test]
+fn a_proof_under_a_binder_of_the_goal_is_bound_again() {
+    control(
+        r#"
+        use /std/{Eq, List, Nat}
+        use /std/Bool/{Holds}
+
+        def at(k: Nat, xs: List(Nat), i: Nat, @_: Holds(i < List/length(xs))) -> Nat => k + i;
+        def low(n: Nat, @_: Holds(0 <= n)) -> Nat => n;
+
+        def alone(P: ((Nat) -> Nat) -> Prop, f: (Nat) -> Nat, xs: List(Nat), x: Nat, y: Nat, e: Eq()(f(x), f(y))) -> Nat =>
+            match f(x) < List/length(xs) | false => 0 | true =>
+            match f(y) < List/length(xs) | false => 0 | true =>
+                let _carry: (P((k) => at(k, xs, f(x)))) -> P((k) => at(k, xs, f(y))) =
+                    (h) => match e | refl() => h end;
+                1
+            end end;
+
+        def beside(P: (Nat, (Nat) -> Nat) -> Prop, f: (Nat) -> Nat, xs: List(Nat), x: Nat, y: Nat, e: Eq()(f(x), f(y))) -> Nat =>
+            match f(x) < List/length(xs) | false => 0 | true =>
+            match f(y) < List/length(xs) | false => 0 | true =>
+                let _carry: (P(at(0, xs, f(x)), (k) => at(k, xs, f(x)))) -> P(at(0, xs, f(y)), (k) => at(k, xs, f(y))) =
+                    (h) => match e | refl() => h end;
+                1
+            end end;
+
+        def named(P: ((Nat) -> Nat) -> Prop, f: (Nat) -> Nat, x: Nat, y: Nat, e: Eq()(f(x), f(y)), h: P((k) => low(k + f(x)))) -> P((k) => low(k + f(y))) =>
+            match e | refl() => h end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "alone(P: ((Nat) -> Nat) -> Prop, f: (Nat) -> Nat, xs: List(Nat), x: Nat, y: Nat, e: Eq()(f(x), f(y)))",
+        "alone(P: ((Nat) -> Nat) -> Prop, f: (Nat) -> Nat, xs: List(Nat), x: Nat, y: Nat, e: Eq()(f(x), f(f(y))))",
+    )])
+    .by_elaborator_in("/alone", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// Each guard proves its bound by one term, so two proofs of the goal are told apart by what their places state, and each is bound again at its own. The refusal matches an equation that moves nothing.
+#[test]
+fn two_proofs_of_one_term_are_each_bound_again_at_their_own_proposition() {
+    control(
+        r#"
+        use /std/{Eq, List, Nat}
+
+        def same(f: (Nat) -> Nat, xs: List(Nat), ys: List(Nat), x: Nat, y: Nat, e: Eq()(f(x), f(y))) -> Nat =>
+            match f(x) < List/length(xs) | false => 0 | true =>
+            match f(x) < List/length(ys) | false => 0 | true =>
+            match f(y) < List/length(xs) | false => 0 | true =>
+            match f(y) < List/length(ys) | false => 0 | true =>
+                let _carry: (Eq()(List/get(xs, f(x)) + List/get(ys, f(x)), 3)) -> Eq()(List/get(xs, f(y)) + List/get(ys, f(y)), 3) =
+                    (h) => match e | refl() => h end;
+                1
+            end end end end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("e: Eq()(f(x), f(y))", "e: Eq()(f(x), f(f(y)))")])
+    .by_elaborator_in("/same", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
 // A transport standing in the goal along the matched proof computes in the arm, the proof standing there for one at the side moved. The refusal claims it of another value.
 #[test]
 fn a_transport_the_goal_holds_computes_in_the_arm() {

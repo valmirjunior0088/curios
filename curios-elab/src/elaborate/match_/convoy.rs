@@ -6,7 +6,7 @@
 //! ((x: T, e': Eq()(s, x), p': Φ(x)) => match e' | refl() => body end)(t, e, p)
 //! ```
 //!
-//! The goal names `x` where it named `t`, the arm solves `x` at `s`, and a proof `p : Φ(t)` standing in the goal is bound again beside it, two proofs of one proposition being one value. An application and a match on variables are all either checker meets, so the certifier has no rule of it.
+//! The goal names `x` where it named `t`, the arm solves `x` at `s`, and a proof `p : Φ(t)` standing in the goal is bound again beside it, two proofs of one proposition being one value. One that rests on an arm of the goal's own is a proof there alone, and stays there: in `match t != 0 | true => 10 / t > 1 | false => false end` the guard moves with the side, and the proof of it with the guard. An application and a match on variables are all either checker meets, so the certifier has no rule of it.
 //!
 //! **The goal moves and no local does.** A local keeps the type it was given, so what the arm computes from it, and from a lemma, still meets it. The arm's body is written outside the function and names neither `x` nor `e'`, so neither enters its scope: it is elaborated with `x` read as `s`, which is what the certifier solves it at, over the proofs bound again alone.
 //!
@@ -15,10 +15,12 @@
 use {
     super::{NominalSplit, decided, open_payload},
     crate::{
-        Context, Error, KeyHead, abstract_occurrences, arm_spelling, check_is_sort, children,
-        is_prop, one_once_joined, reduce_with, refine_head, solve_case_indices,
+        Context, Error, KeyHead, PartAtType, abstract_occurrences, arm_spelling, check_is_sort,
+        children, is_proof_of, is_prop, one_once_joined, reduce_with, refine_head,
+        solve_case_indices, with_parts_at_types,
     },
     curios_analysis::Invert,
+    curios_common::recurse,
     curios_core::{Bound, Build, Entry, Free, Global, InductType, Probe, Subterm, Term},
     curios_surface::embed,
     std::{collections::HashSet, iter},
@@ -71,8 +73,7 @@ impl Convoy {
             return Ok(None);
         }
 
-        let mut standing = Vec::new();
-        moving.proofs_in(context, &goal, &mut standing)?;
+        let goal = moving.proofs_bound_again(context, &goal)?;
 
         let telescope = split.indices(context)?;
         let mut telescope = telescope.cursor();
@@ -96,25 +97,24 @@ impl Convoy {
             argument: split.stands.clone(),
         };
 
-        // What the goal and each proof's type are read through: a proof ahead of the side, which it holds.
-        let mut replaced = moving
+        // What the goal and each proof's type are read through, the proofs of both bound again already.
+        let moved = moving
             .spellings
             .into_iter()
             .map(|spelling| (spelling, side.binder))
             .collect::<Vec<_>>();
-        let mut proofs = Vec::with_capacity(standing.len());
-        for (proof, type_) in standing {
-            let binder = context.fresh(None);
-            proofs.push(Parameter {
-                binder,
-                type_: abstract_occurrences(&type_, &replaced),
-                argument: proof.clone(),
-            });
-            replaced.insert(0, (proof, binder));
-        }
+        let proofs = moving
+            .proofs
+            .into_iter()
+            .map(|again| Parameter {
+                binder: again.binder,
+                type_: abstract_occurrences(&again.stated, &moved),
+                argument: again.proof,
+            })
+            .collect();
         let convoy = Self {
             left: written_left.clone(),
-            goal: abstract_occurrences(&goal, &replaced),
+            goal: abstract_occurrences(&goal, &moved),
             side,
             equation,
             proofs,
@@ -198,6 +198,18 @@ struct Moving {
     heads: Vec<KeyHead>,
     /// Each spelling of the side met: its own, then every one a part of the goal had.
     spellings: Vec<Term>,
+    /// Each proof of the goal bound again, behind the ones its type holds.
+    proofs: Vec<BoundAgain>,
+}
+
+/// A proof of the goal whose type names the side, and the binder it is bound again under.
+struct BoundAgain {
+    proof: Term,
+    /// The proposition its place states.
+    type_: Term,
+    /// That proposition, over the proofs bound again ahead of it.
+    stated: Term,
+    binder: Free,
 }
 
 impl Moving {
@@ -222,6 +234,7 @@ impl Moving {
             side: side.clone(),
             heads: spellings.iter().filter_map(KeyHead::named).collect(),
             spellings,
+            proofs: Vec::new(),
         }))
     }
 
@@ -257,57 +270,51 @@ impl Moving {
         Ok(stands)
     }
 
-    /// The proofs standing in `term` whose type names the side, outermost, each beside that type and behind the ones its type holds, joined to `found`. One under a binder of `term`'s is at no type the function could state, and is passed over.
-    fn proofs_in(
+    /// `term` with each proof standing in it whose type names the side under the binder it is bound again by ([`Moving::bound_again`]). One whose type names a binder of `term`'s is at none the function could state, and is passed over.
+    fn proofs_bound_again(&mut self, context: &mut Context, term: &Term) -> Result<Term, Error> {
+        with_parts_at_types(context, term, |context, placed| {
+            self.bound_again(context, placed)
+        })
+    }
+
+    /// The binder the part `placed` is bound again under, one for the two at one proposition wherever they are met: `None` where it is no proof whose type names the side, or stands in an arm of the goal's own and is none where the match stands, which is where the function would be handed it. The side itself is left as it stands, the binder it moves to being put for it after.
+    fn bound_again(
         &mut self,
         context: &mut Context,
-        term: &Term,
-        found: &mut Vec<(Term, Term)>,
-    ) -> Result<(), Error> {
-        let mut read = HashSet::new();
-        let mut pending = vec![term.clone()];
-        while let Some(part) = pending.pop() {
-            if !read.insert(part.identity()) {
-                continue;
-            }
-            if part.reach() > 0 {
-                pending.extend(children(&part));
-                continue;
-            }
-            if self.is(context, &part)? {
-                continue;
-            }
-            let typed = context.parts_at_types(&part).probed().map_err(|error| {
-                Error::from_reduce(error, |refusal| {
-                    Error::reduce_exhausted(part.clone(), refusal)
-                })
-            })?;
-            let Some(typed) = typed else {
-                pending.extend(children(&part));
-                continue;
-            };
-            for child in children(&part) {
-                let type_ = typed
-                    .iter()
-                    .find(|(identity, _)| *identity == child.identity())
-                    .map(|(_, type_)| type_);
-                match type_ {
-                    Some(type_)
-                        if child.reach() == 0
-                            && self.stands_in(context, type_)?
-                            && is_prop(context, type_)? =>
-                    {
-                        if !found.iter().any(|(proof, _)| *proof == child) {
-                            self.proofs_in(context, type_, found)?;
-                            found.push((child, type_.clone()));
-                        }
-                    }
-                    _ => pending.push(child),
-                }
-            }
+        placed: &PartAtType,
+    ) -> Result<Option<Term>, Error> {
+        let PartAtType {
+            part,
+            type_,
+            in_arm,
+        } = *placed;
+        if self.is(context, part)? {
+            return Ok(Some(part.clone()));
+        }
+        if !self.stands_in(context, type_)? || !is_prop(context, type_)? {
+            return Ok(None);
+        }
+        let met = self
+            .proofs
+            .iter()
+            .find(|again| again.proof == *part && again.type_ == *type_);
+        if let Some(again) = met {
+            return Ok(Some(Term::free_var(&again.binder)));
+        }
+        if in_arm && !is_proof_of(context, part, type_)? {
+            return Ok(None);
         }
 
-        Ok(())
+        let stated = recurse(|| self.proofs_bound_again(context, type_))?;
+        let binder = context.fresh(None);
+        self.proofs.push(BoundAgain {
+            proof: part.clone(),
+            type_: type_.clone(),
+            stated,
+            binder,
+        });
+
+        Ok(Some(Term::free_var(&binder)))
     }
 }
 

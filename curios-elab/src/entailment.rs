@@ -35,6 +35,7 @@ pub use facts::Origin;
 use facts::*;
 
 mod hypotheses;
+pub use hypotheses::is_proof_of;
 use hypotheses::*;
 
 mod rewriting;

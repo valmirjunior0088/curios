@@ -1,8 +1,12 @@
-//! Reading a term for the shapes solving branches on: an abstraction of a subject's occurrences, and the three metavariable tests that decide whether a problem can be attempted at all.
+//! Reading a term for the shapes solving branches on: an abstraction of a subject's occurrences, a term rebuilt by the types its places state, and the three metavariable tests that decide whether a problem can be attempted at all.
 
 use {
-    crate::{Context, KeyHead, MatchWaits, waits_on_unsolved_metavar, zonk_solved_term_metas},
-    curios_core::{Apply, Bound, Build, Free, Metavar, Subterm, Term, Traverse, Visit},
+    crate::{
+        Context, Error, KeyHead, MatchWaits, waits_on_unsolved_metavar, zonk_solved_term_metas,
+    },
+    curios_common::recurse,
+    curios_core::{Apply, Bound, Build, Free, Metavar, Probe, Subterm, Term, Traverse, Visit},
+    std::collections::HashMap,
 };
 
 /// Replace every occurrence of a subject term in `t` — matched by the same term equality conversion uses, at any depth (binder names are entropy-fresh, so a free-named subject cannot be captured by an inner scope) — with its birth binder's name. Top-down: an outer match wins and is not descended into. Subjects are pairwise distinct by construction, so the match is unambiguous.
@@ -96,6 +100,142 @@ fn awaits_an_equation(context: &Context, term: &Term) -> bool {
             return true;
         }
         term = head;
+    }
+}
+
+/// `term` with `parts` for the terms it holds one level down, in the order [`children`] answers them.
+fn with_parts(term: &Term, parts: Vec<Term>) -> Term {
+    let mut parts = parts.into_iter();
+    let mut rebuild = Visit::rewriting(Box::new(move |_, _| parts.next()));
+    let rebuilt: Subterm = (**term).traverse(&mut rebuild);
+
+    Term::from(rebuilt).occurring_at(term.extent())
+}
+
+/// A part of a term, at the place it stands.
+pub struct PartAtType<'t> {
+    pub part: &'t Term,
+    /// The type the place states ([`Context::parts_at_types`]).
+    pub type_: &'t Term,
+    /// Whether it stands in an arm of a match of the term's own, on whose case a proof may rest: such a proof is none outside the arm.
+    pub in_arm: bool,
+}
+
+/// `term` with what `put` answers of a part in the place of that part, asked of each that names no binder of `term`'s, at a place that states a type which names none either. A part it answers nothing of is read into.
+///
+/// A proof is told from another by its place and never by its term, since every bound a guard decides is proved by one term: so a part is replaced where it stands, and not wherever its like does.
+pub fn with_parts_at_types(
+    context: &mut Context,
+    term: &Term,
+    put: impl FnMut(&mut Context, &PartAtType) -> Result<Option<Term>, Error>,
+) -> Result<Term, Error> {
+    let mut walk = AtTypes {
+        put,
+        walked: HashMap::new(),
+    };
+
+    walk.term(context, term, false)
+}
+
+/// `term`, which stands under a binder it names, as its places are asked their types: each part that names one is a name of its own, joined to `standing`, so a type that reads such a part names it. The head of a call is taken so along its path, since a call's type is read off what stands at the root.
+///
+/// Nothing is opened, so a node costs its own parts however many binders it stands under. What it gives up is the types a bound function's own arguments stand at, that function being a name nothing is known of.
+fn standing_for_binders(context: &mut Context, term: &Term, standing: &mut Vec<Free>) -> Term {
+    let called = term.inward().is_some();
+    let parts = children(term)
+        .into_iter()
+        .enumerate()
+        .map(|(place, part)| match part.reach() {
+            0 => part,
+            _ if called && place == 0 && part.inward().is_some() => {
+                recurse(|| standing_for_binders(context, &part, standing))
+            }
+            _ => {
+                let name = context.fresh(None);
+                standing.push(name);
+                Term::free_var(&name)
+            }
+        })
+        .collect();
+
+    with_parts(term, parts)
+}
+
+/// The walk [`with_parts_at_types`] makes.
+struct AtTypes<F> {
+    put: F,
+    /// What each node came to, by its identity and by whether it stands in an arm: what is put at a place is said by the node that holds the place, so a node comes to one thing wherever it stands.
+    walked: HashMap<(usize, bool), Term>,
+}
+
+impl<F> AtTypes<F>
+where
+    F: FnMut(&mut Context, &PartAtType) -> Result<Option<Term>, Error>,
+{
+    fn term(&mut self, context: &mut Context, term: &Term, in_arm: bool) -> Result<Term, Error> {
+        let at = (term.identity(), in_arm);
+        if let Some(walked) = self.walked.get(&at) {
+            return Ok(walked.clone());
+        }
+        let walked = recurse(|| self.parts(context, term, in_arm))?;
+        self.walked.insert(at, walked.clone());
+
+        Ok(walked)
+    }
+
+    fn parts(&mut self, context: &mut Context, term: &Term, in_arm: bool) -> Result<Term, Error> {
+        let mut standing = Vec::new();
+        let asked = match term.reach() {
+            0 => term.clone(),
+            _ => standing_for_binders(context, term, &mut standing),
+        };
+        // Where reduction refuses the question no type is known: such a part is read into, and nothing is put for it.
+        let mut typed = context
+            .parts_at_types(&asked)
+            .probed()
+            .map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::reduce_exhausted(asked.clone(), refusal)
+                })
+            })?
+            .unwrap_or_default();
+        // The first part of a match is its scrutinee, which stands in none of its arms.
+        let matches = matches!(&**term, Subterm::Match(_));
+        let mut parts = children(term);
+        let mut moved = false;
+        for (place, part) in parts.iter_mut().enumerate() {
+            let in_arm = in_arm || (matches && place > 0);
+            let type_ = typed
+                .iter()
+                .position(|(identity, _)| *identity == part.identity())
+                .map(|at| typed.remove(at).1);
+            let put = match type_ {
+                Some(type_)
+                    if part.reach() == 0
+                        && !standing.iter().any(|name| type_.mentions_free(name)) =>
+                {
+                    let placed = PartAtType {
+                        part,
+                        type_: &type_,
+                        in_arm,
+                    };
+
+                    (self.put)(context, &placed)?
+                }
+                _ => None,
+            };
+            let walked = match put {
+                Some(put) => put,
+                None => self.term(context, part, in_arm)?,
+            };
+            moved |= walked.identity() != part.identity();
+            *part = walked;
+        }
+
+        Ok(match moved {
+            true => with_parts(term, parts),
+            false => term.clone(),
+        })
     }
 }
 
