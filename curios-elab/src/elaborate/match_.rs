@@ -5,6 +5,9 @@
 mod convoy;
 use convoy::*;
 
+mod own_names;
+use own_names::*;
+
 use {
     super::{
         Expectation, Fill, Misaligned, Mode, align, elaborate, record_keyword, stands_at,
@@ -385,8 +388,17 @@ pub struct Known<C> {
     /// The scrutinee as what it is known to be: what the report of an arm at another case says of it.
     value: Term,
     parts: Vec<Term>,
-    /// The lines the match is rebuilt beneath where the case was computed ([`known`]), and none where it was read.
-    claimed: Vec<(Free, Term, Term)>,
+    /// Whether the case was computed ([`computed_case`]), and not read.
+    computed: bool,
+    rebuilt: RebuiltAs,
+}
+
+/// What a match on a scrutinee whose case is known is rebuilt as ([`Known`]).
+enum RebuiltAs {
+    /// The arm of the case at the parts, beneath the lines that claim a case that was computed ([`computed_case`]), none where it was read.
+    AtTheParts(Vec<(Free, Term, Term)>),
+    /// The match, within a function that says the case, its arm under names of its own ([`own_names`]).
+    Apart(Box<OwnNames>),
 }
 
 impl<C: PartialEq> Known<C> {
@@ -401,13 +413,25 @@ impl<C: PartialEq> Known<C> {
     fn elsewhere<'k>(known: &'k Option<Self>, case: &C) -> Option<&'k Term> {
         known
             .as_ref()
-            .filter(|known| known.claimed.is_empty() && known.case != *case)
+            .filter(|known| !known.computed && known.case != *case)
             .map(|known| &known.value)
     }
 
-    /// The match as it is rebuilt, `taken` being the arm of the case at its parts.
+    /// The match as it is rebuilt where it is not written apart, `taken` being the arm of the case at its parts.
     fn rebuilt(&self, taken: Term) -> Term {
-        Term::let_block(self.claimed.clone(), taken)
+        match &self.rebuilt {
+            RebuiltAs::AtTheParts(claimed) => Term::let_block(claimed.clone(), taken),
+            // An arm that takes every case names no part of this one.
+            RebuiltAs::Apart(_) => taken,
+        }
+    }
+
+    /// The function the match is written as, where its arm keeps names of its own: a case that holds a part is the one the scrutinee is then at.
+    fn apart(&self) -> Option<&OwnNames> {
+        match &self.rebuilt {
+            RebuiltAs::Apart(own) => Some(own),
+            RebuiltAs::AtTheParts(_) => None,
+        }
     }
 }
 
@@ -431,30 +455,79 @@ pub enum Front {
 /// Where no arm is on it, the parts are read off `head` as the certifier is handed it, a local as what it was solved to and a constructor as it is written, and each is to stand for itself ([`stands_for_itself`]). What an equation alone says of any other term is no case read, `true` no more than `3`: a call a proof finds there leaves its match standing, which runs the call, and whose name for the `2` the size order holds below it.
 fn read_case<C: PartialEq>(
     context: &mut Context,
-    head: &Term,
+    scrutinee: [&Term; 3],
     apart: impl Fn(&Context, &Term) -> Option<(C, Vec<Term>)>,
-) -> Option<Known<C>> {
+) -> Result<Option<Known<C>>, Error> {
+    let [head, ..] = scrutinee;
     let spelled = context.certifier_spelling(head);
     let value = known_as(context, &spelled);
-    let (read, case) = [&spelled, &value]
+    let Some((read, case)) = [&spelled, &value]
         .into_iter()
-        .find_map(|read| apart(context, read).map(|(case, _)| (read.clone(), case)))?;
+        .find_map(|read| apart(context, read).map(|(case, _)| (read.clone(), case)))
+    else {
+        return Ok(None);
+    };
     let of_case = |context: &Context, value: &Term| {
         apart(context, value)
             .filter(|(at, _)| *at == case)
             .map(|(_, parts)| parts)
     };
-    let parts = names_around(context, head, &value, of_case).or_else(|| {
-        of_case(context, &spelled)
-            .filter(|parts| parts.iter().all(|part| stands_for_itself(context, part)))
-    })?;
+    let (parts, own) = match names_around(context, head, &value, of_case) {
+        Some(names) => (names, None),
+        None => {
+            let Some(parts) = of_case(context, &spelled)
+                .filter(|parts| parts.iter().all(|part| stands_for_itself(context, part)))
+            else {
+                return Ok(None);
+            };
+            let own = written_apart(context, scrutinee, &read, &parts)?;
 
-    Some(Known {
+            (parts, own)
+        }
+    };
+
+    Ok(Some(Known {
         case,
         value: read,
         parts,
-        claimed: Vec::new(),
-    })
+        computed: false,
+        rebuilt: own.map_or_else(
+            || RebuiltAs::AtTheParts(Vec::new()),
+            |own| RebuiltAs::Apart(Box::new(own)),
+        ),
+    }))
+}
+
+/// The function a match on a scrutinee known to be `value` is written as, `parts` what that holds, where its arm keeps names of its own: `None` where no name of it is another term's to lend, the case holding no part or the scrutinee being no variable, and where the attempt lends them, which is noted ([`WrittenAs`]).
+///
+/// **A call lends its parts always**: nothing the size order holds is below it, so a name of the arm's own would be below nothing, where the part may be.
+fn written_apart(
+    context: &mut Context,
+    [head, stands, type_]: [&Term; 3],
+    value: &Term,
+    parts: &[Term],
+) -> Result<Option<OwnNames>, Error> {
+    if parts.is_empty() || !is_read_off_a_variable(context, head) {
+        return Ok(None);
+    }
+    if context.writes_second_matches() != WrittenAs::Apart {
+        context.note_lent_names();
+        return Ok(None);
+    }
+
+    OwnNames::of(context, [stands, type_], value)
+}
+
+/// Whether `head` is a variable, or a field read off one, each `let` read through: what a call may hand on a part of.
+fn is_read_off_a_variable(context: &Context, head: &Term) -> bool {
+    let mut read = context.by_value(head);
+    loop {
+        read = match &*read {
+            Subterm::Var(var) => return var.as_free().is_some(),
+            Subterm::Proj(proj) => proj.head.clone(),
+            _ => return false,
+        };
+    }
 }
 
 /// What is known of a scrutinee: what is read of it ([`read_case`]), and where that is nothing what is computed of it ([`computed_case`]).
@@ -464,9 +537,7 @@ fn known<C: PartialEq>(
     uncovered: bool,
     apart: impl Fn(&Context, &Term) -> Option<(C, Vec<Term>)>,
 ) -> Result<Option<Known<C>>, Error> {
-    let [head, ..] = scrutinee;
-
-    match read_case(context, head, &apart) {
+    match read_case(context, scrutinee, &apart)? {
         Some(read) => Ok(Some(read)),
         None => computed_case(context, scrutinee, uncovered, apart),
     }
@@ -474,17 +545,18 @@ fn known<C: PartialEq>(
 
 /// The case a scrutinee nothing is read of ([`read_case`]) comes to, where its match leaves a case to no arm, `uncovered`: by the reduction the report of an arm never taken asks by ([`comes_to`]). Not asked of a local that no guard around the match can be on ([`is_itself`]).
 ///
-/// **A match with every arm written reduces nothing for it at a declaration's first attempt**, and is noted. Where the declaration is a recursion not shown to end, it is attempted again with those computed too ([`WrittenAs::Computed`]), if one of them comes to a case ([`leaves_one_to_compute`]): the arm of `wrap(k)` at `some(j)` then names `k`, which is below `k + 1`, where `j` is below nothing.
+/// **A match with every arm written reduces nothing for it at a declaration's first attempt**, and is noted. Where the declaration is a recursion not shown to end, it is attempted again with those computed too ([`WrittenAs::Computed`]), if one of them comes to a case ([`other_ways`]): the arm of `wrap(k)` at `some(j)` then names `k`, which is below `k + 1`, where `j` is below nothing. Each is then computed as it was asked, on an allowance of its own ([`comes_to_soon`]), and one that takes more stands.
 ///
 /// **Each part is to stand for itself** ([`stands_for_itself`]), as one that is read is. Over `some(half(n))` the match stands and every arm is written: with it gone, `half(n)` would be run again wherever the arm names it.
 ///
 /// **The arm stands beneath two lines nothing in it reads.** The first binds `stands`, the scrutinee, of type `type_`, so a call it makes runs whichever arms are written. The second states that what is bound is the value, with the proof that computes ([`equal_to_value`]). So the case is a claim the certifier types as it types any `let`, by its own reduction, and one taken wrongly is refused there: it has no rule of its own for a match that is gone. The claim names what is bound and not the call, which a proof may not be able to name.
 fn computed_case<C: PartialEq>(
     context: &mut Context,
-    [head, stands, type_]: [&Term; 3],
+    scrutinee: [&Term; 3],
     uncovered: bool,
     apart: impl Fn(&Context, &Term) -> Option<(C, Vec<Term>)>,
 ) -> Result<Option<Known<C>>, Error> {
+    let [head, stands, type_] = scrutinee;
     if !uncovered && context.writes_second_matches() == WrittenAs::Read {
         context.note_standing_match(head, type_);
         return Ok(None);
@@ -494,12 +566,28 @@ fn computed_case<C: PartialEq>(
     }
     profile!("match_::computed");
 
-    let value = comes_to(context, head)?;
+    let value = match uncovered {
+        true => comes_to(context, head)?,
+        false => match comes_to_soon(context, head) {
+            Ok(Some(value)) => value,
+            // Nothing it comes to, or the allowance spent first: the match stands, as asked of it where the first attempt ended ([`other_ways`]).
+            Ok(None) | Err(_) => return Ok(None),
+        },
+    };
     let Some((case, parts)) = apart(context, &value)
         .filter(|(_, parts)| parts.iter().all(|part| stands_for_itself(context, part)))
     else {
         return Ok(None);
     };
+    if let Some(own) = written_apart(context, scrutinee, &value, &parts)? {
+        return Ok(Some(Known {
+            case,
+            value,
+            parts,
+            computed: true,
+            rebuilt: RebuiltAs::Apart(Box::new(own)),
+        }));
+    }
     let bound = context.fresh(None);
     let Some((stated, proof)) = equal_to_value(context, (&bound, type_, stands), &value)? else {
         return Ok(None);
@@ -509,38 +597,65 @@ fn computed_case<C: PartialEq>(
         case,
         value,
         parts,
-        claimed: vec![
+        computed: true,
+        rebuilt: RebuiltAs::AtTheParts(vec![
             (bound, type_.clone(), stands.clone()),
             (context.fresh(None), stated, proof),
-        ],
+        ]),
     }))
 }
 
-/// Whether a match of the attempt under way was left standing that would be its arm were its scrutinee computed ([`known`]): what a recursion not shown to end is asked before it is attempted again, so that one no attempt would write otherwise is attempted once. Asked once the attempt is over, each scrutinee where its match stood and with nothing else in view.
+/// The ways the second matches of the attempt under way could be written otherwise, in the order a recursion not shown to end is attempted in them: none where each would write what the attempt wrote. `ran_out` is raised where the budget is why a scrutinee was not computed, whose match is then taken for one that stands.
 ///
-/// The case is looked for up to what the value is a value of, and not up to whether the certifier can be told it ([`equal_to_value`]): an attempt made for one that cannot is one too many, and nothing more.
-pub fn leaves_one_to_compute(context: &mut Context) -> Result<bool, Error> {
-    for standing in context.take_standing_matches() {
-        let StandingMatch {
-            frames,
-            scrutinee,
-            type_,
-        } = standing;
-        let comes_to_a_case =
-            context.standing_alone_on(&frames, |context| -> Result<_, Error> {
-                if is_itself(context, &scrutinee, &type_) {
-                    return Ok(false);
-                }
-                let value = comes_to(context, &scrutinee)?;
+/// **Apart, where a match on a variable was written at another term's names**, or would be were the variable computed: a call may then hand on a name below the variable. **Computed, where a match left standing would be its arm were its scrutinee computed** ([`computed_case`]): a call may then hand on the part, `k` for the `j` of `match wrap(k) | some(j)`.
+///
+/// Asked once the attempt is over, each scrutinee where its match stood and with nothing else in view. The case is looked for up to what the value is a value of, and not up to whether a program can state it ([`equal_to_value`]): an attempt made for one that cannot is one too many, and nothing more.
+pub fn other_ways(context: &mut Context, ran_out: &mut bool) -> Vec<WrittenAs> {
+    let standing = context.take_standing_matches();
+    let [mut variable, mut call] = [false; 2];
+    for StandingMatch {
+        frames,
+        scrutinee,
+        type_,
+    } in standing
+    {
+        let (is_a_variable, computed) = context.standing_alone_on(&frames, |context| {
+            let is_a_variable = is_read_off_a_variable(context, &scrutinee);
 
-                Ok(is_at_a_case(context, &value) && called_parts(context, &value).is_empty())
-            })?;
-        if comes_to_a_case {
-            return Ok(true);
+            (is_a_variable, comes_to_a_case(context, &scrutinee, &type_))
+        });
+        match computed {
+            Ok(comes_to_one) if is_a_variable => variable |= comes_to_one,
+            Ok(comes_to_one) => call |= comes_to_one,
+            Err(_spent) => *ran_out = true,
         }
     }
 
-    Ok(false)
+    let apart = context.lends_names() || variable;
+    let computed = variable || call;
+
+    [(WrittenAs::Apart, apart), (WrittenAs::Computed, computed)]
+        .into_iter()
+        .filter_map(|(written, otherwise)| otherwise.then_some(written))
+        .collect()
+}
+
+/// Whether `scrutinee`, of type `type_`, which nothing says the case of as it is read, computes to one that a match on it could be written as its arm at ([`computed_case`]). An error is the budget's, as [`comes_to_soon`]'s is.
+fn comes_to_a_case(context: &mut Context, scrutinee: &Term, type_: &Term) -> Result<bool, Error> {
+    if is_itself(context, scrutinee, type_) {
+        return Ok(false);
+    }
+
+    Ok(comes_to_soon(context, scrutinee)?.is_some_and(|value| {
+        is_at_a_case(context, &value) && called_parts(context, &value).is_empty()
+    }))
+}
+
+/// What `scrutinee`, of a match with every arm written, comes to ([`comes_to`]), on an allowance of its own: `None` where it comes to nothing, and an error where it takes more than it is given. So a match too long to compute stands as it is written and takes nothing from another, whichever of the two is written first.
+fn comes_to_soon(context: &mut Context, scrutinee: &Term) -> Result<Option<Term>, Error> {
+    let allowance = context.first_allowance();
+
+    context.aside(allowance, |context| comes_to(context, scrutinee).probed())
 }
 
 /// Whether `value` is a value of one case of some match: a constructor's, a number that is `0` or one past another, a list or bytes with no element or with one ahead, or a literal.
@@ -986,7 +1101,8 @@ impl NatSplit {
         successor: Option<Term>,
     ) -> (Term, Term) {
         let result_type = self.goal.clone();
-        if let Some(known) = &self.known {
+        let own = self.known.as_ref().and_then(Known::apart);
+        if let Some(known) = self.known.as_ref().filter(|_| own.is_none()) {
             let taken = match known.case {
                 Front::Empty => zero.expect(LEFT_OUT),
                 Front::Cons => at_parts(
@@ -997,9 +1113,17 @@ impl NatSplit {
             };
             return (known.rebuilt(taken), result_type);
         }
-        let (zero, successor) = (zero.expect(LEFT_OUT), successor.expect(LEFT_OUT));
-        let rebuilt = Subterm::Match(Match {
-            head: self.stands.clone(),
+        let successor = successor.expect(LEFT_OUT);
+        let (head, zero, successor) = match own {
+            None => (self.stands.clone(), zero.expect(LEFT_OUT), successor),
+            Some(own) => (
+                own.head(),
+                own.ruled_out(&self.goal),
+                own.taken(&self.goal, successor),
+            ),
+        };
+        let matched = Subterm::Match(Match {
+            head,
             goal: self.goal.clone(),
             // `Nat` is the free monoid on one payload-less generator: its cons arm binds just the predecessor, so the carrier is `Nat` and the head is absent.
             cases: Cases::FreeMonoid {
@@ -1011,7 +1135,7 @@ impl NatSplit {
         })
         .into();
 
-        (rebuilt, result_type)
+        (applied(own, matched), result_type)
     }
 }
 
@@ -1280,14 +1404,23 @@ impl SequenceSplit {
         cons: Option<Term>,
     ) -> (Term, Term) {
         let result_type = self.goal.clone();
-        if let Some(known) = &self.known {
+        let own = self.known.as_ref().and_then(Known::apart);
+        if let Some(known) = self.known.as_ref().filter(|_| own.is_none()) {
             let taken = match known.case {
                 Front::Empty => empty.expect(LEFT_OUT),
                 Front::Cons => at_parts(&cons.expect(LEFT_OUT), binders, &known.parts),
             };
             return (known.rebuilt(taken), result_type);
         }
-        let (empty, cons) = (empty.expect(LEFT_OUT), cons.expect(LEFT_OUT));
+        let cons = cons.expect(LEFT_OUT);
+        let (head, empty, cons) = match own {
+            None => (self.stands.clone(), empty.expect(LEFT_OUT), cons),
+            Some(own) => (
+                own.head(),
+                own.ruled_out(&self.goal),
+                own.taken(&self.goal, cons),
+            ),
+        };
         let [atom, tail] = binders;
         let cons_case = Scope::close(Two, &[atom, tail], cons);
         let carrier = match &self.atoms {
@@ -1301,14 +1434,14 @@ impl SequenceSplit {
                 cons_case,
             },
         };
-        let rebuilt = Subterm::Match(Match {
-            head: self.stands.clone(),
+        let matched = Subterm::Match(Match {
+            head,
             goal: self.goal.clone(),
             cases: Cases::FreeMonoid { carrier },
         })
         .into();
 
-        (rebuilt, result_type)
+        (applied(own, matched), result_type)
     }
 }
 
@@ -2033,9 +2166,11 @@ impl NominalSplit {
             convoy: None,
         };
         if !split.proposition {
-            split.known = read_case(context, &split.head, |context, value| {
-                split.apart(context, value)
-            });
+            split.known = read_case(
+                context,
+                [&split.head, &split.stands, &split.head_type],
+                |context, value| split.apart(context, value),
+            )?;
         }
 
         Ok(split)
@@ -2454,6 +2589,11 @@ impl NominalSplit {
         // A known scrutinee takes its arm whatever the others say, so the match is that arm at the parts it holds, or the catch-all where no arm is its case's.
         if let Some(known) = &self.known {
             let taken = match cases.iter().find(|(tag, _)| *tag == known.case) {
+                Some((_, arm)) if let Some(own) = known.apart() => {
+                    let rebuilt = self.written_apart(context, own, (&known.case, arm))?;
+
+                    return Ok((rebuilt, self.goal.clone()));
+                }
                 Some((_, arm)) => Some(arm.open(&known.parts.iter().collect::<Vec<_>>())),
                 None => default.clone(),
             };
@@ -2486,6 +2626,59 @@ impl NominalSplit {
         };
 
         Ok((rebuilt, self.goal.clone()))
+    }
+
+    /// The match as `own` is applied to it: `taken`, the arm of the case the scrutinee is at, under the names it was written with, and every other the family declares ruled out, but for one the indices leave out.
+    fn written_apart(
+        &self,
+        context: &mut Context,
+        own: &OwnNames,
+        (taken, arm): (&Atom, &InductArm),
+    ) -> Result<Term, Error> {
+        let mut cases = Vec::new();
+        for tag in self.cases(context, [], false) {
+            let marks = self.payload(context, &tag)?.marks();
+            let (labels, body) = if tag == *taken {
+                let labels = arm
+                    .hint_iter()
+                    .map(|hint| context.fresh(hint))
+                    .collect::<Vec<_>>();
+                let binders = labels.iter().map(Term::free_var).collect::<Vec<_>>();
+                let body = arm.open(&binders.iter().collect::<Vec<_>>());
+
+                (labels, own.taken(&self.goal, body))
+            } else if self.ruled_out(context, &tag)? {
+                continue;
+            } else {
+                let labels = marks.iter().map(|_| context.fresh(None)).collect();
+
+                (labels, own.ruled_out(&self.goal))
+            };
+            let body = Scope::close(Many(labels.len()), &labels.iter().collect::<Vec<_>>(), body);
+            cases.push((tag, InductArm::new(body, marks)));
+        }
+
+        Ok(own.applied(
+            Subterm::Match(Match {
+                head: own.head(),
+                goal: self.goal.clone(),
+                cases: Cases::Induct {
+                    family: self.name,
+                    cases,
+                    default: None,
+                    stated: None,
+                },
+            })
+            .into(),
+        ))
+    }
+}
+
+/// `matched`, or `own` applied to it where the match is written apart.
+fn applied(own: Option<&OwnNames>, matched: Term) -> Term {
+    match own {
+        None => matched,
+        Some(own) => own.applied(matched),
     }
 }
 

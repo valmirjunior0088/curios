@@ -52,6 +52,8 @@ pub struct SecondMatches {
     pub written: WrittenAs,
     /// Whether the attempt's recursion was found not to descend ([`crate::Settling`]).
     pub undescended: bool,
+    /// Whether a match on a variable was written at the names of an arm on another term, or of what the variable was solved to.
+    pub lent: bool,
     /// The matches of the attempt's recursion left standing with every arm written, whose scrutinee nothing was asked of but what is read. Noted by the first attempt alone.
     pub standing: Vec<StandingMatch>,
 }
@@ -62,6 +64,8 @@ pub enum WrittenAs {
     /// Each as its arm at the case that is read of its scrutinee, and where an arm is left out at the case the scrutinee computes to: every declaration's first attempt.
     #[default]
     Read,
+    /// As [`WrittenAs::Computed`] has them, but that a match on a variable, or on a field read off one, keeps names of its own where no arm on the same term lends it any: it is written within a function of the variable that says its case.
+    Apart,
     /// Each as its arm at the case that is read or computed, whichever arms are written.
     Computed,
 }

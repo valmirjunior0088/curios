@@ -26,11 +26,11 @@ use {
         elaborate_module_item, withhold,
     },
     crate::{
-        Answered, Compared, Concluded, Context, CycleNeed, CycleReason, DEAD_ARM_ALLOWANCE, Error,
-        Established, GoalSite, HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord,
-        Traced, Traces, Walked, WrittenAs, callee, concepts_alike, declaration_input,
-        entries_alike, inducts_alike, item_of, item_part_digest, leaves_one_to_compute,
-        lowered_digest, part_digest, structs_alike,
+        Answered, Compared, Concluded, Context, CycleNeed, CycleReason, Error, Established,
+        GoalSite, HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traced,
+        Traces, Walked, WrittenAs, callee, concepts_alike, declaration_input, entries_alike,
+        inducts_alike, item_of, item_part_digest, lowered_digest, other_ways, part_digest,
+        structs_alike,
     },
     curios_common::{Candidates, CompilerFault, part_bytes, recurse},
     curios_core::{
@@ -1846,6 +1846,8 @@ impl<'a> Demand<'a> {
         let names = self.recursions.names(declaration);
         let written = self.recursions.written(declaration);
         let mut turn = Turn::First;
+        // The ways a recursion not shown to end is still to be attempted in, the first of them last.
+        let mut ways = Vec::new();
         // Whether the budget is why a further attempt was not made or does not stand, which a refusal that stands says.
         let mut ran_out = false;
         loop {
@@ -1863,7 +1865,9 @@ impl<'a> Demand<'a> {
                 true => Outcome::Withheld,
                 false => {
                     let elaborated = self.elaborated(context, declaration);
-                    if let Some(next) = gives_way(context, &elaborated, turn, &mut ran_out) {
+                    if let Some(next) =
+                        gives_way(context, &elaborated, turn, &mut ways, &mut ran_out)
+                    {
                         mark.void(context, self.definitions, &names);
                         turn = next;
                         continue;
@@ -2013,13 +2017,14 @@ impl<'a> Demand<'a> {
     }
 }
 
-/// The turn an attempt in its `turn` that came to `elaborated` gives way to, which only an attempt at a recursion does. `ran_out` is raised where the budget is why the next was not made or this one does not stand.
+/// The turn an attempt in its `turn` that came to `elaborated` gives way to, which only an attempt at a recursion does. `ways` are the ones it is still to be attempted in, which the first attempt says, and `ran_out` is raised where the budget is why one was not made or does not stand.
 ///
-/// **The first gives way where its recursion is not shown to end and a second match of it can be written otherwise.** One that wrote a goal does not, since its report is of what its author wrote, nor does one that needed a declaration, which is made again whole. **A further one gives way unless it was accepted and its recursion is shown to end**: what it was refused for is no error of the program's.
+/// **The first gives way where its recursion is not shown to end and a second match of it can be written otherwise** ([`other_ways`]). One that wrote a goal does not, since its report is of what its author wrote, nor does one that needed a declaration, which is made again whole. **A further one gives way unless it was accepted and its recursion is shown to end**: what it was refused for is no error of the program's.
 fn gives_way(
     context: &mut Context,
     elaborated: &Result<Elaborated, Error>,
     turn: Turn,
+    ways: &mut Vec<WrittenAs>,
     ran_out: &mut bool,
 ) -> Option<Turn> {
     if !context.needs_nothing() {
@@ -2027,18 +2032,16 @@ fn gives_way(
     }
     let next = match (turn, elaborated) {
         (Turn::Last, _) | (Turn::First, Ok(Elaborated::Held { .. })) => None,
+        (_, Ok(Elaborated::Published(_))) if !context.is_undescended() => None,
         (Turn::First, _) if !context.is_undescended() => None,
-        (Turn::First, _) => match context.aside(DEAD_ARM_ALLOWANCE, leaves_one_to_compute) {
-            Ok(otherwise) => otherwise.then_some(Turn::Further(WrittenAs::Computed)),
-            Err(_spent) => {
-                *ran_out = true;
-                None
-            }
-        },
-        (Turn::Further(_), Ok(Elaborated::Published(_))) if !context.is_undescended() => None,
+        (Turn::First, _) => {
+            *ways = other_ways(context, ran_out);
+            ways.reverse();
+            ways.pop().map(Turn::Further)
+        }
         (Turn::Further(_), elaborated) => {
             *ran_out |= elaborated.as_ref().is_err_and(Error::is_exhausted);
-            Some(Turn::Last)
+            Some(ways.pop().map_or(Turn::Last, Turn::Further))
         }
     };
 

@@ -399,9 +399,12 @@ impl<'s> Context<'s> {
         self.underway.attempt.second_matches.written = written;
     }
 
-    /// How the attempt under way writes its second matches.
+    /// How the attempt under way writes its second matches. What an oracle elaborates ([`Context::with_oracle`]), a term the attempt wrote already, or a fact or a proof of the elaborator's own, is no match of the recursion's: each is written as at a first attempt, and none is noted.
     pub(crate) fn writes_second_matches(&self) -> WrittenAs {
-        self.underway.attempt.second_matches.written
+        match self.in_oracle() {
+            true => WrittenAs::Read,
+            false => self.underway.attempt.second_matches.written,
+        }
     }
 
     /// Note whether the recursion under way descends, as its bodies stand now.
@@ -414,9 +417,19 @@ impl<'s> Context<'s> {
         self.underway.attempt.second_matches.undescended
     }
 
+    /// Note that a match on a variable is written at the names of another term.
+    pub(crate) fn note_lent_names(&mut self) {
+        self.underway.attempt.second_matches.lent |= !self.in_oracle();
+    }
+
+    /// Whether a match on a variable was written at the names of another term ([`Context::note_lent_names`]).
+    pub(crate) fn lends_names(&self) -> bool {
+        self.underway.attempt.second_matches.lent
+    }
+
     /// Note that a match on `scrutinee`, of type `type_`, is left standing where the context stands, every arm of it written. Of a recursion alone, since nothing else is attempted again for how it is written.
     pub(crate) fn note_standing_match(&mut self, scrutinee: &Term, type_: &Term) {
-        if self.group_members().is_empty() {
+        if self.group_members().is_empty() || self.in_oracle() {
             return;
         }
         let standing = StandingMatch {

@@ -42,7 +42,7 @@ is kept folded, "its recursion is not shown to end, so no type unfolds it". Cont
 
 ## Goal
 
-Exchanging two matches, or writing an arm that never runs, does not decide whether a recursion is shown to end. No program accepted today is refused. The certifier takes no new rule.
+Exchanging two matches, or writing an arm that never runs, does not decide whether a recursion is shown to end. The certifier takes no new rule. No program accepted today is refused, but for a proof `prove()` makes of a statement that calls such a recursion at an expression, `y + z` for `n`: it opens the call once the recursion is shown to end, and what it reads there holds a proof that is one at a variable alone. That is what it does of any function that holds such a proof, which is an [entry](000-findings.md) of its own.
 
 ## Settled
 
@@ -82,7 +82,7 @@ One recursion that needs a name of its own in one call and the outer name in ano
 
 ## Stages
 
-2. **A second match under names of its own**, for a constructor, a number, a list and bytes. Check: `low` in both orders and with its `0` arm written, and `f` both ways; a literal, a list and bytes an index solved; two functions that call each other; an arm that never runs and calls its own function; a version of each that loops, refused; and the programs the first of the rejected forms loses, accepted. One commit.
+Both have landed; what is left is the retirement.
 
 ## Verification
 

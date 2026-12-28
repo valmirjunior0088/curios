@@ -29,7 +29,7 @@ use intrinsic::*;
 
 mod match_;
 use match_::*;
-pub use match_::{called_parts, leaves_one_to_compute, open_payload};
+pub use match_::{called_parts, open_payload, other_ways};
 
 mod matrix;
 pub use matrix::waits_for_its_goal;
