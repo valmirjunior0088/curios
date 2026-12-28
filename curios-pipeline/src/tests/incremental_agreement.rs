@@ -617,3 +617,89 @@ fn a_loop_whose_type_lost_its_value_is_refused_over_a_baseline() {
     assert!(recompile_over(&renamed, &baseline).is_ok());
     answers_as_the_whole_compile_does(&renamed, &baseline);
 }
+
+/// What a declaration rests on is asked again when an edit moves it, however far from the declaration it stands: each edit leaves `row`'s text alone and takes away what it was accepted by, and an edit beside it leaves `row` as it was.
+#[test]
+fn what_an_edit_takes_from_a_kept_declaration_is_refused_as_the_whole_compile_refuses_it() {
+    for (base, stood, moved) in [
+        // A field's own bound, beneath a name.
+        (
+            "use /std/{Nat}
+use /std/Bool/{Holds}
+pub struct Port: pub Type { number: Nat, @ok: Holds(number < 10) }
+pub struct Server: pub Type { port: Port }
+pub let ask(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+pub let row(s: Server) -> Nat => let p = s.port.number; ask(p);
+",
+            "number < 10",
+            "number < 20",
+        ),
+        // Whether the reader may open the structure.
+        (
+            "use /std/{Nat, prove}
+use /std/Bool/{Holds}
+pub mod Box {
+    use /std/{Nat}
+    pub struct Box: pub Type { limit: (Nat) -> Nat/Below(10) }
+    pub let at(b: Box, n: Nat) -> Nat => b.limit(n).number;
+}
+pub let row(b: Box/Box, n: Nat) -> Holds(Box/at(b, n) < 10) => prove();
+",
+            "Box: pub Type",
+            "Box: Type",
+        ),
+        // One of two decisions, under a name.
+        (
+            "use /std/{Nat, Bool, prove}
+use /std/Bool/{Holds}
+pub let allowed(b: Nat) -> Bool => b == 9600 || b == 115200;
+pub let row(b: Nat, p: Holds(allowed(b))) -> Holds(0 < b) => prove();
+",
+            "b == 9600",
+            "b == 0",
+        ),
+        // One side of them, under a name of its own.
+        (
+            "use /std/{Nat, Bool, prove}
+use /std/Bool/{Holds}
+pub let low(b: Nat) -> Bool => b < 3;
+pub let allowed(b: Nat) -> Bool => low(b) || b == 8;
+pub let row(b: Nat, p: Holds(allowed(b))) -> Holds(b < 9) => prove();
+",
+            "b < 3",
+            "b < 30",
+        ),
+        // What a candidate asked again with no guard in sight computes to.
+        (
+            "use /std/{Nat, Bytes}
+pub let next(n: Nat) -> Nat => n + 1;
+pub let Slot(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
+pub let sized(@n: Nat, b: Bytes/Sized(n)) -> Nat => n;
+pub let row(n: Nat, size: Slot(next(n)), b: Bytes/Sized(size)) -> Nat =>
+    sized(match next(n) | 0 => b | _ + 1 => b end);
+",
+            "=> n + 1;",
+            "=> n;",
+        ),
+        // The type of an arm of a match that waited.
+        (
+            "use /std/{Nat, Str, Bool, Option}
+pub induct Kind: pub Type | ask() | tell() end
+pub let Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
+pub let row(k: Kind, x: Reply(k)) -> Option(Str) =>
+    Option/some(match k | tell() => Nat/to_str(x) | ask() => x end);
+",
+            "tell() => Nat end",
+            "tell() => Bool end",
+        ),
+    ] {
+        let baseline = unit_of(base);
+        let beside = recompile_over(&format!("{base}pub let other: Nat = 7;\n"), &baseline)
+            .expect("an edit beside it compiles");
+        assert!(reuses_body(&baseline, &beside, "row"), "{base}");
+
+        let edited = base.replace(stood, moved);
+        assert!(recompile_over(&edited, &baseline).is_err(), "{edited}");
+        answers_as_the_whole_compile_does(&edited, &baseline);
+    }
+}
