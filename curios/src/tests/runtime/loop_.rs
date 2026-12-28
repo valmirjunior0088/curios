@@ -475,8 +475,7 @@ fn a_live_set_past_the_heap_it_was_given_stops_on_the_engines_refusal() {
         .to_string();
 
     assert_eq!(
-        refusal,
-        "heap exhausted: the program holds more at once than the 32 MiB its heap has for it, or than the machine would give it",
+        refusal, "heap exhausted: it needs more than 32 MiB, or than the machine gives",
         "half of the heap the program was given is what it holds"
     );
 }

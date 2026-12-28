@@ -269,7 +269,7 @@ impl fmt::Display for Exceeded {
 
         write!(
             formatter,
-            "{holder} has {count} {counted}, where an engine takes at most {limit}"
+            "{holder} has {count} {counted}, and an engine takes at most {limit}"
         )
     }
 }

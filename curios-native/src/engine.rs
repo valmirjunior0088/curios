@@ -747,7 +747,7 @@ fn answering<'a, T>(
     let declared = foreigns.get(name).ok_or_else(|| {
         Unlinked::of("runtime refusal")
             .stating(format_args!(
-                "the program imports `{name}`, which the rows it carries do not describe"
+                "the program imports `{name}`, which its rows do not describe"
             ))
             .stating(DEFECT)
     })?;
@@ -1114,7 +1114,7 @@ fn entered(
                 }
                 name => {
                     return Err(Stop::defect(format_args!(
-                        "the program imports `{SYS}.{name}`, and `{SYS}` holds `{PANIC}` alone"
+                        "the program imports `{SYS}.{name}`: `{SYS}` holds `{PANIC}` alone"
                     )));
                 }
             },
@@ -1128,7 +1128,7 @@ fn entered(
             )?,
             namespace => {
                 return Err(Stop::defect(format_args!(
-                    "the program imports `{namespace}.{}`, and host imports live in `{SYS}` or `{FFI}`",
+                    "the program imports `{namespace}.{}`, not of `{SYS}` or `{FFI}`",
                     import.name()
                 )));
             }
@@ -1140,7 +1140,7 @@ fn entered(
         .instantiate_pre(module)
         .map_err(|error| {
             Stop::defect(format_args!(
-                "the program imports what the runtime does not define at the type it imports: {}",
+                "the program imports this at a type the runtime does not give it: {}",
                 error.root_cause()
             ))
         })?
@@ -1176,7 +1176,7 @@ fn heap_exhausted(heap: usize) -> Stop {
     Stop::of(
         "heap exhausted",
         format_args!(
-            "the program holds more at once than the {} MiB its heap has for it, or than the machine would give it",
+            "it needs more than {} MiB, or than the machine gives",
             heap / 2 / (1 << 20)
         ),
     )

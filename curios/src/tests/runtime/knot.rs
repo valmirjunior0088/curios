@@ -82,7 +82,7 @@ fn a_value_an_arm_not_taken_reads_is_not_computed() {
     assert_eq!(run(&program("5")), b"7");
     let error = error(&program("0"));
     assert!(
-        error.contains("past what the runtime can hold"),
+        error.contains("past the most, 2^32 - 1 elements"),
         "the arm taken reads `d`, whose initializer refuses: {error}"
     );
 }
@@ -297,7 +297,7 @@ fn a_read_a_transformation_brings_into_view_stops_the_run_that_takes_it() {
         let error = error(source);
         assert!(
             error.contains(&format!(
-                "panic: the recursive value `{name}` was read while its own initializer was still running"
+                "panic: a value was read while it was still being computed: `{name}`"
             )),
             "{source}\n{error}"
         );

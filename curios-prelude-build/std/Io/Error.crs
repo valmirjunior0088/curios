@@ -120,8 +120,7 @@ satisfy Show(Reason) {
         | zero_byte() => "what was handed over holds a zero byte, which no system takes"
         | unnamed_variable() => "an environment variable's name is empty or holds `=`"
         | speed_not_taken() => "the device does not run at the speed asked for"
-        | frame_not_taken() =>
-            "the device does not take the data bits, parity, stop bits or flow control asked for"
+        | frame_not_taken() => "the device refuses the data bits, parity, stop bits or flow control"
         | unnamed_directory() => "no directory is removed as `/`, `.` or `..`"
         | address_not_here() => "this machine has no such address"
         | in_use() => "something else is using it"

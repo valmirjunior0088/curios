@@ -20,7 +20,7 @@ fn what_a_runtime_panic_did_not_hand_over_is_said_as_missing() {
     assert_eq!(
         fault_line(None, None),
         format!(
-            "compiler fault: the runtime stopped on a defect of its own, and its panic carried no message; report it at {}/issues",
+            "compiler fault: the runtime stopped on a defect of its own, with no message; report it at {}/issues",
             env!("CARGO_PKG_REPOSITORY")
         )
     );

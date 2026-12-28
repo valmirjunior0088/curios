@@ -175,7 +175,7 @@ fn every_outcome_reports_in_declaration_order_and_exits_one() {
             "  not equal\n    obtained: `4`\n    expected: `5`\n",
             "Tested `/app/overflow_traps`: trapped in ",
             "; lib.crs:14:6\n",
-            "  panic: a Nat argument to a foreign function is past what the wire carries",
+            "  panic: a foreign function takes a Nat below 2^64 only",
             "Tested `/app/exits_seven`: exited 7 in ",
             "; lib.crs:17:6\n",
             "Tested `/app/effect_passes`: passed in ",

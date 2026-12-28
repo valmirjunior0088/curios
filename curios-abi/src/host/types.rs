@@ -177,7 +177,7 @@ impl fmt::Display for Failure {
             Failure::UnnamedVariable => "an environment variable's name is empty or holds `=`",
             Failure::SpeedNotTaken => "the device does not run at the speed asked for",
             Failure::FrameNotTaken => {
-                "the device does not take the data bits, parity, stop bits or flow control asked for"
+                "the device refuses the data bits, parity, stop bits or flow control"
             }
             Failure::UnnamedDirectory => "no directory is removed as `/`, `.` or `..`",
             Failure::AddressNotHere => "this machine has no such address",
@@ -185,9 +185,7 @@ impl fmt::Display for Failure {
             Failure::OnAnotherDisk => "it is on another disk",
             Failure::NameTooLong => "the name is longer than the disk takes",
             Failure::LinksInACircle => "its links lead back to themselves",
-            Failure::NoAddressFree => {
-                "this machine has no address and port free to connect from"
-            }
+            Failure::NoAddressFree => "this machine has no address and port free to connect from",
             Failure::NoMoreProcesses => "the system will start no more threads or processes",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })

@@ -169,7 +169,7 @@ fn a_cycles_panic_names_the_member_it_was_seated_for() {
     assert!(
         sentences
             .iter()
-            .any(|sentence| sentence.starts_with("the recursive value `second` was read")),
+            .any(|sentence| sentence.ends_with("still being computed: `second`")),
         "{sentences:?}"
     );
     assert!(

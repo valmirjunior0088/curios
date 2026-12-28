@@ -1112,7 +1112,7 @@ fn a_list_element_past_the_wire_is_refused() {
     let refusal =
         run_wasm(&module, foreigns, system, bindings).expect_err("the element is past the wire");
     assert!(
-        refusal.contains("past what the wire carries"),
+        refusal.contains("takes a Nat below 2^64 only"),
         "stopped, but not on the wire:\n{refusal}"
     );
 }

@@ -132,8 +132,7 @@ impl CompilerFault {
     pub fn report(&self) -> Report {
         let report = Report::unlocated("compiler fault").stating(match &self.said {
             Some(said) => format!("the compiler stopped on a defect of its own: {said}"),
-            None => "the compiler stopped on a defect of its own, and its panic carried no message"
-                .to_owned(),
+            None => "the compiler stopped on a defect of its own, with no message".to_owned(),
         });
         let report = match &self.at {
             Some(at) => report.stating(format!("it stopped at {at}")),

@@ -12,11 +12,11 @@ fn a_requested_length_past_the_runtime_bound_refuses_before_allocating() {
     for (index, row) in rows.iter().enumerate() {
         let error = run_row(&compiled, index).expect_err("the logical length exceeds the bound");
         assert!(
-            error.contains("panic: a value is past what the runtime can hold"),
+            error.contains("panic: a length or a capacity is past the most"),
             "wrong refusal for {row}: {error}"
         );
         assert!(
-            error.contains("a length or capacity exceeds 2^32 - 1 elements"),
+            error.contains("2^32 - 1 elements"),
             "the refusal states the bound: {error}"
         );
     }
@@ -52,7 +52,7 @@ fn a_closed_length_past_what_a_fold_builds_is_left_to_the_runtime() {
     for source in sources {
         let error = error(&source);
         assert!(
-            error.contains("panic: a value is past what the runtime can hold"),
+            error.contains("panic: a length or a capacity is past the most"),
             "wrong refusal for {source}: {error}"
         );
     }

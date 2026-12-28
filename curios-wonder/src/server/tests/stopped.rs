@@ -79,7 +79,7 @@ fn a_stopped_check_is_shown_as_the_panic_s_report() {
     assert_eq!(
         mute.message.lines().collect::<Vec<_>>(),
         [
-            "compiler fault: the compiler stopped on a defect of its own, and its panic carried no message",
+            "compiler fault: the compiler stopped on a defect of its own, with no message",
             &format!("  {DEFECT_LINE}"),
         ]
     );

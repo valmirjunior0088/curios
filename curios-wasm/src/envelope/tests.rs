@@ -253,7 +253,7 @@ fn a_module_at_a_limit_is_encoded_and_one_past_it_is_refused_by_name() {
 
         let refused = encoded(*envelope, text, 4).expect_err(said);
         assert!(
-            refused.starts_with(&format!("{said}, where an engine takes at most ")),
+            refused.starts_with(&format!("{said}, and an engine takes at most ")),
             "{refused}"
         );
     }
@@ -270,6 +270,6 @@ fn a_limit_passed_is_reported_as_a_fault_of_the_compilers() {
 
     assert_eq!(
         exceeded.report().message(),
-        "engine limit\n  the emitted module passes a limit of the engines that run it\n  the type `t` has 2 parameters, where an engine takes at most 1"
+        "engine limit\n  the emitted module passes a limit of the engines that run it\n  the type `t` has 2 parameters, and an engine takes at most 1"
     );
 }

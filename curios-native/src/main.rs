@@ -70,15 +70,17 @@ fn main() -> ExitCode {
             .into_iter()
             .map(|plugin| {
                 // SAFETY: the payload is what this executable's own tail carries, written out by the compiler that embedded this launcher from the module it had resolved, past the point any other producer could substitute it, and checked against the digest written beside it, so a byte damaged since was refused before here. The wasmtime pin is one row, so the engine that wrote it and this one cannot drift, and wasmtime's own stamp inside the artifact stays the backstop.
-                let code = unsafe { MachineCode::deserialize(engine, &plugin.payload) }.map_err(|error| {
-                    Stop::of(
-                        "corrupt bundle",
-                        format_args!(
-                            "the module `{}` of `/{}` is no machine code this engine accepts: {error}",
-                            plugin.name, plugin.package
-                        ),
-                    )
-                })?;
+                let code = unsafe { MachineCode::deserialize(engine, &plugin.payload) }.map_err(
+                    |error| {
+                        Stop::of(
+                            "corrupt bundle",
+                            format_args!(
+                                "this engine does not accept the module `{}` of `/{}`: {error}",
+                                plugin.name, plugin.package
+                            ),
+                        )
+                    },
+                )?;
 
                 Ok(DeclaredModule {
                     package: plugin.package,

@@ -554,9 +554,8 @@ fn reported(
             said.stating(format_args!("refused: {refused}"));
             said.stating(verdict.rendered(declarations, &spelling));
             if matches!(made, Made::Elaborated) {
-                said.stating(
-                    "every declaration is checked twice, and the two checks disagree on this one",
-                );
+                said.stating("every declaration is checked twice");
+                said.stating("the two checks disagree on this one");
                 said.stating(DEFECT_LINE);
             }
         }

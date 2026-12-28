@@ -1619,8 +1619,7 @@ impl HostOps for MockHost {
             return match cut {
                 true => Ok(Some(Ended::Cut)),
                 false => Err(Refusal(
-                    "the call asks again with a handle that names no reply this host holds"
-                        .to_string(),
+                    "the call asks again for a reply this host does not hold".to_string(),
                 )),
             };
         };

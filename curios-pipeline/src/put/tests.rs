@@ -106,9 +106,10 @@ fn core_text_is_put_to_the_certifier_alone() {
             .contains("└─ [refused] by certifier `NoValue` in `/f`"),
         "{put}"
     );
+    let said = put.to_string();
     assert!(
-        put.to_string()
-            .contains("-> False` and states no value of it"),
+        said.contains("a recursion not shown to end states no value of")
+            && said.contains("-> False`"),
         "{put}"
     );
 }

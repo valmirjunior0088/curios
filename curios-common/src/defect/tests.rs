@@ -35,7 +35,7 @@ fn what_a_panic_did_not_hand_over_is_told_as_missing() {
     assert_eq!(
         fault.report().rendered(Kind::Error, &Style::plain()),
         format!(
-            "compiler fault\n│  the compiler stopped on a defect of its own, and its panic carried no message\n│  {DEFECT_LINE}\n└─ [error]"
+            "compiler fault\n│  the compiler stopped on a defect of its own, with no message\n│  {DEFECT_LINE}\n└─ [error]"
         )
     );
 }

@@ -82,7 +82,7 @@ pub fn fault_line(said: Option<&str>, at: Option<&Location<'_>>) -> String {
     }
     match said {
         Some(said) => line.push_str(&format!(": {said}")),
-        None => line.push_str(", and its panic carried no message"),
+        None => line.push_str(", with no message"),
     }
     line.push_str(concat!(
         "; report it at ",

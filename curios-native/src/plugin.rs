@@ -161,12 +161,8 @@ impl Plugin {
                 .refused("surplus import")
                 .stating(format_args!("{subject} imports {}", demanded.join(", ")))
                 .stating("nothing is supplied to a foreign module")
-                .stating(
-                    "it reaches no environment, which is what lets it compute and nothing else",
-                )
-                .stating(
-                    "build it freestanding, `wasm32-unknown-unknown` rather than a WASI target",
-                ));
+                .stating("it computes, and reaches no environment")
+                .stating("build it for `wasm32-unknown-unknown`, and for no WASI target"));
         }
 
         // What a module must export beside its rows is each row's to say, by what it crosses (`Row::of`): one answering scalars alone needs neither a memory nor an allocator.
@@ -195,7 +191,10 @@ impl Plugin {
         subject
             .refused("missing export")
             .stating(format_args!(
-                "{subject} exports neither `{REALLOC}` nor an `{ALLOC}` taking a size and answering an offset"
+                "{subject} exports no allocator: `{REALLOC}` or `{ALLOC}`"
+            ))
+            .stating(format_args!(
+                "an `{ALLOC}` takes a size and answers an offset"
             ))
             .stating(why)
     }
@@ -371,9 +370,7 @@ impl Instantiated {
             .map_err(|_| {
                 raised(
                     "invalid answer",
-                    format_args!(
-                        "{subject} allocated {length} bytes at {offset}, past the end of its memory"
-                    ),
+                    format_args!("{subject} allocated past its memory: {length} bytes at {offset}"),
                 )
             })?;
 
@@ -398,7 +395,7 @@ impl Instantiated {
                 raised(
                     "invalid answer",
                     format_args!(
-                        "{subject} answered `{export}` with {length} bytes at {offset}, past the end of its memory"
+                        "{subject}'s `{export}` answered past its memory: {length} bytes at {offset}"
                     ),
                 )
             })
@@ -433,11 +430,10 @@ fn crossing(wire: WireType, subject: &Subject, declaration: &str) -> Result<Cros
         WireType::Bytes => Ok(Crossing::Bytes),
         WireType::Handle | WireType::List(_) | WireType::Option(_) => Err(subject
             .refused("unsupported signature")
-            .stating(format_args!(
-                "{subject} answers `{declaration}`, whose signature names a `Handle`, a `List` or an `Option`"
-            ))
+            .stating(format_args!("{subject} answers `{declaration}`"))
+            .stating("its signature names a `Handle`, a `List` or an `Option`")
             .stating("a foreign module takes scalars and byte strings")
-            .stating("a handle is the host's own reference, and a module imports no row to hand one to")),
+            .stating("a handle is the host's own, and of no use to a module")),
     }
 }
 
@@ -559,7 +555,7 @@ impl Row {
         let takes_bytes = params.contains(&Crossing::Bytes);
         if takes_bytes && plugin.convention.is_none() {
             return Err(plugin.lacks_allocator(format_args!(
-                "`{declaration}` takes a byte string, which reaches its memory through one"
+                "`{declaration}` takes a byte string, which needs one"
             )));
         }
 
@@ -570,9 +566,8 @@ impl Row {
                 .stating(format_args!(
                     "{subject} answers `{declaration}`, which does not return"
                 ))
-                .stating(
-                    "a foreign module answers a value or none, and only the host ends the program",
-                ));
+                .stating("a foreign module answers a value or none")
+                .stating("only the host ends the program"));
         };
 
         let fields = results
@@ -585,9 +580,11 @@ impl Row {
             ([], _) => Returns::Nothing,
             ([scalar], _) if *scalar != Crossing::Bytes => Returns::Scalar(*scalar),
             (_, None) => {
-                return Err(plugin.lacks_allocator(format_args!(
-                    "`{declaration}` answers a byte string or several results, whose convention its allocator's name says"
-                )));
+                return Err(plugin
+                    .lacks_allocator(format_args!(
+                        "`{declaration}` answers a byte string or several results"
+                    ))
+                    .stating("the allocator's name says how they cross"));
             }
             ([Crossing::Bytes], Some(Convention::Own)) => Returns::Pair,
             (fields, Some(Convention::Canonical)) => Returns::Area(fields.to_vec()),
@@ -602,7 +599,7 @@ impl Row {
                         "a module with an `{ALLOC}` of its own answers one result or none"
                     ))
                     .stating(format_args!(
-                        "one that follows the canonical ABI, exporting `{REALLOC}`, answers several"
+                        "one that exports `{REALLOC}`, the canonical ABI's, answers several"
                     )));
             }
         };
@@ -614,8 +611,9 @@ impl Row {
                 .refused("missing export")
                 .stating(format_args!("{subject} exports no `{MEMORY}`"))
                 .stating(format_args!(
-                    "`{declaration}` crosses a byte string or several results, and each crosses through it"
-                )));
+                    "`{declaration}` crosses a byte string or several results"
+                ))
+                .stating("each crosses through that memory"));
         }
 
         let found = exported(plugin.compiled.module(), export).ok_or_else(|| {

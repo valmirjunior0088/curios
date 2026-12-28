@@ -348,7 +348,7 @@ impl fmt::Display for Displayed<'_> {
                 attempted,
             }) => write!(
                 formatter,
-                "the certifier's reduction budget of {budget} units ran out, {attempted} asked for {category}"
+                "its budget of {budget} units ran out: {category} asked {attempted}"
             ),
             Error::Reduce(_) => formatter.write_str("reduction failed in the certifier"),
             Error::Unbound(name) => write!(formatter, "unbound name `{}`", name.faithful()),
@@ -390,14 +390,14 @@ impl fmt::Display for Displayed<'_> {
             }
             Error::TooManySorts { stated } => write!(
                 formatter,
-                "this declaration leaves {stated} sorts to its caller, past the {} one declaration may",
+                "it leaves {stated} sorts to its caller, and may leave at most {}",
                 UniverseContext::QUALITY_LIMIT,
             ),
             Error::NotAGoal { stated, refusal } => {
                 let stated = notation.term(stated);
                 write!(
                     formatter,
-                    "`{stated}` is not a valid goal, which is well typed and lands in a sort: ",
+                    "`{stated}` is no valid goal, well typed and in a sort: ",
                 )?;
                 Displayed(refusal, notation, None).fmt(formatter)
             }
@@ -448,7 +448,7 @@ impl fmt::Display for Displayed<'_> {
                 };
                 write!(
                     formatter,
-                    "{counted}: the one at position {position} is written {}, and its slot is {}",
+                    "{counted}: position {position} is written {}, and its slot is {}",
                     spelled(written),
                     spelled(declared)
                 )
@@ -464,25 +464,22 @@ impl fmt::Display for Displayed<'_> {
             }
             Error::IndexedByItsGroup { member } => write!(
                 formatter,
-                "a parameter or index names `{}`, which is declared with it or reaches it back",
+                "a parameter or an index names its own recursion: `{}`",
                 member.faithful()
             ),
             Error::ReadsItsGroup { through } => write!(
                 formatter,
-                "a payload or a field reads the cases or the fields of its own item through `{}`",
+                "a payload or a field reads its own type's cases or fields: `{}`",
                 through.faithful()
             ),
             Error::NamedAtAnotherInstance { member } => write!(
                 formatter,
-                "a payload or a field names `{}`, declared with it, at other levels or sorts than their declaration's own",
+                "it names its own recursion at other levels or sorts: `{}`",
                 member.faithful()
             ),
             Error::NeedsItsOwnTyping(term) => {
                 let term = notation.term(term);
-                write!(
-                    formatter,
-                    "typing `{term}` needs the type of `{term}` itself, which that typing is computing"
-                )
+                write!(formatter, "typing `{term}` needs the type it is computing")
             }
             Error::MissingArm { family, tag } => write!(
                 formatter,
@@ -504,29 +501,28 @@ impl fmt::Display for Displayed<'_> {
             }
             Error::StatedOverData { family } => write!(
                 formatter,
-                "a match states the instance it eliminates over `{}`, which is no proposition",
+                "a match eliminates over `{}`, which is no proposition",
                 family.faithful()
             ),
             Error::UnstatedOverProposition { family } => write!(
                 formatter,
-                "a match takes the proposition `{}` into data and is not one arm at a stated instance of it",
+                "a match into data is not one arm at a stated instance of `{}`",
                 family.faithful()
             ),
             Error::NoValue { type_, .. } => {
                 let type_ = notation.term(type_);
                 write!(
                     formatter,
-                    "a recursion not shown to end answers `{type_}` and states no value of it",
+                    "a recursion not shown to end states no value of `{type_}`",
                 )
             }
-            Error::MalformedInhabitant => formatter.write_str(
-                "an inhabitant is a function literal over carriers of effects, and what is stated as one is not",
-            ),
+            Error::MalformedInhabitant => formatter
+                .write_str("what is stated as an inhabitant is no function over effect carriers"),
             Error::DescentUnseen { type_ } => {
                 let type_ = notation.term(type_);
                 write!(
                     formatter,
-                    "a call found while typing the recursion at `{type_}` does not descend, though the recursion was shown to end",
+                    "a call does not descend, in a recursion shown to end: `{type_}`",
                 )
             }
             Error::UntypedEntry => {
@@ -534,7 +530,7 @@ impl fmt::Display for Displayed<'_> {
             }
             Error::UnclosedUniverses => write!(
                 formatter,
-                "this declaration's universe constraints name a parameter it does not declare",
+                "this declaration's universe constraints name a parameter it lacks",
             ),
             Error::UnsatisfiableUniverses => write!(
                 formatter,
@@ -551,7 +547,7 @@ impl fmt::Display for Displayed<'_> {
                 polarity,
             } => write!(
                 formatter,
-                "`{}` of `{}` reaches back to it at {polarity:?}, which is not strictly positive",
+                "not strictly positive, reaching back at {polarity:?}: `{}` of `{}`",
                 named_part(part),
                 name.faithful()
             ),
@@ -562,13 +558,13 @@ impl fmt::Display for Displayed<'_> {
             ),
             Error::HoldsItself { name, part } => write!(
                 formatter,
-                "`{}` of `{}` reaches back to it through record fields and function results alone, so it has no finite value or no end to its eta",
+                "only record fields and results lead back to it: `{}` of `{}`",
                 named_part(part),
                 name.faithful()
             ),
             Error::VarianceDenied { name, level } => write!(
                 formatter,
-                "`{}` is carried as indifferent to its universe level {level}, which its declaration mentions",
+                "it is carried as indifferent to a level it mentions, {level}: `{}`",
                 name.faithful()
             ),
             Error::Oversized { domain, bound } => write!(

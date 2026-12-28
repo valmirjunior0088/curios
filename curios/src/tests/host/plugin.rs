@@ -390,7 +390,7 @@ fn a_row_taking_a_byte_string_is_refused_where_its_module_exports_no_allocator()
     .expect_err("a byte string has no way into the module's memory");
 
     assert!(
-        refusal.contains("exports neither `cabi_realloc` nor an `alloc`"),
+        refusal.contains("exports no allocator: `cabi_realloc` or `alloc`"),
         "{refusal}"
     );
     assert!(refusal.contains("`/echo` takes a byte string"), "{refusal}");
@@ -602,7 +602,9 @@ fn an_answer_past_a_modules_memory_names_the_module_and_the_export() {
     .expect_err("the answer is past the memory");
 
     assert!(
-        refusal.contains("the module `probe` of `/fixture` answered `far` with 100 bytes at 65530, past the end of its memory"),
+        refusal.contains(
+            "the module `probe` of `/fixture`'s `far` answered past its memory: 100 bytes at 65530"
+        ),
         "{refusal}"
     );
 }
@@ -637,11 +639,11 @@ fn an_answer_at_the_last_address_is_refused_as_any_past_the_memory_is() {
     for (refusal, answered) in [
         (
             area,
-            "answered `pair` with 1 bytes at 4294967292, past the end of its memory",
+            "`pair` answered past its memory: 1 bytes at 4294967292",
         ),
         (
             vast,
-            "answered `vast` with 4294967295 bytes at 0, past the end of its memory",
+            "`vast` answered past its memory: 4294967295 bytes at 0",
         ),
     ] {
         assert!(refusal.contains(answered), "{refusal}");

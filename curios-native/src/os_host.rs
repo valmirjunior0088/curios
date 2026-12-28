@@ -2543,7 +2543,7 @@ impl HostOps for OsHost {
             }
             if let (true, Err(errno)) = (waits.stranded, &self.wake) {
                 return Err(Refusal(format!(
-                    "the system refused the pipe that wakes a wait for a later answer: {}",
+                    "the system refused the pipe that wakes a wait: {}",
                     std::io::Error::from(*errno)
                 )));
             }
@@ -2623,8 +2623,7 @@ impl HostOps for OsHost {
             return match cut {
                 true => Ok(Some(Ended::Cut)),
                 false => Err(Refusal(
-                    "the call asks again with a handle that names no reply this host holds"
-                        .to_string(),
+                    "the call asks again for a reply this host does not hold".to_string(),
                 )),
             };
         };

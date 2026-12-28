@@ -528,8 +528,7 @@ impl RunAs {
 pub const ADVANCE: &str = "func/advance";
 
 /// What a host reports on standard error when a program that can suspend suspends on no handle at the top — on nothing, or only on cells, which nothing but the program fills — once it has run the suspension's cancel to its end. The run then ends with code `1`.
-pub const DEADLOCK: &str =
-    "deadlock: the program is waiting on no handle, and nothing else can wake it\n";
+pub const DEADLOCK: &str = "deadlock: the program waits on no handle, and nothing can wake it\n";
 
 /// What closes a stop only a defect of Curios's own brings about, on every host: whose it is, and where it is reported, the workspace's repository as its manifest states it. A host cannot tell the program the compiler wrote from itself as the side at fault, so it names neither.
 pub const DEFECT: &str = concat!(

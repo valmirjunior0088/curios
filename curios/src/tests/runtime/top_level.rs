@@ -48,7 +48,7 @@ fn a_value_is_computed_where_it_is_first_read() {
 
     assert_eq!(io.output(), b"before");
     assert!(
-        error.contains("past what the runtime can hold"),
+        error.contains("past the most, 2^32 - 1 elements"),
         "the read runs `boom`'s computation, which refuses: {error}"
     );
 }

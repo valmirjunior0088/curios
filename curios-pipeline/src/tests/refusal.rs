@@ -37,7 +37,7 @@ fn a_refusal_of_the_certifier_alone_says_where_to_report_it() {
     let accepted = reported(Error::UntypedEntry, Made::Elaborated);
     assert!(
         accepted.starts_with(&format!(
-            "certifier refusal\n│  refused: the entrypoint\n│  the entrypoint states no type to judge it at\n│  every declaration is checked twice, and the two checks disagree on this one\n│  {DEFECT_LINE}\n"
+            "certifier refusal\n│  refused: the entrypoint\n│  the entrypoint states no type to judge it at\n│  every declaration is checked twice\n│  the two checks disagree on this one\n│  {DEFECT_LINE}\n"
         )),
         "{accepted}"
     );
