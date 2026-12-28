@@ -549,7 +549,7 @@ fn declaration_named(written: &str) -> Result<Global, String> {
         .filter(|segments| segments.iter().all(|segment| !segment.is_empty()))
         .map(|segments| Global::Authored(Qualifier::from(segments)))
         .ok_or_else(|| {
-            "a declaration is named by its absolute path, as in `/std/Bool/not`, and a witness by its name as `--witnesses` lists it".to_string()
+            "name a declaration by its absolute path, as in `/std/Bool/not`\nname a witness as `--witnesses` lists it".to_string()
         })
 }
 

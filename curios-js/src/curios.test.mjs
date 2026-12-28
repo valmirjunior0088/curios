@@ -41,7 +41,7 @@ test("a compile the engine stops is reported, quoting what the engine threw", ()
   assert.match(report, /^compiler stopped\n/);
   assert.match(
     report,
-    /the engine running this page stopped the compiler before it finished: \w*Error: /,
+    /this page's engine stopped the compiler before it finished: \w*Error: /,
   );
   assert.match(report, /try; curios check -/);
 });

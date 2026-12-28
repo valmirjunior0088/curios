@@ -195,7 +195,7 @@ fn a_compile_given_no_thread_says_what_it_was_refused() {
 
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     assert!(
-        said.contains("the machine starts the compiler no thread to compile on: the system will start no more threads or processes"),
+        said.contains("the machine starts the compiler no thread to compile on\n│  the system starts no more threads or processes\n│  a limit on them is met"),
         "{said}"
     );
 }
@@ -210,7 +210,7 @@ fn an_editors_server_given_no_thread_says_what_it_was_refused() {
 
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     assert!(
-        said.contains("the system will start no more threads or processes"),
+        said.contains("the system starts no more threads or processes"),
         "{said}"
     );
 }

@@ -79,7 +79,8 @@ pub fn faulted(said: Option<String>, at: Option<String>, compiling: Option<Strin
             frames: None,
         }
         .report()
-        .stating("the program was not judged, and the next one is compiled from a fresh start")
+        .stating("the program was not judged")
+        .stating("the next one is compiled from a fresh start")
         .rendered(Kind::Error, &PAINTED),
     )
 }
@@ -90,9 +91,10 @@ pub fn stopped(said: &str) -> JsValue {
     refused(
         &Report::unlocated("compiler stopped")
             .stating(format!(
-                "the engine running this page stopped the compiler before it finished: {said}"
+                "this page's engine stopped the compiler before it finished: {said}"
             ))
-            .stating("the program was not judged, and the next one is compiled from a fresh start")
+            .stating("the program was not judged")
+            .stating("the next one is compiled from a fresh start")
             .stating("the command line, whose stack grows with its memory, judges it")
             .trying("curios check -")
             .rendered(Kind::Error, &PAINTED),

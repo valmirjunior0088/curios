@@ -117,9 +117,7 @@ impl Unwritten {
         match self {
             Self::Linked(at) => about(at, "symbolic link")
                 .stating("files are written beneath it, and a link leads them elsewhere")
-                .stating(
-                    "it may have come with the project: `git` checks out the links a commit holds",
-                )
+                .stating("the project may have brought it, since `git` checks out links")
                 .stating("nothing was written: take the link away, or name another directory"),
             Self::Directory(at, error) => {
                 about(at, "unwritable directory").stating(OsError(error).to_string())

@@ -614,7 +614,7 @@ fn no_lowering(rung: Rung) -> CompileError {
 
     Refused::of("no such rung")
         .stating(format_args!(
-            "`{name}` is a lowering's rung, and Curios/Core is lowered by nothing"
+            "`{name}` is a rung of a lowering, and Curios/Core has none"
         ))
         .stating("its rungs begin at `core-elab`")
         .about_named(name)
@@ -656,7 +656,7 @@ pub fn wonder_named_stage(
         }
         Err(UnitPartRefusal::Kept { file }) => {
             let refused = Refused::of("not the subject's own")
-                .stating("`core` is the subject's own lowering, and a unit in scope keeps none")
+                .stating("`core` is the subject's own lowering, and a unit in scope has none")
                 .about_named(path.faithful().to_string());
             Err(match file {
                 Some(file) => Box::new(refused.trying(format!(
@@ -840,7 +840,7 @@ impl FromStr for Place {
                 })
             })
             .ok_or_else(|| {
-                "a place is a file, a line and a column, each from one, as a report closes on one, as in `app.crs:12:5`".to_string()
+                "a place is a file, a line and a column: `app.crs:12:5`\nlines and columns are counted from one".to_string()
             })
     }
 }
@@ -1164,7 +1164,7 @@ fn viewed(path: &Global) -> Result<(), CompileError> {
 fn no_path(path: &Global, what: &str) -> CompileError {
     Refused::of("no path")
         .stating(format_args!(
-            "{what} finds a declaration's part of the program by its path, and a witness has none"
+            "{what} looks a declaration up by its path, and a witness has none"
         ))
         .stating("a witness's rungs end at `core-elab`")
         .about_named(path.faithful().to_string())

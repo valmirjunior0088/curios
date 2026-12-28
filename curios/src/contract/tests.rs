@@ -470,7 +470,7 @@ const EXPECTED: &str = r#"run SUBJECT — Program (its own file), cabinet Write,
   work/app: lib.crs → refused: not a program: `run` takes a program · this file belongs to the library of `/app` · name an executable or a program file → <root>/work/app/lib.crs
   work/app: util.crs → refused: not a program: `run` takes a program · this file belongs to the library of `/app` · name an executable or a program file → <root>/work/app/util.crs
   work/app: stray.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/work/app/stray.crs
-  work/app: proof.crsc → refused: not read here: `run` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
+  work/app: proof.crsc → refused: not read here: `run` reads no Curios/Core · a `.crsc` file is Curios/Core, read by `check` and by `format` · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → refused: not a program: `run` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
   work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
@@ -492,7 +492,7 @@ compile SUBJECT — Program (its own file), cabinet Write, leaves Executable, op
   work/app: lib.crs → refused: not a program: `compile` takes a program · this file belongs to the library of `/app` · name an executable or a program file → <root>/work/app/lib.crs
   work/app: util.crs → refused: not a program: `compile` takes a program · this file belongs to the library of `/app` · name an executable or a program file → <root>/work/app/util.crs
   work/app: stray.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/work/app/stray.crs
-  work/app: proof.crsc → refused: not read here: `compile` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
+  work/app: proof.crsc → refused: not read here: `compile` reads no Curios/Core · a `.crsc` file is Curios/Core, read by `check` and by `format` · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → refused: not a program: `compile` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
   work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
@@ -514,7 +514,7 @@ compile SUBJECT --output out — Program (its own file), cabinet Write, leaves E
   work/app: lib.crs → refused: not a program: `compile` takes a program · this file belongs to the library of `/app` · name an executable or a program file → <root>/work/app/lib.crs
   work/app: util.crs → refused: not a program: `compile` takes a program · this file belongs to the library of `/app` · name an executable or a program file → <root>/work/app/util.crs
   work/app: stray.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/work/app/stray.crs
-  work/app: proof.crsc → refused: not read here: `compile` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
+  work/app: proof.crsc → refused: not read here: `compile` reads no Curios/Core · a `.crsc` file is Curios/Core, read by `check` and by `format` · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → refused: not a program: `compile` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
   work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
@@ -536,7 +536,7 @@ document SUBJECT — Library, cabinet Write, leaves Pages, options --std --outpu
   work/app: lib.crs → library app through lib.crs
   work/app: util.crs → library app through util.crs
   work/app: stray.crs → refused: not a library: `document` takes a library · this file is a module no package declares · a `mod` line in a package's `lib.crs` puts it in that library → <root>/work/app/stray.crs
-  work/app: proof.crsc → refused: not read here: `document` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
+  work/app: proof.crsc → refused: not read here: `document` reads no Curios/Core · a `.crsc` file is Curios/Core, read by `check` and by `format` · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a library: `document` takes a library · this file is a module no package declares · a `mod` line in a package's `lib.crs` puts it in that library → <root>/scratch.crs
   work/app: /dev/null → refused: not a library: `document` takes a library · this text is a module no package declares → /dev/null
@@ -560,7 +560,7 @@ test SUBJECT — Any, cabinet Write, leaves Nothing, options --target --port --f
   work/app: lib.crs → library app through lib.crs
   work/app: util.crs → library app through util.crs
   work/app: stray.crs → module stray.crs
-  work/app: proof.crsc → refused: not read here: `test` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
+  work/app: proof.crsc → refused: not read here: `test` reads no Curios/Core · a `.crsc` file is Curios/Core, read by `check` and by `format` · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
   work/app: /dev/null → module /dev/null
@@ -642,17 +642,17 @@ format --core SUBJECT — Files, cabinet None, leaves Rewritten, options --check
   work/app: serve → refused: surplus flag: `--core` says the text on standard input is Curios/Core · `serve` names an executable, a program → --core
   work/app: absent → refused: surplus flag: `--core` says the text on standard input is Curios/Core · `absent` names an executable, a program → --core
   work/app: - → standard input within 100 as Curios/Core
-  work/app: serve.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: helper.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: bench.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: lib.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: util.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: stray.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: proof.crsc → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: nested/lib.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: <root>/scratch.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: /dev/null → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
-  work/app: missing.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
+  work/app: serve.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: helper.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: bench.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: lib.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: util.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: stray.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: proof.crsc → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: nested/lib.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: <root>/scratch.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: /dev/null → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
+  work/app: missing.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file's name says what it is written in: `.crsc` is Curios/Core → --core
   work: (none) → refused: surplus flag: `--core` says the text on standard input is Curios/Core · with no subject nothing reads standard input; `-` does → --core
   work: serve → refused: surplus flag: `--core` says the text on standard input is Curios/Core · `serve` names an executable, a program → --core
   work/app/helper: (none) → refused: surplus flag: `--core` says the text on standard input is Curios/Core · with no subject nothing reads standard input; `-` does → --core
@@ -735,7 +735,7 @@ wonder --at SUBJECT:1:1 — ProgramOrLibrary, cabinet Write, leaves Nothing, opt
   work/app: lib.crs → library app through lib.crs
   work/app: util.crs → library app through util.crs
   work/app: stray.crs → module stray.crs
-  work/app: proof.crsc → refused: not read here: `wonder --at` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
+  work/app: proof.crsc → refused: not read here: `wonder --at` reads no Curios/Core · a `.crsc` file is Curios/Core, read by `check` and by `format` · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
   work/app: /dev/null → module /dev/null
@@ -753,7 +753,7 @@ wonder --classes SUBJECT — ProgramOrLibrary, cabinet Write, leaves Nothing, op
   work/app: lib.crs → library app through lib.crs
   work/app: util.crs → library app through util.crs
   work/app: stray.crs → module stray.crs
-  work/app: proof.crsc → refused: not read here: `wonder --classes` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
+  work/app: proof.crsc → refused: not read here: `wonder --classes` reads no Curios/Core · a `.crsc` file is Curios/Core, read by `check` and by `format` · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
   work/app: /dev/null → module /dev/null

@@ -77,8 +77,12 @@ impl FromStr for CompilerVersion {
                 Refused::of("invalid version")
                     .stating(format_args!("written: {}", Code(format!("{spelling:?}"))))
                     .stating(format_args!(
-                        "`compiler` is a SemVer version such as `\"{current}\"`, or a minimum, `\"{MINIMUM} {current}\"`",
-                        current = Self::current()
+                        "`compiler` is a SemVer version, such as `\"{}\"`",
+                        Self::current()
+                    ))
+                    .stating(format_args!(
+                        "or it is a minimum, such as `\"{MINIMUM} {}\"`",
+                        Self::current()
                     ))
                     .stating(error)
                     .value(["compiler"])

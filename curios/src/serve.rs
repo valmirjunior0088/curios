@@ -14,7 +14,7 @@ use {
     curios_browser::{
         ARGUMENT, INDEX_HTML, Posted, Reply, Sent, Step, Stream, content_type, runner,
     },
-    curios_common::{OsError, Report, Unstarted},
+    curios_common::{OsError, Report, Said, Unstarted},
     curios_package::Refused,
     httparse::{EMPTY_HEADER, Error, Status},
     std::{
@@ -87,9 +87,11 @@ impl Site<'_> {
                 None => Ok(()),
                 Some(size) => Err(Refused::of("message too large")
                     .stating(format_args!(
-                        "a page of the run sent {size} bytes in one message, and a run takes {OUTCOME}"
+                        "a page of the run sent {size} bytes in one message"
                     ))
-                    .stating("a write is sent in pieces, so it is what a test's failed checks hold")
+                    .stating(format_args!("a run takes {OUTCOME}"))
+                    .stating("what a test writes is sent in pieces, so it is not that")
+                    .stating("it is what the test's failed checks hold")
                     .about_named("--target browser")),
             },
         }
@@ -351,10 +353,10 @@ fn serve(
                 }
                 Err(error) => {
                     if !mem::replace(&mut refusing, true) {
-                        tell(format!(
-                            "a connection was closed unanswered, so reload the page: {}",
-                            Unstarted(&error)
-                        ));
+                        let mut said =
+                            Said::line("a connection was closed unanswered, so reload the page");
+                        said.stating(Unstarted(&error));
+                        tell(said.to_string());
                     }
                 }
             }

@@ -1253,7 +1253,7 @@ fn a_tree_edited_in_the_cabinet_is_refused_naming_curate() {
 
     assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
     assert!(
-        refusal.contains("the tree filed for it in the cabinet no longer hashes to its name"),
+        refusal.contains("the tree filed for it no longer hashes to its name"),
         "{refusal}"
     );
     assert!(

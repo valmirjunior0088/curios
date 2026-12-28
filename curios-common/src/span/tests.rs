@@ -560,7 +560,7 @@ fn a_start_the_system_refuses_is_told_as_no_more_to_be_had() {
     for kind in [io::ErrorKind::WouldBlock, io::ErrorKind::OutOfMemory] {
         assert_eq!(
             Unstarted(&io::Error::from(kind)).to_string(),
-            "the system will start no more threads or processes, since a limit on them is met or no memory is left"
+            "the system starts no more threads or processes\na limit on them is met, or no memory is left"
         );
     }
     assert_eq!(

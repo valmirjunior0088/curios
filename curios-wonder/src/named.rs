@@ -582,7 +582,8 @@ pub fn placed(
 /// The refusal of a question answered off a lowering, asked of Curios/Core, which is lowered by nothing.
 pub fn unlowered() -> Vec<Diagnosis> {
     let mut said = Said::line("no lowering");
-    said.stating("Curios/Core is lowered by nothing, and this question is answered off a lowering");
+    said.stating("Curios/Core is not lowered");
+    said.stating("this question is answered from a lowering");
 
     vec![Diagnosis {
         severity: Severity::Error,

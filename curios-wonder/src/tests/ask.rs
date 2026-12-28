@@ -77,6 +77,9 @@ fn a_place_is_a_file_a_line_and_a_column_each_from_one() {
         let refusal = written
             .parse::<Place>()
             .expect_err("no file, line and column, each from one");
-        assert!(refusal.contains("as in `app.crs:12:5`"), "{refusal}");
+        assert!(
+            refusal.contains("a line and a column: `app.crs:12:5`"),
+            "{refusal}"
+        );
     }
 }

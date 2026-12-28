@@ -195,7 +195,7 @@ fn a_name_that_is_not_utf8_is_refused() {
     let refusal = spelled(name, &Path::new("tree").join(name))
         .expect_err("a delivered tree may hold no name that is not UTF-8")
         .render();
-    assert!(refusal.contains("spell no UTF-8"), "{refusal}");
+    assert!(refusal.contains("is not UTF-8"), "{refusal}");
 }
 
 /// A symlink in a delivered tree is refused: followed it reaches outside the tree, recorded it hashes a path whose meaning depends on where it is unpacked.

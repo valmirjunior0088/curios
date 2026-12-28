@@ -86,9 +86,7 @@ fn a_declaration_two_rows_answer_is_refused() {
     ));
 
     assert!(
-        refusal.contains(
-            "`other` and `sha2` both name an export that answers `/crypto/digest/sha256`"
-        ),
+        refusal.contains("two rows answer `/crypto/digest/sha256`: `other` and `sha2`"),
         "{refusal}"
     );
 }
@@ -111,7 +109,7 @@ fn a_foreign_row_states_one_delivery_and_no_half_of_another() {
         ("url = \"https://e.com/m.wasm\"".to_string(), "states no `hash`"),
         (
             format!("url = \"e.com/m.wasm\"\n{PIN}"),
-            "address with no protocol\n  an address names one",
+            "address with no protocol\n  write one, as in",
         ),
         (
             format!("path = \"../outside.wasm\"\n{PIN}"),
@@ -247,13 +245,10 @@ fn a_static_entry_names_plain_paths_to_what_the_package_does_not_hide() {
         ("\"art\" = \"\"", "an empty package path"),
         (
             "\"art\" = \".curios/native\"",
-            "begins with a dot, as `.curios` does",
+            "begins with a dot: `.curios`",
         ),
-        (
-            "\"x\" = \".git/config\"",
-            "begins with a dot, as `.git` does",
-        ),
-        ("\"x\" = \"web/.env\"", "begins with a dot, as `.env` does"),
+        ("\"x\" = \".git/config\"", "begins with a dot: `.git`"),
+        ("\"x\" = \"web/.env\"", "begins with a dot: `.env`"),
     ] {
         let refusal = refuse(&format!(
             "name = \"clock\"\n\n[foreign.dom.browser]\npath = \"web/dom.js\"\n{PIN}\n\n[foreign.dom.browser.static]\n{entry}\n"
@@ -271,11 +266,11 @@ fn a_second_spelling_of_a_path_is_refused_wherever_a_row_names_one() {
 
     for (spelled, expected) in [
         ("", "empty"),
-        ("a//m", "its empty segment"),
-        ("a/m/", "its empty segment"),
+        ("a//m", "it has an empty segment"),
+        ("a/m/", "it has an empty segment"),
         ("a/./m", "its `.` is no plain relative path"),
         ("/m", "its leading `/`"),
-        ("index.html/", "its empty segment"),
+        ("index.html/", "it has an empty segment"),
     ] {
         for table in [
             format!("[foreign.m.native]\npath = \"{spelled}\"\n{PIN}"),
@@ -345,7 +340,7 @@ fn a_fetched_module_is_read_only_where_the_cabinet_holds_it() {
     let altered = read().expect_err("an entry edited in the cabinet");
     assert!(altered.starts_with("hash mismatch\n"), "{altered}");
     assert!(
-        altered.contains("the module filed for it in the cabinet no longer hashes to its name"),
+        altered.contains("the module filed for it no longer hashes to its name"),
         "{altered}"
     );
 

@@ -146,8 +146,9 @@ impl Entire {
                     self.governing.package.name
                 ))
                 .stating(format_args!(
-                    "`{LIBRARY}` is its library and `{EXECUTABLE}` its executable, each beside the manifest"
+                    "its library would be `{LIBRARY}`, and its executable `{EXECUTABLE}`"
                 ))
+                .stating("each stands beside the manifest")
                 .about_path(&self.governing.manifest));
         }
 
@@ -740,9 +741,8 @@ fn named<'a>(
     let refused = match name == package.name {
         true => Refused::of("unknown executable")
             .stating(format_args!("`{name}` has no executable of its own"))
-            .stating(format_args!(
-                "no `{EXECUTABLE}` sits beside the manifest, and no `[executables]` key declares one by that name"
-            )),
+            .stating(format_args!("no `{EXECUTABLE}` sits beside the manifest"))
+            .stating("no key of `[executables]` has that name"),
         false => Refused::of("unknown executable").stating(format_args!(
             "`{}` declares no executable named `{name}`",
             package.name

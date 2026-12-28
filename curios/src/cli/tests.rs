@@ -347,11 +347,11 @@ fn a_line_that_does_not_parse_is_refused_as_a_report() {
         ),
         (
             vec!["curios", "wonder", "--at", "12:5"],
-            "invalid value\n│  written: `12:5`\n│  a place is a file, a line and a column, each from one, as a report closes on one, as in `app.crs:12:5`\n├─ try; curios wonder --help\n└─ [error] --at",
+            "invalid value\n│  written: `12:5`\n│  a place is a file, a line and a column: `app.crs:12:5`\n│  lines and columns are counted from one\n├─ try; curios wonder --help\n└─ [error] --at",
         ),
         (
             vec!["curios", "wonder", "--name", "std/Bool"],
-            "invalid value\n│  written: `std/Bool`\n│  a declaration is named by its absolute path, as in `/std/Bool/not`, and a witness by its name as `--witnesses` lists it\n├─ try; curios wonder --help\n└─ [error] --name",
+            "invalid value\n│  written: `std/Bool`\n│  name a declaration by its absolute path, as in `/std/Bool/not`\n│  name a witness as `--witnesses` lists it\n├─ try; curios wonder --help\n└─ [error] --name",
         ),
         (
             vec!["curios", "wonder", "--witnesses"],

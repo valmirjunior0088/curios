@@ -85,7 +85,7 @@ fn a_path_claimed_twice_is_refused_naming_both_claimants() {
 
     assert_eq!(
         refusal,
-        "path claimed twice\n│  the page path `shared/a.js` is claimed by the static entry `shared` of the foreign row `dom` of `/app` and by the gateway of the foreign row `draw` of `/app`\n│  a page holds one file at a path\n└─ [error] shared/a.js"
+        "path claimed twice\n│  claimed by the static entry `shared` of the foreign row `dom` of `/app`: `shared/a.js`\n│  claimed by the gateway of the foreign row `draw` of `/app`: `shared/a.js`\n│  a page holds one file at a path\n└─ [error] shared/a.js"
     );
 }
 
@@ -101,7 +101,7 @@ fn a_file_and_a_path_beneath_it_are_refused_naming_both() {
     .unwrap_err();
     assert_eq!(
         refusal,
-        "path claimed twice\n│  the page path `art/logo.png` is claimed by the static entry `art` of the foreign row `dom` of `/app`, and `art` by the static entry `art` of the foreign row `dom` of `/app`\n│  a page holds a file at a path or files beneath it, not both\n└─ [error] art/logo.png"
+        "path claimed twice\n│  claimed by the static entry `art` of the foreign row `dom` of `/app`: `art/logo.png`\n│  claimed by the static entry `art` of the foreign row `dom` of `/app`: `art`\n│  a page holds a file at a path or files beneath it, not both\n└─ [error] art/logo.png"
     );
 
     let refusal = page_of(vec![linked(
@@ -112,13 +112,13 @@ fn a_file_and_a_path_beneath_it_are_refused_naming_both() {
     )])
     .unwrap_err();
     assert!(
-        refusal.contains("the page path `art` is claimed by the static entry `art` of the foreign row `dom` of `/app`, and `art/logo.png` by"),
+        refusal.contains("claimed by the static entry `art` of the foreign row `dom` of `/app`: `art`\n│  claimed by the static entry `art` of the foreign row `dom` of `/app`: `art/logo.png`\n"),
         "{refusal}"
     );
 
     let refusal = page_of(vec![linked("app", "dom", "index.html/dom.js", &[])]).unwrap_err();
     assert!(
-        refusal.contains("and `index.html` by the page itself"),
+        refusal.contains("claimed by the page itself: `index.html`"),
         "{refusal}"
     );
 }
@@ -129,7 +129,7 @@ fn a_file_at_one_of_the_pages_own_names_is_refused_as_the_pages() {
     let refusal = page_of(vec![linked("app", "dom", "index.js", &[])]).unwrap_err();
 
     assert!(
-        refusal.contains("`index.js` is claimed by the page itself and by the gateway"),
+        refusal.contains("claimed by the page itself: `index.js`\n│  claimed by the gateway"),
         "{refusal}"
     );
 }

@@ -143,7 +143,7 @@ fn a_dumped_programs_rungs_are_printed_from_its_core_text_as_from_the_program() 
     for rung in ["text", "core"] {
         let (_, stderr, code) = said(&curios(&root, &["wonder", "--stage", rung, "p.crsc"], ""));
         assert_eq!(code, Some(1), "{rung}: {stderr}");
-        assert!(stderr.contains("lowered by nothing"), "{rung}: {stderr}");
+        assert!(stderr.contains("Curios/Core has none"), "{rung}: {stderr}");
     }
 }
 
@@ -170,7 +170,7 @@ fn a_module_of_core_text_is_reprinted_at_core_elab_as_the_module_it_was_dumped_f
 
     let (_, stderr, code) = rung("text", "double.crsc");
     assert_eq!(code, Some(1), "{stderr}");
-    assert!(stderr.contains("lowered by nothing"), "{stderr}");
+    assert!(stderr.contains("Curios/Core has none"), "{stderr}");
 
     let (_, stderr, code) = rung("anf", "double.crsc");
     assert_eq!(code, Some(1), "{stderr}");

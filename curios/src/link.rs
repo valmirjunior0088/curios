@@ -109,16 +109,16 @@ fn unanswered(
                 ))
                 .stating(format_args!(
                     "that row states no `[foreign.{row}.{spelled}]`"
-                ))
-                .stating(format_args!(
-                    "the {spelled} target has nothing to link for it"
                 ));
             // A gateway is tested natively through a module standing in for it, and against the gateway itself by a test serve, so the native refusal names both doors.
             let refused = match target {
                 Target::Native => refused
-                    .stating(format_args!("a `.wasm` standing in for its gateway, stated as `[foreign.{row}.native]`, is what `run` and `test` link"))
+                    .stating("state one, with a `.wasm` that stands in for the gateway")
+                    .stating("`run` and `test` link it")
                     .stating("`test --target browser` runs its tests against the gateway"),
-                Target::Browser => refused,
+                Target::Browser => refused.stating(format_args!(
+                    "the {spelled} target has nothing to link for it"
+                )),
             };
 
             written(directory, row).refuse(refused)
@@ -128,10 +128,11 @@ fn unanswered(
 
             match manifest {
                 Some(manifest) => refused
-                    .stating("no `[foreign]` row of the package's manifests names an export that answers it")
+                    .stating("no `[foreign]` row of the package has an export that answers it")
                     .about_path(manifest),
                 None => refused
-                    .stating("a `foreign` is answered by a module that a `[foreign]` row of a manifest names")
+                    .stating("a `foreign` is answered by a module")
+                    .stating("a `[foreign]` row of a manifest names that module")
                     .stating("a loose program has no manifest to write one in")
                     .about_named(name),
             }
@@ -206,18 +207,16 @@ pub fn bindings_of(
             .expect("a walked graph has a cabinet");
 
         let engine = curios_native::shared_engine().map_err(engine_refused)?;
-        let code = curios_cranelift::compile(engine, &native.bytes(
-            name,
-            Target::Native,
-            directory,
-            cabinet,
-        )?)
+        let code = curios_cranelift::compile(
+            engine,
+            &native.bytes(name, Target::Native, directory, cabinet)?,
+        )
         .map_err(|uncompiled| match uncompiled {
             Uncompiled::Machine(stop) => engine_refused(stop),
             Uncompiled::Module(error) => written(directory, name).refuse(
                 Refused::of("invalid module")
                     .stating(format_args!(
-                        "the module `{name}` of `/{package}` is no WebAssembly module this engine accepts"
+                        "this engine does not accept the module `{name}` of `/{package}`"
                     ))
                     .stating(error),
             ),

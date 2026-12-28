@@ -592,9 +592,9 @@ fn a_module_spelled_as_no_plain_relative_path_is_refused() {
 
     for (spelled, expected) in [
         ("../elsewhere.wasm", "its `..` is no plain relative path"),
-        ("foreign//probe.wasm", "its empty segment"),
+        ("foreign//probe.wasm", "it has an empty segment"),
         ("foreign/./probe.wasm", "its `.` is no plain relative path"),
-        ("foreign/probe.wasm/", "its empty segment"),
+        ("foreign/probe.wasm/", "it has an empty segment"),
         ("", "it is empty"),
     ] {
         let refusal = pin(

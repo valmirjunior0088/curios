@@ -173,7 +173,7 @@ impl FlatMatch {
                 return Err((
                     FlatMatchSetting::Width,
                     format!(
-                        "a flat match's width is at most the line width, and `{width}` is past `{}`",
+                        "a flat match is no wider than a line, and `{width}` is past `{}`",
                         line.columns()
                     ),
                 ));
@@ -187,7 +187,7 @@ impl FlatMatch {
                 return Err((
                     FlatMatchSetting::Arms,
                     format!(
-                        "a flat match keeps at least {MIN_FLAT_MATCH_ARMS} arm, and `{arms}` is fewer; a match kept off every line is `flat-match-width = 0`"
+                        "a flat match keeps at least {MIN_FLAT_MATCH_ARMS} arm, and `{arms}` is fewer\nto break every match, write `flat-match-width = 0`"
                     ),
                 ));
             }
@@ -195,7 +195,7 @@ impl FlatMatch {
                 return Err((
                     FlatMatchSetting::Arms,
                     format!(
-                        "a flat match keeps at most {MAX_FLAT_MATCH_ARMS} arms, the most a line of {MAX_LINE_WIDTH} columns shows, and `{arms}` is more"
+                        "a flat match keeps at most {MAX_FLAT_MATCH_ARMS} arms, and `{arms}` is more"
                     ),
                 ));
             }

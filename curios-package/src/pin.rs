@@ -9,9 +9,10 @@ mod tests;
 
 use {
     crate::{
-        Address, Cabinet, Delivered, Delivering, FileHash, MANIFEST, Manifest, Package, Probe,
-        Refused, Row, Step, Target, TreePin, deliver_module, deliver_tree, misshapen,
-        nearest_manifest, plain, published, refuse_led_out, signless, umbrella_over,
+        A_PLAIN_PATH_HAS_NONE, A_ROW_NAMES_A_FILE, Address, Cabinet, Delivered, Delivering,
+        FileHash, MANIFEST, Manifest, Package, Probe, Refused, Row, Step, Target, TreePin,
+        deliver_module, deliver_tree, misshapen, nearest_manifest, plain, published,
+        refuse_led_out, signless, umbrella_over,
     },
     curios_common::{
         Code, DEFECT_LINE, OsError, Report, Source, grown, identity, read_file, read_text,
@@ -361,7 +362,8 @@ fn pin_within(
             |refusal| {
                 Box::new(
                     refusal
-                        .stating("the row is written, and what was fetched for it was taken away before that, by a command that had read the manifest without it")
+                        .stating("the row is written, and what was fetched for it is gone")
+                        .stating("a command that read the manifest without the row removed it")
                         .trying("curios curate"),
                 )
             },
@@ -422,7 +424,7 @@ fn undisturbed(
         true => Ok(()),
         false => Err(Refused::of("pin refusal")
             .stating(format_args!(
-                "writing the {} `{name}` would have changed another row in `{touched}`",
+                "writing the {} `{name}` would change another row in `{touched}`",
                 subject.noun()
             ))
             .stating("nothing was written")
@@ -482,7 +484,8 @@ fn carried_path(path: &Path, name: &str) -> Result<String, Refused> {
         Ok(_) => Ok(spelled.to_string()),
         Err(unplain) => Err(pinned_at()
             .stating(unplain)
-            .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..`, empty segment or leading `/`")),
+            .stating(A_ROW_NAMES_A_FILE)
+            .stating(A_PLAIN_PATH_HAS_NONE)),
     }
 }
 
@@ -670,12 +673,12 @@ fn settled_dependency(
     };
 
     let mut fetched = |url: &str, rev: &str| -> Result<Settled, Box<Report>> {
-        let address =
-            Address::parse(url).map_err(|said| {
-                written.refuse(Refused::saying(said).stating(
-                    "a package on this machine with no revision to pin is named by `--path`",
-                ))
-            })?;
+        let address = Address::parse(url).map_err(|said| {
+            written.refuse(
+                Refused::saying(said)
+                    .stating("name a package on this machine, at no revision, by `--path`"),
+            )
+        })?;
         let (hash, manifest) = deliver_tree(
             cabinet,
             &address,
@@ -751,7 +754,7 @@ fn settled_dependency(
                 written.refuse(
                     Refused::of("missing revision")
                         .stating(format_args!(
-                            "`{name}` is fetched from a repository, which is pinned to a revision"
+                            "`{name}` is fetched from a repository, so its row pins a revision"
                         ))
                         .trying(format!(
                             "curios pin dependency {name} --git {} --rev <REV>",

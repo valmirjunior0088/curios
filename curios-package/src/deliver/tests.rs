@@ -40,7 +40,7 @@ fn a_path_met_twice_is_refused_as_the_trees() {
         let refusal = written(name, ["one", second]).expect_err("the second is refused");
         assert!(
             refusal.starts_with("path collision\n")
-                && refusal.contains(&format!("`{second}` is one name with")),
+                && refusal.contains(&format!("another for one name: `{second}`")),
             "{refusal}"
         );
     }
@@ -61,7 +61,7 @@ fn a_fetcher_the_system_will_not_start_is_told_as_no_more_to_be_had() {
         .expect_err("nothing was fetched");
     let refusal = Report::of(None, refused.said).render();
     assert!(
-        refusal.contains("the system will start no more threads or processes"),
+        refusal.contains("the system starts no more threads or processes"),
         "{refusal}"
     );
     assert!(attempt(io::ErrorKind::NotFound).is_none());

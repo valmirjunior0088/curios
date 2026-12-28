@@ -341,8 +341,8 @@ impl Document {
                     "this manifest declares {package} beside {umbrella}"
                 ))
                 .stating("a manifest is a package or an umbrella, never both")
-                .stating("a package is a namespace for definitions, and an umbrella a namespace for packages")
-                .stating("make an umbrella one directory up, with this package as its first member")
+                .stating("a package holds definitions, and an umbrella holds packages")
+                .stating("make an umbrella one directory up, with this package as a member")
                 .entry([match self.members.is_some() {
                     true => "members",
                     false => "catalog",
@@ -430,7 +430,7 @@ impl Document {
                     Refused::of("missing compiler version")
                         .stating("this umbrella states no `compiler`")
                         .stating(format_args!(
-                            "an umbrella states the one its members inherit, as `compiler = \"{}\"`",
+                            "write it as `compiler = \"{}\"`, and its members inherit it",
                             CompilerVersion::current()
                         ))
                 })?
@@ -715,13 +715,13 @@ impl Delivery {
                 "hash",
                 Refused::of("hash mismatch")
                     .stating(format_args!(
-                        "the foreign module `{name}` at {} is not what it is pinned to",
-                        path.display()
+                        "the foreign module `{name}` is not what its row pins"
                     ))
+                    .stating(format_args!("path: `{}`", path.display()))
                     .stating(format_args!("obtained: {}", Code(&delivered)))
                     .stating(format_args!("expected: {}", Code(&self.hash)))
                     .stating("intended if you rebuilt the module from source you control")
-                    .stating("pay close attention if you did not rebuild it, or a dependency delivered it rather than you building it")
+                    .stating("pay close attention if you did not, or a dependency delivered it")
                     .trying(format!(
                         "{} --refresh",
                         Subject::Foreign(target).invocation(name)
@@ -758,7 +758,9 @@ impl ForeignRow {
                 .stating(format_args!(
                     "or `[foreign.{name}.browser]` for what a browser does"
                 ))
-                .stating("each with a `path` for a file the package carries or a `url` for one it fetches, beside its `hash`"));
+                .stating("each has a `hash`, and either a `path` or a `url`")
+                .stating("a `path` names a file the package carries")
+                .stating("a `url` names one it fetches"));
         }
         let native = native
             .map(|row| row.delivery(name, Target::Native))
@@ -782,7 +784,7 @@ impl ForeignRow {
                 return Err(answer(
                     Refused::of("duplicate answer")
                         .stating(format_args!(
-                            "`{other}` and `{name}` both name an export that answers `{declaration}`"
+                            "two rows answer `{declaration}`: `{other}` and `{name}`"
                         ))
                         .stating("a declaration is answered by one export of one module"),
                 ));
@@ -841,11 +843,10 @@ impl GatewayRow {
                     Refused::of("invalid path")
                         .stating(format_args!("{subject} is read from `{package}`"))
                         .stating(format_args!(
-                            "a page serves nothing kept under a name that begins with a dot, as `{hidden}` does"
+                            "a page serves nothing whose name begins with a dot: `{hidden}`"
                         ))
-                        .stating(format_args!(
-                            "keep it under another name, and the page has it at `{page}` all the same"
-                        )),
+                        .stating("keep the file under another name")
+                        .stating(format_args!("the page still has it at `{page}`")),
                 ));
             }
 
@@ -882,7 +883,8 @@ fn plain_static(path: &str, subject: &str, side: &str) -> Result<PathBuf, Refuse
         unplain => Refused::of("invalid path")
             .stating(format_args!("{subject} has the {side} `{path}`"))
             .stating(unplain)
-            .stating("a `static` entry names a page path and a file of the package, each with no `.`, `..`, empty segment or leading `/`"),
+            .stating("a `static` entry names a page path, and a file inside the package")
+            .stating(A_PLAIN_PATH_HAS_NONE),
     })
 }
 
@@ -916,7 +918,7 @@ fn delivered(
                 .stating(format_args!(
                     "`{name}` names no file in `[foreign.{name}.{target}]`"
                 ))
-                .stating("state `path` for one the package carries, or `url` for one it fetches"));
+                .stating("state a `path` if the package carries it, or a `url` to fetch it"));
         }
     };
 
@@ -947,17 +949,14 @@ fn own_declaration(package: &str, spelled: &str, row: &str) -> Result<String, Re
 
         return Err(match own {
             Some(relative) => Refused::of("unrooted name")
-                .stating(format_args!(
-                    "`{row}` says an export answers `{spelled}`"
-                ))
+                .stating(format_args!("`{row}` says an export answers `{spelled}`"))
                 .stating("a declaration is named from the package's own root")
                 .stating(format_args!("write `{relative}`")),
             None => Refused::of("unknown declaration")
-                .stating(format_args!(
-                    "`{row}` says an export answers `{spelled}`"
-                ))
+                .stating(format_args!("`{row}` says an export answers `{spelled}`"))
                 .stating(format_args!("that is no declaration of `/{package}`"))
-                .stating("a module answers its own package's declarations, each named from the package's root")
+                .stating("a module answers the declarations of its own package alone")
+                .stating("each is named from the package's root")
                 .stating(format_args!(
                     "`digest/sha256` names `/{package}/digest/sha256`"
                 )),
@@ -977,7 +976,8 @@ fn plain_relative(path: &str, subject: &str) -> Result<PathBuf, Refused> {
         Refused::of("invalid path")
             .stating(format_args!("`{subject}` names the module `{path}`"))
             .stating(unplain)
-            .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..`, empty segment or leading `/`")
+            .stating(A_ROW_NAMES_A_FILE)
+            .stating(A_PLAIN_PATH_HAS_NONE)
             .value(["path"])
     })
 }
@@ -1000,15 +1000,23 @@ impl fmt::Display for Unplain {
         match self {
             Self::Empty => formatter.write_str("it is empty"),
             Self::Rooted => formatter.write_str("its leading `/` is no plain relative path"),
-            Self::EmptySegment => formatter.write_str(
-                "its empty segment, between two `/` or after the last, is no plain relative path",
-            ),
+            Self::EmptySegment => {
+                formatter.write_str("it has an empty segment, between two `/` or after the last")
+            }
             Self::Relative(segment) => {
                 write!(formatter, "its `{segment}` is no plain relative path")
             }
         }
     }
 }
+
+/// How a row names a file of its package, as each refusal of the path it names says it.
+pub const A_ROW_NAMES_A_FILE: &str =
+    "a row names a file of the package by its path from the manifest";
+
+/// What no path [`plain`] takes holds, as each refusal of one says it.
+pub const A_PLAIN_PATH_HAS_NONE: &str =
+    "such a path has no `.`, no `..`, no empty segment, no leading `/`";
 
 /// `spelled` as a path inside a package, read by its `/`-separated segments, or what makes it none.
 ///
@@ -1066,7 +1074,8 @@ impl ExecutableRow {
                     "the executable `{name}` is compiled from `{spelled}`"
                 ))
                 .stating(unplain)
-                .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..`, empty segment or leading `/`")
+                .stating(A_ROW_NAMES_A_FILE)
+                .stating(A_PLAIN_PATH_HAS_NONE)
                 .value(["path"])
         })?;
 
@@ -1115,8 +1124,9 @@ fn without_library_rows(
     match dependencies.keys().next() {
         Some(row) if name == SYNTAX.roots.std => Err(Refused::of("misplaced dependency")
             .stating(format_args!(
-                "`{name}` is the standard library, which every package is compiled over, so it depends on none"
+                "`{name}` is the standard library, and depends on no package"
             ))
+            .stating("every package is compiled over it")
             .stating("delete the row, or give the package another name")
             .under(["dependencies", row.as_str()])),
         _ => Ok(()),
@@ -1131,7 +1141,7 @@ fn dependency_name(written: &str) -> Result<String, Refused> {
     if name == SYNTAX.roots.std {
         return Err(Refused::of("reserved name")
             .stating(format_args!(
-                "`{name}` is the standard library, which every package reaches without a row"
+                "`{name}` is the standard library, and needs no row"
             ))
             .stating("delete the row"));
     }

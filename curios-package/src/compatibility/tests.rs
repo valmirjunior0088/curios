@@ -43,8 +43,8 @@ fn a_compiler_version_is_bare_or_a_minimum_and_no_other_range() {
             .said
             .to_string();
         assert!(
-            error.contains("`compiler` is a SemVer version such as")
-                && error.contains("or a minimum, `\">= "),
+            error.contains("`compiler` is a SemVer version, such as")
+                && error.contains("or it is a minimum, such as `\">= "),
             "{error}"
         );
     }

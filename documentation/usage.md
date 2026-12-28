@@ -237,13 +237,15 @@ What a command refuses before it compiles anything is a report of the same form:
 
 ```text
 hash mismatch
-│  the dependency `json` was fetched from `https://example.org/json` at `v1.2`
+│  the dependency `json` is not what its row pins
+│  git: `https://example.org/json`
+│  rev: `v1.2`
 │  obtained: `c1:9f3c…:5d1e…`
 │  expected: `c1:ab12…:5d1e…`
 │  intended if this row pins a branch or a tag, and it has moved
-│  pay close attention if this row pins a commit, which should not move
-│  a tree that changed under one means its history was rewritten
-│  intended too if the pin was derived from a checkout that converted the tree's files, by their line endings or a filter, since a delivery reads them as committed
+│  intended too if the pin was taken from a checkout, not by a fetch
+│  a checkout may convert line endings, which a fetch never does
+│  pay close attention if it pins a commit: its history was rewritten
 │
 │  7 │ json = { git = "https://example.org/json", rev = "v1.2", hash = "c1:ab12…:5d1e…" }
 │    │ ^^^^
@@ -507,7 +509,7 @@ The row is the subject, by its name, beside the address it is fetched from where
 sha2 (https://example.org/libsha2.wasm)
 ├─ deliver; 12,484 bytes, a WebAssembly module
 │    exports: alloc, memory, SHA256_Digest
-│    nothing verified this download — the hash below is derived from it, not checked against it
+│    nothing verified this download, and its hash is taken from it
 └─ pin; recorded
      url: https://example.org/libsha2.wasm
      hash: f1:93a44bbb96c751218e4c00d479e4c14358122a389acca16205b1e4d0dc5f9476

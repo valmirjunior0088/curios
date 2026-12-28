@@ -344,10 +344,11 @@ fn asked_of_a_network(
         Refused::of("address of no network")
             .stating(format_args!("{fetched} is fetched from `{url}`"))
             .stating(format_args!(
-                "`{package}` was delivered, and what its rows name is fetched over a network alone, by one of {over}"
+                "`{package}` was delivered, so its rows fetch over a network alone"
             ))
-            .stating("any other address names a place on the machine that fetches, which a publisher cannot know")
-            .stating("a row of this project's own with the same `hash` is fetched in its place"),
+            .stating(format_args!("such an address begins with one of: {over}"))
+            .stating("any other names a place on your machine, unknown to its publisher")
+            .stating("a row of your own with the same `hash` is fetched in its place"),
     ))
 }
 
@@ -571,15 +572,16 @@ fn accept_module(delivered: &FileHash, acquisition: &ModuleAcquisition) -> Resul
         // The same two conditions `Delivery::bytes` states, with the likely one inverted: bytes that arrived from elsewhere changed without you, where bytes you build change because you built them.
         let refused = Refused::of("hash mismatch")
             .stating(format_args!(
-                "the foreign module `{}` of `{}` was fetched from `{}`",
-                acquisition.name, acquisition.package, acquisition.url
+                "the foreign module `{}` of `{}` is not what its row pins",
+                acquisition.name, acquisition.package
             ))
+            .stating(format_args!("url: `{}`", acquisition.url))
             .stating(format_args!("obtained: {}", Code(delivered)))
             .stating(format_args!("expected: {}", Code(&acquisition.hash)))
-            .stating("intended if the publisher re-cut this version and said so, or you repointed this row yourself")
+            .stating("intended if the publisher said it re-cut this version")
+            .stating("or if you changed the row yourself")
             .stating("pay close attention if nothing announced a change")
-            .stating("an artifact replaced in place, under a version already published, is what a compromised release looks like")
-            .stating("this hash is the only thing that noticed");
+            .stating("a published file that changed may be a compromised release");
 
         return Err(acquisition.written.refuse_at(
             "hash",
@@ -635,10 +637,8 @@ fn accept(delivered: &TreeHash, acquisition: &Acquisition) -> Result<(), Box<Rep
 
     let compared = |refused: Refused| {
         refused
-            .stating(format_args!(
-                "the dependency `{}` was fetched from `{}` at `{rev}`",
-                acquisition.name, acquisition.url
-            ))
+            .stating(format_args!("git: `{}`", acquisition.url))
+            .stating(format_args!("rev: `{rev}`"))
             .stating(format_args!(
                 "obtained: {}",
                 Code(TreePin::of(delivered.clone(), rev))
@@ -650,11 +650,14 @@ fn accept(delivered: &TreeHash, acquisition: &Acquisition) -> Result<(), Box<Rep
         // The row says of itself that it was edited by half, so nothing is said of a history rewritten.
         Err(said) => compared(Refused::saying(said)),
         // The two conditions the module refusals state, with the discriminator a *tree* has and a file does not: what the row pins decides whether the delivery could have moved at all.
-        Ok(()) => compared(Refused::of("hash mismatch"))
-            .stating("intended if this row pins a branch or a tag, and it has moved")
-            .stating("pay close attention if this row pins a commit, which should not move")
-            .stating("a tree that changed under one means its history was rewritten")
-            .stating("intended too if the pin was derived from a checkout that converted the tree's files, by their line endings or a filter, since a delivery reads them as committed"),
+        Ok(()) => compared(Refused::of("hash mismatch").stating(format_args!(
+            "the dependency `{}` is not what its row pins",
+            acquisition.name
+        )))
+        .stating("intended if this row pins a branch or a tag, and it has moved")
+        .stating("intended too if the pin was taken from a checkout, not by a fetch")
+        .stating("a checkout may convert line endings, which a fetch never does")
+        .stating("pay close attention if it pins a commit: its history was rewritten"),
     };
 
     let mended = acquisition.keeper.mend(refused, || {

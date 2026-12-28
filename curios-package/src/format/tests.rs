@@ -131,7 +131,7 @@ fn a_flat_match_past_its_lines_or_of_no_arms_is_refused() {
     for (stated, refused) in [
         (
             "line-width = 50\nflat-match-width = 70\n",
-            "a flat match's width is at most the line width, and `70` is past `50`",
+            "a flat match is no wider than a line, and `70` is past `50`",
         ),
         ("flat-match-width = 101\n", "`101` is past `100`"),
         ("flat-match-arms = 0\n", "a flat match keeps at least 1 arm"),

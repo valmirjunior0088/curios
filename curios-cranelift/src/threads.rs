@@ -41,7 +41,7 @@ fn pool() -> Result<Arc<ThreadPool>, Stop> {
         Stop::of(
             "host failure",
             format_args!(
-                "the machine starts the compiler no thread to compile on: {}",
+                "the machine starts the compiler no thread to compile on\n{}",
                 Unstarted(&error)
             ),
         )

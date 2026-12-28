@@ -28,7 +28,7 @@ fn a_dependency_named_as_the_standard_library_is_refused() {
     ] {
         let refusal = refuse(manifest);
         assert!(
-            refusal.contains("reserved name") && refusal.contains("reaches without a row"),
+            refusal.contains("reserved name") && refusal.contains("needs no row"),
             "{manifest}: {refusal}"
         );
     }
@@ -48,7 +48,8 @@ fn a_dependency_of_the_standard_library_is_refused() {
         let refused = refused(&format!("name = \"std\"\n[dependencies]\n{row}"));
         let refusal = refused.said.to_string();
         assert!(
-            refusal.contains("misplaced dependency") && refusal.contains("so it depends on none"),
+            refusal.contains("misplaced dependency")
+                && refusal.contains("and depends on no package"),
             "{row}: {refusal}"
         );
         assert_eq!(

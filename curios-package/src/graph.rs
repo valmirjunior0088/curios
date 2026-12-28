@@ -122,7 +122,8 @@ impl Delivered {
                 .stating(format_args!(
                     "{delivered}, and its row `{name}` states {uncovered}"
                 ))
-                .stating("a delivered package depends on what its hash covers: a `git` row, or a `path` inside its tree")
+                .stating("a delivered package depends only on what its hash covers")
+                .stating("that is a `git` row, or a `path` inside its tree")
                 .stating(format_args!("`{package}`'s manifest is its publisher's")),
         ))
     }
@@ -423,11 +424,8 @@ impl Walk<'_> {
             written.refuse(
                 Refused::of("no umbrella")
                     .stating(format_args!("this row states `{marker} = true`"))
-                    .stating(format_args!(
-                        "no umbrella governs `{}`",
-                        dependent.name
-                    ))
-                    .stating("a marker is answered by the umbrella whose `members` list the package that wrote it"),
+                    .stating(format_args!("no umbrella governs `{}`", dependent.name))
+                    .stating("the umbrella that lists this package in `members` would answer it"),
             )
         };
 

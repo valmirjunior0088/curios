@@ -28,7 +28,8 @@ impl Address {
             }
             _ => Err({
                 let mut said = Said::line("address with no protocol");
-                said.stating("an address names one, as `https://example.org/json` and `file:///home/me/json` do");
+                said.stating("write one, as in `https://example.org/json`");
+                said.stating("a file on this machine is `file:///home/me/json`");
                 said
             }),
         }

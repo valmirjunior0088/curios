@@ -461,7 +461,7 @@ fn a_default_naming_the_absent_own_executable_names_the_file_that_would_declare_
 
     let refusal = entry(None, &root).expect_err("no exe.crs to mean");
     assert!(
-        refusal.starts_with("unknown executable\n│  `app` has no executable of its own\n│  no `exe.crs` sits beside the manifest, and no `[executables]` key declares one by that name\n│  it declares: `serve`\n"),
+        refusal.starts_with("unknown executable\n│  `app` has no executable of its own\n│  no `exe.crs` sits beside the manifest\n│  no key of `[executables]` has that name\n│  it declares: `serve`\n"),
         "{refusal}"
     );
 
@@ -973,7 +973,7 @@ fn a_package_that_holds_nothing_is_refused_where_it_is_asked_of_entire() {
 
     let refusal = entire().parts().err().expect("it holds nothing").render();
     assert!(
-        refusal.starts_with("empty package\n│  `app` holds no library and declares no executable\n│  `lib.crs` is its library and `exe.crs` its executable, each beside the manifest\n"),
+        refusal.starts_with("empty package\n│  `app` holds no library and declares no executable\n│  its library would be `lib.crs`, and its executable `exe.crs`\n│  each stands beside the manifest\n"),
         "{refusal}"
     );
 

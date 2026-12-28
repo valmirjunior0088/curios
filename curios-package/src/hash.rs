@@ -224,14 +224,17 @@ fn collect(
     if let Some(place) = standing(directory, &[PRODUCTS])? {
         return Err(Refused::of("products in a tree")
             .stating("a delivered tree may hold none")
-            .stating(format_args!("`{PRODUCTS}` is what the toolchain makes of a package, and an earlier compiler may have made it here"))
+            .stating(format_args!(
+                "`{PRODUCTS}` is what the toolchain makes of a package"
+            ))
+            .stating("an earlier compiler may have made it here")
             .about_path(&place));
     }
     for names in REPOSITORY_SIGNS {
         if let Some(sign) = standing(directory, names)? {
             return Err(Refused::of("repository in a tree")
                 .stating("a delivered tree may hold none")
-                .stating("a package is delivered as its sources, and a repository is none of them")
+                .stating("a package is delivered as its sources, and this is a repository")
                 .about_path(&sign));
         }
     }
@@ -248,16 +251,14 @@ fn collect(
             return Err(Refused::of("symbolic link")
                 .stating("a delivered tree may hold none")
                 .stating("following one reaches outside the tree")
-                .stating(
-                    "recording one hashes a path whose meaning depends on where it is unpacked",
-                )
+                .stating("where one leads depends on where the tree is unpacked")
                 .about_path(&path));
         }
 
         if !kind.is_dir() && !kind.is_file() {
             return Err(Refused::of("special file")
                 .stating("a delivered tree may hold none")
-                .stating("this is neither a regular file nor a directory, so it holds no contents to hash")
+                .stating("this is neither a file nor a directory, so it has nothing to hash")
                 .about_path(&path));
         }
 
@@ -299,9 +300,8 @@ fn standing(directory: &Path, names: &[&str]) -> Result<Option<PathBuf>, Box<Rep
 fn spelled(name: &OsStr, path: &Path) -> Result<String, Box<Report>> {
     name.to_str().map(str::to_string).ok_or_else(|| {
         Refused::of("invalid name")
-            .stating("this file is named by bytes that spell no UTF-8, and a delivered tree may hold none")
-            .stating("the hash spells every path in UTF-8 whatever the platform")
-            .stating("a name it cannot spell is one it cannot verify")
+            .stating("the name of this file is not UTF-8")
+            .stating("a tree's hash covers its files' names, and reads them as UTF-8")
             .about_path(path)
     })
 }
@@ -356,7 +356,7 @@ impl TreePin {
                 Code(format!("{spelling:?}"))
             ));
             said.stating(format_args!(
-                "what stands after the tree's digest is the mark of the `rev` it was taken at, {MARK_DIGITS} lowercase hex digits"
+                "a `rev`'s mark is {MARK_DIGITS} lowercase hex digits, after the tree's digest"
             ));
             said.stating("leave it out, and `curios curate` says what it is");
             return Err(said);

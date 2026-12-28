@@ -338,7 +338,7 @@ impl<H: fmt::Display> Unheld<H> {
                 Refused::of("hash mismatch")
                     .stating(fetched)
                     .stating(format_args!(
-                        "the {filed} filed for it in the cabinet no longer hashes to its name"
+                        "the {filed} filed for it no longer hashes to its name"
                     ))
                     .stating(format_args!("obtained: {}", Code(&found)))
                     .stating(format_args!("expected: {}", Code(expected)))

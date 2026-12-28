@@ -91,7 +91,7 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
         );
         assert!(refusal.contains(mended), "{refusal}");
         assert!(
-            refusal.contains("intended too if the pin was derived from a checkout that converted the tree's files"),
+            refusal.contains("intended too if the pin was taken from a checkout, not by a fetch"),
             "a pin read from a converting checkout is mended as one that moved: {refusal}"
         );
         assert_eq!(refusal.contains("try;"), keeper == Keeper::Pin, "{refusal}");
@@ -470,7 +470,7 @@ fn a_revision_the_remote_does_not_hold_is_refused_naming_the_revision() {
 
     assert!(refusal.contains(absent), "{refusal}");
     assert!(
-        !refusal.contains("not what it is pinned to"),
+        !refusal.contains("is not what its row pins"),
         "the fault is the revision, not the hash: {refusal}"
     );
 }
@@ -918,17 +918,17 @@ fn two_paths_that_clash_are_refused_naming_both() {
         (
             [file("README.md"), file("readme.md")],
             ["README.md", "readme.md"],
-            "`README.md` and `readme.md` are one name",
+            "are one name: `README.md` and `readme.md`",
         ),
         (
             [directory("Docs"), directory("docs")],
             ["Docs/x", "docs/x"],
-            "`Docs` and `docs` are one name",
+            "are one name: `Docs` and `docs`",
         ),
         (
             [file("\u{c9}t\u{e9}"), file("\u{e9}t\u{e9}")],
             ["\u{c9}t\u{e9}", "\u{e9}t\u{e9}"],
-            "`\u{c9}t\u{e9}` and `\u{e9}t\u{e9}` are one name",
+            "are one name: `\u{c9}t\u{e9}` and `\u{e9}t\u{e9}`",
         ),
         // `é` as an `e` with an accent after it: beside `É` as one scalar, which is one with it by both rules at once and by neither alone, and beside `é` as one scalar, which prints as it does.
         (
@@ -939,13 +939,17 @@ fn two_paths_that_clash_are_refused_naming_both() {
         (
             [directory("e\u{301}"), directory("\u{e9}")],
             ["e\u{301}/x", "\u{e9}/x"],
-            "`e\u{301}` and `\u{e9}` are one name in two spellings",
+            "take these for one name: `e\u{301}` and `\u{e9}`",
         ),
-        ([file("a"), file("a")], ["a", "a"], "`a` names two entries"),
+        (
+            [file("a"), file("a")],
+            ["a", "a"],
+            "two entries of one name: `a`",
+        ),
         (
             [file("a"), directory("a")],
             ["a", "a/x"],
-            "`a` names two entries",
+            "two entries of one name: `a`",
         ),
     ] {
         let tree = object(&origin, &["mktree"], &listed.concat());
@@ -959,7 +963,7 @@ fn two_paths_that_clash_are_refused_naming_both() {
 
         assert!(refusal.starts_with("path collision\n"), "{refusal}");
         assert!(
-            refusal.contains(&format!("holds `{first}` and `{second}`")),
+            refusal.contains(&format!("the tree holds: `{first}`\n│  and: `{second}`\n")),
             "{refusal}"
         );
         assert!(refusal.contains(clash), "{refusal}");

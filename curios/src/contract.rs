@@ -554,7 +554,7 @@ impl Contract {
             (false, WrittenIn::CoreText) => Err(Refused::of("not read here")
                 .stating(format_args!("`{}` reads no Curios/Core", self.command))
                 .stating(format_args!(
-                    "a `.{}` file is Curios/Core, which `check` checks and `format` formats",
+                    "a `.{}` file is Curios/Core, read by `check` and by `format`",
                     WrittenIn::CoreText.extension()
                 ))
                 .trying(format!("curios check {}", path.display()))
@@ -572,7 +572,7 @@ impl Contract {
                 .stating("`--core` says the text on standard input is Curios/Core")
                 .stating(match spelling {
                     Spelling::Sought(Sought::File(_)) => format!(
-                        "a file says what it is written in by its name: a `.{}` is Curios/Core",
+                        "a file's name says what it is written in: `.{}` is Curios/Core",
                         WrittenIn::CoreText.extension()
                     ),
                     Spelling::Sought(Sought::Name(name)) => {

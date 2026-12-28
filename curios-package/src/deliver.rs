@@ -80,12 +80,13 @@ pub fn deliver_tree<T>(
         if held != hash {
             return Err(written.refuse(
                 Refused::of("unwritable cabinet")
-                    .stating(format_args!(
-                        "the tree fetched from `{url}` at `{rev}` is held otherwise by this file system than its commit names it"
-                    ))
+                    .stating("this file system does not keep the names the commit gives its files")
+                    .stating(format_args!("git: `{url}`"))
+                    .stating(format_args!("rev: `{rev}`"))
                     .stating(format_args!("obtained: {}", Code(&held)))
                     .stating(format_args!("expected: {}", Code(&hash)))
-                    .stating("a file system that respells a name, as HFS+ stores each one decomposed, or takes two names for one, as one that folds case does, holds another tree than the commit names"),
+                    .stating("some file systems respell a name, as HFS+ does")
+                    .stating("some take two names for one, by ignoring case"),
             ));
         }
         let read = read(&tree);
@@ -280,7 +281,7 @@ fn transport_module(scratch: &Path, url: &Address, subject: &str) -> Result<(), 
     Err(Refused::of("no fetcher")
         .stating(format_args!("{subject} is fetched from `{url}`"))
         .stating("neither `curl` nor `wget` is on `PATH`")
-        .stating("this toolchain reaches the network through whichever of them is installed"))
+        .stating("install either one, and this toolchain fetches through it"))
 }
 
 /// Ask `git` for `rev` of `url`, fetched into `scratch`, and list the files of the commit it names, sorted by path as [`TreeHashing`] takes them, beside the `git` that reads their blobs.
@@ -483,16 +484,20 @@ impl Git {
                 let path = str::from_utf8(path).map_err(|_| {
                     Refused::of("invalid name")
                         .stating(format_args!(
-                            "the tree fetched from `{url}` at `{rev}` names a file by bytes that spell no UTF-8, `{}`",
+                            "the name of a file is not UTF-8: `{}`",
                             String::from_utf8_lossy(path)
                         ))
-                        .stating("the hash spells every path in UTF-8 whatever the platform, and a name it cannot spell is one it cannot verify")
+                        .stating(format_args!("git: `{url}`"))
+                        .stating(format_args!("rev: `{rev}`"))
+                        .stating("a tree's hash covers its files' names, and reads them as UTF-8")
                 })?;
                 if let Err(unplain) = plain(path) {
                     return Err(Refused::of("invalid path")
                         .stating(holding(path))
                         .stating(unplain)
-                        .stating("a delivered tree names each file by its path from the tree's root"));
+                        .stating(
+                            "a delivered tree names each file by its path from the tree's root",
+                        ));
                 }
 
                 match str::from_utf8(head)
@@ -508,11 +513,12 @@ impl Git {
                         .stating(holding(path))
                         .stating("a delivered tree may hold none")
                         .stating("following one reaches outside the tree")
-                        .stating("recording one hashes a path whose meaning depends on where it is unpacked")),
+                        .stating("where one leads depends on where the tree is unpacked")),
                     ["160000", "commit", _] => Err(Refused::of("submodule")
                         .stating(holding(path))
                         .stating("a delivered tree may hold none")
-                        .stating("a submodule's files are another repository's commit, which the tree's hash does not cover")),
+                        .stating("a submodule's files are those of another repository")
+                        .stating("the tree's hash does not cover them")),
                     _ => Err(unlisted(entry)),
                 }
             })
@@ -521,38 +527,50 @@ impl Git {
         if let Some(clash) = clashing(&files) {
             let [first, second] = clash.files;
             let [one, other] = clash.places;
-            let refused = Refused::of("path collision").stating(format_args!(
-                "the tree fetched from `{url}` at `{rev}` holds `{first}` and `{second}`"
-            ));
-            return Err(match one == other {
-                true => refused.stating(format_args!(
-                    "`{one}` names two entries, and a path names one file or one directory"
-                )),
-                false => match case_folded(one) == case_folded(other) {
-                    true => refused.stating(format_args!(
-                        "`{one}` and `{other}` are one name once case is folded, and a file system that folds case may hold only one of them"
+            let refused = Refused::of("path collision");
+            let (refused, rule) = match one == other {
+                true => (
+                    refused.stating(format_args!(
+                        "the tree holds two entries of one name: `{one}`"
                     )),
-                    // The two may print alike, so each is told by its scalars as well.
-                    false => refused
-                        .stating(format_args!(
-                            "`{one}` and `{other}` are one name in two spellings, and a file system that takes them for one may hold only one of them"
-                        ))
-                        .stating(format_args!(
-                            "the first is written `{}`, and the second `{}`",
-                            one.escape_default(),
-                            other.escape_default()
+                    "a path names one file or one directory",
+                ),
+                false => (
+                    match case_folded(one) == case_folded(other) {
+                        true => refused.stating(format_args!(
+                            "where case is ignored, these are one name: `{one}` and `{other}`"
                         )),
-                }
-                .stating("a delivered tree may hold no such pair on any machine, so that one pinned here can be fetched there"),
-            });
+                        // The two may print alike, so each is told by its scalars as well.
+                        false => refused
+                            .stating(format_args!(
+                                "some file systems take these for one name: `{one}` and `{other}`"
+                            ))
+                            .stating(format_args!(
+                                "the first is written `{}`, and the second `{}`",
+                                one.escape_default(),
+                                other.escape_default()
+                            )),
+                    },
+                    "a delivered tree has to fit any machine, so it holds no such pair",
+                ),
+            };
+            return Err(refused
+                .stating(format_args!("git: `{url}`"))
+                .stating(format_args!("rev: `{rev}`"))
+                .stating(format_args!("the tree holds: `{first}`"))
+                .stating(format_args!("and: `{second}`"))
+                .stating(rule));
         }
 
         if let Some(place) = products_in(&files) {
             return Err(Refused::of("products in a tree")
                 .stating(holding(place))
                 .stating("a delivered tree may hold none")
-                .stating(format_args!("`{PRODUCTS}` is what the toolchain makes of a package"))
-                .stating("a package is delivered as its sources, so its author removes it from the commit"));
+                .stating(format_args!(
+                    "`{PRODUCTS}` is what the toolchain makes of a package"
+                ))
+                .stating("a package is delivered as its sources")
+                .stating("its author has to remove this from the commit"));
         }
 
         if let Some(signs) = repository_in(&files) {
@@ -562,9 +580,12 @@ impl Git {
                 .collect::<Vec<_>>()
                 .join(" and ");
             return Err(Refused::of("repository in a tree")
-                .stating(format_args!("the tree fetched from `{url}` at `{rev}` holds {spelled}"))
+                .stating(format_args!(
+                    "the tree fetched from `{url}` at `{rev}` holds {spelled}"
+                ))
                 .stating("a delivered tree may hold none")
-                .stating("a package is delivered as its sources, so its author removes it from the commit"));
+                .stating("a package is delivered as its sources")
+                .stating("its author has to remove this from the commit"));
         }
 
         Ok(files)
@@ -598,10 +619,10 @@ impl Git {
         let taken = |file: &Committed| {
             Refused::of("path collision")
                 .stating(format_args!(
-                    "`{}` is one name with another path of the tree on this file system",
+                    "this file system takes this path and another for one name: `{}`",
                     file.path
                 ))
-                .stating("a file system may take two names for one by a rule of its own, so the package's author renames one of the two")
+                .stating("the package's author has to rename one of the two")
         };
 
         self.blobs(files, (), |(), file, _, blob| {
@@ -700,7 +721,9 @@ impl Git {
                 .map_err(|error| {
                     Stopped::Refused(
                         Refused::of("fetch failed")
-                            .stating("`git cat-file --batch` could not be asked for every file of the tree")
+                            .stating(
+                                "could not ask `git cat-file --batch` for every file of the tree",
+                            )
                             .stating(OsError(&error)),
                     )
                 })?;
@@ -948,15 +971,15 @@ impl Probe {
         let (kind, magic) = match (target, wasm) {
             (Target::Native, true) => ("a WebAssembly module".to_string(), true),
             (Target::Native, false) => (
-                "not a WebAssembly module — its first bytes are not the `\\0asm` magic".to_string(),
+                "no WebAssembly module: its first bytes are not `\\0asm`".to_string(),
                 false,
             ),
             (Target::Browser, true) => (
-                "a WebAssembly module, which a browser does not link: a provider's `browser` table names a JavaScript gateway".to_string(),
+                "a WebAssembly module, where a JavaScript gateway goes".to_string(),
                 false,
             ),
             (Target::Browser, false) => (
-                "a JavaScript gateway, whose exports are held to the row where the page loads it".to_string(),
+                "a JavaScript gateway, checked where the page loads it".to_string(),
                 false,
             ),
         };

@@ -156,8 +156,9 @@ pub fn refuse_links(
 /// The refusal of the link at `at`, `elsewhere` saying how what stands there is put in another place.
 fn linked(at: &Path, elsewhere: &str) -> Box<Report> {
     Refused::of("symbolic link")
-        .stating("a command writes here and removes what it wrote, and a link leads both elsewhere")
-        .stating("it may have come with the project: `git` checks out the links a commit holds")
+        .stating("a command writes here, and removes what it wrote")
+        .stating("a link leads both somewhere else")
+        .stating("the project may have brought it, since `git` checks out links")
         .stating(elsewhere)
         .about_path(at)
 }

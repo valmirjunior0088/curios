@@ -61,7 +61,8 @@ impl FormatSettings {
                             owner.display()
                         ))
                         .stating("a flag does not override it")
-                        .stating("write the setting under its `[format]` table, or format the text through standard input, which no manifest governs")
+                        .stating("write it under `[format]` in that manifest")
+                        .stating("or format the text through standard input")
                         .about_named(flag));
                 }
                 stated.cloned().unwrap_or_default()

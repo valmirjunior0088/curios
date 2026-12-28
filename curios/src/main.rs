@@ -182,7 +182,7 @@ fn described(tree: &mut Tree, probe: &Probe) {
     // Only for a fetch. A module the package carries is a file already in the project; one that came over the wire is vouched for by nothing until this row says what it must hash to.
     if probe.fetched {
         beneath.push(Piece::from(
-            "nothing verified this download — the hash below is derived from it, not checked against it",
+            "nothing verified this download, and its hash is taken from it",
         ));
     }
     let delivered = format!("{} bytes, {}", grouped(probe.bytes), probe.kind);

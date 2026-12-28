@@ -291,7 +291,7 @@ impl Carriers {
 /// What a session ends with where the system starts it no thread, `error` being what the system said.
 fn unstarted(error: io::Error) -> String {
     format!(
-        "no thread could be started for the session: {}",
+        "no thread could be started for the session\n{}",
         Unstarted(&error)
     )
 }

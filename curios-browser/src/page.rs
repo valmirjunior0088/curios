@@ -178,15 +178,13 @@ impl Claims {
                 return Ok(());
             }
             Some((held, holder)) if held == path => {
-                said.stating(format_args!(
-                    "the page path `{path}` is claimed by {holder} and by {claimant}"
-                ));
+                said.stating(format_args!("claimed by {holder}: `{path}`"));
+                said.stating(format_args!("claimed by {claimant}: `{path}`"));
                 said.stating("a page holds one file at a path");
             }
             Some((held, holder)) => {
-                said.stating(format_args!(
-                    "the page path `{path}` is claimed by {claimant}, and `{held}` by {holder}"
-                ));
+                said.stating(format_args!("claimed by {claimant}: `{path}`"));
+                said.stating(format_args!("claimed by {holder}: `{held}`"));
                 said.stating("a page holds a file at a path or files beneath it, not both");
             }
         }
