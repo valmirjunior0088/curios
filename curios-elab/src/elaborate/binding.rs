@@ -285,7 +285,7 @@ pub fn elaborate_num_lit(
 
     let intrinsic = match (realize(num_lit, &target)?, num_lit) {
         (Some(intrinsic), _) => intrinsic,
-        // A concrete expected type that is none of the literal's own. An unsigned numeral is a call of `/std/ops/Number`'s method there, where the type has a witness of it ([`numbered`]). Any other — a type with none, or `Nat` for a negative literal — has no realization: report against the literal's own shape, through the rendering every mismatch gets. Built from the raw expected term, the report would name the placeholder an operator's operand type arrives through rather than its solution: `"a" + 1` would refuse `1` against `?`.
+        // A concrete expected type that is none of the literal's own. An unsigned numeral is a call of `/std/ops/Number`'s method there, where the type has a witness of it ([`numbered`]). Any other — a type with none, or `Nat` for a negative literal — has no realization: report against the literal's own shape, through the rendering every mismatch gets, and hand it the number the literal is, so a function whose claim that number meets is named. Built from the raw expected term, the report would name the placeholder an operator's operand type arrives through rather than its solution: `"a" + 1` would refuse `1` against `?`.
         (None, LoweredNumLit::Number(numeral)) => {
             if let Numeral::Natural(natural) = numeral
                 && let Some(call) = numbered(context, natural, &Term::from(target), term)?
@@ -293,7 +293,15 @@ pub fn elaborate_num_lit(
                 return elaborate(context, &call, mode);
             }
             let inferred = numeral_default(context, [num_lit])?;
-            return Err(mismatch_at(context, term, None, &inferred, expected, None));
+            let given = Term::intrinsic(defaulted(numeral));
+            return Err(mismatch_at(
+                context,
+                term,
+                Some(&given),
+                &inferred,
+                expected,
+                None,
+            ));
         }
         // Everything else — the `Char` default, an expected `/std/Char`, an unsolved metavariable, or a genuine mismatch — is answered by the certified value itself: elaborating it infers the `Char` struct type, solves a waiting metavariable to it, and reports any mismatch against the type the literal has.
         (None, LoweredNumLit::Character(character)) => {

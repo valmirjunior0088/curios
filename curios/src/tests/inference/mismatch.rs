@@ -16,6 +16,8 @@ fn handed(held: &str, given: &str, due: &str) -> String {
 }
 
 /// The function is had from the module of either type, and where none answers the type due the one that answers a type holding it is named, with that type. So is it beside one that takes every value to the type due, which answers something else for a value that has none: `of_bytes_lossy`, `Json/Number/exponent` and `Weekday/of_days_from_monday`. What is named compiles in the place of the value.
+///
+/// A numeral is the number it spells: one that `of` takes is told of `of`, and one past its limit of what decides it.
 #[test]
 fn a_mismatch_names_the_one_function_that_makes_the_type_due() {
     for (held, given, due, function, answer) in [
@@ -60,6 +62,34 @@ fn a_mismatch_names_the_one_function_that_makes_the_type_due() {
             "/std/time/Weekday",
             "/std/time/Weekday/try_of_nat",
             "/std/Option(/std/time/Weekday)",
+        ),
+        (
+            "/std/Nat",
+            "80",
+            "/std/tcp/Port",
+            "/std/tcp/Port/of",
+            "/std/tcp/Port",
+        ),
+        (
+            "/std/Nat",
+            "80800",
+            "/std/tcp/Port",
+            "/std/tcp/Port/try_of",
+            "/std/Option(/std/tcp/Port)",
+        ),
+        (
+            "/std/Nat",
+            "9600",
+            "/std/Serial/Baud",
+            "/std/Serial/Baud/of",
+            "/std/Serial/Baud",
+        ),
+        (
+            "/std/Nat",
+            "404",
+            "/std/http/Status",
+            "/std/http/Status/of",
+            "/std/http/Status",
         ),
         (
             "/std/List(/std/Nat)",
@@ -143,6 +173,14 @@ fn a_mismatch_computes_no_value_it_is_about() {
             "{value}: {report}"
         );
     }
+}
+
+/// A numeral that the one function refuses is told of nothing where no other decides it: no status is `1000`, and none answers whether a number is one.
+#[test]
+fn a_numeral_the_one_function_refuses_is_told_of_nothing() {
+    let report = error(&handed("/std/Nat", "1000", "/std/http/Status"));
+    assert!(report.contains("type mismatch"), "{report}");
+    assert!(!report.contains("makes it a"), "{report}");
 }
 
 /// A function whose claim about the value takes more than a report may spend is not known to take it or to refuse it, so nothing is named, and the one that would answer a `Result` of a text that is plainly a URL least of all.
