@@ -166,9 +166,6 @@ impl<'a> Standing<'a> {
             .map(|classified| &classified.applications)
             .filter(|applications| !applications.states_nothing());
         let vectors = classified.map(|classified| &classified.vectors);
-        let variances = vectors.map_or(&[][..], |vectors| &vectors.variances);
-        let field_variances = vectors.map_or(&[][..], |vectors| &vectors.field_variances);
-        let parameter_field = vectors.and_then(|vectors| vectors.parameter_field);
         match place {
             Place::Let(at) => {
                 let definition = item.definition_at(at);
@@ -182,9 +179,7 @@ impl<'a> Standing<'a> {
                     universe_context: &definition.universe_context,
                     totality,
                     applications,
-                    variances,
-                    field_variances,
-                    parameter_field,
+                    vectors,
                     value_sort: definition.published().1,
                 })
             }
@@ -211,9 +206,7 @@ impl<'a> Standing<'a> {
                     universe_context: rec.universe_context(),
                     totality,
                     applications,
-                    variances,
-                    field_variances,
-                    parameter_field,
+                    vectors,
                     value_sort: None,
                 })
             }
@@ -232,9 +225,7 @@ impl<'a> Standing<'a> {
                     universe_context: &foreign.universe_context,
                     totality: Totality::Total,
                     applications: None,
-                    variances,
-                    field_variances,
-                    parameter_field,
+                    vectors,
                     value_sort: None,
                 })
             }
@@ -253,9 +244,7 @@ impl<'a> Standing<'a> {
                     universe_context: &made.universe_context,
                     totality: Totality::Total,
                     applications: None,
-                    variances,
-                    field_variances,
-                    parameter_field,
+                    vectors,
                     value_sort: made.value_sort.as_ref(),
                 })
             }

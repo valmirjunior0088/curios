@@ -255,6 +255,44 @@ pub struct Vectors {
     pub field_variances: Vec<Vec<Variance>>,
     /// Where its value, beneath its own binders, is a field of one of them: which binder and which slot. Applied in full, the definition is that field of the argument the binder takes, so its levels are compared where that field's are, as a projection's are by `field_variances`, and not wherever the argument's own value mentions them: an accessor such as `/std/Str/to_bytes`, whose value is its argument's field, holds of the argument what the projection holds.
     pub parameter_field: Option<ParameterField>,
+    /// How many arguments one spine applies the definition in full by, which is where each of these is read: the binders of the function type its type comes to, none for a type that comes to no other. Filed with them, since a type that is a name for a function type states no binder as it is written.
+    pub applied_by: usize,
+}
+
+impl Vectors {
+    /// These, each that says nothing left out: a vector that holds no irrelevant level, and the count where no other says anything.
+    pub fn saying(mut self) -> Self {
+        let says = |vector: &Vec<Variance>| vector.contains(&Variance::Irrelevant);
+        if !says(&self.variances) {
+            self.variances.clear();
+        }
+        if !self.field_variances.iter().any(says) {
+            self.field_variances.clear();
+        }
+        let silent = self.variances.is_empty()
+            && self.field_variances.is_empty()
+            && self.parameter_field.is_none();
+
+        match silent {
+            true => Self::default(),
+            false => self,
+        }
+    }
+
+    /// The definition's own vector with the count, where it says something ([`Vectors::saying`]).
+    pub fn of_definition(&self) -> Option<(&[Variance], usize)> {
+        (!self.variances.is_empty()).then_some((self.variances.as_slice(), self.applied_by))
+    }
+
+    /// The vector of field `slot` of its value with the count, where one of its fields' says something ([`Vectors::saying`]).
+    pub fn of_field(&self, slot: usize) -> Option<(&[Variance], usize)> {
+        Some((self.field_variances.get(slot)?.as_slice(), self.applied_by))
+    }
+
+    /// The field of one of its binders its value is, with the count.
+    pub fn of_parameter_field(&self) -> Option<(ParameterField, usize)> {
+        Some((self.parameter_field?, self.applied_by))
+    }
 }
 
 /// What a unit's elaboration concluded of each definition it publishes ([`Classified`]), by the definition's name: all that a unit compiled after it reads of its elaboration.

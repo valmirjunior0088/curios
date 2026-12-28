@@ -197,20 +197,15 @@ impl<'s> Context<'s> {
     }
 
     /// [`Program::record_vectors`](crate::Program::record_vectors).
-    pub(crate) fn record_vectors(&mut self, name: &Global, type_: &Term, vectors: &Vectors) {
-        self.typing.program.record_vectors(name, type_, vectors);
+    pub(crate) fn record_vectors(&mut self, name: &Global, vectors: &Vectors) {
+        self.typing.program.record_vectors(name, vectors);
     }
 
-    /// File what an earlier elaboration concluded of the definition `name` of type `type_`, a declaration taken from a record of it: its totality, how it applies its parameters and its vectors, as its own publication filed them.
-    pub(crate) fn record_classified(
-        &mut self,
-        name: &Global,
-        type_: &Term,
-        classified: &Classified,
-    ) {
+    /// File what an earlier elaboration concluded of the definition `name`, a declaration taken from a record of it: its totality, how it applies its parameters and its vectors, as its own publication filed them.
+    pub(crate) fn record_classified(&mut self, name: &Global, classified: &Classified) {
         self.file_totality(name, classified.totality);
         self.record_definition_applications(name, classified.applications.clone());
-        self.record_vectors(name, type_, &classified.vectors);
+        self.record_vectors(name, &classified.vectors);
     }
 
     /// [`Program::classified`](crate::Program::classified): read by the walk that files it, so no question is asked.

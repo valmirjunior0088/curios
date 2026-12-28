@@ -22,13 +22,13 @@ use {
         ClosedDefinition, Context, Declared, Error, Established, GoalReport, GoalSite, Published,
         Readers, RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to, body_levels, check,
         check_as, check_concept_registry, check_is_sort, classify_totality, compared_levels,
-        decide_polarities, definition_variances, field_variances, file_settled_places,
-        finalize_definition, finalize_signature, goals_written, group_levels, hold_prop,
-        member_applied, member_variances, parameter_field, premise_answering,
-        record_definition_totalities, record_superclasses, record_variances, reduce_with,
-        register_witness, report_goals, result_sort_only_metas, sort_family_levels,
-        state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail, zonk_arity,
-        zonk_entry, zonk_published, zonk_solved_term_metas, zonk_sort,
+        decide_polarities, definition_vectors, file_settled_places, finalize_definition,
+        finalize_signature, goals_written, group_levels, hold_prop, member_applied,
+        premise_answering, record_definition_totalities, record_superclasses, record_variances,
+        recursive_vectors, reduce_with, register_witness, report_goals, result_sort_only_metas,
+        sort_family_levels, state_proof_binders, stuck_on_goal, superclass_targets,
+        test_program_tail, zonk_arity, zonk_entry, zonk_published, zonk_solved_term_metas,
+        zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -662,11 +662,7 @@ fn elaborate_module_let(
         context.update_witness_scheme(&def.name, universe_context.clone(), type_.clone());
     }
     // Filed where the item is published, as the context's binding of the name is.
-    let vectors = Vectors {
-        variances: definition_variances(context, &universe_context, &type_, &body)?,
-        field_variances: field_variances(&universe_context, &type_, &body),
-        parameter_field: parameter_field(&type_, &body),
-    };
+    let vectors = definition_vectors(context, &universe_context, &type_, &body)?;
 
     // Classify now: a later item reads this verdict for its own. A `let` is its own group, hence total as far as the group verdict is concerned.
     record_definition_totalities(context, &item.definitions(), Totality::Total)?;
@@ -1002,16 +998,12 @@ fn read_member(error: &Error, members: &[(Global, Free)]) -> Option<Free> {
 
 /// The vectors the former `former` files, as a definition of its type and body does: what a later item compares two of its instances by before either is unfolded.
 fn former_vectors(context: &mut Context, former: &Made) -> Result<Vectors, Error> {
-    Ok(Vectors {
-        variances: definition_variances(
-            context,
-            &former.universe_context,
-            &former.type_,
-            &former.body,
-        )?,
-        field_variances: field_variances(&former.universe_context, &former.type_, &former.body),
-        parameter_field: parameter_field(&former.type_, &former.body),
-    })
+    definition_vectors(
+        context,
+        &former.universe_context,
+        &former.type_,
+        &former.body,
+    )
 }
 
 /// Close the levels of a declaration whose members are `names`, their signatures `types` and the rest of what they state `held`, their bodies and inhabitants, `unfolded` the bodies whose levels are their callers' ([`body_is_unfolded_to`]), and hand back the context they are generalized under.
@@ -1197,17 +1189,14 @@ fn member_vectors(
         .map(|(index, definition)| {
             let named = rec.recursion().at(universe_context.identity_instance());
             let (type_, value) = (named.member_type(index), named.name(index));
-            let vectors = Vectors {
-                variances: member_variances(
-                    context,
-                    &universe_context,
-                    &type_,
-                    &value,
-                    group.as_ref(),
-                )?,
-                field_variances: field_variances(&universe_context, &type_, &value),
-                parameter_field: parameter_field(&type_, &value),
-            };
+            let vectors = recursive_vectors(
+                context,
+                &universe_context,
+                &type_,
+                &value,
+                &rec.member(index).body,
+                group.as_ref(),
+            )?;
             Ok((definition.name, vectors))
         })
         .collect()
@@ -1702,13 +1691,13 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     context.publish(&published);
     for definition in published.item.definitions() {
         if let Some((_, vectors)) = vectors.iter().find(|(name, _)| *name == definition.name) {
-            context.record_vectors(&definition.name, &definition.type_, vectors);
+            context.record_vectors(&definition.name, vectors);
         }
     }
     for former in published.item.formers() {
         let vectors = former_vectors(context, &former)
             .map_err(|error| error.in_declaration(declared.iter().copied()))?;
-        context.record_vectors(&former.name, &former.type_, &vectors);
+        context.record_vectors(&former.name, &vectors);
     }
     context
         .settle_checked(recorded)

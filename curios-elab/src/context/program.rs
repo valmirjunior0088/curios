@@ -7,8 +7,8 @@ use {
     curios_analysis::Graded,
     curios_common::{Mount, Qualifier},
     curios_core::{
-        Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField, Sort,
-        StructDecl, Subterm, Term, Totality, UniverseContext, Variance, WitnessKey,
+        Applications, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort, StructDecl,
+        Term, Totality, UniverseContext, Variance, WitnessKey,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -39,12 +39,8 @@ pub struct Program<'s> {
     graded: BTreeMap<Global, (Rc<Graded>, usize)>,
     /// How each definition of the unit applies its parameters, where it applies one every use of which is seen.
     applications: BTreeMap<Global, Applications>,
-    /// Each finished definition's variance vector with how many arguments one spine applies it in full by, kept for a definition irrelevant in some level: any other is compared level by level, which is what a name with no entry answers.
-    variances: BTreeMap<Global, (Vec<Variance>, usize)>,
-    /// Each finished record-valued definition's field vectors with its arity, kept for a definition one of whose fields is irrelevant in some level: a projection of any other is read by the definition's own vector, which is what a name with no entry answers.
-    field_variances: BTreeMap<Global, (Vec<Vec<Variance>>, usize)>,
-    /// Each finished definition whose value is a field of one of its binders, with which and its arity ([`Vectors::parameter_field`]).
-    parameter_fields: BTreeMap<Global, (ParameterField, usize)>,
+    /// Each finished definition's vectors, kept for a definition one of which says something ([`Vectors::saying`]): any other is compared level by level, which is what a name with no entry answers.
+    vectors: BTreeMap<Global, Vectors>,
     /// Each finished definition whose value is a type, with the sort the value inhabits ([`curios_core::Definition::value_sort`]).
     value_sorts: BTreeMap<Global, Sort>,
     /// Every prefix this compilation mounts — the scope's, then the unit's own. Accumulated as each module is seeded, from the `mounts` that module carries, so the elaborator answers a privilege question out of what was actually mounted rather than out of a stamp copied onto each declaration.
@@ -357,9 +353,7 @@ impl<'s> Program<'s> {
         self.graded.remove(name);
         self.waiting.remove(name);
         self.applications.remove(name);
-        self.variances.remove(name);
-        self.field_variances.remove(name);
-        self.parameter_fields.remove(name);
+        self.vectors.remove(name);
         self.value_sorts.remove(name);
     }
 
@@ -375,15 +369,13 @@ impl<'s> Program<'s> {
         }
     }
 
-    /// File the vectors read off the finished definition `name` of type `type_`, its own and its fields', for conversion's level alignment: with the length of its type's outer telescope, which is the one spine that applies it in full.
-    pub fn record_vectors(&mut self, name: &Global, type_: &Term, vectors: &Vectors) {
-        let arity = match &**type_ {
-            Subterm::FuncType(FuncType { telescope, .. }) => telescope.len(),
-            _ => 0,
+    /// File the vectors read off the finished definition `name` for conversion's level alignment, each that says something, replacing what an earlier elaboration of the name left.
+    pub fn record_vectors(&mut self, name: &Global, vectors: &Vectors) {
+        let vectors = vectors.clone().saying();
+        match vectors == Vectors::default() {
+            true => self.vectors.remove(name),
+            false => self.vectors.insert(*name, vectors),
         };
-        self.record_definition_variances(name, &vectors.variances, arity);
-        self.record_field_variances(name, &vectors.field_variances, arity);
-        self.record_parameter_field(name, vectors.parameter_field, arity);
     }
 
     /// What this unit's elaboration concluded of its definition `name`: the totality recorded of it as it was published, or none where its verdict waits on a goal, and each of its vectors that says something.
@@ -399,77 +391,31 @@ impl<'s> Program<'s> {
                 ),
             },
             applications: self.applications.get(name).cloned().unwrap_or_default(),
-            vectors: Vectors {
-                variances: self
-                    .variances
-                    .get(name)
-                    .map(|(variances, _)| variances.clone())
-                    .unwrap_or_default(),
-                field_variances: self
-                    .field_variances
-                    .get(name)
-                    .map(|(fields, _)| fields.clone())
-                    .unwrap_or_default(),
-                parameter_field: self.parameter_fields.get(name).map(|(field, _)| *field),
-            },
+            vectors: self.vectors.get(name).cloned().unwrap_or_default(),
         }
     }
 
-    /// File a finished definition's vector, replacing what an earlier elaboration of the name left.
-    fn record_definition_variances(&mut self, name: &Global, variances: &[Variance], arity: usize) {
-        match variances.contains(&Variance::Irrelevant) {
-            true => self.variances.insert(*name, (variances.to_vec(), arity)),
-            false => self.variances.remove(name),
-        };
+    /// The vectors filed of the definition `name`, by this unit or by the one in scope that declares it.
+    fn vectors(&self, name: &Global) -> Option<&Vectors> {
+        match self.vectors.get(name) {
+            Some(vectors) => Some(vectors),
+            None => self.scope?.definition(name)?.vectors,
+        }
     }
 
-    /// The vector of a definition irrelevant in some level, with its arity.
+    /// The vector of a definition irrelevant in some level, with its arity ([`Vectors::applied_by`]).
     pub fn definition_variances(&self, name: &Global) -> Option<(&[Variance], usize)> {
-        self.variances
-            .get(name)
-            .map(|(variances, arity)| (variances.as_slice(), *arity))
-            .or_else(|| self.scope?.definition(name)?.irrelevance())
-    }
-
-    /// File a finished definition's field vectors, replacing what an earlier elaboration of the name left.
-    fn record_field_variances(&mut self, name: &Global, fields: &[Vec<Variance>], arity: usize) {
-        match fields
-            .iter()
-            .flatten()
-            .any(|variance| *variance == Variance::Irrelevant)
-        {
-            true => self.field_variances.insert(*name, (fields.to_vec(), arity)),
-            false => self.field_variances.remove(name),
-        };
+        self.vectors(name)?.of_definition()
     }
 
     /// The vector of field `slot` of a definition one of whose fields is irrelevant in some level, with its arity.
     pub fn field_variances(&self, name: &Global, slot: usize) -> Option<(&[Variance], usize)> {
-        match self.field_variances.get(name) {
-            Some((fields, arity)) => Some((fields.get(slot)?.as_slice(), *arity)),
-            None => self.scope?.definition(name)?.field_irrelevance(slot),
-        }
-    }
-
-    /// File which of a finished definition's binders its value is a field of, replacing what an earlier elaboration of the name left.
-    fn record_parameter_field(
-        &mut self,
-        name: &Global,
-        field: Option<ParameterField>,
-        arity: usize,
-    ) {
-        match field {
-            Some(field) => self.parameter_fields.insert(*name, (field, arity)),
-            None => self.parameter_fields.remove(name),
-        };
+        self.vectors(name)?.of_field(slot)
     }
 
     /// The field of one of its binders a definition's value is, with its arity.
     pub fn parameter_field(&self, name: &Global) -> Option<(ParameterField, usize)> {
-        match self.parameter_fields.get(name) {
-            Some(filed) => Some(*filed),
-            None => self.scope?.definition(name)?.parameter_field(),
-        }
+        self.vectors(name)?.of_parameter_field()
     }
 
     /// File the sort a finished definition's value inhabits, where its value is a type, replacing what an earlier elaboration of the name left.

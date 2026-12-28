@@ -4,9 +4,9 @@
 //!
 //! **A scope is read and never written.** Its units are finished, so an answer holds for as long as the context does, and no cache is held against one. What a context writes — the unit's own declarations, a refused one's undoing — is its own stores', above the scope.
 
-use curios_core::{
-    Applications, FuncType, ParameterField, Recursion, Sort, Subterm, Term, Totality,
-    UniverseContext, Variance,
+use {
+    crate::Vectors,
+    curios_core::{Applications, Recursion, Sort, Term, Totality, UniverseContext},
 };
 
 /// One definition of a unit in scope, as a declaration reads it, every part a reference: its terms and its scheme into what the scope holds of it, consed in the compile's table as it was first read, and what its elaboration concluded into the unit that declares it.
@@ -22,48 +22,8 @@ pub struct Defined<'a> {
     pub totality: Totality,
     /// How it applies its parameters, where its publication filed that ([`crate::Classified::applications`]).
     pub applications: Option<&'a Applications>,
-    /// The vector its publication filed, empty where it filed none ([`crate::Vectors::variances`]).
-    pub variances: &'a [Variance],
-    /// The vector of each field of its value its publication filed, empty where it filed none ([`crate::Vectors::field_variances`]).
-    pub field_variances: &'a [Vec<Variance>],
-    /// The field of one of its binders its value is, where it is one ([`crate::Vectors::parameter_field`]).
-    pub parameter_field: Option<ParameterField>,
+    /// The vectors its publication filed, where its unit concluded anything of it: each that says something, with the count they are read at ([`crate::Vectors::saying`]).
+    pub vectors: Option<&'a Vectors>,
     /// The sort its value inhabits, where its value is a type ([`curios_core::Definition::value_sort`]), and nothing where the definition is a proof — the mark withholds this with the body, and both are read through [`curios_core::Definition::published`].
     pub value_sort: Option<&'a Sort>,
-}
-
-impl<'a> Defined<'a> {
-    /// Its vector, with how many arguments one spine applies it in full by, where it is irrelevant in some level: what a context files for a definition of its own unit (`Context::record_vectors`), read here off what its unit filed.
-    pub fn irrelevance(&self) -> Option<(&'a [Variance], usize)> {
-        self.variances
-            .contains(&Variance::Irrelevant)
-            .then_some((self.variances, self.arity()))
-    }
-
-    /// The vector of field `slot` of its value, with its arity, where some field is irrelevant in some level: what a context files for a definition of its own unit (`Context::record_vectors`), read here off what its unit filed.
-    pub fn field_irrelevance(&self, slot: usize) -> Option<(&'a [Variance], usize)> {
-        if !self
-            .field_variances
-            .iter()
-            .flatten()
-            .any(|variance| *variance == Variance::Irrelevant)
-        {
-            return None;
-        }
-
-        Some((self.field_variances.get(slot)?.as_slice(), self.arity()))
-    }
-
-    /// The field of one of its binders its value is, with its arity: what a context files for a definition of its own unit (`Context::record_vectors`), read here off what its unit filed.
-    pub fn parameter_field(&self) -> Option<(ParameterField, usize)> {
-        Some((self.parameter_field?, self.arity()))
-    }
-
-    /// How many arguments one spine applies it in full by: its type's outer telescope.
-    fn arity(&self) -> usize {
-        match &**self.type_ {
-            Subterm::FuncType(FuncType { telescope, .. }) => telescope.len(),
-            _ => 0,
-        }
-    }
 }

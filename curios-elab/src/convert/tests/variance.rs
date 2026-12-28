@@ -89,9 +89,9 @@ fn define_pick(context: &mut Context, variance: Variance) {
     context.set_universe_context(&definition.name, definition.universe_context.clone());
     context.record_vectors(
         &definition.name,
-        &definition.type_,
         &Vectors {
             variances: vec![variance],
+            applied_by: 1,
             ..Vectors::default()
         },
     );
@@ -436,12 +436,8 @@ fn define_records(context: &mut Context) {
     ];
 
     for (name, type_, body) in records {
-        let vectors = Vectors {
-            variances: definition_variances(context, &scheme, &type_, &body)
-                .expect("a record's value reads within the budget"),
-            field_variances: field_variances(&scheme, &type_, &body),
-            parameter_field: None,
-        };
+        let vectors = definition_vectors(context, &scheme, &type_, &body)
+            .expect("a record's value reads within the budget");
         let definition = Definition {
             name: nominal(name),
             kind: DefinitionKind::Authored,
@@ -458,7 +454,7 @@ fn define_records(context: &mut Context) {
             &definition.kind,
         );
         context.set_universe_context(&definition.name, scheme.clone());
-        context.record_vectors(&definition.name, &definition.type_, &vectors);
+        context.record_vectors(&definition.name, &vectors);
     }
 }
 

@@ -690,12 +690,12 @@ impl<'s> Context<'s> {
             self.declare(name, type_);
         }
         self.publish(&published);
-        for (name, type_) in &types {
+        for (name, _) in &types {
             let filed = classified
                 .iter()
                 .find_map(|(held, classified)| (held == name).then_some(classified))
                 .expect("a record concludes of each definition its item makes");
-            self.record_classified(name, type_, filed);
+            self.record_classified(name, filed);
         }
         if let Some(graded) = graded {
             self.record_graded(types.iter().map(|(name, _)| *name), graded.clone());

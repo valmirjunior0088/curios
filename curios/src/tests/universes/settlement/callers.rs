@@ -450,6 +450,86 @@ fn a_definition_whose_type_reduces_to_a_sort_answers_a_type() {
     }
 }
 
+// **A definition is applied in full by what its type comes to.** Two uses of `same` stand in one type at two levels its value holds none of, and are one term there whether its type is the arrow, a name for it or a call that comes to it, and whether its body is a function or the name of one. A proof that two types are one is refused where they are two.
+#[test]
+fn a_definition_typed_by_a_name_for_a_function_type_is_applied_as_the_arrow_is() {
+    let program = |declared: &str, used: &str, answer: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            pub struct At(A: Type, a: A): pub Type { b: A }
+            pub let Family: Type = (Type) -> Type;
+            pub let Reach(n: Nat) -> Type => match n | 0 => (Type) -> Type | _ + 1 => Nat end;
+            pub let id(A: Type) -> Type => A;
+            pub let through(F: (Type) -> Type, T: Type, y: F(At(Type, T)), p: Eq()(T, F(Nat))) -> Nat => 0;
+            ${declared}
+            pub let used: Nat = through(${used}, ${used}(Nat), At { b = Nat }, ${answer});
+            /std/print("used")
+            "#,
+            declared,
+            used,
+            answer
+        )
+    };
+
+    for declared in [
+        "pub let same: (Type) -> Type = (A) => A;",
+        "pub let same: Family = (A) => A;",
+        "pub let same: Reach(0) = (A) => A;",
+        "pub let same: Family = id;",
+    ] {
+        assert_eq!(
+            typecheck(&program(declared, "same", "Eq/refl()")),
+            Ok(()),
+            "{declared}"
+        );
+        let vectors = definition_variances(&program(declared, "same", "Eq/refl()"));
+        assert!(
+            vectors
+                .get("/same")
+                .is_some_and(|vector| !vector.is_empty() && !vector.contains('=')),
+            "{declared}: {vectors:?}"
+        );
+    }
+
+    // The proof is of the two uses' values, and `Nat` is not what `next` answers of it.
+    let next = "pub let next: Family = (A) => {A, Nat};
+        pub let refused(p: (T: Type, Eq()(T, next(Nat))) -> Nat) -> Nat => p(Nat, Eq/refl());";
+    assert!(typecheck(&program(next, "id", "Eq/refl()")).is_err());
+}
+
+// **A recursion and a function that answers a record are counted alike.** Each is declared at a name for its function type, and holds none of its levels there, as at the arrow written out.
+#[test]
+fn a_recursion_and_a_record_typed_by_a_name_hold_no_level_the_arrow_does_not() {
+    let program = |member: &str, record: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            pub let Member: Type = (Nat, Type) -> Nat;
+            pub let Record: Type = (Type) -> {Nat, Nat};
+            pub let down: ${member} = (n, A) => match n | 0 => 0 | k + 1 => down(k, A) end;
+            pub let pair: ${record} = (A) => (0, 1);
+            /std/print("filed")
+            "#,
+            member,
+            record
+        )
+    };
+
+    let named = definition_variances(&program("Member", "Record"));
+    let written = definition_variances(&program("(Nat, Type) -> Nat", "(Type) -> {Nat, Nat}"));
+    for name in ["/down", "/pair"] {
+        for vectors in [&named, &written] {
+            assert!(
+                vectors
+                    .get(name)
+                    .is_some_and(|vector| !vector.is_empty() && !vector.contains('=')),
+                "{name}: {vectors:?}"
+            );
+        }
+    }
+}
+
 // **The library's instances.** `/std/Cli` describes and parses a declaration at any level: `help` prints one whose reader answers a type, and `parse` walks it. The stock readers keep their level, a `Value` being invariant in it, so a declaration holds `nat` beside a reader of a type.
 #[test]
 fn the_command_line_parser_takes_a_spec_at_any_universe_instance() {

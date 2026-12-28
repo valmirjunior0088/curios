@@ -2,13 +2,14 @@
 //!
 //! The analysis itself lives in `curios-analysis/src/variance.rs` (see that module for the rule and its rationale) and is run by both checkers. It runs here once for each declaration, as a family's group finalizes, because a later item of the same declaration may compare two of its instances: that vector is kept on the context's registry entry, and it is the one the unit carries. The certifier computes its own over the finished declaration, and refuses an entry that carries an irrelevance past it.
 //!
-//! The same walk reads a definition, once, where its levels have closed ([`definition_variances`]): which of them its value holds. A definition whose value is a struct or tuple literal is read a field at a time as well ([`field_variances`]), since a projection of it is that field's value, and one whose value is a field of one of its binders is marked so ([`parameter_field`]), since applied in full it is that field of its argument. Those vectors are the elaborator's alone, since the certifier decides two instances of a definition by unfolding them, so nothing holds them to a second reading.
+//! The same walk reads a definition, once, where its levels have closed ([`definition_vectors`]): which of them its value holds. A definition whose value is a struct or tuple literal is read a field at a time as well ([`field_variances`]), since a projection of it is that field's value, and one whose value is a field of one of its binders is marked so ([`parameter_field`]), since applied in full it is that field of its argument. Those vectors are the elaborator's alone, since the certifier decides two instances of a definition by unfolding them, so nothing holds them to a second reading.
 
 use {
-    crate::{Context, Error, Opened, is_proof_in, zonk_solved_term_metas},
+    crate::{Context, Error, Opened, Vectors, is_proof_in, reduce_with, zonk_solved_term_metas},
     curios_analysis::{
         Declarations, VarianceVectors, answers_a_type, held_by, held_levels, variance_vectors,
     },
+    curios_common::Plicity,
     curios_core::{
         Bound, Build, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
         ParameterField, Proj, RecGroup, Struct, StructDecl, Subterm, Term, Totality, Tuple,
@@ -161,18 +162,72 @@ fn spliced(
     (inducts, structs)
 }
 
-/// Which of a definition's universe parameters its value holds, read where its levels have closed: one entry per parameter of `universe_context`, none for a definition that takes none.
+/// The marks of the binders one spine applies a definition of `type_` and `body` in full by: those of the function type `type_` comes to, and none where it comes to no other. A name for a function type is the type it names, so `let Family: Type = (Type) -> Type` gives what is declared at `Family` the one binder an arrow written out would.
 ///
-/// **A definition that answers a type is walked.** Its body is applied at as many fresh binders as the outer telescope of its type holds and read as a family's telescopes are ([`held_levels`]). Forcing the application opens the lambdas the body is written as, so a parameter's annotation is never read, and the result sort is not handed over: both bound a level from below and say nothing of what the value holds. A lambda left inside the reduct is read with its binders' types, the certifier comparing them where two lambdas meet at no function type, and what the walk cannot see through marks every level it carries.
-///
-/// **Any other definition is read as written.** Every level its body mentions beneath its own binders is held. The walk forces each closed part of what it reads, which for a type is how an alias is seen through and for a function's body is its closed computations run, the cost a vector exists to save; and a level a value's term mentions is nearly always one its instances differ in.
-///
-/// Either way a vector claims an irrelevance only where unfolding two instances at the same arguments gives one term, which is what lets conversion require nothing of that level. A reduction the budget refuses refuses the definition, as it refuses a family's group ([`record_variances`]): read as holding every level it carries, it left a vector that claims less, and every later comparison of two instances unfolded them through the reduction that had outrun this one.
-pub fn definition_variances(
+/// **The type is reduced only where neither term states them.** A written arrow does, and so does a body written as a function, a function and its type being one only where they take the same binders in the same calls, and so does a body written as a value that is no function, as a witness's is. What is left is a definition whose body is a name, a call or a match; a proof among them has none counted, irrelevance comparing it at nothing, so no proposition is run to count its binders.
+pub fn outer_marks(
+    context: &mut Context,
+    type_: &Term,
+    body: &Term,
+) -> Result<Vec<Plicity>, Error> {
+    let written = |term: &Term| match &**term {
+        Subterm::FuncType(FuncType { telescope, .. }) => Some(telescope.marks()),
+        Subterm::Func(Func { telescope, .. }) => Some(telescope.marks()),
+        Subterm::Struct(_) | Subterm::Tuple(_) | Subterm::Variant(_) => Some(Vec::new()),
+        _ => None,
+    };
+    if let Some(marks) = written(type_).or_else(|| written(body)) {
+        return Ok(marks);
+    }
+    if is_proof_in(context, &mut Opened::default(), type_)? {
+        return Ok(Vec::new());
+    }
+
+    Ok(written(&reduce_with(context, type_)?).unwrap_or_default())
+}
+
+/// `body` beneath the binders it is written with, where it is a function: what its definition is, applied in full, since a function takes the binders its type does.
+fn beneath_its_binders(body: &Term) -> &Term {
+    match &**body {
+        Subterm::Func(Func { telescope, .. }) => telescope.terminal(),
+        _ => body,
+    }
+}
+
+/// What a definition of `type_` and `body` files of where its universe parameters reach its value, read where its levels have closed: its own vector ([`definition_variances`]), its fields' ([`field_variances`]) and the field of a binder it is ([`parameter_field`]), with the count they are read at ([`outer_marks`]).
+pub fn definition_vectors(
     context: &mut Context,
     universe_context: &UniverseContext,
     type_: &Term,
     body: &Term,
+) -> Result<Vectors, Error> {
+    let parameter_field = parameter_field(body);
+    if universe_context.parameter_count == 0 && parameter_field.is_none() {
+        return Ok(Vectors::default());
+    }
+    let marks = outer_marks(context, type_, body)?;
+
+    Ok(Vectors {
+        variances: definition_variances(context, universe_context, type_, body, &marks)?,
+        field_variances: field_variances(universe_context, body),
+        parameter_field,
+        applied_by: marks.len(),
+    })
+}
+
+/// Which of a definition's universe parameters its value holds, read where its levels have closed: one entry per parameter of `universe_context`, none for a definition that takes none.
+///
+/// **A definition that answers a type is walked.** Its body is applied at a fresh binder for each of `marks`, those it is applied in full by, and read as a family's telescopes are ([`held_levels`]). Forcing the application opens the lambdas the body is written as, so a parameter's annotation is never read, and the result sort is not handed over: both bound a level from below and say nothing of what the value holds. A lambda left inside the reduct is read with its binders' types, the certifier comparing them where two lambdas meet at no function type, and what the walk cannot see through marks every level it carries.
+///
+/// **Any other definition is read as written.** Every level its body mentions beneath its own binders is held. The walk forces each closed part of what it reads, which for a type is how an alias is seen through and for a function's body is its closed computations run, the cost a vector exists to save; and a level a value's term mentions is nearly always one its instances differ in.
+///
+/// Either way a vector claims an irrelevance only where unfolding two instances at the same arguments gives one term, which is what lets conversion require nothing of that level. A reduction the budget refuses refuses the definition, as it refuses a family's group ([`record_variances`]): read as holding every level it carries, it left a vector that claims less, and every later comparison of two instances unfolded them through the reduction that had outrun this one.
+fn definition_variances(
+    context: &mut Context,
+    universe_context: &UniverseContext,
+    type_: &Term,
+    body: &Term,
+    marks: &[Plicity],
 ) -> Result<Vec<Variance>, Error> {
     let parameters = universe_context.parameter_count;
     if parameters == 0 {
@@ -180,25 +235,20 @@ pub fn definition_variances(
     }
     profile!("definition_variances");
 
-    let outer = match &**type_ {
-        Subterm::FuncType(FuncType { telescope, .. }) => Some(telescope),
-        _ => None,
-    };
     // A body that mentions no level holds none, whatever it answers.
     let is_type = !universe_params(body).is_empty() && is_type_valued(context, type_)?;
     let held: Box<dyn Fn(UniverseParam) -> bool> = match is_type {
         true => {
-            let applied = match outer {
-                Some(telescope) => {
-                    let arguments = telescope
-                        .marks()
-                        .into_iter()
-                        .map(|mark| (mark, Term::free_var(&context.fresh(None))))
+            let applied = match marks.is_empty() {
+                false => {
+                    let arguments = marks
+                        .iter()
+                        .map(|mark| (*mark, Term::free_var(&context.fresh(None))))
                         .collect::<Vec<_>>();
 
                     Term::apply_marked(body.clone(), arguments)
                 }
-                None => body.clone(),
+                true => body.clone(),
             };
             let mut found = held_levels(context, &[applied]);
             if let Some(error) = found.exhausted.take() {
@@ -208,14 +258,7 @@ pub fn definition_variances(
             Box::new(move |parameter| found.holds(LevelHead::Param(parameter)))
         }
         false => {
-            let written = match (&**body, outer) {
-                (Subterm::Func(Func { telescope, .. }), Some(outer))
-                    if telescope.len() == outer.len() =>
-                {
-                    universe_params(telescope.terminal())
-                }
-                _ => universe_params(body),
-            };
+            let written = universe_params(beneath_its_binders(body));
 
             Box::new(move |parameter| written.contains(&parameter))
         }
@@ -234,28 +277,39 @@ pub fn group_levels(group: &RecGroup, totality: Totality) -> Option<BTreeSet<Uni
     totality.is_total().then(|| {
         group
             .iter()
-            .flat_map(|member| {
-                let outer = match &**member.type_.body() {
-                    Subterm::FuncType(FuncType { telescope, .. }) => Some(telescope.len()),
-                    _ => None,
-                };
-                match &**member.body.body() {
-                    Subterm::Func(Func { telescope, .. }) if Some(telescope.len()) == outer => {
-                        universe_params(telescope.terminal())
-                    }
-                    _ => universe_params(member.body.body()),
-                }
-            })
+            .flat_map(|member| universe_params(beneath_its_binders(member.body.body())))
             .collect()
     })
 }
 
-/// Which of a group member's universe parameters its value holds: for a member that answers no type, what its group's members hold ([`group_levels`]); a member that answers a type, or one of a group read as written, as [`definition_variances`] reads any definition. Read as written, the member's name states every level its declaration binds, so a declaration naming the member at two levels would keep both, where conversion holds the two instances one.
-pub fn member_variances(
+/// What a member of a recursion files, a definition's vectors ([`definition_vectors`]) of the name `value` its value is: its own vector ([`member_variances`]) and the count it is read at, which `body`, the member's, states where its type does not. A name is no literal and no field of a binder, so there is no other.
+pub fn recursive_vectors(
     context: &mut Context,
     universe_context: &UniverseContext,
     type_: &Term,
     value: &Term,
+    body: &Term,
+    group: Option<&BTreeSet<UniverseParam>>,
+) -> Result<Vectors, Error> {
+    if universe_context.parameter_count == 0 {
+        return Ok(Vectors::default());
+    }
+    let marks = outer_marks(context, type_, body)?;
+
+    Ok(Vectors {
+        variances: member_variances(context, universe_context, type_, value, &marks, group)?,
+        applied_by: marks.len(),
+        ..Vectors::default()
+    })
+}
+
+/// Which of a group member's universe parameters its value holds: for a member that answers no type, what its group's members hold ([`group_levels`]); a member that answers a type, or one of a group read as written, as [`definition_variances`] reads any definition. Read as written, the member's name states every level its declaration binds, so a declaration naming the member at two levels would keep both, where conversion holds the two instances one.
+fn member_variances(
+    context: &mut Context,
+    universe_context: &UniverseContext,
+    type_: &Term,
+    value: &Term,
+    marks: &[Plicity],
     group: Option<&BTreeSet<UniverseParam>>,
 ) -> Result<Vec<Variance>, Error> {
     match group {
@@ -266,35 +320,20 @@ pub fn member_variances(
                 false => Variance::Irrelevant,
             })
             .collect()),
-        _ => definition_variances(context, universe_context, type_, value),
+        _ => definition_variances(context, universe_context, type_, value, marks),
     }
 }
 
 /// Which of a record-valued definition's universe parameters each field of its value holds, read where its levels have closed: one vector per field of the struct or tuple literal its body is beneath its own binders, each one entry per parameter of `universe_context`, and none for any other definition or one that takes no parameter.
 ///
 /// A field is read as written, every level its value mentions held, its binders' annotations among them: a projection of the definition applied in full unfolds to that value, whether or not it is applied in turn, and two lambdas apart in an annotation alone are decided by the type they meet at, so a field claims no irrelevance in a level one of its annotations names. What it leaves out is the literal's own instance and the other fields, the levels a witness is polymorphic in where its concept states a sort-valued member and a method projected from it holds none of.
-pub fn field_variances(
-    universe_context: &UniverseContext,
-    type_: &Term,
-    body: &Term,
-) -> Vec<Vec<Variance>> {
+fn field_variances(universe_context: &UniverseContext, body: &Term) -> Vec<Vec<Variance>> {
     let parameters = universe_context.parameter_count;
     if parameters == 0 {
         return Vec::new();
     }
 
-    let outer = match &**type_ {
-        Subterm::FuncType(FuncType { telescope, .. }) => telescope.len(),
-        _ => 0,
-    };
-    let value = match (&**body, outer) {
-        (_, 0) => body,
-        (Subterm::Func(Func { telescope, .. }), _) if telescope.len() == outer => {
-            telescope.terminal()
-        }
-        _ => return Vec::new(),
-    };
-    let fields = match &**value {
+    let fields = match &**beneath_its_binders(body) {
         Subterm::Struct(Struct { fields, .. }) | Subterm::Tuple(Tuple { fields, .. }) => fields,
         _ => return Vec::new(),
     };
@@ -314,19 +353,10 @@ pub fn field_variances(
 }
 
 /// Which of a definition's binders its value is a field of, read where its levels have closed: the value beneath the definition's own binders a projection, by slot, of one of them, and `None` for any other definition ([`crate::Vectors::parameter_field`]).
-pub fn parameter_field(type_: &Term, body: &Term) -> Option<ParameterField> {
-    let Subterm::FuncType(FuncType {
-        telescope: outer, ..
-    }) = &**type_
-    else {
-        return None;
-    };
+fn parameter_field(body: &Term) -> Option<ParameterField> {
     let Subterm::Func(Func { telescope, .. }) = &**body else {
         return None;
     };
-    if telescope.len() != outer.len() {
-        return None;
-    }
     let Subterm::Proj(Proj { head, field }) = &**telescope.terminal() else {
         return None;
     };
