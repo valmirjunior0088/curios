@@ -43,6 +43,8 @@ Two things land without asking and are told afterwards: a document or a comment 
 
 **Batches.** Approved fixes land in batches cut by the checks they share, each fix its own commit, with one run of the checks over them all. What that run refuses is read as [When a check fails](run-handoff.md#when-a-check-fails) reads it, and folded into the commit it belongs to.
 
+**A batch is rehearsed before `main` opens.** Approved fixes wait for a landing or a run, and writing does not. Keep them on one branch in a second tree, made as [CLAUDE.md](../../CLAUDE.md#working-here) makes one, a commit a fix, over the tip of the branch that lands next, or `main`'s where none does. A fix not yet approved stands above those that are, so that a no takes it off and moves nothing beneath it. One build there shows what the fixes do to each other, and gives a question its figures. Where the tip moves, rebase again, and read what Git merged by itself as [a worker rehearsing its landing](tackle-spec.md#8-landing-on-the-users-word) does. Before the batch lands, match each commit to the yes it was given. Its checks stand where it lands as the very commits they ran on; otherwise they run once more, after the rebase.
+
 ### When findings cluster and look like symptoms
 
 **Lift them into a specification.** When entries gather around one place and read more and more like symptoms, stop fixing them one by one. Something underneath is wrong, and all later work there rests on it until it is identified: each patch adds another place to remember the same rule, and is redone once the cause is corrected.
@@ -74,7 +76,7 @@ A branch is landed by its worker, on the user's word to that worker, as [its lan
 4. **In lockdown, nothing of yours touches the main checkout**: no edit, entry, commit, fold, build or test. What [While something runs](#while-something-runs) lists goes on in scratchpads, and what is approved meanwhile waits.
 5. **When the worker reports its landing, clear the next in line**, at the new tip and still in lockdown, once `git log` shows that `main` moved from your tip by that branch's commits alone. A request that comes during a lockdown joins the line.
 6. **Review what landed**, as [Reviewing a landing](#reviewing-a-landing) says. It is a reading, so it holds nobody up: it goes on beside the next landing and after the lockdown.
-7. **Lift the lockdown when the line is empty**: put the patches back and commit what waited.
+7. **Lift the lockdown when the line is empty**: put the patches back, commit what waited and land the batch rehearsed meanwhile.
 
 A worker that cannot finish gives its place back, and the next is cleared. One that goes quiet is looked for in `ListAgents`, in its worktree and on `main`; where that does not settle it, ask the user, and stay in lockdown until they answer.
 
@@ -100,7 +102,7 @@ A fix is a commit of its own, never folded into what landed, which other branche
 
 ### While something runs
 
-Take the next finding as far as its question, draft an approved fix in a scratch mirror, check what crawlers sent, or take a review task. Where none of these is left, end the turn: the run or the user starts the next one.
+Take the next finding as far as its question, rehearse the next batch, check what crawlers sent, or take a review task. Where none of these is left, end the turn: the run or the user starts the next one.
 
 ## Part II — The crawler
 
