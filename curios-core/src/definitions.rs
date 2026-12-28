@@ -8,13 +8,13 @@
 
 use {
     super::{
-        Abroad, Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, ForeignAt,
-        Free, Func, FuncType, Global, GroupAt, InductDecl, InductParam, Intrinsic, Items, LetAt,
-        Level, Lexicon, Marks, MemberDefinition, Members, Mentions, MetavarId, Place, Places,
-        Polarity, Quality, ReadEntry, ReadTable, ReadersOf, RecGroup, RecMember, RecMemberScopes,
-        Recursion, Shaped, Sharing, Sort, Storable, StructDecl, StructType, Subterm, Symbols, Task,
-        TaskRecord, Telescope, Term, Traverse, UniverseContext, UniverseError, Universes, Variance,
-        Visitor, WitnessId,
+        Abroad, Applications, Atom, Bound, Build, Cases, ConceptDecl, Cursor, Enter, Entry, Field,
+        ForeignAt, Free, Func, FuncType, Global, GroupAt, InductDecl, InductParam, Intrinsic,
+        Items, LetAt, Level, Lexicon, Marks, Match, MemberDefinition, Members, Mentions, MetavarId,
+        Place, Places, Polarity, Proj, Quality, ReadEntry, ReadTable, ReadersOf, RecGroup,
+        RecMember, RecMemberScopes, Recursion, Shaped, Sharing, Sort, Storable, StructDecl,
+        StructType, Subterm, Symbols, Task, TaskRecord, Telescope, Term, Traverse, UniverseContext,
+        UniverseError, Universes, Variance, Visitor, WitnessId,
     },
     curios_common::{
         Blob, Class, Digest, Facet, InKeyOrder, Mount, Plicity, Qualifier, Recorded, Records,
@@ -1220,7 +1220,7 @@ impl<T: Shaped> Definition<T> {
         }
     }
 
-    /// Every top-level name this definition's elaboration consumed: what it [`mentions`](Self::mentions), plus the nominal heads its constructions and type-former normal forms name. Those live in the registry rather than in a reference, so `mentions` cannot see them — and an item that builds a `Struct` or matches a `Variant` depends on that declaration exactly as one that names it does.
+    /// Every top-level name this definition's elaboration consumed: what it [`mentions`](Self::mentions), plus the nominal heads it names, by a former, a value, a field read or a match. Those live in the registry rather than in a reference, so `mentions` cannot see them — and an item that builds a `Struct` or matches a `Variant` depends on that declaration exactly as one that names it does.
     ///
     /// This is the edge set an invalidation is closed over, a refusal is poisoned along and, with what an item's registry entries reach ([`Item::reaches`]), the certifier's order follows. [`closed_over`](Self::closed_over) is what the totality closure needs, which the reference edges alone serve.
     pub fn reaches(&self) -> BTreeSet<Global> {
@@ -1979,7 +1979,7 @@ impl<T: Storable> Definitions<T> {
 }
 
 impl Term {
-    /// The top-level names this term reaches: the declarations it references, and the nominal heads of its constructions and type-former normal forms, which live in the registry rather than in a reference.
+    /// The top-level names this term reaches: the declarations it references, and the nominal heads it names, by a former, a value, a field read or a match, which live in the registry rather than in a reference.
     pub fn reaches(&self) -> BTreeSet<Global> {
         term_reaches(self)
     }
@@ -2086,22 +2086,24 @@ impl<T: Shaped> StructDecl<T> {
     }
 }
 
-/// The names `term` reaches: the declarations it references and its construction heads.
+/// The names `term` reaches: the declarations it references and the nominal heads it names, by a former, a value, a field read or a match.
 fn term_reaches(term: &Term) -> BTreeSet<Global> {
     let mut names = term
         .mentions()
         .declarations()
         .copied()
         .collect::<BTreeSet<_>>();
-    names.extend(construction_heads(term));
+    names.extend(nominal_heads(term));
 
     names
 }
 
-/// The nominal heads `term`'s constructions and type-former normal forms name.
+/// The nominal heads `term` names: its constructions' and type-former normal forms', the structure each field it reads is of, and the family each match takes apart.
+///
+/// A field read or a match may be the one node that names its declaration: a method called on a known witness names its concept by the field alone.
 ///
 /// On the shared walk driver, deduplicated on node identity, for the reason every walk over shared structure is: a chain whose every link names the one before it twice is linear in nodes and exponential in paths, and a walk that revisits shared nodes pays for the paths.
-fn construction_heads(term: &Term) -> BTreeSet<Global> {
+fn nominal_heads(term: &Term) -> BTreeSet<Global> {
     let mut state: (HashSet<Term>, BTreeSet<Global>) = (HashSet::new(), BTreeSet::new());
     term.walk(
         &mut state,
@@ -2121,6 +2123,18 @@ fn construction_heads(term: &Term) -> BTreeSet<Global> {
                 }
                 Subterm::Struct(node) => {
                     state.1.insert(node.name);
+                }
+                Subterm::Proj(Proj {
+                    field: Field::Struct(structure, _),
+                    ..
+                }) => {
+                    state.1.insert(*structure);
+                }
+                Subterm::Match(Match {
+                    cases: Cases::Induct { family, .. },
+                    ..
+                }) => {
+                    state.1.insert(*family);
                 }
                 _ => {}
             }

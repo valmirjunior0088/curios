@@ -269,6 +269,32 @@ fn a_construction_reaches_the_nominal_head_it_never_mentions() {
     assert!(packed.reaches().contains(&authored("Box")));
 }
 
+/// A field read names its structure in the field and a match its family in its cases, and each may be the one node that does: a method called on a known witness names its concept so.
+#[test]
+fn a_field_read_and_a_match_reach_what_they_take_apart() {
+    let packed = || Term::instance(authored("packed"), Universes::default());
+
+    for body in [
+        Term::proj_struct(packed(), authored("Box"), 0),
+        Term::induct_match(
+            authored("Box"),
+            packed(),
+            nat_type(),
+            [("some", Vec::new(), nat(5)), ("none", Vec::new(), nat(6))],
+        ),
+    ] {
+        let mut read = definition("read", UniverseContext::empty());
+        read.body = body;
+
+        assert!(
+            !read.mentions().contains(&authored("Box")),
+            "{:?}",
+            read.body
+        );
+        assert!(read.reaches().contains(&authored("Box")), "{:?}", read.body);
+    }
+}
+
 /// A record whose one field is a `Payload`, under `universe_context`.
 fn record(universe_context: UniverseContext) -> Nominal {
     Nominal::Struct(StructDecl {

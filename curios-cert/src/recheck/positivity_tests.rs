@@ -338,6 +338,74 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
     }
 }
 
+/// A former whose index is told by an arm no reduction takes, which no rule types: `/Part`'s dead arm reads a field of `/Whole`, which holds a `/Part`, and `/Piece`'s matches at `/Sum`, whose case holds a `/Piece`, each the one node of the arm that names the holder. `/Named`'s names the former of its own, `/Holder`, and `/Plain`'s names nothing of `/Beside`, which is the control.
+const INDEXED_IN_A_DEAD_ARM: &str = r#"
+#{rec = /Whole}
+struct /Whole: pub Type { n: #NatType, t: #{node = StructType} /Part(0, 0) }
+#{rec = /Whole}
+struct /Part(
+    k: #NatType,
+    i: #{goal = Type} match true | false => #{field = Struct(/Whole, 0)} k.0 | true => #NatType end
+): pub Type { z: #NatType }
+#{rec = /Sum}
+induct /Sum: pub Type
+| s(t: #{node = InductType} /Piece()(0, 0))
+end
+#{rec = /Sum}
+induct /Piece: (
+    k: #NatType,
+    i: #{goal = Type} match true | false => #{goal = Type, cases = {family = /Sum}} match k end | true => #NatType end
+) -> pub Type
+| mk(): (0, 0)
+end
+#{rec = /Holder}
+struct /Holder: pub Type { n: #NatType, t: #{node = StructType} /Named(0, 0) }
+#{rec = /Holder}
+struct /Named(
+    k: #NatType,
+    i: #{goal = Type} match true | false => #{node = StructType} /Holder() | true => #NatType end
+): pub Type { z: #NatType }
+#{rec = /Beside}
+struct /Beside: pub Type { n: #NatType, t: #{node = StructType} /Plain(0, 0) }
+#{rec = /Beside}
+struct /Plain(
+    k: #NatType,
+    i: #{goal = Type} match true | false => #NatType | true => #NatType end
+): pub Type { z: #NatType }
+/std/Bool/True/qed()
+"#;
+
+/// What holds a former may be named by a field read or by a match and by nothing else, as in an arm no reduction takes, and is found there as it is by its former: which declarations a term reaches is one answer, whatever asks it.
+#[test]
+fn a_former_is_indexed_by_nothing_that_holds_it_in_a_dead_arm_either() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${INDEXED_IN_A_DEAD_ARM}",
+        PROPOSITIONS,
+        INDEXED_IN_A_DEAD_ARM
+    ));
+
+    for (declaration, holder) in [("Part", "Whole"), ("Piece", "Sum"), ("Named", "Holder")] {
+        assert!(
+            verdicts
+                .iter()
+                .any(|verdict| verdict.name == Some(global(declaration))
+                    && verdict.error
+                        == Error::IndexedByItsGroup {
+                            member: global(holder)
+                        }),
+            "{declaration}: {verdicts:?}"
+        );
+    }
+    for control in ["Beside", "Plain"] {
+        assert!(
+            verdicts
+                .iter()
+                .all(|verdict| verdict.name != Some(global(control))),
+            "{control}: {verdicts:?}"
+        );
+    }
+}
+
 /// `/S` holds itself through its own field, `/Tup` through a component of a tuple, `/U` through the field `/Pair` holds its parameter at, `/Grow` through its own declaration at an argument its field grows, and `/Stuck` through an arm of the `match` its field's type is stuck on; `/T`, `/V` and `/Shrink` hold themselves through the family `/Opt` at the same places.
 const HOLDING_ITSELF: &str = r#"
 induct /Opt(A: Type): pub Type

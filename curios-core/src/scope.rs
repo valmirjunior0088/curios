@@ -330,7 +330,7 @@ pub trait Shaped: Bound<Self> {
     /// Whether this type, read as written and unfolding nothing, ends in a sort past every function's telescope ([`Term::ends_in_sort`]).
     fn ends_in_sort(&self) -> bool;
 
-    /// The top-level names the term reaches: the declarations it references, and the nominal ones it holds a type or a value of, which no reference records ([`Term::reaches`]).
+    /// The top-level names the term reaches: the declarations it references, and the nominal ones it names, by a former, a value, a field read or a match, which no reference records ([`Term::reaches`]).
     fn reaches(&self) -> BTreeSet<Global>;
 }
 

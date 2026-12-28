@@ -385,6 +385,32 @@ pub let below(a: Nat, @_: Holds(a < 10)) -> Nat => a;
     answers_as_the_whole_compile_does(&edited, &unit_of(base));
 }
 
+/// A kept definition calls a method on a known witness, so it names the concept by the field it reads and by nothing else. A new declaration's proof reads that field, and the unit is the whole compile's.
+#[test]
+fn a_kept_concept_named_by_its_method_alone_answers_as_the_whole_compile_does() {
+    let base = "use /std/{Nat}
+use /std/Bool/{Holds}
+
+pub struct Low: pub Type { n: Nat, m: Nat }
+
+pub concept Size(A: Type): pub Type { size(A) -> Nat }
+
+satisfy Size(Low) { size(p) => p.n + p.m }
+
+pub let span(p: Low) -> Nat => Size/size(p);
+
+pub let need(k: Nat, n: Nat, @_: Holds(k <= n)) -> Nat => k;
+";
+    let edited = fill!(
+        "${base}\npub let reader(p: Low) -> Nat => need(p.n, span(p));\n",
+        base
+    );
+
+    let over = recompile_over(&edited, &unit_of(base)).expect("the added declaration compiles");
+
+    assert_stored_alike(&unit_of(&edited), &over);
+}
+
 /// A mismatch whose report names a structure the baseline keeps and the refused declaration read nothing of: it is refused in the whole compile's words.
 #[test]
 fn a_refusal_naming_a_kept_structure_answers_as_the_whole_compile_does() {
