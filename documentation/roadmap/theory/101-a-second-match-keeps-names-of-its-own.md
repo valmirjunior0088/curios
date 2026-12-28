@@ -127,7 +127,7 @@ The programs above in both checkers, each with its control; the suites under `ma
 
 ## What it stands on
 
-- **[What an arm's facts make equal together is worked out by the elaborator](100-what-an-arms-facts-make-equal-together-is-worked-out-by-the-elaborator.md)**, for stage 1: its work adds `entailment/rewriting.rs` and `hypotheses.rs`, and changes `convoy.rs`. It does not touch `match_.rs`.
+- **[A bound that follows from the facts in scope is proved by the elaborator](../../design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md)**, for stage 1: a bound asked again with its arms' facts as hypotheses is `entailment/hypotheses.rs` and `entailment/rewriting.rs`, with `convoy.rs`. None of it touches `match_.rs`.
 
 ## Retirement
 
