@@ -451,6 +451,51 @@ fn a_close_answers_once_the_file_is_closed() {
     read::<()>(&host, &token);
 }
 
+/// Have a scope of `host` tell of a release while the process can open nothing more, so that the thread that meets signals is refused.
+fn refused_at_a_release(host: &OsHost) {
+    let room = getrlimit(Resource::Nofile);
+    // Every number past the three standard ones is refused.
+    let full = Rlimit {
+        current: Some(3),
+        maximum: room.maximum,
+    };
+
+    setrlimit(Resource::Nofile, full).expect("the limit is lowered");
+    assert!(std::io::pipe().is_err());
+    host.releases_pending(true);
+    setrlimit(Resource::Nofile, room).expect("the limit is raised again");
+}
+
+/// Hold `host`'s run to end by a signal the process sends itself.
+fn asked_to_end(host: &OsHost) {
+    rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM)
+        .expect("the process signals itself");
+    assert_eq!(host.wait(vec![]), Ok(Waited::Ending(143)));
+}
+
+/// The thread that meets signals is asked for again where the system refused it: a run whose first scope had a release while the process could open nothing more is asked to end by a signal once a later one has.
+#[test]
+fn a_thread_refused_at_one_release_is_had_at_a_later_one() {
+    let host = OsHost::with_args(vec![]);
+    refused_at_a_release(&host);
+
+    host.releases_pending(true);
+    asked_to_end(&host);
+}
+
+/// A wait asks for it again too, where a program's one scope has told of its release already.
+#[test]
+fn a_thread_refused_at_a_release_is_had_at_a_later_wait() {
+    let host = OsHost::with_args(vec![]);
+    refused_at_a_release(&host);
+
+    // Still to come as the wait looks, since one already past ends it before it asks.
+    let now = host.clock_mono().expect("the monotonic clock");
+    let soon = host.clock_deadline(now.secs + 1, now.nanos);
+    assert_eq!(host.wait(vec![soon]), Ok(Waited::Ready));
+    asked_to_end(&host);
+}
+
 /// No reply is given to a run asked to end, though it is there already: the call is left to wait, which is where the run is told, and has its reply after.
 #[test]
 fn a_run_asked_to_end_waits_for_a_reply_that_is_there() {
