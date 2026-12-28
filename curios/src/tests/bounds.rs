@@ -2287,6 +2287,35 @@ fn a_refused_bound_gives_no_values_apart_to_calls_a_law_makes_equal() {
     }
 }
 
+/// An equation an arm matched on is told as its author declared it, though the arm holds it at one term twice, and one declared so is not told.
+#[test]
+fn a_matched_equation_is_told_as_it_was_declared() {
+    let report = |body: &str| {
+        let program = fill!(
+            "${HEADER}
+let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+let row(table: List(Nat), u: {List(Nat), Nat}, n: Nat, e: Eq()(u.1, List/length(table) + 1), same: Eq()(n, n)) -> Nat => ${body};
+Io/pure(())",
+            HEADER,
+            body
+        );
+        typecheck(&program).expect_err("the bound is refused")
+    };
+
+    for body in ["told(n <= 8)", "match e | refl() => told(n <= 8) end"] {
+        let refused = report(body);
+        for line in [
+            "a hypothesis, `e`: `u.1 <= List/length(table) + 1`",
+            "a hypothesis, `e`: `List/length(table) < u.1`",
+        ] {
+            assert!(refused.contains(line), "{body}: {refused}");
+        }
+        for silent in ["`u.1 <= u.1`", "`n <= n`"] {
+            assert!(!refused.contains(silent), "{body}: {refused}");
+        }
+    }
+}
+
 /// Where the report's budget ends ahead of the question whether a law makes two calls equal, the values that part them are told as the search's and never as a program's, and the report says that it ran out: two sums apart in their order alone, over a product of twenty sums, whose polynomial costs more to write out than the budget holds. Over a product of two the law is found under the same budget.
 #[test]
 fn a_refused_bound_whose_law_is_not_reached_says_its_report_ran_out() {

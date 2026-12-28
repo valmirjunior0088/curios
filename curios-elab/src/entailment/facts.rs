@@ -716,6 +716,7 @@ impl<'a> Reader<'a> {
     ) -> Result<Option<Facts>, Error> {
         profile!("entailment::collect");
         for (name, type_) in binders(context) {
+            let read = self.read.facts.len();
             for Statement {
                 stated,
                 proof,
@@ -724,6 +725,7 @@ impl<'a> Reader<'a> {
             {
                 self.proposition(context, &stated, proof, origin)?;
             }
+            self.tell_as_declared(context, &name, read)?;
         }
         // What the bound's own sides name states its fields too: a value a `let` would name is one the bound reads in place.
         let sides = target.map_or_else(Vec::new, |target| {
@@ -747,6 +749,34 @@ impl<'a> Reader<'a> {
         // Last, so every monomial a fact or the goal was read over has been handed out.
         self.naturals(context, target)?;
         Ok(Some(self.read))
+    }
+
+    /// Tell the two bounds of an equation `name` holds, the facts from `read` on, as the type `name` was declared at states them, where the arm it stands in holds it at one term twice: an arm on an equation assumes it at its case, whose two sides are one, and what it says is in the type its author wrote. The facts are read as the arm has them, and told otherwise alone.
+    fn tell_as_declared(
+        &mut self,
+        context: &mut Context,
+        name: &Free,
+        read: usize,
+    ) -> Result<(), Error> {
+        let facts = &self.read.facts[read..];
+        if facts.is_empty() || !facts.iter().all(|fact| says_nothing(&fact.stated)) {
+            return Ok(());
+        }
+        // The outermost binding of the name, those after it being the arms'.
+        let declared = context
+            .local_binders()
+            .find(|(bound, _)| bound == name)
+            .map(|(_, type_)| type_.clone())
+            .expect("a binder in view is a local");
+        let Some(Headed::Equation(_, left, right)) = headed(context, &declared)? else {
+            return Ok(());
+        };
+        let sides = [(&left, &right), (&right, &left)];
+        for (fact, (low, high)) in self.read.facts[read..].iter_mut().zip(sides) {
+            fact.stated = comparison_of(fact.carrier, Comparison::AtMost, low, high);
+        }
+
+        Ok(())
     }
 
     /// A proposition `proof` inhabits: the facts it states, if it states any — read as a bound is, through the decision it equates with `true`, or as an equation. A type read here as a fact is one [`states_a_fact`](super::states_a_fact) answers for, which a report's writer keeps its tables by.
@@ -3475,6 +3505,11 @@ fn sides(comparison: &Term) -> Option<(Integral, Comparison, Term, Term)> {
         (true, Comparison::Equal) => (carrier, Comparison::Unequal, left, right),
         (true, _) => return None,
     })
+}
+
+/// Whether `stated` is a bound of a term by itself, which holds of every program and tells a reader nothing.
+pub fn says_nothing(stated: &Term) -> bool {
+    matches!(sides(stated), Some((_, Comparison::AtMost, left, right)) if left == right)
 }
 
 /// `proof` of `Bool/not(Bool/not(negated))` as a proof of `negated`, by the split that proves it of every decision, `(b, h) => match b | true => True/qed() | false => h end` applied to `negated` and `proof`: where `b` is `true` nothing is asked, and where it is `false` the hypothesis is a proof of `False`, each by `not`'s own steps, so no law of the library's is cited.

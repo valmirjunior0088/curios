@@ -3,7 +3,9 @@
 //! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it. What the check of a proof the procedure wrote said is the one thing said otherwise ([`Conclusion::Rejected`]): it is about the compiler, so it is said where the check stands, in Curios/Core proper, as a certifier refusal is.
 
 use {
-    super::{Facts, Origin, Rational, Respelling, Split, check, closed_read, names_beneath},
+    super::{
+        Facts, Origin, Rational, Respelling, Split, check, closed_read, names_beneath, says_nothing,
+    },
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Monomial, Opened, Polynomial,
         Reported, Uncomputed, goal_shown, is_prop, locals_outside_spines, normalize,
@@ -748,7 +750,7 @@ fn parts(term: &Term) -> impl Iterator<Item = Free> + use<> {
         .filter(|local| !local.nameable())
 }
 
-/// The facts of `facts` a report names, each with where it came from: those a reader can act on, and a disequality's two cases, each once.
+/// The facts of `facts` a report names, each with where it came from: those a reader can act on, and a disequality's two cases, each once. One that says nothing ([`says_nothing`]) is left out.
 pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
     // A fact two hypotheses state as one, as a structure update's base and the term it stands for do, is listed once.
     let mut considered: Vec<(Origin, Reported)> = Vec::new();
@@ -762,7 +764,10 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
         .facts()
         .iter()
         .filter(|fact| fact.origin.is_reported());
-    for fact in scope.chain(cases) {
+    for fact in scope
+        .chain(cases)
+        .filter(|fact| !says_nothing(&fact.stated))
+    {
         let stated = (fact.origin.clone(), Reported::from(fact.stated.clone()));
         if !considered.contains(&stated) {
             considered.push(stated);
