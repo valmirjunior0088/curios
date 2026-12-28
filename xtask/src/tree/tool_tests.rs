@@ -181,12 +181,13 @@ fn tools_below_a_file_s_top_are_refused() {
     );
 }
 
-/// Every download waits as the top's `config` says, each naming where that is stated, and a file that declares one and states no wait is refused, as nobody would have chosen it.
+/// Every download waits, and is asked again, as the top's `config` says, each naming where the wait is stated, and a file that declares one and states no wait is refused, as nobody would have chosen it.
 #[test]
 fn a_download_waits_as_the_top_says() {
     let tree = with_tool(&fetched("t")).unwrap();
     let patience = &tool(&tree).patience;
     assert_eq!(patience.wait.as_secs(), 60);
+    assert_eq!(patience.retries, 2);
     assert_eq!(
         patience.stated,
         format!("`config.download_timeout` in `{TOP_PATH}`")
@@ -200,7 +201,7 @@ fn a_download_waits_as_the_top_says() {
     );
 }
 
-/// The top's `config` holds the one setting, a whole number of seconds above zero, and stands nowhere else.
+/// The top's `config` holds the two settings, a whole number of seconds above zero and a whole number, both stated, and stands nowhere else.
 #[test]
 fn a_config_of_another_key_value_or_place_is_refused() {
     for (config, reason) in [
@@ -213,6 +214,14 @@ fn a_config_of_another_key_value_or_place_is_refused() {
         ("config.timeout = 30", "`timeout` is no key of `config`"),
         ("config = 30", "`config` is a table"),
         ("config = {}", "`config` states its `download_timeout`"),
+        (
+            "config.download_timeout = 30",
+            "`config` states its `download_retries`",
+        ),
+        (
+            "config.download_timeout = 30\nconfig.download_retries = -1",
+            "`download_retries` is how many times more",
+        ),
     ] {
         let refused = tree_in(&setting(), &format!("what = \"The top\"\n{config}\n"), &[])
             .unwrap_err()

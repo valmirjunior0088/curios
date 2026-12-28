@@ -21,11 +21,12 @@ const LONG: Duration = Duration::from_secs(60);
 /// The wait of a download nothing is to come of.
 const SHORT: Duration = Duration::from_millis(50);
 
-/// A download's wait of `wait`, as a file of the test's own states it.
+/// A download's wait of `wait`, as a file of the test's own states it, asked once.
 fn waiting(wait: Duration) -> Patience {
     Patience {
         wait,
         stated: "a line".to_string(),
+        retries: 0,
     }
 }
 
@@ -56,6 +57,30 @@ fn served(body: &'static [u8]) -> String {
         )
         .unwrap();
         stream.write_all(body).unwrap();
+    });
+    format!("http://{address}/pinned")
+}
+
+/// An address on loopback that answers one request after another, each with the next of `heads`, a status line and its headers, and `body`.
+fn answering(heads: &'static [&'static str], body: &'static [u8]) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for head in heads {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = BufReader::new(&stream);
+            let mut line = String::new();
+            while request.read_line(&mut line).unwrap() > 2 {
+                line.clear();
+            }
+            write!(
+                stream,
+                "HTTP/1.1 {head}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            stream.write_all(body).unwrap();
+        }
     });
     format!("http://{address}/pinned")
 }
@@ -241,6 +266,47 @@ fn an_answer_that_stops_midway_is_refused_by_the_wait_it_outlasted() {
         format!(
             "reading the response from {url} failed: no more of it came, after 50ms, which a line sets"
         )
+    );
+}
+
+/// What `url` answers a download asked up to `retries` times more, each a moment after the last, and how many times it was asked.
+fn asked_up_to(retries: u32, url: &str) -> (Result<Vec<u8>, String>, u32) {
+    let mut times = 0;
+    let answered = asked_again(retries, Duration::from_millis(1), || {
+        times += 1;
+        asked(url, &waiting(LONG))
+    });
+
+    (answered, times)
+}
+
+// A server that cannot answer now may a moment later, as one behind a file site does: the file is asked for again, and had.
+#[test]
+fn a_download_refused_by_what_may_pass_is_asked_again() {
+    let url = answering(&["503 Unavailable", "429 Too Many", "200 OK"], CONTENT);
+
+    assert_eq!(asked_up_to(3, &url), (Ok(CONTENT.to_vec()), 3));
+}
+
+// It is asked as many times more as the settings say and no more, and the last answer is what is told.
+#[test]
+fn a_download_refused_each_time_is_told_by_its_last_answer() {
+    let url = answering(&["503 Unavailable", "502 Bad Gateway"], b"");
+
+    assert_eq!(
+        asked_up_to(1, &url),
+        (Err(format!("GET {url} failed: http status: 502")), 2)
+    );
+}
+
+// A file that is not there is not there the next moment either.
+#[test]
+fn a_download_of_no_such_file_is_asked_once() {
+    let url = answering(&["404 Not Found"], b"");
+
+    assert_eq!(
+        asked_up_to(3, &url),
+        (Err(format!("GET {url} failed: http status: 404")), 1)
     );
 }
 

@@ -23,12 +23,14 @@ use {
     ureq::{Agent, tls::TlsConfig},
 };
 
-/// How long a download waits for anything to come.
+/// How long a download waits for anything to come, and how often one that fails is asked again.
 #[derive(Debug, Clone)]
 pub struct Patience {
     pub wait: Duration,
-    /// Where that is stated, as a refusal names it: "`config.download_timeout` in `tasks.toml`".
+    /// Where the wait is stated, as a refusal names it: "`config.download_timeout` in `tasks.toml`".
     pub stated: String,
+    /// How many times more a download is asked where it fails for what may pass.
+    pub retries: u32,
 }
 
 impl fmt::Display for Patience {
@@ -429,8 +431,55 @@ fn within<T: Send + 'static>(
     }
 }
 
-/// What `url` answers, nothing waited for past `patience`: the head of the answer, from the request on, or more of its body.
+/// Why a download failed: what is told of it, and whether it may pass, so that the same is asked again.
+struct Failed {
+    cause: String,
+    may_pass: bool,
+}
+
+/// How long a download that failed is left before it is asked again, twice as long each time after the first.
+const PAUSE: Duration = Duration::from_secs(1);
+
+/// What `url` answers, asked again where it fails for what may pass, as many times more as `patience` says.
 fn download(url: &str, patience: &Patience) -> Result<Vec<u8>, String> {
+    asked_again(patience.retries, PAUSE, || asked(url, patience))
+}
+
+/// What `ask` answers, asked up to `retries` times more where it fails for what may pass, after `pause` and then twice as long each time. A failure asked again is told as it comes, so that a run that waits says what for.
+fn asked_again<T>(
+    retries: u32,
+    mut pause: Duration,
+    mut ask: impl FnMut() -> Result<T, Failed>,
+) -> Result<T, String> {
+    for _ in 0..retries {
+        match ask() {
+            Err(Failed {
+                cause,
+                may_pass: true,
+            }) => eprintln!("{cause}\nasked again in {pause:?}"),
+            answered => return answered.map_err(|failed| failed.cause),
+        }
+        thread::sleep(pause);
+        pause *= 2;
+    }
+
+    ask().map_err(|failed| failed.cause)
+}
+
+/// Whether what the client was refused by may pass: a server that says it is not able to answer now, or a network that did not carry the request. An answer that there is no such file stays the answer.
+fn may_pass(error: &ureq::Error) -> bool {
+    matches!(
+        error,
+        ureq::Error::StatusCode(408 | 429 | 500..=599)
+            | ureq::Error::Io(_)
+            | ureq::Error::Timeout(_)
+            | ureq::Error::HostNotFound
+            | ureq::Error::ConnectionFailed
+    )
+}
+
+/// What `url` answers, asked once, nothing waited for past `patience`: the head of the answer, from the request on, or more of its body. A body that stops or breaks off may pass, whatever ended it.
+fn asked(url: &str, patience: &Patience) -> Result<Vec<u8>, Failed> {
     let agent = Agent::config_builder()
         .tls_config(
             TlsConfig::builder()
@@ -441,9 +490,18 @@ fn download(url: &str, patience: &Patience) -> Result<Vec<u8>, String> {
         .new_agent();
     let request = agent.get(url);
     let response = within(patience.wait, move || request.call())
-        .ok_or_else(|| format!("GET {url} failed: no answer came, after {patience}"))?
-        .map_err(|error| format!("GET {url} failed: {error}"))?;
-    let failed = |why: &dyn fmt::Display| format!("reading the response from {url} failed: {why}");
+        .ok_or_else(|| Failed {
+            cause: format!("GET {url} failed: no answer came, after {patience}"),
+            may_pass: true,
+        })?
+        .map_err(|error| Failed {
+            cause: format!("GET {url} failed: {error}"),
+            may_pass: may_pass(&error),
+        })?;
+    let failed = |why: &dyn fmt::Display| Failed {
+        cause: format!("reading the response from {url} failed: {why}"),
+        may_pass: true,
+    };
 
     let mut body = response.into_body().into_reader();
     let mut bytes = Vec::new();

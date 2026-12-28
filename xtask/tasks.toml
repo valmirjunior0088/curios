@@ -13,6 +13,8 @@ repository.key = "workspace.package.repository"
 [config]
 # How many seconds a download may stay silent, before its host answers or midway through a file, before the run gives it up. A longer wait is stated here, and a file is placed by hand where none is long enough.
 download_timeout = 30
+# How many times more a download is asked where it failed for what may pass, a server that cannot answer now or a connection that broke: a second after it fails, and twice as long each time after. 0 asks once.
+download_retries = 3
 
 # The tools the steps run beside the Rust toolchain, which `rust-toolchain.toml` pins: each fetched at its digest for the host a run is on before the run's first step, and kept as `xtask/.artifacts/tools/<name>-<version>`.
 

@@ -1338,34 +1338,52 @@ fn words_of(file: &File<'_>, list: &Array) -> Result<Vec<String>, Refusal> {
         .collect()
 }
 
-/// How long the top's `config`, `item`, has a download wait: the one setting it holds.
+/// The keys of the top's `config`, as a refusal lists them.
+const SETTINGS: &str = "`download_timeout` and its `download_retries`";
+
+/// The settings the top's `config`, `item`, holds: how long a download waits, and how often one that fails is asked again.
 fn patience_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Patience, Refusal> {
     let table = item.as_table_like().ok_or_else(|| {
         file.refuse(
             item.span(),
-            "`config` is a table of the runner's settings: its `download_timeout`".to_string(),
+            format!("`config` is a table of the runner's settings: its {SETTINGS}"),
         )
     })?;
-    if let Some((other, _)) = table.iter().find(|(key, _)| *key != "download_timeout") {
+    if let Some((other, _)) = table
+        .iter()
+        .find(|(key, _)| !["download_timeout", "download_retries"].contains(key))
+    {
         return Err(file.refuse(
             table.key(other).and_then(|key| key.span()),
-            format!("`{other}` is no key of `config`, which holds `download_timeout`"),
+            format!("`{other}` is no key of `config`, which holds {SETTINGS}"),
         ));
     }
-    let stated = table.get("download_timeout").ok_or_else(|| {
-        file.refuse(
-            item.span(),
-            "`config` states its `download_timeout`".to_string(),
-        )
-    })?;
-    let seconds = stated
+    let stated = |key: &str| {
+        table
+            .get(key)
+            .ok_or_else(|| file.refuse(item.span(), format!("`config` states its `{key}`")))
+    };
+
+    let timeout = stated("download_timeout")?;
+    let seconds = timeout
         .as_integer()
         .and_then(|seconds| u64::try_from(seconds).ok())
         .filter(|&seconds| seconds > 0)
         .ok_or_else(|| {
             file.refuse(
-                stated.span(),
+                timeout.span(),
                 "`download_timeout` is how many seconds a download may stay silent, a whole number above zero"
+                    .to_string(),
+            )
+        })?;
+    let again = stated("download_retries")?;
+    let retries = again
+        .as_integer()
+        .and_then(|retries| u32::try_from(retries).ok())
+        .ok_or_else(|| {
+            file.refuse(
+                again.span(),
+                "`download_retries` is how many times more a download that fails is asked, a whole number"
                     .to_string(),
             )
         })?;
@@ -1373,6 +1391,7 @@ fn patience_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Patience, Refu
     Ok(Patience {
         wait: Duration::from_secs(seconds),
         stated: format!("`config.download_timeout` in `{}`", file.path),
+        retries,
     })
 }
 

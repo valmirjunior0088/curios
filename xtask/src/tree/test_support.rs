@@ -6,7 +6,8 @@ use {super::*, crate::test_support::*};
 pub const TOP_PATH: &str = "plan.toml";
 
 /// A top holding nothing of its own but the wait a file that declares a download states.
-pub const TOP: &str = "what = \"The top\"\nconfig.download_timeout = 60\n";
+pub const TOP: &str =
+    "what = \"The top\"\nconfig.download_timeout = 60\nconfig.download_retries = 2\n";
 
 /// Where a test's group `name` is read from, as a refusal names it.
 pub fn group_path(name: &str) -> String {

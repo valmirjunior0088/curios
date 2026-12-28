@@ -318,7 +318,7 @@ fn a_key_a_file_does_not_hold_as_a_string_is_refused_naming_both() {
 fn data_stands_for_its_kept_directory() {
     let tree = tree_in(
         &setting(),
-        "what = \"The top\"\nconfig.download_timeout = 60\n[data.cases]\nversion = \"abc\"\nurl = \"https://example.invalid/abc.tar.gz\"\npath = \"cases\"\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\n[data.tables]\nversion = \"7.0\"\nurl = \"https://example.invalid/ucd\"\nfiles = [\"one.txt\"]\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\nbeside = \"reader\"\n",
+        "what = \"The top\"\nconfig.download_timeout = 60\nconfig.download_retries = 2\n[data.cases]\nversion = \"abc\"\nurl = \"https://example.invalid/abc.tar.gz\"\npath = \"cases\"\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\n[data.tables]\nversion = \"7.0\"\nurl = \"https://example.invalid/ucd\"\nfiles = [\"one.txt\"]\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\nbeside = \"reader\"\n",
         &[(
             "a",
             "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"ls\", \"{.data.cases}\", \"{.data.tables}\"]]\n",
