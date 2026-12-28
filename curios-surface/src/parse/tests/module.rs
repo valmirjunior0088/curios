@@ -470,6 +470,45 @@ fn a_declaration_below_the_tail_is_refused_as_one() {
     }
 }
 
+/// A text that ends on a `let` is told why a term is due and by which word a declaration is written. An arm, a list or a braced form that does is told why alone, and another token where the term is due is told by itself.
+#[test]
+fn a_text_that_ends_on_a_let_is_told_why_a_term_is_due() {
+    for source in [
+        "let a = 1;",
+        "let a: /std/Nat = 1;\nlet b: /std/Nat = 2;\n-- The end.\n",
+        "def f() -> /std/Nat =>\n    let a = 1;",
+    ] {
+        let report = source.parse::<Entrypoint>().unwrap_err().format();
+        assert!(
+            report.contains("obtained: the end of the file\n│  expected: a term")
+                && report.contains("a declaration is written `def`"),
+            "{source:?} reported {report}"
+        );
+    }
+
+    assert!("let a = 1;\na".parse::<Entrypoint>().is_ok());
+    for (source, obtained) in [
+        ("match 1 | _ => let a = 1; end", "end"),
+        ("match 1 | 0 => let a = 1; | _ => 2 end", "|"),
+        ("((x) => let a = 1;)", ")"),
+        ("P { x = (y) => let a = 1; }", "}"),
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains(&format!("obtained: `{obtained}`\n│  expected: a term"))
+                && report.contains("never in a `let`")
+                && !report.contains("written `def`"),
+            "{source:?} reported {report}"
+        );
+    }
+
+    let report = "let a = 1;\n@".parse::<Entrypoint>().unwrap_err().format();
+    assert!(
+        report.contains("obtained: `@`") && !report.contains("never in a `let`"),
+        "{report}"
+    );
+}
+
 /// A keyword expected where punctuation stands names the keyword and what stood there. The word run is empty for a `;` or a `/`, and the identifier parser's own report, that an identifier was expected, says neither — the two common shapes of a missing `end`.
 #[test]
 fn a_keyword_expected_at_punctuation_names_both() {

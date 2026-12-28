@@ -26,13 +26,17 @@ use {
     },
 };
 
-/// What refuses a definition with parameters and no result, written under `word`.
-fn states_its_result(word: Keyword) -> Vec<String> {
-    vec![
-        "a definition with parameters states its result before its body".to_string(),
-        format!("write `{} double(n: Nat) -> Nat => …`", word.spelling()),
-    ]
-}
+/// What refuses a declared function whose parameters no result follows.
+const A_DEFINITION_STATES_ITS_RESULT: &[&str] = &[
+    "a definition with parameters states its result before its body",
+    "write `def double(n: Nat) -> Nat => …`",
+];
+
+/// What refuses a local function whose parameters no arrow follows, as in `let double(n: Nat) = …`. It may leave its result out, so none is asked for.
+const A_LOCAL_FUNCTION_FOLLOWS_ITS_ARROW: &[&str] = &[
+    "the body of a local function follows `=>`",
+    "write `let double(n: Nat) => …`: its result may be stated or left out",
+];
 
 // One `let` statement: `let pattern (: T)? = e;`.
 fn parse_let_binding<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetBinding<D>> {
@@ -83,8 +87,10 @@ pub fn parse_func_sugar_param<'a, D: Grammar>(
         .parse(state)
 }
 
-// The function-definition sugar `(p : T, ...) -> R => body`, written under `word`: a declaration's `def`, or a local `let`.
-fn parse_func_signature<'a, D: Grammar>(word: Keyword) -> impl Parser<'a, DefSignature<D>> {
+// The function-definition sugar `(p : T, ...) -> R => body`, a declaration's or a local `let`'s. `arrowless` refuses parameters no `->` follows.
+fn parse_func_signature<'a, D: Grammar>(
+    arrowless: &'static [&'static str],
+) -> impl Parser<'a, DefSignature<D>> {
     move |state: ParserState<'a>| {
         sugar::<D, _>(
             parse_literal("(")
@@ -92,7 +98,7 @@ fn parse_func_signature<'a, D: Grammar>(word: Keyword) -> impl Parser<'a, DefSig
                     parse_literal(",")
                 }))
                 .and_drop(parse_literal(")"))
-                .and_drop(parse_literal("->").map_err(states_its_result(word)))
+                .and_drop(parse_literal("->").map_err(arrowless))
                 // Past the arrow this is the definition sugar, so a member it refuses is its own to report.
                 .flat_map(members)
                 .and(parse_result_type::<D>.and_drop(parse_literal("=>")))
@@ -112,7 +118,7 @@ fn parse_func_signature<'a, D: Grammar>(word: Keyword) -> impl Parser<'a, DefSig
 ///
 /// `= body` with no type is refused by the rule rather than by the token: both forms fail at the `=` without consuming it, so the report would be the sugar's, which expects a `(`: it names one of the two tokens that would have served and reads as a demand for a parameter list. The `=` is consumed before the failure so this arm is the furthest and wins [`Parser::or`]'s tie-break, and read raw so the caret underlines the `=` alone.
 pub fn parse_def_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, DefSignature<D>> {
-    parse_func_signature(Keyword::Def)
+    parse_func_signature(A_DEFINITION_STATES_ITS_RESULT)
         .or(parse_literal(":")
             .and_keep(parse_term::<D>)
             .and_drop(parse_literal("="))
@@ -206,7 +212,7 @@ fn parse_let_member<'a, D: Grammar>(
     parse_slot::<D>
         .map(Pattern::from)
         .and(
-            parse_func_signature(Keyword::Let)
+            parse_func_signature(A_LOCAL_FUNCTION_FOLLOWS_ITS_ARROW)
                 .map(LetSignature::Stated)
                 .or(parse_local_lambda),
         )
@@ -217,17 +223,58 @@ fn parse_let_member<'a, D: Grammar>(
         .parse(state)
 }
 
+/// Why a term follows a `let`, said where none does.
+const A_BODY_ENDS_IN_A_TERM: &str =
+    "a body and a program's final term end in a term, never in a `let`";
+
+/// What a `let` is, said where a declaration may have been meant.
+const A_LET_DECLARES_NOTHING: [&str; 2] = [
+    "a `let` outside a declaration opens the program's final term",
+    "a declaration is written `def`",
+];
+
+/// What closes or parts a form, and so begins no term.
+const CLOSES_OR_PARTS: [char; 6] = [')', ']', '}', ',', ';', '|'];
+
+// Where the `let`s above owe a term and what they stand in ends: told as any missing term is, and then why one is due. At the end of the text, by which word a declaration is written too, since a file of `let`s is one that meant to declare.
+fn refuse_ended_on_a_let<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    ahead()
+        .flat_map(|rest| {
+            let ends = rest.is_empty()
+                || rest.starts_with(CLOSES_OR_PARTS)
+                || Keyword::read(standing(rest)) == Some(Keyword::End);
+            if !ends {
+                return pure(()).boxed();
+            }
+
+            let mut said = vec![
+                format!("obtained: {}", obtained(rest)),
+                format!("expected: {A_TERM}"),
+                A_BODY_ENDS_IN_A_TERM.to_string(),
+            ];
+            if rest.is_empty() {
+                said.extend(A_LET_DECLARES_NOTHING.map(str::to_string));
+            }
+            fail(said).boxed()
+        })
+        .parse(state)
+}
+
 // `let x = e; tail` / `let x : T = e; tail` / `let (x, y) = e; tail` / `let f(p : T, …) -> R => …; tail`. The binder accepts a tuple/struct pattern (see `Pattern`), desugaring at lowering into a fresh binder plus a projection-`let` chain.
 //
 // `many1` parses the whole run of `let` statements in a loop, then the tail once, and they become a single flat `Let` block — one node for the whole run, not a right-nested chain — so nothing downstream (clone, lowering) recurses once per binding. The block is placed whole, from its first `let` to where its tail's text ends.
 pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     // With room to recurse: a member's body opens a chain again, through no memoized nonterminal.
     recurse(|| {
-        placed(many1(|| parse_let_binding).and(parse_open_body::<D>))
-            .map(|(span, (bindings, tail))| {
-                Term::from(Subterm::Let(Let { bindings, tail })).with_span(span)
-            })
-            .parse(state)
+        placed(
+            many1(|| parse_let_binding)
+                .and_drop(refuse_ended_on_a_let)
+                .and(parse_open_body::<D>),
+        )
+        .map(|(span, (bindings, tail))| {
+            Term::from(Subterm::Let(Let { bindings, tail })).with_span(span)
+        })
+        .parse(state)
     })
 }
 
@@ -464,12 +511,12 @@ fn begins_an_operator<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 // Fails for want of a term where what stands right after an operator closes or parts a form, or nothing does: the operand is what is missing there, and not the blank before one.
 fn operand_follows<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     ahead()
-        .flat_map(|rest| {
-            match rest.is_empty() || rest.starts_with([')', ']', '}', ',', ';', '|']) {
+        .flat_map(
+            |rest| match rest.is_empty() || rest.starts_with(CLOSES_OR_PARTS) {
                 true => miss(A_TERM).boxed(),
                 false => pure(()).boxed(),
-            }
-        })
+            },
+        )
         .parse(state)
 }
 
@@ -729,15 +776,15 @@ pub const DECLARATION_HEADS: [Keyword; 7] = [
 fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     look_ahead(spanned(take_while(is_identifier_char)))
         .flat_map(|(at, head)| match Keyword::read(head) {
-            Some(word) if DECLARATION_HEADS.contains(&word) => decline_at(
-                &at,
-                vec![
+            Some(word) if DECLARATION_HEADS.contains(&word) => {
+                let mut said = vec![
                     format!("`{head}` begins a declaration, not a term"),
-                    "what stands above it still owes a term: a body and a program's final term end in one, never in a `let`".to_string(),
-                    "a `let` outside a declaration opens the program's final term: a declaration is written `def`".to_string(),
-                ],
-            )
-            .boxed(),
+                    "what stands above it still owes a term".to_string(),
+                    A_BODY_ENDS_IN_A_TERM.to_string(),
+                ];
+                said.extend(A_LET_DECLARES_NOTHING.map(str::to_string));
+                decline_at(&at, said).boxed()
+            }
             _ => pure(()).boxed(),
         })
         .parse(state)

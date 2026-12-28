@@ -49,9 +49,9 @@ fn a_constructor_pattern_whose_other_case_the_facts_refute_binds() {
     assert_eq!(run(source), b"1");
 }
 
-// The `->` a function states its result with is what tells a local function from a constructor pattern: written, `one()` is a function; left out where its parameters are typed, the definition is refused for it, as before patterns took constructors.
+// The `=>` before its body is what tells a local function from a constructor pattern, its result stated or left out. Written with `=`, one whose parameters state their types is no pattern either, and is told where its body goes.
 #[test]
-fn a_let_that_states_its_result_defines_a_function_and_one_that_omits_it_is_refused() {
+fn a_local_function_is_told_by_its_arrow_and_one_written_with_an_equals_is_refused() {
     let defined = r#"
         use /std/{Nat}
         def main() -> /std/Io({}) =>
@@ -61,16 +61,26 @@ fn a_let_that_states_its_result_defines_a_function_and_one_that_omits_it_is_refu
         "#;
     assert_eq!(run(defined), b"1");
 
-    let omitted = r#"
+    let unstated = r#"
+        use /std/{Nat}
+        def main() -> /std/Io({}) =>
+            let double(n: Nat) => n + n;
+            /std/print(Nat/to_str(double(1)));
+        main()
+        "#;
+    assert_eq!(run(unstated), b"2");
+
+    let equated = r#"
         use /std/{Nat}
         def main() -> /std/Io({}) =>
             let double(n: Nat) = n + n;
             /std/print(Nat/to_str(double(1)));
         main()
         "#;
-    let report = error(omitted);
+    let report = error(equated);
     assert!(
-        report.contains("a definition with parameters states its result"),
+        report.contains("the body of a local function follows `=>`")
+            && !report.contains("states its result"),
         "{report}"
     );
 }
