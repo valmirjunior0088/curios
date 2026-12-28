@@ -4,6 +4,7 @@ The complete command-line and package reference. The [README](../README.md) cove
 
 - [Which manifest governs](#which-manifest-governs)
 - [What a package is made of](#what-a-package-is-made-of)
+- [A package with a dependency and a test](#a-package-with-a-dependency-and-a-test)
 - [Subjects](#subjects)
 - [The surface](#the-surface)
 - [`run`](#run) · [`compile`](#compile) · [`document`](#document) · [`test`](#test) · [`curate`](#curate) · [`pin`](#pin) · [`new`](#new) · [`check`](#check) · [`format`](#format) · [`wonder`](#wonder)
@@ -53,6 +54,60 @@ file claimed twice
 │  declare it in the library alone, and reach it from the other through `/hello/parse`
 └─ [error] parse.crs
 ```
+
+## A package with a dependency and a test
+
+Two packages side by side, the second using the first. In an empty folder:
+
+```sh
+curios new shape
+curios new hello
+```
+
+Each package now holds a library, `lib.crs`, and a program, `exe.crs`, and runs as it is: the library defines a text named `message`, and the program prints it. Give `shape` a message of its own, in `shape/lib.crs`:
+
+```crs
+use /std/{Str}
+
+pub def message: Str =
+    "Hello from shape!";
+```
+
+`pub` is what lets another package use a definition. Then, from inside `hello`, make `shape` a dependency of it:
+
+```sh
+cd hello
+curios pin dependency shape --path ../shape
+```
+
+This writes one row in `hello/curios.toml`:
+
+```toml
+[dependencies]
+shape = { path = "../shape" }
+```
+
+From here on, code in `hello` reaches the library of `shape` by the package's name, so its message is `/shape/message`. Until something uses it, `curios check` reports the row as unused and exits 1. Use it in `hello/lib.crs`, and add a test beneath it:
+
+```crs
+use /std/{Str, Test}
+
+pub def message: Str =
+    /shape/message;
+
+test the_answer_holds =>
+    Test/assert("twenty-one doubled is forty-two", 21 * 2 == 42);
+```
+
+The program needs no change: it still prints the `message` of its own library, which is now the one from `shape`.
+
+```sh
+curios run      # prints: Hello from shape!
+curios test     # ends on: 1 passed, 0 failed
+curios check    # ends on: 0 lints
+```
+
+`Test/assert` takes what the check is called and the condition it holds to; the rest of what a test can say is in [Test declarations](language.md#test-declarations). A dependency that is not on this machine is pinned by its repository instead ([`pin`](#pin)).
 
 ## Subjects
 
@@ -137,7 +192,7 @@ A plain line is a verb, the subject's name in backticks, then what the event car
 
 Live, what is settled stands above what is open. Each subject is written as its steps close, as the tree above shows, and beneath it a status of two lines at most is redrawn up to ten times a second: the running step as it will read when it closes, `├─ check; 2.4s`, and of a check behind `·` how many of its declarations are done and the one it is on, ``├─ check; 2.4s · 416 of 1,040 · `/std/Map/insert` ``, then what is done, `2 of 7 units; 2.4s`. Each line is clipped at the terminal's width, and the status is gone before anything else is written there — an answer, the program `run` runs, a terminal a test takes — and none is drawn while a line a test wrote stands open. Nothing above it is ever moved or erased, no alternate screen, hidden cursor or scrolling region is used, and a terminal that reflows as it is resized carries the status along with the text above it. However the command ends — finished, refused, panicking or ended by a signal — the status is erased and what is done is written for good as the last line, a blank line above it; `SIGKILL` alone leaves the last status where it stood.
 
-`--progress <DRAWING>` chooses the drawing, `plain` or `live`; without it the environment's `CURIOS_PROGRESS` does, and without either it is `live` where standard error is a terminal, `TERM` is not `dumb` and `CI` is unset, and `plain` everywhere else: in a pipe, a log file, a CI transcript, and wherever a screen reader is better served by lines that stand alone. Plain writes the same bytes wherever it is drawn, colour apart, and nothing of the terminal is read but whether standard error is one.
+`--progress <DRAWING>` chooses the drawing, `plain` or `live`; without it the environment's `CURIOS_PROGRESS` does, which is refused where it names neither, and without either it is `live` where standard error is a terminal, `TERM` is not `dumb` and `CI` is unset, and `plain` everywhere else: in a pipe, a log file, a CI transcript, and wherever a screen reader is better served by lines that stand alone. Plain writes the same bytes wherever it is drawn, colour apart, and nothing of the terminal is read but whether standard error is one.
 
 What the compiler says of a program is a report, and every report has one form, a block:
 
@@ -200,7 +255,7 @@ A refusal's tag is the same wherever it is met: `unknown …` for what was named
 
 A program that stops while it runs is not reported this way: the line it stops on is its own ([`run`](#run)). The rule and what it rejected are [A command narrates on one transcript and reports in blocks](design/tooling/a-command-narrates-on-one-transcript-and-reports-in-blocks.md)'s.
 
-Colour is a layer over those bytes and changes none of them: a subject bold, the tree and the times dim, and what went wrong — `refused`, `failed`, `trapped`, `exited N`, a count of failures that is not zero — red. `--color <WHEN>` decides it once: `always`, `never`, or `auto`, the default, which paints where standard error is a terminal, the environment's `TERM` is not `dumb` and its `NO_COLOR` is unset or empty; no other variable is read for it. Help and the version take no `--color`: they are painted as `auto` would paint standard output.
+Colour is a layer over those bytes and changes none of them: a subject bold, the tree and the times dim, and what went wrong — `refused`, `failed`, `trapped`, `exited N`, a count of failures that is not zero — red. `--color <WHEN>` decides it, for standard error and for an answer on standard output alike: `always`, which paints an answer sent to a file too, `never`, or `auto`, the default, which paints each of the two where it is a terminal, the environment's `TERM` is not `dumb` and its `NO_COLOR` is unset or empty; no other variable is read for it. Help and the version take no `--color`: they are painted as `auto` would paint standard output.
 
 ## `run`
 
@@ -473,6 +528,8 @@ The directory's name is the package's, checked before anything is written, so a 
 
 It writes the manifest, `lib.crs`, `exe.crs` and a `.gitignore` for `.curios/`, and no flag asks for fewer ([why](../curios-package/README.md#new-starts-a-package-whole)). Deleting `exe.crs` makes the package a library alone, and deleting `lib.crs` a program alone, once `exe.crs` no longer imports the `message` it held.
 
+A directory that already holds one of those four files is refused, and one that holds anything else is not. Under an umbrella, list the package in `members` before running `new`: its manifest is then written without `compiler`, which a member takes from its umbrella and may not state. One listed afterwards is refused `duplicate setting` until that line is deleted.
+
 The directory is the subject, each file written a node, and the last node the command that runs what was written:
 
 ```text
@@ -565,7 +622,7 @@ A file that cannot be formatted closes as `format; refused`, why following, and 
 
 ## `wonder`
 
-`curios wonder <QUERY> [SUBJECT]` answers a question from the compilation that would build the subject, and executes nothing; checking the subject is [`check`](#check)'s, so a query is always asked. The subject is the one argument, read as every command reads its own, and a query is an option, exactly one; `--witnesses`, `--footprint` and `--stage` are views beside `--name`, one at most, refused beside any other query, `--stage` alone being a query of its own. No word is both: `curios wonder --tests tests` lists the tests of the executable named `tests`. The answer goes to stdout and nothing else does; standard error narrates the units the question had to compile, each checked and stored as a build's are ([What a command reports](#what-a-command-reports)), and, where the question is `--tests`, the check and the filing of a program the cabinet did not hold, with a blank line then parting the trees from the answer. A question that reprints or reads a program — a rung, `--footprint`, `--at`, `--classes` — narrates what the program stands on and never the program, and one the cabinet answers whole narrates nothing. Exit 0 means the question was answered, including when the answer is a list of errors, and non-zero that it could not be — no such subject, no such stage, a scope that cannot be assembled — or that the program stopped before the answer, which exits as a build would: 2 when written goals alone stopped it, 1 otherwise.
+`curios wonder <QUERY> [SUBJECT]` answers a question from the compilation that would build the subject, and executes nothing; checking the subject is [`check`](#check)'s, so a query is always asked. The subject is the one argument, read as every command reads its own, and a query is an option, exactly one; `--witnesses`, `--footprint` and `--stage` are views beside `--name`, one at most, refused beside any other query, `--stage` alone being a query of its own. No word is both: `curios wonder --tests tests` lists the tests of the executable named `tests`. The answer goes to stdout and nothing else does; standard error narrates the units the question had to compile, each checked and stored as a build's are ([What a command reports](#what-a-command-reports)), and, where the question is `--tests`, the check and the filing of a program the cabinet did not hold, with a blank line then parting the trees from the answer. A question that reprints or reads a program — a rung, `--footprint`, `--at`, `--classes` — narrates what the program stands on and never the program, and one the cabinet answers whole narrates nothing. Exit 0 means the question was answered, whatever the answer says, a refusal `--false` tells among them, and non-zero that it could not be — no such subject, no such stage, a scope that cannot be assembled — or that the program stopped before the answer, which exits as a build would: 2 when written goals alone stopped it, 1 otherwise.
 
 | Query | Answers |
 | --- | --- |
@@ -618,8 +675,8 @@ A `curios.toml` declares a package or an umbrella, never both, and one that decl
 | --- | --- |
 | `name` | required: the package's canonical name, its mount prefix and every consumer's only way to refer to it — one identifier, neither a keyword nor `_`, nor `sys`, the compiler's own root |
 | `compiler` | required for a standalone package: the Curios version it is written for, a bare SemVer version, or the oldest one, after `>=`; an umbrella member inherits this from its umbrella instead |
-| `description` | one line, which opens the landing page [`document`](#document) writes |
-| `default` | which executable a bare `run`, `compile` or `test` means; it may name a key of `[executables]` or the package's own `exe.crs` program |
+| `description` | what the package is, in a sentence or a few, which opens the landing page [`document`](#document) writes |
+| `default` | which executable a bare `run` or `compile` means, and a `wonder` question that needs a program; it may name a key of `[executables]` or the package's own `exe.crs` program |
 | `[format]` | how [`format`](#format) writes the package's files: `line-width`, the columns a line is written within, 50, 80 or 100; `indent-width`, the columns a level of nesting indents a line by, 2 or 4; `flat-match-width` and `flat-match-arms`, the most columns and arms a match keeps on one line; an umbrella member inherits this from its umbrella instead |
 | `[dependencies]` | one row per package this one reaches, keyed by that package's name, which is never `std`: the standard library is in scope without a row |
 | `[executables]` | one entry per program beyond `exe.crs`, keyed by the name `run` takes: `path` when the file is not `<name>.crs` |
@@ -727,12 +784,12 @@ json = { git = "https://github.com/you/json", rev = "…", hash = "c1:…:…" }
 
 ## Exit codes
 
-Exit status is one of these:
+A command ends with one of these, or by a signal, or with `141` where its reader has gone, both told below:
 
 | Code | Meaning |
 | --- | --- |
 | `0` | compiled, and for `run`, the program itself exited 0; for [`wonder`](#wonder), the question was answered |
-| `1` | a hard error, alone or beside written goals; a command line that does not parse; for `check`, a lint; for `test`, any test that failed, trapped, exited or could not be built, and a `--filter` that matched nothing |
+| `1` | a hard error, alone or beside written goals; a command line that does not parse; for `check`, a lint; for `format --check` and `pin --check`, something that would change; for `run`, a program the runtime stopped; for `test`, any test that failed, trapped, exited or could not be built, and a `--filter` that matched nothing |
 | `2` | the program contains [written goals](language.md#written-goals) (`?`) and nothing else stopped it, and their report went to stderr — for a [`wonder`](#wonder) question too, when goals alone kept it from its answer |
 | `101` | the compiler stopped on a defect of its own, which no program, file or machine brings about, and said so on stderr under `compiler fault`, with where it stopped, what it was compiling where that is known, and where to report it ([A panic is a broken invariant, and nothing a user brings about is one](design/a-panic-is-a-broken-invariant-and-nothing-a-user-brings-about-is-one.md)); the frames it stopped in follow where `RUST_BACKTRACE` asks for them |
 
@@ -755,14 +812,25 @@ These codes describe a command line that parsed. One that did not — an unknown
 | `--manifest <PATH>` | every command but `new` | use this `curios.toml` as the governing package's, instead of the nearest one |
 | `--budget <UNITS>` | every command that elaborates, which is every one but `new`, `curate`, `pin` and `format` | units of reduction work each declaration may spend while type checking — a transition costs one, a construction costs what it builds |
 | `--core` | `check`, `wonder`, `format` | read standard input as Curios/Core, as a `.crsc` file is read; refused beside any subject but `-` |
-| `--color <WHEN>` | every command, on either side of it | paint what the command reports on standard error: `auto`, `always` or `never` ([What a command reports](#what-a-command-reports)) |
+| `--color <WHEN>` | every command, on either side of it | paint what the command writes, on standard error and in an answer on standard output: `auto`, `always` or `never` ([What a command reports](#what-a-command-reports)) |
 | `--progress <DRAWING>` | every command, on either side of it | draw what the command does on standard error as `plain` lines or a `live` tree, over `CURIOS_PROGRESS` and what standard error is ([What a command reports](#what-a-command-reports)) |
-| `-h`/`--help` | `curios` and every command | what that command takes, with the default each flag was built with |
+| `-h`/`--help` | `curios` and every command | what that command takes, with the default each flag was built with; `curios help <COMMAND>` prints the same |
 | `-V`/`--version` | `curios` itself | the build's version |
 | `--profile <PATH>` | every command, on either side of it | write a Perfetto trace of every span and event to `PATH`, a track for each thread, and, for a program `run` hosts, `/tmp/perf-<pid>.map`, the map a sampling profiler names its functions by; nothing is recorded without it or `--judgments`. The stream is Perfetto's trace, which [Perfetto's UI](https://ui.perfetto.dev) opens as a timeline and answers SQL over, and `trace_processor` reads too ([`curios-profile`](../curios-profile/README.md#taking-a-profile)) |
 | `--judgments <DECLARATION> <STREAM>` | every command, on either side of it; refused beside `--profile` | write to `STREAM` a Perfetto trace of the judgments both checkers make in the declaration at the absolute path `DECLARATION`, a witness by its name as `--witnesses` lists it, and of nothing else: each a slice named by the rule that answered — `conversion`, `subsumption` and `typing` in either checker, the `operation` both share, and the elaborator's `classing` of a bound's atoms, `solution` of a metavariable, `entailment` of a bound, `level` of a level constraint its solver decides as it is asked, and `levels` of the constraints the declaration closes its levels on — and the elaborator's `retry` of work that waited, asking what the work asks, each holding its question in Curios/Core and its outcome, `holds`, `mismatch`, `blocked`, `failed`, or `reduced` where the rule handed back what is left to judge, nested as the rule asked it; a judgment taken up after the one it continues ended — a problem after the step that posed it, a retry after the judgment its work waited in, which concludes `blocked` where work parked inside it still waits as it ends — is reached by a Perfetto flow out of that one's end, and read beneath it. A hole the declaration closes on unsolved, a written goal among them, is a `solution` slice of its own outside every other, `?m : T` concluding `mismatch`, reached by a flow out of the `entailment` that refused its bound where one did, which it reads beneath itself. An `operation` slice also names the `step` of the chain that concluded it, a `classing` slice how its atoms were `asked`, a `solution` slice the `check` that held its candidate back or refused it, with the `name` a scope check found out of scope, or `restriction` where a restriction solved it, and a `typing` slice whose question is a term alone the `type` inferred for it, and a `levels` slice that refused each constraint of the least conflict among them as a `level` slice refused beneath it. No unit is taken from the cabinet, so each is judged again; a declaration of the archived standard library is judged only where a package named `std` takes its place, and a run that judged no item declaring `DECLARATION` says so on standard error. The stream is read as `--profile`'s is |
 
 A file that `--profile`, `--judgments` or `compile`'s `--output` names is refused where a Curios source stands there, a `.crs` or a `.crsc`, by its own name or through a link: what is written would replace it.
+
+The environment is read for these and nothing else of the command's own:
+
+| Variable | Is |
+| --- | --- |
+| `CURIOS_CABINET` | the cabinet of every project a command sees ([Where things go](#where-things-go)) |
+| `CURIOS_PROGRESS` | `plain` or `live`, where `--progress` is not given |
+| `NO_COLOR` | where it is set and not empty, `--color auto` paints nothing |
+| `TERM` | where it is `dumb`, `--color auto` paints nothing, and nothing is drawn live unless asked |
+| `CI` | where it is set, nothing is drawn live unless asked |
+| `RUST_BACKTRACE` | where it asks for them, the frames a defect of the compiler's stopped in ([Exit codes](#exit-codes)) |
 
 The budget is restored at every declaration boundary, so it bounds the heaviest declaration rather than the compilation; a tenth of it more is there for the bounds of a declaration that are asked again with what the arms around them matched as hypotheses, all of them together; `--help` prints the default this build carries, and a declaration that needs more is refused as `budget spent`, with the budget it had. A `missing arm` may also be the budget's: where a `match` around the case might rule it out and takes too long to compute, the refusal names what it could not compute. So may an `undischarged bound`, where a `match` around it might prove it.
 
