@@ -21,7 +21,6 @@ Curios is a dependently typed programming language that compiles to WebAssembly.
 The standard library keeps a list which carries its own length around in its type. It is written in `List/Sized.crs`, so it goes by the name `List/Sized`, and it is a list beside the fact that it holds `n` elements:
 
 ```crs
--- List/Sized.crs
 pub struct Sized(T: Type, n: Nat): pub Type {
     list: List(T),
     @counted: Holds(List/length(list) == n),
