@@ -598,6 +598,10 @@ fn check_cases(
                 })?;
             // The instance a match states is held to the type its scrutinee was inferred at, and typed, so that a call in it is one this check graded: reduction reads the payload of the one arm off it and looks no binder up ([`unread_payload`](super::unread_payload)). It is held to a proposition too, since a match that states one reads nothing of its scrutinee where it is closed, which is the step irrelevance licenses of a proof, any two being one, and nothing licenses of a value.
             if let Some(stated) = stated {
+                // It is the family as written: a type an equation in force would make one, a field of a record an arm equates, is one instance in one arm and another in the next, and the payload read off it would be the arm's and not the match's.
+                if !matches!(&**stated, Subterm::InductType(_)) {
+                    return Err(Error::Unclassified(stated.clone()));
+                }
                 let family_type: Term = Subterm::InductType(family.clone()).into();
                 if !sort_of(certifier, &family_type)?.is_prop() {
                     return Err(Error::StatedOverData {

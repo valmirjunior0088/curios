@@ -1663,14 +1663,13 @@ struct Stated {
 
 /// What `stated`, the instance a match states that it eliminates ([`Cases::stated`]), says of `tag`'s payload: the payload its indices state, where it is an instance of a proposition whose indices pin every component. `None` where it is no such instance.
 ///
-/// **Nothing is read but the match.** The instance is the term's own, so what it says moves with a substitution into the term and with nothing else: no binder is looked up, and a scrutinee an arm re-types under its own name is a match that states another instance. Typing holds the instance to the scrutinee's own type where it types the match (`infer`), and a match no judgment typed is, by this reading, a spelling of its arm at the payload it states, as any term standing unchecked in a type position is what it reduces to.
+/// **Nothing is read but the match.** The instance is the term's own, the family as it is written there and no type reduced to one, so what it says moves with a substitution into the term and with nothing else: no binder is looked up, and a scrutinee an arm re-types under its own name is a match that states another instance. Typing holds the instance to the scrutinee's own type where it types the match (`infer`), and a match no judgment typed is, by this reading, a spelling of its arm at the payload it states, as any term standing unchecked in a type position is what it reduces to.
 fn stated(
     certifier: &mut ByValue,
     stated: &Term,
     tag: &Atom,
 ) -> Result<Option<Stated>, ReduceError> {
-    let type_ = certifier.reduce_forced(stated.clone())?;
-    let Subterm::InductType(family) = &*type_ else {
+    let Subterm::InductType(family) = &**stated else {
         return Ok(None);
     };
     let Ok(at) = certifier.induct_at(family) else {
@@ -1699,7 +1698,7 @@ fn stated(
     );
 
     Ok(Some(Stated {
-        type_,
+        type_: stated.clone(),
         built,
         payload,
     }))

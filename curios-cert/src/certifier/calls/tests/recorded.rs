@@ -121,13 +121,16 @@ fn a_call_in_a_carriers_element_type_is_recorded() {
     assert!(!descends(&mut certifier, &group(body)));
 }
 
-/// The instance a match states is typed where it is held to the scrutinee's type, so a call standing only there is recorded: `f(n)` sits in the stated instance of a split over `qed()`, which reduction reads the arm's payload off and no arm names.
+/// The instance a match states is typed where it is held to the scrutinee's type, so a call standing only there is recorded: `f(n)` sits in an index of the stated instance of a split over `at(Nat)`, which reduction reads the arm's payload off and no arm names.
 #[test]
 fn a_call_in_a_matchs_stated_instance_is_recorded() {
     let mut certifier = certifier();
-    declared(&mut certifier, TRUE);
+    declared(
+        &mut certifier,
+        "induct /At: (i: Type) -> pub #{level = 1} Prop\n| at(i: Type): (i)\nend",
+    );
 
-    let body = "#{goal = Type, cases = {family = /True, stated = ((y: Type) => #{node = InductType} /True())(/f(n))}} match #{node = Variant} /True/qed() | qed() => #NatType end";
+    let body = "#{goal = Type, cases = {family = /At, stated = #{node = InductType} /At()(((y: Type) => #NatType)(/f(n)))}} match #{node = Variant} /At/at(#NatType) | at(i) => #NatType end";
 
     assert!(!descends(&mut certifier, &group(body)));
 }
