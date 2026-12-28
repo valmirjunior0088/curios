@@ -312,6 +312,26 @@ impl Scope {
         term.substitute(&values)
     }
 
+    /// `term` as it is written: [`Scope::by_value`] but for a local an arm's index inversion solved, which stands as written, as a graded call reads it, and for a binder of a lambda applied on the spot, which stands for itself. Unfolded where it is asked, a `let` at a time from its value as written, since only the type such a binder is written at is read so.
+    pub fn written(&self, term: &Term) -> Term {
+        let mut term = term.clone();
+        loop {
+            let values = term
+                .mentions()
+                .locals()
+                .filter_map(|name| {
+                    let value = self.local(name)?.value.as_ref()?;
+
+                    (!value.solved).then(|| (*name, value.written.clone()))
+                })
+                .collect::<Vec<_>>();
+            if values.is_empty() {
+                return term;
+            }
+            term = term.substitute(&values);
+        }
+    }
+
     /// Whether the innermost local called `name` stands for nothing, so that a `let` binding it binds over a binder.
     pub fn assumes(&self, name: &Free) -> bool {
         self.local(name).is_some_and(|local| local.value.is_none())

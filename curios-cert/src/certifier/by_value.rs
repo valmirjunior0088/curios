@@ -1,6 +1,6 @@
 //! The certifier as its readers hold it: reduction, conversion and classification each read their terms by value, every `let`-bound local unfolded, behind doors that unfold what they are handed.
 //!
-//! **A reading is made only here, at a door.** [`ByValue`] holds the certifier mutably borrowed, so nothing binds while it lives, and it offers no typing, no binding and no recording: the certifier's lookups by shared reference, and by name each capability a reading mutates — the budget, the memo tables, a case equation's settlement, a fresh binder opened, a bracket, plain reduction, the closed machine's runs. Its fields are this module's, and every door enters by one function, which unfolds the terms the door is handed before it makes one ([`Certifier::read_by_value`]), but the size order's, which unfolds them as a graded call reads them, a variable an arm's index inversion solved standing as written and a binder of a lambda applied on the spot read as its argument ([`Certifier::read_graded`]); a bracket hands its walk the same reading. So a walk behind a door is handed only what its door unfolded, its own parts and reducts, binders it minted, and what the scope and the definitions hold, all by value but for such a variable, which reduction holds as it holds any other, and no binding can leave any of it naming a `let`-bound local while it reads.
+//! **A reading is made only here, at a door.** [`ByValue`] holds the certifier mutably borrowed, so nothing binds while it lives, and it offers no typing, no binding and no recording: the certifier's lookups by shared reference, and by name each capability a reading mutates — the budget, the memo tables, a case equation's settlement, a fresh binder opened, a bracket, plain reduction, the closed machine's runs. Its fields are this module's, and every door enters by one function, which unfolds the terms the door is handed before it makes one ([`Certifier::read_by_value`]), but the size order's, which unfolds them as a graded call reads them, a variable an arm's index inversion solved standing as written and a binder of a lambda applied on the spot read as its argument ([`Certifier::read_graded`]), or as itself in the type such a binder is written at (`reduce_written`); a bracket hands its walk the same reading. So a walk behind a door is handed only what its door unfolded, its own parts and reducts, binders it minted, and what the scope and the definitions hold, all by value but for such a variable, which reduction holds as it holds any other, and no binding can leave any of it naming a `let`-bound local while it reads.
 //!
 //! **A door keeps the name and the signature it had**, so typing, erasure's [`Reader`](super::Reader), the suites and the crates that call the certifier read the same functions. Where a door and its walk share a name, the walk's entry is the reading's method of that name.
 //!
@@ -80,7 +80,7 @@ impl<'s> Certifier<'s> {
         })
     }
 
-    /// Read `terms`, which a door has unfolded, in a reading of this certifier: the one place a reading is made, which [`Certifier::read_by_value`] and [`Certifier::read_graded`] alone enter.
+    /// Read `terms`, which a door has unfolded, in a reading of this certifier: the one place a reading is made, which [`Certifier::read_by_value`], [`Certifier::read_graded`] and the seam's `reduce_written` alone enter.
     fn read_unfolded<const N: usize, T>(
         &mut self,
         terms: [Term; N],
@@ -681,11 +681,13 @@ impl Driver for Certifier<'_> {
         })?)
     }
 
-    /// By value, which reads a binder of a lambda applied on the spot as itself, where a graded call reads it as its argument ([`Certifier::graded`]).
+    /// As it is written (the scope's `written`): the size order reads nothing an inversion concluded, of a type as of an argument.
     fn reduce_written(&mut self, type_: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error> {
         let equations = self.has_refinements();
 
-        Ok(self.read_by_value([type_], |certifier, [type_]| {
+        let type_ = self.scope.written(type_);
+
+        Ok(self.read_unfolded([type_], |certifier, [type_]| {
             certifier.under_no_equation(equations, |certifier| {
                 reduce_folded(certifier, reducts, type_)
             })

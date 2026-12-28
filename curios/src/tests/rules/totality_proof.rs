@@ -385,7 +385,7 @@ fn a_datum_out_of_a_proof_does_not_cross_a_call_that_is_handed_the_proof() {
     }
 }
 
-/// A function applied where it stands takes its argument at the type its parameter is written at, which an equation in its body may move: `h` proves `Deep(n)`, and `q: X` is taken apart as a proof of `Deep(n + 1)`. So `q` has no size, however it comes to stand for `h`: in one list of parameters or in two, at a type held in a pair, by a `let`, out of a datum taken apart where it is built, through a function a structure holds, and as a function that answers the proof. Nor has the proof carried by `Eq/subst`, or read out of a pair with its proposition.
+/// A function takes its argument at the type its parameter is written at, which an equation in its body may move, and one applied where it stands does as one with a name: `h` proves `Deep(n)`, and `q: X` is taken apart as a proof of `Deep(n + 1)`. So `q` has no size, however it comes to stand for `h`: in one list of parameters or in two, at a type held in a pair, by a `let`, out of a datum taken apart where it is built, through a function a structure holds, and as a function that answers the proof. Nor has the proof carried by `Eq/subst`, or read out of a pair with its proposition.
 #[test]
 fn a_proof_handed_to_a_function_applied_on_the_spot_is_no_smaller_at_a_variable() {
     let deep =
@@ -400,6 +400,21 @@ fn a_proof_handed_to_a_function_applied_on_the_spot_is_no_smaller_at_a_variable(
         "{deep}
         struct Step: pub Type {{ go: (k: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, X: Prop, q: X, e: Eq()(X, Deep(n + 1)), no: False) -> False }}
         def steps: Step = Step {{ go = (k, n, X, q, e, no) => match e | refl() => match q | succ(p) => no end end }};"
+    );
+    let applying = format!(
+        "{deep}
+        def cast(X: Prop, Y: Prop, e: Eq()(X, Y), q: X, go: (Y) -> False) -> False =>
+            match e | refl() => go(q) end;"
+    );
+    let member = format!(
+        "{deep}
+        def cast(k: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), X: Prop, q: X, n: Nat, e: Eq()(X, Deep(n + 1)), no: False) -> False =>
+            match e | refl() => match q | succ(p) => no end end;"
+    );
+    let answered = format!(
+        "{deep}
+        def hold(k: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), X: Prop, n: Nat, e: Eq()(X, Deep(n + 1)), no: False) -> {{go: (X) -> False}} =>
+            (go = (q: X) => match e | refl() => match q | succ(p) => no end end,);"
     );
     for (declared, parameters, body, handed) in [
         (
@@ -456,6 +471,30 @@ fn a_proof_handed_to_a_function_applied_on_the_spot_is_no_smaller_at_a_variable(
             "steps.go(k, n, Deep(n), h, k(n), no)",
             "fall(k, n, p, no)",
         ),
+        (
+            deep,
+            stepped,
+            "((q: Deep(n + 1)) => match q | succ(p) => no end)(match k(n) | refl() => h end)",
+            "fall(k, n, p, no)",
+        ),
+        (
+            applying.as_str(),
+            stepped,
+            "cast(Deep(n), Deep(n + 1), k(n), h, (q) => match q | succ(p) => no end)",
+            "fall(k, n, p, no)",
+        ),
+        (
+            member.as_str(),
+            stepped,
+            "cast(k, Deep(n), h, n, k(n), no)",
+            "fall(k, n, p, no)",
+        ),
+        (
+            answered.as_str(),
+            stepped,
+            "hold(k, Deep(n), n, k(n), no).go(h)",
+            "fall(k, n, p, no)",
+        ),
     ] {
         let source = fill!(
             r#"
@@ -476,7 +515,33 @@ fn a_proof_handed_to_a_function_applied_on_the_spot_is_no_smaller_at_a_variable(
     }
 }
 
-/// And it keeps the size of its argument where its type is written at what the argument proves, whatever index it is written at: `r: Even(x)`, bound again beside the `x` an equation moves, which is the function a match on an equation is written as, and `g`, which answers such a proof. Each loop hands on the proof the match began with.
+/// An equation between two propositions, neither of them a variable, casts nothing in its arm: `h` proves `Deep(n)` there still, and a parameter written at `Deep(n + 1)` does not take it. Were it taken, the parameter would name the family `h` proves and keep its size.
+#[test]
+fn an_equation_between_two_families_casts_no_proof_in_its_arm() {
+    control(
+        r#"
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{False}
+
+        induct Deep: (Nat) -> pub Prop | zero(): (0) | succ(@n: Nat, p: Deep(n)): (n + 1) end
+
+        def fall(k: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, h: Deep(n), no: False) -> False =>
+            match k(n) | refl() => ((q: Deep(n)) => match q | zero() => no | succ(_p) => no end)(h) end;
+
+        print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "((q: Deep(n)) => match q | zero() => no | succ(_p) => no end)",
+        "((q: Deep(n + 1)) => match q | succ(p) => fall(k, n, p, no) end)",
+    )])
+    .by_elaborator_in("/fall", |error| {
+        matches!(error, curios_elab::Error::TypeMismatch { .. })
+    });
+}
+
+/// And it keeps the size of its argument where its type is written at what the argument proves, and at no variable an arm around it solved to that, whatever index it is written at: `r: Even(x)`, bound again beside the `x` an equation moves, which is the function a match on an equation is written as, and `g`, which answers such a proof. Each loop hands on the proof the match began with.
 #[test]
 fn a_proof_handed_to_a_function_applied_on_the_spot_is_as_small_at_its_own_proposition() {
     control(
@@ -522,6 +587,25 @@ fn a_proof_handed_to_a_function_applied_on_the_spot_is_as_small_at_its_own_propo
         b"ok",
     )
     .loops("/climb", &[("climb(g(0))", "climb(h)")]);
+
+    control(
+        r#"
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{True}
+
+        induct Even: (Nat) -> pub Prop | zero(): (0) | step(@n: Nat, e: Even(n)): (n + 2) end
+
+        def walk(@n: Nat, e: Even(n)) -> True =>
+            match e
+            | zero() => True/qed()
+            | step(@m, rest) => ((X: Prop, same: Eq()(X, Even(m))) => match same | refl() => ((r: Even(m)) => walk(@m, r))(rest) end)(Even(m), Eq/refl())
+            end;
+
+        print("ok")
+        "#,
+        b"ok",
+    )
+    .loops("/walk", &[("(r: Even(m))", "(r: X)")]);
 }
 
 /// What a match shows of another value through an index is no size of it: `Step(s, m)` says that `s` is `N/suc(m)`, and `Step/step(m)` is a `Step(m, m)` besides, two proofs of `N` being one. Taken for a size, `m` would be below `s` and the round would go down for ever.
@@ -545,5 +629,30 @@ fn a_proof_an_index_takes_apart_has_no_size() {
     .loops(
         "/fall",
         &[("=> no end", "=> fall(m, m, Step/step(m), no) end")],
+    );
+
+    // Beneath a datum the index holds: `T/base(p)` is a value of `T` at `p` as at `N/suc(p)`, and `s`, which the case shows to be the one, is not larger than the other.
+    control(
+        r#"
+        use /std/{print}
+        use /std/Bool/{False}
+
+        induct N: pub Prop | zero() | suc(n: N) end
+        struct Sq: pub Type { n: N }
+        induct T: (Sq) -> pub Type | base(p: N): (Sq { n = N/suc(p) }) end
+
+        def fall(s: Sq, t: T(s), no: False) -> False =>
+            match t | base(_p) => no end;
+
+        print("ok")
+        "#,
+        b"ok",
+    )
+    .loops(
+        "/fall",
+        &[(
+            "base(_p) => no end",
+            "base(p) => fall(Sq { n = p }, T/base(p), no) end",
+        )],
     );
 }

@@ -15,22 +15,37 @@ const DEEP: &str = "induct /Deep: (n: #NatType) -> pub Prop\n| zero(): (0)\n| su
 /// `/fall` over a proof `h` of `Deep(n)`, beside an equation of every `Deep(n)` with the next, its body `${body}`.
 const FALL: &str = "#{rec = /fall, inhabitant = () => (k: (n: #NatType) -> #{node = InductType} /Eq(Prop)(#{node = InductType} /Deep()(n), #{node = InductType} /Deep()(#NatAdd(n, 1))), n: #NatType, h: #{node = InductType} /Deep()(n)) => #{node = Variant} /True/qed()}\ndef /fall: (k: (n: #NatType) -> #{node = InductType} /Eq(Prop)(#{node = InductType} /Deep()(n), #{node = InductType} /Deep()(#NatAdd(n, 1))), n: #NatType, h: #{node = InductType} /Deep()(n)) -> #{node = InductType} /True() = (k: (n: #NatType) -> #{node = InductType} /Eq(Prop)(#{node = InductType} /Deep()(n), #{node = InductType} /Deep()(#NatAdd(n, 1))), n: #NatType, h: #{node = InductType} /Deep()(n)) => ${body};";
 
+/// Whether [`FALL`]'s calls descend with `body`, where what it names is declared.
+fn falls(body: &str) -> bool {
+    let mut certifier = certifier();
+    declared(&mut certifier, DEEP);
+
+    descends(&mut certifier, &fill!(FALL, body))
+}
+
 /// Typing alone keeps a proof's size where an applied lambda's binder is written at the proposition its argument proves, and at no variable: read as its argument there, `X` would be `Deep(n)`, and a proof an equation carried to `Deep(n + 1)` would hand out one below the proof it was made of.
 #[test]
 fn a_proof_handed_to_an_applied_lambda_descends_at_its_own_proposition_alone() {
-    let falls = |body: &str| {
-        let mut certifier = certifier();
-        declared(&mut certifier, DEEP);
-
-        descends(&mut certifier, &fill!(FALL, body))
-    };
-
     assert!(falls(
         "((x: #NatType, q: #{node = InductType} /Deep()(x)) => #{goal = #{node = InductType} /True(), cases = {family = /Deep}} match q | zero() => #{node = Variant} /True/qed() | succ(m, p) => /fall(k, m, p) end)(n, h)"
     ));
     assert!(!falls(
         "((X: Prop, q: X, e: #{node = InductType} /Eq(Prop)(X, #{node = InductType} /Deep()(#NatAdd(n, 1)))) => #{goal = #{node = InductType} /True(), cases = {family = /Eq}} match e | refl(z) => #{goal = #{node = InductType} /True(), cases = {family = /Deep}} match q | succ(m, p) => /fall(k, m, p) end end)(#{node = InductType} /Deep()(n), h, k(n))"
     ));
+}
+
+/// The type an applied lambda's binder is written at is read as it is written, whatever an arm around the lambda solved: `q: X` has no size where the arm solved `X` to `Deep(m)`, as the shared walk, which reads no solution, finds it none. The control writes `Deep(m)`.
+#[test]
+fn an_applied_lambdas_binder_is_measured_by_no_solution_of_an_arm_around_it() {
+    let around = |written: &str| {
+        falls(&fill!(
+            "#{goal = #{node = InductType} /True(), cases = {family = /Deep}} match h | zero() => #{node = Variant} /True/qed() | succ(m, p) => ((X: Prop, e: #{node = InductType} /Eq(Prop)(X, #{node = InductType} /Deep()(m))) => #{goal = #{node = InductType} /True(), cases = {family = /Eq}} match e | refl(z) => ((q: ${written}) => /fall(k, m, q))(p) end)(#{node = InductType} /Deep()(m), #{node = Variant} /Eq/refl(@Prop, #{node = InductType} /Deep()(m))) end",
+            written
+        ))
+    };
+
+    assert!(around("#{node = InductType} /Deep()(m)"));
+    assert!(!around("X"));
 }
 
 /// The control every descending fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing.
