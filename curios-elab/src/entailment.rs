@@ -9,7 +9,7 @@
 //! - A proposition a fact in scope states outright — a hypothesis, a proof field one level down, or a conjunct of a conjunction either of them or a live guard's true arm states, its heads opened or, where the search finds no proof either, its reduct read, whose statement converts with the bound with nothing solved: [`stated_by_a_fact`]. The fact is the proof, whatever the proposition is: a decision the linear view reads nothing in, or an inductive proposition the procedure never opens, such as an equation.
 //! - A `Nat` or `Int` comparison that follows from the facts in scope ([`Reader`]) by linear arithmetic over the rationals, a strict integer fact strengthened to its successor, within the search's cap ([`refute`]): a `<` or a `<=` as it stands, a disequality through the equation its negation is, and an equality through the two cases its negation makes ([`negated`]), `Bool/not` of each read as the comparison true exactly where it fails, in a fact, a guard or the goal alike.
 //! - Through the operations whose definitions are linear facts: a truncated subtraction through the case split `omega` makes and an `Int`'s `abs` through the split on its operand's sign, each opened only where the search needs it ([`plan`]) — a subtraction being asked first through what both of its cases state, so a sum of them that turns on no case opens none. A quotient, a remainder, a shift and a power are read as the atoms they are, at either carrier: Euclid's two facts of a division, a shift's bounds and that a power is positive are facts an author brings, `/std/Nat/DivMod/of`'s and `/std/Int/DivMod/of`'s, `/std/Nat/shr/bounds`'s and `/std/Int/shr/bounds`'s and `/std/Nat/pow/positive`'s.
-//! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does ([`products`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another ([`case_products`]), so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does; and a case within a case by those of the one it stands in.
+//! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does, each two that the numbers they name tie together and to a product ([`multiply`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another, so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does; and a case within a case by those of the one it stands in.
 //! - Where the products leave one too, through the disequalities the scope states, each as the strict bound its sides' order makes of it ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked after the facts and their products, so a bound they prove is proved as it was before a disequality was read at all.
 //! - Where all of those leave one, through the bounds the facts give over the integers alone: a row whose coefficients share a factor its constant does not, rounded where the values found break it, and split on ([`roundings`]): `2 * a != 3`, which no fact is needed for. A consequence no such bound gives is refused, as `omega` without its dark and grey shadows refuses it.
 //! - Where every one of those leaves one, through the values a decision chooses, each read as the two it is chosen between, off what it computes to and under no name ([`choices`]): `Nat/min(x, y) <= x`, and a bound through a clamp a program wrote. Asked after them, since each such value doubles the cases.
@@ -1241,6 +1241,8 @@ fn sought(
 
     // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read.
     let mut derived = 0;
+    // How what was multiplied is tied, by which a later stage multiplies what it ties: none where no product is asked for, or where they ran out.
+    let mut groups = None;
     let searched = match staged(&facts, &negated, &mut derived) {
         Plan::Certified(certificate) => Ok(certificate),
         Plan::Exhausted => Err(SearchOutcome::Exhausted(DERIVED_ROWS)),
@@ -1254,51 +1256,50 @@ fn sought(
             // The facts as the linear search read them, which the disequalities are read over where the products run out.
             let unmultiplied = facts.clone();
             // A bound asked again is asked for no product: a match hands over two bounds as a hypothesis where its arm's equation adds none, so the facts' pairs are many times those the first asking has multiplied.
-            let (products, cased) = match context.asking_again() {
-                true => (Vec::new(), false),
-                false => (
-                    products(context, atoms, &facts, &negated)?,
-                    case_products(context, atoms, &mut facts, &negated)?,
-                ),
-            };
-            let with_products = match !products.is_empty() || cased {
-                true => {
-                    facts.extend(products);
-                    Some(staged(&facts, &negated, &mut derived))
-                }
-                false => None,
-            };
-            let multiplied = match with_products {
-                Some(Plan::Exhausted) => {
-                    facts = unmultiplied;
-                    false
-                }
-                Some(Plan::Certified(_) | Plan::Satisfied(_)) => true,
-                None => false,
-            };
+            let mut multiplied = !context.asking_again()
+                && multiply(context, atoms, &mut facts, &negated, &mut groups)?;
+            let with_products = multiplied.then(|| staged(&facts, &negated, &mut derived));
+            if matches!(with_products, Some(Plan::Exhausted)) {
+                facts = unmultiplied;
+                multiplied = false;
+                groups = None;
+            }
             match with_products {
                 Some(Plan::Certified(certificate)) => Ok(certificate),
                 products @ (Some(Plan::Satisfied(_) | Plan::Exhausted) | None) => {
                     if let Some(Plan::Satisfied(assignment)) = products {
                         rounded = assignment.rounded;
                     }
+                    // What the scope's disequalities add: read only where nothing above settles the search, so a bound the facts prove is proved as it was before a disequality was read at all.
+                    let apart = match disequalities(context, atoms, &mut facts, target)? {
+                        true => {
+                            let (plan, tied) = staged_later(
+                                context,
+                                atoms,
+                                &mut facts,
+                                &negated,
+                                &mut groups,
+                                &mut derived,
+                            )?;
+                            multiplied |= tied;
+                            Some(plan)
+                        }
+                        false => None,
+                    };
                     // A product is an unknown of its own to the search, so the atoms' values are those of a search over no product — and not the linear search's, which read none of what the later stages add and may give one the lie.
                     let values = |facts: &Facts, found, derived: &mut usize| match multiplied {
                         true => valued(facts, &negated, derived),
                         false => Some(found),
                     };
-                    // What the scope's disequalities add: read only where nothing above settles the search, so a bound the facts prove is proved as it was before a disequality was read at all.
-                    let settled = match disequalities(context, atoms, &mut facts, target)? {
-                        true => match staged(&facts, &negated, &mut derived) {
-                            Plan::Certified(certificate) => Some(Ok(certificate)),
-                            Plan::Exhausted => Some(Err(SearchOutcome::Exhausted(DERIVED_ROWS))),
-                            Plan::Satisfied(assignment) => {
-                                left = values(&facts, assignment.values, &mut derived);
-                                rounded = assignment.rounded;
-                                None
-                            }
-                        },
-                        false => None,
+                    let settled = match apart {
+                        Some(Plan::Certified(certificate)) => Some(Ok(certificate)),
+                        Some(Plan::Exhausted) => Some(Err(SearchOutcome::Exhausted(DERIVED_ROWS))),
+                        Some(Plan::Satisfied(assignment)) => {
+                            left = values(&facts, assignment.values, &mut derived);
+                            rounded = assignment.rounded;
+                            None
+                        }
+                        None => None,
                     };
                     // Last, what only whole numbers refute, where the values found break a bound the facts give over them.
                     match settled {
@@ -1330,7 +1331,15 @@ fn sought(
         Err(SearchOutcome::Counterexample(found))
             if choices(context, atoms, &mut facts, target)? =>
         {
-            match staged(&facts, &negated, &mut derived) {
+            let (plan, _) = staged_later(
+                context,
+                atoms,
+                &mut facts,
+                &negated,
+                &mut groups,
+                &mut derived,
+            )?;
+            match plan {
                 Plan::Certified(certificate) => Ok(certificate),
                 // Said of nothing, as every stage asked after an assignment is: the values found before it are the report's.
                 Plan::Exhausted => Err(SearchOutcome::Counterexample(found)),
@@ -1471,6 +1480,36 @@ fn staged(facts: &Facts, negated: &[Fact], derived: &mut usize) -> Plan {
     plan
 }
 
+/// [`staged`], of a stage that comes after the products and has read more into `facts`: over them as they stand and, where that leaves values and what was read ties facts that were apart, over the products of those too ([`multiply`]). What the search came to, and whether `facts` gained a product by it.
+///
+/// Products that run out of the stage's rows are passed over, as the first ones are, and `groups` is then none, so no stage after it asks for more.
+fn staged_later(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    negated: &[Fact],
+    groups: &mut Option<Groups>,
+    derived: &mut usize,
+) -> Result<(Plan, bool), Error> {
+    let plan = staged(facts, negated, derived);
+    if groups.is_none() || !matches!(plan, Plan::Satisfied(_)) {
+        return Ok((plan, false));
+    }
+    let apart = facts.clone();
+    if !multiply(context, atoms, facts, negated, groups)? {
+        return Ok((plan, false));
+    }
+
+    Ok(match staged(facts, negated, derived) {
+        Plan::Exhausted => {
+            *facts = apart;
+            *groups = None;
+            (plan, false)
+        }
+        tied => (tied, true),
+    })
+}
+
 /// The search over `facts` with a split on each bound they give over whole numbers that the values the search before it left break, `rounded` the first: one at a time, since the next values say which is worth opening, and under one cap, the rows it derived added to `derived`. `None` where there is no such bound to open.
 ///
 /// **Each bound costs the cap a row**, beside the rows its search derives, so the stage ends whatever the bounds are. None is asked twice: the row it was rounded from refutes the case where it fails, and in the other the values keep it.
@@ -1524,7 +1563,7 @@ fn valued(
     let linear = facts
         .facts()
         .iter()
-        .filter(|fact| !matches!(fact.origin, Origin::Product(..)))
+        .filter(|fact| !fact.is_product())
         .map(|fact| fact.form.clone())
         .collect::<Vec<_>>();
     let common = forms_of(facts.common());

@@ -8,7 +8,7 @@
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
 //! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct proved from the whole ([`conjunct`]) over a variable in the first's place, since a split on the first in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
 //! - What an operation a fact or the goal is read over defines: a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a` and `a <= b + (a - b)`, each a law of the order's — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
-//! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs.
+//! - Where linear arithmetic over those finds an assignment, the products of those of them, and of the negated goal, that the numbers they name tie together and to a product ([`multiply`]): what `nlinarith` adds, and what a multiplier that is no literal needs.
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
 //! - Where that leaves one too, the proof fields of each value the goal and the facts are read out of, at any depth: `s.port.below` of `let p = s.port.number;`, and `p.size.below` where a field of `p` says that `p.at` is below `p.size.number` ([`fields_beneath`]). A local's name is looked through to what it stands for, and a call to the list's element or the fold it unfolds to.
@@ -176,6 +176,11 @@ pub struct Fact {
 }
 
 impl Fact {
+    /// Whether it is the product of two others.
+    pub fn is_product(&self) -> bool {
+        matches!(self.origin, Origin::Product(..))
+    }
+
     /// Its sides and the proof of its bound between them, at its own carrier.
     fn at_own_carrier(&self) -> ([Term; 2], Lowered) {
         ([self.left.clone(), self.right.clone()], self.proof.clone())
@@ -278,11 +283,6 @@ impl Facts {
             left.into_iter()
                 .map(|one_of| (one_of.origin, one_of.stated)),
         );
-    }
-
-    /// Add `facts` to what the scope states.
-    pub fn extend(&mut self, facts: impl IntoIterator<Item = Fact>) {
-        self.facts.extend(facts);
     }
 
     pub fn splits(&self) -> &[Split] {
@@ -2715,31 +2715,139 @@ pub fn negated(
     Ok(read.facts)
 }
 
-/// The product of each pair of `facts` and the negated goal, through `le_mul`: `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`, read as every fact is — the products Mathlib's `nlinarith` adds before its linear search, each a fact whose monomials that search reads as unknowns.
+/// The facts of a bound's search in the groups the numbers they name tie them into: two that name one number are of one group, and two that a third shares a number with each.
+pub struct Groups(Vec<Group>);
+
+struct Group {
+    atoms: BTreeSet<Atom>,
+    /// Whether a fact of it names a product of two numbers.
+    product: bool,
+}
+
+impl Groups {
+    /// The groups of all that `facts` hold, the facts of every case among them, and of the negated goal.
+    fn tied(facts: &Facts, negated: &[Fact]) -> Self {
+        let cases = facts.splits.iter().flat_map(Split::facts);
+        let stated = facts.facts.iter().chain(&facts.common).chain(negated);
+        let mut groups = Vec::<Group>::new();
+        for fact in stated.chain(cases) {
+            let named = || fact.form.terms.iter().map(|(_, monomial)| monomial.atoms());
+            let mut tied = Group {
+                atoms: named().flatten().copied().collect(),
+                product: named().any(|atoms| atoms.len() > 1),
+            };
+            groups.retain(|group| {
+                let apart = group.atoms.is_disjoint(&tied.atoms);
+                if !apart {
+                    tied.atoms.extend(&group.atoms);
+                    tied.product |= group.product;
+                }
+                apart
+            });
+            groups.push(tied);
+        }
+
+        Groups(groups)
+    }
+
+    /// The place of the group `fact` is of: `None` where it names no number, or numbers of more than one group.
+    fn group_of(&self, fact: &Fact) -> Option<usize> {
+        let mut named = fact
+            .form
+            .terms
+            .iter()
+            .flat_map(|(_, monomial)| monomial.atoms());
+        let first = named.next()?;
+        let place = self
+            .0
+            .iter()
+            .position(|group| group.atoms.contains(first))?;
+
+        named
+            .all(|atom| self.0[place].atoms.contains(atom))
+            .then_some(place)
+    }
+
+    /// Whether `first` and `second` are of one group, and that group holds a product.
+    fn tie(&self, first: &Fact, second: &Fact) -> bool {
+        self.group_of(first)
+            .is_some_and(|place| self.0[place].product && self.group_of(second) == Some(place))
+    }
+}
+
+/// Which two facts one asking for products multiplies: those `now` ties, and of an asking after the first, those of them that stood in the groups `before` and that it did not tie.
+struct Pairs {
+    now: Groups,
+    before: Option<Groups>,
+}
+
+impl Pairs {
+    fn takes(&self, first: &Fact, second: &Fact) -> bool {
+        self.now.tie(first, second)
+            && self.before.as_ref().is_none_or(|before| {
+                let stood = |fact| before.group_of(fact).is_some();
+
+                stood(first) && stood(second) && !before.tie(first, second)
+            })
+    }
+}
+
+/// Multiply the facts, those of each case and the negated goal, each two that the numbers they name tie together and to a product: whether `facts` gained one. `groups` is how they were tied where products were last asked for, `None` at the first asking, and is left as they are tied now.
+///
+/// **A product of two facts that nothing ties refutes nothing.** Asked where linear arithmetic has left values, it is a bound on products of numbers that nothing else in the search names: each is given the product of its two parts' values, and both facts holding there, so does the bound. The same holds of a group no fact of which names a product, whose numbers' own products are true of the values found. So a fact that has nothing to do with a bound costs it a row, and not a product with every other fact, by which a bound on `i * w + j` ran out of the cap beside six equations on other numbers.
+///
+/// **A later stage may tie what was apart**, a value a decision chooses being `i * x` where one fact is of `i` and another of `x`: those are multiplied then ([`Pairs`]).
+///
+/// **It is said of values, and a bound rounded to whole numbers asks for whole ones** ([`rounding`]): a product left out may be one that rounds to a refutation. So `1 <= 6 * x + 8 * y`, `5 * y <= 1` and `3 * x + 2 * y <= 1`, which no whole numbers satisfy, are left standing, their products unasked. Multiplying wherever the values are fractions proves these and runs other searches out of their rows.
+pub fn multiply(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    negated: &[Fact],
+    groups: &mut Option<Groups>,
+) -> Result<bool, Error> {
+    let pairs = Pairs {
+        now: Groups::tied(facts, negated),
+        before: groups.take(),
+    };
+    let products = products(context, atoms, facts, negated, &pairs)?;
+    let cased = case_products(context, atoms, facts, negated, &pairs)?;
+    let gained = cased || !products.is_empty();
+    facts.facts.extend(products);
+    *groups = Some(pairs.now);
+
+    Ok(gained)
+}
+
+/// The product of each pair of `facts` and the negated goal that `pairs` takes, through `le_mul`: `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`, read as every fact is — the products Mathlib's `nlinarith` adds before its linear search, each a fact whose monomials that search reads as unknowns.
 ///
 /// A natural's sign is a factor only over one atom, and never beside another natural's, whose product conversion decides; a pair at two carriers is taken at `Int`, the `Nat` factor's sides widened as a sum's are. A pair whose `le/mul` is not in scope is left out.
-pub fn products(
+fn products(
     context: &mut Context,
     atoms: &mut Atoms,
     facts: &Facts,
     negated: &[Fact],
+    pairs: &Pairs,
 ) -> Result<Vec<Fact>, Error> {
     let factors = facts.factors(negated);
     let mut reader = Reader::new(atoms);
     for (index, first) in factors.iter().enumerate() {
         for second in &factors[index + 1..] {
-            product(context, &mut reader, first, second)?;
+            if pairs.takes(first, second) {
+                product(context, &mut reader, first, second)?;
+            }
         }
     }
     Ok(reader.read.facts)
 }
 
-/// The products of each case's own facts with the factors [`products`] multiplies and with one another, added to that case: a fact a split opens — the disequality an equality goal is refuted through among them — is multiplied where it holds, as the negated goal of an order is; and so is each case within a case, by the facts of the one it stands in too. Whether any case gained one.
-pub fn case_products(
+/// The products `pairs` takes of each case's own facts with the factors [`products`] multiplies and with one another, added to that case: a fact a split opens — the disequality an equality goal is refuted through among them — is multiplied where it holds, as the negated goal of an order is; and so is each case within a case, by the facts of the one it stands in too. Whether any case gained one.
+fn case_products(
     context: &mut Context,
     atoms: &mut Atoms,
     facts: &mut Facts,
     negated: &[Fact],
+    pairs: &Pairs,
 ) -> Result<bool, Error> {
     let factors = facts
         .factors(negated)
@@ -2748,7 +2856,7 @@ pub fn case_products(
         .collect::<Vec<_>>();
     let mut gained = false;
     for split in &mut facts.splits {
-        gained |= multiply_cases(context, atoms, split, &factors)?;
+        gained |= multiply_cases(context, atoms, split, &factors, pairs)?;
     }
     Ok(gained)
 }
@@ -2759,14 +2867,22 @@ fn multiply_cases(
     atoms: &mut Atoms,
     split: &mut Split,
     factors: &[Fact],
+    pairs: &Pairs,
 ) -> Result<bool, Error> {
     let mut gained = false;
     for case in [&mut split.holds, &mut split.fails] {
-        let own = case.facts.clone();
+        let own = case
+            .facts
+            .iter()
+            .filter(|fact| !fact.is_product())
+            .cloned()
+            .collect::<Vec<_>>();
         let mut reader = Reader::new(atoms);
         for (index, first) in own.iter().enumerate() {
             for second in factors.iter().chain(&own[index + 1..]) {
-                product(context, &mut reader, first, second)?;
+                if pairs.takes(first, second) {
+                    product(context, &mut reader, first, second)?;
+                }
             }
         }
         let read = reader.read.facts;
@@ -2777,18 +2893,19 @@ fn multiply_cases(
         }
         let within = [factors, own.as_slice()].concat();
         for split in &mut case.splits {
-            gained |= recurse(|| multiply_cases(context, atoms, split, &within))?;
+            gained |= recurse(|| multiply_cases(context, atoms, split, &within, pairs))?;
         }
     }
     Ok(gained)
 }
 
 impl Facts {
-    /// What [`products`] multiplies: the facts and the negated goal, a natural's sign only over one atom.
+    /// What [`products`] multiplies: the facts and the negated goal, no product among them, and a natural's sign only over one atom.
     fn factors<'f>(&'f self, negated: &'f [Fact]) -> Vec<&'f Fact> {
         self.facts
             .iter()
             .chain(negated)
+            .filter(|fact| !fact.is_product())
             .filter(|fact| {
                 fact.origin != Origin::Natural
                     || fact

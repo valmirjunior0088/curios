@@ -970,6 +970,16 @@ const ROWS: &[Row] = &[
         "Holds(Nat/min(Nat/min(a, b), c) <= a)",
     ),
     claim("n: Int", "Holds(+0 <= Int/max(n, +0))"),
+    // One that is a product where chosen, of two numbers no fact names together: the facts on each are multiplied once the value ties them. A disequality ties them so too, in an arm no value reaches.
+    claim(
+        "i: Nat, x: Nat, m: Nat, p: Holds(i <= 3), q: Holds(x <= 2)",
+        "Holds(Nat/min(i * x, m) <= 6)",
+    ),
+    body(
+        "i: Nat, x: Nat, m: Nat, p: Eq()(i, 3), q: Eq()(x, 2), r: Eq()(m, 6), s: Holds(i * x != m)",
+        "Nat",
+        "match prove(@False) end",
+    ),
     body(
         "xs: List(Nat), n: Nat",
         "List(Nat)",
@@ -1655,6 +1665,28 @@ fn every_fact_of_a_filled_row_is_needed() {
     assert!(found.is_empty(), "{}", found.join("\n\n"));
 }
 
+/// A bound that rests on a product of two facts is proved beside any number of facts on other numbers, which are multiplied by nothing: were they, six equations would run it out of its rows. The refusal is of a bound one too tight.
+#[test]
+fn a_bound_of_a_product_stands_beside_facts_on_other_numbers() {
+    let beside = |equations: usize, claim: &str| {
+        let binders = (0..equations)
+            .map(|at| format!(", x{at}: Nat, h{at}: Eq()(x{at}, {at})"))
+            .collect::<String>();
+        typecheck(&format!(
+            "{HEADER}\nlet row(i: Nat, j: Nat, w: Nat, h: Nat, p: Holds(i < h), q: Holds(j < w){binders}) -> Holds({claim}) => prove();\nIo/pure(())"
+        ))
+    };
+
+    for equations in [0, 6, 20] {
+        assert_eq!(beside(equations, "i * w + j < h * w"), Ok(()));
+    }
+    let refused = beside(20, "i * w + j + 1 < h * w").expect_err("a last cell stands at the bound");
+    assert!(
+        refused.contains("i * w + j + 1 < h * w") && !refused.contains("ran out"),
+        "{refused}"
+    );
+}
+
 /// `read`, which reads `List/get(xs, i)`, under `within: Holds(i <= List/length(xs))` and the guard it needs, `i != List/length(xs)`, written innermost or outermost of `unrelated` disequality guards over other variables.
 fn guarded(unrelated: usize, innermost: bool, read: &str) -> String {
     let binders = (0..unrelated)
@@ -1804,7 +1836,7 @@ fn a_disequality_of_a_term_with_itself_is_asked_before_any_other() {
     }
 }
 
-/// A bound whose cases' products run out of a stage's cap is answered by the stages around them: with a disequality in scope it is proved by the stage that reads it, and with none it is refused at the assignment the linear search found, `d = b`, rather than for the cap.
+/// A bound whose cases' products run out of a stage's cap, a fact that names one being tied to them, is answered by the stages around them: with a disequality in scope it is proved by the stage that reads it, and with none it is refused at the assignment the linear search found, `d = b`, rather than for the cap.
 #[test]
 fn a_stage_that_runs_out_is_passed_over() {
     let goal = "Holds(b - (d + 1) + 1 <= b - d)";
@@ -1813,12 +1845,14 @@ fn a_stage_that_runs_out_is_passed_over() {
     };
     assert_eq!(
         typecheck(&program(
-            "b: Nat, d: Nat, p: Holds(d <= b), q: Holds(b != d)"
+            "b: Nat, d: Nat, p: Holds(d <= b), r: Holds(b * d <= 9), q: Holds(b != d)"
         )),
         Ok(())
     );
-    let refused = typecheck(&program("b: Nat, d: Nat, p: Holds(d <= b)"))
-        .expect_err("`d = b` falsifies the bound");
+    let refused = typecheck(&program(
+        "b: Nat, d: Nat, p: Holds(d <= b), r: Holds(b * d <= 9)",
+    ))
+    .expect_err("`d = b` falsifies the bound");
     assert!(
         refused.contains("it fails at") && !refused.contains("ran out"),
         "{refused}"
