@@ -6,12 +6,11 @@
 
 use {
     crate::{
-        AskedRecord, AskedTable, ErasedOver, ErasedUnit, HeldAsked, Made, Part, Read,
-        declared_digest, erased_digest,
+        AskedRecord, ErasedOver, ErasedUnit, Made, Part, Read, declared_digest, erased_digest,
     },
-    curios_common::{Candidates, Digest, Facet, part_bytes},
+    curios_common::{Digest, part_bytes},
     curios_tracing::profile,
-    std::{collections::HashMap, rc::Rc},
+    std::collections::HashMap,
 };
 
 impl ErasedOver<'_> {
@@ -107,27 +106,4 @@ impl ErasedUnit {
             None => Some(None),
         }
     }
-}
-
-/// The completed records of the erasure of the item declaring `name` first, made from `input`, as `candidates` holds them, each with the digest it is stored under: what an erasure looks among before it erases the item.
-pub fn found(
-    candidates: &dyn Candidates,
-    input: &Digest,
-    name: &curios_core::Global,
-) -> Vec<HeldAsked> {
-    candidates
-        .candidates(Facet::Erasure, input)
-        .into_iter()
-        .filter_map(|blob| {
-            let member = blob
-                .member
-                .filter(|member| member.kind == AskedTable::KIND)?;
-            let (named, asked, made) =
-                AskedTable::member(blob.bytes.as_slice(), member.index).ok()?;
-            let made =
-                made.filter(|made| made.input == *input && made.reads.len() == asked.len())?;
-
-            (named == *name).then(|| Rc::new(AskedRecord::restored(asked, Some(made), blob.digest)))
-        })
-        .collect()
 }

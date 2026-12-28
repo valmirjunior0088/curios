@@ -3,7 +3,8 @@
 //! What one task made of one input — a declaration's lowered form of its text, its elaboration of that form — is the same result again where its input is the same and everything it asked is answered as it was. A [`Trace`] holds the second half: each question with the answer it was given. What a question is belongs to the stage that asks it, so the type is generic over both and knows one rule.
 //!
 //! **A record is completed where it is filed.** A unit holds what a task read as a [`TaskRecord`], shared with every version of the unit that keeps it. A cabinet's filing completes it with what the task was made from and what it made, and a completed record is named as a candidate by the facet it is, that input and its own bytes (`curios_common::candidate_name`), which is how a later compile of the same input finds it. What a task read, what completes it and how it is stored are its stage's to say ([`Task`]); what a record is, is said once.
-
+//!
+//! **A record is read back one way.** Each stage writes its records as the members of runs, in a table of its own ([`Task::read`], [`Task::member`]). How a unit's own come back out of the blobs it stores ([`TaskRecord::stored`]), and which of a cabinet's a later compile may ask whether they stand ([`TaskRecord::candidate`]), is one rule for every stage; whether one stands is the stage's to judge.
 //!
 //! **What a read of another unit stands on is one table.** A record holds no answer for a part of a declaration, the declaration being the one to hold it, and of a declaration its unit does not hold what the read stands on is the digest the part had: an [`Abroad`], keyed by the question each stage asks a part with.
 //!
@@ -13,12 +14,15 @@
 
 use {
     crate::{Global, Items, Places},
-    curios_common::{Digest, Facet, InKeyOrder, Persistent, Sorted, candidate_name},
+    curios_common::{
+        Blob, Candidates, Digest, Facet, InKeyOrder, Persistent, Sorted, candidate_name,
+    },
     std::{
         cell::OnceCell,
-        collections::{BTreeMap, BTreeSet},
+        collections::{BTreeMap, BTreeSet, HashMap, hash_map::Entry},
         hash::Hash,
         ops::Deref,
+        rc::Rc,
     },
 };
 
@@ -64,19 +68,34 @@ impl<Q, A> Trace<Q, A> {
     }
 }
 
-/// What a stage's task read, as a [`TaskRecord`] holds it: the facet of a compile its record is, what a filing completes the record with, and what a record is stored as.
-pub trait Task {
+/// A task's record as a run holds it: the name of the task, what it read, and what a filing completed it with.
+pub type TaskEntry<R> = (Global, R, Option<<R as Task>::Made>);
+
+/// What a stage's task read, as a [`TaskRecord`] holds it: the facet of a compile its record is, what a filing completes the record with, and what a record is stored as and read back from.
+pub trait Task: Sized {
     /// What a filing completes the record with: what the task was made from, and what it made.
     type Made;
 
     /// The facet a candidate made of the record is named under.
     const FACET: Facet;
 
+    /// The kind a pack's entry names for a member of a run of the task's records ([`curios_common::Member`]).
+    const KIND: u8;
+
     /// The identity of what `made` was made from.
     fn input(made: &Self::Made) -> &Digest;
 
     /// The run a record of the task at `name` is stored as, complete with `made` or not yet.
     fn run(&self, name: &Global, made: Option<&Self::Made>) -> Result<Vec<u8>, String>;
+
+    /// The records the run `bytes` holds, in their order. `Err` is bytes that hold no run of them.
+    fn read(bytes: &[u8]) -> Result<Vec<TaskEntry<Self>>, String>;
+
+    /// The record the run `bytes` holds as its member `member`, no other of the run restored.
+    fn member(bytes: &[u8], member: u32) -> Result<TaskEntry<Self>, String>;
+
+    /// Whether `made` holds a digest for each part this read and no more, so the two are asked side by side with neither cut short.
+    fn fits(&self, made: &Self::Made) -> bool;
 }
 
 /// One task's record as a unit holds it: what the task read, and once a filing completed it, what it was made from and made. Shared with every version that keeps it, beside the digest it is stored under.
@@ -108,6 +127,54 @@ impl<R: Task> TaskRecord<R> {
         }
 
         record
+    }
+
+    /// The records `entries` store, each a member of a run, restored beside the name of its task and in their order. A run several lie in is read once. `Err` is a blob that is no member of a run of them, or a member named twice.
+    pub fn stored(entries: &[Blob]) -> Result<Vec<(Global, Rc<Self>)>, String> {
+        let mut runs = HashMap::<(usize, usize), Vec<Option<TaskEntry<R>>>>::new();
+        let mut records = Vec::with_capacity(entries.len());
+        for blob in entries {
+            let member = blob
+                .member
+                .ok_or("a task's record is stored as a member of a run")?;
+            let bytes = blob.bytes.as_slice();
+            let run = match runs.entry((bytes.as_ptr() as usize, bytes.len())) {
+                Entry::Occupied(held) => held.into_mut(),
+                Entry::Vacant(unread) => {
+                    unread.insert(R::read(bytes)?.into_iter().map(Some).collect())
+                }
+            };
+            let (name, read, made) = usize::try_from(member.index)
+                .ok()
+                .and_then(|index| run.get_mut(index))
+                .and_then(Option::take)
+                .ok_or_else(|| {
+                    format!("a run of records holds no member {} to read", member.index)
+                })?;
+            records.push((name, Rc::new(Self::restored(read, made, blob.digest))));
+        }
+
+        Ok(records)
+    }
+
+    /// The record `blob` holds beside the name of its task, where it is a completed one of a task made from `input`: what a later compile of that input may ask whether it stands. `None` for a blob of another kind, one that does not read back, and one whose completion does not fit what was read ([`Task::fits`]).
+    pub fn candidate(blob: &Blob, input: &Digest) -> Option<(Global, Rc<Self>)> {
+        let member = blob.member.filter(|member| member.kind == R::KIND)?;
+        let (name, read, made) = R::member(blob.bytes.as_slice(), member.index).ok()?;
+        let made = made.filter(|made| R::input(made) == input && read.fits(made))?;
+
+        Some((name, Rc::new(Self::restored(read, Some(made), blob.digest))))
+    }
+
+    /// The completed records of the task at `name` made from `input` that `candidates` holds, each with the digest it is stored under: what a walk looks among before it runs the task.
+    pub fn found(candidates: &dyn Candidates, input: &Digest, name: &Global) -> Vec<Rc<Self>> {
+        candidates
+            .candidates(R::FACET, input)
+            .iter()
+            .filter_map(|blob| Self::candidate(blob, input))
+            .filter(|(named, _)| named == name)
+            .map(|(_, record)| record)
+            .collect()
     }
 
     /// What the task was made from and made, where a filing completed the record with it.

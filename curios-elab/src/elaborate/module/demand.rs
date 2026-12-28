@@ -8,7 +8,7 @@
 //!
 //! **Over a baseline, the walk visits what the edit reached and nothing else.** A unit compiled over an earlier text of itself marks the declarations its edit could reach, through who asked what of the baseline's traces ([`Readers`]), and holds those alone: every other declaration is kept from the start, the baseline answering which names it declares and where ([`Established::answer_but`]) and the context publishing it as it is first read or, a type former, named by what is published ([`Publisher`]), and its trace is the baseline's. A marked declaration is decided once every marked declaration it read is, kept where none of what it read moved and made otherwise; one asked for ahead of that asks again the questions its elaboration put, in the order it asked them ([`Traces`]), each after the declaration it is about has been asked for, and is kept where every one is answered as it was. A question about a declaration that was kept is answered as it was; one about a declaration elaborated again is answered as it was where the part asked came out equal, so an edit redoes what read the part it changed and nothing behind that.
 //!
-//! **A declaration to be made is first looked for in a cabinet.** Where the walk is handed what a cabinet holds of declarations elaborated before ([`Over::candidates`]), a declaration it would elaborate is taken from a record filed for what it was lowered to, where every answer the record's elaboration was given is the walk's now and every part it read digests as it did ([`found`]); it is elaborated otherwise.
+//! **A declaration to be made is first looked for in a cabinet.** Where the walk is handed what a cabinet holds of declarations elaborated before ([`Over::candidates`]), a declaration it would elaborate is taken from a record filed for what it was lowered to, where every answer the record's elaboration was given is the walk's now and every part it read digests as it did ([`TraceRecord::found`]); it is elaborated otherwise.
 //!
 //! **A cycle is a recursion.** A declaration asked for while it is being asked for closes a cycle, through a name it wrote or a witness a goal of its resolves to alike. Every declaration on it stands back, and they are asked for again as one ([`Recursions::tie`]), with every other their texts show to be of the recursion, so one of hundreds is tied once and not a member at a time; one the baseline holds that a cycle meets is taken apart first and its members asked for alone, so what is found is what the text now makes and never what an earlier text made ([`Recursions::take_apart`]).
 //!
@@ -28,10 +28,10 @@ use {
     crate::{
         Answered, Compared, Concluded, Context, CycleNeed, CycleReason, Error, Established,
         GoalSite, HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traced,
-        Traces, Walked, callee, concepts_alike, declaration_input, entries_alike, found,
-        inducts_alike, item_of, item_part_digest, lowered_digest, part_digest, structs_alike,
+        Traces, Walked, callee, concepts_alike, declaration_input, entries_alike, inducts_alike,
+        item_of, item_part_digest, lowered_digest, part_digest, structs_alike,
     },
-    curios_common::{Candidates, CompilerFault, Facet, part_bytes, recurse},
+    curios_common::{Candidates, CompilerFault, part_bytes, recurse},
     curios_core::{
         Abroad, CalleeId, Declarations, Definitions, Global, Item, Mention, Nominal, Place, Places,
         ReadItem, Storable, Term, Trace, WitnessOrigin,
@@ -124,7 +124,7 @@ pub struct Over<'a> {
     pub readers: &'a Readers,
     /// The scope, whose baseline layer answers which names every declaration the walk does not hold declares and where, and each it holds from where the walk keeps it, and none of their terms or entries: a kept declaration is read where the context publishes it (`Publisher::publish_kept`).
     pub established: &'a Established<'a>,
-    /// What a cabinet holds of declarations elaborated before, where the walk may take a declaration from it ([`found`]).
+    /// What a cabinet holds of declarations elaborated before, where the walk may take a declaration from it ([`TraceRecord::found`]).
     pub candidates: Option<&'a dyn Candidates>,
 }
 
@@ -1582,7 +1582,7 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// Take `declaration`'s item from a record a cabinet holds for what it was lowered to, where one stands ([`found`]): every answer its elaboration was given is the one the walk gives now, and every part it read digests as it did. A recursion is looked for by what all its members were lowered to, in its order. Whether one was taken.
+    /// Take `declaration`'s item from a record a cabinet holds for what it was lowered to, where one stands ([`TraceRecord::found`]): every answer its elaboration was given is the one the walk gives now, and every part it read digests as it did. A recursion is looked for by what all its members were lowered to, in its order. Whether one was taken.
     ///
     /// **Nothing is asked for to decide it.** A record's questions are answered of declarations finished and of other units alone, so a record that read a declaration not yet decided is passed over, and the declaration elaborated as it would have been: taking one closes no cycle and decides nothing ahead of the order its readers are counted in.
     ///
@@ -1607,7 +1607,7 @@ impl<'a> Demand<'a> {
         };
         let input = declaration_input(inputs);
 
-        for record in found(candidates, Facet::Elaboration, &input, &names[0]) {
+        for record in TraceRecord::found(candidates, &input, &names[0]) {
             let Some(made) = record.made() else {
                 continue;
             };

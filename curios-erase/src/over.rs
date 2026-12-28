@@ -12,7 +12,8 @@
 
 use {
     crate::{
-        ErasedUnit, Erasures, Held, HeldAsked, Part, Read, declared_digest, erased_digest, found,
+        AskedRecord, ErasedUnit, Erasures, Held, HeldAsked, Part, Read, declared_digest,
+        erased_digest,
     },
     curios_common::{Candidates, part_bytes},
     curios_tracing::profile,
@@ -316,7 +317,7 @@ impl<'a> ErasedOver<'a> {
             None => curios_core::ItemRun::identity(item).ok()?,
         };
 
-        found(candidates, &identity, first)
+        AskedRecord::found(candidates, &identity, first)
             .into_iter()
             .find_map(|record| {
                 let made = record.made()?;

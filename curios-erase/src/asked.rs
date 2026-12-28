@@ -15,10 +15,7 @@ pub use by::{AskedBy, Parts};
 use {
     crate::ErasedUnit,
     curios_common::{Blob, Digest, Facet, Records, Sorted},
-    std::{
-        collections::{BTreeSet, HashMap},
-        rc::Rc,
-    },
+    std::{collections::BTreeSet, rc::Rc},
 };
 
 /// A part of a declaration that erasing an item read.
@@ -92,12 +89,26 @@ impl curios_core::Task for Asked {
 
     const FACET: Facet = Facet::Erasure;
 
+    const KIND: u8 = AskedTable::KIND;
+
     fn input(made: &Made) -> &Digest {
         &made.input
     }
 
     fn run(&self, name: &curios_core::Global, made: Option<&Made>) -> Result<Vec<u8>, String> {
         AskedTable::run([(name, self, made)])
+    }
+
+    fn read(bytes: &[u8]) -> Result<Vec<AskedEntry>, String> {
+        AskedTable::read(bytes)
+    }
+
+    fn member(bytes: &[u8], member: u32) -> Result<AskedEntry, String> {
+        AskedTable::member(bytes, member)
+    }
+
+    fn fits(&self, made: &Made) -> bool {
+        made.reads.len() == self.len()
     }
 }
 
@@ -171,31 +182,12 @@ impl AskedItems {
     }
 }
 
-/// A unit's records restored out of what it stores of them: the rest, archived with the unit, and each item's record a member of a run ([`AskedTable`]), restored beside the digest it was found by. A run several records lie in is read once.
+/// A unit's records restored out of what it stores of them: the rest, archived with the unit, and each item's record, a member of a run ([`AskedRecord::stored`]).
 impl Records for AskedItems {
     fn restored(table: &[u8], entries: &[Blob]) -> Result<Self, String> {
         let mut items = curios_archive::from_bytes::<AskedItems>(table)?;
-        let mut runs = HashMap::<(usize, usize), Vec<Option<AskedEntry>>>::new();
-        for blob in entries {
-            let member = blob
-                .member
-                .ok_or("what erasing an item read is stored as a member of a run")?;
-            let bytes = blob.bytes.as_slice();
-            let run = match runs.entry((bytes.as_ptr() as usize, bytes.len())) {
-                std::collections::hash_map::Entry::Occupied(read) => read.into_mut(),
-                std::collections::hash_map::Entry::Vacant(unread) => {
-                    unread.insert(AskedTable::read(bytes)?.into_iter().map(Some).collect())
-                }
-            };
-            let (name, asked, made) = usize::try_from(member.index)
-                .ok()
-                .and_then(|index| run.get_mut(index))
-                .and_then(Option::take)
-                .ok_or_else(|| format!("a run of erasures holds no member {}", member.index))?;
-            items.items.insert(
-                name,
-                Rc::new(AskedRecord::restored(asked, made, blob.digest)),
-            );
+        for (name, record) in AskedRecord::stored(entries)? {
+            items.share(name, record);
         }
 
         Ok(items)

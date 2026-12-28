@@ -110,8 +110,8 @@ use {
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
         Definition, Definitions, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads,
         InductDecl, Item, ItemRun, Level, Made, Match, Notation, Places, Probe, Program, Proj,
-        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Unfinished, Variance,
-        Visited, open_quality, rewrite_universe_levels, unfinished_of, universe_metas,
+        ReadRecord, Reads, Sharing, StructDecl, Subterm, Term, Unfinished, Variance, Visited,
+        open_quality, rewrite_universe_levels, unfinished_of, universe_metas,
     },
     curios_tracing::profile,
     std::{
@@ -833,7 +833,7 @@ pub struct CertifiedBaseline<'s> {
 /// Where a walk finds verdicts reached elsewhere, and who hears of its own. Neither is trusted: a verdict is taken where the walk finds it standing.
 #[derive(Clone, Copy, Default)]
 pub struct Alongside<'a> {
-    /// Who holds records of judgments of an item made elsewhere, by its identity ([`ItemRun::identity`]), each a member of a run ([`ReadTable`]): a cabinet, and the walks run beside this one ([`certify_ahead`]), each asked in turn until one holds a verdict that stands. A declaration the walk would judge takes a verdict from one where every part it read digests as it did, by the certifier's own digest ([`complete`]).
+    /// Who holds records of judgments of an item made elsewhere, by its identity ([`ItemRun::identity`]), each a member of a run ([`ReadTable`](curios_core::ReadTable)): a cabinet, and the walks run beside this one ([`certify_ahead`]), each asked in turn until one holds a verdict that stands. A declaration the walk would judge takes a verdict from one where every part it read digests as it did, by the certifier's own digest ([`complete`]).
     pub records: &'a [Records<'a>],
     /// Who is told of what the walk judges and settles.
     pub settling: Option<&'a dyn Settling>,
@@ -2011,24 +2011,8 @@ fn stored(
 
     held.iter().find_map(|held| {
         let found = held(&identity)
-            .into_iter()
-            .filter_map(|blob| {
-                let member = blob
-                    .member
-                    .filter(|member| member.kind == ReadTable::KIND)?;
-                let (name, reads, made) =
-                    ReadTable::member(blob.bytes.as_slice(), member.index).ok()?;
-                let made = made.filter(|made| {
-                    made.input == identity
-                        && made.signatures.len() == reads.signatures.len()
-                        && made.bodies.len() == reads.bodies.len()
-                })?;
-
-                Some((
-                    name,
-                    Rc::new(ReadRecord::restored(reads, Some(made), blob.digest)),
-                ))
-            })
+            .iter()
+            .filter_map(|blob| ReadRecord::candidate(blob, &identity))
             .collect::<Vec<_>>();
 
         names

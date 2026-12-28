@@ -1,6 +1,6 @@
 //! A declaration's elaboration as a cabinet keeps it to be found by what the declaration was lowered to: its trace, completed where it is filed with what the declaration was made from, the digest of every part it read and what it made ([`Candidating`], [`Made`]).
 //!
-//! **Found by what it was made from.** A completed record is named by the digest of the declaration's lowered item, or of each of a recursion's in the order it holds them ([`declaration_input`]), and then by what it holds ([`curios_common::candidate_name`]), so a cabinet holds every record filed for one lowering together, whichever unit filed each ([`found`]).
+//! **Found by what it was made from.** A completed record is named by the digest of the declaration's lowered item, or of each of a recursion's in the order it holds them ([`declaration_input`]), and then by what it holds ([`curios_common::candidate_name`]), so a cabinet holds every record filed for one lowering together, whichever unit filed each ([`TraceRecord::found`]).
 //!
 //! **Taken where every part it read digests as it did.** A declaration is [a function of what it reads](../../documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md), so one lowered to what a record was made from, every answer it was given standing and every part it read digesting as it did, elaborates to the record's item, and a walk over a baseline takes it in place of elaborating. A part of the unit's own is answered in a trace by the unit the trace is kept with, so a completed record holds a digest of each, which no later unit moves; a part of a fixed unit is the compiler's, which a cabinet's address names, and is recorded nowhere.
 //!
@@ -11,15 +11,12 @@
 //! **A witness is elaborated, never taken**, and so is a recursion that holds one. It registers at its key as its signature elaborates, which nothing here replays.
 
 use {
-    crate::{
-        Answered, HeldTrace, Made, Question, Read, TraceRecord, TraceTable, Traced, Traces,
-        part_digest,
-    },
-    curios_common::{Blob, Candidates, Digest, Facet, part_bytes},
+    crate::{Answered, Made, Question, Read, TraceRecord, Traces, part_digest},
+    curios_common::{Blob, Digest, part_bytes},
     curios_core::{Declarations, Declared, Definitions, Global, Item, ItemRun, Places},
     curios_surface::{Lowered, Minted},
     curios_tracing::profile,
-    std::{cell::RefCell, collections::HashMap, rc::Rc},
+    std::{cell::RefCell, collections::HashMap},
 };
 
 /// What the declaration whose lowered item digests to the one of `items`, or the recursion whose members' do, in the order it holds them, was made from: the digest its elaboration's record is found by.
@@ -185,36 +182,6 @@ impl<'a> Candidating<'a> {
 
         read.map(Some)
     }
-}
-
-/// The completed records of the declaration written as `name` that `facet` made from `input`, as `candidates` holds them, each with the digest it is stored under: what a walk looks among before it makes the declaration.
-pub fn found(
-    candidates: &dyn Candidates,
-    facet: Facet,
-    input: &Digest,
-    name: &Global,
-) -> Vec<HeldTrace> {
-    candidates
-        .candidates(facet, input)
-        .into_iter()
-        .filter_map(|blob| {
-            let member = blob
-                .member
-                .filter(|member| member.kind == TraceTable::KIND)?;
-            let (traced, trace, concluded, made) =
-                TraceTable::member(blob.bytes.as_slice(), member.index).ok()?;
-            let made =
-                made.filter(|made| made.input == *input && made.reads.len() == trace.len())?;
-
-            (traced == *name).then(|| {
-                Rc::new(TraceRecord::restored(
-                    Traced::new(trace, concluded),
-                    Some(made),
-                    blob.digest,
-                ))
-            })
-        })
-        .collect()
 }
 
 /// The item `blob` holds, a member of the run it is stored in: `None` where it is no item's, or does not read back.

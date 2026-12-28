@@ -50,7 +50,6 @@ pub use over::ErasedBaseline;
 use over::*;
 
 mod erased_candidate;
-use erased_candidate::*;
 
 mod link;
 use link::*;

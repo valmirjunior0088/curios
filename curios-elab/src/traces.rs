@@ -18,8 +18,8 @@ use {
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted},
     curios_core::{
         Abroad, Applications, Extent, Free, Global, Order, ParameterField, ReadersOf, Sharing,
-        Subterm, Task, TaskRecord, Term, Totality, Trace, Traverse, Var, Variance, Visit,
-        WitnessKey, WrittenBinder,
+        Subterm, Task, TaskEntry, TaskRecord, Term, Totality, Trace, Traverse, Var, Variance,
+        Visit, WitnessKey, WrittenBinder,
     },
     curios_surface::Lint,
     curios_tracing::profile,
@@ -140,6 +140,11 @@ impl Traced {
         Self { asked, concluded }
     }
 
+    /// A member of a run of traces ([`TraceTable`]) as the declaration's record.
+    fn entry((name, asked, concluded, made): TracedEntry) -> TaskEntry<Self> {
+        (name, Self::new(asked, concluded), made)
+    }
+
     /// What elaboration concluded of the declaration.
     pub fn concluded(&self) -> &Concluded {
         &self.concluded
@@ -160,12 +165,26 @@ impl Task for Traced {
 
     const FACET: Facet = Facet::Elaboration;
 
+    const KIND: u8 = TraceTable::KIND;
+
     fn input(made: &Made) -> &Digest {
         &made.input
     }
 
     fn run(&self, name: &Global, made: Option<&Made>) -> Result<Vec<u8>, String> {
         TraceTable::run([(name, &self.asked, &self.concluded, made)])
+    }
+
+    fn read(bytes: &[u8]) -> Result<Vec<TaskEntry<Self>>, String> {
+        TraceTable::read(bytes).map(|entries| entries.into_iter().map(Self::entry).collect())
+    }
+
+    fn member(bytes: &[u8], member: u32) -> Result<TaskEntry<Self>, String> {
+        TraceTable::member(bytes, member).map(Self::entry)
+    }
+
+    fn fits(&self, made: &Made) -> bool {
+        made.reads.len() == self.asked.len()
     }
 }
 
@@ -896,35 +915,12 @@ impl TraceTable {
     }
 }
 
-/// A unit's traces restored out of what it stores of them: the rest, archived with the unit, and each declaration's trace a member of a run ([`TraceTable`]), restored beside the digest it was found by. A run several traces lie in is read once.
+/// A unit's traces restored out of what it stores of them: the rest, archived with the unit, and each declaration's trace, a member of a run ([`TraceRecord::stored`]).
 impl Records for Traces {
     fn restored(table: &[u8], entries: &[Blob]) -> Result<Self, String> {
         let mut traces = curios_archive::from_bytes::<Traces>(table)?;
-        let mut runs = HashMap::<(usize, usize), Vec<Option<TracedEntry>>>::new();
-        for blob in entries {
-            let member = blob
-                .member
-                .ok_or("a trace is stored as a member of a run")?;
-            let bytes = blob.bytes.as_slice();
-            let run = match runs.entry((bytes.as_ptr() as usize, bytes.len())) {
-                std::collections::hash_map::Entry::Occupied(read) => read.into_mut(),
-                std::collections::hash_map::Entry::Vacant(unread) => {
-                    unread.insert(TraceTable::read(bytes)?.into_iter().map(Some).collect())
-                }
-            };
-            let (name, trace, concluded, made) = usize::try_from(member.index)
-                .ok()
-                .and_then(|index| run.get_mut(index))
-                .and_then(Option::take)
-                .ok_or_else(|| format!("a run of traces holds no member {}", member.index))?;
-            traces.share(
-                name,
-                Rc::new(TraceRecord::restored(
-                    Traced::new(trace, concluded),
-                    made,
-                    blob.digest,
-                )),
-            );
+        for (name, record) in TraceRecord::stored(entries)? {
+            traces.share(name, record);
         }
 
         Ok(traces)

@@ -180,12 +180,26 @@ impl Task for Reads {
 
     const FACET: Facet = Facet::Judgment;
 
+    const KIND: u8 = ReadTable::KIND;
+
     fn input(made: &Concluded) -> &Digest {
         &made.input
     }
 
     fn run(&self, name: &Global, made: Option<&Concluded>) -> Result<Vec<u8>, String> {
         ReadTable::run([(name, self, made)])
+    }
+
+    fn read(bytes: &[u8]) -> Result<Vec<ReadEntry>, String> {
+        ReadTable::read(bytes)
+    }
+
+    fn member(bytes: &[u8], member: u32) -> Result<ReadEntry, String> {
+        ReadTable::member(bytes, member)
+    }
+
+    fn fits(&self, made: &Concluded) -> bool {
+        made.signatures.len() == self.signatures.len() && made.bodies.len() == self.bodies.len()
     }
 }
 
@@ -210,31 +224,12 @@ impl Read {
     }
 }
 
-/// What a walk's judgments read restored out of what a unit stores of them: the rest, archived with the record, and what judging each definition read a member of a run ([`ReadTable`]), restored beside the digest it was found by. A run several lie in is read once.
+/// What a walk's judgments read restored out of what a unit stores of them: the rest, archived with the record, and what judging each definition read, a member of a run ([`ReadRecord::stored`]).
 impl Records for Read {
     fn restored(table: &[u8], entries: &[Blob]) -> Result<Self, String> {
         let mut read = curios_archive::from_bytes::<Read>(table)?;
-        let mut runs = HashMap::<(usize, usize), Vec<Option<ReadEntry>>>::new();
-        for blob in entries {
-            let member = blob
-                .member
-                .ok_or("what a judgment read is stored as a member of a run")?;
-            let bytes = blob.bytes.as_slice();
-            let run = match runs.entry((bytes.as_ptr() as usize, bytes.len())) {
-                std::collections::hash_map::Entry::Occupied(held) => held.into_mut(),
-                std::collections::hash_map::Entry::Vacant(unread) => {
-                    unread.insert(ReadTable::read(bytes)?.into_iter().map(Some).collect())
-                }
-            };
-            let (name, reads, made) = usize::try_from(member.index)
-                .ok()
-                .and_then(|index| run.get_mut(index))
-                .and_then(Option::take)
-                .ok_or_else(|| format!("a run of reads holds no member {}", member.index))?;
-            read.by.insert(
-                name,
-                Rc::new(ReadRecord::restored(reads, made, blob.digest)),
-            );
+        for (name, record) in ReadRecord::stored(entries)? {
+            read.by.insert(name, record);
         }
 
         Ok(read)

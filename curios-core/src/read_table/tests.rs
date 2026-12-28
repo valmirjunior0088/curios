@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::*,
-    curios_common::{Facet, Qualifier, candidate_prefix},
+    curios_common::{Blob, Facet, Member, Qualifier, candidate_prefix},
 };
 
 /// The name `name`.
@@ -56,6 +56,89 @@ fn a_run_of_reads_reads_back_as_its_entries() {
         1,
         "a name is written once"
     );
+}
+
+/// `entries` as the members of one run, each a blob under a digest of its own.
+fn members(entries: &[ReadEntry]) -> Vec<Blob> {
+    let run = ReadTable::run(
+        entries
+            .iter()
+            .map(|(name, reads, made)| (name, reads, made.as_ref())),
+    )
+    .expect("a run archives");
+    let run = Blob::of(run);
+
+    (0u8..)
+        .zip(entries)
+        .map(|(index, _)| Blob {
+            digest: Digest::of(&[index]),
+            member: Some(Member {
+                kind: ReadTable::KIND,
+                index: u32::from(index),
+            }),
+            ..run.clone()
+        })
+        .collect()
+}
+
+/// What a unit stores of its records comes back beside the name of each, a completed one under the digest it was found by; and a member named twice, or a blob that is no member of a run, is no record.
+#[test]
+fn stored_records_come_back_beside_their_names_and_digests() {
+    let entries = [
+        (named("b"), reads(&["shared", "x"], &["shared"]), None),
+        (named("a"), reads(&["shared"], &[]), Some(judged(b"a"))),
+    ];
+    let blobs = members(&entries);
+    let restored = ReadRecord::stored(&blobs).expect("the records restore");
+
+    for ((name, record), (entered, read, made)) in restored.iter().zip(&entries) {
+        assert_eq!(name, entered);
+        assert_eq!(record.signatures, read.signatures);
+        assert_eq!(record.bodies, read.bodies);
+        assert_eq!(record.made(), made.as_ref());
+    }
+    assert_eq!(restored.len(), entries.len());
+    assert_eq!(restored[1].1.digest(&named("a")), Ok(blobs[1].digest));
+
+    let twice = [blobs[0].clone(), blobs[0].clone()];
+    assert!(ReadRecord::stored(&twice).is_err());
+    let alone = Blob {
+        member: None,
+        ..blobs[0].clone()
+    };
+    assert!(ReadRecord::stored(&[alone]).is_err());
+}
+
+/// A record a cabinet holds is asked whether it stands only where it was completed of the input looked for and its completion answers each read: one a read longer than its completion would have that read go unasked, and stand by the others.
+#[test]
+fn a_record_is_a_candidate_only_of_its_input_and_where_its_completion_answers_each_read() {
+    let input = Digest::of(b"a");
+    let stored = |read: Reads, made: Option<Concluded>| {
+        members(&[(named("a"), read, made)])
+            .pop()
+            .expect("a run of one holds one")
+    };
+    let whole = stored(reads(&["x"], &[]), Some(judged(b"a")));
+
+    let (name, record) = ReadRecord::candidate(&whole, &input).expect("the record is one");
+    assert_eq!(name, named("a"));
+    assert_eq!(record.made(), Some(&judged(b"a")));
+
+    assert!(ReadRecord::candidate(&whole, &Digest::of(b"b")).is_none());
+    for other in [
+        stored(reads(&["x"], &[]), None),
+        stored(reads(&["x", "y"], &[]), Some(judged(b"a"))),
+        stored(reads(&["x"], &["x"]), Some(judged(b"a"))),
+        Blob {
+            member: Some(Member {
+                kind: ItemRun::KIND,
+                index: 0,
+            }),
+            ..whole
+        },
+    ] {
+        assert!(ReadRecord::candidate(&other, &input).is_none());
+    }
 }
 
 /// What a definition read is named by alone, whatever it was stored beside, and once a filing completes it, by the item it judged before what it holds.
