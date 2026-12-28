@@ -12,7 +12,7 @@ use {
         reached_by_name, read_outside_spines, read_through_unnamed, reader_writes, reduce_with,
         synth_neutral, zonk_solved_term_metas,
     },
-    curios_analysis::{Obligation, written_congruence},
+    curios_analysis::{Obligation, records_case_equation, written_congruence},
     curios_common::{Said, recurse},
     curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Probe, Proj, Subterm, Term},
     curios_num::{Integer, Natural},
@@ -45,6 +45,8 @@ pub struct Refusal {
     again: Option<Again>,
     /// The definition nothing unfolds that what was asked stopped at, once its report has looked ([`Refusal::look`]).
     stopped: Option<Box<Stopped>>,
+    /// The decision `goal` is, as an arm on it would record it, where the arm would be told nothing, once its report has looked: a `let`'s name read as its value and a variable an arm settled as what it was settled at, it names no local, and it stands stuck.
+    untaught: Option<Box<Reported>>,
     /// The flow out of the judgment of the bound that concluded with this refusal, where a hearing drew one ([`Held::flow_out`](curios_tracing::Held::flow_out)): what the judgment of the hole the bound leaves ends, reading the refusal beneath itself.
     flow: Option<u64>,
     /// What the report asks past what the search left, until it is made ([`Refusal::show`]): none where the bound was not searched.
@@ -260,6 +262,11 @@ impl Refusal {
         self.stopped.as_deref()
     }
 
+    /// The decision the bound asks for as an arm on it would record it, where a guard with it is no way out, the arm being told nothing.
+    pub fn untaught(&self) -> Option<&Reported> {
+        self.untaught.as_deref()
+    }
+
     pub fn flow(&self) -> Option<u64> {
         self.flow
     }
@@ -365,6 +372,7 @@ impl Refusal {
             .chain(law)
             .chain(self.conjunct.as_deref())
             .chain(self.goal.as_deref())
+            .chain(self.untaught.as_deref())
             .chain(
                 self.uncomputed
                     .iter()
@@ -381,6 +389,7 @@ impl Refusal {
             conclusion,
             conjunct,
             goal,
+            untaught,
             asks,
             ..
         } = self;
@@ -408,6 +417,7 @@ impl Refusal {
             .chain(law)
             .chain(conjunct.as_deref_mut())
             .chain(goal.as_deref_mut())
+            .chain(untaught.as_deref_mut())
             .chain(
                 uncomputed
                     .iter_mut()
@@ -464,6 +474,11 @@ impl Refusal {
                 {
                     self.conclusion = Conclusion::Unvalued;
                 }
+                self.untaught = self
+                    .goal
+                    .as_ref()
+                    .and_then(|goal| untaught(context, goal.held()))
+                    .map(|decision| Box::new(decision.into()));
             };
             match &frames {
                 Some(frames) => context.standing_on(frames, ask),
@@ -1149,6 +1164,15 @@ fn carrier_at(context: &mut Context, atom: &Term) -> Result<Option<Integral>, Er
     let carrier = reduce_with(context, &type_).probed()?;
 
     Ok(carrier.as_ref().and_then(Integral::of))
+}
+
+/// `decision` as an arm on it would record it, where the arm would be told nothing: it stands stuck where it names no local, and no equation is recorded of such a term ([`records_case_equation`]). One that decides itself is no guard anyone is told to write.
+fn untaught(context: &mut Context, decision: &Term) -> Option<Term> {
+    let decided = reduce_with(context, decision)
+        .is_ok_and(|reduced| matches!(&*reduced, Subterm::Intrinsic(Intrinsic::Bool(_))));
+    let recorded = context.certifier_spelling(decision);
+
+    (!decided && !records_case_equation(&recorded)).then_some(recorded)
 }
 
 /// Whether a program is sure to take `values`, what a counterexample gives its atoms: each is an integer, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.

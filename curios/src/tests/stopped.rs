@@ -256,6 +256,50 @@ fn a_bound_over_a_variable_keeps_the_values_it_fails_at() {
     );
 }
 
+/// A guard on a decision that names no local teaches its arm nothing, so the way out a bound is told is a function handed the call, which is accepted. Where what is written names one, a `let`'s or one a `match` settled, the report says what it stands for there.
+#[test]
+fn a_bound_no_guard_can_teach_is_told_the_way_that_works() {
+    for (guarded, since) in [
+        (
+            "let used() -> Nat => match g(0) < 3 | true => need(g(0)) | false => 0 end;",
+            "`g(0) < 3` names no variable",
+        ),
+        (
+            "let used() -> Nat => let k = g(0); match k < 3 | true => need(k) | false => 0 end;",
+            "`k < 3` is `g(0) < 3` here, which names no variable",
+        ),
+        (
+            r#"
+            let used(x: Nat) -> Nat =>
+                match x
+                | 0 => match g(x) < 3 | true => need(g(x)) | false => 0 end
+                | _ + 1 => 0
+                end;
+            "#,
+            "`g(x) < 3` is `g(0) < 3` here, which names no variable",
+        ),
+    ] {
+        let report = error(&needing(guarded));
+        let told = format!(
+            "a guard here teaches nothing, since {since}: hand the value to a function that guards it"
+        );
+        assert!(
+            report.contains(&told) && !report.contains("guard the call with"),
+            "{report}"
+        );
+    }
+
+    let handed = r#"
+        let checked(n: Nat) -> Nat => match n < 3 | true => need(n) | false => 0 end;
+        let used() -> Nat => checked(g(0));
+    "#;
+    assert_eq!(run(&needing(handed)), b"ran");
+    assert!(
+        error(&needing("let used(x: Nat) -> Nat => need(x);"))
+            .contains("guard the call with `x < 3`")
+    );
+}
+
 /// A bound that waits on a definition a goal is written in is told of the goal, and of no value for the call.
 #[test]
 fn a_bound_is_told_of_the_goal_it_waits_on() {
