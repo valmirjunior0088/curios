@@ -18,6 +18,8 @@
 //!
 //! **The facts that bear on the bound are asked first** ([`bearing_on`]), and every fact only where those do not prove it. An arm deep in a record's checks holds two for each field, each taken by elaborating it and read against every other, and a bound of one field rests on two.
 //!
+//! **A fact long to compute is done without first.** Each is read on what a guard may spend at first, and the bound asked with those read so; one that runs out is read to its end, and the bound asked with every fact, only where it is refused without. It is no hypothesis until then, so nothing the search reads computes it.
+//!
 //! **What the facts say of one another is asked last.** Where one fact's scrutinee stands in another, or in the bound, `fits(g(y))` beside `g(y)` at `some(x)`, the search reads two unrelated terms. Refused so, the bound is asked once more with each statement rewritten by the others' equations ([`rewritten`]), a fact's proof carried to what it is rewritten to and the bound's back from it. Both are carried inside the function, which is handed the arm's facts and nothing made of them.
 //!
 //! **It answers a proof or leaves the refusal as it was found.** So does what does not check, and what names a member of the recursion it is asked in. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
@@ -88,25 +90,57 @@ pub fn from_hypotheses(
         if context.any_unsolved([&bound]) {
             return Ok(None);
         }
-        let facts = in_force(context)?;
+        let equations = in_force(context);
         let locals = locals(context)?;
-        let bearing = bearing_on(&facts, &bound);
         let ask = |context: &mut Context, facts: &[Fact]| {
-            context.standing_on_nothing(|context| {
+            let proof = context.standing_on_nothing(|context| {
                 context.with_frame(|context| {
                     Hypotheses::over(context, &locals, recorded).asked(context, facts, &bound)
                 })
-            })
-        };
+            })?;
+            if proof.is_none() {
+                context.rollback_solutions(mark);
+                context.truncate_checked(recorded);
+            }
 
-        if !bearing.is_empty() && bearing.len() < facts.len() {
-            if let Some(proof) = ask(context, &bearing)? {
+            Ok::<_, Error>(proof)
+        };
+        let bearing_first = |context: &mut Context, facts: &[Fact]| {
+            let bearing = bearing_on(facts, &bound);
+            if !bearing.is_empty()
+                && bearing.len() < facts.len()
+                && let Some(proof) = ask(context, &bearing)?
+            {
                 return Ok(Some(proof));
             }
-            context.rollback_solutions(mark);
-            context.truncate_checked(recorded);
+
+            ask(context, facts)
+        };
+
+        let part = context.first_allowance();
+        let mut facts = context.standing_on_nothing(|context| {
+            let mut facts = Vec::with_capacity(equations.len());
+            for equation in &equations {
+                facts.extend(read_within(context, part, equation)?);
+            }
+
+            Ok::<_, Error>(facts)
+        })?;
+        if facts.len() < equations.len() {
+            if !facts.is_empty()
+                && let Some(proof) = bearing_first(context, &facts)?
+            {
+                return Ok(Some(proof));
+            }
+            facts = context.standing_on_nothing(|context| {
+                equations
+                    .iter()
+                    .map(|equation| read(context, equation))
+                    .collect::<Result<_, _>>()
+            })?;
         }
-        ask(context, &facts)
+
+        bearing_first(context, &facts)
     });
     let asked = match asked {
         Ok(Some(proof)) => Ok(Ok(proof)),
@@ -129,9 +163,11 @@ pub fn from_hypotheses(
     asked.map(Some)
 }
 
-/// The equations in force, nearest first, each scrutinee's calls unfolded with none of them in force. Of two under one spelling the inner one alone, which answers for it: the outer is handed over by nothing where the bound stands.
-fn in_force(context: &mut Context) -> Result<Vec<Fact>, Error> {
-    let entries = context
+/// The scrutinee and the case of each equation in force, nearest first. Of two under one spelling the inner one alone, which answers for it: the outer is handed over by nothing where the bound stands.
+fn in_force(context: &Context) -> Vec<(Term, Term)> {
+    let mut met = HashSet::new();
+
+    context
         .visible_scrutinee_entries()
         .map(|(_, entry)| (entry.original.clone(), entry.value.clone()))
         .collect::<Vec<_>>()
@@ -143,29 +179,43 @@ fn in_force(context: &mut Context) -> Result<Vec<Fact>, Error> {
             )
         })
         .filter(|(scrutinee, case)| !context.any_unsolved([scrutinee, case]))
-        .collect::<Vec<_>>();
+        .filter(|(scrutinee, _)| met.insert(scrutinee.hash_up_to_universes()))
+        .collect()
+}
 
-    context.standing_on_nothing(|context| {
-        let mut met = HashSet::new();
-        let mut facts = Vec::with_capacity(entries.len());
-        for (scrutinee, case) in entries {
-            if !met.insert(scrutinee.hash_up_to_universes()) {
-                continue;
-            }
-            let unfolded = unfoldings(context, &scrutinee)?
-                .into_iter()
-                .map(|(_, unfolded)| unfolded)
-                .collect();
-            facts.push(Fact {
-                case,
-                computed: reduce_with(context, &scrutinee)?,
-                scrutinee,
-                unfolded,
-            });
-        }
+/// The fact an equation in force is, its scrutinee and the calls in it computed. Read where no equation is in force, and beside the others there: one guard is often a call of another, and what one reading computed answers the next.
+fn read(context: &mut Context, (scrutinee, case): &(Term, Term)) -> Result<Fact, Error> {
+    let unfolded = unfoldings(context, scrutinee)?
+        .into_iter()
+        .map(|(_, unfolded)| unfolded)
+        .collect();
 
-        Ok(facts)
+    Ok(Fact {
+        scrutinee: scrutinee.clone(),
+        case: case.clone(),
+        computed: reduce_with(context, scrutinee)?,
+        unfolded,
     })
+}
+
+/// [`read`], on no more than `part` of what asking again has left: `None` where that is not enough, nothing it solved left behind.
+fn read_within(
+    context: &mut Context,
+    part: u64,
+    equation: &(Term, Term),
+) -> Result<Option<Fact>, Error> {
+    let mark = context.solution_mark();
+    let fact = context.on_part(part, |context| read(context, equation));
+    if fact.is_err() {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    match fact {
+        Ok(fact) => Ok(Some(fact)),
+        Err(error) if error.is_exhausted() => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// The facts of `facts` that bear on `bound`, in the order they are in: each that names a variable an arm bound which the bound names, or which a fact taken before it does, and each in which the scrutinee of one taken stands ([`Fact::holds`]). None where the bound names no such variable.

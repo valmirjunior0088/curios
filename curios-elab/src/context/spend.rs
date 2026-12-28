@@ -36,6 +36,12 @@ pub struct Spend {
     again: Option<Box<Spend>>,
 }
 
+/// What a question asked on a part of a budget leaves to what comes after it ([`Spend::hold_back`]): the units it may not take, and how many levels were live as it began.
+pub struct HeldBack {
+    units: u64,
+    depth: usize,
+}
+
 impl Spend {
     /// A budget under which each declaration may spend `budget` units, and beside them what asking its refused bounds again may.
     pub fn new(budget: u64) -> Self {
@@ -125,6 +131,26 @@ impl Spend {
     /// Whether the attempt under way was cut short: what it concludes is no conclusion of its declaration.
     pub fn is_cut(&self) -> bool {
         self.cut.get()
+    }
+
+    /// Leave no more than `part` of what is left to spend, for a question that is to take no more of it: what is held back is handed to [`Spend::give_back`] once it is answered. What it takes is charged here, where what is asked on one set aside is not.
+    pub fn hold_back(&self, part: u64) -> HeldBack {
+        let left = self.remaining.get();
+        let units = left.saturating_sub(part);
+        self.remaining.set(left - units);
+
+        HeldBack {
+            units,
+            depth: self.depth.get(),
+        }
+    }
+
+    /// Take back what was `held`, and the levels a question that ran out never left. An attempt cut short meanwhile affords nothing more.
+    pub fn give_back(&self, held: HeldBack) {
+        self.depth.set(held.depth);
+        if !self.is_cut() {
+            self.remaining.set(self.remaining.get() + held.units);
+        }
     }
 
     /// Charge `cost` against the current declaration's budget, failing when it cannot be afforded.

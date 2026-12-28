@@ -106,6 +106,15 @@ impl<'s> Context<'s> {
         (allowance < budget).then(|| allowance.saturating_mul(10).min(budget))
     }
 
+    /// `ask` on no more than `part` of what is left to spend, and charged for what it takes ([`Spend::hold_back`](super::Spend::hold_back)): for a question that can be done without, so that one that never ends takes that much and leaves the rest.
+    pub(crate) fn on_part<R>(&mut self, part: u64, ask: impl FnOnce(&mut Self) -> R) -> R {
+        let held = self.typing.spend.hold_back(part);
+        let answered = ask(self);
+        self.typing.spend.give_back(held);
+
+        answered
+    }
+
     /// `ask`, a refused bound asked again with the facts of its arms as hypotheses, on what is left of the allowance its declaration has for that ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), the budget set aside and after it what it was.
     pub(crate) fn on_hypotheses<R>(&mut self, ask: impl FnOnce(&mut Self) -> R) -> R {
         let again = self.typing.spend.take_again();

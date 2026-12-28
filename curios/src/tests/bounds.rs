@@ -3754,6 +3754,13 @@ fn a_bound_follows_from_the_facts_of_two_arms_together() {
             "let _: Eq()(k(0), k(1)) = prove(); 1",
             "let _: Eq()(k(0), k(2)) = prove(); 1",
         ),
+        // At a type whose `==` a premise gives, which is a witness where the bound stands and none where its facts are hypotheses: the decision is asked again itself.
+        (
+            "use /std/{Option} use /std/ops/{Eql} let pick(@T: Type, use Eql(T), o: Option(T), b: T) -> Bool => match o | some(x) => x == b | none() => false end;",
+            "let f(@T: Type, use Eql(T), use Eql/Lawful(T), g: (Nat) -> Option(T), n: Nat, b: T, c: T, xs: List(Nat), u: {Nat, Nat}, e: Eq()(u.1, List/length(xs) + 1)) -> Nat => match e | refl() => match pick(g(n), b) | false => 0 | true => match g(n) | none() => 0 | some(a) => ASKED end end end",
+            "let _: Eq()(a, b) = prove(); 1",
+            "let _: Eq()(a, c) = prove(); 1",
+        ),
     ] {
         typecheck(&program(items, body, holds))
             .unwrap_or_else(|refusal| panic!("`{holds}` in `{body}`: {refusal}"));
@@ -3908,6 +3915,52 @@ fn asking_a_bound_again_says_where_its_allowance_ran_out() {
         afforded.contains("undischarged bound") && !afforded.contains("ran out of the"),
         "{afforded}"
     );
+}
+
+/// A guard too long to compute is done without where a bound asked again follows from the arms' other facts, and leaves the bounds after it their asking; one the allowance does afford is still read where the bound rests on it. The false neighbour of each is refused.
+#[test]
+fn a_bound_asked_again_does_without_a_guard_too_long_to_compute() {
+    let program = |rounds: &str, guard: &str, asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Eq, print}
+            use /std/Bool/{Holds}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let long(n: Nat, most: Nat) -> Bool => match slow(${rounds}) | 0 => n < most | _ + 1 => false end;
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let f(g: (Nat) -> Nat, t: Nat, j: Nat, xs: List(Nat), u: {Nat, Nat}, e: Eq()(u.1, List/length(xs) + 1)) -> Nat =>
+                match ${guard}
+                | false => 0
+                | true => match e
+                    | refl() => match g(t) < 12
+                        | false => 0
+                        | true => match g(t) | 0 => 0 | w + 1 => ${asked} end
+                        end
+                    end
+                end;
+            print("ok")
+            "#,
+            rounds,
+            guard,
+            asked
+        )
+    };
+    let undischarged = |budget: u64, program: &str| {
+        let refused = typecheck_within(budget, program).expect_err("the facts prove less");
+        assert!(refused.contains("undischarged bound"), "{refused}");
+    };
+
+    for rounds in ["3", "100000000"] {
+        for asked in ["told(w <= 10)", "told(w <= 10) + told(w <= 11)"] {
+            typecheck_within(4_000_000, &program(rounds, "long(j, 5)", asked))
+                .unwrap_or_else(|error| panic!("{rounds}: `{asked}`: {error}"));
+        }
+        undischarged(4_000_000, &program(rounds, "long(j, 5)", "told(w <= 9)"));
+    }
+    // The guard alone says that `g(t)` is below ten, and is past what it is read on at first.
+    let rested = |asked: &str| program("20000", "long(g(t), 10)", asked);
+    assert_eq!(typecheck(&rested("told(w <= 8)")), Ok(()));
+    undischarged(DEFAULT_BUDGET, &rested("told(w <= 7)"));
 }
 
 /// The bounds of one declaration share one allowance for being asked again, so what a declaration may spend does not grow with how many it has: under a budget each of twelve bounds is proved in by itself, the declaration of all is refused, and its reader is told the allowance ran out.
