@@ -3565,6 +3565,39 @@ fn a_bound_is_proved_from_no_field_its_author_may_not_read() {
     assert_eq!(typecheck(&source("Type", ["", "", METHOD])), Ok(()));
 }
 
+/// A private field is out of reach wherever a value reads it. `g` is handed a proof that rests on `small`, and a proof written by cases reads the field in a function: what `g` answers states its bound where the field may be read, and nowhere else, however its proof is written.
+#[test]
+fn a_bound_is_proved_from_no_private_field_a_proof_by_cases_reads() {
+    let source = |representation: &str, handed: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Io}
+            use /std/Bool/{Holds}
+            mod Box {
+                use /std/{Nat}
+                use /std/Bool/{Holds}
+                pub struct Box(n: Nat): ${representation} { small: Holds(n < 10) }
+                pub let need(n: Nat, b: Box(n), g: (m: Nat, @_: Holds(m < 10)) -> Nat/Below(20), @_: Holds(g(${handed}).number < 20)) -> Nat => 0;
+                pub let within(n: Nat, b: Box(n), g: (m: Nat, @_: Holds(m < 10)) -> Nat/Below(20)) -> Nat => need(n, b, g);
+            }
+            let row(n: Nat, b: /Box/Box(n), g: (m: Nat, @_: Holds(m < 10)) -> Nat/Below(20)) -> Nat => /Box/need(n, b, g);
+            Io/pure(())
+            "#,
+            representation,
+            handed
+        )
+    };
+
+    for handed in ["n", "n - 1 + 1", "n - 3 + (3 - n)"] {
+        let refused = typecheck(&source("Type", handed)).expect_err("the field is private");
+        assert!(
+            refused.contains("undischarged bound"),
+            "{handed}: {refused}"
+        );
+        assert_eq!(typecheck(&source("pub Type", handed)), Ok(()), "{handed}");
+    }
+}
+
 /// Two functions of one recursion each read what the module they are written in may, though both are elaborated as one: a bound of `second` is proved from no field of `Box`'s, whose module holds `first`.
 #[test]
 fn a_member_of_a_recursion_reads_what_its_own_module_may() {

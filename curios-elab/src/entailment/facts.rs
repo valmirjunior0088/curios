@@ -44,6 +44,7 @@ use {
     curios_tracing::{profile, sample},
     std::{
         collections::{BTreeSet, HashMap, HashSet},
+        ops::ControlFlow,
         rc::Rc,
     },
 };
@@ -2343,35 +2344,47 @@ fn fields(
     Ok(Some(stated))
 }
 
-/// The first field `term` reads out of a structure whose representation the item may not open, as that structure and the field's place, at any depth: in what a call applies as in what it is applied to. `None` where the item's author could write each read it makes.
+/// The first field `term` reads out of a structure whose representation the item may not open, as that structure and the field's place, wherever in `term` it stands: in what a call applies as in what it is applied to, in an arm, and in a function's body, as the cases of a proof that splits are. `None` where the item's author could write each read it makes.
 ///
 /// **A method is none of them.** A concept's dictionary is a record, and a sealed one's methods are called by their paths from anywhere.
 ///
 /// **A variable put for a proof is read as that proof.** Where a bound is asked again a call holds the variable in the proof's place, and it reads what it read.
 pub fn closed_read(context: &Context, term: &Term) -> Option<(Global, usize)> {
-    let stands_for = |name: &Free| context.proof_behind(name).cloned();
     let mut seen = HashSet::new();
-    let mut reads = named(vec![term.clone()], &mut seen, stands_for);
-    let mut at = 0;
-    while let Some(read) = reads.get(at).cloned() {
-        at += 1;
-        match &*read {
-            Subterm::Apply(apply) => {
-                reads.extend(named(vec![apply.head.clone()], &mut seen, stands_for));
-            }
-            Subterm::Proj(Proj {
-                field: Field::Struct(family, index),
-                ..
-            }) if context.concept(family).is_none() => {
-                let public = context
-                    .struct_decl(family)
-                    .expect("a former a term in hand names is in hand")
-                    .rep_public;
-                if context.closed_representation(family, public) {
-                    return Some((*family, *index));
+    let mut work = vec![term.clone()];
+    while let Some(read) = work.pop() {
+        let walked = read.try_walk(
+            &mut work,
+            |work, part| {
+                if !seen.insert(part.clone()) {
+                    return ControlFlow::Continue(Enter::Skip(()));
                 }
-            }
-            _ => {}
+                match &**part {
+                    Subterm::Var(var) => {
+                        let proof = var.as_free().and_then(|name| context.proof_behind(name));
+                        work.extend(proof.cloned());
+                    }
+                    Subterm::Proj(Proj {
+                        field: Field::Struct(family, index),
+                        ..
+                    }) if context.concept(family).is_none() => {
+                        let public = context
+                            .struct_decl(family)
+                            .expect("a former a term in hand names is in hand")
+                            .rep_public;
+                        if context.closed_representation(family, public) {
+                            return ControlFlow::Break((*family, *index));
+                        }
+                    }
+                    _ => {}
+                }
+
+                ControlFlow::Continue(Enter::Descend)
+            },
+            |_, _, _| (),
+        );
+        if let ControlFlow::Break(closed) = walked {
+            return Some(closed);
         }
     }
 
