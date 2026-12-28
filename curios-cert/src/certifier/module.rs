@@ -414,7 +414,7 @@ pub fn check_rec_group(
             Ok(())
         })
     })?;
-    // One that does not end is `Unfounded` whole (`Totals::classify`), every member unfolding to nothing from here on.
+    // One that does not end is `Unfounded` whole (`Certifier::classify`), every member unfolding to nothing from here on.
     for (index, proof) in proofs.iter().enumerate() {
         define_member(certifier, &recursion, index, *proof || unfounded, universes)?;
     }

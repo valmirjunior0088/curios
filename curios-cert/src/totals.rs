@@ -1,4 +1,4 @@
-//! The verdict each definition is filed with, whether it is shown to end ([`Totals`]), and which half of a program a term at a type belongs to, by what erasure deletes ([`ByValue::erased_half`]).
+//! The verdict each definition is filed with, whether it is shown to end ([`Certifier::classify`]), and which half of a program a term at a type belongs to, by what erasure deletes ([`ByValue::erased_half`]).
 //!
 //! Nothing is asked of a proof or a type for what it reaches. A recursion not shown to end stands for nothing in every judgment and answers a type that has a value, both held where its group is checked (`check_group`), so a proof or a type may name one, or anything that reaches one (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`). What reads a verdict is what outlives the judgment: a later unit, which defines an `Unfounded` definition with no value as this walk did, and the back end, which drops a call nothing uses where the function called is `Total`.
 //!
@@ -9,72 +9,40 @@
 //! A compile judges only the unit's own items, so the classification of what is already in scope arrives rather than being recomputed — as the certifier's own record, filed with each unit by the walk that judged it ([`Certification`](curios_core::Certification)). Trusting it is trusting a verdict this crate already reached about those exact terms, the same structure as the rest of the archive-verdict pattern, and the record answers for every name its unit holds ([`Filed`](crate::Filed)). No [`Definition`](curios_core::Definition) carries elaboration's totality, judged or carried, so every verdict here is this crate's own.
 
 use {
-    super::{ByValue, Certifier, Error, Globals},
+    super::{ByValue, Certifier, Error},
     curios_analysis::Erased,
     curios_core::{Global, Item, Reducer, Subterm, Term, Totality},
-    std::collections::{BTreeMap, BTreeSet},
+    std::collections::BTreeSet,
 };
 
-/// The verdict on every name a walk reads, as it comes to know them: the environment's, then each item's as the walk settles it.
+/// What a read that misses a verdict is ([`Certifier::totality`]).
+const READ: &str = "every name an item declares has a verdict once the item is classified";
+
+/// The verdict on every name a walk reads, as it comes to know them: the environment's, then each item's as the walk settles it, filed there too (`Certifier::file_totality`).
 ///
 /// What an environment already answers for is read rather than recomputed: a name of a unit in scope is classified as the certifier's record of that unit classifies it, asked where a judgment reaches the name, and of a module's items only the judged ones are classified — the walk's own answer to which are new, the rest being the environment's own. That is what keeps a compile from re-analyzing the standard library, and from copying its classification.
 ///
 /// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it is closed over is ([`Definition::closed_over`](curios_core::Definition::closed_over)), and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. What calls it would then be read against a set the name is absent from and filed as total, and a call of it that never returns dropped as one that would have.
 ///
-/// **No name is read here that nothing answers for.** Every name an item or the entry mentions is read for its verdict before it is judged ([`Totals::outside`]), and one with none refuses it there; an item so refused never enters the environment. So every name asked for afterwards is one the walk settled or one a unit in scope holds, and a miss is a construction bug, read as one.
-pub struct Totals<'g> {
-    /// The units in scope, whose records answer for their own definitions.
-    scope: &'g Globals<'g>,
-    /// The verdict on every name this walk has settled, `Total` among them: what it judged, what it adopted and what it took from a cabinet.
-    settled: BTreeMap<Global, Totality>,
-}
-
-/// What a read of [`Totals`] that misses a name is.
-const READ: &str = "every name an item declares has a verdict once the item is classified";
-
-impl<'g> Totals<'g> {
-    /// What `globals` holds classified, read where it stands, every unit's record answering for each name it holds, and nothing this walk has settled yet.
-    pub fn seeded(globals: &'g Globals<'g>) -> Self {
-        Self {
-            scope: globals,
-            settled: BTreeMap::new(),
-        }
-    }
-
-    /// The verdict on `name` ([`Totals::verdict`]), which has one by the time it is read: see [`Totals`].
-    pub fn totality(&self, certifier: &Certifier, name: &Global) -> Totality {
-        self.verdict(certifier, name).expect(READ)
-    }
-
-    /// The verdict on `name`, as far as the walk has come: its own, the baseline's record where `certifier` reads `name` as a declaration it does not visit, or the record of the unit in scope that holds it. `None` where none of them answers for it.
-    pub fn verdict(&self, certifier: &Certifier, name: &Global) -> Option<Totality> {
-        self.settled
-            .get(name)
-            .copied()
-            .or_else(|| certifier.passed_totality(name))
-            .or_else(|| self.scope.totality(name))
-    }
-
-    /// Take `totality` for `name` on the word of an earlier walk's record: a definition whose verdict this walk adopts.
-    pub fn adopt(&mut self, name: Global, totality: Totality) {
-        self.settled.insert(name, totality);
+/// **No name is read here that nothing answers for.** Every name an item or the entry mentions is read for its verdict before it is judged (`Certifier::outside`), and one with none refuses it there; an item so refused never enters the environment. So every name asked for afterwards is one the walk settled or one a unit in scope holds, and a miss is a construction bug, read as one.
+impl Certifier<'_> {
+    /// The verdict on `name` ([`Certifier::verdict`]), which has one by the time it is read.
+    pub(crate) fn totality(&self, name: &Global) -> Totality {
+        self.verdict(name).expect(READ)
     }
 
     /// The declarations of `mentioned`, what an item's or the entry's terms mention, that are not its `own` and are not shown to end, each read as a mention no rule may have typed is ([`Certifier::read_verdict`]). A declaration nothing answers for refuses it, as one no declaration is registered for: a rule refuses such a name where it types it, and only an arm no reduction takes, which no rule types, holds one past them. The name of a registry entry a construction heads is none of these, no verdict being asked of one ([`Term::first_declaration`]): it is held to an entry once the item is judged.
     ///
-    /// Asked before the item is judged, so one it refuses never enters the environment (see [`Totals`]).
-    pub fn outside(
+    /// Asked before the item is judged, so one it refuses never enters the environment.
+    pub(crate) fn outside(
         &self,
-        certifier: &Certifier,
         mentioned: &BTreeSet<Global>,
         own: &[Global],
     ) -> Result<BTreeSet<Global>, Error> {
         let mut partial = BTreeSet::new();
         for name in mentioned.iter().filter(|name| !own.contains(name)) {
-            certifier.read_verdict(name);
-            let verdict = self
-                .verdict(certifier, name)
-                .ok_or(Error::Undeclared(*name))?;
+            self.read_verdict(name);
+            let verdict = self.verdict(name).ok_or(Error::Undeclared(*name))?;
             if !verdict.is_total() {
                 partial.insert(*name);
             }
@@ -83,17 +51,17 @@ impl<'g> Totals<'g> {
         Ok(partial)
     }
 
-    /// Record `item`, which [`Totals::outside`] refused before it was judged, as not shown to end: every name it declares `Partial`, as a definition whose classification is unknown is. A refused walk files no record, so the verdict reaches no further than what the walk reports.
-    pub fn refused(&mut self, item: &Item) {
+    /// Record `item`, which [`Certifier::outside`] refused before it was judged, as not shown to end: every name it declares `Partial`, as a definition whose classification is unknown is. A refused walk files no record, so the verdict reaches no further than what the walk reports.
+    pub(crate) fn classify_unjudged(&mut self, item: &Item) {
         for name in item.declared_names() {
-            self.settled.insert(name, Totality::Partial);
+            self.file_totality(&name, Totality::Partial);
         }
     }
 
-    /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not shown to end is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend.
+    /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not shown to end is `outside` ([`Certifier::outside`]), and `unfounded` says whether its recursion does not descend.
     ///
     /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A `foreign` is so too, a call of it being a description whatever its host does, unless its type names one outside not shown to end. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop by the name of the member it calls; `Partial` where it is closed over a name of `outside` ([`Definition::closed_over`](curios_core::Definition::closed_over)); and the item's definitions are then closed over one another. `refused` says the item's check refused it, and a proof is then closed over what it mentions, no check vouching for it.
-    pub fn classify(
+    pub(crate) fn classify(
         &mut self,
         item: &Item,
         outside: &BTreeSet<Global>,
@@ -103,7 +71,7 @@ impl<'g> Totals<'g> {
         match item {
             Item::Nominal(_) => {
                 for name in item.declared_names() {
-                    self.settled.insert(name, Totality::Total);
+                    self.file_totality(&name, Totality::Total);
                 }
                 return;
             }
@@ -113,7 +81,7 @@ impl<'g> Totals<'g> {
                     true => Totality::Partial,
                     false => Totality::Total,
                 };
-                self.settled.insert(foreign.name, verdict);
+                self.file_totality(&foreign.name, verdict);
                 return;
             }
             Item::Let(_) | Item::Rec(_) => {}
@@ -148,7 +116,7 @@ impl<'g> Totals<'g> {
         close(&mut verdicts, &siblings);
 
         for (name, verdict) in names.into_iter().zip(verdicts) {
-            self.settled.insert(name, verdict);
+            self.file_totality(&name, verdict);
         }
     }
 }

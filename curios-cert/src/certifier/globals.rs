@@ -393,6 +393,8 @@ pub struct Environment<'s> {
     variances: BTreeMap<Global, Vec<Variance>>,
     /// How each definition the walk judged or took applies its parameters, where it applies one every use of which is seen: what a later judgment grades a call in a callback the definition is handed by.
     applications: BTreeMap<Global, Applications>,
+    /// The verdict on every name the walk has settled, `Total` among them: what it judged, what it adopted and what it took from a cabinet.
+    verdicts: BTreeMap<Global, Totality>,
 }
 
 impl<'s> Environment<'s> {
@@ -426,13 +428,6 @@ impl<'s> Environment<'s> {
         self.unvisited
             .as_ref()
             .is_some_and(|unvisited| unvisited.passed(name))
-    }
-
-    /// The baseline's verdict on `name`, where `name` is a declaration the walk does not visit and has passed.
-    pub fn passed_totality(&self, name: &Global) -> Option<Totality> {
-        self.baseline
-            .filter(|_| self.passed(name))
-            .map(|baseline| baseline.totality(name))
     }
 
     /// What `name` is held at: as the walk wrote it, as the baseline it adopted it from holds it, or as a unit in scope does.
@@ -591,6 +586,23 @@ impl<'s> Environment<'s> {
                     .and_then(|baseline| baseline.applications(name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.applications(name)))
+    }
+
+    /// File `totality` as the verdict on `name`: what the walk in progress concluded of it, or took on the word of an earlier walk's record.
+    pub fn file_totality(&mut self, name: &Global, totality: Totality) {
+        self.verdicts.insert(*name, totality);
+    }
+
+    /// The verdict on `name`, by what this walk filed for it, the baseline's record where this walk has passed it, or the record of the unit in scope that holds it. `None` where none of them answers for it.
+    pub fn totality(&self, name: &Global) -> Option<Totality> {
+        self.verdicts
+            .get(name)
+            .copied()
+            .or_else(|| {
+                self.passed_baseline(name)
+                    .map(|baseline| baseline.totality(name))
+            })
+            .or_else(|| self.scope.and_then(|scope| scope.totality(name)))
     }
 
     /// File `vector` as the polarity vector of the registry entry under `name`: what the walk in progress computed for it, or adopted, written as it accepts the entry and read from then on by every judgment that composes through the family.

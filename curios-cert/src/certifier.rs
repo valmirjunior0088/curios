@@ -777,11 +777,6 @@ impl<'s> Certifier<'s> {
         self.globals.unvisited(name)
     }
 
-    /// The baseline's verdict on `name`, where `name` is a declaration the walk does not visit and has passed: what the walk's own classification is read beside.
-    pub(crate) fn passed_totality(&self, name: &Global) -> Option<Totality> {
-        self.globals.passed_totality(name)
-    }
-
     /// Take the definition `name` as the baseline this walk is over holds it, unjudged, as [`Certifier::define`] records one. Refused as [`Error::Redeclared`] where a definition already stands under `name`, and where the baseline holds none.
     pub(crate) fn adopt(&mut self, name: &Global) -> Result<(), Error> {
         self.globals.adopt(name)
@@ -1034,6 +1029,16 @@ impl<'s> Certifier<'s> {
         self.globals.applications(name).cloned()
     }
 
+    /// File `totality` as the verdict on `name`: what the walk concluded of it, or took on the word of an earlier walk's record.
+    pub(crate) fn file_totality(&mut self, name: &Global, totality: Totality) {
+        self.globals.file_totality(name, totality);
+    }
+
+    /// The verdict on `name`, as far as the walk has come: its own, the baseline's record of a declaration it adopted or does not visit, or the record of the unit in scope that holds it. `None` where none of them answers for it. No read, as [`Certifier::beside`] is none: a judgment that concludes by a verdict reads it too ([`Certifier::read_verdict`]).
+    pub(crate) fn verdict(&self, name: &Global) -> Option<Totality> {
+        self.globals.totality(name)
+    }
+
     /// What a signature read of `name` reads beside its terms, `totality` being its verdict: what this walk, its baseline or the walk over its unit filed. No read, since a digest of what was read asks it and no judgment does.
     pub(crate) fn beside(&self, name: &Global, totality: Totality) -> Beside<'_> {
         (
@@ -1052,7 +1057,7 @@ impl<'s> Certifier<'s> {
         Some((polarities.to_vec(), variances.to_vec()))
     }
 
-    /// A read of the verdict on `name`: a read of its signature, whose digest holds the verdict. One is asked of every name an item or the entry mentions outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)), the one read of a name in an arm no reduction takes, which no rule types.
+    /// A read of the verdict on `name`: a read of its signature, whose digest holds the verdict. One is asked of every name an item or the entry mentions outside itself, before it is judged ([`Certifier::outside`]), the one read of a name in an arm no reduction takes, which no rule types.
     pub(crate) fn read_verdict(&self, name: &Global) {
         self.reads.signature(name);
     }

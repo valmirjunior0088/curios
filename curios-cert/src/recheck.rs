@@ -95,7 +95,7 @@ mod variance_tests;
 
 use {
     super::{
-        Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Totals, Unvisited,
+        Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Unvisited,
         check_case_counts, check_definition, check_entrypoint, check_foreign, check_induct_decl,
         check_rec_group, check_struct_decl, complete, define_as_stated, define_member, held_digest,
         read_digest, recursion_of, stated_entrypoint, stated_marks, universe_verdict,
@@ -1170,8 +1170,6 @@ pub fn verdicts_visiting<'s>(
     // The record of each name the walk judged, built at the end of the item that settled it from what that item concluded and read, so it holds that judgment's reads alone.
     let mut certified: BTreeMap<Global, Certified> = BTreeMap::new();
     certifier.take_reads();
-    // The definitions not shown to end, as the walk comes to know them: the environment's, then each item's as it is judged.
-    let mut totals = Totals::seeded(globals);
     // The records the walk took a verdict from, of a cabinet, by the name each was filed under.
     let mut taken = BTreeMap::<Global, HeldReads>::new();
     // Where the module holds each name, for the digest of a part of it: asked for by a verdict taken or told of, and by nothing else.
@@ -1213,7 +1211,6 @@ pub fn verdicts_visiting<'s>(
                     stated: &stated,
                     places: places(),
                     baseline: over.map(|over| over.baseline),
-                    totals: &totals,
                     parts: &parts,
                 };
                 telling.tell(globals, certifier, &now, &certified, &taken);
@@ -1258,7 +1255,7 @@ pub fn verdicts_visiting<'s>(
         {
             verdicts.extend(adopt(certifier, item));
             for (name, totality) in item.declared_names().into_iter().zip(totalities) {
-                totals.adopt(name, totality);
+                certifier.file_totality(&name, totality);
             }
             adopting.adopted(item);
             // Its families stand as the baseline's walk stated them, as the item does.
@@ -1276,7 +1273,6 @@ pub fn verdicts_visiting<'s>(
                     stated: &stated,
                     places: places(),
                     baseline: over.map(|over| over.baseline),
-                    totals: &totals,
                     parts: &parts,
                 };
                 stored(alongside.records, globals, certifier, &now, place, item)
@@ -1285,7 +1281,7 @@ pub fn verdicts_visiting<'s>(
             verdicts.extend(take(certifier, item, &records));
             for (name, record) in records {
                 let made = record.made().expect("a record taken is complete");
-                totals.adopt(name, made.totality);
+                certifier.file_totality(&name, made.totality);
                 if !made.applications.states_nothing() {
                     certifier.file_applications(&name, made.applications.clone());
                 }
@@ -1313,7 +1309,7 @@ pub fn verdicts_visiting<'s>(
             }
             if let Some(adopting) = &mut adopting {
                 adopting.judged((&stated, places()), item, |name| {
-                    certifier.beside(name, totals.totality(certifier, name))
+                    certifier.beside(name, certifier.totality(name))
                 });
             }
             continue;
@@ -1329,7 +1325,7 @@ pub fn verdicts_visiting<'s>(
             false => {
                 let mut mentioned = BTreeSet::new();
                 item.each_term(|term| mentioned.extend(term.mentions().declarations().copied()));
-                match totals.outside(certifier, &mentioned, &own) {
+                match certifier.outside(&mentioned, &own) {
                     Ok(outside) => Some(outside),
                     Err(error) => {
                         verdicts.push(Refusal {
@@ -1342,14 +1338,14 @@ pub fn verdicts_visiting<'s>(
             }
         };
         let Some(outside) = outside else {
-            totals.refused(item);
+            certifier.classify_unjudged(item);
             // What reading the verdicts it mentions read, and no application stated, since nothing of it is judged.
             let reads = certifier.take_reads();
             for name in &own {
                 certified.insert(
                     *name,
                     Certified {
-                        totality: totals.totality(certifier, name),
+                        totality: certifier.totality(name),
                         applications: Applications::default(),
                         withdrew: false,
                         reads: reads.clone(),
@@ -1474,7 +1470,7 @@ pub fn verdicts_visiting<'s>(
                                 name: item_name,
                                 error,
                             });
-                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not shown to end, as an item refused before it is judged is (`Totals::refused`): each export is the member it names, with no value.
+                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not shown to end, as an item refused before it is judged is (`Certifier::classify_unjudged`): each export is the member it names, with no value.
                             let unfounded = true;
                             let recursion = recursion_of(&members, rec.group());
                             for member in 0..members.len() {
@@ -1540,7 +1536,7 @@ pub fn verdicts_visiting<'s>(
         let item = &item;
 
         // The item's classification, what it reaches outside itself read before it was judged.
-        totals.classify(item, &outside, unfounded, false);
+        certifier.classify(item, &outside, unfounded, false);
 
         // What the item's judgment read, its classification's reading of what it mentions among it.
         let mut read = certifier.take_reads();
@@ -1575,7 +1571,7 @@ pub fn verdicts_visiting<'s>(
         }
         // A refused item vouches for no proof of its own, so what names one is told of it as of any definition.
         if verdicts.len() > refusals {
-            totals.classify(item, &outside, unfounded, true);
+            certifier.classify(item, &outside, unfounded, true);
         }
         read.extend(certifier.take_reads());
         // Whether the item's judgment withdrew a refused arm, of a member or of any reading beside it: a reader of the item asks its arms where it did.
@@ -1590,7 +1586,7 @@ pub fn verdicts_visiting<'s>(
             certified.insert(
                 name,
                 Certified {
-                    totality: totals.totality(certifier, &name),
+                    totality: certifier.totality(&name),
                     applications,
                     withdrew,
                     reads,
@@ -1602,7 +1598,7 @@ pub fn verdicts_visiting<'s>(
         put(&mut stated, place, item.clone());
         if let Some(adopting) = &mut adopting {
             adopting.judged((&stated, places()), item, |name| {
-                certifier.beside(name, totals.totality(certifier, name))
+                certifier.beside(name, certifier.totality(name))
             });
         }
     }
@@ -1624,8 +1620,8 @@ pub fn verdicts_visiting<'s>(
         {
             mentioned.extend(term.mentions().declarations().copied());
         }
-        let checked = totals
-            .outside(certifier, &mentioned, &[])
+        let checked = certifier
+            .outside(&mentioned, &[])
             .and_then(|_| match &entry.type_ {
                 Some(type_) => check_entrypoint(certifier, &entry.body, type_),
                 None => Err(Error::UntypedEntry),
@@ -1981,7 +1977,7 @@ fn read_stands(
     stands
 }
 
-/// What a walk has settled where it asks whether a record a cabinet holds stands: its module, where the module holds each name, the baseline beneath it, and the verdicts settled so far.
+/// What a walk has settled where it asks whether a record a cabinet holds stands: its module, where the module holds each name, the baseline beneath it. The verdicts settled so far are the certifier's.
 struct Settled<'w> {
     /// The module as it arrived, whose items a cabinet files its records by.
     definitions: &'w Definitions,
@@ -1989,7 +1985,6 @@ struct Settled<'w> {
     stated: &'w Definitions,
     places: &'w Places,
     baseline: Option<Filed<'w>>,
-    totals: &'w Totals<'w>,
     /// What each part digests as, by the declaration's name and whether it is the body, once it was asked.
     parts: &'w RefCell<HashMap<(Global, bool), Digested>>,
 }
@@ -2024,7 +2019,7 @@ impl Settled<'_> {
         body: bool,
     ) -> Option<Digested> {
         if self.places.place(read).is_some() {
-            let beside = certifier.beside(read, self.totals.verdict(certifier, read)?);
+            let beside = certifier.beside(read, certifier.verdict(read)?);
             return held_digest(self.stated, self.places, read, beside, body)
                 .ok()
                 .and_then(|digest| part_bytes(digest.as_deref()))
@@ -2274,7 +2269,7 @@ fn completed(
                 ),
                 (None, None) => return None,
             };
-            let totality = now.totals.totality(certifier, &name);
+            let totality = certifier.totality(&name);
             let (.., applications) = certifier.beside(&name, totality);
             let record = ReadRecord::new(reads.clone());
             record.complete(Some(Concluded {

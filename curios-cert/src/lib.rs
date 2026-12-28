@@ -12,7 +12,6 @@ mod satisfy;
 use satisfy::*;
 
 mod totals;
-use totals::*;
 
 mod baseline;
 use baseline::*;
