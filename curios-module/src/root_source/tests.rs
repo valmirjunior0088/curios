@@ -251,6 +251,68 @@ fn a_changed_file_is_parsed_again() {
     assert_eq!(module.items.len(), 2, "and the new text is what was parsed");
 }
 
+/// A source answers for a file by the text it read there first, by either door, so what it lists as read is what everything was made from: a file saved while its unit is compiled is the next source's to read. An overlay is another text for it, so a source given one reads again.
+#[test]
+fn a_source_reads_each_file_once() {
+    let text = "pub mod parse\n";
+    let root = tree("memo-once", &[("lib.crs", text), ("parse.crs", "")]);
+    let qualifier = Qualifier::from(["json"]);
+
+    for by_text in [true, false] {
+        fs::write(root.join("lib.crs"), text).unwrap();
+        let source = json(&root);
+        if by_text {
+            source.read(&qualifier).unwrap();
+        } else {
+            source.load(&qualifier).unwrap();
+        }
+        let first = header_read(&source);
+
+        let saved = "pub mod parse\npub mod more\n";
+        fs::write(root.join("lib.crs"), saved).unwrap();
+        let read = source.read(&qualifier).unwrap().expect("a file's text");
+        assert!(Arc::ptr_eq(&read, &first), "read by its text: {by_text}");
+        assert_eq!(source.load(&qualifier).unwrap().items.len(), 1);
+        assert!(Arc::ptr_eq(&header_read(&source), &first));
+
+        let next = json(&root);
+        assert_eq!(next.load(&qualifier).unwrap().items.len(), 2);
+        assert_eq!(header_read(&next).text(), saved);
+
+        let held = source.with_overlay(Overlay::of([(root.join("lib.crs"), String::new())]));
+        assert_eq!(held.load(&qualifier).unwrap().items.len(), 0);
+    }
+}
+
+/// An entry program's own text is logged as read however the source it is opened with is made ready: an overlay laid over it, one that holds the entry or one that does not, takes back what the source read and never that, since the program is compiled from it and an edit of it is told by nothing else.
+#[test]
+fn an_overlay_leaves_the_entrys_own_text_logged() {
+    let root = tree(
+        "memo-entry",
+        &[
+            ("app.crs", "mod util\n/std/print(\"\")\n"),
+            ("util.crs", ""),
+        ],
+    );
+    let entry = root.join("app.crs");
+
+    for overlay in [
+        Overlay::default(),
+        Overlay::of([(entry.clone(), fs::read_to_string(&entry).unwrap())]),
+    ] {
+        let (_, loader, parsed) = open_entrypoint(&entry, None).expect("the entry parses");
+        loader.load(&Qualifier::from(["util"])).unwrap();
+        assert_eq!(loader.reads().len(), 2);
+
+        let held = loader.with_overlay(overlay).reads();
+        let [(path, source)] = held.as_slice() else {
+            panic!("what the source read itself is read again: {held:?}");
+        };
+        assert_eq!(path, &entry);
+        assert!(Arc::ptr_eq(source, &parsed));
+    }
+}
+
 /// An overlay holding exactly the disk's text is the same text at the same path, so it is the same parse.
 #[test]
 fn an_overlay_holding_the_disks_text_shares_the_disks_parse() {

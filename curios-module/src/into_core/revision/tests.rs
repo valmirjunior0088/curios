@@ -913,8 +913,8 @@ fn a_declaration_the_prover_writes_into_a_proof_is_used_over_a_baseline() {
     let dir: &Path = &root;
     fs::create_dir_all(dir.join("Int")).unwrap();
     fs::write(dir.join("Int/linear.crs"), "let whole: Type = Type;\n").unwrap();
-    let source = RootSource::mounted("std", RootKind::Ordinary, dir.join("lib.crs"), dir);
-    let baseline = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
+    let source = || RootSource::mounted("std", RootKind::Ordinary, dir.join("lib.crs"), dir);
+    let baseline = into_core_unit(&UnitSource::mounted(&source()), &[], syntax(), None).unwrap();
     assert_eq!(zeros_of(&baseline), Vec::<String>::new());
 
     fs::write(
@@ -923,6 +923,7 @@ fn a_declaration_the_prover_writes_into_a_proof_is_used_over_a_baseline() {
     )
     .unwrap();
     baseline.paths();
+    let source = source();
     let over = into_core_unit(
         &UnitSource::mounted(&source),
         &[],

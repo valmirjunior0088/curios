@@ -297,8 +297,26 @@ impl RootSource {
     /// This source with `overlay` consulted before the disk on every read, and before what an overlay it was given earlier holds.
     pub fn with_overlay(self, overlay: Overlay) -> Self {
         let overlay = overlay.over(&self.overlay);
+        // What this source read before may stand under another text, and is read again. The entry program's own text it never read: the caller parsed it and is compiled from it, and with nothing logged for it a cabinet would answer the next text of the program by what this one came to.
+        let reads = self
+            .reads
+            .take()
+            .into_iter()
+            .filter(|(path, _)| self.in_hand(path))
+            .collect::<BTreeMap<_, _>>();
 
-        Self { overlay, ..self }
+        Self {
+            overlay,
+            reads: RefCell::new(reads),
+            ..self
+        }
+    }
+
+    /// Whether the file at `path` is the entry program's, whose text the caller has in hand ([`Header::InHand`]).
+    fn in_hand(&self, path: &Path) -> bool {
+        self.bases.iter().any(|(_, base)| {
+            matches!(base, Base::Disk { header: Header::InHand(file), .. } if file == path)
+        })
     }
 
     /// Claim `prefix` as a supplied root, `module` being the header it is declared in.
@@ -389,15 +407,23 @@ impl RootSource {
         };
         let name = package.as_ref().and_then(|package| package.name_of(&path));
 
-        let source = sourced(&path, self.overlay.get(&path), name).map_err(|cause| {
-            Error::ModuleLoadFailed {
-                module: *qualifier,
-                cause: Box::new(cause),
-            }
-        })?;
+        let source = match self.first_read(&path) {
+            Some(source) => source,
+            None => sourced(&path, self.overlay.get(&path), name).map_err(|cause| {
+                Error::ModuleLoadFailed {
+                    module: *qualifier,
+                    cause: Box::new(cause),
+                }
+            })?,
+        };
         self.reads.borrow_mut().insert(path, Arc::clone(&source));
 
         Ok(Some(source))
+    }
+
+    /// The source this one read at `path` before, which it is answered by from then on: **a source reads each file once**, so all that is made from it is made from one text, the one [`RootSource::reads`] lists, whenever the file is saved.
+    fn first_read(&self, path: &Path) -> Option<Arc<Source>> {
+        self.reads.borrow().get(path).cloned()
     }
 
     /// The module `qualifier` names, from whichever base claims it.
@@ -433,13 +459,14 @@ impl RootSource {
                 };
                 let name = package.as_ref().and_then(|package| package.name_of(&path));
 
-                let (module, source) =
-                    parsed(&path, self.overlay.get(&path), name).map_err(|cause| {
-                        Error::ModuleLoadFailed {
-                            module: *qualifier,
-                            cause: Box::new(cause),
-                        }
-                    })?;
+                let (module, source) = match self.first_read(&path) {
+                    Some(source) => tree_of(&source).map(|module| (module, source)),
+                    None => parsed(&path, self.overlay.get(&path), name),
+                }
+                .map_err(|cause| Error::ModuleLoadFailed {
+                    module: *qualifier,
+                    cause: Box::new(cause),
+                })?;
 
                 // Recorded after the read succeeded, so the record names something that existed, and under the path it was read as, so each module read is an entry: a record short one would let a cache confirm a unit against less than it was compiled from.
                 self.reads.borrow_mut().insert(path, source);
