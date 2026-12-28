@@ -415,6 +415,52 @@ fn an_arm_knows_a_loop_a_match_on_a_proof_reads_off_its_instance() {
     assert!(!judged(&declared, &beside(&inside, claim)).is_empty());
 }
 
+// `/At` has one constructor, built at `/found`, so the loop stands behind a family's name: that it is built at `0` is so in the arm where `/found` is `0`, and neither in the other arm nor beside the match. Beside it, that it is built at `/found` is.
+#[test]
+fn an_arm_knows_a_loop_a_constructors_index_names() {
+    let declared = fill!(
+        "${LOOP}\ninduct /At: (n: #NatType) -> pub Prop\n| at(): (/found)\nend",
+        LOOP
+    );
+    let instance = |index: &str| fill!("#{node = InductType} /At()(${index})", index);
+    let built = "#{node = Variant} /At/at()";
+    let claim = fill!(
+        "((h: ${instance}) => 1)(${built})",
+        instance = &instance("0"),
+        built
+    );
+    let arms = |zero: &str, more: &str| {
+        fill!(
+            "(#{goal = #NatType} match /found | 0 => ${zero} | k + 1 => ${more} end)",
+            zero,
+            more
+        )
+    };
+    let inside = arms(&claim, "0");
+    let after = |index: &str| {
+        fill!(
+            "{n: #NatType, h: ${instance}} = (${inside}, ${built});",
+            instance = &instance(index),
+            inside,
+            built
+        )
+    };
+
+    for stated in [number(&inside), after("/found")] {
+        assert_eq!(judged(&declared, &stated), Vec::new(), "{stated}");
+    }
+    for stated in [number(&arms("0", &claim)), after("0")] {
+        let verdicts = judged(&declared, &stated);
+        assert!(
+            refuses(&verdicts, Some("p"), |error| matches!(
+                error,
+                Error::Mismatch { .. }
+            )),
+            "{stated}: {verdicts:?}"
+        );
+    }
+}
+
 /// `/a` and `/b`, one group not shown to end: `/b` splits on `/a(0) <= 2`, a call of a member under way, and answers `${yes}` where it holds and `${no}` where it does not.
 const GROUP: &str = r#"
 #{rec = /a, inhabitant = () => (n: #NatType) => 0}

@@ -299,6 +299,25 @@ fn a_bound_is_told_of_the_goal_it_waits_on() {
     assert!(!report.contains("failing at"), "{report}");
 }
 
+/// A guard on a definition a goal is written in decides the bound in its arm, so the goal is all the report holds; with no guard the bound is refused beside it.
+#[test]
+fn a_guard_on_a_definition_a_goal_is_written_in_decides_the_bound() {
+    let held = "let held: Nat = ?;";
+    let guarded = error(&needing(&fill!(
+        "${held}\nlet used() -> Nat => match held < 3 | true => need(held) | false => 0 end;",
+        held
+    )));
+    let unguarded = error(&needing(&fill!(
+        "${held}\nlet used() -> Nat => need(held);",
+        held
+    )));
+
+    for (report, refused) in [(&guarded, false), (&unguarded, true)] {
+        assert!(report.contains("[goal]"), "{report}");
+        assert_eq!(report.contains("undischarged bound"), refused, "{report}");
+    }
+}
+
 /// An arm left out is told of the recursion its scrutinee's index waits on, and of none where the index is a variable.
 #[test]
 fn a_missing_arm_is_told_of_the_recursion_its_index_waits_on() {

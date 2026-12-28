@@ -264,3 +264,81 @@ fn a_guard_answers_every_spelling_of_a_loops_call_in_an_arm_that_knows_its_value
         )])
         .by_elaborator_in("/part", |error| matches!(error, Error::TypeMismatch { .. }));
 }
+
+// What a program meets first: a value of a loop at the top of a file, guarded and then used, each accepted there as it is in a function handed the value. The group is two functions that call each other, a guard on whose call was accepted inside the group alone. The refusal is the bound of another call.
+#[test]
+fn a_loops_value_is_guarded_at_the_top_of_a_file_as_a_functions_parameter_is() {
+    let program = fill!(
+        r#"${HEAD}
+        use /std/{List, Str}
+        let names: List(Str) = ["a", "b"];
+        let positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;
+        let at_top: Str = match found < List/length(names) | true => List/get(names, found) | false => "" end;
+        let handed(n: Nat) -> Str => match n < List/length(names) | true => List/get(names, n) | false => "" end;
+        let number: Nat = match found | 0 => 0 | _ + 1 => positive(found) end;
+        let both: Nat = match (found < 9, found < 9) | (true, true) => 1 | (false, false) => 0 end;
+        let bound: Nat = match found < 9 | true => need(found) | false => 0 end;
+        let there(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => back(k) end;
+        let back(n: Nat) -> Nat => there(n + 1);
+        let group: Nat = match there(0) < 9 | true => need(there(0)) | false => 0 end;
+        /std/print("ok")"#,
+        HEAD
+    );
+
+    control(&program, b"ok")
+        .refused(&[(
+            "let bound: Nat = match found < 9 | true => need(found)",
+            "let bound: Nat = match found < 9 | true => need(steps(7, 0))",
+        )])
+        .by_elaborator_in("/bound", |error| {
+            matches!(error, Error::UndischargedBound { .. })
+        });
+}
+
+// No value reaches an arm of two guards on one loop that contradict each other, and there `5 < 3` is `true` by a closed proof. A cast along it fires with nothing asked, so a number stands there as a `Bool`, a function of one number as one of two, and a `Bool` as a number, and both checkers reduce each. What is true of such a value whatever it is stands, and each false claim of one is a mismatch.
+#[test]
+fn a_value_cast_in_an_arm_no_value_reaches_proves_nothing_false() {
+    let program = fill!(
+        r#"${HEAD}
+        let five(e: Eq()(found, 5), low: Eq()(found < 3, true)) -> Eq()(5 < 3, true) =>
+            Eq/subst((x: Nat) => Eq()(x < 3, true), e, low);
+        let cast(@A: Type, @B: Type, e: Eq()(5 < 3, true), a: A) -> B =>
+            Eq/subst((b: Bool) => match b | true => B | false => A end, e, a);
+        let is(@A: Type, a: A, b: A, e: Eq()(a, b)) -> Nat => 1;
+        let out() -> Nat =>
+            match found < 3
+            | true => match found
+                | 5 =>
+                    is(cast(@Nat, @Nat, five(Eq/refl(), Eq/refl()), 3), 3, Eq/refl())
+                    + is(cast(@Nat, @Bool, five(Eq/refl(), Eq/refl()), 3) && true, cast(@Nat, @Bool, five(Eq/refl(), Eq/refl()), 3) && true, Eq/refl())
+                    + is(cast(@(Nat) -> Nat, @(Nat, Nat) -> Nat, five(Eq/refl(), Eq/refl()), (x) => x)(1, 2), cast(@(Nat) -> Nat, @(Nat, Nat) -> Nat, five(Eq/refl(), Eq/refl()), (x) => x)(1, 2), Eq/refl())
+                    + is(cast(@Bool, @Nat, five(Eq/refl(), Eq/refl()), true) + 1, cast(@Bool, @Nat, five(Eq/refl(), Eq/refl()), true) + 1, Eq/refl())
+                | _ => 0
+                end
+            | false => 1
+            end;
+        /std/print(Nat/to_str(out()))"#,
+        HEAD
+    );
+    let control = control(&program, b"1");
+
+    for (claimed, wrong) in [
+        ("3), 3, Eq/refl())", "3), 4, Eq/refl())"),
+        (
+            "&& true, cast(@Nat, @Bool, five(Eq/refl(), Eq/refl()), 3) && true, Eq/refl())",
+            "&& true, true, Eq/refl())",
+        ),
+        (
+            "(1, 2), cast(@(Nat) -> Nat, @(Nat, Nat) -> Nat, five(Eq/refl(), Eq/refl()), (x) => x)(1, 2), Eq/refl())",
+            "(1, 2), 3, Eq/refl())",
+        ),
+        (
+            "+ 1, cast(@Bool, @Nat, five(Eq/refl(), Eq/refl()), true) + 1, Eq/refl())",
+            "+ 1, 2, Eq/refl())",
+        ),
+    ] {
+        control
+            .refused(&[(claimed, wrong)])
+            .by_elaborator_in("/out", |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
