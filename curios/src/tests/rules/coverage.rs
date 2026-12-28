@@ -1148,6 +1148,38 @@ fn a_guard_closes_its_case_beside_a_slow_one_in_one_match_and_in_two() {
     }
 }
 
+// A guard that computes for a thousand steps ahead of its answer, over a local the match is not on, rules its case out for about what computing it takes, and leaves a match with every case written as cheap: compared at the locals and not over them, each step was put to the guard again.
+#[test]
+fn a_guard_a_thousand_steps_long_closes_its_case_within_a_small_budget() {
+    for rest in ["", "| b1() => 1"] {
+        let program = fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+
+            induct B: pub Type | b0() | b1() end
+
+            let idle(k: Nat, n: Nat) -> Bool => match k | 0 => true | j + 1 => idle(j, n) end;
+            let first(b: B, n: Nat) -> Bool =>
+                match idle(1000, n)
+                | true => match b | b0() => true | b1() => false end
+                | false => false
+                end;
+            let f(b: B, n: Nat) -> Nat =>
+                match first(b, n)
+                | true => match b | b0() => 0 ${rest} end
+                | false => 2
+                end;
+
+            print("ok")
+            "#,
+            rest
+        );
+
+        typecheck_within(1_000_000, &program)
+            .unwrap_or_else(|error| panic!("with `{rest}` written: {error}"));
+    }
+}
+
 // A guard that holds a proof resting on another guard is proved where it stands, since no function of its locals alone may state that proof: here the bound of the read is the guard around it.
 #[test]
 fn a_guard_that_holds_a_proof_of_another_guard_closes_its_case() {
