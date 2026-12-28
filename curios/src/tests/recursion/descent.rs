@@ -150,6 +150,40 @@ fn a_loop_is_named_by_what_each_call_hands_on() {
     }
 }
 
+/// A call that is itself a parameter or an index of a type is noted where it is written, as one an operation or a function takes is: `loops` calls `back` first in the type of what a function takes, an index, a record's parameter, a side of an equation, or beneath a function's call, the control.
+#[test]
+fn a_call_that_is_an_argument_of_a_type_is_noted_where_it_is_written() {
+    for type_ in [
+        "At(back(n))",
+        "Box(back(n))",
+        "Eq()(back(n), back(n))",
+        "(x: Found) -> Both(back(n))(x)",
+        "At(same(back(n)))",
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct Found: Type end
+            induct At: (f: Found) -> Type | at(f: Found): (f) end
+            induct Both(f: Found): (g: Found) -> Type | both(g: Found): (g) end
+            struct Box(f: Found): Type { n: Nat }
+            let same(f: Found) -> Found => f;
+            pub let loops(n: Nat) -> Found =>
+                let held = (_: ${type_}) => 0;
+                back(n);
+            let back(n: Nat) -> Found => loops(n);
+            /std/print("unreachable")
+            "#,
+            type_,
+        ));
+
+        assert!(
+            report.contains("├─ `loops` calls `back` here, `n` at most `n`; "),
+            "{type_}: {report}"
+        );
+    }
+}
+
 /// A circuit through two members is told from the member the refusal is of, each call in the order the circuit makes them: `ping` is refused, and its circuit starts at its call of `pong`.
 #[test]
 fn a_circuit_through_two_members_starts_at_the_member_refused() {

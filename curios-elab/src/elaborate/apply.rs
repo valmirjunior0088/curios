@@ -10,12 +10,13 @@ use {
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
-        Advance, Apply, ArgumentSite, Bound, Build, CalleeId, Cursor, Entry, Free, FuncType, Level,
-        MetavarId, One, Probe, Scope, Sort, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
+        Advance, Apply, ArgumentSite, Bound, Build, CalleeId, Cursor, Entry, Extent, Free, Func,
+        FuncType, InductType, Intrinsic, Level, MetavarId, One, Probe, Scope, Sort, StructType,
+        Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, Method, Node, ProofAsked, Transient},
     curios_tracing::profile,
-    std::collections::BTreeSet,
+    std::{collections::BTreeSet, slice},
 };
 
 pub fn elaborate_func_type(
@@ -639,10 +640,63 @@ pub fn elaborate_apply(
     }
 
     // The rebuilt application is fully saturated; each argument's mark is its binder's plicity (inserted metavariables recorded like any other argument), so re-elaborating the rebuilt node is stable: every slot is then written, in telescope order, and nothing is minted twice.
+    let places = elaborated.iter().map(Term::extent).collect::<Vec<_>>();
     let call = Term::apply_marked(head, marks.iter().copied().zip(elaborated));
+    let call = placed(call, &places);
     held(context, &call)?;
 
     Ok((call, output))
+}
+
+/// `call` with each argument it was handed at the place `places` gives it, in their order, where what it applies is a type former.
+///
+/// Such a call is made as the node it names, by opening the former's η-form at the arguments ([`former_eta`](curios_core::former_eta)). An instantiation leaves what it puts in at the place of the occurrence it replaces, and nobody wrote an η-form's binders, so a call written as a family's index would stand in the type at no place, and a report of the recursion it is of could not show it. The places are put back here, where the arguments are in hand, and not where the node is made: both checkers make one, and neither judges anything by a place.
+fn placed(call: Term, places: &[Option<Extent>]) -> Term {
+    // The arguments are the last the former took in this call, a hidden one filled ahead among them.
+    let at_places = |held: &[Term]| {
+        let mut held = held.to_vec();
+        for (argument, place) in held.iter_mut().rev().zip(places.iter().rev()) {
+            *argument = argument.clone().occurring_at(*place);
+        }
+
+        held
+    };
+    let at_place = |held: &Term| at_places(slice::from_ref(held)).remove(0);
+    let of_params = |family: &InductType| {
+        Term::from(Subterm::InductType(InductType {
+            params: at_places(&family.params),
+            ..family.clone()
+        }))
+    };
+
+    match &*call {
+        Subterm::InductType(family) if family.indices.is_empty() => of_params(family),
+        Subterm::InductType(family) => Term::from(Subterm::InductType(InductType {
+            indices: at_places(&family.indices),
+            ..family.clone()
+        })),
+        // A family at its parameters, short of its indices.
+        Subterm::Func(Func { telescope }) => Term::from(Subterm::Func(Func {
+            telescope: telescope.map_terminal(|terminal| match &**terminal {
+                Subterm::InductType(family) => of_params(family),
+                _ => terminal.clone(),
+            }),
+        })),
+        Subterm::StructType(record) => Term::from(Subterm::StructType(StructType {
+            params: at_places(&record.params),
+            ..record.clone()
+        })),
+        Subterm::Intrinsic(Intrinsic::IoType(held)) => {
+            Term::intrinsic(Intrinsic::IoType(at_place(held)))
+        }
+        Subterm::Intrinsic(Intrinsic::ListType(held)) => {
+            Term::intrinsic(Intrinsic::ListType(at_place(held)))
+        }
+        Subterm::Intrinsic(Intrinsic::BoxType(held)) => {
+            Term::intrinsic(Intrinsic::BoxType(at_place(held)))
+        }
+        _ => call,
+    }
 }
 
 /// Whether a written hidden member is the placeholder `_`: a silent hole nothing has birthed, which is what lowering writes for it. A birthed one is a term the compiler supplies — the monad a bind is built at, a parked argument's stand-in — and is an argument like any other; a written `?` is a goal.
