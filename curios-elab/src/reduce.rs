@@ -407,11 +407,16 @@ impl Judge for Context<'_> {
 
     /// Read off the quality alone (`quality_of`). One left to a caller or not solved yet is neither: the certifier judges the declaration at `Prop` too.
     fn is_proposition(&mut self, type_: &Term) -> Result<Option<bool>, Self::Error> {
-        Ok(quality_of(self, type_)?.and_then(|quality| match quality {
+        let Some(quality) = quality_of(self, type_)? else {
+            return Ok(None);
+        };
+        SortReader::IsProposition.answering(self, quality);
+
+        Ok(match quality {
             Quality::Prop => Some(true),
             Quality::Type => Some(false),
             Quality::Param(_) | Quality::Meta(_) => None,
-        }))
+        })
     }
 
     /// Typing's reduction, outside `Context::plainly`: a missed equation and a one-arm match of a proposition are asked of this checker's conversion.
