@@ -407,6 +407,82 @@ fn a_sum_waits_for_the_argument_an_arm_answers_its_operand_at() {
     }
 }
 
+/// A call of a variable stands for itself whatever its argument is, and an arm that says what `p(n)` is answers `p(@n)` once the call has read which `n` it is of. So the proof an item passed is taken ahead of the item or after it, with the number handed over, and as `prove()`.
+#[test]
+fn a_proof_of_what_an_arm_says_waits_for_the_argument_it_is_of() {
+    for (parameters, arguments) in [
+        ("_ok: Eq()(p(n), true), _it: Item(n)", "Eq/refl(), it"),
+        ("_it: Item(n), _ok: Eq()(p(n), true)", "it, Eq/refl()"),
+        ("_ok: Eq()(p(n), true), _it: Item(n)", "@n, Eq/refl(), it"),
+        ("_ok: Eq()(p(n), true), _it: Item(n)", "prove(), it"),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Eq, Bool, prove}
+            induct Item: (Nat) -> Type | item(n: Nat): (n) end
+            let keep(p: (Nat) -> Bool, @n: Nat, ${parameters}) -> Nat => n;
+            let offered(p: (Nat) -> Bool, n: Nat, it: Item(n)) -> Nat =>
+                match p(n) | true => keep(p, ${arguments}) | false => 0 end;
+            /std/print(Nat/to_str(offered((n) => n < 5, 3, Item/item(3))))
+            "#,
+            parameters,
+            arguments
+        );
+
+        assert_eq!(run(&source), b"3", "{parameters}: {arguments}");
+    }
+}
+
+/// What stands around the call is waited for with it, a field of what it answers as the call alone, and the arguments are taken in either order. An arm that says something else of the call refuses both orders. And an open call no arm speaks of is a mismatch where it is met, though nothing ever says what its argument is: it is `0` at no argument, in an arm on another function's call as outside of any.
+#[test]
+fn an_open_call_waits_in_an_arm_on_a_call_of_the_same_function_alone() {
+    let program = |answer: &str, read: &str, parameters: &str, body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            let take(f: (Nat) -> ${answer}, @x: Nat, ${parameters}) -> Nat => x;
+            let _used(f: (Nat) -> ${answer}, g: (Nat) -> ${answer}) -> Nat => ${body};
+            /std/print("ok")
+            "#,
+            answer,
+            parameters = parameters.replace("${read}", read),
+            body
+        )
+    };
+
+    for (answer, read, scrutinee) in [("Nat", "f(x)", "f(3)"), ("{Nat, Nat}", "f(x).0", "f(3).0")] {
+        for parameters in [
+            "_read: Eq()(${read}, 0), _at: Eq()(x, 3)",
+            "_at: Eq()(x, 3), _read: Eq()(${read}, 0)",
+        ] {
+            let armed = |arms: &str| {
+                program(
+                    answer,
+                    read,
+                    parameters,
+                    &fill!("match ${scrutinee} ${arms} end", scrutinee, arms),
+                )
+            };
+            let call = "take(f, Eq/refl(), Eq/refl())";
+
+            assert_eq!(
+                run(&armed(&fill!("| 0 => ${call} | _ + 1 => 0", call))),
+                b"ok"
+            );
+            let report = error(&armed(&fill!("| 0 => 0 | _ + 1 => ${call}", call)));
+            assert!(report.contains("type mismatch"), "{report}");
+        }
+    }
+
+    for body in [
+        "take(f, Eq/refl())",
+        "match g(3) | 0 => take(f, Eq/refl()) | _ + 1 => 0 end",
+    ] {
+        let report = error(&program("Nat", "f(x)", "_read: Eq()(${read}, 0)", body));
+        assert!(report.contains("type mismatch"), "{body}: {report}");
+    }
+}
+
 /// A function waits for what the parts written beside it say of its parameter, whatever holds them: a structure's field after or before it, a tuple's, a list of functions, and a proof about what the function answers. Each prints as the call that holds the same two does.
 #[test]
 fn a_function_waits_for_the_parts_written_beside_it() {

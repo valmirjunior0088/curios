@@ -1,7 +1,7 @@
 //! Reading a term for the shapes solving branches on: an abstraction of a subject's occurrences, and the three metavariable tests that decide whether a problem can be attempted at all.
 
 use {
-    crate::{Context, MatchWaits, waits_on_unsolved_metavar, zonk_solved_term_metas},
+    crate::{Context, KeyHead, MatchWaits, waits_on_unsolved_metavar, zonk_solved_term_metas},
     curios_core::{Apply, Bound, Build, Free, Metavar, Subterm, Term, Traverse, Visit},
 };
 
@@ -67,8 +67,36 @@ pub fn pattern_variables(context: &Context, metavar: &Metavar, apply: &Apply) ->
 /// `true` iff `term` — already in weak-head normal form, so anything foldable has folded — is stuck on an unsolved metavariable as conversion reads one ([`waits_on_unsolved_metavar`]): a `match` waits on anything its node mentions, a metavariable in the scrutinee folding it once solved, and one in an arm making the arm compare equal. A structural mismatch against such a term is undecided rather than definite, so the drain parks it watching the metavariables instead of failing; a stuck comparison with *no* unsolved metavariable anywhere in these positions keeps its hard mismatch, since nothing could ever wake it.
 ///
 /// The metavariable-headed application is the case [`Convert::imitate_flex_apply`](super::Convert::imitate_flex_apply) states the rule for and only covers against a nominal type: `?f(a) ≡ t` against a *value* `t` has no imitation to try, but refuting nothing proves nothing either — a constant solution could still exist, and pinning `a` later may expose an abstraction. A hard mismatch here would make `Eq/cong(?, h)` report "type mismatch" for a hole standing exactly where the function belongs.
+///
+/// A call whose head no metavariable holds is stuck on none, and an arm's equation may answer it all the same once its open argument is solved ([`awaits_an_equation`]).
 pub fn blocked_on_unsolved_metavar(context: &Context, term: &Term) -> bool {
     waits_on_unsolved_metavar(context, term, MatchWaits::OnItsNode)
+        || awaits_an_equation(context, term)
+}
+
+/// Whether an equation some arm assumes may answer `term`, or what it is a call or a projection of, once what it holds open is solved: `f(?x)` is apart from `0` at every `?x`, but in an arm that says `f(3)` is `0`.
+///
+/// **Only where an equation is about what the call is headed by** ([`KeyHead`]), as the arm wrote its scrutinee. With none, no solution makes the two one, and a pair that waited would be told as undecided for the mismatch it is. Nothing is reduced to ask, so a scrutinee that comes to such a call only by its definition, `small(3)` where `small(n)` is `f(n)`, is not seen here.
+fn awaits_an_equation(context: &Context, term: &Term) -> bool {
+    if !context.has_scrutinee_refinements() {
+        return false;
+    }
+
+    let mut term = term;
+    loop {
+        let head = match &**term {
+            Subterm::Apply(apply) => &apply.head,
+            Subterm::Proj(projection) => &projection.head,
+            _ => return false,
+        };
+        if !context.any_unsolved([term]) {
+            return false;
+        }
+        if KeyHead::of(term).is_some_and(|head| context.scrutinee_head_refined(head)) {
+            return true;
+        }
+        term = head;
+    }
 }
 
 /// The terms `term` holds one level down.
