@@ -25,7 +25,7 @@ use {
         Item, Lexicon, Places, StructDecl, Term, Totality, Unresolved, WitnessKey, WrittenBinder,
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
-    curios_elab::{Resolved, Traces},
+    curios_elab::{Concluded, Resolved, Traces},
     curios_lower::{Brought, Exposure, PreparedText},
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, prelude_documentation,
@@ -126,6 +126,8 @@ pub struct Written {
     pub text: Span,
     /// The definition a reader of the text stands in, which each type a place answers is spelled for: none for the term a program closes with.
     pub owner: Option<Global>,
+    /// Whether the text is the term a program closes with, which elaboration settles as it does a declaration's and files under no name.
+    pub closes: bool,
     pub names: Vec<Named>,
     /// Where each term the text writes stands, a term before the ones it holds (`curios_lower::Text::terms`).
     pub terms: Vec<Span>,
@@ -137,7 +139,7 @@ pub struct Written {
     pub binders: BTreeMap<WrittenBinder, String>,
     /// The written binders of the text that state no type where their form takes one: a lambda's parameter or a `let`'s binder written as a name alone, where a type hint stands ([`curios_surface::Mints::untyped`]).
     pub untyped: BTreeSet<WrittenBinder>,
-    /// The type each term settled at, by where it stands, spelled for a reader standing in the text: none for a declaration elaboration settled nothing of, and none of the term a program closes with.
+    /// The type each term settled at, by where it stands, spelled for a reader standing in the text: none for a text elaboration settled nothing of.
     pub settled: BTreeMap<(usize, usize), String>,
     /// Each label of a structure's field the text writes, in no order, as elaboration resolved it ([`Placed::establish`]).
     pub fields: Vec<WrittenField>,
@@ -423,13 +425,14 @@ impl Placed {
         })
     }
 
-    /// Complete what the lowering answered of the subject's own declarations with what elaboration established of them: `declarations`, the subject's module or, where it was refused, the declarations that elaborated, each named one's type spelled for each text's reader; and `certification`, where the certifier judged the module, each definition's totality. `scope` and `own` are the units the subject was compiled against and its lowering. A declaration `declarations` holds nothing of — refused, or withheld for reaching one refused — keeps the lowering's facts alone.
+    /// Complete what the lowering answered of the subject's own declarations with what elaboration established of them: `declarations`, the subject's module or, where it was refused, the declarations that elaborated, each named one's type spelled for each text's reader; `traces`, what it concluded of each, and `closing`, of the term a program closes with; and `certification`, where the certifier judged the module, each definition's totality. `scope` and `own` are the units the subject was compiled against and its lowering. A declaration `declarations` holds nothing of — refused, or withheld for reaching one refused — keeps the lowering's facts alone.
     pub fn establish(
         &mut self,
         scope: &[&Unit],
         own: &PreparedText,
         declarations: &Declarations,
         traces: &Traces,
+        closing: &Concluded,
         certification: Option<&Certification>,
     ) {
         let saying = Saying::over(scope, own);
@@ -441,11 +444,14 @@ impl Placed {
             .collect::<Vec<_>>();
         for written in &mut self.texts {
             let reader = saying.reader(written.owner);
-            // What elaboration concluded of the declaration written here: the type each place settled at, the binder each local reads, and each binder's type.
-            let concluded = written
-                .owner
-                .and_then(|owner| traces.held(&owner))
-                .map(|record| record.concluded());
+            // What elaboration concluded of the declaration or the closing term written here: the type each place settled at, the binder each local reads, and each binder's type.
+            let concluded = match written.closes {
+                true => Some(closing),
+                false => written
+                    .owner
+                    .and_then(|owner| traces.held(&owner))
+                    .map(|record| record.concluded()),
+            };
             for settled in concluded.iter().flat_map(|concluded| &concluded.settled) {
                 let Some(at) = Anchors::resolved(&anchors, &settled.at) else {
                     continue;
@@ -674,6 +680,7 @@ impl Reading {
                 Written {
                     text: passage.span().clone(),
                     owner: passage.owner(),
+                    closes: passage.closes(),
                     names,
                     terms: passage.terms(),
                     locals,

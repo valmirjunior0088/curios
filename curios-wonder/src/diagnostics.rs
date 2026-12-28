@@ -178,9 +178,10 @@ fn diagnosed_reading(
                       text: &PreparedText,
                       declarations: &curios_core::Declarations,
                       traces: &curios_elab::Traces,
+                      closing: &curios_elab::Concluded,
                       certification: Option<&curios_core::Certification>| {
         if let Some(placed) = placed.borrow_mut().as_mut() {
-            placed.establish(scope, text, declarations, traces, certification);
+            placed.establish(scope, text, declarations, traces, closing, certification);
         }
     };
     let fold = |units| {

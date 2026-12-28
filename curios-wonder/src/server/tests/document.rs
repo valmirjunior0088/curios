@@ -288,6 +288,25 @@ fn a_binder_that_states_no_type_where_it_could_is_hinted_with_its_type() {
     );
 }
 
+/// A binder of the term a program closes with is hinted as one of a declaration is.
+#[test]
+fn a_binder_of_a_closing_term_is_hinted_with_its_type() {
+    let program = "let count = /std/Nat/add(1, 2);\n/std/print(/std/Nat/to_str(count))";
+    let whole = Range {
+        start: Position::new(0, 0),
+        end: position_of(&Source::inline(program), program.len()),
+    };
+    let labels = hinted(&Source::inline(program), &checked_program(program), whole)
+        .into_iter()
+        .map(|hint| match hint.label {
+            InlayHintLabel::String(label) => label,
+            InlayHintLabel::LabelParts(_) => panic!("a hint is written as one label"),
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(labels, [": /std/Nat"]);
+}
+
 /// A document's tokens are the classes its last check left, each at its line and its column in UTF-16, encoded over the legend with its modifiers: a value as a read-only variable, a segment and a type of `/std` as the default library's, and `declaration` where a name is declared.
 #[test]
 fn a_documents_tokens_are_its_classes_in_utf16() {

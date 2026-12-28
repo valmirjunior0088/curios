@@ -7,9 +7,9 @@
 use {
     super::Stating,
     crate::{
-        Binders, Context, Exposed, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead, OpenedBy, Resolved,
-        SettledPlace, Traces, bang_runs, elaborate, has_witness_at, is_prop, recorded, reduce_with,
-        site_lints, synth_neutral, zonk_solved_term_metas,
+        Binders, Concluded, Context, Exposed, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead,
+        OpenedBy, Resolved, SettledPlace, Traces, bang_runs, elaborate, has_witness_at, is_prop,
+        recorded, reduce_with, site_lints, synth_neutral, zonk_solved_term_metas,
     },
     curios_common::Plicity,
     curios_core::{
@@ -25,11 +25,11 @@ use {
     },
 };
 
-/// What an elaboration that ran holds, whatever it concluded: the binder lints of every declaration its walk's traces hold — elaborated now, adopted from a cabinet or kept from a baseline — and those of an entry's final term, which no record holds, decided once it has run, the first what a unit is made with, the second told by whoever elaborated the term and held by no unit; and where the walk refused, the declarations that elaborated, which a question about the refused unit answers them from.
+/// What an elaboration that ran holds, whatever it concluded: the binder lints of every declaration its walk's traces hold — elaborated now, adopted from a cabinet or kept from a baseline — and what it concluded of an entry's final term, which no record holds, its binder lints among it, decided once it has run, the first what a unit is made with, the second told by whoever elaborated the term and held by no unit; and where the walk refused, the declarations that elaborated, which a question about the refused unit answers them from.
 #[derive(Debug, Clone, Default)]
 pub struct Observed {
     pub lints: Vec<Lint>,
-    pub closing: Vec<Lint>,
+    pub closing: Concluded,
     /// The declarations that elaborated, where the walk refused: each as it was published, zonked, a refused declaration and every one reaching it left out, and over a baseline the ones it kept beside them; with the walk's traces, which hold what elaboration concluded of each. None where the walk did not refuse, whose module is what it hands back, and where elaboration never ran.
     pub elaborated: Option<(Declarations, Traces)>,
 }
@@ -361,12 +361,17 @@ impl Context<'_> {
 
     /// The type each written binder of a definition `names` names was opened at, its first opening where it was opened more than once: what its declaration's record holds of it ([`Concluded::binders`](crate::Concluded::binders)). Read before [`Context::lints_in`] takes the sites.
     pub(crate) fn binders_in(&mut self, names: &[Global]) -> Vec<(WrittenBinder, Term)> {
+        self.binders_of(|declaration| declaration.is_some_and(|name| names.contains(&name)))
+    }
+
+    /// The type each written binder whose declaration `of` holds of was opened at ([`Context::binders_in`]).
+    fn binders_of(&mut self, of: impl Fn(&Option<Global>) -> bool) -> Vec<(WrittenBinder, Term)> {
         let opened = self
             .underway
             .sites
             .opened
             .iter()
-            .filter(|site| site.declaration.is_some_and(|name| names.contains(&name)))
+            .filter(|site| of(&site.declaration))
             .map(|site| {
                 (
                     WrittenBinder {
@@ -643,8 +648,22 @@ impl Context<'_> {
             .collect();
     }
 
+    /// What elaboration concluded of an entry's final term, its attempt read whole: the type each place its text writes settled at, the type each of its written binders was opened at, read before its lints take the sites, what each word it resolved names, and those lints. It declares nothing, and states nothing of a kept representation.
+    pub(crate) fn entry_concluded(&mut self) -> Concluded {
+        let binders = self.binders_of(Option::is_none);
+        let lints = self.entry_lints();
+
+        Concluded {
+            lints,
+            settled: self.take_settled(),
+            binders,
+            resolved: self.take_resolved(),
+            ..Concluded::default()
+        }
+    }
+
     /// The binder lints of an entry's final term, decided from what its lowering found no written name reads and the proofs written in it, worded by the class of each of its sites, taken out. Asked once the entry's elaboration has run, since only elaboration knows what a site binds and which binders a proof read.
-    pub(crate) fn entry_lints(&mut self) -> Vec<Lint> {
+    fn entry_lints(&mut self) -> Vec<Lint> {
         let opened = self.underway.sites.take(Option::is_none);
         let classes = self
             .classes_of(opened)
@@ -684,22 +703,20 @@ impl Context<'_> {
         )
     }
 
-    /// Hold `lints`, the binder lints of an entry whose attempt stands ([`Context::entry_lints`]), for [`Context::observed`] to hand out.
-    pub(crate) fn hold_entry_lints(&mut self, lints: Vec<Lint>) {
-        self.underway.entry = lints;
+    /// Hold `concluded`, of an entry whose attempt stands ([`Context::entry_concluded`]), for [`Context::observed`] to hand out.
+    pub(crate) fn hold_entry(&mut self, concluded: Concluded) {
+        self.underway.entry = concluded;
     }
 
-    /// The binder lints this elaboration holds ([`Observed`]): the declarations' its walk held, and those its entry's attempt held, of an entry read whole.
+    /// What this elaboration holds ([`Observed`]): the binder lints its walk held of the declarations, and what its entry's attempt concluded, of an entry read whole, with the lints its lowering decided.
     pub fn observed(&mut self) -> Observed {
-        let entry = std::mem::take(&mut self.underway.entry);
+        let mut closing = std::mem::take(&mut self.underway.entry);
         let minted = Rc::clone(&self.underway.minted);
+        closing.lints.extend(minted.entry.lints.iter().cloned());
 
         Observed {
             lints: std::mem::take(&mut self.underway.held),
-            closing: entry
-                .into_iter()
-                .chain(minted.entry.lints.iter().cloned())
-                .collect(),
+            closing,
             elaborated: self.underway.elaborated.take(),
         }
     }

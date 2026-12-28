@@ -4,24 +4,25 @@ use {
     super::test_support::*,
     crate::*,
     curios_core::{Certification, Declarations},
-    curios_elab::Traces,
+    curios_elab::{Concluded, Traces},
     curios_lower::{PreparedText, UnitSource},
     curios_prelude::with_prelude,
     curios_surface::{RootSource, SYNTAX},
     curios_unit::{Predecessors, Unit},
-    std::{cell::RefCell, collections::BTreeSet},
+    std::{cell::RefCell, collections::BTreeSet, io},
 };
 
 const PROGRAM: &str = "use /std/{Nat}\ndef seven: Nat = 7;\ndef eight: Nat = 8;\ndef double(n: Nat) -> Nat => n + n;\ndef quad(n: Nat) -> Nat => double(double(n));\n/std/print(\"\")\n";
 
-/// What compiling `source` through `cache` tells of its declarations as elaboration established them: the path of each name they declare, and whether the certifier's record came with them. None where it told nothing.
-fn told(source: &str, cache: Option<&dyn Cache>) -> Option<(BTreeSet<String>, bool)> {
+/// What compiling `source` through `cache` tells of its declarations as elaboration established them: the path of each name they declare, whether the certifier's record came with them, and whether a place of the closing term settled at a type. None where it told nothing.
+fn told(source: &str, cache: Option<&dyn Cache>) -> Option<(BTreeSet<String>, bool, bool)> {
     let entrypoint = entrypoint_of(source);
     let told = RefCell::new(None);
     let elaborated = |_: &[&Unit],
                       _: &PreparedText,
                       declarations: &Declarations,
                       _: &Traces,
+                      closing: &Concluded,
                       certification: Option<&Certification>| {
         let names = declarations
             .items
@@ -29,7 +30,7 @@ fn told(source: &str, cache: Option<&dyn Cache>) -> Option<(BTreeSet<String>, bo
             .flat_map(|item| item.declared_names())
             .map(|name| name.path())
             .collect();
-        *told.borrow_mut() = Some((names, certification.is_some()));
+        *told.borrow_mut() = Some((names, certification.is_some(), !closing.settled.is_empty()));
     };
 
     // The compile's own verdict is beside the point: what it told is.
@@ -63,7 +64,56 @@ fn paths(paths: &[&str]) -> BTreeSet<String> {
 fn an_accepted_program_tells_its_module_with_the_certifiers_record() {
     assert_eq!(
         told(PROGRAM, None),
-        Some((paths(&["/seven", "/eight", "/double", "/quad"]), true))
+        Some((paths(&["/seven", "/eight", "/double", "/quad"]), true, true))
+    );
+}
+
+/// A cache that hands back the unit it kept, as a cabinet does, and offers no baseline.
+#[derive(Default)]
+struct Restoring(Keeping);
+
+impl Cache for Restoring {
+    fn get(&self, _: &UnitSource<'_>) -> Option<Unit> {
+        self.0.kept.borrow().clone()
+    }
+
+    fn baseline(&self, _: &UnitSource<'_>, _: Option<&Unit>) -> Option<Earlier> {
+        None
+    }
+
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
+        self.0.put(source, unit)
+    }
+}
+
+/// Over declarations a cache hands back, the closing term is elaborated alone, and what was concluded of it is told as it is where the walk elaborated it: nothing where it is refused, the declarations standing with their record.
+#[test]
+fn a_restored_program_tells_what_its_closing_term_concluded() {
+    let cache = Restoring::default();
+    let every = || paths(&["/seven", "/eight", "/double", "/quad"]);
+    told(PROGRAM, Some(&cache));
+    assert!(
+        cache.0.kept.borrow().is_some(),
+        "the accepted unit was kept"
+    );
+
+    assert_eq!(told(PROGRAM, Some(&cache)), Some((every(), true, true)));
+    assert_eq!(
+        told(&PROGRAM.replace("print(\"\")", "print(7)"), Some(&cache)),
+        Some((every(), true, false))
+    );
+}
+
+/// A closing term refused in the walk concludes nothing, and every declaration is told.
+#[test]
+fn a_refused_closing_term_tells_the_declarations_alone() {
+    assert_eq!(
+        told(&PROGRAM.replace("print(\"\")", "print(7)"), None),
+        Some((
+            paths(&["/seven", "/eight", "/double", "/quad"]),
+            false,
+            false
+        ))
     );
 }
 
@@ -74,7 +124,7 @@ fn a_refused_program_tells_the_declarations_that_elaborated() {
 
     assert_eq!(
         told(&refused, None),
-        Some((paths(&["/seven", "/eight"]), false))
+        Some((paths(&["/seven", "/eight"]), false, true))
     );
 }
 
@@ -88,6 +138,6 @@ fn a_refused_recompile_tells_what_its_walk_made_and_kept() {
 
     assert_eq!(
         told(&refused, Some(&cache)),
-        Some((paths(&["/seven", "/eight"]), false))
+        Some((paths(&["/seven", "/eight"]), false, true))
     );
 }

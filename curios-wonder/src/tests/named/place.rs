@@ -55,6 +55,9 @@ const TYPED: &str = "def one: /std/Nat = true;\ndef two: /std/Nat = one;\n/std/p
 
 const LOCAL: &str = "def twice(n: /std/Nat) -> /std/Nat => n + n;\ndef four: /std/Nat = twice(/std/Nat/add(1, 1));\n/std/print(\"\")";
 
+/// A program whose closing term binds, takes apart and applies, and whose tail is no `Io({})` until it is executed.
+const CLOSING: &str = "def one: /std/Nat = 1;\nlet count = /std/Nat/add(one, 2);\nlet held = match /std/Option/some(count) | some(v) => v | none() => 0 end;\nlet _ = /std/print(/std/Nat/to_str(held))!;\n()";
+
 const NAMED: &str = "def outer(given: /std/Nat) -> /std/Nat =>\n    let inner(taken: /std/Nat) -> /std/Nat => taken;\n    inner(given);\n/std/print(\"\")";
 
 const TWO_OF_ONE_NAME: &str = "def outer(n: /std/Nat, v: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n    let inner(n: /std/Nat, w: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n        let both = (v, w);\n        n;\n    inner(n, v);\n/std/print(\"\")";
@@ -295,6 +298,72 @@ fn a_term_answers_the_type_it_settled_at() {
             type_: Some("/std/Nat".to_string())
         }
     );
+}
+
+/// The term a program closes with answers as a declaration's text does: a local where it is bound and where it is read, a term, the constructor a pattern names, and the term's own tail, at the type it is written at and not at the one executing it has.
+#[test]
+fn a_closing_term_answers_what_it_settled_at() {
+    let local = |nth| match at(CLOSING, "count", nth, 0).map(|answer| answer.stands) {
+        Some(Stands::Local {
+            declares, type_, ..
+        }) => (declares, type_),
+        stands => panic!("no local stands there: {stands:?}"),
+    };
+    let term = |written, nth| at(CLOSING, written, nth, 1).map(|answer| answer.stands);
+    let nat = || Some("/std/Nat".to_string());
+
+    assert_eq!([local(0), local(1)], [(true, nat()), (false, nat())]);
+    assert_eq!(
+        term(", 2)", 0),
+        Some(Stands::Term {
+            written: "/std/Nat/add(one, 2)".to_string(),
+            type_: nat(),
+        })
+    );
+    assert_eq!(declared_at(CLOSING, "some(v)", 0).asked, "/std/Option/some");
+    assert_eq!(
+        term("()", 1),
+        Some(Stands::Term {
+            written: "()".to_string(),
+            type_: Some("{}".to_string()),
+        })
+    );
+}
+
+/// A form around the tails of a closing term answers the type it has as it is written: its tails', where they are one. Arms of two types have none together, and neither has a region whose rest is an action only once it is executed.
+#[test]
+fn a_form_around_a_closing_tail_answers_as_it_is_written() {
+    const ACTION: &str = "let count = /std/Nat/add(1, 2);\n/std/print(\"\")";
+    let type_ = |program: &str, written, nth, within| match at(program, written, nth, within)
+        .map(|answer| answer.stands)
+    {
+        Some(Stands::Term { type_, .. }) => type_,
+        stands => panic!("no term stands there: {stands:?}"),
+    };
+    let matched = |other| {
+        let program =
+            format!("def yes: /std/Bool = true;\nmatch yes | true => () | false => {other} end");
+        type_(&program, "match", 0, 0)
+    };
+    let unit = || Some("{}".to_string());
+
+    assert_eq!(
+        type_("let count = /std/Nat/add(1, 2);\n()", "let", 0, 0),
+        unit()
+    );
+    assert_eq!(matched("()"), unit());
+    assert_eq!(matched("/std/print(\"\")"), None);
+    let sequenced = |rest| {
+        let program = format!("let held: /std/Nat = 1;\nlet _ = /std/print(\"\")!;\n{rest}");
+        type_(&program, "let", 0, 0)
+    };
+    assert_eq!(sequenced("()"), None);
+    assert!(sequenced("/std/print(\"\")").is_some());
+
+    // The block answers what the call it ends in does.
+    let action = type_(ACTION, "let", 0, 0);
+    assert!(action.is_some());
+    assert_eq!(action, type_(ACTION, ")", 1, 1));
 }
 
 /// A refused declaration answers what the lowering says of it and no totality, and so does one reaching it, which elaboration withheld.

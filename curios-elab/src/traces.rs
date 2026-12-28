@@ -48,6 +48,8 @@ pub struct Made {
 }
 
 /// What elaboration concluded of a declaration as it made it, beside its items: what a compile that keeps the declaration — over a baseline, or from a record a cabinet held — reads of it with nothing elaborated. Made where the declaration elaborates and held by its record, so a record shared, stored or taken from a cabinet carries it.
+///
+/// What elaboration concluded of the term a program closes with is one as well, which no record holds: it is handed on beside the term (`Observed::closing`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Concluded {
     /// What elaboration concluded of each definition the declaration made, by the definition's name ([`Classified`]), its items holding none: what a declaration reads of the definition besides its terms, in this unit, over it as a baseline, or in a unit compiled after it.

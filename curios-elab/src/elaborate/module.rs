@@ -23,16 +23,16 @@ use {
         Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized, refused_entry,
     },
     crate::{
-        Closed, ClosedDefinition, Context, Declared, Error, Established, GoalReport, GoalSite,
-        Published, Readers, RecordKeyword, Settling, Traces, Vectors, body_is_unfolded_to,
-        body_levels, check, check_as, check_concept_registry, check_is_sort, classify_totality,
-        compared_levels, decide_polarities, definition_vectors, file_settled_places,
-        finalize_definition, finalize_signature, goals_written, group_levels, hold_prop,
-        member_applied, premise_answering, record_definition_totalities, record_superclasses,
-        record_variances, recursive_vectors, reduce_with, register_witness, report_goals,
-        result_sort_only_metas, sort_family_levels, state_proof_binders, stuck_on_goal,
-        superclass_targets, test_program_tail, zonk_arity, zonk_entry, zonk_published,
-        zonk_solved_term_metas, zonk_sort,
+        Closed, ClosedDefinition, Concluded, Context, Declared, Error, Established, GoalReport,
+        GoalSite, Published, Readers, RecordKeyword, Settling, Traces, Vectors,
+        body_is_unfolded_to, body_levels, check, check_as, check_concept_registry, check_is_sort,
+        classify_totality, closing_as_written, compared_levels, decide_polarities,
+        definition_vectors, file_settled_places, finalize_definition, finalize_signature,
+        goals_written, group_levels, hold_prop, member_applied, premise_answering,
+        record_definition_totalities, record_superclasses, record_variances, recursive_vectors,
+        reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
+        state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail, zonk_arity,
+        zonk_entry, zonk_published, zonk_solved_term_metas, zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -2020,10 +2020,17 @@ fn elaborate_declarations_suffix<'s>(
             Err(error) if context.needs_nothing() => Err(error.settled(context)),
             elaborated => elaborated,
         };
-        // The binder lints of an entry read whole, decided before its needs are taken, as a declaration's are: one refused, withheld or holding a goal is told of no binder.
-        let lints = match &elaborated {
-            Ok(settled) if settled.whole && context.needs_nothing() => context.entry_lints(),
-            _ => Vec::new(),
+        // What is concluded of an entry read whole, its binder lints decided before its needs are taken, as a declaration's are: of one refused, withheld or holding a goal, nothing.
+        let concluded = match &elaborated {
+            Ok(settled) if settled.whole && context.needs_nothing() => context.entry_concluded(),
+            _ => Concluded::default(),
+        };
+        let concluded = match &opened {
+            Some(entry) => Concluded {
+                settled: closing_as_written(&entry.body, concluded.settled),
+                ..concluded
+            },
+            None => concluded,
         };
         // Every item has finished, so what the entry read and found missing was a declaration kept and not yet published: published, and the entry attempted again, as a declaration's attempt is.
         let needs = context.take_needs();
@@ -2039,7 +2046,7 @@ fn elaborate_declarations_suffix<'s>(
         }
         break match elaborated {
             Ok(settled) => {
-                context.hold_entry_lints(lints);
+                context.hold_entry(concluded);
                 settled.entry
             }
             Err(error) => {

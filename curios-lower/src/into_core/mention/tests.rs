@@ -261,7 +261,7 @@ fn a_texts_terms_are_each_place_it_writes_one() {
         .map(|span| &WRITTEN[span.start..span.end])
         .collect::<Vec<_>>();
 
-    assert_eq!(closing.owner(), None);
+    assert_eq!((closing.owner(), closing.closes()), (None, true));
     assert_eq!(terms, ["pick(7)", "pick", "7"]);
 }
 

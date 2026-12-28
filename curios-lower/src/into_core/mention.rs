@@ -244,6 +244,11 @@ impl Text<'_> {
         }
     }
 
+    /// Whether this is the text of the term a program closes with.
+    pub fn closes(&self) -> bool {
+        matches!(self.key.0.anchored(), curios_core::Anchored::Entry)
+    }
+
     /// Every name this text writes, in the order they are written: the definitions it declares, and each use of a declaration the lowering resolved, read off the lowered items of the declaration written here and the names it resolved into a node no term places ([`Mints::named`]). A use may stand inside a definition's name, as the concept a `satisfy` names stands in the head that declares its witness.
     pub fn mentions(&self) -> Vec<Mention> {
         let mut written = BTreeSet::new();

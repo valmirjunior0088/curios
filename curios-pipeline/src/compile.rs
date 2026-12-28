@@ -19,8 +19,8 @@ use {
         Term, foreign_type,
     },
     curios_elab::{
-        Context, ElaboratedUnit, Established, InModuleOf, Observed, ReaderWrites, Readers, Reading,
-        Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
+        Concluded, Context, ElaboratedUnit, Established, InModuleOf, Observed, ReaderWrites,
+        Readers, Reading, Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
         elaborate_and_zonk_program, elaborate_and_zonk_unit,
     },
     curios_emit::into_wasm,
@@ -94,7 +94,7 @@ impl Findings {
                 decided
                     .iter()
                     .chain(&observed.lints)
-                    .chain(&observed.closing)
+                    .chain(&observed.closing.lints)
                     .cloned()
                     .collect(),
                 &anchors,
@@ -1268,6 +1268,13 @@ fn enter(
     let mut findings = None;
     let closed = match (hit, baseline) {
         (Some(unit), _) => {
+            let (concluded, closed) = close_over(
+                judging,
+                (predecessors, &unit),
+                syntax,
+                (&lowered, runner),
+                closing,
+            );
             // Told over the text lowered here, the one `read` was handed, and not over the unit's own: a place is matched to a text by the text's one allocation, and the unit's was read where the unit was made.
             if let Some(tell) = told_elaborated {
                 tell(
@@ -1275,18 +1282,12 @@ fn enter(
                     &lowered,
                     unit.core(),
                     unit.traces(),
+                    &concluded,
                     Some(unit.certification()),
                 );
             }
-            let (lints, closed) = close_over(
-                judging,
-                (predecessors, &unit),
-                syntax,
-                (&lowered, runner),
-                closing,
-            );
             // The unit's were decided where it was made, and the closing term's are decided here, where it is elaborated.
-            findings = Some(Findings::of_program(&unit, lints));
+            findings = Some(Findings::of_program(&unit, concluded.lints));
 
             closed.map(|entry| (unit, Some(lowered), entry))
         }
@@ -1306,7 +1307,14 @@ fn enter(
                 if let (Some(tell), Some((elaborated, traces))) =
                     (told_elaborated, &observed.elaborated)
                 {
-                    tell(predecessors.units(), lowered, elaborated, traces, None);
+                    tell(
+                        predecessors.units(),
+                        lowered,
+                        elaborated,
+                        traces,
+                        &observed.closing,
+                        None,
+                    );
                 }
             };
             let walked_closing = match runner {
@@ -1352,22 +1360,27 @@ fn enter(
                 },
             );
 
-            compiled.and_then(|(unit, entry)| {
+            compiled.and_then(|(unit, closed)| {
+                let (entry, concluded) = match closed {
+                    Some(Closed { entry, concluded }) => (Some(entry), concluded),
+                    // The walk closed no term: a test tail is closed apart from it, below.
+                    None => (None, Concluded::default()),
+                };
                 if let (Some(tell), Some(text)) = (told_elaborated, unit.text()) {
                     tell(
                         predecessors.units(),
                         text,
                         unit.core(),
                         unit.traces(),
+                        &concluded,
                         Some(unit.certification()),
                     );
                 }
 
                 let entry = match runner {
                     None => {
-                        let Closed { entry, lints } = entry.expect(WITHHELD_ONLY_WHEN_BROKEN);
-                        findings = Some(Findings::of_program(&unit, lints));
-                        entry
+                        findings = Some(Findings::of_program(&unit, concluded.lints));
+                        entry.expect(WITHHELD_ONLY_WHEN_BROKEN)
                     }
                     Some(_) => {
                         let (_, closed) = close_over(
@@ -1485,10 +1498,10 @@ fn file_refused(source: &UnitSource<'_>, unit: &Unit, cache: Option<&dyn Cache>)
     }
 }
 
-/// The term a program closes with as its declarations' walk elaborated it, with the lints decided of it there.
+/// The term a program closes with as its declarations' walk elaborated it, with what elaboration concluded of it there.
 pub struct Closed {
     pub entry: curios_core::Entrypoint,
-    pub lints: Vec<Lint>,
+    pub concluded: Concluded,
 }
 
 /// The lowering the term a program closes with came from, which a report of it is spelled and placed by, and the units before that lowering, of `scope`, the units before the program and the unit of its declarations last: `lowered`, the program's own, over `predecessors`, for the term it wrote, and for a test tail the runner's, over all of `scope`, whose tests it lists.
@@ -1510,7 +1523,7 @@ fn close_over(
     syntax: &SyntaxRegistry,
     (lowered, runner): (&PreparedText, Option<&Runner>),
     closing: Tail<'_>,
-) -> (Vec<Lint>, Result<curios_core::Entrypoint, CompileError>) {
+) -> (Concluded, Result<curios_core::Entrypoint, CompileError>) {
     profile!("close_over");
     let units = predecessors
         .units()
@@ -1533,16 +1546,16 @@ fn close_over(
         text.minted(),
         closing,
     );
-    // Under a test tail the written term's sites are never opened, so nothing is decided of it, and what is decided of the runner is the compiler's to read.
-    let lints = match runner {
+    // Under a test tail the written term is never elaborated, so nothing is concluded of it, and what is concluded of the runner is the compiler's to read.
+    let concluded = match runner {
         None => context.observed().closing,
-        Some(_) => Vec::new(),
+        Some(_) => Concluded::default(),
     };
     let closed = elaborated
         .map(|(_, entry)| entry.expect(WITHHELD_ONLY_WHEN_BROKEN))
         .map_err(|error| elaborator_refusal(&error, &own, &scope.lexicons(), text, before, syntax));
 
-    (lints, closed)
+    (concluded, closed)
 }
 
 /// What a refusal of the term a program closes with, or of the unit of its declarations, is spelled and placed by: the program's lowering, whose tables spell a name and place a declaration, or, for a program read from Curios/Core, where its text writes each declaration and that term, with no lowering to spell a name by.
@@ -2100,7 +2113,7 @@ pub fn compile_lowered(
         },
         entry.map(|entry| Closed {
             entry,
-            lints: observed.closing,
+            concluded: observed.closing,
         }),
     ))
 }
@@ -2276,6 +2289,7 @@ fn fold_step(
                     text,
                     unit.core(),
                     unit.traces(),
+                    &Concluded::default(),
                     Some(unit.certification()),
                 );
             }
@@ -2305,7 +2319,14 @@ fn fold_step(
         if let (Some(tell), Some((elaborated, traces))) =
             (listeners.elaborated, &observed.elaborated)
         {
-            tell(predecessors, text, elaborated, traces, None);
+            tell(
+                predecessors,
+                text,
+                elaborated,
+                traces,
+                &observed.closing,
+                None,
+            );
         }
     };
     let mut walked = |walked: Walked<'_>| {
@@ -2349,6 +2370,7 @@ fn fold_step(
                     text,
                     unit.core(),
                     unit.traces(),
+                    &Concluded::default(),
                     Some(unit.certification()),
                 );
             }
@@ -2516,12 +2538,13 @@ pub type ReadLowering<'a> =
 /// Told the findings of a fold's subject where its compile is refused: its lowering's lints, and the binder lints its elaboration held whatever it concluded — what a question about a refused library reports beside the refusal, as a refused program's are reported beside its verdict ([`Checked`]).
 pub type ReadRefusal<'a> = &'a dyn Fn(Findings);
 
-/// Told a subject's declarations as elaboration established them, beside the units it was compiled against and its lowering: the module of the unit made or restored, with what elaboration concluded of each declaration (its traces) and the record the certifier filed of it, or where its compile is refused, the declarations that elaborated, with none ([`Observed::elaborated`]) — what a question about a place answers a declaration of the subject's own from, whatever its compile concluded. Told nothing where elaboration established nothing: a subject refused before it, or one whose refusal left no module.
+/// Told a subject's declarations as elaboration established them, beside the units it was compiled against and its lowering: the module of the unit made or restored, with what elaboration concluded of each declaration (its traces) and, after them, of the term a program closes with, nothing where it was refused or there is none, and the record the certifier filed of the module, or where its compile is refused, the declarations that elaborated, with none ([`Observed::elaborated`]) — what a question about a place answers a declaration of the subject's own from, whatever its compile concluded. Told nothing where elaboration established nothing: a subject refused before it, or one whose refusal left no module.
 pub type ReadElaborated<'a> = &'a dyn Fn(
     &[&Unit],
     &PreparedText,
     &curios_core::Declarations,
     &Traces,
+    &Concluded,
     Option<&curios_core::Certification>,
 );
 
