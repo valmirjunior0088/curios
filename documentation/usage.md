@@ -149,15 +149,15 @@ Ten commands. What each takes and leaves:
 | [`check [SUBJECT…]`](#check) | anything, any number | — | nothing | reads, files the units it compiled from disk |
 | [`format [SUBJECT…]`](#format) | files, any number | `--check`, `--line-width <COLUMNS>`, `--indent-width <COLUMNS>`, `--flat-match-width <COLUMNS>`, `--flat-match-arms <ARMS>` | the files, rewritten | none |
 | [`wonder --tests [SUBJECT]`](#wonder) | anything | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --stage <STAGE> [SUBJECT]`](#wonder) | a program, or at `text`, `core` and `core-elab` a library's file | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --at <FILE>:<LINE>:<COLUMN>`](#wonder) | the file its place names | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --classes [SUBJECT]`](#wonder) | a program or a library's file | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --name <PATH> [SUBJECT]`](#wonder) | anything | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --name <PATH> --witnesses [SUBJECT]`](#wonder) | anything | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --name <PATH> --footprint [SUBJECT]`](#wonder) | a program | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --name <PATH> --stage <STAGE> [SUBJECT]`](#wonder) | anything at `text`, `core` and `core-elab`, and a program past them | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --false [SUBJECT]`](#wonder) | a program | — | nothing | reads, files the units it compiled from disk |
-| [`wonder --server`](#wonder) | — | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --stage <STAGE> [SUBJECT]`](#--stage) | a program, or at `text`, `core` and `core-elab` a library's file | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --at <FILE>:<LINE>:<COLUMN>`](#--at) | the file its place names | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --classes [SUBJECT]`](#--classes) | a program or a library's file | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --name <PATH> [SUBJECT]`](#--name) | anything | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --name <PATH> --witnesses [SUBJECT]`](#--witnesses) | anything | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --name <PATH> --footprint [SUBJECT]`](#--footprint) | a program | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --name <PATH> --stage <STAGE> [SUBJECT]`](#--stage) | anything at `text`, `core` and `core-elab`, and a program past them | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --false [SUBJECT]`](#--false) | a program | — | nothing | reads, files the units it compiled from disk |
+| [`wonder --server`](#--server) | — | — | nothing | reads, files the units it compiled from disk |
 
 ## What a command reports
 
@@ -561,10 +561,12 @@ A name is read where the program writes it, and where a proof the compiler write
 | `unused-let` | a `let` nothing reads, neither a name of its pattern nor a case it holds its value to, whose value runs no action: no `!` stands in it, so an action bound and never run is told too | deleting it, or running its action with `!` where one can run |
 | `unit-wildcard` | a written `_` that binds `{}`: the pattern of a `let` that runs an action, a part of one, a parameter, or a match pattern's payload or component — an arm's whole `_` excepted, which takes what the arms before it left | writing `()`, which refuses a value that stops being `{}` |
 | `used-wildcard` | a written `_` through which a proof the compiler wrote reads a fact: the fact itself, as in `@_: Holds(0 < k)`, or a value holding it in a field, as in `let _ = Nat/DivMod/of(n, 16);`. Not told in a function type, a type's declaration, a tuple's or a structure's pattern of a `match`, or a case several arms write | giving it a name, which a refused bound then shows |
-| `unused-declaration` | a `def`, `foreign`, `induct`, `struct` or `concept` that nothing the unit hands out, runs or keeps reaches: its public surface, its tests, its witnesses, its program's last term, and each declaration named `_x`. A private `mod` is told once, at the `mod`, where that holds of all it declares and it has no witness, no test and no re-export of a name from outside it | deleting it, naming a declaration `_x`, or `pub` where that makes it part of the public surface |
+| `unused-declaration` | a `def`, `foreign`, `induct`, `struct` or `concept` that nothing the unit hands out, runs or keeps reaches: its public surface, its tests, its witnesses, its program's last term, and each declaration named `_x`. | deleting it, naming a declaration `_x`, or `pub` where that makes it part of the public surface |
 | `unused-dependency` | a `[dependencies]` row whose package no reference in the library or any executable names, but for one that says where a delivered package's own dependency is fetched from; decided over the package, so reported only by the package-entire form | deleting the row |
 | `renaming-binder` | a final arm's name after arms that each take the scrutinee apart, or a match's one arm that binds the whole value, under a head written as a name that would do wherever the arm's is read: it names again what the head already names | reading the head, and writing `_` after arms, or nothing for the lone arm |
 | `unused-case` | a match of one arm, of one pattern that takes its value apart and no guard, whose body reads neither the case nor a binder of it, and whose head runs no action. Such a match is what is left where the facts refute every other case, or the value is known to be at this one | writing the body without the match |
+
+`unused-declaration` tells a private `mod` once, at the `mod`, where that holds of all it declares and it has no witness, no test and no re-export of a name from outside it.
 
 A declaration that is refused, or that holds a written goal, was not read whole, so it is told none of `unused-binder`, `unused-let`, `unit-wildcard`, `used-wildcard` and `unused-case`.
 
@@ -627,32 +629,197 @@ A file that cannot be formatted closes as `format; refused`, why following, and 
 | Query | Answers |
 | --- | --- |
 | `--tests` | every test the subject declares, one path per line, in declaration order — the library's, then each executable's, for the package entire; nothing when it declares none, and nothing executes |
-| `--stage <STAGE>` | the program's representation at one rung of the pipeline, reprinted. A rung the compilation reached is answered even when a later stage refuses: the rendering goes to stdout, what stopped the program goes to stderr, and the exit is 0. Only a program that stops *before* the rung has not answered, and exits 2 when written goals alone stopped it and 1 otherwise. Beside `--name`, the declaration its path names at a rung a unit has: `--name`'s block without its source, then, a blank line before, the declaration's part of the rung, printed as the rung prints its whole — at `text` its text parsed and reprinted, at `core` the items it lowered to in the subject's own lowering, and at `core-elab` its items as the unit that declares it was elaborated, a type's constructors and methods with it. A unit in scope keeps no lowering, so `core` of a declaration of one is refused, with the command that asks it of the file that holds it. A witness's rungs end at `core-elab`, where a derived one's body is the one its derivation wrote; past it, a rung finds a declaration's part by its path, which a witness has none of, and it is refused as `no path`. Past `core-elab` the subject is a program, and from `anf` to `cps-optm` the part is what the rung holds of the declaration's functions, a loop the optimizer made of one in its caller among them: each at its binding site, under the headers of the functions it stands in, `…` for what their bodies hold besides, and the rows it reaches declared above it; at `wasm`, the Wasm functions the compiler made of them |
-| `--at <FILE>:<LINE>:<COLUMN>` | what stands at a place. A name answers the declaration it names, as `--name`'s block, and the `satisfy` that opens a witness, which has no name a program writes, answers the witness: the path it is exposed at, which `--name` takes, or a witness's head as written; what its source does not show, and its source as the block's first entry, as `--name` writes them, its totality where the compilation established it; where it is a bare name a `use` line brought into scope, that line as it is written, an entry closed by where the line writes what brought the name, `use /std/{Nat, Eq}; app.crs:1:11`; and where its name is written. A local, where it is bound or read — a parameter of a function type or of a declaration's head, a payload's binder and an index among them — answers its name, the type it was bound at or settled at, and where it is bound, a block closed on `[local]` at its binding. A field's label answers the field, where a structure or a tuple type writes it as where it is read: its label, the structure that declares it, none for a tuple type's, and its type as the structure declares it, a block closed on `[field]` where the structure writes it, or at the label where no file holds the structure, with a structure's field written within its structure's head and closing word, its prose above it, as the block's one entry. A method a concept's later field reads answers the method. A segment of a path answers what it reaches: the family or the concept whose namespace it is, as a name of it, and a module a `mod` line declares as a block of its own closed on `[module]` where that line names it, or on the module's path where no file holds the line, which names the command that answers the module. A `use` line's names answer alike, a selector the declaration or the module it imports, and a `mod` line's name the module it declares. Where neither a name, a field nor a local stands, the narrowest term written there answers with the type it settled at, a block of its own closed on `[term]`, quoting it at its place. A place where no term stands either is refused, as a path that names nothing is. A place is written as a report closes on one: its file, spelled from where the reader stands, or `<stdin>` for the text on standard input, then a line and a column each counted from one, read from the right so a path holding a colon reads too. The file is the subject, so `--at` takes no other |
-| `--classes` | every span of the file the subject is asked through that the compiler classes, a row a line in the order they are written, each four fields joined by tabs, `<FILE>:<LINE>:<COLUMN>`, `<LENGTH>`, `<CLASS>` and its modifiers — `declaration` where what the span names is declared there and `default-library` where it lies under `/std` or `/sys`, a space between the two, or `-` where neither holds, so every row splits alike: its place as a report closes on one, its length in scalar values as the column counts them, and its class by the name [Curios is coloured from one class set](design/tooling/curios-is-coloured-from-one-class-set.md) gives it. A name is classed by what its declaration is declared as, over its path's last segment, each segment before it reaching a module a `module` of its own; a binder by the form that binds it — a `parameter`, a `type-parameter` where its stated type ends in a sort, a `local` for a `let`'s or a match arm's — where it is bound and read; a field's label and a method's name as the member they declare; and a contextual word, `test`, `concept` or `satisfy`, as a `keyword` where it heads an item. Each other span is classed as `--at` answers what stands there, and what it answers nothing of is no row, left to an editor's grammar. Answered off the check of the subject, as `--at` is: a file that does not elaborate classes what its lowering answers, and one that does not lower stops the question |
-| `--name <PATH>` | the declaration an absolute path names in the subject's scope — the subject's own, a dependency's or the standard library's — or a witness its name names, as Curios/Core writes it and `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`, as a block: the path asked, or for a witness what it witnesses as its author wrote it, `/std/Spell(Dot)`; one line of what its source does not show, each a word its documentation page says the same fact in — `transparent` or `opaque` of a type and `unsealed` or `sealed` of a concept, as its representation is public or kept, `intrinsic` where the compiler provides it, `derived` or `authored` of a witness, as the compiler or its author writes its body, and of a function, a value or a type its author wrote, never of a proof or of what the compiler provides, `total`, `partial` where a definition it reaches is not shown to end, or `unfounded` where its own recursion is not, so no type computes through it, as the certifier recorded it; the path it is declared at, where a module exports it at the one asked and the block closes on a place; for a type or a concept, how many witnesses in scope it takes part in, where any does, with the `--name <PATH> --witnesses` command that lists them; its source as one entry behind a `├─`, the rest of it on the trunk beneath — its doc comment and its head as its author wrote them, a family and a structure with their members where their representation is public and by their head alone where it is kept, a concept with its methods, each member beneath its own doc comment, every body left out, and a constructor or a method within its owner's head and closing word, its siblings left out; then where its name is written, or the path it is declared at where no file holds it, which is the path asked where the compiler provides it. A declaration of Curios/Core shows no source in its block, which states first what it is declared as, its type and its members, and its whole text follows, a blank line before. A path that names a module is answered with the module, as a block: the module's path; `public module` or `private module` as its `mod` line is written — a root, which no line declares, is a `module` — with how many names and modules it exposes, a count of none unsaid; an entry behind a `├─` for each thing it exposes, the rest of an entry on the trunk beneath; and `[module]` where its `mod` line names it, or its path where no file holds the line. `/` names the root module of a program or of a loose module; a library's stands at its mount, so in a library's scope `/` names nothing, and neither does it over a `.crsc`. An entry is the declaration as its source writes it with what a body elides left out: a definition and a witness their head; a family, a structure and a concept whole, a family whose representation is kept its head alone; the members a module exposes beside their owner the line that does it, `pub use Option/{none, some}`; and a public child the line that declares it with what it exposes in turn, `pub mod read, exposing 12 names`. Its names come first, in the order the module's documentation page lists them, then its witnesses, then its children; a module no page shows — one beneath a `mod` line written without `pub`, a program's own, a loose module's — is read off the lowering, its names in the order its body writes them, and is answered whether or not its unit checks. A facade's path, which names a declaration and a module, is answered with the declaration and then the module, a blank line between, the module's block listing what it exposes beside that declaration, `exposing 17 more names`. A path that names nothing in scope is refused as a program that wrote it is told, with the step that failed and the nearest name a reader may write there, `did you mean …`, a path under a dependency's mount whether or not the dependency or one compiled after it checks; a path a subject of Curios/Core names nothing at is refused as `unknown declaration`, and a witness's name no witness in scope is declared under as `unknown witness`, naming the `--witnesses` command that lists its concept's |
-| `--witnesses` | beside `--name`, the witnesses in scope that the declaration its path names takes part in: `--name`'s block with an entry for each witness in place of the declaration's source — its name, which `--name` takes, then `:` and its head as its author wrote it, then `;` and where it is written, or the module that declares it where no file holds it, as a block closes a further place. Each unit's witnesses stand together, in the order of the scope and by place within it. A declaration that is neither a type nor a concept has none |
-| `--footprint` | beside `--name`, what the compiled program holds of each function of the text of the declaration its path names, and what each weighs there: `--name`'s block without its source, then, a blank line before, a row for each function in the order the declaration writes them, five fields tab-separated — its name as the compiler printed it, `-` where it has none; what became of it: `not linked` where the program holds nothing of the declaration, as its one row, `pruned before CPS` where the erased program's optimizer left nothing of it, `kept`, `copied <n>` where a pass copied it into `n` functions, `inlined into <names>` where its code stands in the bodies of the functions named, `absorbed` where nothing of it stands, and `heap twin` for the copy that runs a function on a recursion on the heap, under that function's row; the bytes its bodies weigh in the emitted module, before Binaryen; the values those bodies rebuild in place, a `List/set` proved to have its list to itself among them; and the constructions and list updates in them that had a value to be written into and were refused it — all three `-` for a function with no body of its own. Then, past a blank line, a line for each of those refused, three fields tab-separated: the function; the construction `into` the value, as `--stage cps-optm` names them; and what refused the write, as `~v9$u still holds ~v12$r, and is read after`. A heap twin holds what its function holds, so its row counts them too and no line repeats them. It takes a program. Nothing is judged: a row states the fate and stops. A witness has no path its functions are found by, and is refused as `no path` |
-| `--false` | whether the checkers admit the program's closing term at `False`, the question the [soundness board](../xboard/README.md) asks of every witness: a block, as every answer is, headed by the verdict, refused or admitted at `False`; a fact for each checker the subject meets and what it made of the term, `elaborator: refused`, `admitted`, or `not asked` where the elaborator built the certifier no module to judge; and closed on `[refused]` and who refused it — each checker that refused, with each error it raised by the name its variant is declared under and where it stood, in the declaration it names or at the closing term — or on `[admitted]` and the type; then each refusal as its checker reports it, a blank line before each. A program is put whole, its declarations and its closing term one module: to the elaborator, then to the certifier over what it built; Curios/Core to the certifier alone. The answer exits 0 whichever way it went, and a subject that does not lower or read was put to no checker and stops as a build does. A term both checkers admit is a proof of `False`: a flaw in the checkers, for the board to file |
-| `--server` | every question the others answer, asked by an editor over the language server protocol on standard input and output: what an editor integration launches. It publishes a document's diagnostics as the document is edited, each with the commands that are a way out of it, or one error saying the compiler stopped on a defect of its own where it panics, which ends that check alone, telling each check's progress as it goes where the editor takes progress, a report for each unit the check compiles, and every open document's when one is saved or, where the editor watches files at the server's request, when a module or a manifest changes on disk, read from the disk as it then stands; it formats a document, and answers where the name under a cursor is declared, what stands under the cursor as `--at` answers it — a declaration's head, a constructor's, a method's or a structure's field's within its owner's head and closing word, or its path where it states none, the facts `--at`'s block states and its prose, and the `use` line a bare name came in through, a local or a field with its type, a module, or the term written there with its type, over the range it covers, as a hover — where a local or a field under the cursor is bound, what the document declares, the selections a cursor grows through, each term around it, the nearest 122 at most, out to its declaration, a fold for each declaration over several lines, a link from each segment of a path that reaches a module to the line of its `mod` line, the type beside each `let` binder and lambda parameter written as a name with no type, as an inlay hint, where each witness of the concept or the type under the cursor is written, and the document's semantic tokens, the rows `--classes` lists, asking the editor to request them again once a check is in where it takes the request: each from the document's last check, so none waits on a check in hand, and a declaration edited since answers once it is checked again. It takes no subject, and one written beside it is refused where the line is parsed |
+| `--name <PATH>` | what a path names: a declaration, a module or a witness ([`--name`](#--name)) |
+| `--at <FILE>:<LINE>:<COLUMN>` | what stands at a place of a file: a name, a local, a field, or a term with its type ([`--at`](#--at)) |
+| `--witnesses` | beside `--name`, the witnesses in scope that a type or a concept takes part in ([`--witnesses`](#--witnesses)) |
+| `--stage <STAGE>` | the program as one stage of the compiler holds it, or beside `--name` one declaration's part of it ([`--stage`](#--stage)) |
+| `--footprint` | beside `--name`, what the compiled program holds of each function of a declaration, and what each weighs ([`--footprint`](#--footprint)) |
+| `--classes` | what each span of a file is, as an editor colours it, a row a span ([`--classes`](#--classes)) |
+| `--false` | whether the checkers admit the program's closing term at `False` ([`--false`](#--false)) |
+| `--server` | every question the others answer, asked by an editor ([`--server`](#--server)) |
 
 No subject at all is the governing package entire for `--tests`, and the sole or `default` executable for `--classes`, `--stage`, `--footprint` and `--false`; `--footprint` and `--false` need a program, and `--stage` one past the three rungs a unit has, so each refuses a text written as a module where it needs one. For `--name` and its other views it is the widest scope where the command stands: that executable's, else the package's library's where it declares no executable or several and no `default`, and outside every package the prelude's alone, the scope a loose program has, so `curios wonder --name /std/List/map` answers wherever it is asked.
 
-`--at` is asked about the file its place names, read as every command reads a file it is named. It is answered off the check of the subject, as the editor's hover is: the lowering answers every place whatever the check concludes, so a file that does not elaborate answers as one that does, and only one that does not lower, or whose `mod` line could not be read, stops the question as it stops a build; a declaration elaboration established answers its type, and its totality where the certifier judged it, a declaration of a unit the subject stands on always and one of the subject's own where it elaborated.
+A file a package holds that no `mod` reaches is in no unit, so it is checked on its own — as a program when a final term follows its items, and as a module of its own otherwise, as a file no manifest above it claims is. A text is told one from the other as it is compiled, past each declaration that does not parse, and one whose last declaration does not parse is a program: the text that declaration lost is where a final term would stand. A module of the standard library is [the package named `std`](#what-a-package-is-made-of)'s: a question about `curios-prelude-build/std/List.crs` is answered against the prelude it is part of, and costs the closure of the edit.
 
-`--name` takes a path as a program outside every module writes it: a declaration's own path, or one a module exports it at, so `/std/Bool/and` answers the `/sys` declaration `/std` exports there. It is answered off the unit that declares the name, and elaborates the subject only where the subject declares it, so a name of a unit in scope is answered whatever the check of the subject says, and one of the subject's own is answered once the subject checks. A program, or a file no package holds, that ends on an item that could not be read is no subject yet, since that text may have held a program's final term: the question stops at the item's report. A path that names nothing of a unit holding an item that could not be read, and a module of such a unit, are answered by that item's report, since the item may be what was asked for. A count or a listing of witnesses that such an item may have added to is answered all the same, by `--name`, its views and `--at`, with the item's report on standard error.
+The examples below are asked of one program, `tally.crs`, which counts the words on its command line and the bytes they hold:
+
+```crs
+use /std/{Nat, Bytes, List, Proc, Spell, Fmt}
+
+--- What was counted: how many words, and the bytes they hold.
+struct Tally: pub Type {
+    words: Nat,
+    bytes: Nat,
+}
+
+satisfy Spell(Tally) {
+    ..
+}
+
+--- `tally` with `word` counted in.
+def add(word: Bytes, tally: Tally) -> Tally =>
+    Tally { words = tally.words + 1, bytes = tally.bytes + Bytes/length(word) };
+
+--- What all of `words` come to.
+def count(words: List(Bytes)) -> Tally =>
+    List/fold(words, Tally { words = 0, bytes = 0 }, add);
+
+let tally = count(Proc/args()!);
+Fmt/print("#\n")(tally)
+```
+
+`curios run tally.crs one two three` prints `Tally { words = 3, bytes = 11 }`.
+
+### `--name`
+
+**What is this, and where is it written?** You met a name, and want its documentation, its type and its place without looking for its file.
+
+```sh
+curios wonder --name /add tally.crs
+```
+
+```text
+/add
+│  total
+├─ --- `tally` with `word` counted in.
+│  def add(word: Bytes, tally: Tally) -> Tally
+└─ [declaration] tally.crs:14:5
+```
+
+The path is absolute, and names something in the subject's scope: the subject's own, a dependency's or the standard library's. It is written as a program outside every module writes it: a declaration's own path, or one a module exports it at, so `/std/Bool/and` answers the `/sys` declaration `/std` exports there. A witness is named as Curios/Core writes it and `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`.
+
+**A declaration** answers a block, which holds in this order:
+
+- the path asked, or for a witness what it witnesses as its author wrote it, `/std/Spell(Dot)`;
+- one line of what its source does not show, each a word its documentation page says the same fact in:
+  - `transparent` or `opaque` of a type, and `unsealed` or `sealed` of a concept, as its representation is public or kept;
+  - `intrinsic` where the compiler provides it;
+  - `derived` or `authored` of a witness, as the compiler or its author writes its body;
+  - `total`, `partial` where a definition it reaches is not shown to end, or `unfounded` where its own recursion is not, so no type computes through it, as the certifier recorded it. This is said of a function, a value or a type its author wrote, never of a proof or of what the compiler provides;
+- the path it is declared at, where a module exports it at the one asked and the block closes on a place;
+- for a type or a concept, how many witnesses in scope it takes part in, where any does, with the command that lists them;
+- its source as one entry behind a `├─`, the rest of it on the trunk beneath: its doc comment and its head as its author wrote them, with every body left out. A family and a structure show their members where their representation is public, and their head alone where it is kept. A concept shows its methods. Each member stands beneath its own doc comment, and a constructor or a method within its owner's head and closing word, its siblings left out;
+- where its name is written, or the path it is declared at where no file holds it, which is the path asked where the compiler provides it.
+
+A declaration of Curios/Core shows no source in its block, which states first what it is declared as, its type and its members, and its whole text follows, a blank line before.
+
+**A module** answers a block too:
+
+- the module's path;
+- `public module` or `private module`, as its `mod` line is written, or `module` for a root, which no line declares, with how many names and modules it exposes, a count of none unsaid;
+- an entry behind a `├─` for each thing it exposes, the rest of an entry on the trunk beneath;
+- `[module]` where its `mod` line names it, or its path where no file holds the line.
+
+An entry is the declaration as its source writes it, with what a body elides left out: a definition and a witness their head; a family, a structure and a concept whole, a family whose representation is kept its head alone; the members a module exposes beside their owner the line that does it, `pub use Option/{none, some}`; and a public child the line that declares it with what it exposes in turn, `pub mod read, exposing 12 names`.
+
+Its names come first, in the order the module's documentation page lists them, then its witnesses, then its children. A module no page shows — one beneath a `mod` line written without `pub`, a program's own, a loose module's — is read off the lowering, its names in the order its body writes them, and is answered whether or not its unit checks.
+
+`/` names the root module of a program or of a loose module. A library's stands at its mount, so in a library's scope `/` names nothing, and neither does it over a `.crsc`. A facade's path, which names a declaration and a module, is answered with the declaration and then the module, a blank line between, the module's block listing what it exposes beside that declaration, `exposing 17 more names`.
+
+**A path that names nothing** in scope is refused as a program that wrote it is told, with the step that failed and the nearest name a reader may write there: `/ad` is told "did you mean `/add`?". A path under a dependency's mount is told so whether or not the dependency or one compiled after it checks. A path a subject of Curios/Core names nothing at is refused as `unknown declaration`, and a witness's name no witness in scope is declared under as `unknown witness`, naming the `--witnesses` command that lists its concept's.
+
+**A subject that does not check** may still be asked. The question is answered off the unit that declares the name, and elaborates the subject only where the subject declares it, so a name of a unit in scope is answered whatever the check of the subject says, and one of the subject's own is answered once the subject checks. A program, or a file no package holds, that ends on an item that could not be read is no subject yet, since that text may have held a program's final term: the question stops at the item's report. A path that names nothing of a unit holding an item that could not be read, and a module of such a unit, are answered by that item's report, since the item may be what was asked for. A count or a listing of witnesses that such an item may have added to is answered all the same, by `--name`, its views and `--at`, with the item's report on standard error.
 
 A declaration of the library the compiler was built with holds its source's name and no file, whichever checkout the compiler was built in, so the block `--at` and `--name` answer with closes on its path; its head, prose and whole text are read off the text the compiler holds of it. A package named `std` stands in for that library, its declarations placed in the package's files.
 
-`--stage` reprints a unit too — a library, selected through one of its files, or a loose module — at the three rungs a unit has: `text` is the parse of the file asked through, or of the text the command was handed, `core` the unit's lowered declarations, in Curios/Core but for the forms only lowering writes, which Curios/Core does not spell and which are printed in the program's spelling, and `core-elab` its elaborated ones. An item of the unit that could not be read is reported on standard error, as what stops a program past a rung is: beside `text`, which prints it as written and reports the items of the file it reprints, and beside `core`, which holds nothing of it. It refuses `core-elab`. From `anf` on a program's entry roots what is printed, and a unit is refused as it is by any command that takes a program.
+### `--at`
 
-A file a package holds that no `mod` reaches is in no unit, so it is checked on its own — as a program when a final term follows its items, and as a module of its own otherwise, as a file no manifest above it claims is. A text is told one from the other as it is compiled, past each declaration that does not parse, and one whose last declaration does not parse is a program: the text that declaration lost is where a final term would stand. A module of the standard library is [the package named `std`](#what-a-package-is-made-of)'s: a question about `curios-prelude-build/std/List.crs` is answered against the prelude it is part of, and costs the closure of the edit.
+**What is this in my file, and what type does it have?** Give the place, as a report closes on one:
 
-A `.crsc`, or standard input under `--core`, is Curios/Core, the form `--stage core-elab` prints a program in, and the check reads it as the program or module it writes, over the standard library alone, as a loose file is compiled: a text closing with a term is a program, its declarations a unit and that term judged at `Io({})` and erased over it, as it is written — its tails are not run through `/std/Program`, and a type it states for the term is one the check puts it at or is refused — and a text closing with none is a module, a unit whose declarations stand where the text names them. A text may declare any absolute name nothing in scope declares, under another unit's prefix too: `/std/Bool/False` is free, since `/std` only exports the `False` that `/sys` declares. The check reports the reader's refusal where the text stands, and the certifier's and erasure's at the name of the declaration they refuse, or at the closing term. A module `--stage core-elab` printed reads back so and checks clean. The other queries ask what the text's unit holds: `--tests` lists the tests a module of Curios/Core writes; `--stage` reprints a program's rungs from `core-elab` on, as the program it was dumped from prints them, and a module's at `core-elab`, its one rung, as the module it was dumped from prints it, and refuses `text` and `core`, a lowering's rungs; `--name` answers a declaration the text writes off the unit it reads to — its path, which is the one asked, Curios/Core exporting nothing at another, what it is declared as, its type, its totality, its members, where the text writes it and that text — and any other name as the prelude's scope answers it, which `--witnesses` and `--stage` beside it follow; and `--footprint` reads a program's rows as a program's. `--false` puts the term the text closes with at `False`, refusing a type it states for the term that is not `False`. `--at` and `--classes`, answered off a lowering, refuse a `.crsc`.
+```sh
+curios wonder --at tally.crs:15:33
+```
 
-`--footprint` says whether an optimization fired on the code a declaration holds. A function is `absorbed` when nothing in the compiled program was made of it — inlined whole into its callers as straight-line code, or pruned once something else was — and `inlined into` names the functions a pass put it in where some of it still stands as code of its own there, as a loop does. What a function was made of is kept on every copy, never read off a name, so a function named after nothing is found and two declarations' locals of one name are told apart. The rows are read off the program that ships. A write that was refused costs a copy and changes no answer, so no command but this one says so, and code inlined into another function is counted where it stands.
+```text
+tally.words + 1
+│  type: `Nat`
+│
+│  15 │     Tally { words = tally.words + 1, bytes = tally.bytes + Bytes/length(word) };
+│     │                     ^^^^^^^^^^^^^^^
+│
+└─ [term] tally.crs:15:21
+```
 
-The stages, in the order the compiler passes them:
+A few columns before it, on `words`, stands a field:
+
+```sh
+curios wonder --at tally.crs:15:27
+```
+
+```text
+words
+│  field of `/Tally`
+│  type: `Nat`
+├─ struct Tally: pub Type {
+│      words: Nat,
+│  }
+└─ [field] tally.crs:5:5
+```
+
+A place is a file, spelled from where the reader stands, or `<stdin>` for the text on standard input, then a line and a column each counted from one, read from the right so a path holding a colon reads too. The file is the subject, read as every command reads a file it is named, so `--at` takes no other.
+
+What stands there decides the answer:
+
+- **A name** answers the declaration it names, as [`--name`](#--name)'s block, headed by the path it is exposed at, which `--name` takes, or by a witness's head as written. Its totality is said where the compilation established it. For a bare name a `use` line brought into scope, the block also has that line as it is written, an entry closed by where the line writes what brought the name, `use /std/{Nat, Eq}; app.crs:1:11`.
+- **The `satisfy` that opens a witness**, which has no name a program writes, answers the witness.
+- **A local**, where it is bound or read, answers its name, the type it was bound at or settled at, and where it is bound, a block closed on `[local]` at its binding. A parameter of a function type or of a declaration's head, a payload's binder and an index are locals too.
+- **A field's label**, where a structure or a tuple type writes it as where it is read, answers the field: its label, the structure that declares it, none for a tuple type's, and its type as the structure declares it. The block closes on `[field]` where the structure writes it, or at the label where no file holds the structure. A structure's field is its one entry, written within its structure's head and closing word, its prose above it.
+- **A method** a concept's later field reads answers the method.
+- **A segment of a path** answers what it reaches: the family or the concept whose namespace it is, as a name of it, and a module a `mod` line declares as a block of its own, which names the command that answers the module. That block closes on `[module]` where the line names it, or on the module's path where no file holds the line.
+- **A `use` line's names** answer alike, a selector the declaration or the module it imports, and a `mod` line's name the module it declares.
+- **Anywhere else**, the narrowest term written there answers with the type it settled at, a block closed on `[term]`, quoting it at its place. Where no term stands either, the place is refused, as a path that names nothing is.
+
+The answer is read off the check of the subject, as the editor's hover is: the lowering answers every place whatever the check concludes, so a file that does not elaborate answers as one that does, and only one that does not lower, or whose `mod` line could not be read, stops the question as it stops a build; a declaration elaboration established answers its type, and its totality where the certifier judged it, a declaration of a unit the subject stands on always and one of the subject's own where it elaborated.
+
+### `--witnesses`
+
+**Which witnesses does this type have?** An operator or a printer is refused at your type, or picks a witness you did not expect.
+
+```sh
+curios wonder --name /Tally --witnesses tally.crs
+```
+
+```text
+/Tally
+│  transparent
+│  witnesses: 1 in scope
+├─ /witness~/std/Spell/Spell(/Tally): satisfy Spell(Tally); tally.crs:9:9
+└─ [declaration] tally.crs:4:8
+```
+
+The answer is `--name`'s block, with an entry for each witness in scope that the declaration takes part in, in place of the declaration's source: its name, which `--name` takes, then `:` and its head as its author wrote it, then `;` and where it is written, or the module that declares it where no file holds it. Each unit's witnesses stand together, in the order of the scope and by place within it. A declaration that is neither a type nor a concept has none.
+
+### `--stage`
+
+**What did the compiler make of this?** Here, which `+` was chosen in `add`:
+
+```sh
+curios wonder --name /add --stage core-elab tally.crs
+```
+
+```text
+/add
+│  total
+└─ [declaration] tally.crs:14:5
+
+def /add: (
+    word: #BytesType,
+    tally: #{node = StructType} /Tally(),
+) -> #{node = StructType} /Tally() =
+    (word: #BytesType, tally: #{node = StructType} /Tally()) =>
+        /Tally {
+            (#{field = Struct(/std/ops/Add, 0)} /std/Nat/witness~/std/ops/Add(Nat).0)(
+                #{field = Struct(/Tally, 0)} tally.0,
+                1),
+            (#{field = Struct(/std/ops/Add, 0)} /std/Nat/witness~/std/ops/Add(Nat).0)(
+                #{field = Struct(/Tally, 1)} tally.1,
+                /sys/Bytes/length(word)) };
+```
+
+Each `+` became the method of `/std/Nat/witness~/std/ops/Add(Nat)`, a witness `--name` answers.
+
+The stages, or rungs, in the order the compiler passes them:
 
 | Stage | Is |
 | --- | --- |
@@ -666,6 +833,176 @@ The stages, in the order the compiler passes them:
 | `wasm` | the emitted WebAssembly module |
 
 The rungs end at the module the compiler emits. What Binaryen makes of it is the module [`compile --target browser`](#compile) writes beside its page, to be read with a WebAssembly tool of one's own.
+
+A rung the compilation reached is answered even when a later stage refuses: the rendering goes to stdout, what stopped the program goes to stderr, and the exit is 0. Only a program that stops *before* the rung has not answered, and exits 2 when written goals alone stopped it and 1 otherwise.
+
+**Beside `--name`**, the answer is `--name`'s block without its source, then, a blank line before, the declaration's part of the rung, printed as the rung prints its whole:
+
+- at `text`, its text parsed and reprinted;
+- at `core`, the items it lowered to in the subject's own lowering. A unit in scope keeps no lowering, so `core` of a declaration of one is refused, with the command that asks it of the file that holds it;
+- at `core-elab`, its items as the unit that declares it was elaborated, a type's constructors and methods with it. A witness's rungs end here, where a derived one's body is the one its derivation wrote: past it, a rung finds a declaration's part by its path, which a witness has none of, and it is refused as `no path`;
+- from `anf` to `cps-optm`, what the rung holds of the declaration's functions, a loop the optimizer made of one in its caller among them: each at its binding site, under the headers of the functions it stands in, `…` for what their bodies hold besides, and the rows it reaches declared above it. From here on the subject is a program;
+- at `wasm`, the Wasm functions the compiler made of them.
+
+`--stage` reprints a unit too — a library, selected through one of its files, or a loose module — at the three rungs a unit has: `text` is the parse of the file asked through, or of the text the command was handed, `core` the unit's lowered declarations, in Curios/Core but for the forms only lowering writes, which Curios/Core does not spell and which are printed in the program's spelling, and `core-elab` its elaborated ones. An item of the unit that could not be read is reported on standard error, as what stops a program past a rung is: beside `text`, which prints it as written and reports the items of the file it reprints, and beside `core`, which holds nothing of it. It refuses `core-elab`. From `anf` on a program's entry roots what is printed, and a unit is refused as it is by any command that takes a program.
+
+### `--footprint`
+
+**Where did my function go?** Whether an optimization fired on the code a declaration holds:
+
+```sh
+curios wonder --name /add --footprint tally.crs
+```
+
+```text
+/add
+│  total
+└─ [declaration] tally.crs:14:5
+
+/add	absorbed	-	-	-
+```
+
+Nothing in the compiled program is made of `add` any more. The answer is `--name`'s block without its source, then, a blank line before, a row for each function of the declaration's text, in the order the declaration writes them, five fields tab-separated:
+
+1. its name as the compiler printed it, `-` where it has none;
+2. what became of it, below;
+3. the bytes its bodies weigh in the emitted module, before Binaryen;
+4. the values those bodies rebuild in place, a `List/set` proved to have its list to itself among them;
+5. the constructions and list updates in them that had a value to be written into and were refused it.
+
+The last three are `-` for a function with no body of its own.
+
+| Became | Means |
+| --- | --- |
+| `not linked` | the program holds nothing of the declaration, as its one row |
+| `pruned before CPS` | the erased program's optimizer left nothing of it |
+| `kept` | it stands, as many functions of it after the optimizer as before |
+| `copied <n>` | a pass copied it into `n` functions |
+| `inlined into <names>` | a pass put it in the functions named, where some of it still stands as code of its own, as a loop does |
+| `absorbed` | nothing was made of it: it was inlined whole into its callers as straight-line code, or pruned once something else was |
+| `heap twin` | the copy that runs a function on a recursion on the heap, under that function's row |
+
+Then, past a blank line, a line for each write refused, three fields tab-separated: the function; the construction `into` the value, as `--stage cps-optm` names them; and what refused the write, as `~v9$u still holds ~v12$r, and is read after`. A refused write costs a copy and changes no answer, so no command but this one says so. A heap twin holds what its function holds, so its row counts them too and no line repeats them.
+
+It takes a program, and its rows are read off the program that ships. Nothing is judged: a row states the fate and stops. What a function was made of is kept on every copy, never read off a name, so a function named after nothing is found and two declarations' locals of one name are told apart. Code inlined into another function is counted where it stands. A witness has no path its functions are found by, and is refused as `no path`.
+
+### `--classes`
+
+**What does an editor take each word for?**
+
+```sh
+curios wonder --classes tally.crs
+```
+
+```text
+tally.crs:1:6	3	module	default-library
+tally.crs:1:11	3	type	default-library
+tally.crs:1:16	5	type	default-library
+tally.crs:1:23	4	type	default-library
+tally.crs:1:29	4	type	default-library
+tally.crs:1:35	5	concept	default-library
+tally.crs:1:42	3	type	default-library
+tally.crs:4:8	5	type	declaration
+tally.crs:5:5	5	field	declaration
+…
+```
+
+A row for every span of the file that the compiler classes, in the order they are written, four fields joined by tabs, so every row splits alike:
+
+1. its place, as a report closes on one;
+2. its length in scalar values, as the column counts them;
+3. its class, by the name [Curios is coloured from one class set](design/tooling/curios-is-coloured-from-one-class-set.md) gives it;
+4. its modifiers, a space between the two, or `-` where neither holds: `declaration` where what the span names is declared there, and `default-library` where it lies under `/std` or `/sys`.
+
+What a span is classed as:
+
+- **a name**, by what its declaration is declared as, over its path's last segment, each segment before it reaching a module a `module` of its own;
+- **a binder**, by the form that binds it, where it is bound and read: a `parameter`, a `type-parameter` where its stated type ends in a sort, a `local` for a `let`'s or a match arm's;
+- **a field's label and a method's name**, as the member they declare;
+- **a contextual word**, `test`, `concept` or `satisfy`, as a `keyword` where it heads an item;
+- **any other span**, as [`--at`](#--at) answers what stands there. What it answers nothing of is no row, left to an editor's grammar.
+
+It is answered off the check of the subject, as `--at` is: a file that does not elaborate classes what its lowering answers, and one that does not lower stops the question.
+
+### `--false`
+
+**Does this program prove what cannot be proved?** `False` is the proposition with no proof, so a program whose closing term both checkers admit there has found a flaw in the checkers. This one, `spin.crs`, answers `False` by never answering:
+
+```crs
+use /std/{Nat}
+use /std/Bool/{False}
+
+def spin(n: Nat) -> False =>
+    spin(n);
+
+spin(0)
+```
+
+```sh
+curios wonder --false spin.crs
+```
+
+```text
+refused at `False`
+│  elaborator: refused
+│  certifier: not asked
+└─ [refused] by elaborator `NoValue` in `/spin`
+
+no value
+│  `spin` is not shown to end, and no value of what it answers, `False`, was found
+│  around the calls below no argument comes back smaller: `n` comes back at most `n`
+│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns
+│  an arm that answers one, resting on no guard, would show it
+│
+│  5 │     spin(n);
+│    │     ^^^^^^^
+│
+├─ `spin` calls `spin` here, `n` at most `n`; spin.crs:5:5
+│
+│  4 │ def spin(n: Nat) -> False =>
+│    │     ^^^^
+│
+└─ [error] spin.crs:4:5
+```
+
+It is the question the [soundness board](../xboard/README.md) asks of every witness. The answer is a block, which holds in this order:
+
+- the verdict, refused or admitted at `False`;
+- a fact for each checker the subject meets and what it made of the term, `elaborator: refused`, `admitted`, or `not asked` where the elaborator built the certifier no module to judge;
+- `[refused]` and who refused it — each checker that refused, with each error it raised by the name its variant is declared under and where it stood, in the declaration it names or at the closing term — or `[admitted]` and the type.
+
+Each refusal follows as its checker reports it, a blank line before each.
+
+A program is put whole, its declarations and its closing term one module: to the elaborator, then to the certifier over what it built. Curios/Core is put to the certifier alone. The answer exits 0 whichever way it went, and a subject that does not lower or read was put to no checker and stops as a build does. A term both checkers admit is a proof of `False`, for the board to file.
+
+### `--server`
+
+**What does an editor run?** The language server protocol on standard input and output, which an editor integration launches:
+
+```sh
+curios wonder --server
+```
+
+It publishes a document's diagnostics as the document is edited, each with the commands that are a way out of it, telling each check's progress as it goes where the editor takes progress, a report for each unit the check compiles. Every open document's are published when one is saved or, where the editor watches files at the server's request, when a module or a manifest changes on disk, read from the disk as it then stands. Where the compiler panics, one error says that it stopped on a defect of its own, which ends that check alone.
+
+It formats a document, and answers:
+
+- where the name under a cursor is declared;
+- as a hover, what stands under the cursor as [`--at`](#--at) answers it, over the range it covers: a declaration's head, a constructor's, a method's or a structure's field's within its owner's head and closing word, or its path where it states none, with the facts `--at`'s block states, its prose, and the `use` line a bare name came in through; a local or a field with its type; a module; or the term written there with its type;
+- where a local or a field under the cursor is bound;
+- what the document declares;
+- the selections a cursor grows through, each term around it, the nearest 122 at most, out to its declaration;
+- a fold for each declaration over several lines;
+- a link from each segment of a path that reaches a module to the line of its `mod` line;
+- as an inlay hint, the type beside each `let` binder and lambda parameter written as a name with no type;
+- where each witness of the concept or the type under the cursor is written;
+- the document's semantic tokens, the rows [`--classes`](#--classes) lists, asking the editor to request them again once a check is in where it takes the request.
+
+Each is answered from the document's last check, so none waits on a check in hand, and a declaration edited since answers once it is checked again. `--server` takes no subject, and one written beside it is refused where the line is parsed.
+
+### A subject written in Curios/Core
+
+A `.crsc`, or standard input under `--core`, is Curios/Core, the form `--stage core-elab` prints a program in, and the check reads it as the program or module it writes, over the standard library alone, as a loose file is compiled: a text closing with a term is a program, its declarations a unit and that term judged at `Io({})` and erased over it, as it is written — its tails are not run through `/std/Program`, and a type it states for the term is one the check puts it at or is refused — and a text closing with none is a module, a unit whose declarations stand where the text names them. A text may declare any absolute name nothing in scope declares, under another unit's prefix too: `/std/Bool/False` is free, since `/std` only exports the `False` that `/sys` declares. The check reports the reader's refusal where the text stands, and the certifier's and erasure's at the name of the declaration they refuse, or at the closing term. A module `--stage core-elab` printed reads back so and checks clean. The other queries ask what the text's unit holds: `--tests` lists the tests a module of Curios/Core writes; `--stage` reprints a program's rungs from `core-elab` on, as the program it was dumped from prints them, and a module's at `core-elab`, its one rung, as the module it was dumped from prints it, and refuses `text` and `core`, a lowering's rungs; `--name` answers a declaration the text writes off the unit it reads to — its path, which is the one asked, Curios/Core exporting nothing at another, what it is declared as, its type, its totality, its members, where the text writes it and that text — and any other name as the prelude's scope answers it, which `--witnesses` and `--stage` beside it follow; and `--footprint` reads a program's rows as a program's. `--false` puts the term the text closes with at `False`, refusing a type it states for the term that is not `False`. `--at` and `--classes`, answered off a lowering, refuse a `.crsc`.
 
 ## The manifest
 
@@ -791,7 +1128,9 @@ A command ends with one of these, or by a signal, or with `141` where its reader
 | `0` | compiled, and for `run`, the program itself exited 0; for [`wonder`](#wonder), the question was answered |
 | `1` | a hard error, alone or beside written goals; a command line that does not parse; for `check`, a lint; for `format --check` and `pin --check`, something that would change; for `run`, a program the runtime stopped; for `test`, any test that failed, trapped, exited or could not be built, and a `--filter` that matched nothing |
 | `2` | the program contains [written goals](language.md#written-goals) (`?`) and nothing else stopped it, and their report went to stderr — for a [`wonder`](#wonder) question too, when goals alone kept it from its answer |
-| `101` | the compiler stopped on a defect of its own, which no program, file or machine brings about, and said so on stderr under `compiler fault`, with where it stopped, what it was compiling where that is known, and where to report it ([A panic is a broken invariant, and nothing a user brings about is one](design/a-panic-is-a-broken-invariant-and-nothing-a-user-brings-about-is-one.md)); the frames it stopped in follow where `RUST_BACKTRACE` asks for them |
+| `101` | the compiler stopped on a defect of its own, which no program, file or machine brings about ([A panic is a broken invariant, and nothing a user brings about is one](design/a-panic-is-a-broken-invariant-and-nothing-a-user-brings-about-is-one.md)) |
+
+A compiler that stops on a defect of its own says so on stderr under `compiler fault`, with where it stopped, what it was compiling where that is known, and where to report it. The frames it stopped in follow where `RUST_BACKTRACE` asks for them.
 
 The first `SIGINT`, which Ctrl-C sends, or `SIGTERM`, which `kill` and a service manager send, is an exit asked from outside, of a program that has something to release; any other signal that ends a process ends it at once. On Linux, a program started ignoring a signal goes on ignoring it, and so does what it starts: what a script runs behind `&` ignores `SIGINT`, so Ctrl-C ends the script and leaves it running, and what `nohup` runs ignores `SIGHUP`; `kill` ends either. What a program has to release is a temporary file, a program it started, a connection, whatever else it opened into a scope or deferred to one. Where it next waits, what the system has begun for it is waited for, as an operation on a file is, and every scope still open is released — a release that has begun goes on to its end, those deferred before it then run, and one left waiting for nothing but another branch of the program is dropped — and the process then ends by that signal, which a shell reports as 128 and its number. What the program printed and its reader has not taken yet is handed on before it ends, for as long as the reader takes, unless a second signal comes. A program with nothing to release ends by the first at once, and a second ends either at once, whatever its releases are doing, which a program needs that has something to release and comes to no wait: one that computes or only yields. Whatever reads or writes comes to wait once it is asked, since no handle answers from then until it does, a file's no more than a busy peer's. A program that takes its terminal, as one drawn with `/std/Tui` does, has it to release, and is ended the same way: Ctrl-C is never a key it reads, and Ctrl-\ ends it at once, the terminal given back. While a program that holds no terminal it took waits for a child that shares its standard input, as `Proc/status` of `make` does, or for a pager it feeds, one whose input is piped and whose output is the program's own, Ctrl-C and Ctrl-\ are the child's: the program goes on where the child goes on or exits by itself, and is ended the same way where the key ends the child. A child given the null device for its input, as a server the program keeps running, leaves both keys the program's. `run`, `test` and the executable `compile` writes all end so; a signal that arrives while the compiler compiles ends it at once.
 
@@ -816,8 +1155,8 @@ These codes describe a command line that parsed. One that did not — an unknown
 | `--progress <DRAWING>` | every command, on either side of it | draw what the command does on standard error as `plain` lines or a `live` tree, over `CURIOS_PROGRESS` and what standard error is ([What a command reports](#what-a-command-reports)) |
 | `-h`/`--help` | `curios` and every command | what that command takes, with the default each flag was built with; `curios help <COMMAND>` prints the same |
 | `-V`/`--version` | `curios` itself | the build's version |
-| `--profile <PATH>` | every command, on either side of it | write a Perfetto trace of every span and event to `PATH`, a track for each thread, and, for a program `run` hosts, `/tmp/perf-<pid>.map`, the map a sampling profiler names its functions by; nothing is recorded without it or `--judgments`. The stream is Perfetto's trace, which [Perfetto's UI](https://ui.perfetto.dev) opens as a timeline and answers SQL over, and `trace_processor` reads too ([`curios-profile`](../curios-profile/README.md#taking-a-profile)) |
-| `--judgments <DECLARATION> <STREAM>` | every command, on either side of it; refused beside `--profile` | write to `STREAM` a Perfetto trace of the judgments both checkers make in the declaration at the absolute path `DECLARATION`, a witness by its name as `--witnesses` lists it, and of nothing else: each a slice named by the rule that answered — `conversion`, `subsumption` and `typing` in either checker, the `operation` both share, and the elaborator's `classing` of a bound's atoms, `solution` of a metavariable, `entailment` of a bound, `level` of a level constraint its solver decides as it is asked, and `levels` of the constraints the declaration closes its levels on — and the elaborator's `retry` of work that waited, asking what the work asks, each holding its question in Curios/Core and its outcome, `holds`, `mismatch`, `blocked`, `failed`, or `reduced` where the rule handed back what is left to judge, nested as the rule asked it; a judgment taken up after the one it continues ended — a problem after the step that posed it, a retry after the judgment its work waited in, which concludes `blocked` where work parked inside it still waits as it ends — is reached by a Perfetto flow out of that one's end, and read beneath it. A hole the declaration closes on unsolved, a written goal among them, is a `solution` slice of its own outside every other, `?m : T` concluding `mismatch`, reached by a flow out of the `entailment` that refused its bound where one did, which it reads beneath itself. An `operation` slice also names the `step` of the chain that concluded it, a `classing` slice how its atoms were `asked`, a `solution` slice the `check` that held its candidate back or refused it, with the `name` a scope check found out of scope, or `restriction` where a restriction solved it, and a `typing` slice whose question is a term alone the `type` inferred for it, and a `levels` slice that refused each constraint of the least conflict among them as a `level` slice refused beneath it. No unit is taken from the cabinet, so each is judged again; a declaration of the archived standard library is judged only where a package named `std` takes its place, and a run that judged no item declaring `DECLARATION` says so on standard error. The stream is read as `--profile`'s is |
+| `--profile <PATH>` | every command, on either side of it | write a trace of everything the command does to `PATH` ([`--profile`](#--profile)) |
+| `--judgments <DECLARATION> <STREAM>` | every command, on either side of it; refused beside `--profile` | write a trace of the judgments both checkers make in one declaration to `STREAM` ([`--judgments`](#--judgments)) |
 
 A file that `--profile`, `--judgments` or `compile`'s `--output` names is refused where a Curios source stands there, a `.crs` or a `.crsc`, by its own name or through a link: what is written would replace it.
 
@@ -833,6 +1172,44 @@ The environment is read for these and nothing else of the command's own:
 | `RUST_BACKTRACE` | where it asks for them, the frames a defect of the compiler's stopped in ([Exit codes](#exit-codes)) |
 
 The budget is restored at every declaration boundary, so it bounds the heaviest declaration rather than the compilation; a tenth of it more is there for the bounds of a declaration that are asked again with what the arms around them matched as hypotheses, all of them together; `--help` prints the default this build carries, and a declaration that needs more is refused as `budget spent`, with the budget it had. A `missing arm` may also be the budget's: where a `match` around the case might rule it out and takes too long to compute, the refusal names what it could not compute. So may an `undischarged bound`, where a `match` around it might prove it.
+
+### `--profile`
+
+**Where does the time go?**
+
+```sh
+curios --profile tally.pftrace check tally.crs
+```
+
+This writes a Perfetto trace of every span and event, a track for each thread, and, for a program `run` hosts, `/tmp/perf-<pid>.map`, the map a sampling profiler names its functions by. Nothing is recorded without it or `--judgments`. [Perfetto's UI](https://ui.perfetto.dev) opens the trace as a timeline and answers SQL over it, and `trace_processor` reads it too ([`curios-profile`](../curios-profile/README.md#taking-a-profile)).
+
+### `--judgments`
+
+**What did the checkers ask here, and what stopped them?** Every question they ask of one declaration, as a tree:
+
+```sh
+curios check --judgments /add add.pftrace tally.crs
+```
+
+The declaration is named by its absolute path, a witness by its name as `--witnesses` lists it, and nothing else is written. The stream is a Perfetto trace, read as `--profile`'s is.
+
+Each judgment is a slice, nested as the rule asked it, which holds its question in Curios/Core and its outcome: `holds`, `mismatch`, `blocked`, `failed`, or `reduced` where the rule handed back what is left to judge. It is named by the rule that answered:
+
+| Slice | Judges | Also says |
+| --- | --- | --- |
+| `conversion`, `subsumption` | in either checker | |
+| `typing` | in either checker | the `type` inferred, where its question is a term alone |
+| `operation` | what both checkers share | the `step` of the chain that concluded it |
+| `classing` | a bound's atoms, in the elaborator | how its atoms were `asked` |
+| `solution` | a metavariable, in the elaborator | the `check` that held its candidate back or refused it, with the `name` a scope check found out of scope, or `restriction` where a restriction solved it |
+| `entailment` | a bound, in the elaborator | |
+| `level` | a level constraint the elaborator's solver decides as it is asked | |
+| `levels` | the constraints the declaration closes its levels on | where it refused, each constraint of the least conflict among them, as a `level` slice refused beneath it |
+| `retry` | work of the elaborator's that waited, asking what the work asks | |
+
+A judgment taken up after the one it continues ended is reached by a Perfetto flow out of that one's end, and read beneath it: a problem after the step that posed it, or a retry after the judgment its work waited in, which concludes `blocked` where work parked inside it still waits as it ends. A hole the declaration closes on unsolved, a written goal among them, is a `solution` slice of its own outside every other, `?m : T` concluding `mismatch`, reached by a flow out of the `entailment` that refused its bound where one did, which it reads beneath itself.
+
+No unit is taken from the cabinet, so each is judged again. A declaration of the archived standard library is judged only where a package named `std` takes its place. A run that judged no item declaring `DECLARATION` says so on standard error.
 
 ## Standard input
 
