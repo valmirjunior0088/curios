@@ -945,7 +945,7 @@ fn note_embedding_site(context: &mut Context, wrapped: &Lowered, site: Embedding
 ///
 /// **One whose type is still open at its head ([`flexible`]) is handed on as well**, as `Monad/pure(1)` is, of type `?M(Nat)`: it is no action of another monad yet, so nothing wraps it, and the bind holds its type to the region's, which solves the monad as reading the action there would.
 ///
-/// **One whose type has a head that is neither that nor a monad's ([`MonadHead`]) is read again**, at the bind, since what is due there may say more of the action than its own type does: a `match` whose type is stuck on what it matches is of the region's monad arm by arm.
+/// **One whose type has a head that is neither that nor a monad's ([`MonadHead`]) is read again**, at the region's monad, since that may say more of the action than its own type does: a `match` whose type is stuck on what it matches is of the region's monad arm by arm ([`held_to_the_region`]).
 fn elaborated_action(
     context: &mut Context,
     action: &Lowered,
@@ -960,7 +960,7 @@ fn elaborated_action(
     let type_ = reduce_with(context, &written_action)?;
     let handed = match MonadHead::of_whnf(&type_).is_some() || flexible(context, &type_) {
         true => context.handed_on(elaborated, written_action.clone()),
-        false => elaborated,
+        false => held_to_the_region(context, elaborated, &here)?,
     };
     let handed = match action.extent().or(fallback) {
         Some(extent) => Lowered::placed(extent, embed(&handed)),
@@ -985,6 +985,27 @@ fn elaborated_action(
     };
     note_embedding_site(context, &wrapped, site);
     Ok(Some(wrapped))
+}
+
+/// `action`, elaborated by itself at a type that says no monad, held to an action of `monad`, the region's, and handed on as that reading left it ([`Context::handed_on`]); where it is none, or where something of it still waits, `action` as it stands, for the bind to read in its turn and to refuse where the reader wrote it. A reading the budget stopped found out neither, and is the refusal.
+///
+/// **Read as a question is** ([`Context::with_oracle`]), being asked what comes of a term already elaborated: its places were told where it was written, and an answer about one of its parts is every equal part's. What elaboration built is a graph, a type a `let` settled at among it or a proof the prover wrote, and read outside a question it is read as its tree, a shared part once for each path to it.
+fn held_to_the_region(context: &mut Context, action: Term, monad: &Term) -> Result<Term, Error> {
+    let sort = context.universes_mut().fresh_sort();
+    let answered = context.fresh_hole_metavar(sort, action.extent());
+    let due = reduce_with(context, &Term::apply(monad.clone(), [answered]))?;
+
+    let mark = context.solution_mark();
+    let read = context.with_oracle(|context| check(context, &embed(&action), due.clone()));
+    if read.is_err() {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    Ok(match read.probed()? {
+        Some(held) => context.handed_on(held, due),
+        None => action,
+    })
 }
 
 /// Elaborate an infix operator ([`LoweredInfix`]) as a concept method call. Both operands are checked at a fresh operand-type metavar `?T`, which the operator awaits as a call awaits its implicits: an expected result type pins it for an operator whose method returns its operand type, where the operator has a meaning there, an operand that is no literal pins it from its own type, and a literal read while it is open waits for it. So `1 + flt` resolves to `Flt` whichever side the literal is on, and literals nothing pins take their default together where the operator completes.

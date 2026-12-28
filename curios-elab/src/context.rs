@@ -397,7 +397,7 @@ impl<'s> Context<'s> {
         self.underway.attempt.second_matches.written = written;
     }
 
-    /// How the attempt under way writes its second matches. What an oracle elaborates ([`Context::with_oracle`]), a term the attempt wrote already, or a fact or a proof of the elaborator's own, is no match of the recursion's: each is written as at a first attempt, and none is noted.
+    /// How the attempt under way writes its second matches. What an oracle elaborates ([`Context::with_oracle`]) is a term the attempt wrote already, whose second matches stand as it wrote them, or a fact or a proof of the elaborator's own, which no text wrote: each is written as at a first attempt, and none is noted.
     pub(crate) fn writes_second_matches(&self) -> WrittenAs {
         match self.in_oracle() {
             true => WrittenAs::Read,

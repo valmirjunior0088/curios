@@ -317,6 +317,48 @@ fn an_action_whose_monad_is_open_is_elaborated_once() {
     );
 }
 
+/// A block of `size` lines, each a pair of the line before it twice over, in an arm of an action whose type is stuck on what it matches: `Fam(n)` is an `Io(Nat)` in either arm and no action as it is written.
+fn tower_in_a_stuck_action(size: usize) -> String {
+    let lines = (1..size)
+        .map(|line| format!("let x{line} = (x{0}, x{0});\n", line - 1))
+        .collect::<String>();
+
+    fill!(
+        r#"
+        use /std/{Io, Nat, print}
+        def Fam(n: Nat) -> Type => match n | 0 => Io(Nat) | _ + 1 => Io(Nat) end;
+        def act(n: Nat) -> Fam(n) => match n | 0 => Io/pure(1) | _ + 1 => Io/pure(2) end;
+        def go(n: Nat) -> Io({}) =>
+            let answered = match n
+                | 0 =>
+                    let x0 = (1, 1);
+                    ${lines}
+                    act(n)
+                | _ + 1 => act(n)
+                end!;
+            print(Nat/to_str(answered));
+        go(0)
+        "#,
+        lines
+    )
+}
+
+/// An action whose type is stuck on what it matches is read again at its region's monad, in the size of what its elaboration built: a block of sixteen lines, whose types double with each, is looked at fewer than four times as often as one of eight, and answers what its arm does.
+#[test]
+fn an_action_whose_type_is_stuck_is_read_again_in_its_size() {
+    let [fewer, more] = [8, 16].map(|size| {
+        let [elaborated, _] = looks_checking(&tower_in_a_stuck_action(size));
+
+        elaborated
+    });
+
+    assert!(
+        more < fewer * 4,
+        "the elaborator looked at {more} nodes at 16 lines and {fewer} at 8"
+    );
+    assert_eq!(run(&tower_in_a_stuck_action(8)), b"1");
+}
+
 /// A recursion of `size` functions and the one that calls each of them in turn, which they each call back.
 fn dispatcher(size: usize) -> String {
     let calls = joined((0..size).map(|index| format!("g{index}(p)")), " + ");
