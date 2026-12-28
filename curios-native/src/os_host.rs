@@ -804,8 +804,8 @@ pub struct OsHost {
     args: Vec<Vec<u8>>,
     /// The standard streams the program reads and writes: the process's, or three its caller handed it.
     streams: Streams,
-    /// The pipe the replies it holds for later wake it through, opened by the first `later` that files one, so a program that never waits on a reply holds none; or what the system refused it with. One wait reads it at a time, as a run makes one: a second on another thread would read the byte that was to wake the first.
-    wake: OnceLock<Result<WakePipe, rustix::io::Errno>>,
+    /// The pipe the replies it holds for later wake it through, opened as the host is made, while the program has yet to take a descriptor of its own: opened at the first such reply, one that comes when the program holds all it may would be refused for good, whatever it let go of after. Or what the system refused it with, of a process handed no descriptor to spare, which the first wait on such a reply says. One wait reads it at a time, as a run makes one: a second on another thread would read the byte that was to wake the first.
+    wake: Result<WakePipe, rustix::io::Errno>,
     /// Every terminal `tty_take` took and nothing has given back, with what the run first found each as, so `tty_give` and [`Drop`] undo exactly what the program set and restore that. Host state with an exit obligation: a terminal left raw, or on the alternate screen, outlives the process that switched it.
     terminals: Arc<Mutex<Terminals>>,
     /// Whether the thread that gives every terminal back at a terminating signal has been handed the terminals this host takes, at the first take.
@@ -851,7 +851,7 @@ impl OsHost {
             start: std::time::Instant::now(),
             args,
             streams,
-            wake: OnceLock::new(),
+            wake: WakePipe::open(),
             terminals: Arc::default(),
             signals: OnceLock::new(),
             releases: Releases::default(),
@@ -1305,9 +1305,9 @@ impl OsHost {
         }
     }
 
-    /// The wake pipe, read empty for a look at what it wakes, where one is open.
+    /// The wake pipe, read empty for a look at what it wakes, where the system gave one.
     fn looked(&self) -> Option<&WakePipe> {
-        let wake = self.wake.get()?.as_ref().ok()?;
+        let wake = self.wake.as_ref().ok()?;
         wake.drain();
 
         Some(wake)
@@ -2234,14 +2234,10 @@ impl HostOps for OsHost {
             if ready.contains(&true) {
                 return Ok(Waited::Ready);
             }
-            if waits.stranded {
-                let why = match self.wake.get() {
-                    Some(Err(errno)) => std::io::Error::from(*errno).to_string(),
-                    _ => "it was never opened".to_string(),
-                };
-
+            if let (true, Err(errno)) = (waits.stranded, &self.wake) {
                 return Err(Refusal(format!(
-                    "the system refused the pipe that wakes a wait for a later answer: {why}"
+                    "the system refused the pipe that wakes a wait for a later answer: {}",
+                    std::io::Error::from(*errno)
                 )));
             }
 
@@ -2288,12 +2284,11 @@ impl HostOps for OsHost {
     }
 
     fn later(&self, mut reply: Later<Settled>) -> Result<Settled, Handle> {
-        let wake = self.wake.get_or_init(WakePipe::open);
         // Asked to end, the call waits whatever its reply, since a wait is where the run is told: filed as woken, to be looked at once it has been.
         let ending = self.releases.ending();
         let nudge = Arc::new(Nudge {
             woken: AtomicBool::new(ending),
-            pipe: wake.as_ref().ok().map(|wake| Arc::clone(&wake.write)),
+            pipe: self.wake.as_ref().ok().map(|wake| Arc::clone(&wake.write)),
         });
         if ending {
             return Err(mint(OsResource::Later {

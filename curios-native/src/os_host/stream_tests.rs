@@ -112,6 +112,38 @@ fn a_reply_to_come_wakes_the_wait_once_it_has_come() {
     assert!(host.settled(token, false).is_err());
 }
 
+/// A reply asked for while the process may open nothing more wakes its wait all the same, and so does each after it: the pipe that wakes them is the host's from its start, so nothing the program holds by then can have it refused.
+#[test]
+fn a_reply_to_come_wakes_its_wait_in_a_process_that_can_open_nothing_more() {
+    let host = OsHost::with_args(vec![]);
+    let waited_for = || {
+        let (signal, signalled) = std::sync::mpsc::channel::<()>();
+        let work = worked(move || {
+            signalled.recv().unwrap();
+
+            7u64
+        });
+        let token = host
+            .later(work.erased())
+            .expect_err("the work waits for its signal");
+        signal.send(()).unwrap();
+        host.wait(vec![token.clone()]).expect("the wait ends");
+
+        read::<std::io::Result<u64>>(&host, &token).unwrap()
+    };
+    let room = getrlimit(Resource::Nofile);
+    // Every number past the three standard ones is refused.
+    let full = Rlimit {
+        current: Some(3),
+        maximum: room.maximum,
+    };
+
+    setrlimit(Resource::Nofile, full).expect("the limit is lowered");
+    assert_eq!(waited_for(), 7);
+    setrlimit(Resource::Nofile, room).expect("the limit is raised again");
+    assert_eq!(waited_for(), 7);
+}
+
 /// A cut of a call that only waits drops the future it waited on and is over at once, and a cut of what is over already finds nothing left to end.
 #[test]
 fn a_cut_of_what_only_waits_drops_its_future_and_is_over() {
