@@ -98,6 +98,7 @@ fn a_serial_open_is_refused_a_frame_the_device_did_not_take() {
             2,
             SerialFlow::Hardware,
         )
+        .come(&host)
         .unwrap();
 
     let termios = host
@@ -120,7 +121,8 @@ fn a_serial_open_is_refused_a_frame_the_device_did_not_take() {
             SerialParity::Even,
             1,
             SerialFlow::None
-        ),
+        )
+        .come(&host),
         Err(Failure::FrameNotTaken)
     );
 }
@@ -156,6 +158,7 @@ fn a_serial_open_clears_the_held_parity_it_finds() {
         1,
         SerialFlow::None,
     )
+    .come(&host)
     .unwrap();
     assert!(!held());
 }
@@ -175,6 +178,7 @@ fn a_serial_drain_answers_once_the_output_has_left() {
             1,
             SerialFlow::None,
         )
+        .come(&host)
         .unwrap();
 
     assert_eq!(
@@ -212,6 +216,7 @@ fn a_serial_drain_answers_the_failure_of_a_port_that_can_no_longer_send() {
             1,
             SerialFlow::None,
         )
+        .come(&host)
         .unwrap();
 
     assert_eq!(

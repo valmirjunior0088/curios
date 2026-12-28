@@ -1772,29 +1772,33 @@ impl HostOps for MockHost {
         parity: SerialParity,
         stop_bits: u64,
         flow: SerialFlow,
-    ) -> Result<Handle, Failure> {
-        let path = path.into_vec();
-        // Refused in the native host's order: a frame or a speed outside the row's ranges before the device is looked for.
-        if serial_frame(data_bits, parity, stop_bits, flow).is_none()
-            || serial_speed(baud).is_none()
-        {
-            return Err(Failure::Other(ErrnoCodes::EINVAL));
-        }
-        a_path(&path)?;
+    ) -> Later<Result<Handle, Failure>> {
+        let answer = || -> Result<Handle, Failure> {
+            let path = path.into_vec();
+            // Refused in the native host's order: a frame or a speed outside the row's ranges before the device is looked for.
+            if serial_frame(data_bits, parity, stop_bits, flow).is_none()
+                || serial_speed(baud).is_none()
+            {
+                return Err(Failure::Other(ErrnoCodes::EINVAL));
+            }
+            a_path(&path)?;
 
-        let Some(chunks) = self.serial_devices.get(&path) else {
-            return Err(Failure::NotFound);
+            let Some(chunks) = self.serial_devices.get(&path) else {
+                return Err(Failure::NotFound);
+            };
+
+            self.serial_opens.lock().expect(UNPOISONED).push((
+                path.clone(),
+                [baud, data_bits, parity.code(), stop_bits, flow.code()],
+            ));
+
+            Ok(self.mint(MockResource::Serial(MockSerial {
+                bytes: Chunked::scripted(script(chunks.clone(), Ending::Open)),
+                path,
+            })))
         };
 
-        self.serial_opens.lock().expect(UNPOISONED).push((
-            path.clone(),
-            [baud, data_bits, parity.code(), stop_bits, flow.code()],
-        ));
-
-        Ok(self.mint(MockResource::Serial(MockSerial {
-            bytes: Chunked::scripted(script(chunks.clone(), Ending::Open)),
-            path,
-        })))
+        Looked::later(answer())
     }
 
     fn serial_control(&self, io: Handle, op: SerialOp, on: bool) -> Result<(), Failure> {

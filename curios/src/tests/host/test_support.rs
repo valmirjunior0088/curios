@@ -73,7 +73,7 @@ impl HostFront for Failing {
         ProcCwd: fn proc_cwd() -> Result<Box<[u8]>, Failure>;
         TtyTake: fn tty_take(h: Handle, leave: Box<[u8]>) -> Result<(), Failure>;
         TtySize: fn tty_size(h: Handle) -> Result<TtySize, Failure>;
-        SerialOpen: fn serial_open(path: Box<[u8]>, baud: u64, data_bits: u64, parity: SerialParity, stop_bits: u64, flow: SerialFlow) -> Result<Handle, Failure>;
+        SerialOpen: fn serial_open(path: Box<[u8]>, baud: u64, data_bits: u64, parity: SerialParity, stop_bits: u64, flow: SerialFlow) -> Later<Result<Handle, Failure>>;
         SerialList: fn serial_list() -> Result<Vec<Box<[u8]>>, Failure>;
         SerialControl: fn serial_control(h: Handle, op: SerialOp, on: bool) -> Result<(), Failure>;
         SocketOpen: fn socket_open(addr: Box<[u8]>) -> Result<Handle, Failure>;

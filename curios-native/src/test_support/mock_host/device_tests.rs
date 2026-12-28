@@ -99,6 +99,7 @@ fn a_serial_discard_drops_only_what_arrived() {
             1,
             SerialFlow::None,
         )
+        .come(&host)
         .unwrap();
 
     assert_eq!(
@@ -158,7 +159,8 @@ fn a_serial_open_refuses_a_speed_no_setting_holds() {
                 SerialParity::None,
                 1,
                 SerialFlow::None
-            ),
+            )
+            .come(&host),
             Err(Failure::Other(ErrnoCodes::EINVAL))
         );
     }
@@ -182,6 +184,7 @@ fn a_serial_drain_is_over_once_looked_at() {
             1,
             SerialFlow::None,
         )
+        .come(&host)
         .unwrap();
 
     assert_eq!(come(&host, host.serial_drain(port)), Ok(()));

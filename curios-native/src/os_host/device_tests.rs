@@ -891,6 +891,7 @@ fn a_serial_port_opens_raw_on_a_pseudo_terminal() {
             1,
             SerialFlow::None,
         )
+        .come(&host)
     };
 
     assert!(matches!(open(5), Err(Failure::Other(EINVAL))));
@@ -970,7 +971,8 @@ fn a_serial_open_refuses_a_speed_no_setting_holds() {
                 SerialParity::None,
                 1,
                 SerialFlow::None
-            ),
+            )
+            .come(&host),
             Err(Failure::Other(ErrnoCodes::EINVAL))
         );
     }
@@ -1001,6 +1003,7 @@ fn a_serial_open_clears_the_input_modes_it_finds() {
             1,
             SerialFlow::None,
         )
+        .come(&host)
         .unwrap();
 
     let termios = host

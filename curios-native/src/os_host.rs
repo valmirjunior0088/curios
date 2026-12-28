@@ -2550,20 +2550,23 @@ impl HostOps for OsHost {
         parity: SerialParity,
         stop_bits: u64,
         flow: SerialFlow,
-    ) -> Result<Handle, Failure> {
-        // A frame or a speed outside the row's ranges is refused before the device is touched, so it can neither leave a half-configured port behind nor reset a board through the open's DTR.
-        let (Some(frame), Some(speed)) = (
-            serial_frame(data_bits, parity, stop_bits, flow),
-            serial_speed(baud),
-        ) else {
-            return Err(failure_from_error(std::io::Error::from(
-                rustix::io::Errno::INVAL,
-            )));
-        };
+    ) -> Later<Result<Handle, Failure>> {
+        on_a_path(move || {
+            // A frame or a speed outside the row's ranges is refused before the device is touched, so it can neither leave a half-configured port behind nor reset a board through the open's DTR.
+            let (Some(frame), Some(speed)) = (
+                serial_frame(data_bits, parity, stop_bits, flow),
+                serial_speed(baud),
+            ) else {
+                return Err(failure_from_error(std::io::Error::from(
+                    rustix::io::Errno::INVAL,
+                )));
+            };
 
-        a_path(&path)?;
+            a_path(&path)?;
 
-        SerialPort::open(&path, speed, frame).map(|port| mint(OsResource::Serial(Arc::new(port))))
+            SerialPort::open(&path, speed, frame)
+                .map(|port| mint(OsResource::Serial(Arc::new(port))))
+        })
     }
 
     fn serial_control(&self, io: Handle, op: SerialOp, on: bool) -> Result<(), Failure> {

@@ -147,6 +147,7 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
     assert_eq!(host.dir_create(nul(), false).come(&host), refused);
     assert_eq!(
         host.serial_open(nul(), 9600, 8, SerialParity::None, 1, SerialFlow::None)
+            .come(&host)
             .map(drop),
         refused
     );
