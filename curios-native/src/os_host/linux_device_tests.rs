@@ -2,6 +2,7 @@
 
 use {
     super::{test_support::*, *},
+    crate::test_support::lead_session_on,
     rustix::{
         process::{Pid, Signal, WaitOptions, kill_process_group, waitpid},
         termios::{ControlModes, tcsetpgrp},

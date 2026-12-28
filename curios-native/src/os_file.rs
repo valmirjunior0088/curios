@@ -157,40 +157,6 @@ impl Standing {
         Some(self)
     }
 
-    /// Up to `length` bytes from the file's place, or its end, where the system answers without waiting for the disk, and nothing where it does not.
-    #[cfg(target_os = "linux")]
-    fn read_in_memory(&self, length: usize) -> Option<Option<Box<[u8]>>> {
-        /// The offset that asks for the file's own place, as a read asks for it.
-        const ITS_PLACE: u64 = u64::MAX;
-
-        let file = self.file.file();
-        let mut buffer = vec![0; length];
-        let read = rustix::io::preadv2(
-            file,
-            &mut [std::io::IoSliceMut::new(&mut buffer)],
-            ITS_PLACE,
-            rustix::io::ReadWriteFlags::NOWAIT,
-        )
-        .ok()?;
-        if read == 0 {
-            // Linux 5.9 and 5.10 answer an end where the bytes are only not in memory, so it is held to the size the system knows, which is asked of nobody else.
-            let place = rustix::fs::seek(file, rustix::fs::SeekFrom::Current(0)).ok()?;
-            let known = rustix::fs::AtFlags::EMPTY_PATH | rustix::fs::AtFlags::STATX_DONT_SYNC;
-            let size = rustix::fs::statx(file, c"", known, rustix::fs::StatxFlags::SIZE).ok()?;
-
-            return (place >= size.stx_size).then_some(None);
-        }
-        buffer.truncate(read);
-
-        Some(Some(buffer.into_boxed_slice()))
-    }
-
-    /// No system but Linux is known to answer a read from memory alone.
-    #[cfg(not(target_os = "linux"))]
-    fn read_in_memory(&self, _length: usize) -> Option<Option<Box<[u8]>>> {
-        None
-    }
-
     /// Up to `length` bytes from the file's place, waiting for the disk, beside this operation: what it read is nobody's until its call takes it.
     fn read(mut self, length: usize) -> (Self, std::io::Result<Found>) {
         let mut buffer = vec![0; length];
@@ -213,6 +179,39 @@ impl Standing {
 
         Ok(())
     }
+}
+
+/// Up to `length` bytes from the place of `file`, or its end, where the system answers without waiting for the disk, and nothing where it does not.
+#[cfg(target_os = "linux")]
+fn read_in_memory(file: &std::fs::File, length: usize) -> Option<Option<Box<[u8]>>> {
+    /// The offset that asks for the file's own place, as a read asks for it.
+    const ITS_PLACE: u64 = u64::MAX;
+
+    let mut buffer = vec![0; length];
+    let read = rustix::io::preadv2(
+        file,
+        &mut [std::io::IoSliceMut::new(&mut buffer)],
+        ITS_PLACE,
+        rustix::io::ReadWriteFlags::NOWAIT,
+    )
+    .ok()?;
+    if read == 0 {
+        // Linux 5.9 and 5.10 answer an end where the bytes are only not in memory, so it is held to the size the system knows, which is asked of nobody else.
+        let place = rustix::fs::seek(file, rustix::fs::SeekFrom::Current(0)).ok()?;
+        let known = rustix::fs::AtFlags::EMPTY_PATH | rustix::fs::AtFlags::STATX_DONT_SYNC;
+        let size = rustix::fs::statx(file, c"", known, rustix::fs::StatxFlags::SIZE).ok()?;
+
+        return (place >= size.stx_size).then_some(None);
+    }
+    buffer.truncate(read);
+
+    Some(Some(buffer.into_boxed_slice()))
+}
+
+/// No system but Linux is known to answer a read from memory alone.
+#[cfg(not(target_os = "linux"))]
+fn read_in_memory(_file: &std::fs::File, _length: usize) -> Option<Option<Box<[u8]>>> {
+    None
 }
 
 impl DiskFile {
@@ -246,7 +245,7 @@ impl DiskFile {
     pub fn read(self: Arc<Self>, length: usize) -> Answered<Result<Found, Failure>> {
         let standing = self.stand();
         if standing.turn.is_first()
-            && let Some(read) = standing.read_in_memory(length)
+            && let Some(read) = read_in_memory(standing.file.file(), length)
         {
             return Answered::Now(Ok(read));
         }

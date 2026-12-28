@@ -80,7 +80,7 @@ fn off_thread(file: &Arc<DiskFile>, length: usize) -> Later<Result<Found, Failur
 #[test]
 fn a_read_of_what_is_in_memory_is_answered_where_it_is_asked() {
     let (_asked, asked) = holding("in-memory-asked", b"some text");
-    let promised = asked.stand().read_in_memory(4).is_some();
+    let promised = read_in_memory(asked.file(), 4).is_some();
     let (_dir, file) = holding("in-memory", b"some text");
     let reply = Arc::clone(&file).read(4);
 
@@ -204,7 +204,7 @@ fn an_operation_given_no_thread_is_refused_and_never_told_as_held() {
     let wrote = come(Answered::Later(
         Arc::clone(&file).write(Box::from(*b"SOME")),
     ));
-    let promised = Arc::clone(&file).stand().read_in_memory(4).is_some();
+    let promised = read_in_memory(file.file(), 4).is_some();
     let read = come(Arc::clone(&file).read(4));
     setrlimit(Resource::Nproc, whole).expect("the limit is raised again");
 
