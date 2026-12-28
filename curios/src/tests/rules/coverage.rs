@@ -1094,6 +1094,53 @@ fn a_guard_that_never_ends_over_the_matched_local_leaves_its_case_to_an_arm() {
     }
 }
 
+// A guard is proved at the dispatch that fewer guards stand around. `endless(x)` and `x` are two columns of one match, so where `endless(x)` is read `urgent(x)` stands alone and is proved at once, and it closes the case though proving it beside the other never ends. Taken apart in two matches there is one dispatch on `x`, both guards around it, and the case asks for its arm.
+#[test]
+fn a_guard_too_long_to_prove_beside_another_is_proved_where_it_stands_alone() {
+    let program = |inner: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+
+            induct Msg: pub Type | ask() | tell() end
+
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let endless(x: Msg) -> Bool =>
+                match x
+                | ask() => match slow(100000000) | 0 => true | _ + 1 => false end
+                | tell() => true
+                end;
+            let urgent(x: Msg) -> Bool => match x | ask() => false | tell() => true end;
+            let f(x: Msg) -> Nat =>
+                match urgent(x)
+                | true => ${inner}
+                | false => 0
+                end;
+
+            print("ok")
+            "#,
+            inner
+        )
+    };
+
+    typecheck_within(
+        2_000_000,
+        &program("match (endless(x), x) | (true, tell()) => 1 | (false, _) => 0 end"),
+    )
+    .expect("`urgent(x)` rules `ask()` out where it stands alone");
+
+    let report = typecheck_within(
+        2_000_000,
+        &program("match endless(x) | true => match x | tell() => 1 end | false => 0 end"),
+    )
+    .expect_err("the two guards are compared");
+    assert!(
+        report.contains("missing arm\n│  no arm matches `ask()`")
+            && report.contains("takes too long to compute"),
+        "{report}"
+    );
+}
+
 // A case is named beside one no arm matches only where none matches it either: one a guard too long to compute may rule out is counted among those no arm names. The guard's control ends, and rules the case out.
 #[test]
 fn a_case_a_guard_may_rule_out_is_counted_beside_a_missing_one_and_not_named() {

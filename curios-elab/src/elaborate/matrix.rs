@@ -34,8 +34,8 @@ use {
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
         Atom, Bound, Build, Exhaustion, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed,
-        Keys, Label, Many, Mention, Nat, Probe, Proj, Quality, Scope, StructType, Subterm,
-        Telescope, Term, TupleType,
+        Keys, Label, Many, Mention, Nat, Probe, Proj, Quality, ReduceError, Scope, StructType,
+        Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Integer, Natural},
     curios_surface::{
@@ -45,7 +45,7 @@ use {
     },
     std::{
         cell,
-        collections::{BTreeMap, BTreeSet, HashSet},
+        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         mem,
         rc::Rc,
         sync::OnceLock,
@@ -1029,6 +1029,13 @@ impl Around {
 }
 
 impl Guard {
+    /// What is asked of the guard at the leaf where the context stands: the guard as the certifier spells it there, and the case its arm assumed. The same from every dispatch around the leaf, where the place its equation holds is not: an arm that solves a variable restates every equation in force in a frame of its own.
+    fn question(&self, context: &Context) -> (Term, Term) {
+        let (written, asked) = &self.written;
+
+        (context.certifier_spelling(written), asked.clone())
+    }
+
     /// Whether one of `moved`, each the locals of a term an arm since has refined, may have moved what the guard comes to: where the guard names one of them, or a term it names is refined to a value that does, through any number of `refined`, each the locals of a term and of its value. Reduction brings in a local by no other way.
     fn may_have_moved(
         &self,
@@ -1059,6 +1066,8 @@ enum Closing {
     Stands,
     /// It comes to another case, and its equation is not proved where it was asked, or closes nothing.
     Unproved,
+    /// It comes to another case, and its equation was too long to prove where it was asked: the budget's refusal.
+    Unaffordable(ReduceError),
     /// It rules the leaf out: the arm that closes it, and the type it is at.
     Closed(Term, Term),
 }
@@ -1583,7 +1592,7 @@ impl<'m> Compiler<'m> {
     ///
     /// **The guard is proved where a dispatch is entered with it in force**, the innermost such one: that of the match, or one beneath, which a guard the match itself reads stands around, as `0 < n` does in `match (0 < n, n)`. A guard is an equation its arm assumed, and in a case that puts a value for the variables it names it computes, so nothing there says what the arm around assumed. Bound around the dispatch, `let h: Eq()(0 < n, true) = Eq/refl();`, it keeps what it states whatever the dispatch solves, and in the case it states `false = true`, which a match with no arm closes. A reader names a guard in the same way. It is stated with each local it names handed back by a function ([`overturned`]): a guard that names a type parameter names a local in every case, so its equation stands there too, and would answer for the guard as it is written. It is asked only of a leaf the facts leave open, so a match that is whole without it is written as it was.
     ///
-    /// **A guard is asked where its answer may be new**: where something an arm since the dispatch refined reaches it ([`Guard::may_have_moved`]), and once, a guard that stands at the case its arm assumed, or that is too dear to compute, doing so from every dispatch it is read at, on one allowance. One that comes to another case and is not proved at a dispatch may be at one further out, where fewer guards are in force.
+    /// **A guard is asked where its answer may be new**: where something an arm since the dispatch refined reaches it ([`Guard::may_have_moved`]), and once, a guard that stands at the case its arm assumed, or that is too dear to compute, doing so from every dispatch it is read at, on one allowance. One that comes to another case and is not proved at a dispatch may be at one further out, where fewer guards are in force. One too long to prove is asked further out only where fewer are, since it is with them that it is compared: `k` guards around a leaf are asked `k * (k + 1) / 2` times at most on one allowance, however many dispatches stand between them.
     ///
     /// Each is asked on an `allowance` of its own, so one that never ends keeps no guard over other names from closing the leaf. One over the same local may be compared with it, and spend its own allowance there ([`Compiler::unreached`]).
     fn overturned(
@@ -1602,6 +1611,10 @@ impl<'m> Compiler<'m> {
             .map(|(term, value)| (named_in(term), named_in(value)))
             .collect::<Vec<_>>();
         let mut answered = HashSet::new();
+        // How many guards were in force where the equation of one was last too long to prove.
+        let mut unafforded = HashMap::new();
+        // The guards named, by every spelling of each.
+        let mut told = HashSet::new();
         for place in (0..self.dispatches.len()).rev() {
             let held = self.dispatches[place].held.clone();
             let around = match &self.dispatches[place].around {
@@ -1619,42 +1632,58 @@ impl<'m> Compiler<'m> {
                 .filter(|(refinement, _)| !around.refined.contains(*refinement))
                 .map(|(_, (term, _))| term.clone())
                 .collect::<Vec<_>>();
-            let mut named = HashSet::new();
             for guard in &around.guards {
                 if !guard.may_have_moved(&moved, &refined) {
                     continue;
                 }
-                let (written, asked) = &guard.written;
-                let question = (context.certifier_spelling(written), asked.clone());
-                if answered.contains(&question) {
+                let question = guard.question(context);
+                let in_force = around.guards.len();
+                if answered.contains(&question)
+                    || unafforded
+                        .get(&question)
+                        .is_some_and(|among| in_force >= *among)
+                {
                     continue;
                 }
                 let closed = context.aside(allowance, |context| {
                     self.closed_by(context, place, &held, guard, mode)
                 });
-                match closed {
+                let refusal = match closed {
                     Ok(Closing::Closed(arm, type_)) => return Ok(Overturned::Closed(arm, type_)),
-                    Ok(Closing::Unproved) => {}
+                    Ok(Closing::Unproved) => continue,
                     Ok(Closing::Stands) => {
                         answered.insert(question);
+                        continue;
+                    }
+                    Ok(Closing::Unaffordable(refusal)) => {
+                        unafforded.insert(question, in_force);
+                        refusal
                     }
                     Err(error) => {
                         let Some(refusal) = error.refusal().cloned() else {
                             return Err(error);
                         };
-                        // The spellings of one equation are one guard, named by the first that ran out.
-                        if named.insert(guard.equation) {
-                            uncomputed
-                                .get_or_insert_with(|| Uncomputed {
-                                    guards: Vec::new(),
-                                    refusal: Box::new(refusal),
-                                })
-                                .guards
-                                .push(written.clone().into());
-                        }
                         answered.insert(question);
+                        refusal
                     }
+                };
+                // The spellings of one equation are one guard, named by the first that ran out, wherever another of them is asked or the same one again.
+                let spellings = around
+                    .guards
+                    .iter()
+                    .filter(|other| other.equation == guard.equation)
+                    .map(|other| other.question(context))
+                    .collect::<Vec<_>>();
+                if !spellings.iter().any(|spelling| told.contains(spelling)) {
+                    uncomputed
+                        .get_or_insert_with(|| Uncomputed {
+                            guards: Vec::new(),
+                            refusal: Box::new(refusal),
+                        })
+                        .guards
+                        .push(guard.written.0.clone().into());
                 }
+                told.extend(spellings);
             }
         }
 
@@ -1675,9 +1704,16 @@ impl<'m> Compiler<'m> {
             return Ok(Closing::Stands);
         };
         let equation =
-            context.standing_alone_on(held, |context| equal_in_its_arm(context, &handed, asked))?;
-        let Some((stated, proof)) = equation else {
-            return Ok(Closing::Unproved);
+            context.standing_alone_on(held, |context| equal_in_its_arm(context, &handed, asked));
+        let (stated, proof) = match equation {
+            Ok(Some(equation)) => equation,
+            Ok(None) => return Ok(Closing::Unproved),
+            Err(error) => {
+                return match error.refusal().cloned() {
+                    Some(refusal) => Ok(Closing::Unaffordable(refusal)),
+                    None => Err(error),
+                };
+            }
         };
         // A guard already named there closes this case as well.
         let bound = self.dispatches[place]
