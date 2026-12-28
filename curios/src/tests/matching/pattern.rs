@@ -1,10 +1,10 @@
-//! Nested constructor patterns over every carrier, and the shapes that lower without synthetic indirection.
+//! Nested constructor patterns over every carrier, and the shapes that compile without synthetic indirection.
 
 use crate::test_support::*;
 
-// A single, unnested constructor arm reuses the written name rather than minting a synthetic binder: a core binder whose only label is a gensym is chained by the erasure pass's hint-based fresh naming into another gensym, compounding until a reference outruns its own binding. A plain flat match lowers with no such indirection.
+// A single, unnested constructor arm reuses the written name rather than minting a synthetic binder: a core binder whose only label is a gensym is chained by the erasure pass's hint-based fresh naming into another gensym, compounding until a reference outruns its own binding. A plain flat match compiles with no such indirection.
 #[test]
-fn flat_option_match_lowers_without_synthetic_indirection() {
+fn flat_option_match_compiles_without_synthetic_indirection() {
     let source = r#"
         use /std/{Option, Nat}
         def f(o : Option(Nat)) -> Nat =>
@@ -104,9 +104,9 @@ fn nested_bool_pattern_dispatches_by_shape() {
     assert_eq!(run(source), b"5");
 }
 
-// The carrier-leaf twin of `flat_option_match_lowers_without_synthetic_indirection`: a single, non-nested `some(0)`/`some(n + 1)`/`none()` match lowers and runs end to end, exercising the single-row fast paths of the matrix compiler's `variants` and `naturals` together, which is where the erasure hint compounding would reappear for a carrier leaf.
+// The carrier-leaf twin of `flat_option_match_compiles_without_synthetic_indirection`: a single, non-nested `some(0)`/`some(n + 1)`/`none()` match compiles and runs end to end, exercising the single-row fast paths of the matrix compiler's `variants` and `naturals` together, which is where the erasure hint compounding would reappear for a carrier leaf.
 #[test]
-fn nested_nat_zero_pattern_lowers_without_synthetic_indirection() {
+fn nested_nat_zero_pattern_compiles_without_synthetic_indirection() {
     let source = r#"
         use /std/{Option, Nat}
         def f(o : Option(Nat)) -> Nat =>

@@ -1,4 +1,4 @@
-//! Every round of the continuation optimizer closes on a module of well-formed structure: each program of the corpus lowered to Curios/CPS as the pipeline lowers it, its [`Rounds`] run one at a time, the module held to its structure at each close and verified whole once they settle.
+//! Every round of the continuation optimizer closes on a module of well-formed structure: each program of the corpus explicated to Curios/CPS as the pipeline explicates it, its [`Rounds`] run one at a time, the module held to its structure at each close and verified whole once they settle.
 
 use {
     curios_cps::{ROUND_LIMIT, Rounds, test_support::*},
@@ -67,15 +67,15 @@ programs! {
 }
 
 /// What a compile is stopped with once it has handed over its Curios/CPS.
-struct Lowered;
+struct Explicated;
 
-/// `source` lowered to Curios/CPS as the pipeline hands it to the optimizer, its rounds run until one settles, each round's close held to the module's structure and the settled module verified whole.
+/// `source` explicated to Curios/CPS as the pipeline hands it to the optimizer, its rounds run until one settles, each round's close held to the module's structure and the settled module verified whole.
 fn rounds_close_well_formed(source: &str) {
     let entrypoint = source
         .parse::<Entrypoint>()
         .expect("a program of the corpus parses");
     // The compile is stopped where it hands over its Curios/CPS: past it the pipeline runs the optimizer itself, whose exit gate would name a broken pass before any round of this test could. An observer cannot stop a compile, so it keeps what it took and unwinds with a marker, which no panic hook reports, and any other panic goes on.
-    let mut lowered = None;
+    let mut explicated = None;
     let stopped = panic::catch_unwind(AssertUnwindSafe(|| {
         compile_with_prelude(
             &Judging::default(),
@@ -83,20 +83,20 @@ fn rounds_close_well_formed(source: &str) {
             &RootSource::none(),
             |stage| {
                 if let Stage::Cps(module) = stage {
-                    lowered = Some(module.clone());
-                    panic::resume_unwind(Box::new(Lowered));
+                    explicated = Some(module.clone());
+                    panic::resume_unwind(Box::new(Explicated));
                 }
             },
         )
     }));
     match stopped {
-        Err(payload) if payload.is::<Lowered>() => {}
+        Err(payload) if payload.is::<Explicated>() => {}
         Err(payload) => panic::resume_unwind(payload),
         Ok(compiled) => {
             compiled.expect("a program of the corpus compiles");
         }
     }
-    let mut module = lowered.expect("a compile that emits hands over its Curios/CPS");
+    let mut module = explicated.expect("a compile that emits hands over its Curios/CPS");
 
     let mut rounds = Rounds::default();
     let settled = (1..=ROUND_LIMIT).find(|round| {

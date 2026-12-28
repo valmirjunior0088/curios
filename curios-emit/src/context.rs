@@ -602,7 +602,7 @@ impl<'a, 'b> Context<'a, 'b> {
 
     /// Enter a resume block with `arity` values already on the stack, each in the carrier its parameter is held at, after anything but a direct call — whose results [`Self::call_resume_instrs`] enters at the callee's own positions.
     ///
-    /// **A result arrives as a reference, or as the `f64` a host's `Flt` crosses back as.** The block entered here is the one structurization mints in front of the resume (`resume_target`), which holds each result as it arrives and loads it onward as the parameter it feeds is held. The assert states that: any other carrier here is a broken lowering, which would otherwise surface as a wasm validation failure with nothing pointing back.
+    /// **A result arrives as a reference, or as the `f64` a host's `Flt` crosses back as.** The block entered here is the one structurization mints in front of the resume (`resume_target`), which holds each result as it arrives and loads it onward as the parameter it feeds is held. The assert states that: any other carrier here is a broken emission, which would otherwise surface as a wasm validation failure with nothing pointing back.
     fn resume_instrs(&self, resume: &EmissionBlockName, arity: usize) -> Vec<curios_wasm::Instr> {
         let block_data = self.find_block(resume);
 
@@ -785,7 +785,7 @@ impl<'a, 'b> Context<'a, 'b> {
             } else if let ([(_, zero_target), (_, one_target)], None) =
                 (sorted.as_slice(), &target.default)
             {
-                // Cases `{0, 1}` with nothing else reachable: the operand is 0 or 1 by construction, so a conditional branch decides it. This is every `Bool` match — `Rhs::SwitchBool` lowers as exactly these cases with no default — and every exhaustive two-constructor tag. A `br_table` here is a bounds check, a `csel`, a dependent load and an indirect branch where `if` is one compare, and nothing below the emitter narrows it: Cranelift's aarch64 rule builds a `JTSequence` whatever the table's size, and Binaryen leaves a two-entry table alone.
+                // Cases `{0, 1}` with nothing else reachable: the operand is 0 or 1 by construction, so a conditional branch decides it. This is every `Bool` match — `Rhs::SwitchBool` arrives as exactly these cases with no default — and every exhaustive two-constructor tag. A `br_table` here is a bounds check, a `csel`, a dependent load and an indirect branch where `if` is one compare, and nothing below the emitter narrows it: Cranelift's aarch64 rule builds a `JTSequence` whatever the table's size, and Binaryen leaves a two-entry table alone.
                 //
                 // Two cases *with* a default is three outcomes, not two, so it falls through to the compare chain below rather than here.
                 self.load_value_instrs(&target.operand, LoadAs::Nat)
@@ -1404,7 +1404,7 @@ pub fn box_instrs(repr: &curios_cps::Repr, table: &Table) -> Vec<curios_wasm::In
 impl LoadAs {
     /// The load that realises a representation the IR states.
     ///
-    /// This is the whole of the translation between [`curios_cps::Repr`] — what an operation declares it reads, or what a register, a parameter or a result is held at — and the instructions that deliver it: a load made by a representation the IR states has this one realisation. A lowering that writes its own instructions over an operand, as the ropes' and the big numbers' do, names the load those need itself, and nothing here holds it to what the intrinsic roster declares of that operand.
+    /// This is the whole of the translation between [`curios_cps::Repr`] — what an operation declares it reads, or what a register, a parameter or a result is held at — and the instructions that deliver it: a load made by a representation the IR states has this one realisation. An emission that writes its own instructions over an operand, as the ropes' and the big numbers' do, names the load those need itself, and nothing here holds it to what the intrinsic roster declares of that operand.
     ///
     /// `Repr::Ref` maps to `Null` rather than `NonNull`: an uninterpreted operand is passed along exactly as stored, and asserting non-nullness of a value nothing reads would emit an instruction for no reader.
     pub fn of(repr: &curios_cps::Repr) -> Self {
@@ -1414,7 +1414,7 @@ impl LoadAs {
             curios_cps::Repr::Flt => Self::Flt,
             curios_cps::Repr::Bytes => Self::Bytes,
             curios_cps::Repr::List => Self::List,
-            // A `Nat` or `Int` operand is handed on as the reference it is; the lowering reading it tests and unboxes it itself, and takes a register-held word without this load.
+            // A `Nat` or `Int` operand is handed on as the reference it is; the emission reading it tests and unboxes it itself, and takes a register-held word without this load.
             curios_cps::Repr::Number | curios_cps::Repr::Ref => Self::Null,
         }
     }

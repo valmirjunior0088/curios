@@ -346,7 +346,7 @@ impl<T: Shaped> InductArm<T> {
     }
 }
 
-/// The arm payload of a [`Match`] — the only part that differs between the elimination forms (the scrutinee and goal live on `Match` itself). Which variant a match carries decides both its reduction rule and how erasure lowers it.
+/// The arm payload of a [`Match`] — the only part that differs between the elimination forms (the scrutinee and goal live on `Match` itself). Which variant a match carries decides both its reduction rule and how it is erased.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum Cases<T: Shaped = Term> {

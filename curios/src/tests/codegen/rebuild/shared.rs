@@ -155,8 +155,8 @@ fn a_search_tree_shared_in_one_place_and_threaded_in_another_rebuilds_in_a_copy(
         SEARCH_TREE,
         "size(insert(shared(n), 3)) + size(shared(n)) + size(walk(n, (n + 1) % 65537, Tree/node(Tree/leaf(), n, Tree/leaf())))",
     );
-    let (lowered, module) = modules(&source);
-    let mut kept = lowered;
+    let (explicated, module) = modules(&source);
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     assert_eq!(run(&module, "300"), run(&kept, "300"));
     let rebuilt = rebuilt(&module);
@@ -188,9 +188,9 @@ fn a_path_copy_keeps_the_branches_it_shares_out_of_a_rebuild() {
         .concat(),
         "copied(n)",
     );
-    let (lowered, module) = modules(&source);
+    let (explicated, module) = modules(&source);
     assert!(rebuilds_of(&module, "/Tree") > 0, "{module}");
-    let mut kept = lowered;
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     assert_eq!(run(&module, "50"), run(&kept, "50"));
 }
@@ -218,8 +218,8 @@ fn a_branch_read_on_every_round_of_a_loop_is_inserted_into_by_a_copy() {
         .concat(),
         "drip(n, walk(n, (n + 1) % 65537, Tree/node(Tree/leaf(), n + 100000, Tree/leaf())))",
     );
-    let (lowered, module) = modules(&source);
-    let mut kept = lowered;
+    let (explicated, module) = modules(&source);
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     assert_eq!(run(&module, "5"), run(&kept, "5"));
 }
@@ -245,8 +245,8 @@ fn a_branch_of_a_tree_a_loop_hands_on_as_it_took_it_is_inserted_into_by_a_copy()
         .concat(),
         "drip(n, walk(n, (n + 1) % 65537, Tree/node(Tree/leaf(), n + 100000, Tree/leaf())), 0)",
     );
-    let (lowered, module) = modules(&source);
-    let mut kept = lowered;
+    let (explicated, module) = modules(&source);
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     assert_eq!(run(&module, "5"), run(&kept, "5"));
 }
@@ -254,9 +254,9 @@ fn a_branch_of_a_tree_a_loop_hands_on_as_it_took_it_is_inserted_into_by_a_copy()
 /// A loop whose accumulator starts as a literal, the bare number a tip is, and whose result a second loop takes apart, over a rope built on a tip that is the number the building loop's counter starts at too: neither a literal nor a number handed at two parameters is a row, so the accumulator a link is built on is no less unique for having been one, and each loop rebuilds the links it takes apart — the program collects as often as the one that only builds the rope and grows its heap as much, where the same program rebuilding nothing does not.
 #[test]
 fn a_loop_started_on_a_literal_rebuilds_the_links_it_takes_apart() {
-    let (lowered, module) = modules(&program(ROPE, ROPE_FLIPPED_TWICE));
+    let (explicated, module) = modules(&program(ROPE, ROPE_FLIPPED_TWICE));
     let (_, built) = modules(&program(ROPE, "total(make(n, Rope/tip(n)), 0)"));
-    let mut kept = lowered;
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     let collector = |module: &Module| {
         let collected = collected(|| run(module, "600000")).1;
@@ -275,12 +275,12 @@ fn a_loop_started_on_a_literal_rebuilds_the_links_it_takes_apart() {
 #[test]
 fn a_loop_over_a_rope_nothing_else_holds_rebuilds_its_links_in_either_arm() {
     let rope = [ROPE, MIXED_ROPE].concat();
-    let (lowered, flipped) = modules(&program(
+    let (explicated, flipped) = modules(&program(
         &rope,
         "total(flip(mixed(n, Rope/tip(0)), Rope/tip(1)), 0)",
     ));
     let (_, built) = modules(&program(&rope, "total(mixed(n, Rope/tip(0)), 0)"));
-    let mut kept = lowered;
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     let collector = |module: &Module| {
         let collected = collected(|| run(module, "600000")).1;
@@ -298,7 +298,7 @@ fn a_loop_over_a_rope_nothing_else_holds_rebuilds_its_links_in_either_arm() {
 /// A loop of inserts started on the constant empty tree: the tree it threads is that constant on its first round and a tree nothing else holds on every other, so each insert rebuilds the fork it takes apart, and never the leaf, which only its tag tells from a fork.
 #[test]
 fn a_loop_started_on_a_constant_rebuilds_the_forks_it_takes_apart() {
-    let (lowered, module) = modules(&program(
+    let (explicated, module) = modules(&program(
         SEARCH_TREE,
         "size(walk(n, (n + 1) % 65537, Tree/leaf()))",
     ));
@@ -312,7 +312,7 @@ fn a_loop_started_on_a_constant_rebuilds_the_forks_it_takes_apart() {
         trees.iter().all(|(_, slots)| !slots.contains(&0)),
         "{module}"
     );
-    let mut kept = lowered;
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     for n in ["0", "1", "300"] {
         assert_eq!(run(&module, n), run(&kept, n), "{n}");
@@ -326,8 +326,8 @@ fn a_constant_fork_two_loops_start_on_is_never_rebuilt() {
         SEARCH_TREE,
         "size(walk(n, (n + 1) % 65537, Tree/node(Tree/leaf(), 500, Tree/leaf()))) * 100000 + size(walk(3, (n + 7) % 65537, Tree/node(Tree/leaf(), 500, Tree/leaf())))",
     );
-    let (lowered, module) = modules(&source);
-    let mut kept = lowered;
+    let (explicated, module) = modules(&source);
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     for n in ["0", "5", "300"] {
         assert_eq!(run(&module, n), run(&kept, n), "{n}");
@@ -337,9 +337,9 @@ fn a_constant_fork_two_loops_start_on_is_never_rebuilt() {
 /// A loop that reads a list nothing else holds at an index and updates it there writes every update into the list it is handed, and answers as copying each does.
 #[test]
 fn a_loop_updating_a_list_nothing_else_holds_writes_into_it() {
-    let (lowered, module) = modules(&program(BUMPS, BUMPS_SUM));
+    let (explicated, module) = modules(&program(BUMPS, BUMPS_SUM));
     assert!(overwrites(&module) > 0, "{module}");
-    let mut kept = lowered;
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     assert_eq!(overwrites(&kept), 0);
     assert_eq!(run(&module, "300"), run(&kept, "300"));
@@ -404,7 +404,7 @@ fn an_arm_reading_what_an_update_replaced_leaves_the_update_in_place() {
     ] {
         for past_a_call in [false, true] {
             let case = format!("{loop_of:?}, past a call: {past_a_call}");
-            let (lowered, module) = modules(&program(
+            let (explicated, module) = modules(&program(
                 &replacing(loop_of, past_a_call),
                 &format!("turn(n, {start}, 0)"),
             ));
@@ -414,7 +414,7 @@ fn an_arm_reading_what_an_update_replaced_leaves_the_update_in_place() {
                 structures,
                 "{case}:\n{module}"
             );
-            let mut kept = lowered;
+            let mut kept = explicated;
             curios_cps::optimize(&mut kept);
             assert_eq!(run(&module, "300"), run(&kept, "300"), "{case}");
         }
@@ -434,12 +434,12 @@ fn an_arm_reading_the_length_of_what_a_loop_updated_leaves_the_updates_in_place(
                 match k % 3 | 0 => turns(k, ys, (acc + held) % 1000003) | _ => turns(k, ys, acc) end
             end;
     "#;
-    let (lowered, module) = modules(&program(
+    let (explicated, module) = modules(&program(
         &[BUMPS, turns].concat(),
         "turns(n, [n, n + 1, n + 2, n + 3], 0)",
     ));
     assert_eq!(overwrites(&module), 1, "{module}");
-    let mut kept = lowered;
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     assert_eq!(run(&module, "300"), run(&kept, "300"));
 }
@@ -447,10 +447,10 @@ fn an_arm_reading_the_length_of_what_a_loop_updated_leaves_the_updates_in_place(
 /// An insert into a trie holding its twigs in a list rebuilds every level it takes apart and writes the list at each into itself: the twig read at the key is held by nothing else once the list is updated there, and what a constant list stores elsewhere in the program says nothing of what this list holds.
 #[test]
 fn an_insert_into_a_trie_of_listed_twigs_writes_every_level_in_place() {
-    let (lowered, module) = modules(&program(LIST_TRIE, LIST_TRIE_SUM));
+    let (explicated, module) = modules(&program(LIST_TRIE, LIST_TRIE_SUM));
     assert!(rebuilds_of(&module, "/N") > 0, "{module}");
     assert!(overwrites(&module) > 0, "{module}");
-    let mut kept = lowered;
+    let mut kept = explicated;
     curios_cps::optimize(&mut kept);
     assert_eq!(run(&module, "300"), run(&kept, "300"));
 }
@@ -712,8 +712,8 @@ fn a_program_answers_alike_rebuilding_in_place_or_not() {
         (filtered, "300"),
         (pairs, "300"),
     ]) {
-        let (lowered, rebuilt) = modules(&source);
-        let mut kept = lowered;
+        let (explicated, rebuilt) = modules(&source);
+        let mut kept = explicated;
         curios_cps::optimize(&mut kept);
         assert_eq!(run(&rebuilt, n), run(&kept, n), "{source}");
     }

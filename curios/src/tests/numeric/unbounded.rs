@@ -577,7 +577,7 @@ fn a_dispatch_key_past_a_machine_word_takes_its_arm() {
 
 /// A key the i31 does not hold is decided by equality rather than by the branch table, so a value past the i31 meets it exactly.
 ///
-/// A `Switch` reads its scrutinee as a machine word, and a `Nat` narrows to one exactly below `2³² - 1` and saturates there. So `2³²` read as a word is `4294967295`, which is a key a program may write; the lowering keeps every key at or past `2³⁰` out of the table and tests it for equality, and the third row is the one that would answer `7` if it did not.
+/// A `Switch` reads its scrutinee as a machine word, and a `Nat` narrows to one exactly below `2³² - 1` and saturates there. So `2³²` read as a word is `4294967295`, which is a key a program may write; the back half keeps every key at or past `2³⁰` out of the table and tests it for equality, and the third row is the one that would answer `7` if it did not.
 #[test]
 fn a_dispatch_key_past_the_i31_matches_exactly_at_run_time() {
     let rows = [

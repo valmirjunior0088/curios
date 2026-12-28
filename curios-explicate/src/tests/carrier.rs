@@ -767,7 +767,7 @@ fn a_sequence_case_split_reads_through_its_grain() {
         has_intrinsic(&cps, |op| matches!(op, curios_cps::Intrinsic::BytesGet)),
         "{cps}"
     );
-    // A suffix, not a window: the peel names a start and lets the value decide how much follows, so no lowering derives a count. A `BytesSlice` here would mean a lowering derives one.
+    // A suffix, not a window: the peel names a start and lets the value decide how much follows, so no stage derives a count. A `BytesSlice` here would mean a stage derives one.
     assert!(
         has_intrinsic(&cps, |op| matches!(op, curios_cps::Intrinsic::BytesRest)),
         "{cps}"

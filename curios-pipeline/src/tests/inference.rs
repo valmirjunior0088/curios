@@ -323,7 +323,7 @@ fn continuation_postpones_until_the_result_type_pins_its_codomain() {
 }
 
 #[test]
-fn closure_returning_a_bare_projection_lowers() {
+fn closure_returning_a_bare_projection_compiles() {
     // A closure whose body *is* a tuple projection (`(pair) => pair.0`), handed to a higher-order function over an empty array, never constructs a tuple anywhere in the module. The wasm `Table` declares a tuple type for each arity the module builds, so it holds none this projection could read through, and the read is emitted as the refusal of a path no value reaches: asked for a type of the projection's own arity, the `Table` would panic with "`Table` lacks tuple type for arity `1`".
     let source = r#"
         use /std/{List}
@@ -337,7 +337,7 @@ fn closure_returning_a_bare_projection_lowers() {
 
 #[test]
 fn typeless_let_infers_a_literal_body() {
-    // A local `let` with no type annotation infers the body's type (`Nat` here) and lowers end-to-end.
+    // A local `let` with no type annotation infers the body's type (`Nat` here) and compiles end-to-end.
     let source = r#"
         def subject : /std/Nat = let n = 5;
         n;
@@ -349,7 +349,7 @@ fn typeless_let_infers_a_literal_body() {
 
 #[test]
 fn typeless_let_binds_an_annotated_closure() {
-    // The composite feature: a typeless local `let` binds an annotated closure. The closure's type is synthesized from its annotation (Infer-mode `elaborate_func`), the let's type is inferred from it, and `f(5)` checks and lowers all the way to wasm.
+    // The composite feature: a typeless local `let` binds an annotated closure. The closure's type is synthesized from its annotation (Infer-mode `elaborate_func`), the let's type is inferred from it, and `f(5)` checks and compiles all the way to wasm.
     let source = r#"
         use /std/{Nat}
         def subject : /std/Nat = let f = (x : Nat) => x;

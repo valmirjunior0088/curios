@@ -24,7 +24,7 @@ fn exports_the_entry_and_defines_every_function() {
     let wat = wat(&indirect_apply());
     assert_contains(&wat, "(export \"func/main\"");
     assert_contains(&wat, "(func $func/main");
-    // `main`, `target`, and `apply` each lower to their own function.
+    // `main`, `target`, and `apply` are each emitted as their own function.
     assert!(
         count(&wat, "(func $func/") >= 3,
         "expected three user functions",
@@ -106,7 +106,7 @@ fn a_refusal_calls_its_class_helper_which_builds_the_message_where_it_fires() {
     );
 }
 
-/// A `Panic` node a lowering seated — the knot's forcing state — ends its block by calling its class's helper, the same sequence a refusal decided in the emitter emits.
+/// A `Panic` node an earlier stage seated — the knot's forcing state — ends its block by calling its class's helper, the same sequence a refusal decided in the emitter emits.
 #[test]
 fn a_panic_node_reports_its_class() {
     let mut module = curios_cps::Module::new();

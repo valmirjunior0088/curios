@@ -1,6 +1,6 @@
 //! Emitting a fixture and reading the text back: the harness the Wasm emission suites assert through, and the programs they emit.
 //!
-//! Backend lowering coverage: build a [`curios_cps::Module`](curios_cps::Module) directly, lower it with [`into_wasm`](crate::into_wasm()), and assert the *shape* of the emitted wasm (its WAT text). These are the shape half of a split whose semantic half runs end to end, in `curios/src/tests/codegen` and the native `.crs` corpus. `into_wasm` performs no optimization, so a `LetIntrinsic` over literal operands lowers one-for-one without constant folding, and the emitted instruction is exactly what codegen chose.
+//! The emission's coverage: build a [`curios_cps::Module`](curios_cps::Module) directly, emit it with [`into_wasm`](crate::into_wasm()), and assert the *shape* of the emitted wasm (its WAT text). These are the shape half of a split whose semantic half runs end to end, in `curios/src/tests/codegen` and the native `.crs` corpus. `into_wasm` performs no optimization, so a `LetIntrinsic` over literal operands is emitted one-for-one without constant folding, and the emitted instruction is exactly what codegen chose.
 
 use {
     crate::*,
@@ -95,7 +95,7 @@ pub fn flt(value: f64) -> curios_cps::Atom {
     curios_cps::Atom::Literal(curios_cps::Literal::Flt(floating(value)))
 }
 
-/// A nullary `main` that binds one intrinsic over `args` and exits with the result — compute one thing, exit with it. `into_wasm` does not fold, so the op lowers verbatim; a small `Nat` literal among `args` is a word, so an operation over such literals alone is its fast path and no more.
+/// A nullary `main` that binds one intrinsic over `args` and exits with the result — compute one thing, exit with it. `into_wasm` does not fold, so the op is emitted verbatim; a small `Nat` literal among `args` is a word, so an operation over such literals alone is its fast path and no more.
 pub fn intrinsic_main(
     op: curios_cps::Intrinsic,
     args: Vec<curios_cps::Atom>,
@@ -826,7 +826,7 @@ pub fn list_map_over(arity: usize) -> curios_cps::Module {
     module
 }
 
-/// A long left-leaning chain of appends, each over the previous result. Lowering must return on the default test-thread stack, so the only assertion that matters is that `into_wasm` returns at all.
+/// A long left-leaning chain of appends, each over the previous result. Emission must return on the default test-thread stack, so the only assertion that matters is that `into_wasm` returns at all.
 pub fn deep_bytes_chain(depth: usize) -> curios_cps::Module {
     let mut module = curios_cps::Module::new();
     let main = module.reserve_function();

@@ -10,7 +10,7 @@ use super::*;
 ///
 /// Identities keep the `~v0$hint` scheme the printer spells them with, because that names an arena slot rather than a layout. The header is not rendered: a schema is referred to by identity here, and a test whose subject is the schema itself asks [`Module::products`] or [`Module::families`], where the answer is the arena rather than a rendering of it.
 ///
-/// Nesting recurses. That is sound for the programs a test writes and this is not a lowering path; the default-stack guarantee belongs to `Display` and to the stages.
+/// Nesting recurses. That is sound for the programs a test writes and this is no stage's path; the default-stack guarantee belongs to `Display` and to the stages.
 pub fn shape(module: &Module) -> String {
     let mut out = String::new();
 

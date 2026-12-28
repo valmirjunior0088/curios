@@ -59,7 +59,7 @@ macro_rules! code_sets {
             /// Every named failure, in the table's order: each status the table names a failure by.
             pub const NAMED: &'static [Failure] = &[$($($(Failure::$failure,)?)*)*];
 
-            /// The wire code the guest decodes. The named failures have fixed tags; `Other(errno)` lowers as [`OTHER_BASE`](StatusCodes::OTHER_BASE) plus its carried errno, keeping the errno lane disjoint from the named codes.
+            /// The wire code the guest decodes. The named failures have fixed tags; `Other(errno)` is sent as [`OTHER_BASE`](StatusCodes::OTHER_BASE) plus its carried errno, keeping the errno lane disjoint from the named codes.
             pub fn code(self) -> u64 {
                 match self {
                     $($($(Failure::$failure => u64::from($codes::$name),)?)*)*
@@ -71,7 +71,7 @@ macro_rules! code_sets {
 }
 
 code_sets! {
-    /// Status codes of failable IO ops, mirrored by the guest's `/sys/status` and decoded into `/std/Io/Error/Reason`. `Other` has no fixed code here: it lowers its carried errno offset by `OTHER_BASE`, keeping the errno lane disjoint from the named codes.
+    /// Status codes of failable IO ops, mirrored by the guest's `/sys/status` and decoded into `/std/Io/Error/Reason`. `Other` has no fixed code here: it sends its carried errno offset by `OTHER_BASE`, keeping the errno lane disjoint from the named codes.
     status as StatusCodes: u64 {
         /// The op succeeded — the reply's payload fields are meaningful only under this code.
         OK = 0 => ok;

@@ -16,7 +16,7 @@
 //!
 //! **A use can only take what the definition can give**, which is what [`Offer`] states. What arrives through a position no single party controls is a reference by declaration: an escaping function's parameters, which its closure wrapper passes at the shared `clsr/N` type, and the entry's, which the host passes; the results of a class whose results something else fixes; and what a cell, a box, a call-shaped intrinsic or a host import hands back, a host's `Flt` aside. Coercing at the definition instead of excluding it was the alternative, and it buys nothing: the definition would coerce back to a register exactly what it had just been handed as a reference.
 //!
-//! **A captured value crosses at its own carrier.** A value free in a function's body is one value wherever it is read: lowering carries it in under its own name, lambda-lifted as a leading parameter of a directly called function or captured into a field of a closure's environment, and the emitter declares the parameter and the field at the carrier decided for the value. Its uses in every body it reaches demand of the one value, so the decision is the same wherever it stands; a closure's environment is a struct of its own, so declaring a field re-keys nothing shared.
+//! **A captured value crosses at its own carrier.** A value free in a function's body is one value wherever it is read: the emitter carries it in under its own name, lambda-lifted as a leading parameter of a directly called function or captured into a field of a closure's environment, and the emitter declares the parameter and the field at the carrier decided for the value. Its uses in every body it reaches demand of the one value, so the decision is the same wherever it stands; a closure's environment is a struct of its own, so declaring a field re-keys nothing shared.
 //!
 //! **A closure is declared at its arity's environment where every flow agrees on the arity.** The environment base of an arity is the supertype of every closure's environment of it, so it is no final type, and a cast to a type that is not final is the engine's subtype walk where a final type's is one comparison. A value every flow reaching which is a closure of one arity — a function named as a value, a read of a row slot declared at a closure of it, or another such value — is declared at that base ([`Representation::closures`]) and reaches its call with nothing to cast; one a second arity, a reference by declaration or a call's result reaches stays the uniform reference, since a call hands its results back at its signature's positions and those declare no closure.
 
@@ -313,7 +313,7 @@ fn offers(
         }
     }
 
-    // A function nobody calls by name alone is entered through a position that is a reference by declaration: an escaping one through its closure wrapper's `clsr/N` signature, the entry by the host. A value free in a body is not withdrawn: lowering carries it in under its own name, lambda-lifted as a parameter or captured into an environment field, and the emitter declares either at the value's own carrier.
+    // A function nobody calls by name alone is entered through a position that is a reference by declaration: an escaping one through its closure wrapper's `clsr/N` signature, the entry by the host. A value free in a body is not withdrawn: the emitter carries it in under its own name, lambda-lifted as a parameter or captured into an environment field, and declares either at the value's own carrier.
     for (function, definition) in module.live_functions() {
         if !boundaries.known.contains(&function) {
             withdrawn.extend(&definition.params);
@@ -324,7 +324,7 @@ fn offers(
         offers.insert(Site::Value(value), Offer::Never);
     }
 
-    // What the bounds put under `2³⁰` a word holds, and under `2³²` a word read unsigned: a `Nat` an operation computes, where its lowering can settle into one, and a join every argument reaching which lies there.
+    // What the bounds put under `2³⁰` a word holds, and under `2³²` a word read unsigned: a `Nat` an operation computes, where its emission can settle into one, and a join every argument reaching which lies there.
     let bounds = bounds(module, &offers, flows);
     for (_, node) in module.live_nodes() {
         if let Node::LetIntrinsic { result, op, .. } = node {
@@ -646,7 +646,7 @@ pub fn representation(module: &Module) -> Representation {
     let facts = Solver::solve(seeds, |rules| {
         for (_, node) in module.live_nodes() {
             rules.add(move |solver| match node {
-                // The roster states what each operand position reads, and a monus held as a length reads its operands as lengths, its lowering taking each as a word read unsigned.
+                // The roster states what each operand position reads, and a monus held as a length reads its operands as lengths, its emission taking each as a word read unsigned.
                 Node::LetIntrinsic {
                     op, args, result, ..
                 } => {

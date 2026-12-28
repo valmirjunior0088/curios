@@ -3,7 +3,7 @@ name = "curios-emit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios WebAssembly emission: lowering an optimized continuation module to a WebAssembly-GC module"
+description = "The Curios WebAssembly emission: an optimized continuation module written as a WebAssembly-GC module"
 
 [lints]
 workspace = true

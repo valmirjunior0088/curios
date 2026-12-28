@@ -922,7 +922,7 @@ fn shrunk_beside(
         next: deliver,
     });
     let misread = read(&mut module, built, main_return, flt());
-    // A branch's own target is bound around it, as lowering binds one.
+    // A branch's own target is bound around it, as explication binds one.
     let targets = match &misread {
         Node::Switch { cases, .. } => cases.values().map(|edge| edge.target).collect(),
         _ => Vec::new(),

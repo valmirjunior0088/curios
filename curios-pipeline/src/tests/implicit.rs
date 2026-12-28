@@ -246,7 +246,7 @@ fn a_structures_own_parameter_is_told_under_the_mark_it_is_declared_with() {
 
 #[test]
 fn bare_polymorphic_function_inserts_implicits_in_value_position() {
-    // Passing a bare `cat : (@T, List T, List T) -> List T` where an explicit `(List Nat, List Nat) -> List Nat` is expected: the check turnaround (`insert_implicits_on_check`) inserts the implicit `@T` and eta-expands over the explicit binders, so no hand-written `(l, r) => cat(l, r)` wrapper is needed. Lowers end-to-end — the eta-expansion is an ordinary closure over a saturated call.
+    // Passing a bare `cat : (@T, List T, List T) -> List T` where an explicit `(List Nat, List Nat) -> List Nat` is expected: the check turnaround (`insert_implicits_on_check`) inserts the implicit `@T` and eta-expands over the explicit binders, so no hand-written `(l, r) => cat(l, r)` wrapper is needed. Compiles end-to-end — the eta-expansion is an ordinary closure over a saturated call.
     let source = r#"
         use /std/{List}
         use /std/{Nat}

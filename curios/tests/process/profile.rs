@@ -8,7 +8,7 @@ use {
     curios_elab::DECLARATION,
     curios_erase::{ERASE_ITEM, EVALUATE_ITEM},
     curios_parse::RUN_PARSER,
-    curios_pipeline::LOWER_FROM_ANF,
+    curios_pipeline::EMIT_FROM_ANF,
     curios_profile::test_support::*,
     curios_tracing::{OUTCOME, Outcome, QUESTION},
     std::{
@@ -250,18 +250,18 @@ fn staged(root: &Path, stream: &Path, rung: &str, program: &str) -> Output {
     child.wait_with_output().expect("the command is waited on")
 }
 
-// A rung before the back half is reached by the check, which stops where the verdicts stop: `core-elab` lowers nothing from ANF, where `anf`, which the back half opens with, does.
+// A rung before the back half is reached by the check, which stops where the verdicts stop: `core-elab` takes nothing past ANF, where `anf`, which the back half opens with, does.
 #[test]
 fn a_rung_before_the_back_half_is_answered_without_it() {
-    for (rung, lowered) in [("core-elab", 0), ("anf", 1)] {
+    for (rung, emitted) in [("core-elab", 0), ("anf", 1)] {
         let root = Temporary::new("profile", &format!("stage-{rung}"));
         let stream = root.join("stream.pftrace");
         let output = staged(&root, &stream, rung, PROGRAM);
         assert!(output.status.success(), "{output:?}");
 
         assert_eq!(
-            read(&stream).named(LOWER_FROM_ANF).count(),
-            lowered,
+            read(&stream).named(EMIT_FROM_ANF).count(),
+            emitted,
             "{rung}"
         );
     }

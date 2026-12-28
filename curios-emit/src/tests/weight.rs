@@ -1,4 +1,4 @@
-//! Every intrinsic's weight, read off its lowering: what one application emits over operands the representation analysis holds nothing of, weighed as [`Intrinsic::weight_of`] weighs instructions.
+//! Every intrinsic's weight, read off its emission: what one application emits over operands the representation analysis holds nothing of, weighed as [`Intrinsic::weight_of`] weighs instructions.
 
 use {
     crate::test_support::*,
@@ -295,7 +295,7 @@ fn emitted(module: &curios_cps::Module) -> usize {
 }
 
 #[test]
-fn every_intrinsic_weighs_what_its_lowering_emits() {
+fn every_intrinsic_weighs_what_is_emitted_for_it() {
     // Any row: `calling` reads a row operation over the row its own module declares.
     let wrong = every_intrinsic(curios_cps::RowId(0))
         .into_iter()

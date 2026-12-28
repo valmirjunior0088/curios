@@ -1,4 +1,4 @@
-//! Reachability pruning — the shrink-before-lower pass.
+//! Reachability pruning — the pass that shrinks a program before the back half compiles it.
 //!
 //! A linked program's item chain carries every item of its own and what its items and its entry reach of its scope; explicating them and running CPS's whole-module fixpoint over them is this stage's dominant cost, and CPS cannot recover the loss: item granularity dissolves into the entry's code at CPS conversion. A top-level item is kept where it is **reachable** — it binds something the entry block (or a kept item) transitively references — and dropped otherwise, whatever its evaluation may do: a program computes a top-level value the first time it reads it (`curios_explicate::explicate_module`), so one nothing reads it never computes.
 //!

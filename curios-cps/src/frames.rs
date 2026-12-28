@@ -6,7 +6,7 @@
 //!
 //! **A twin runs its function on the heap.** It is a copy of the function's own body taking one more parameter, the continuation `k` its answer goes to, and a return becomes a tail call of `k`. A call in it that may close the cycle goes to the heap, handing over the rest of the body as a closure, and a tail call does where what it may reach has a twin, handing `k` on; a call that closes no cycle stays native, its frame popped before the twin goes on. A continuation such a call resumes is lifted to a function bound where its `LetCont` stood, and so is each one such a function's body reaches outside itself, so the rest of the body after the call is a function, its scope the scope the continuation had, and a jump to it becomes a tail call; every other continuation stays one, a loop's among them. [`Module::twin`] names each function's twin, which is what a closure's heap entry enters.
 //!
-//! **A twin shares what its function defines.** The copy is of the body's own nodes, at fresh nodes and continuations and under the values the function binds, and it names each function the body defines where the body did: a function defined within a member is one function however deep it stands, entered natively or through its own twin whichever of the two made its closure, so a module's twins weigh what their functions' own bodies do. The emitter hands a closure its captures by name (`lower_atom`, `curios-emit/src/machine.rs`), and a twin binds every name its function does, where its function does.
+//! **A twin shares what its function defines.** The copy is of the body's own nodes, at fresh nodes and continuations and under the values the function binds, and it names each function the body defines where the body did: a function defined within a member is one function however deep it stands, entered natively or through its own twin whichever of the two made its closure, so a module's twins weigh what their functions' own bodies do. The emitter hands a closure its captures by name (`build_atom`, `curios-emit/src/machine.rs`), and a twin binds every name its function does, where its function does.
 //!
 //! **It runs after the rebuild in place.** A twin is a copy of a body the rebuild has proved, and a call runs it or its original, never both; the heap path moves no read past a write: a value live across a call is held by the continuation it hands on, which runs once, where the native frame held it, and a list a map reads again at each element is held by the map for its whole run on either path. So every rebuild keeps the conditions it was proved under on the native code, where the proof is exact.
 //!
@@ -277,7 +277,7 @@ pub fn bound_frames(module: &mut Module) {
     prune_unreachable(module);
 }
 
-/// Twin and guard the members of `component`, all copied before any is lowered or guarded, so no twin carries a guard of its own cycle.
+/// Twin and guard the members of `component`, all copied before any is rewritten or guarded, so no twin carries a guard of its own cycle.
 fn bound_component(
     module: &mut Module,
     cycles: &mut Cycles,
@@ -307,7 +307,7 @@ fn bound_component(
             cycles,
             moved: &mut moved,
         }
-        .lower(twins[&original]);
+        .rewrite(twins[&original]);
         for (original, copy) in moved {
             cycles.copied_node(original, copy);
         }
@@ -603,7 +603,7 @@ struct Walk {
     lifting: BTreeSet<ContinuationId>,
     /// Each continuation lifted so far, with the function bound in its place.
     lifted: BTreeMap<ContinuationId, FunctionId>,
-    /// The nodes left to lower, each with the return of the function it stands in.
+    /// The nodes left to rewrite, each with the return of the function it stands in.
     work: Vec<(NodeId, ContinuationId)>,
 }
 
@@ -644,13 +644,13 @@ struct Twin<'a> {
 }
 
 impl Twin<'_> {
-    /// Whether a call that may reach `reach` closes the cycle through [`Twin::original`], and so goes to the heap: it may reach a member of the cycle, each of which has its twin by the time one is lowered.
+    /// Whether a call that may reach `reach` closes the cycle through [`Twin::original`], and so goes to the heap: it may reach a member of the cycle, each of which has its twin by the time one is rewritten.
     fn closes(&self, reach: Reach) -> bool {
         self.cycles.within(self.original, reach)
     }
 
     /// Rewrite `twin`, a copy of [`Twin::original`], into the twin that runs it on the heap.
-    fn lower(mut self, twin: FunctionId) {
+    fn rewrite(mut self, twin: FunctionId) {
         let k = self.module.add_value(Some("k".to_string()));
         let (sentinel, body) = {
             let definition = &mut self.module[twin];
@@ -742,7 +742,7 @@ impl Twin<'_> {
         }
     }
 
-    /// Lower `node`, standing at `id` of the twin's body in the function whose return is `current`. A binding goes on to what it binds over, and a group of continuations binds those [`Walk::lifting`] holds as functions. A terminator is rewritten in place: a jump to a lifted continuation calls its function, a return calls `k`, a call that may close a cycle goes to the heap, anything resuming a lifted continuation or the return resumes a thin one that does either, and anything else stays as it is.
+    /// Rewrite `node`, standing at `id` of the twin's body in the function whose return is `current`. A binding goes on to what it binds over, and a group of continuations binds those [`Walk::lifting`] holds as functions. A terminator is rewritten in place: a jump to a lifted continuation calls its function, a return calls `k`, a call that may close a cycle goes to the heap, anything resuming a lifted continuation or the return resumes a thin one that does either, and anything else stays as it is.
     fn step(&mut self, id: NodeId, node: Node, current: ContinuationId, walk: &mut Walk) {
         let rewritten = match node {
             Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => {

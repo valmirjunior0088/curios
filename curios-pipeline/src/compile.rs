@@ -1,4 +1,4 @@
-//! The stage sequence itself: [`compile_entrypoint`] and the two halves it is assembled from — the type-checking prologue and the lowering back half — each observing every [`Stage`] it produces before moving past it.
+//! The stage sequence itself: [`compile_entrypoint`] and the two halves it is assembled from — the type-checking prologue and the back half — each observing every [`Stage`] it produces before moving past it.
 
 #[cfg(test)]
 pub mod test_support;
@@ -1089,7 +1089,7 @@ pub fn elaborate_entry<'s>(
 
 /// Everything [`compile_entrypoint`] decides *about* a program before it builds anything from it: lowered, elaborated, zonked, judged by the certifier, and **erased**, with a refusal from any of them reported as the compile path reports it. What a question about a program's correctness is answered by.
 ///
-/// **Erasure is a verdict, which is why the line is drawn under it rather than under the certifier.** It narrows every numeral into the erased carriers and refuses one that does not fit, and it hands the module to the erased representation's verifier, which rejects a value that evaluates itself, a mutual value group no forcing order satisfies among them. Stopping at the certifier would let `wonder` report a clean program that `run` then refuses, which is the one thing that query may not do. Below here nothing decides: `lower_from_anf` — private, so named here rather than linked — returns no `Result` at all.
+/// **Erasure is a verdict, which is why the line is drawn under it rather than under the certifier.** It narrows every numeral into the erased carriers and refuses one that does not fit, and it hands the module to the erased representation's verifier, which rejects a value that evaluates itself, a mutual value group no forcing order satisfies among them. Stopping at the certifier would let `wonder` report a clean program that `run` then refuses, which is the one thing that query may not do. Below here nothing decides: `emit_from_anf` — private, so named here rather than linked — returns no `Result` at all.
 ///
 /// The erased module is discarded. Producing it is the whole cost, and the caller wants the Core module. The program's lowering is told as soon as it is made, where `told` holds a [`ReadLowering`].
 pub fn check_entrypoint(
@@ -1163,7 +1163,7 @@ pub fn listened<'s, 'w: 's>(context: &mut Context<'s>, walked: Option<OnWalk<'w>
 /// What erasing an entered program came to: the module it links to, or what erasing it refused it for.
 type Erasure = Result<curios_anf::Module, CompileError>;
 
-/// A program entered: the unit its declarations are, and the term it closes with, elaborated, accepted by the certifier and erased through the certifier that accepted it ([`Entered::erased`]): what the lowering after it needs of the entry.
+/// A program entered: the unit its declarations are, and the term it closes with, elaborated, accepted by the certifier and erased through the certifier that accepted it ([`Entered::erased`]): what the back half needs of the entry.
 ///
 /// **A program's declarations are a unit, and its final term is compiled over it.** The declarations are kept between compilations as any unit's are — handed back by a cache where nothing they were compiled from moved, compiled over a baseline where something did — and the term is elaborated, judged and erased on every compile: it is no declaration, and has no name to be kept under.
 struct Entered {
@@ -1569,7 +1569,7 @@ pub enum Erases<'a> {
 
 /// The term `entry` closes the program with, over `scope`, the units before it and the unit of the program's declarations last, zonked and judged by the certifier; and, as `erases` states, erased and linked through the certifier that judged it, every refusal placed by `placing` over `predecessors`, the units before the text it came from.
 ///
-/// **One walk.** The certifier that judged the term is the one erasure reads it through, as a unit's is (`compile_lowered`): its environment borrows the scope built here, so it cannot leave this call, and what it erased can. The linked program's termination flags are marked here, from the record of every unit it was erased from, and nowhere else: erasure marks nothing, and nothing reads a flag before the back half lowers what this returns. See `curios_anf::Function::total`.
+/// **One walk.** The certifier that judged the term is the one erasure reads it through, as a unit's is (`compile_lowered`): its environment borrows the scope built here, so it cannot leave this call, and what it erased can. The linked program's termination flags are marked here, from the record of every unit it was erased from, and nowhere else: erasure marks nothing, and nothing reads a flag before the back half compiles what this returns. See `curios_anf::Function::total`.
 pub fn judged(
     judging: &Judging,
     (scope, predecessors): (Predecessors<'_>, Predecessors<'_>),
@@ -1716,14 +1716,14 @@ pub fn examine_entrypoint(
 }
 
 /// The back half of [`compile_entrypoint`]: from a verified erased module through optimization, explication into CPS, CPS optimization and the rebuild in place it settles, and wasm emission, observing every stage in order. Each works on the program whole, and no declaration is in hand, so a fault in one names the stage.
-pub fn lower_from_anf(
+pub fn emit_from_anf(
     mut anf_module: curios_anf::Module,
     observe: &mut dyn FnMut(Stage<'_>),
 ) -> (curios_wasm::Module, ForeignStore) {
-    profile!(LOWER_FROM_ANF);
+    profile!(EMIT_FROM_ANF);
     observe(Stage::Anf(&anf_module));
 
-    // Shrink before lowering: drop the items the program neither reaches nor runs for effect, so CPS's whole-module fixpoint sees only the live slice (see `curios_anf::optimize`). Not verified on entry: the link verified this very module.
+    // Shrink before anything is built: drop the items the program neither reaches nor runs for effect, so CPS's whole-module fixpoint sees only the live slice (see `curios_anf::optimize`). Not verified on entry: the link verified this very module.
     CompilerFault::during("the whole program, as Curios/ANF", || {
         curios_anf::optimize(&mut anf_module);
     });
@@ -2599,8 +2599,8 @@ impl TestProgram {
 /// The span a program's compile opens, from its parse to its wasm module.
 pub const COMPILE_ENTRYPOINT: &str = "compile_entrypoint";
 
-/// The span `lower_from_anf` opens: the back half, from the erased module to the emitted one.
-pub const LOWER_FROM_ANF: &str = "lower_from_anf";
+/// The span `emit_from_anf` opens: the back half, from the erased module to the emitted one.
+pub const EMIT_FROM_ANF: &str = "emit_from_anf";
 
 /// Compile the program `source` is through the full pipeline under `tail` to a wasm module, telling the caller what `told` asks for: every [`Stage`] in order, and the program's lowering where it reads one. Beside the program, a test tail answers the tests it schedules and every test in scope; one scheduling no test is judged and built no further.
 ///
@@ -2647,7 +2647,7 @@ pub fn compile_entrypoint(
             let anf_module = anf_module?;
 
             // What an embedder is handed is the rows the module imports, which the emitter knows as it writes them: a program asks for an implementation of what it reaches, so a row a dependency declares and nothing calls costs its consumers nothing — no module read, linked or carried in an executable.
-            Some(lower_from_anf(anf_module, observe))
+            Some(emit_from_anf(anf_module, observe))
         }
     };
 

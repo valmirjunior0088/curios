@@ -338,7 +338,7 @@ pub struct Function {
     ///
     /// **Every function of the definition's evaluation, nested ones included.** A record classifies a definition `Total` only where its own recursion ends, and closed over everything it mentions, so what the verdict says of the definition it says of each function its evaluation runs: its lambdas at any depth, the loops erasure builds to compute its intrinsics, and the closures computing it produced. A proof is the exception: its verdict is its check's, closed over nothing, and its function holds a stand-in, which calls nothing. It says nothing of a [`Role::Performance`] or of [`Role::Machinery`]: a description of an effect that runs forever is a total value.
     ///
-    /// **Marked on the sealed program, never by erasure.** Erasure leaves every flag false, so an erased form a unit files or the prelude archives carries none; the marks are made once, where the program the back half lowers meets the record of every unit it was erased from and of its entry, by [`Module::mark_total`](crate::Module::mark_total). Nothing reads the flag before then.
+    /// **Marked on the sealed program, never by erasure.** Erasure leaves every flag false, so an erased form a unit files or the prelude archives carries none; the marks are made once, where the program the back half compiles meets the record of every unit it was erased from and of its entry, by [`Module::mark_total`](crate::Module::mark_total). Nothing reads the flag before then.
     ///
     /// False is the safe reading and the default: a definition the certifier did not find total is `Partial`, and so is anything no record classifies.
     pub total: bool,

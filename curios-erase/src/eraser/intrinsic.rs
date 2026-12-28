@@ -1,6 +1,6 @@
 //! The intrinsic transcription: each Core intrinsic to its arena identity, shape for shape.
 //!
-//! No carrier is chosen here: `Bool` values and operations stay `Bool`-shaped, `Byte` stays `Byte`, `Handle` stays an opaque handle constant, and a packed binary's element is a `Byte` — every collapse onto a runtime carrier belongs to the lowering out of the representation. Type-level numerals cross whole, the erased carriers being unbounded too, and so does a dispatch key: nothing is narrowed here.
+//! No carrier is chosen here: `Bool` values and operations stay `Bool`-shaped, `Byte` stays `Byte`, `Handle` stays an opaque handle constant, and a packed binary's element is a `Byte` — every collapse onto a runtime carrier belongs to the stage that leaves the representation. Type-level numerals cross whole, the erased carriers being unbounded too, and so does a dispatch key: nothing is narrowed here.
 
 use {
     super::{Eraser, Outcome},
@@ -349,8 +349,8 @@ impl Eraser<'_> {
             }
             // Every operation the host performs is typed `Io`, so every one erases to a thunk: the operands are computed where the description is *built*, and the operation itself happens only when the description is forced. Nothing below changes what the host call is — only where it sits relative to the closure boundary.
             curios_core::Intrinsic::Latch => {
-                self.thunk(hint.or(Some("io/latch_new")), move |lowering| {
-                    Ok(lowering.bind(
+                self.thunk(hint.or(Some("io/latch_new")), move |eraser| {
+                    Ok(eraser.bind(
                         None,
                         curios_anf::Rhs::Cell {
                             operation: curios_anf::CellOperation::New,
@@ -362,29 +362,29 @@ impl Eraser<'_> {
             curios_core::Intrinsic::LatchTrip { .. } => {
                 let [latch] = places(computed(intrinsic));
                 let latch = emitted!(self.demanded(context, &latch)?);
-                self.thunk(hint.or(Some("io/latch_trip")), move |lowering| {
+                self.thunk(hint.or(Some("io/latch_trip")), move |eraser| {
                     // The latch holds no value of the program's, so tripping it fills its cell with the unit, and whether that was the first is read by nothing: a latch tripped twice is tripped.
-                    let proposed = lowering.unit();
-                    lowering.let_atom(curios_anf::Rhs::Cell {
+                    let proposed = eraser.unit();
+                    eraser.let_atom(curios_anf::Rhs::Cell {
                         operation: curios_anf::CellOperation::Fill,
                         operands: vec![latch, proposed],
                     });
 
-                    Ok(Outcome::Emitted(lowering.unit()))
+                    Ok(Outcome::Emitted(eraser.unit()))
                 })
             }
             curios_core::Intrinsic::LatchTripped { .. } => {
                 let [latch] = places(computed(intrinsic));
                 let latch = emitted!(self.demanded(context, &latch)?);
-                self.thunk(hint.or(Some("io/latch_tripped")), move |lowering| {
-                    Ok(Outcome::Emitted(lowering.tripped(latch)))
+                self.thunk(hint.or(Some("io/latch_tripped")), move |eraser| {
+                    Ok(Outcome::Emitted(eraser.tripped(latch)))
                 })
             }
             curios_core::Intrinsic::Box { .. } => {
                 let [value] = places(computed(intrinsic));
                 let value = emitted!(self.demanded(context, &value)?);
-                self.thunk(hint.or(Some("io/box_new")), move |lowering| {
-                    Ok(lowering.bind(
+                self.thunk(hint.or(Some("io/box_new")), move |eraser| {
+                    Ok(eraser.bind(
                         None,
                         curios_anf::Rhs::Box {
                             operation: curios_anf::BoxOperation::New,
@@ -396,8 +396,8 @@ impl Eraser<'_> {
             curios_core::Intrinsic::BoxGet { .. } => {
                 let [target] = places(computed(intrinsic));
                 let target = emitted!(self.demanded(context, &target)?);
-                self.thunk(hint.or(Some("io/box_get")), move |lowering| {
-                    Ok(lowering.bind(
+                self.thunk(hint.or(Some("io/box_get")), move |eraser| {
+                    Ok(eraser.bind(
                         None,
                         curios_anf::Rhs::Box {
                             operation: curios_anf::BoxOperation::Get,
@@ -410,8 +410,8 @@ impl Eraser<'_> {
                 let [target, value] = places(computed(intrinsic));
                 let target = emitted!(self.demanded(context, &target)?);
                 let value = emitted!(self.demanded(context, &value)?);
-                self.thunk(hint.or(Some("io/box_set")), move |lowering| {
-                    Ok(lowering.bind(
+                self.thunk(hint.or(Some("io/box_set")), move |eraser| {
+                    Ok(eraser.bind(
                         None,
                         curios_anf::Rhs::Box {
                             operation: curios_anf::BoxOperation::Set,
@@ -437,10 +437,8 @@ impl Eraser<'_> {
                 let action = emitted!(self.demanded(context, &action)?);
                 let continuation = emitted!(self.demanded(context, &continuation)?);
 
-                self.thunk(hint.or(Some("io/bind")), move |lowering| {
-                    Ok(Outcome::Emitted(
-                        lowering.perform_bind(action, continuation),
-                    ))
+                self.thunk(hint.or(Some("io/bind")), move |eraser| {
+                    Ok(Outcome::Emitted(eraser.perform_bind(action, continuation)))
                 })
             }
             // The description that suspends on `on` and `tripped`: its performance is the suspension, and whatever forced it decides what happens next.
@@ -451,9 +449,9 @@ impl Eraser<'_> {
                 let cancel = emitted!(self.demanded(context, &cancel)?);
                 let rest = emitted!(self.demanded(context, &rest)?);
 
-                self.thunk(hint.or(Some("io/suspend")), move |lowering| {
+                self.thunk(hint.or(Some("io/suspend")), move |eraser| {
                     Ok(Outcome::Emitted(
-                        lowering.perform_suspend(on, tripped, cancel, rest),
+                        eraser.perform_suspend(on, tripped, cancel, rest),
                     ))
                 })
             }
@@ -464,9 +462,9 @@ impl Eraser<'_> {
                 let done = emitted!(self.demanded(context, &done)?);
                 let suspended = emitted!(self.demanded(context, &suspended)?);
 
-                self.thunk(hint.or(Some("io/advance")), move |lowering| {
+                self.thunk(hint.or(Some("io/advance")), move |eraser| {
                     Ok(Outcome::Emitted(
-                        lowering.perform_advance(action, done, suspended),
+                        eraser.perform_advance(action, done, suspended),
                     ))
                 })
             }

@@ -204,7 +204,7 @@ fn the_entrys_parameter_stays_boxed_however_its_body_reads_it() {
     assert_eq!(representation(&module).values[&param], Storage::Boxed);
 }
 
-/// `escaping` is bound in the entry function and read arithmetically inside *another* function's body, so `curios-emit`'s `machine::lower` lambda-lifts it onto that function as a parameter of the same name. It is one value wherever it is read, so it is decided once, at the word its definition produces and its use in the callee demands, and the emitter declares the lifted parameter at that carrier.
+/// `escaping` is bound in the entry function and read arithmetically inside *another* function's body, so `curios-emit`'s `machine::build` lambda-lifts it onto that function as a parameter of the same name. It is one value wherever it is read, so it is decided once, at the word its definition produces and its use in the callee demands, and the emitter declares the lifted parameter at that carrier.
 #[test]
 fn a_value_free_in_another_function_is_held_at_its_own_carrier() {
     let mut module = Module::new();

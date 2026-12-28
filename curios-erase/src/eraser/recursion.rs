@@ -64,7 +64,7 @@ impl Eraser<'_> {
                 let (member, declaring) = match &**body {
                     curios_core::Subterm::Func(_) => {
                         let (function, declaring) =
-                            self.minting(declaring, |lowering| lowering.builder.reserve_function());
+                            self.minting(declaring, |eraser| eraser.builder.reserve_function());
                         self.names.functions.insert(function, (*name).into());
                         (Member::Function(function), declaring)
                     }
@@ -92,24 +92,23 @@ impl Eraser<'_> {
         for ((member, declaring), ((type_, body), name)) in
             classified.into_iter().zip(members.iter().zip(names))
         {
-            let (erased, _) = self.minting(declaring, |lowering| {
+            let (erased, _) = self.minting(declaring, |eraser| {
                 match member {
                     Member::Function(function) => {
                         let curios_core::Subterm::Func(func) = &**body else {
                             unreachable!("erase: a function member's body is a lambda")
                         };
                         let named = name.faithful().to_string();
-                        lowering.with_owner(named.clone(), |lowering| {
-                            lowering.define_lambda(context, function, func, type_, Some(&named))
+                        eraser.with_owner(named.clone(), |eraser| {
+                            eraser.define_lambda(context, function, func, type_, Some(&named))
                         })?;
                         functions.push(function);
                     }
                     Member::Computed(value) => {
-                        lowering.builder.open_block();
-                        let outcome = lowering.in_block(|lowering| {
-                            lowering.kept_operand(context, body, type_, None)
-                        })?;
-                        let init = lowering.seal(outcome);
+                        eraser.builder.open_block();
+                        let outcome = eraser
+                            .in_block(|eraser| eraser.kept_operand(context, body, type_, None))?;
+                        let init = eraser.seal(outcome);
                         values.push((value, init));
                     }
                 }

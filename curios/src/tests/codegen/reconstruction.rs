@@ -1,4 +1,4 @@
-//! Reconstruction disappears before lowering, and recursive transfers remain tail calls or loop backedges through raw and optimized Wasm.
+//! Reconstruction disappears before explication, and recursive transfers remain tail calls or loop backedges through raw and optimized Wasm.
 
 use {
     crate::test_support::*,

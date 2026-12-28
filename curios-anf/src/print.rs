@@ -1072,7 +1072,7 @@ fn grain_prefix(grain: &SequenceGrain) -> &'static str {
 
 // === Operation names =========================================================
 //
-// The table follows `/sys`'s own spelling, which is where a reader met these operations — `Nat/add`, `Byte/to_nat`, `Flt/of_le_bytes`. Core's printer (`curios-surface`'s `intrinsic_form`) hardcodes the same paths for the same reason: this is display text, not a name the compiler emits, so it reaches no `SyntaxRegistry` slot and no prelude declaration. `List/build`, which is what a list literal lowers to, has no `/sys` declaration to follow, and is spelled in the same style rather than left to leak a Rust variant name.
+// The table follows `/sys`'s own spelling, which is where a reader met these operations — `Nat/add`, `Byte/to_nat`, `Flt/of_le_bytes`. Core's printer (`curios-surface`'s `intrinsic_form`) hardcodes the same paths for the same reason: this is display text, not a name the compiler emits, so it reaches no `SyntaxRegistry` slot and no prelude declaration. `List/build`, which is what a list literal erases to, has no `/sys` declaration to follow, and is spelled in the same style rather than left to leak a Rust variant name.
 
 fn operation_name(operation: Operation) -> String {
     let name = match operation {

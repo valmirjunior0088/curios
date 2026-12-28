@@ -25,41 +25,41 @@ use {
 ///
 /// An entry that is `handed` a host call is a function of it ([`erase_program`]), and what it answers of that call is what the program performs.
 fn seal_entry(
-    mut lowering: Eraser<'_>,
+    mut eraser: Eraser<'_>,
     context: &mut Reader,
     (body, expected): (&curios_core::Term, &curios_core::Term),
     handed: Option<&Arc<ForeignFunction>>,
 ) -> Result<ErasedItem, Error> {
     profile!("seal_entry");
-    lowering.readings = Readings::default();
-    lowering.builder.open_block();
-    let outcome = lowering.with_owner("main".to_string(), |lowering| {
-        lowering.walk(context, body, expected, None)
+    eraser.readings = Readings::default();
+    eraser.builder.open_block();
+    let outcome = eraser.with_owner("main".to_string(), |eraser| {
+        eraser.walk(context, body, expected, None)
     })?;
     let outcome = match (outcome, handed) {
         (Outcome::Emitted(entry), Some(function)) => {
-            let (description, performed) = lowering.handed(context, entry, expected, function)?;
+            let (description, performed) = eraser.handed(context, entry, expected, function)?;
 
             force_entry(
-                &mut lowering,
+                &mut eraser,
                 context,
                 &performed,
                 Outcome::Emitted(description),
             )?
         }
-        (outcome, _) => force_entry(&mut lowering, context, expected, outcome)?,
+        (outcome, _) => force_entry(&mut eraser, context, expected, outcome)?,
     };
-    let entry = lowering.seal(outcome);
-    lowering.builder.set_entry(entry);
+    let entry = eraser.seal(outcome);
+    eraser.builder.set_entry(entry);
 
-    lowering.into_erased(&[])
+    eraser.into_erased(&[])
 }
 
 /// The entrypoint boundary: an `Io(T)` tail is a *description*, and the emitted `func/main` is the one place anything outside a description's own performance forces one, handing back what it yields — or the suspension it answers, surfaced for the host to wait on and advance ([`Eraser::yield_to_host`]).
 ///
 /// Nothing else in the language may: there is no eliminator from `Io(T)` to `T`, which is what makes every term of non-`Io` type pure by typing. The force is type-directed rather than unconditional so a non-`Io` tail erases unforced — the erasure unit tests state such tails directly. What makes it mandatory in production is `curios-pipeline`, which checks an authored tail against `Io({})` and a test program's against a function answering one. A program's meaning is the effects its description performs, so the unit it yields is read by no host ([`ENTRY`](curios_abi::ENTRY)).
 fn force_entry(
-    lowering: &mut Eraser<'_>,
+    eraser: &mut Eraser<'_>,
     context: &mut Reader,
     expected: &curios_core::Term,
     outcome: Outcome,
@@ -74,7 +74,7 @@ fn force_entry(
         return Ok(Outcome::Emitted(description));
     }
 
-    let answer = emitted!(lowering.bind(
+    let answer = emitted!(eraser.bind(
         None,
         curios_anf::Rhs::Apply {
             callee: description,
@@ -82,7 +82,7 @@ fn force_entry(
         },
     ));
 
-    Ok(Outcome::Emitted(lowering.yield_to_host(answer)))
+    Ok(Outcome::Emitted(eraser.yield_to_host(answer)))
 }
 
 /// A program erased and linked: one module holding what its entry reaches, and the functions of each linked item's evaluation.
@@ -103,14 +103,14 @@ impl ErasedProgram {
 
     /// Mark as total every function of the evaluation of an item whose every declared definition `certification` classifies `Total`, at every form — see [`curios_anf::Function::total`]. The certifier judged each definition at each assignment of its sorts, so its totality holds of each form; a group's members are judged as one, so a function of the group's item is marked only where all of them are total. A function of no item's evaluation keeps the conservative `false`: a performance, the machinery that runs one, and anything the entry erased to, which declares nothing a record classifies.
     ///
-    /// Run on the linked program, once per record of what it was erased from: every unit's in scope and the entry's own. An item's definitions are its unit's, so one record classifies them all. Nothing reads the flag before the back half lowers what this leaves.
+    /// Run on the linked program, once per record of what it was erased from: every unit's in scope and the entry's own. An item's definitions are its unit's, so one record classifies them all. Nothing reads the flag before the back half compiles what this leaves.
     ///
     /// **Asked by the names the program linked, never walked.** A record classifies every definition of its unit and a program links a few of them, so each linked item's names are asked of the record, and the record is read for what the program took of its unit.
     pub fn mark_total(&mut self, certification: &curios_core::Certification) {
         mark_evaluations_total(&mut self.module, &self.evaluating, certification);
     }
 
-    /// The finished erased module — what the back half of the pipeline lowers.
+    /// The finished erased module — what the back half of the pipeline compiles.
     pub fn into_module(self) -> curios_anf::Module {
         self.module
     }
@@ -146,7 +146,7 @@ pub fn erase_unit(
     })
 }
 
-/// [`erase_unit`] for a program: its module erased over its scope through `certifier`, the certifier that certified the program, its entry erased at the type it states, and the two linked with what they reach of the scope — the module whose `ErasedProgram::into_module` the back half lowers.
+/// [`erase_unit`] for a program: its module erased over its scope through `certifier`, the certifier that certified the program, its entry erased at the type it states, and the two linked with what they reach of the scope — the module whose `ErasedProgram::into_module` the back half compiles.
 ///
 /// **A host call no declaration states is `handed` to the entry, and made here.** Such an entry is a function of the call, typed as the row states it, so both checkers judge it as a function like any other, and no declaration a program could name states the row. Erasure makes the function the call is, applies the entry to it and performs what that answers.
 pub fn erase_program(
@@ -542,7 +542,7 @@ impl<'a> Asking<'a> {
 /// Erase one item, at one assignment of its sorts, into a form of its own: on a budget restored for it and under the constraints its universe context states.
 fn erase_item(
     reader: &mut Reader,
-    mut lowering: Eraser<'_>,
+    mut eraser: Eraser<'_>,
     (item, sorts): (&curios_core::Item, Sorts),
 ) -> Result<ErasedItem, Error> {
     // One span a form of an item, grouped by the item, as elaboration's `declaration` is: a unit's items cost what their own shapes do, and one averaged row cannot say which an erasure spends on.
@@ -550,9 +550,9 @@ fn erase_item(
     let at = at_sorts(item, sorts);
     reader.assume_universes(universe_context(&at));
     match &*at {
-        curios_core::Item::Def(definition) => lowering.erase_definition(reader, definition)?,
-        curios_core::Item::Rec(rec) => lowering.erase_rec_item(reader, rec)?,
-        curios_core::Item::Foreign(foreign) => lowering.erase_foreign(reader, foreign)?,
+        curios_core::Item::Def(definition) => eraser.erase_definition(reader, definition)?,
+        curios_core::Item::Rec(rec) => eraser.erase_rec_item(reader, rec)?,
+        curios_core::Item::Foreign(foreign) => eraser.erase_foreign(reader, foreign)?,
         // A former is a type, which erases to nothing a term holds.
         curios_core::Item::Nominal(_) => {}
     }
@@ -562,7 +562,7 @@ fn erase_item(
             true => term.clone(),
             false => curios_core::instantiate_qualities(term, &sorts.qualities()),
         };
-        lowering.erase_binding(
+        eraser.erase_binding(
             reader,
             constructor.name,
             &at_sorts(&constructor.type_),
@@ -573,12 +573,12 @@ fn erase_item(
     // The row of each registry entry the item declares is registered here, whether or not anything of the item constructs or matches it: every other item holds the row as an import of this one.
     for name in &names {
         if reader.struct_decl(name).is_some() {
-            lowering.struct_row(reader, (*name, Sorts::NONE))?;
+            eraser.struct_row(reader, (*name, Sorts::NONE))?;
         }
         if reader.induct_decl(name).is_some() {
-            lowering.induct_family(reader, (*name, Sorts::NONE))?;
+            eraser.induct_family(reader, (*name, Sorts::NONE))?;
         }
     }
 
-    lowering.into_erased(&names)
+    eraser.into_erased(&names)
 }

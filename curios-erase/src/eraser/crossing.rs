@@ -78,10 +78,10 @@ impl Eraser<'_> {
         });
         let symbol = name.faithful().to_string();
         let declaring = curios_anf::Declaring::of(Some(*path));
-        let (called, _) = self.minting(Some(declaring), |lowering| {
-            lowering.with_owner(symbol.clone(), |lowering| {
+        let (called, _) = self.minting(Some(declaring), |eraser| {
+            eraser.with_owner(symbol.clone(), |eraser| {
                 context.scoped(|context| {
-                    lowering.host_function(context, &symbol, &foreign.signature, &function)
+                    eraser.host_function(context, &symbol, &foreign.signature, &function)
                 })
             })
         });
@@ -209,13 +209,13 @@ impl Eraser<'_> {
         family: OptionFamily,
     ) -> curios_anf::Atom {
         let value = self.builder.value(None);
-        let held = self.block(|lowering| {
-            lowering.let_atom(curios_anf::Rhs::Sequence {
+        let held = self.block(|eraser| {
+            eraser.let_atom(curios_anf::Rhs::Sequence {
                 operation: curios_anf::SequenceOp::ListBuild,
                 operands: vec![curios_anf::Atom::Value(value)],
             })
         });
-        let empty = self.block(|lowering| lowering.empty_list());
+        let empty = self.block(|eraser| eraser.empty_list());
 
         self.let_atom(curios_anf::Rhs::MatchVariant {
             family: family.id,
@@ -233,14 +233,14 @@ impl Eraser<'_> {
     fn option_crossed(&mut self, list: curios_anf::Atom, family: OptionFamily) -> curios_anf::Atom {
         let element = self.builder.value(None);
         let suffix = self.builder.value(None);
-        let empty = self.block(|lowering| {
-            lowering.let_atom(curios_anf::Rhs::Construct {
+        let empty = self.block(|eraser| {
+            eraser.let_atom(curios_anf::Rhs::Construct {
                 constructor: family.none,
                 fields: Vec::new(),
             })
         });
-        let held = self.block(|lowering| {
-            lowering.let_atom(curios_anf::Rhs::Construct {
+        let held = self.block(|eraser| {
+            eraser.let_atom(curios_anf::Rhs::Construct {
                 constructor: family.some,
                 fields: vec![curios_anf::Atom::Value(element)],
             })
@@ -305,33 +305,32 @@ impl Eraser<'_> {
             .collect::<Vec<_>>();
         let token = self.builder.value(None);
         let cut = self.builder.value(None);
-        let body = self.block(|lowering| {
-            lowering.description(name, |lowering| {
+        let body = self.block(|eraser| {
+            eraser.description(name, |eraser| {
                 let arguments = parameters
                     .iter()
                     .chain([&token, &cut])
                     .map(|&value| curios_anf::Atom::Value(value))
                     .collect();
-                let reply = lowering.let_atom(curios_anf::Rhs::Foreign {
+                let reply = eraser.let_atom(curios_anf::Rhs::Foreign {
                     foreign,
                     operands: arguments,
                 });
                 let lane = match results.len() {
                     0 => reply,
-                    width => lowering.field(reply, width + 1, width),
+                    width => eraser.field(reply, width + 1, width),
                 };
-                let element = lowering.builder.value(None);
-                let suffix = lowering.builder.value(None);
-                let answered =
-                    lowering.block(|lowering| lowering.answered(reply, results, crossed));
-                let pending = lowering.block(|lowering| {
-                    lowering.let_atom(curios_anf::Rhs::Suspension {
+                let element = eraser.builder.value(None);
+                let suffix = eraser.builder.value(None);
+                let answered = eraser.block(|eraser| eraser.answered(reply, results, crossed));
+                let pending = eraser.block(|eraser| {
+                    eraser.let_atom(curios_anf::Rhs::Suspension {
                         operation: curios_anf::SuspensionOperation::Later,
                         operands: vec![lane, curios_anf::Atom::Function(again)],
                     })
                 });
 
-                lowering.let_atom(curios_anf::Rhs::UnconsSequence {
+                eraser.let_atom(curios_anf::Rhs::UnconsSequence {
                     grain: curios_anf::SequenceGrain::List,
                     scrutinee: lane,
                     empty: answered,
@@ -352,14 +351,14 @@ impl Eraser<'_> {
 
         let token = self.builder.value(None);
         let cut = self.builder.value(None);
-        let body = self.block(|lowering| {
+        let body = self.block(|eraser| {
             let fillers = params
                 .iter()
-                .map(|&wire| lowering.filler(wire))
+                .map(|&wire| eraser.filler(wire))
                 .chain([curios_anf::Atom::Value(token), curios_anf::Atom::Value(cut)])
                 .collect();
 
-            lowering.applied(curios_anf::Atom::Function(step), fillers)
+            eraser.applied(curios_anf::Atom::Function(step), fillers)
         });
         self.builder
             .define_function(again, Some(format!("{name}/again")), vec![token, cut], body);

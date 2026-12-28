@@ -373,7 +373,7 @@ fn a_hole_where_a_congruences_function_belongs_reports_as_a_goal_with_its_obliga
 
 #[test]
 fn typecheck_rejects_a_goal() {
-    // `zonk` is included in the fast path, so a written goal is still reported — type-checking is fully validated even though lowering is skipped.
+    // `zonk` is included in the fast path, so a written goal is still reported — type-checking is fully validated even though nothing is compiled past it.
     let error = typecheck(
         r#"
         use /std/{Nat}

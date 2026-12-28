@@ -293,7 +293,7 @@ fn a_bounded_plan_includes_nested_captures_and_rejects_the_first_excess_node() {
 }
 
 #[test]
-fn a_plan_weighs_an_intrinsic_by_what_its_lowering_emits() {
+fn a_plan_weighs_an_intrinsic_by_what_is_emitted_for_it() {
     let mut module = Module::default();
     let read = module.reserve_function();
     let read_return = module.reserve_continuation();

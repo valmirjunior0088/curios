@@ -3,7 +3,7 @@
 use super::test_support::*;
 
 #[test]
-fn let_bound_tuple_with_an_effectful_field_lowers() {
+fn let_bound_tuple_with_an_effectful_field_compiles() {
     // A `let` bound to a tuple one of whose fields is an opaque foreign call: the field cannot be explicated in a pure-name position, so the binding must take the CPS join-block path in explication; a purity classification reading the head alone would explicate the whole `let` as pure and panic the compiler on the field's host intrinsic. The field stays the call itself — a description the projection then forces — so the effectful term is still what the tuple carries.
     let source = r#"
         foreign frobnicate(Nat) -> Nat;

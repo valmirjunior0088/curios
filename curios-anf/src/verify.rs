@@ -279,7 +279,7 @@ impl<'m> Verifier<'m> {
             }
         };
 
-        // A program is what a back end lowers, and an import is a name nothing in it defines.
+        // A program is what the back half compiles, and an import is a name nothing in it defines.
         if let (Entry::Required, false) = (entry, self.module.imports().is_empty()) {
             return Err(fault(
                 StructuralRule::UnresolvedImport,

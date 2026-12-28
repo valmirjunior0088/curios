@@ -269,7 +269,7 @@ impl Scopes {
     }
 }
 
-/// The functions that hand their results back alike. A call whose return continuation is its function's own sentinel lowers to `return_call`, which requires the callee's results to match the caller's exactly, and agreement is symmetric: a function is decided together with everything it tail-calls and with everything that tail-calls it, however the edges point, so the classes are the undirected connected components of the tail-call graph.
+/// The functions that hand their results back alike. A call whose return continuation is its function's own sentinel is emitted as `return_call`, which requires the callee's results to match the caller's exactly, and agreement is symmetric: a function is decided together with everything it tail-calls and with everything that tail-calls it, however the edges point, so the classes are the undirected connected components of the tail-call graph.
 ///
 /// **A class whose results something else fixes is fixed.** A member ending in a tail call through a closure returns at the closure type's one uniform result; one ending in a tail foreign call, cell or box operation or call-shaped intrinsic falls through to the return with what that operation produces; the entry answers the host, and is pinned explicitly because, having no call sites of its own, it would otherwise inherit a class's decision through a tail call; and an escaping member is reached by its closure wrapper's tail call at the shared `clsr/{arity}` type. Nothing deciding a result may re-key such a class.
 pub struct TailClasses {
@@ -383,7 +383,7 @@ pub fn return_edges(node: &Node, sentinel: ContinuationId) -> Vec<&Edge> {
 
 /// What transfers into each continuation: the known function whose call resumes there, or `None` for an entry that is anything else — a call through a closure, an operation delivering its result, a jump.
 ///
-/// Read by every pass that changes what a continuation's parameter holds, because the change is right only where it is right for every entry. `split_returns` widens a resume to several results only when each entry is a call it rewrites, and `uncurry_returns` has a resume expect an applied answer rather than a closure on the same condition. Judging a resume by the one call being rewritten would miss the joins a `match` lowers to — one parser called, another jumped in as a closure — rewriting them for the call and feeding the jumped closure to code reading an answer.
+/// Read by every pass that changes what a continuation's parameter holds, because the change is right only where it is right for every entry. `split_returns` widens a resume to several results only when each entry is a call it rewrites, and `uncurry_returns` has a resume expect an applied answer rather than a closure on the same condition. Judging a resume by the one call being rewritten would miss the joins a `match` becomes — one parser called, another jumped in as a closure — rewriting them for the call and feeding the jumped closure to code reading an answer.
 pub fn continuation_entries(module: &Module) -> BTreeMap<ContinuationId, Vec<Option<FunctionId>>> {
     let mut output = BTreeMap::<ContinuationId, Vec<Option<FunctionId>>>::new();
     for (_, node) in module.live_nodes() {

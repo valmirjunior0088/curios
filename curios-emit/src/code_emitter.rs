@@ -16,7 +16,7 @@ struct Dest<'a> {
     local: curios_wasm::LocalName,
 }
 
-/// A sequence window lowering's helpers: the shared `slice`, and the normalisation its result owes — `Some` exactly for `Bytes`, whose small values ride the i31 and whose every producer therefore answers through `$bytes/norm`.
+/// The helpers a sequence window is emitted over: the shared `slice`, and the normalisation its result owes — `Some` exactly for `Bytes`, whose small values ride the i31 and whose every producer therefore answers through `$bytes/norm`.
 struct WindowFuncs {
     slice: curios_wasm::FuncName,
     norm: Option<curios_wasm::FuncName>,
@@ -145,7 +145,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower a one-operand numeric op: load the operand, apply `instr`, store the result the way its local holds it.
+    /// Emit a one-operand numeric op: load the operand, apply `instr`, store the result the way its local holds it.
     fn emit_unary_op(
         &mut self,
         dest: &Dest<'_>,
@@ -158,7 +158,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &intrinsic.result_repr());
     }
 
-    /// Lower `Int/to_nat`: the reference as it is, `Nat` and `Int` sharing one runtime form, once it is found not negative. The evidence the conversion carries rules a negative one out, so a refusal is the compiler's fault, and it is kept because the number handed on would otherwise be no `Nat`. A word a register holds is a natural already.
+    /// Emit `Int/to_nat`: the reference as it is, `Nat` and `Int` sharing one runtime form, once it is found not negative. The evidence the conversion carries rules a negative one out, so a refusal is the compiler's fault, and it is kept because the number handed on would otherwise be no `Nat`. A word a register holds is a natural already.
     fn emit_int_to_nat(&mut self, dest: &Dest<'_>, name: &EmissionValueName) {
         let operand = self.operand(name);
         if let Operand::Reference(_) = &operand {
@@ -194,7 +194,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &curios_cps::Repr::Ref);
     }
 
-    /// Lower `Byte/of_nat`: the number as a word, once it is found to be below `256`. The evidence the conversion carries rules any other out, so a refusal is the compiler's fault, as [`CodeEmitter::emit_int_to_nat`]'s is. A number past a word is read as the greatest one, which is refused with the rest.
+    /// Emit `Byte/of_nat`: the number as a word, once it is found to be below `256`. The evidence the conversion carries rules any other out, so a refusal is the compiler's fault, as [`CodeEmitter::emit_int_to_nat`]'s is. A number past a word is read as the greatest one, which is refused with the rest.
     fn emit_nat_to_byte(
         &mut self,
         dest: &Dest<'_>,
@@ -220,7 +220,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &intrinsic.result_repr());
     }
 
-    /// Lower a `Flt`-to-`Nat` or `Flt`-to-`Int` narrowing: refuse outside the domain the carried evidence states, then truncate — through `i32.trunc_f64_s` into an i31 when the result lands inside it, and through `big/of_f64` when it does not.
+    /// Emit a `Flt`-to-`Nat` or `Flt`-to-`Int` narrowing: refuse outside the domain the carried evidence states, then truncate — through `i32.trunc_f64_s` into an i31 when the result lands inside it, and through `big/of_f64` when it does not.
     ///
     /// The domain is `[0, inf)` for a `Nat` and the finite floats for an `Int`. The evidence rules everything else out, so a refusal is the compiler's fault; it is kept because the truncating instructions would otherwise stop the program with the engine's trap, naming nothing. Every comparison is false at a NaN, so the same guard refuses one. Both carriers share the small window `(-2³⁰ - 1, 2³⁰)`, since a `Nat` in the domain already lies above its floor.
     fn emit_flt_narrowing(
@@ -279,7 +279,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &intrinsic.result_repr());
     }
 
-    /// Lower a two-operand numeric op: load each operand at its declared representation, apply `instr`, store the result the way its local holds it.
+    /// Emit a two-operand numeric op: load each operand at its declared representation, apply `instr`, store the result the way its local holds it.
     fn emit_binary_op(
         &mut self,
         dest: &Dest<'_>,
@@ -294,7 +294,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &intrinsic.result_repr());
     }
 
-    /// Lower a float operation whose every answer but a NaN's WebAssembly computes as the model does: apply `apply` to the operands, and when the result is a NaN — `r != r`, which reads no bits — answer `flt/nan` of the operands instead, so the engine's own NaN never reaches the program. A unary operation hands the helper its operand twice, and a difference its subtrahend negated, since the model's difference is the sum with it negated.
+    /// Emit a float operation whose every answer but a NaN's WebAssembly computes as the model does: apply `apply` to the operands, and when the result is a NaN — `r != r`, which reads no bits — answer `flt/nan` of the operands instead, so the engine's own NaN never reaches the program. A unary operation hands the helper its operand twice, and a difference its subtrahend negated, since the model's difference is the sum with it negated.
     fn emit_flt_checked(
         &mut self,
         dest: &Dest<'_>,
@@ -374,7 +374,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Emit `fast` when every operand is an i31 and `slow` otherwise, each leaving one `result`. With no operand to test — every one a register-held word — `fast` is the whole lowering.
+    /// Emit `fast` when every operand is an i31 and `slow` otherwise, each leaving one `result`. With no operand to test — every one a register-held word — `fast` is the whole emission.
     fn emit_split(
         &mut self,
         operands: &[&Operand],
@@ -456,7 +456,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Lower a two-operand `Nat` or `Int` operation: `fast` computes on the two operands' `i32` values when both are i31s and `finish` boxes what it leaves; otherwise both references go to `slow`, which ends in the helper call.
+    /// Emit a two-operand `Nat` or `Int` operation: `fast` computes on the two operands' `i32` values when both are i31s and `finish` boxes what it leaves; otherwise both references go to `slow`, which ends in the helper call.
     fn emit_arith(
         &mut self,
         dest: &Dest<'_>,
@@ -487,7 +487,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         finish: Fast,
         slow: Vec<curios_wasm::Instr>,
     ) {
-        // A word-held result and a length-held one alike: what reaches here into a length is a word, a length's own operations lowering apart.
+        // A word-held result and a length-held one alike: what reaches here into a length is a word, a length's own operations being emitted apart.
         match self.context.table().raw_carrier(dest.value_name) {
             Some(curios_cps::Repr::Nat | curios_cps::Repr::Length) => {
                 let fast = match finish {
@@ -522,7 +522,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Lower a `Nat` or `Int` comparison: the machine comparison `fast` on two i31s, and otherwise `big/cmp`'s `-1`, `0` or `1` against zero through `against`. Signed on both carriers, since an i31 is read signed.
+    /// Emit a `Nat` or `Int` comparison: the machine comparison `fast` on two i31s, and otherwise `big/cmp`'s `-1`, `0` or `1` against zero through `against`. Signed on both carriers, since an i31 is read signed.
     fn emit_compare(
         &mut self,
         dest: &Dest<'_>,
@@ -555,7 +555,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &curios_cps::Repr::Nat);
     }
 
-    /// Lower an `Int`'s magnitude: an i31 is its own or its negation's, which leaves the i31 at `-2³⁰` alone and is boxed there, and a boxed value is itself or what `big/add` under its flip takes it from zero to, by `big/cmp`'s reading of its sign.
+    /// Emit an `Int`'s magnitude: an i31 is its own or its negation's, which leaves the i31 at `-2³⁰` alone and is boxed there, and a boxed value is itself or what `big/add` under its flip takes it from zero to, by `big/cmp`'s reading of its sign.
     fn emit_magnitude(&mut self, dest: &Dest<'_>, operand: &EmissionValueName) {
         let operand = self.operand(operand);
         let zero = || vec![curios_wasm::Instr::I32Const { value: 0 }];
@@ -602,7 +602,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_settled(dest, &[&operand], fast, Fast::Wide32, slow);
     }
 
-    /// Lower a zero test: an i31 compares, and a boxed value is never zero.
+    /// Emit a zero test: an i31 compares, and a boxed value is never zero.
     fn emit_eqz(&mut self, dest: &Dest<'_>, operand: &EmissionValueName) {
         let operand = self.operand(operand);
         let fast = operand
@@ -620,7 +620,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &curios_cps::Repr::Nat);
     }
 
-    /// Lower a conversion to `Flt`: an i31 converts exactly, and a boxed value through `big/to_f64`, which rounds as the model does.
+    /// Emit a conversion to `Flt`: an i31 converts exactly, and a boxed value through `big/to_f64`, which rounds as the model does.
     fn emit_to_flt(&mut self, dest: &Dest<'_>, operand: &EmissionValueName) {
         let operand = self.operand(operand);
         let fast = operand
@@ -643,7 +643,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &curios_cps::Repr::Flt);
     }
 
-    /// Lower a left shift. The fast path shifts in 64 bits when the count is below 32, where any i31 shifted stays inside an `i64`; a larger count, like a boxed operand, goes to `big/shl` with a 64-bit count, refusing a nonzero result beyond the limb array's capacity.
+    /// Emit a left shift. The fast path shifts in 64 bits when the count is below 32, where any i31 shifted stays inside an `i64`; a larger count, like a boxed operand, goes to `big/shl` with a 64-bit count, refusing a nonzero result beyond the limb array's capacity.
     fn emit_shift_left(
         &mut self,
         dest: &Dest<'_>,
@@ -688,7 +688,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &curios_cps::Repr::Ref);
     }
 
-    /// Lower a power: `big/pow` over the base as a reference and the exponent as a 64-bit count, at every size. Squaring has no fast path worth a test of its operands, and the helper answers an i31 where the power is one.
+    /// Emit a power: `big/pow` over the base as a reference and the exponent as a 64-bit count, at every size. Squaring has no fast path worth a test of its operands, and the helper answers an i31 where the power is one.
     fn emit_power(
         &mut self,
         dest: &Dest<'_>,
@@ -708,7 +708,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &curios_cps::Repr::Ref);
     }
 
-    /// Lower a right shift, the floor of the value over a power of two. On an i31 the count clamps to 31 — any i31 shifted that far is already its sign — so one `i32.shr_s` decides every count.
+    /// Emit a right shift, the floor of the value over a power of two. On an i31 the count clamps to 31 — any i31 shifted that far is already its sign — so one `i32.shr_s` decides every count.
     fn emit_shift_right(
         &mut self,
         dest: &Dest<'_>,
@@ -759,7 +759,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_settled(dest, &[&value, &count], fast, Fast::Small, slow);
     }
 
-    /// Lower one half of a `Nat` division: `i32.div_u` or `i32.rem_u` on two i31s, and where the divisor is a literal `2ᵏ` the right shift by `k` or the mask of the `k` low bits it is ([`CodeEmitter::emit_power_divided`]); `big/div` or `big/rem` past the i31, whatever the divisor.
+    /// Emit one half of a `Nat` division: `i32.div_u` or `i32.rem_u` on two i31s, and where the divisor is a literal `2ᵏ` the right shift by `k` or the mask of the `k` low bits it is ([`CodeEmitter::emit_power_divided`]); `big/div` or `big/rem` past the i31, whatever the divisor.
     fn emit_divided(
         &mut self,
         dest: &Dest<'_>,
@@ -787,7 +787,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         );
     }
 
-    /// Lower one half of an `Int` division: where the divisor is a positive literal `2ᵏ`, the arithmetic shift or the mask it is ([`CodeEmitter::emit_power_divided`]); otherwise `i32.div_s` or `i32.rem_s` on two i31s stepped to Euclid's, and `big/div` or `big/rem` past the i31.
+    /// Emit one half of an `Int` division: where the divisor is a positive literal `2ᵏ`, the arithmetic shift or the mask it is ([`CodeEmitter::emit_power_divided`]); otherwise `i32.div_s` or `i32.rem_s` on two i31s stepped to Euclid's, and `big/div` or `big/rem` past the i31.
     fn emit_int_divided(
         &mut self,
         dest: &Dest<'_>,
@@ -885,7 +885,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Lower one half of a division by the literal `2ᵏ`: on two i31s, the quotient is the shift by `k` the carrier's `shift` is — logical at `Nat`, arithmetic at `Int`, whose Euclid's quotient by a positive divisor is the floor — and the remainder the mask of the `k` low bits at both, a word's own instructions where a division is a long one; past the i31, the division's own helpers.
+    /// Emit one half of a division by the literal `2ᵏ`: on two i31s, the quotient is the shift by `k` the carrier's `shift` is — logical at `Nat`, arithmetic at `Int`, whose Euclid's quotient by a positive divisor is the floor — and the remainder the mask of the `k` low bits at both, a word's own instructions where a division is a long one; past the i31, the division's own helpers.
     fn emit_power_divided(
         &mut self,
         dest: &Dest<'_>,
@@ -939,7 +939,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Lower a bitwise combination: two i31s combine as machine words, since they agree on every bit above bit 30 and so does any combination of them, and anything else goes to `big/bitwise`.
+    /// Emit a bitwise combination: two i31s combine as machine words, since they agree on every bit above bit 30 and so does any combination of them, and anything else goes to `big/bitwise`.
     fn emit_bitwise(
         &mut self,
         dest: &Dest<'_>,
@@ -1117,7 +1117,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         instrs
     }
 
-    /// Lower an n-ary list concat: the empty case is an empty leaf, a single operand is an alias, and longer runs fold pairs left-leaning through `result_local` — n−1 nodes, no copying.
+    /// Emit an n-ary list concat: the empty case is an empty leaf, a single operand is an alias, and longer runs fold pairs left-leaning through `result_local` — n−1 nodes, no copying.
     fn emit_list_concat(
         &mut self,
         result_local: &curios_wasm::LocalName,
@@ -1158,7 +1158,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Lower a list append: a fresh one-element leaf on the right of one node, so a list built an element at a time is O(1) a step.
+    /// Emit a list append: a fresh one-element leaf on the right of one node, so a list built an element at a time is O(1) a step.
     fn emit_list_append(
         &mut self,
         result_local: &curios_wasm::LocalName,
@@ -1197,7 +1197,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower a rope slice: one call to the shared `slice` helper — a window (`view`) over the source, O(1) over a flat-available base, with the bounds trap, the forcing of an uncached base and the read-through invariant maintained inside the helper.
+    /// Emit a rope slice: one call to the shared `slice` helper — a window (`view`) over the source, O(1) over a flat-available base, with the bounds trap, the forcing of an uncached base and the read-through invariant maintained inside the helper.
     fn emit_rope_slice(
         &mut self,
         result_local: &curios_wasm::LocalName,
@@ -1223,7 +1223,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
     /// A suffix: the same helper as a window, with the count the *rope* decides rather than one an operand supplied.
     ///
-    /// **This is the only place a compiler-emitted window's extent is derived, and it derives it from the value.** Every window the compiler emits is a suffix — explication's peel is the sole producer — and deriving `len - start` in each lowering would be an agreement between two crates rather than a fact about the rope. A start past the end underflows the subtraction, and the slice helper refuses the window whatever the count came out as, since it tests the start against the length first.
+    /// **This is the only place a compiler-emitted window's extent is derived, and it derives it from the value.** Every window the compiler emits is a suffix — explication's peel is the sole producer — and deriving `len - start` in each operation's emission would be an agreement between two crates rather than a fact about the rope. A start past the end underflows the subtraction, and the slice helper refuses the window whatever the count came out as, since it tests the start against the length first.
     fn emit_rope_rest(
         &mut self,
         result_local: &curios_wasm::LocalName,
@@ -1261,7 +1261,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Lower a packed length with the immediate split: an i31 answers its length field's shift, a rope its length struct field. The test replaces the box call a helper entry would pay, and no memory is touched on the immediate arm.
+    /// Emit a packed length with the immediate split: an i31 answers its length field's shift, a rope its length struct field. The test replaces the box call a helper entry would pay, and no memory is touched on the immediate arm.
     fn emit_bytes_len(&mut self, carrier: &'a EmissionValueName) {
         let len_shift = ImmediateLayout::new().len_shift;
         let rope = self.context.table().bytes_rope();
@@ -1292,7 +1292,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower a packed element read with the immediate split: an i31 answers by shift and mask — the bounds refusal first, as the helper's is — and a rope takes the leaf split in front of the shared helper. On an immediate key this is the whole read: no call, no load, no allocation. Inside a loop the read keeps the run it last resolved ([`Self::memoized_read`]), the immediate split standing behind that comparison.
+    /// Emit a packed element read with the immediate split: an i31 answers by shift and mask — the bounds refusal first, as the helper's is — and a rope takes the leaf split in front of the shared helper. On an immediate key this is the whole read: no call, no load, no allocation. Inside a loop the read keeps the run it last resolved ([`Self::memoized_read`]), the immediate split standing behind that comparison.
     fn emit_bytes_get(&mut self, carrier: &'a EmissionValueName, index: &'a EmissionValueName) {
         let len_shift = ImmediateLayout::new().len_shift;
         let rope = self.context.table().bytes_rope();
@@ -1391,7 +1391,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower an element read inside a natural loop: the site keeps, in locals of its own, the rope it last resolved, that rope's flat payload, its run's length and where the run starts in the payload, and a read of the same rope compares the index with the length and loads the element. A list's version is told by its type, and the payload it holds is loaded off it and read, with nothing kept; one that handed its payload on takes `slow`. Another rope is resolved by the shared `resolve` helper, which answers where its run already lies flat, without forcing — a leaf's payload, a flattened node's cache, a view's base payload at its offset — and the site keeps that and reads; a node never flattened takes `slow`, the shared `read` helper, which reads it as [A read of a run answers from a part already flat](../README.md#a-read-of-a-run-answers-from-a-part-already-flat) states, and the site forgets what it kept. `immediate` is the arm a value that is not a rope takes, behind the comparison: a `Bytes` read's i31 split.
+    /// Emit an element read inside a natural loop: the site keeps, in locals of its own, the rope it last resolved, that rope's flat payload, its run's length and where the run starts in the payload, and a read of the same rope compares the index with the length and loads the element. A list's version is told by its type, and the payload it holds is loaded off it and read, with nothing kept; one that handed its payload on takes `slow`. Another rope is resolved by the shared `resolve` helper, which answers where its run already lies flat, without forcing — a leaf's payload, a flattened node's cache, a view's base payload at its offset — and the site keeps that and reads; a node never flattened takes `slow`, the shared `read` helper, which reads it as [A read of a run answers from a part already flat](../README.md#a-read-of-a-run-answers-from-a-part-already-flat) states, and the site forgets what it kept. `immediate` is the arm a value that is not a rope takes, behind the comparison: a `Bytes` read's i31 split.
     ///
     /// A node never flattened has no flat run to keep, so a read of one takes `slow`. The site remembers the node and flattens it once it has read an eighth of its length there, and the next read is answered from the run it then keeps. So a walk over a run joined of two pays one flattening after an eighth of itself in calls, and a loop that reads each node it makes a few times, as one that grows a list and looks at an end of it does, copies at most eight elements for each read, which is less than the read's own call costs.
     ///
@@ -1617,7 +1617,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         ]
     }
 
-    /// Lower a packed equality with the immediate split: two immediates compare as one `i32` equality — small-canonical means equal values are bit-identical — a mixed pair is unequal by construction, since a canonical rope lies past the envelope and an immediate inside it, and two ropes pay the shared helper.
+    /// Emit a packed equality with the immediate split: two immediates compare as one `i32` equality — small-canonical means equal values are bit-identical — a mixed pair is unequal by construction, since a canonical rope lies past the envelope and an immediate inside it, and two ropes pay the shared helper.
     fn emit_bytes_eql(&mut self, left: &'a EmissionValueName, right: &'a EmissionValueName) {
         let rope = self.context.table().bytes_rope();
         let eql = self.context.table().bytes_eql_func();
@@ -1670,9 +1670,9 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower a packed concatenation with the immediate split, pair by pair from the left. Two immediates whose lengths together fit the envelope join by arithmetic — the right payload shifted past the left's elements, the two lengths summed — and allocate nothing; every other pair is the shared `$bytes/join`'s, one piece where the two are short and a node otherwise. No operand is the empty immediate, and one is itself, already canonical.
+    /// Emit a packed concatenation with the immediate split, pair by pair from the left. Two immediates whose lengths together fit the envelope join by arithmetic — the right payload shifted past the left's elements, the two lengths summed — and allocate nothing; every other pair is the shared `$bytes/join`'s, one piece where the two are short and a node otherwise. No operand is the empty immediate, and one is itself, already canonical.
     ///
-    /// **The split is here for what a cons costs.** `0x[h, ..t]` is a chunk of one concatenated with `t`, so a short run built from the front is this lowering once an element, and one that fits the immediate makes no call.
+    /// **The split is here for what a cons costs.** `0x[h, ..t]` is a chunk of one concatenated with `t`, so a short run built from the front is this emission once an element, and one that fits the immediate makes no call.
     fn emit_bytes_concat(
         &mut self,
         result_local: &curios_wasm::LocalName,
@@ -1788,7 +1788,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Lower a packed append with the immediate split. A base inside the envelope appends by arithmetic — mask the element, OR it at the next slot, bump the length — with no allocation at all; a full immediate and the byte, an immediate of one, are the shared `$bytes/join`'s, which writes the four into one piece; a rope base is `$bytes/push`'s. Neither result can fit the envelope, so no arm normalises.
+    /// Emit a packed append with the immediate split. A base inside the envelope appends by arithmetic — mask the element, OR it at the next slot, bump the length — with no allocation at all; a full immediate and the byte, an immediate of one, are the shared `$bytes/join`'s, which writes the four into one piece; a rope base is `$bytes/push`'s. Neither result can fit the envelope, so no arm normalises.
     fn emit_bytes_append(
         &mut self,
         carrier: &'a EmissionValueName,
@@ -1900,7 +1900,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower a sequence read with the leaf split inline: a leaf answers `payload[i]` without leaving the function, and every other shape pays the shared `read` helper. Binaryen never produces this split from the module at any level setting. The split changes no answer: a leaf's payload length is its logical length, so the inline read stops at exactly the index the helper refuses, by the engine's trap rather than with a sentence. Inside a loop the read keeps the run it last resolved instead ([`Self::memoized_read`]), which a site that runs once would only pay for in code.
+    /// Emit a sequence read with the leaf split inline: a leaf answers `payload[i]` without leaving the function, and every other shape pays the shared `read` helper. Binaryen never produces this split from the module at any level setting. The split changes no answer: a leaf's payload length is its logical length, so the inline read stops at exactly the index the helper refuses, by the engine's trap rather than with a sentence. Inside a loop the read keeps the run it last resolved instead ([`Self::memoized_read`]), which a site that runs once would only pay for in code.
     fn emit_seq_get(
         &mut self,
         carrier: &'a EmissionValueName,
@@ -1962,7 +1962,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower one `EmissionCode` op into the current frame, writing its result into `value_name`'s local.
+    /// Emit one `EmissionCode` op into the current frame, writing its result into `value_name`'s local.
     pub fn emit(&mut self, value_name: &'a EmissionValueName, op: &'a EmissionCode) {
         let dest = Dest {
             value_name,
@@ -2116,7 +2116,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// Lower one intrinsic op into the current frame; `args` carries the operands in the order and arity the op fixes, verified at the CPS boundary.
+    /// Emit one intrinsic op into the current frame; `args` carries the operands in the order and arity the op fixes, verified at the CPS boundary.
     fn emit_intrinsic(
         &mut self,
         dest: &Dest<'a>,
@@ -2133,7 +2133,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             }
             _ => op.result_repr(),
         };
-        // A result the analysis bounds below `2³⁰` is one exception: it may hold it in a word although the operation produces a reference in general, and the lowering then delivers the word. A length is the other, below `2³²` in a word read unsigned, which a word is too.
+        // A result the analysis bounds below `2³⁰` is one exception: it may hold it in a word although the operation produces a reference in general, and what is emitted then delivers the word. A length is the other, below `2³²` in a word read unsigned, which a word is too.
         assert!(
             self.context
                 .table()
@@ -2553,7 +2553,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instr(curios_wasm::Instr::Call {
                     func_name: replicate,
                 });
-                // A fill short enough to be an immediate has to come back as one. Every other packed producer norms — `BytesConcat` and `BytesSlice` through their own lowering, `BytesChunk` by building the immediate outright — so a short run left as a rope is a shape nothing else in the program hands out, and the equality fast path is entitled to have assumed it away.
+                // A fill short enough to be an immediate has to come back as one. Every other packed producer norms — `BytesConcat` and `BytesSlice` through their own emission, `BytesChunk` by building the immediate outright — so a short run left as a rope is a shape nothing else in the program hands out, and the equality fast path is entitled to have assumed it away.
                 self.emit_instr(curios_wasm::Instr::Call { func_name: norm });
                 self.emit_instr(curios_wasm::Instr::LocalSet {
                     local_name: result_local.clone(),

@@ -363,8 +363,8 @@ fn a_write_lands_only_where_no_name_of_what_it_writes_is_read_again() {
         let calls = calls.join(", ");
         let source = program(&definitions, &fill!(r#"Str/join([${calls}], " ")"#, calls));
 
-        let (lowered, rebuilt) = modules(&source);
-        let mut kept = lowered;
+        let (explicated, rebuilt) = modules(&source);
+        let mut kept = explicated;
         curios_cps::optimize(&mut kept);
         let [answers, expected] = [&rebuilt, &kept].map(|module| {
             let (status, output) = run(module, ARGUMENT);

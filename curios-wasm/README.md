@@ -1,6 +1,6 @@
 # curios-wasm
 
-The Curios WebAssembly-GC back end: the symbolic module model, the WAT parser and the binary encoder — the pipeline's final stage. `curios-emit` lowers Curios/CPS into a `Module`, and `to_bytes` produces the binary that Wasmtime (`curios-native`), the browser (`curios-js`) and Binaryen's optimizer (`curios-binaryen`) consume. It models the whole feature envelope the pipeline pins, not the subset its consumers reach: that program values live in GC references is [WebAssembly-GC is the only back end](../documentation/design/compilation/webassembly-gc-is-the-only-back-end.md), which this crate's model does not enforce, and how identities are spelled is [A printer states each fact once, where it is bound](../documentation/design/tooling/a-printer-states-each-fact-once-where-it-is-bound.md). The type grammar, the instruction set and the encoder's section order and flag tables belong to the crate rustdoc.
+The Curios WebAssembly-GC back end: the symbolic module model, the WAT parser and the binary encoder — the pipeline's final stage. `curios-emit` emits Curios/CPS as a `Module`, and `to_bytes` produces the binary that Wasmtime (`curios-native`), the browser (`curios-js`) and Binaryen's optimizer (`curios-binaryen`) consume. It models the whole feature envelope the pipeline pins, not the subset its consumers reach: that program values live in GC references is [WebAssembly-GC is the only back end](../documentation/design/compilation/webassembly-gc-is-the-only-back-end.md), which this crate's model does not enforce, and how identities are spelled is [A printer states each fact once, where it is bound](../documentation/design/tooling/a-printer-states-each-fact-once-where-it-is-bound.md). The type grammar, the instruction set and the encoder's section order and flag tables belong to the crate rustdoc.
 
 ## Design
 
@@ -8,7 +8,7 @@ The Curios WebAssembly-GC back end: the symbolic module model, the WAT parser an
 
 **Decision.** Items and their cross-references use the `name!` newtypes in `names` — `TypeName`, `FuncName` and the rest. The numeric index spaces of the binary format are derived from declaration order at encoding time and exist nowhere else.
 
-**Rationale.** An index is a fact about a finished module. Built with indices, every insertion can invalidate a reference already written, so the builder owes a renumbering pass and every caller owes it correctness — a bug that yields a valid module computing the wrong thing. With names, an unresolved reference is a lookup failure at encode time, before any bytes exist, and `curios-emit` emits items in whatever order its lowering finds natural.
+**Rationale.** An index is a fact about a finished module. Built with indices, every insertion can invalidate a reference already written, so the builder owes a renumbering pass and every caller owes it correctness — a bug that yields a valid module computing the wrong thing. With names, an unresolved reference is a lookup failure at encode time, before any bytes exist, and `curios-emit` emits items in whatever order it finds natural.
 
 **Rejected.** Carrying indices in the model and renumbering on mutation, a whole-module invariant at every mutation site.
 
@@ -16,7 +16,7 @@ The Curios WebAssembly-GC back end: the symbolic module model, the WAT parser an
 
 **Decision.** The encoder emits exactly the items the module declares: no memory a module gets for free, no element segment minted for it, no default table.
 
-**Rationale.** A policy belonging to a consumer, written into the model, is one the model cannot state and the consumer cannot see: an always-emitted empty memory makes every program carry a section it never touches, and a minted declarative element segment encodes one lowering's need for `ref.func` into every module. Each builder declares what it needs where it knows why.
+**Rationale.** A policy belonging to a consumer, written into the model, is one the model cannot state and the consumer cannot see: an always-emitted empty memory makes every program carry a section it never touches, and a minted declarative element segment encodes one emission's need for `ref.func` into every module. Each builder declares what it needs where it knows why.
 
 **Rejected.** Either as a convenience over the general model, which makes the encoder hold a whole-module policy the builder cannot inspect.
 

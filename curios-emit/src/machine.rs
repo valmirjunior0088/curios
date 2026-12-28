@@ -237,8 +237,8 @@ impl fmt::Display for MachineVerifyError {
     }
 }
 
-/// Lower `source` to the closed machine CFG, each function handing back its results at the storage `results` decided for them, its entry exporting the turns `turns` says it can return ([`into_wasm`](crate::into_wasm())).
-pub fn lower(
+/// Build the closed machine CFG of `source`, each function handing back its results at the storage `results` decided for them, its entry exporting the turns `turns` says it can return ([`into_wasm`](crate::into_wasm())).
+pub fn build(
     source: &curios_cps::Module,
     results: &BTreeMap<curios_cps::FunctionId, Vec<curios_cps::Storage>>,
     turns: Option<curios_cps::RowId>,
@@ -306,7 +306,7 @@ pub fn lower(
         })
         .collect();
 
-    // One counter for the whole module: a value the lowering mints is named past every CPS value and every other minted one, so an emission name identifies one value module-wide.
+    // One counter for the whole module: a value this step mints is named past every CPS value and every other minted one, so an emission name identifies one value module-wide.
     let value_entropy = Entropy::new();
     value_entropy.seed(source.values().len() as u64);
     let mut functions = BTreeMap::new();
@@ -319,7 +319,7 @@ pub fn lower(
             .iter()
             .map(|slot| slot.raw_carrier())
             .collect();
-        let lowered = MachineFunctionLowerer::new(
+        let built = MachineFunctionBuilder::new(
             source,
             id,
             function,
@@ -328,8 +328,8 @@ pub fn lower(
             results,
             &value_entropy,
         )
-        .lower();
-        functions.insert(id, lowered);
+        .build();
+        functions.insert(id, built);
     }
     let function_hints = source
         .functions()
@@ -370,7 +370,7 @@ fn constant_definitions(
         .collect()
 }
 
-/// What each function is handed beside its parameters: what it reads and what each function it reaches needs, less what it binds itself and the constants of `rebound`, which it binds again ([`MachineFunctionLowerer::bind_constants_again`]).
+/// What each function is handed beside its parameters: what it reads and what each function it reaches needs, less what it binds itself and the constants of `rebound`, which it binds again ([`MachineFunctionBuilder::bind_constants_again`]).
 fn required_values(
     source: &curios_cps::Module,
     owned_values: &BTreeMap<curios_cps::FunctionId, BTreeSet<MachineValueId>>,
@@ -557,13 +557,13 @@ fn function_nodes(
     nodes
 }
 
-/// What lowering one node gives its block: a binding goes on to the node after it, and a terminator ends the block.
-enum Lowered {
+/// What one node, built, gives its block: a binding goes on to the node after it, and a terminator ends the block.
+enum Built {
     Next(curios_cps::NodeId),
     End(MachineTerminator),
 }
 
-pub struct MachineFunctionLowerer<'a> {
+pub struct MachineFunctionBuilder<'a> {
     source: &'a curios_cps::Module,
     id: curios_cps::FunctionId,
     function: &'a curios_cps::Function,
@@ -580,7 +580,7 @@ pub struct MachineFunctionLowerer<'a> {
     value_entropy: &'a Entropy<MachineValueId>,
 }
 
-impl<'a> MachineFunctionLowerer<'a> {
+impl<'a> MachineFunctionBuilder<'a> {
     fn new(
         source: &'a curios_cps::Module,
         id: curios_cps::FunctionId,
@@ -609,7 +609,7 @@ impl<'a> MachineFunctionLowerer<'a> {
         }
     }
 
-    fn lower(mut self) -> MachineFunction {
+    fn build(mut self) -> MachineFunction {
         let entry = MachineBlockId(0);
         let mut again = self.bind_constants_again();
         self.work.push_back((entry, self.function.body, vec![]));
@@ -617,7 +617,7 @@ impl<'a> MachineFunctionLowerer<'a> {
             if self.blocks.contains_key(&block) {
                 continue;
             }
-            let mut block_body = self.lower_block(block, node, params);
+            let mut block_body = self.build_block(block, node, params);
             if block == entry {
                 block_body.instructions.splice(0..0, again.drain(..));
             }
@@ -638,7 +638,7 @@ impl<'a> MachineFunctionLowerer<'a> {
         }
     }
 
-    fn lower_block(
+    fn build_block(
         &mut self,
         block: MachineBlockId,
         mut node_id: curios_cps::NodeId,
@@ -648,9 +648,9 @@ impl<'a> MachineFunctionLowerer<'a> {
         self.materialized_closures.clear();
         let mut instructions = Vec::new();
         loop {
-            match self.lower_node(block, node_id, &mut instructions) {
-                Lowered::Next(next) => node_id = next,
-                Lowered::End(terminator) => {
+            match self.build_node(block, node_id, &mut instructions) {
+                Built::Next(next) => node_id = next,
+                Built::End(terminator) => {
                     return MachineBlock {
                         params,
                         instructions,
@@ -676,29 +676,29 @@ impl<'a> MachineFunctionLowerer<'a> {
         block
     }
 
-    fn lower_edge(
+    fn build_edge(
         &mut self,
         edge: &curios_cps::Edge,
         instructions: &mut Vec<MachineInstruction>,
     ) -> MachineEdge {
         MachineEdge {
             target: self.queue_continuation(edge.target),
-            args: self.lower_args(&edge.args, instructions),
+            args: self.build_args(&edge.args, instructions),
         }
     }
 
     /// A switch's edge: a block for a continuation, and for the function's return a block of its own, nested under the switch's `block`, that returns what the edge hands it, since the return has no body for a branch to land in.
-    fn lower_branch(
+    fn build_branch(
         &mut self,
         block: MachineBlockId,
         edge: &curios_cps::Edge,
         instructions: &mut Vec<MachineInstruction>,
     ) -> MachineEdge {
         if edge.target != self.function.return_cont {
-            return self.lower_edge(edge, instructions);
+            return self.build_edge(edge, instructions);
         }
         let returned = self.block_entropy.fresh();
-        let operands = self.lower_args(&edge.args, instructions);
+        let operands = self.build_args(&edge.args, instructions);
         self.blocks.insert(
             returned,
             MachineBlock {
@@ -715,12 +715,12 @@ impl<'a> MachineFunctionLowerer<'a> {
     }
 
     /// `node`'s part of `block`: a binding's instructions, going on to what follows it, or the terminator that ends the block.
-    fn lower_node(
+    fn build_node(
         &mut self,
         block: MachineBlockId,
         node: curios_cps::NodeId,
         instructions: &mut Vec<MachineInstruction>,
-    ) -> Lowered {
+    ) -> Built {
         let terminator = match &self.source[node] {
             curios_cps::Node::LetValue {
                 result,
@@ -729,7 +729,7 @@ impl<'a> MachineFunctionLowerer<'a> {
             } => {
                 let bound = self.bind_value(*result, value, instructions);
                 instructions.push(bound);
-                return Lowered::Next(*next);
+                return Built::Next(*next);
             }
             curios_cps::Node::LetIntrinsic {
                 result,
@@ -737,15 +737,15 @@ impl<'a> MachineFunctionLowerer<'a> {
                 args,
                 next,
             } => {
-                let args = self.lower_atoms(args, instructions);
+                let args = self.build_atoms(args, instructions);
                 instructions.push(MachineInstruction::Intrinsic {
                     result: value_id(*result),
                     op: *op,
                     args,
                 });
-                return Lowered::Next(*next);
+                return Built::Next(*next);
             }
-            curios_cps::Node::LetFun { body, .. } => return Lowered::Next(*body),
+            curios_cps::Node::LetFun { body, .. } => return Built::Next(*body),
             curios_cps::Node::LetCont {
                 continuations,
                 body,
@@ -764,24 +764,24 @@ impl<'a> MachineFunctionLowerer<'a> {
                 })
             }
             curios_cps::Node::ApplyCont(edge) if edge.target == self.function.return_cont => {
-                MachineTerminator::Return(self.lower_args(&edge.args, instructions))
+                MachineTerminator::Return(self.build_args(&edge.args, instructions))
             }
             curios_cps::Node::ApplyCont(edge) => {
-                MachineTerminator::Jump(self.lower_edge(edge, instructions))
+                MachineTerminator::Jump(self.build_edge(edge, instructions))
             }
             curios_cps::Node::Switch {
                 scrutinee,
                 cases,
                 default,
             } => MachineTerminator::Switch {
-                scrutinee: self.lower_atom(scrutinee, instructions),
+                scrutinee: self.build_atom(scrutinee, instructions),
                 cases: cases
                     .iter()
-                    .map(|(tag, edge)| (*tag, self.lower_branch(block, edge, instructions)))
+                    .map(|(tag, edge)| (*tag, self.build_branch(block, edge, instructions)))
                     .collect(),
                 default: default
                     .as_ref()
-                    .map(|edge| self.lower_branch(block, edge, instructions)),
+                    .map(|edge| self.build_branch(block, edge, instructions)),
             },
             curios_cps::Node::ApplyFun {
                 callee,
@@ -791,27 +791,27 @@ impl<'a> MachineFunctionLowerer<'a> {
                 let returns = *return_to == self.function.return_cont;
                 match callee {
                     curios_cps::Callee::Known(function) => {
-                        let mut lowered = self.free_values[function]
+                        let mut handed = self.free_values[function]
                             .iter()
                             .copied()
                             .map(|value| MachineArg::Operand(MachineOperand::Value(value)))
                             .collect::<Vec<_>>();
-                        lowered.extend(self.lower_args(args, instructions));
+                        handed.extend(self.build_args(args, instructions));
                         if returns {
                             MachineTerminator::TailDirectCall {
                                 function: *function,
-                                args: lowered,
+                                args: handed,
                             }
                         } else {
                             MachineTerminator::DirectCall {
                                 function: *function,
-                                args: lowered,
+                                args: handed,
                                 resume: self.queue_continuation(*return_to),
                             }
                         }
                     }
                     curios_cps::Callee::Closure(closure) => {
-                        let args = self.lower_args(args, instructions);
+                        let args = self.build_args(args, instructions);
                         if returns {
                             MachineTerminator::TailIndirectCall {
                                 closure: value_id(*closure),
@@ -832,7 +832,7 @@ impl<'a> MachineFunctionLowerer<'a> {
                 args,
                 return_to,
             } => {
-                let args = self.lower_atoms(args, instructions);
+                let args = self.build_atoms(args, instructions);
                 if *return_to == self.function.return_cont {
                     MachineTerminator::ForeignReturn {
                         function: function.clone(),
@@ -851,7 +851,7 @@ impl<'a> MachineFunctionLowerer<'a> {
                 args,
                 return_to,
             } => {
-                let args = self.lower_atoms(args, instructions);
+                let args = self.build_atoms(args, instructions);
                 if *return_to == self.function.return_cont {
                     MachineTerminator::CellReturn { op: *op, args }
                 } else {
@@ -867,7 +867,7 @@ impl<'a> MachineFunctionLowerer<'a> {
                 args,
                 return_to,
             } => {
-                let args = self.lower_atoms(args, instructions);
+                let args = self.build_atoms(args, instructions);
                 if *return_to == self.function.return_cont {
                     MachineTerminator::BoxReturn { op: *op, args }
                 } else {
@@ -886,8 +886,8 @@ impl<'a> MachineFunctionLowerer<'a> {
                 let [list, mapper] = args.as_slice() else {
                     unreachable!("the verifier admits a list map of a list and a mapper")
                 };
-                let list = self.lower_atom(list, instructions);
-                let mapper = self.lower_atom(mapper, instructions);
+                let list = self.build_atom(list, instructions);
+                let mapper = self.build_atom(mapper, instructions);
                 if *return_to == self.function.return_cont {
                     MachineTerminator::ListMapReturn { list, mapper }
                 } else {
@@ -928,7 +928,7 @@ impl<'a> MachineFunctionLowerer<'a> {
                         )
                     }
                 };
-                let args = self.lower_args(&args[1..], instructions);
+                let args = self.build_args(&args[1..], instructions);
                 if *return_to == self.function.return_cont {
                     MachineTerminator::HeapApplyReturn { closure, args }
                 } else {
@@ -941,15 +941,15 @@ impl<'a> MachineFunctionLowerer<'a> {
             }
             curios_cps::Node::Halt { function, args } => MachineTerminator::Halt {
                 function: function.clone(),
-                args: self.lower_atoms(args, instructions),
+                args: self.build_atoms(args, instructions),
             },
             curios_cps::Node::Panic(panic) => MachineTerminator::Panic(*panic),
             curios_cps::Node::Unreachable => MachineTerminator::Unreachable,
         };
-        Lowered::End(terminator)
+        Built::End(terminator)
     }
 
-    /// The instruction binding `result` to `value`, its operands lowered into `instructions`: a construction, or a rebuild, which writes where it stands.
+    /// The instruction binding `result` to `value`, its operands built into `instructions`: a construction, or a rebuild, which writes where it stands.
     fn bind_value(
         &mut self,
         result: curios_cps::ValueId,
@@ -959,19 +959,19 @@ impl<'a> MachineFunctionLowerer<'a> {
         let value = match value {
             curios_cps::ValueExpr::Literal(literal) => MachineConstruct::Literal(literal.clone()),
             curios_cps::ValueExpr::List(values) => {
-                MachineConstruct::List(self.lower_atoms(values, instructions))
+                MachineConstruct::List(self.build_atoms(values, instructions))
             }
             curios_cps::ValueExpr::Tuple(values) => {
-                MachineConstruct::Tuple(self.lower_args(values, instructions))
+                MachineConstruct::Tuple(self.build_args(values, instructions))
             }
             curios_cps::ValueExpr::Row(row, values) => {
-                MachineConstruct::Row(*row, self.lower_args(values, instructions))
+                MachineConstruct::Row(*row, self.build_args(values, instructions))
             }
             curios_cps::ValueExpr::Rebuilt { of, row, slots } => {
-                let of = self.lower_atom(of, instructions);
+                let of = self.build_atom(of, instructions);
                 let values = slots
                     .iter()
-                    .map(|(_, atom)| self.lower_arg(atom, instructions))
+                    .map(|(_, atom)| self.build_arg(atom, instructions))
                     .collect();
                 return MachineInstruction::Rebuild {
                     result: value_id(result),
@@ -1032,41 +1032,41 @@ impl<'a> MachineFunctionLowerer<'a> {
         instructions
     }
 
-    fn lower_atoms(
+    fn build_atoms(
         &mut self,
         atoms: &[curios_cps::Atom],
         instructions: &mut Vec<MachineInstruction>,
     ) -> Vec<MachineOperand> {
         atoms
             .iter()
-            .map(|atom| self.lower_atom(atom, instructions))
+            .map(|atom| self.build_atom(atom, instructions))
             .collect()
     }
 
-    fn lower_args(
+    fn build_args(
         &mut self,
         atoms: &[curios_cps::Atom],
         instructions: &mut Vec<MachineInstruction>,
     ) -> Vec<MachineArg> {
         atoms
             .iter()
-            .map(|atom| self.lower_arg(atom, instructions))
+            .map(|atom| self.build_arg(atom, instructions))
             .collect()
     }
 
     /// `atom` where it is a slot of a row or a tuple or a transfer's argument, the places a filler stands.
-    fn lower_arg(
+    fn build_arg(
         &mut self,
         atom: &curios_cps::Atom,
         instructions: &mut Vec<MachineInstruction>,
     ) -> MachineArg {
         match atom {
             curios_cps::Atom::Filler => MachineArg::Filler,
-            atom => MachineArg::Operand(self.lower_atom(atom, instructions)),
+            atom => MachineArg::Operand(self.build_atom(atom, instructions)),
         }
     }
 
-    fn lower_atom(
+    fn build_atom(
         &mut self,
         atom: &curios_cps::Atom,
         instructions: &mut Vec<MachineInstruction>,

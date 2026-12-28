@@ -1,6 +1,6 @@
 //! Linking a program: the erased forms it reaches, appended to one module in the order their items evaluate.
 //!
-//! **A program links what it reaches, and nothing else.** Its own items, its entry, and of its scope the items those import, transitively. An item of the scope the program never names is no part of the module the back half lowers, so a program is not handed a library to drop: a program computes a top-level value the first time it reads it (`curios_explicate::explicate_module`), so one it never names it never computes, whatever computing it would do.
+//! **A program links what it reaches, and nothing else.** Its own items, its entry, and of its scope the items those import, transitively. An item of the scope the program never names is no part of the module the back half compiles, so a program is not handed a library to drop: a program computes a top-level value the first time it reads it (`curios_explicate::explicate_module`), so one it never names it never computes, whatever computing it would do.
 //!
 //! **The order is the scope's.** Units in dependency order, each one's items in the order it stores them, then the program's own and its entry: every item after the items it imports from, which is the order their statements evaluate in.
 //!
@@ -411,7 +411,7 @@ pub fn reached<'a>(units: &[&ErasedUnit], roots: impl Iterator<Item = &'a Erased
     reached
 }
 
-/// Link a program: `own`, its module's erased items, and `entry`, its entry's, with what they reach of `scope` — verified whole, as the module the back half lowers.
+/// Link a program: `own`, its module's erased items, and `entry`, its entry's, with what they reach of `scope` — verified whole, as the module the back half compiles.
 pub fn link(scope: Erasures<'_>, own: &ErasedUnit, entry: &ErasedItem) -> ErasedProgram {
     profile!("link");
     let reached = reached(

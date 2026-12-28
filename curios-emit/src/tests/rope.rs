@@ -1,4 +1,4 @@
-//! The shared rope helpers a `Bytes` or `List` operation calls, and the chain depth they lower on.
+//! The shared rope helpers a `Bytes` or `List` operation calls, and the chain depth they are emitted at.
 
 use {
     crate::{SHORT_RUN, test_support::*},
@@ -324,7 +324,7 @@ fn a_list_map_over_a_mapper_of_two_parameters_is_emitted() {
 }
 
 #[test]
-fn deep_rope_chain_lowers_on_the_default_stack() {
+fn deep_rope_chain_is_emitted_on_the_default_stack() {
     let wat = wat(&deep_bytes_chain(5000));
     assert_contains(&wat, "struct.new $rope/bytes/node");
 }

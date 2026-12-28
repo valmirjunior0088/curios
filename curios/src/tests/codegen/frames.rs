@@ -10,22 +10,22 @@ use {
     curios_wasm::{Names, to_bytes},
 };
 
-/// The module `source` is emitted from, its recursions on the heap, and the one it would be emitted from with every call native: its lowering optimized and rebuilt as the pipeline does, but kept off the heap.
+/// The module `source` is emitted from, its recursions on the heap, and the one it would be emitted from with every call native: its explication optimized and rebuilt as the pipeline does, but kept off the heap.
 fn modules(source: &str) -> (Module, Module) {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
-    let (mut lowered, mut emitted) = (None, None);
+    let (mut explicated, mut emitted) = (None, None);
     compile_with_prelude(
         &Judging::default(),
         &entrypoint,
         &RootSource::none(),
         |stage| match stage {
-            Stage::Cps(module) => lowered = Some(module.clone()),
+            Stage::Cps(module) => explicated = Some(module.clone()),
             Stage::CpsOptm(module) => emitted = Some(module.clone()),
             _ => {}
         },
     )
     .expect("fixture compiles");
-    let mut native = lowered.expect("the pipeline observes cps");
+    let mut native = explicated.expect("the pipeline observes cps");
     curios_cps::optimize(&mut native);
     curios_cps::rebuild_in_place(&mut native);
     (emitted.expect("the pipeline observes cps-optm"), native)

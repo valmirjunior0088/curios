@@ -8,7 +8,7 @@ use {
     std::ptr,
 };
 
-/// The closed set of intrinsics of the core calculus: the built-in types (`BoolType`, `ByteType`, `NatType`, `IntType`, `FltType`, `BytesType`, `ListType`, `HandleType`, `LatchType`, `BoxType`, `IoType`), their literals, and the operator families over them. A host call is *not* here, exiting included: it is a call of a [`Foreign`](crate::Foreign) declaration, whose meaning is its type's rather than fixed by this enum. Operand positions hold full terms, so an intrinsic participates like any other subterm: elaboration checks operands against each variant's fixed signature, reduction constant-folds closed operands and rebuilds a canonical neutral otherwise, and erasure lowers each variant to its first-order IR op.
+/// The closed set of intrinsics of the core calculus: the built-in types (`BoolType`, `ByteType`, `NatType`, `IntType`, `FltType`, `BytesType`, `ListType`, `HandleType`, `LatchType`, `BoxType`, `IoType`), their literals, and the operator families over them. A host call is *not* here, exiting included: it is a call of a [`Foreign`](crate::Foreign) declaration, whose meaning is its type's rather than fixed by this enum. Operand positions hold full terms, so an intrinsic participates like any other subterm: elaboration checks operands against each variant's fixed signature, reduction constant-folds closed operands and rebuilds a canonical neutral otherwise, and erasure takes each variant to its first-order IR op.
 ///
 /// An intrinsic that performs an effect returns an `Io`, including guest latch and box operations. Its result is stated by `Intrinsic::signature` and checked by both drivers; a new effectful variant must be given an `IoType` result when it is added.
 ///
@@ -237,7 +237,7 @@ pub enum Intrinsic<T = Term> {
     },
     /// The opaque carrier of a host effect: `Io(T)` is a *description* of a computation that yields a `T`, never the `T` itself.
     ///
-    /// There is deliberately no eliminator from `Io(T)` to `T`, and there never may be. That absence is the whole of the referential-transparency story: a closure that performs an effect can only be given an `Io`-returning type, so every term of non-`Io` type denotes one value, and a scrutinee's spelling fixes it. The consumers of an `Io(A)` are `IoBind` and `IoAdvance`, each of which returns an `Io`; nothing lowers the carrier to its content but the emitted entrypoint boundary, which forces the program's description and the rest of each suspension it answers.
+    /// There is deliberately no eliminator from `Io(T)` to `T`, and there never may be. That absence is the whole of the referential-transparency story: a closure that performs an effect can only be given an `Io`-returning type, so every term of non-`Io` type denotes one value, and a scrutinee's spelling fixes it. The consumers of an `Io(A)` are `IoBind` and `IoAdvance`, each of which returns an `Io`; nothing takes the carrier to its content but the emitted entrypoint boundary, which forces the program's description and the rest of each suspension it answers.
     IoType(T),
     /// `(@T, x : T) -> Io(T)`: the description that performs nothing and yields `x`.
     IoPure {

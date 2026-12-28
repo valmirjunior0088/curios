@@ -55,7 +55,7 @@ fn bool_eql_executes() {
 
 #[test]
 fn nat_bitwise_ops_execute() {
-    // The first input byte is `A` (65); reading it from the host keeps the operand opaque to the optimizer, so each op is lowered to its WebAssembly instruction and executed for real rather than folded at compile time. The shift stays inside the i31, so every op takes its fast path.
+    // The first input byte is `A` (65); reading it from the host keeps the operand opaque to the optimizer, so each op is emitted as its WebAssembly instruction and executed for real rather than folded at compile time. The shift stays inside the i31, so every op takes its fast path.
     let (system, io) = MockHost::builder().stdin_lines(["A"]).build();
     run_text(
         r#"
@@ -87,7 +87,7 @@ fn nat_bitwise_ops_execute() {
 
 #[test]
 fn int_bitwise_ops_execute() {
-    // `x` is the host byte `A` (65) read as an `Int`, kept opaque to the optimizer so each op lowers to its WebAssembly instruction. This exercises the Int-distinctive behaviors: an arithmetic (sign-preserving) `shr` on a negative operand (-65 >> 1 = -33) and the `xor`-based `not` (-x - 1). The shift stays inside the signed i31, so every op takes its fast path.
+    // `x` is the host byte `A` (65) read as an `Int`, kept opaque to the optimizer so each op is emitted as its WebAssembly instruction. This exercises the Int-distinctive behaviors: an arithmetic (sign-preserving) `shr` on a negative operand (-65 >> 1 = -33) and the `xor`-based `not` (-x - 1). The shift stays inside the signed i31, so every op takes its fast path.
     let (system, io) = MockHost::builder().stdin_lines(["A"]).build();
     run_text(
         r#"

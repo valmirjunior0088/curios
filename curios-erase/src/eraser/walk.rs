@@ -289,8 +289,8 @@ impl<'s> Eraser<'s> {
                     domain: type_,
                     ..
                 } = cursor.entry().expect("erase: arity checked by elaborate");
-                let operand = self.in_hidden(mark != Plicity::Explicit, |lowering| {
-                    lowering.kept_operand(context, value, &type_, None)
+                let operand = self.in_hidden(mark != Plicity::Explicit, |eraser| {
+                    eraser.kept_operand(context, value, &type_, None)
                 })?;
                 match operand {
                     Outcome::Emitted(atom) => atoms.push(atom),

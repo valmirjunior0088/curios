@@ -234,7 +234,7 @@ fn a_tail_call_chain_is_decided_together() {
 
     let (joined, callee, forwarder) = chain(true);
     let protocols = return_protocols(&joined);
-    // The tail call lowers to `return_call`, whose results must match the caller's, so the disagreement is resolved downward for both.
+    // The tail call is emitted as `return_call`, whose results must match the caller's, so the disagreement is resolved downward for both.
     assert_eq!(protocols[&callee], ReturnProtocol::Tuple);
     assert_eq!(protocols[&forwarder], ReturnProtocol::Tuple);
 }

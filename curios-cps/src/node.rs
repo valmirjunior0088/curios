@@ -14,7 +14,7 @@ use {
 
 /// How many value bits a small `Nat` or `Int` holds — the width of an `i31ref`'s payload, read signed, and the one width in the whole pipeline that is a fact about the target rather than about the language.
 ///
-/// A `Nat` and an `Int` share one runtime form, and it is a reference: an i31 when the value lies in `[-2³⁰, 2³⁰)`, and a boxed magnitude otherwise, never both. This width is where the two meet, so it bounds the fast path every arithmetic lowering keeps inline and nothing else — no value refuses at it. Above this crate nothing knows the number: `curios-core` computes unbounded and `curios-anf`'s constants carry whatever the theory produced.
+/// A `Nat` and an `Int` share one runtime form, and it is a reference: an i31 when the value lies in `[-2³⁰, 2³⁰)`, and a boxed magnitude otherwise, never both. This width is where the two meet, so it bounds the fast path every arithmetic operation's emission keeps inline and nothing else — no value refuses at it. Above this crate nothing knows the number: `curios-core` computes unbounded and `curios-anf`'s constants carry whatever the theory produced.
 pub const ENVELOPE_BITS: i32 = 31;
 
 /// Whether `value` is a `Nat` the i31 holds: below `2³⁰`, since the i31 is read signed for both carriers.
@@ -63,7 +63,7 @@ pub enum Atom {
     Literal(Literal),
     /// No value: what a slot holds that no construction of that width writes, and what a transfer hands a parameter nothing reads. It stands in a slot of a row or a tuple and in what a call, a jump or a return hands on, and at no operand a node reads ([`operands`]), which the verifier holds. It travels as null, which every reference position admits. A row's register slot is padded with its zero literal instead, since a register has no null; [`Module::pad`](super::Module::pad) chooses between the two.
     ///
-    /// The register the *parameter* is held at is decided by `represent` during backend lowering, from the uses of the parameter it feeds — strictly after the passes that create fillers — so a filler reaching a register-held parameter is the emitter's to materialise as that register's zero.
+    /// The register the *parameter* is held at is decided by `represent` during emission, from the uses of the parameter it feeds — strictly after the passes that create fillers — so a filler reaching a register-held parameter is the emitter's to materialise as that register's zero.
     Filler,
 }
 
@@ -425,7 +425,7 @@ impl Transfer {
     }
 }
 
-/// The classes of failure a compiled program can stop with, each rendered by the emitter as one sentence naming the rule, the carrier and the remedy. A `Node::Panic` carries one; the emitter's own checks — a narrowing to the host wire, a read past the end, a `Flt` decode — reach for the same classes as instruction sequences, since they are decided while lowering an intrinsic rather than as nodes. The sentences themselves are the emitter's (`curios-emit`'s `refusal.rs`), so what the IR states is the vocabulary and what the emitter states is the text.
+/// The classes of failure a compiled program can stop with, each rendered by the emitter as one sentence naming the rule, the carrier and the remedy. A `Node::Panic` carries one; the emitter's own checks — a narrowing to the host wire, a read past the end, a `Flt` decode — reach for the same classes as instruction sequences, since they are decided while emitting an intrinsic rather than as nodes. The sentences themselves are the emitter's (`curios-emit`'s `refusal.rs`), so what the IR states is the vocabulary and what the emitter states is the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Panic {
     /// A `Nat` argument to a foreign function the wire's unsigned `i64` cannot carry. The wire is bounded; the number inside the program is unbounded.

@@ -8,7 +8,7 @@
 //!
 //! **The envelope, structural in ANF.** The function's body is statements that only name or build a value ([`builds`]) and one dispatch it returns: a natural's `Switch` on a parameter whose one case is `0`, or an `UnconsSequence` on a parameter. Among the step arm's own statements is a self-call handed, in the peeled parameter's place, the predecessor the arm computes ahead of it (`n - 1`) or the suffix the peel binds, and every other parameter in its own place, or anything where the function never reads the parameter, as an erased type or proof is handed on as `unit`. It is the only reference the function's region makes to itself, every run of the arm reads its answer, and the dispatch and the predecessor are the only reads of the peeled parameter, which the loop leaves at its outermost value. Outside the envelope the pass is a no-op, never a miscompile.
 //!
-//! **Every run reads the answer.** A call whose answer only some runs of the arm read is one the lowering places where it is read ([`curios-cps`'s README](../../../curios-cps/README.md#a-droppable-computation-runs-where-it-is-read)), so the recursion stops at the first level that does not read it, as `x == y && eql(xs, ys)` stops at the first unequal pair; its loop would run every level. So the arm's answer is read, and so is what the definition of a value read reads, chased across the arm's statements and its arms alike, and into the functions it calls that only choose among what they are handed, whose every run may read some arguments alone, as `&&`'s reads its first ([`Demand`]); the call's answer must be among it.
+//! **Every run reads the answer.** A call whose answer only some runs of the arm read is one the optimizer of Curios/CPS places where it is read ([`curios-cps`'s README](../../../curios-cps/README.md#a-droppable-computation-runs-where-it-is-read)), so the recursion stops at the first level that does not read it, as `x == y && eql(xs, ys)` stops at the first unequal pair; its loop would run every level. So the arm's answer is read, and so is what the definition of a value read reads, chased across the arm's statements and its arms alike, and into the functions it calls that only choose among what they are handed, whose every run may read some arguments alone, as `&&`'s reads its first ([`Demand`]); the call's answer must be among it.
 //!
 //! **What runs in another order.** The recursion runs every level's statements ahead of its call from the outermost level in, then the base, then every level's statements after its call from the innermost out; the loop runs the base, then each level whole from the innermost out. The base and what follows each call keep their order, and the statements ahead of a call, which run later than they did, are held to perform nothing observable ([`Summary`]). The statements ahead of the dispatch, which every level ran, the loop runs once, ahead of the base: they read no parameter whose value changes from one level to the next, so each level built what the first did. Nothing runs earlier than a value it could depend on: the base reads only what the function was handed and what those statements built of it, and a statement ahead of the call only its own level's, so a proof erased from either still holds where it runs.
 
@@ -351,7 +351,7 @@ impl Inversion {
                     },
                 );
                 let index = module.add_value(Some("i".into()));
-                let (below, lowering) = module.let_value(
+                let (below, subtracted) = module.let_value(
                     None,
                     Rhs::Operation {
                         operation: Operation::NatSub,
@@ -370,7 +370,7 @@ impl Inversion {
                     index,
                     Atom::Value(length),
                     vec![measured],
-                    vec![lowering, read],
+                    vec![subtracted, read],
                     below,
                 )
             }

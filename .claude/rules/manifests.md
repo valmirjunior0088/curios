@@ -8,7 +8,7 @@ paths:
 
 # Manifests, build scripts and build products
 
-- Data flows down the pipeline and Rust dependencies point up it: a lowering depends on the representation it constructs.
+- Data flows down the pipeline and Rust dependencies point up it: a stage depends on the representation it constructs.
 - Crate boundaries, not Cargo features, separate the compiler, runtime and browser products. Where an external dependency's version is stated is [A dependency is stated once and taken where it is needed](../../documentation/design/a-dependency-is-stated-once-and-taken-where-it-is-needed.md)'s.
 - A manifest takes what its crate's code names, and nothing for another graph's sake: a build script and the program resolve features apart and each builds what it asks, and no build script links the front end ([A dependency is stated once and taken where it is needed](../../documentation/design/a-dependency-is-stated-once-and-taken-where-it-is-needed.md)).
 - The lint table is the root manifest's, inherited by every member and restated by `editors/zed/Cargo.toml`, a workspace of its own, and kept equal by hand. It denies warnings, so every build of every configuration fails on one and no step passes a flag for it.

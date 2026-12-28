@@ -387,7 +387,7 @@ fn packed_unary_payload_declines_the_immediate_encoding() {
 
 /// A two-way dispatch is a conditional branch, not a jump table.
 ///
-/// Cases `{0, 1}` with nothing else reachable — every `Bool` match, and every exhaustive two-constructor tag — decide in one compare. A `br_table` is a bounds check, a `csel`, a dependent load and an indirect branch on the ISA lowerings in this pipeline's chain, and nothing below the emitter narrows it: Cranelift's aarch64 rule builds a `JTSequence` whatever the table's size, and Binaryen leaves a two-entry table alone.
+/// Cases `{0, 1}` with nothing else reachable — every `Bool` match, and every exhaustive two-constructor tag — decide in one compare. A `br_table` is a bounds check, a `csel`, a dependent load and an indirect branch on each ISA in this pipeline's chain, and nothing below the emitter narrows it: Cranelift's aarch64 rule builds a `JTSequence` whatever the table's size, and Binaryen leaves a two-entry table alone.
 ///
 /// Asserted on the fixture's own hot function rather than the module, since the prelude rides along and its wider families table legitimately. Both dispatches stay runtime-tainted so neither folds — a closed condition is decided at compile time and emits no dispatch at all.
 #[test]
@@ -532,7 +532,7 @@ fn a_rope_is_entered_through_its_final_shapes() {
     assert_eq!(run(source), b"231084");
 }
 
-/// A byte read in a loop keeps the run it last resolved: the walk `Str/fold` lowers to compares the rope it reads with the one it kept before it splits on the rope's shape, asks the shared `resolve` helper where another rope's run lies flat, a flattened node's cache or a view's base at its offset, bounds the read by the run's length rather than the payload's, which may hold room, and reaches the shared `read` helper at one site a byte of a character, its lead and the three that may continue it, for a node never flattened.
+/// A byte read in a loop keeps the run it last resolved: the walk `Str/fold` compiles to compares the rope it reads with the one it kept before it splits on the rope's shape, asks the shared `resolve` helper where another rope's run lies flat, a flattened node's cache or a view's base at its offset, bounds the read by the run's length rather than the payload's, which may hold room, and reaches the shared `read` helper at one site a byte of a character, its lead and the three that may continue it, for a node never flattened.
 #[test]
 fn a_read_in_a_loop_keeps_the_run_it_last_resolved() {
     let wat = wat(r#"

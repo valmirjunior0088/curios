@@ -4,9 +4,9 @@ use {
     curios_num::Natural,
 };
 
-/// Lower `source` at the representation decided over it, as the emitter does.
-fn lowered(source: &curios_cps::Module) -> MachineModule {
-    lower(
+/// Build the machine graph of `source` at the representation decided over it, as the emitter does.
+fn built(source: &curios_cps::Module) -> MachineModule {
+    build(
         source,
         &curios_cps::representation(source).results,
         source.entry_suspension(),
@@ -38,7 +38,7 @@ fn return_sentinel_becomes_machine_return_without_a_block() {
     );
     source.set_entry(function);
 
-    let machine = lowered(&source);
+    let machine = built(&source);
     let function = &machine.functions[&function];
     assert_eq!(function.blocks.len(), 1);
     let MachineTerminator::Return(operands) = &function.blocks[&function.entry].terminator else {
@@ -125,7 +125,7 @@ fn a_switch_edge_to_the_return_lands_in_a_block_that_returns() {
     source.set_entry(main);
     source.verify().unwrap();
 
-    let machine = lowered(&source);
+    let machine = built(&source);
     machine.verify().unwrap();
     let function = &machine.functions[&pick];
     let MachineTerminator::Switch { cases, default, .. } =
@@ -204,7 +204,7 @@ fn call_to_return_sentinel_becomes_tail_call_without_resume_state() {
     );
     source.set_entry(main);
 
-    let machine = lowered(&source);
+    let machine = built(&source);
     let main = &machine.functions[&main];
     assert_eq!(main.blocks.len(), 1);
     assert!(matches!(
@@ -235,7 +235,7 @@ fn a_halt_stays_terminal_through_structurization() {
     );
     source.set_entry(main);
 
-    let machine = lowered(&source);
+    let machine = built(&source);
     let structured = super::structurize(&machine);
     let (_, function) = structured.funcs().first().unwrap();
     assert!(matches!(
@@ -331,7 +331,7 @@ fn repeated_first_class_use_materializes_one_closure() {
     );
     source.set_entry(main);
 
-    let machine = lowered(&source);
+    let machine = built(&source);
     assert_eq!(machine_make_closures(&machine.functions[&main], target), 1);
 }
 
@@ -401,7 +401,7 @@ fn mixed_direct_and_escaping_use_keeps_the_call_direct() {
     );
     source.set_entry(main);
 
-    let machine = lowered(&source);
+    let machine = built(&source);
     let main = &machine.functions[&main];
     assert!(main.blocks.values().any(|block| matches!(
         &block.terminator,
@@ -437,7 +437,7 @@ fn exiting_main() -> (curios_cps::Module, curios_cps::FunctionId) {
 #[test]
 fn verify_rejects_a_function_without_its_entry_block() {
     let (source, _) = exiting_main();
-    let mut machine = lowered(&source);
+    let mut machine = built(&source);
 
     let entry = machine.entry;
     let function = machine.functions.get_mut(&entry).unwrap();
@@ -490,12 +490,12 @@ fn verify_rejects_a_nested_block_with_no_lexical_owner() {
     );
     source.set_entry(main);
 
-    let mut machine = lowered(&source);
+    let mut machine = built(&source);
     let entry = machine.entry;
     let function = machine.functions.get_mut(&entry).unwrap();
     assert!(
         function.blocks.len() >= 2,
-        "fixture must lower to a nested block"
+        "fixture must build a nested block"
     );
     function.block_scopes.clear();
 
@@ -510,7 +510,7 @@ fn verify_rejects_a_nested_block_with_no_lexical_owner() {
 #[test]
 fn verify_rejects_a_tail_closure_call_in_a_function_returning_two_values() {
     let (source, _) = exiting_main();
-    let mut machine = lowered(&source);
+    let mut machine = built(&source);
     let entry = machine.entry;
     let function = machine.functions.get_mut(&entry).unwrap();
     function.results = vec![None, None];
@@ -534,7 +534,7 @@ fn verify_rejects_a_tail_closure_call_in_a_function_returning_two_values() {
 #[test]
 fn verify_rejects_a_tail_closure_call_in_a_function_returning_a_float_register() {
     let (source, _) = exiting_main();
-    let mut machine = lowered(&source);
+    let mut machine = built(&source);
     let entry = machine.entry;
     let function = machine.functions.get_mut(&entry).unwrap();
     function.results = vec![Some(curios_cps::Repr::Flt)];

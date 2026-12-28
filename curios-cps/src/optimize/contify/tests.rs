@@ -8,7 +8,7 @@ use {
     std::collections::BTreeMap,
 };
 
-/// A loop's return is the call's once the loop is a continuation: its jumps go there, and so does a switch's edge, which the lowering gives a block of its own where the call returned to the caller's own return.
+/// A loop's return is the call's once the loop is a continuation: its jumps go there, and so does a switch's edge, which the emitter gives a block of its own where the call returned to the caller's own return.
 #[test]
 fn contifies_a_single_entry_tail_loop_and_hands_its_returns_to_the_call() {
     let mut module = Module::new();

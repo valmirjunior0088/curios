@@ -131,7 +131,7 @@ impl ReifyBudget {
 
     /// Charge `amount` against both this replacement's cap and the pass pool.
     ///
-    /// A deep-copied closure region is charged here rather than to the pool alone. Charging it to the pool alone would decline fewer replacements, which sounds better and is much worse: the declines are what stop `deep_copy_function` running over large regions, and without them lowering grows faster than the module it lowers. The cap refuses early and cheaply; that is its value here.
+    /// A deep-copied closure region is charged here rather than to the pool alone. Charging it to the pool alone would decline fewer replacements, which sounds better and is much worse: the declines are what stop `deep_copy_function` running over large regions, and without them the back half's work grows faster than the module it compiles. The cap refuses early and cheaply; that is its value here.
     pub fn bulk(&mut self, amount: usize) -> Result<(), Bail> {
         if amount > self.nodes || amount > self.pool {
             return Err(Bail::TooBig);

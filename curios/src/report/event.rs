@@ -28,7 +28,7 @@ pub enum Step {
     Check,
     /// A unit handed to the cabinet.
     Store,
-    /// A program lowered and optimized.
+    /// A program explicated and optimized.
     Build,
     /// A program written as WebAssembly, optimized by Binaryen and, natively, compiled to machine code.
     Emit,

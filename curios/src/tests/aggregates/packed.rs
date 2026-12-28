@@ -58,7 +58,7 @@ fn indexed_vec_append_executes() {
     assert_eq!(run(source), b"7");
 }
 
-/// **A packed value joined from two is the run its parts spell, at every length on either side of an immediate's envelope.** A concatenation of two immediates that fit one is arithmetic on their payloads and lengths, and any other the shared `$bytes/join`'s, so every cut of every prefix of a run is put to both and to the seam between them: three bytes are where one gives way to the other. The run arrives on standard input, so nothing here folds, and a cons a byte, a join of three and a literal that leads with a constant are the same lowering.
+/// **A packed value joined from two is the run its parts spell, at every length on either side of an immediate's envelope.** A concatenation of two immediates that fit one is arithmetic on their payloads and lengths, and any other the shared `$bytes/join`'s, so every cut of every prefix of a run is put to both and to the seam between them: three bytes are where one gives way to the other. The run arrives on standard input, so nothing here folds, and a cons a byte, a join of three and a literal that leads with a constant are emitted alike.
 #[test]
 fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
     let source = r#"

@@ -67,7 +67,7 @@ pub enum Intrinsic {
     BytesEql,
     BytesGet,
     BytesSlice,
-    /// `(bytes, start) -> bytes`: the suffix from `start`, whose extent is the value's own — there is no count operand to supply, so the one thing a caller could get wrong about a suffix it cannot say. Every compiler-emitted window is a suffix (explication's peel is the only producer), and this is what keeps two lowerings from having to agree about how a count is derived; the derivation happens once, against the rope's own length.
+    /// `(bytes, start) -> bytes`: the suffix from `start`, whose extent is the value's own — there is no count operand to supply, so the one thing a caller could get wrong about a suffix it cannot say. Every compiler-emitted window is a suffix (explication's peel is the only producer), and this is what keeps two stages from having to agree about how a count is derived; the derivation happens once, against the rope's own length.
     BytesRest,
     BytesAppend,
     BytesConcat(usize),
@@ -78,7 +78,7 @@ pub enum Intrinsic {
     ListLen,
     ListGet,
     ListSlice,
-    /// `(list, index, element) -> list`: `list` with `element` at `index`, `list` itself reading as it did. What the two share is the lowering's ([`curios-emit`'s README](../../curios-emit/README.md#a-list-that-is-written-has-a-version)).
+    /// `(list, index, element) -> list`: `list` with `element` at `index`, `list` itself reading as it did. What the two share is the emitter's ([`curios-emit`'s README](../../curios-emit/README.md#a-list-that-is-written-has-a-version)).
     ListSet,
     /// `(list, index, element) -> list`: [`Intrinsic::ListSet`] of a list nothing else holds and nothing reads after it, written into the list itself, or into a copy where the shape it has when it runs admits no write. Minted only by the rebuild in place, never by explication.
     ListOverwrite,
@@ -173,7 +173,7 @@ impl Intrinsic {
             }
             (Self::TupleGet(_) | Self::RowGet(..), _) => Repr::Ref,
 
-            // A `Nat` or `Int` is a reference whatever its size — an i31 or a boxed magnitude — and each lowering takes it apart itself, the small case inline, or takes the word it already is; a shift count is such a `Nat` too.
+            // A `Nat` or `Int` is a reference whatever its size — an i31 or a boxed magnitude — and each operation's emission takes it apart itself, the small case inline, or takes the word it already is; a shift count is such a `Nat` too.
             (
                 Self::NatEql
                 | Self::NatAdd
@@ -236,7 +236,7 @@ impl Intrinsic {
         }
     }
 
-    /// Whether this operation's result may ride a machine word where the representation analysis bounds it below `2³⁰`: the `Nat` arithmetic whose lowering settles its fast path's `i32`, which is the value itself under that bound, against which the emitter checks a word-held result. A left shift and a power settle no fast path into a word, and an `Int` may be negative.
+    /// Whether this operation's result may ride a machine word where the representation analysis bounds it below `2³⁰`: the `Nat` arithmetic whose emission settles its fast path's `i32`, which is the value itself under that bound, against which the emitter checks a word-held result. A left shift and a power settle no fast path into a word, and an `Int` may be negative.
     pub fn may_bound_result(self) -> bool {
         matches!(
             self,
@@ -252,7 +252,7 @@ impl Intrinsic {
         )
     }
 
-    /// Whether this operation's result may be held at [`Repr::Length`] where the representation analysis bounds it below `2³²`: a length, a window's checked count and a monus, whose lowerings compute in a word read unsigned.
+    /// Whether this operation's result may be held at [`Repr::Length`] where the representation analysis bounds it below `2³²`: a length, a window's checked count and a monus, whose emissions compute in a word read unsigned.
     pub fn may_hold_length(self) -> bool {
         matches!(
             self,
@@ -393,9 +393,9 @@ impl Intrinsic {
         }
     }
 
-    /// What one application of this operation weighs in a copy's allowance, counted in the nodes every other node is one of: what the instructions its lowering emits over operands held as references weigh ([`Intrinsic::weight_of`]).
+    /// What one application of this operation weighs in a copy's allowance, counted in the nodes every other node is one of: what the instructions emitted for it over operands held as references weigh ([`Intrinsic::weight_of`]).
     ///
-    /// Reference operands are the case no later analysis improves, so the weight is what the copy adds where nothing is known of what it is handed. A variadic form weighs what its own arity emits; [`Intrinsic::TupleGet`], whose lowering tests each tuple arity the module builds, weighs its smallest form. `curios-emit`'s weight suite lowers every operation and holds each weight to what it emits, so a lowering that moves one fails naming it.
+    /// Reference operands are the case no later analysis improves, so the weight is what the copy adds where nothing is known of what it is handed. A variadic form weighs what its own arity emits; [`Intrinsic::TupleGet`], whose emission tests each tuple arity the module builds, weighs its smallest form. `curios-emit`'s weight suite emits every operation and holds each weight to what it emits, so an emission that moves one fails naming it.
     pub fn weight(&self) -> usize {
         match self {
             // A variadic form grows with each operand it joins: a packed concatenation by one more call past the immediates' arm, a list's by one more rope node, a flat leaf by copying one more operand in, a chunk by one more byte written.
@@ -480,7 +480,7 @@ impl Intrinsic {
         }
     }
 
-    /// What a lowering emitting `instructions` weighs: over the sixteen a node other than an intrinsic emits on average, rounded, and at least one.
+    /// What an emission of `instructions` weighs: over the sixteen a node other than an intrinsic emits on average, rounded, and at least one.
     pub const fn weight_of(instructions: usize) -> usize {
         let weight = (instructions + 8) / 16;
         if weight == 0 { 1 } else { weight }
@@ -497,7 +497,7 @@ pub enum IntrinsicEffect {
 impl Intrinsic {
     /// How many operands this operation takes, which the arena verifier checks every emitted call against.
     ///
-    /// **Exhaustive on purpose**, for `Intrinsic::effect`'s reason one accessor over. A wildcard defaulting to `2` would let a row taking any other count inherit it silently — the verifier would catch it, but at the far end of a lowering rather than at the definition, reporting a shape mismatch against a node whose author was never asked the question. A binary majority is what makes the default tempting and is exactly why it is wrong: the common case is the one nobody checks.
+    /// **Exhaustive on purpose**, for `Intrinsic::effect`'s reason one accessor over. A wildcard defaulting to `2` would let a row taking any other count inherit it silently — the verifier would catch it, but at the far end of explication rather than at the definition, reporting a shape mismatch against a node whose author was never asked the question. A binary majority is what makes the default tempting and is exactly why it is wrong: the common case is the one nobody checks.
     pub fn arity(self) -> usize {
         match self {
             Self::NatEqz

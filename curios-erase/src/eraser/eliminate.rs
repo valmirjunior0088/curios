@@ -1,6 +1,6 @@
 //! Eliminations: the semantic identity each Core elimination selects.
 //!
-//! Each Core elimination erases to its most precise erased form — `SwitchBool`, `Switch` (a `Nat` case split's too, one key and a default), first-class `UnconsSequence` over the sequence itself, one peel, and schema-carrying `MatchVariant` whose arms bind the payload directly. A sequence's peel names no read: how a sequence is taken apart belongs to the lowering that performs it, and a match's erasure names no index, window or length at all — see [A lowering names the elimination it performs](../../../documentation/design/compilation/a-lowering-names-the-elimination-it-performs.md).
+//! Each Core elimination erases to its most precise erased form — `SwitchBool`, `Switch` (a `Nat` case split's too, one key and a default), first-class `UnconsSequence` over the sequence itself, one peel, and schema-carrying `MatchVariant` whose arms bind the payload directly. A sequence's peel names no read: how a sequence is taken apart belongs to the stage that performs it, and a match's erasure names no index, window or length at all — see [A stage below Core names the elimination it performs](../../../documentation/design/compilation/a-stage-below-core-names-the-elimination-it-performs.md).
 //!
 //! The scrutinee is erased exactly once, and every arm is erased under the refinement it was elaborated under, keyed on the *original* head term: arm bodies were elaborated against reductions keyed on that term, and erasure re-types what it walks, so refining an alias in its place loses them. No elimination therefore re-derives a Core term from its head — the `Nat` case split computes its predecessor from the erased operand, and the sequence forms bind their element and suffix as values the peel fills. `List/fold`'s loop peels its list as a case split does, aliasing its compound operands on the Core side first — a fresh variable defined as the operand, its label mapped to the once-erased atom — so its step reads each once. Arm-side refinement is typing-only: it reproduces the context the arm was elaborated in and emits nothing.
 
@@ -175,7 +175,7 @@ impl Eraser<'_> {
             (head, goal),
             arm,
             &[],
-            |lowering, context, expected| lowering.kept_operand(context, body, expected, None),
+            |eraser, context, expected| eraser.kept_operand(context, body, expected, None),
         )?;
         Ok(self.seal(outcome))
     }
@@ -304,25 +304,25 @@ impl Eraser<'_> {
             (head, goal),
             Arm::Generated(carrier),
             &[pred_label],
-            |lowering, context, expected| {
+            |eraser, context, expected| {
                 if cons_case.uses(0) {
                     let one = curios_anf::Atom::Constant(
-                        lowering
+                        eraser
                             .builder
                             .constant(curios_anf::Constant::Nat(Natural::one())),
                     );
-                    let predecessor = emitted!(lowering.bind(
+                    let predecessor = emitted!(eraser.bind(
                         pred_hint.as_deref(),
                         curios_anf::Rhs::Operation {
                             operation: curios_anf::Operation::NatSub,
                             operands: vec![scrutinee, one],
                         },
                     ));
-                    lowering.environment.bind(pred_label, predecessor);
+                    eraser.environment.bind(pred_label, predecessor);
                 }
 
                 let peeled = cons_case.open(&[&curios_core::Term::free_var(&pred_label)]);
-                lowering.kept_operand(context, &peeled, expected, None)
+                eraser.kept_operand(context, &peeled, expected, None)
             },
         )?;
         let default = self.seal(outcome);
@@ -342,7 +342,7 @@ impl Eraser<'_> {
         )
     }
 
-    /// The `List/fold` intrinsic as the loop `/std/Bytes/fold` is written as, `go(z, acc) = match z | [] => acc | [h, ..t] => go(t, f(h, acc))`: a peel and a call in its tail, which the lowering makes a loop whose suffix is a window. The loop is built here rather than spelled by the library, so the type level keeps the intrinsic's laws; it is part of the evaluation of the definition it is erased in, whose verdict marks it ([`curios_anf::Role::Evaluation`]).
+    /// The `List/fold` intrinsic as the loop `/std/Bytes/fold` is written as, `go(z, acc) = match z | [] => acc | [h, ..t] => go(t, f(h, acc))`: a peel and a call in its tail, which erasure makes a loop whose suffix is a window. The loop is built here rather than spelled by the library, so the type level keeps the intrinsic's laws; it is part of the evaluation of the definition it is erased in, whose verdict marks it ([`curios_anf::Role::Evaluation`]).
     ///
     /// The list and the stepper are aliased once through `scrutinee_operand`, so a compound operand is erased before the loop rather than once per turn, and the initial value is erased ahead of it, where its first turn reads it.
     pub fn erase_list_fold(
@@ -405,7 +405,7 @@ impl Eraser<'_> {
                     curios_core::Term::free_var(&accumulator_label),
                 ],
             );
-            self.in_body(|lowering| lowering.walk(context, &body, result, None))
+            self.in_body(|eraser| eraser.walk(context, &body, result, None))
         })?;
         let cons = match outcome {
             Outcome::Emitted(next) => {
@@ -495,15 +495,15 @@ impl Eraser<'_> {
             (head, goal),
             Arm::Generated(eliminated),
             &[element_label, suffix_label],
-            |lowering, context, expected| {
+            |eraser, context, expected| {
                 // An element is a read no producer names the carrier of, so it states the register its element type names.
-                lowering.state(context, element, &carrier.element_type())?;
+                eraser.state(context, element, &carrier.element_type())?;
 
                 let peeled = cons_case.open(&[
                     &curios_core::Term::free_var(&element_label),
                     &curios_core::Term::free_var(&suffix_label),
                 ]);
-                lowering.kept_operand(context, &peeled, expected, None)
+                eraser.kept_operand(context, &peeled, expected, None)
             },
         )?;
         let cons_block = self.seal(outcome);
@@ -679,14 +679,14 @@ impl Eraser<'_> {
                 tag,
             },
             &labels,
-            |lowering, context, expected| {
+            |eraser, context, expected| {
                 // A payload is a read no producer names the carrier of — a polymorphic slot hands back a reference — so each binder states what its type says of it at this instantiation, which the arm's frame now assumes.
                 for (var, value) in &kept {
-                    let type_ = lowering.type_of(context, var)?;
-                    lowering.state(context, *value, &type_)?;
+                    let type_ = eraser.type_of(context, var)?;
+                    eraser.state(context, *value, &type_)?;
                 }
                 let body = scope.open(&vars.iter().collect::<Vec<_>>());
-                lowering.kept_operand(context, &body, expected, None)
+                eraser.kept_operand(context, &body, expected, None)
             },
         )?;
         let block = self.seal(outcome);
@@ -739,9 +739,9 @@ impl Eraser<'_> {
             let value = self.builder.value(hint.map(str::to_string));
             self.builder.open_block();
             // No one wrote the index here: the elaborator found it, as it finds a hidden argument.
-            let computed = self.in_block(|lowering| {
-                lowering.in_hidden(true, |lowering| {
-                    lowering.kept_operand(context, index, &index_type, None)
+            let computed = self.in_block(|eraser| {
+                eraser.in_hidden(true, |eraser| {
+                    eraser.kept_operand(context, index, &index_type, None)
                 })
             })?;
             let init = self.seal(computed);
@@ -758,9 +758,9 @@ impl Eraser<'_> {
                 tag,
             },
             &labels,
-            |lowering, context, expected| {
+            |eraser, context, expected| {
                 let body = scope.open(&vars.iter().collect::<Vec<_>>());
-                lowering.kept_operand(context, &body, expected, None)
+                eraser.kept_operand(context, &body, expected, None)
             },
         )
     }
@@ -777,14 +777,14 @@ impl Eraser<'_> {
         read: impl FnOnce(&mut Self, &mut Reader, &curios_core::Term) -> Result<Outcome, Error>,
     ) -> Result<Outcome, Error> {
         let outer = std::mem::take(&mut self.readings);
-        let entered = self.in_block(|lowering| {
+        let entered = self.in_block(|eraser| {
             context.arm(
                 head,
                 goal,
                 arm,
                 binders,
-                lowering.withdrew,
-                |context, expected| read(lowering, context, expected),
+                eraser.withdrew,
+                |context, expected| read(eraser, context, expected),
             )
         });
         self.readings = outer;

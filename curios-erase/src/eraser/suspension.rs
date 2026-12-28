@@ -99,15 +99,15 @@ impl Eraser<'_> {
         let answer = self.forced(action);
         self.on_suspension(
             answer,
-            |lowering| {
-                lowering.suspension(
+            |eraser| {
+                eraser.suspension(
                     curios_anf::SuspensionOperation::Carry,
                     vec![answer, continuation],
                 )
             },
-            |lowering| {
-                let next = lowering.applied(continuation, vec![answer]);
-                lowering.forced(next)
+            |eraser| {
+                let next = eraser.applied(continuation, vec![answer]);
+                eraser.forced(next)
             },
         )
     }
@@ -122,18 +122,18 @@ impl Eraser<'_> {
         let answer = self.forced(action);
         self.on_suspension(
             answer,
-            |lowering| {
-                let resume = lowering.resumption();
-                let [on, tripped, cancel] = lowering.waiting(answer);
-                let rest = lowering.description("io/rest", |lowering| {
-                    lowering.applied(curios_anf::Atom::Function(resume), vec![answer])
+            |eraser| {
+                let resume = eraser.resumption();
+                let [on, tripped, cancel] = eraser.waiting(answer);
+                let rest = eraser.description("io/rest", |eraser| {
+                    eraser.applied(curios_anf::Atom::Function(resume), vec![answer])
                 });
-                let next = lowering.applied(suspended, vec![on, tripped, cancel, rest]);
-                lowering.forced(next)
+                let next = eraser.applied(suspended, vec![on, tripped, cancel, rest]);
+                eraser.forced(next)
             },
-            |lowering| {
-                let next = lowering.applied(done, vec![answer]);
-                lowering.forced(next)
+            |eraser| {
+                let next = eraser.applied(done, vec![answer]);
+                eraser.forced(next)
             },
         )
     }
@@ -142,10 +142,10 @@ impl Eraser<'_> {
     pub fn yield_to_host(&mut self, answer: curios_anf::Atom) -> curios_anf::Atom {
         self.on_suspension(
             answer,
-            |lowering| {
-                let resume = lowering.resumption();
-                let surface = lowering.surfacing(resume);
-                lowering.applied(curios_anf::Atom::Function(surface), vec![answer])
+            |eraser| {
+                let resume = eraser.resumption();
+                let surface = eraser.surfacing(resume);
+                eraser.applied(curios_anf::Atom::Function(surface), vec![answer])
             },
             |_| answer,
         )
@@ -159,7 +159,7 @@ impl Eraser<'_> {
     ) -> curios_anf::Atom {
         self.on_suspension(
             answer,
-            |lowering| lowering.applied(curios_anf::Atom::Function(surface), vec![answer]),
+            |eraser| eraser.applied(curios_anf::Atom::Function(surface), vec![answer]),
             |_| answer,
         )
     }
@@ -178,24 +178,24 @@ impl Eraser<'_> {
         let held = self.builder.value(None);
         let element = self.builder.value(None);
         let suffix = self.builder.value(None);
-        let body = self.block(|lowering| {
-            let empty = lowering.block(|lowering| lowering.boolean(false));
-            let cons = lowering.block(|lowering| {
-                let test = lowering.tripped(curios_anf::Atom::Value(element));
-                let untripped = lowering.block(|lowering| {
-                    lowering.applied(
+        let body = self.block(|eraser| {
+            let empty = eraser.block(|eraser| eraser.boolean(false));
+            let cons = eraser.block(|eraser| {
+                let test = eraser.tripped(curios_anf::Atom::Value(element));
+                let untripped = eraser.block(|eraser| {
+                    eraser.applied(
                         curios_anf::Atom::Function(scan),
                         vec![curios_anf::Atom::Value(suffix)],
                     )
                 });
-                let tripped = lowering.block(|lowering| lowering.boolean(true));
-                lowering.let_atom(curios_anf::Rhs::SwitchBool {
+                let tripped = eraser.block(|eraser| eraser.boolean(true));
+                eraser.let_atom(curios_anf::Rhs::SwitchBool {
                     scrutinee: test,
                     if_false: untripped,
                     if_true: tripped,
                 })
             });
-            lowering.let_atom(curios_anf::Rhs::UnconsSequence {
+            eraser.let_atom(curios_anf::Rhs::UnconsSequence {
                 grain: curios_anf::SequenceGrain::List,
                 scrutinee: curios_anf::Atom::Value(held),
                 empty,
@@ -241,19 +241,19 @@ impl Eraser<'_> {
 
         let suspension = self.builder.value(None);
         let held = curios_anf::Atom::Value(suspension);
-        let body = self.block(|lowering| {
-            let next = lowering.suspension(curios_anf::SuspensionOperation::Next, vec![held]);
-            let test = lowering.suspension(curios_anf::SuspensionOperation::Is, vec![next]);
-            let if_false = lowering.block(|lowering| lowering.forced(next));
-            let if_true = lowering
-                .block(|lowering| lowering.applied(curios_anf::Atom::Function(resume), vec![next]));
-            let first = lowering.let_atom(curios_anf::Rhs::SwitchBool {
+        let body = self.block(|eraser| {
+            let next = eraser.suspension(curios_anf::SuspensionOperation::Next, vec![held]);
+            let test = eraser.suspension(curios_anf::SuspensionOperation::Is, vec![next]);
+            let if_false = eraser.block(|eraser| eraser.forced(next));
+            let if_true = eraser
+                .block(|eraser| eraser.applied(curios_anf::Atom::Function(resume), vec![next]));
+            let first = eraser.let_atom(curios_anf::Rhs::SwitchBool {
                 scrutinee: test,
                 if_false,
                 if_true,
             });
-            let pending = lowering.suspension(curios_anf::SuspensionOperation::Frames, vec![held]);
-            lowering.applied(curios_anf::Atom::Function(frames), vec![first, pending])
+            let pending = eraser.suspension(curios_anf::SuspensionOperation::Frames, vec![held]);
+            eraser.applied(curios_anf::Atom::Function(frames), vec![first, pending])
         });
         self.builder.define_function(
             resume,
@@ -264,17 +264,17 @@ impl Eraser<'_> {
 
         let answer = self.builder.value(None);
         let pending = self.builder.value(None);
-        let body = self.block(|lowering| {
+        let body = self.block(|eraser| {
             let answered = curios_anf::Atom::Value(answer);
-            let empty = lowering.block(|_| answered);
-            let frame = lowering.builder.value(None);
-            let later = lowering.builder.value(None);
-            let cons = lowering.block(|lowering| {
-                lowering.on_suspension(
+            let empty = eraser.block(|_| answered);
+            let frame = eraser.builder.value(None);
+            let later = eraser.builder.value(None);
+            let cons = eraser.block(|eraser| {
+                eraser.on_suspension(
                     answered,
-                    |lowering| {
-                        let [on, tripped, cancel] = lowering.waiting(answered);
-                        lowering.suspension(
+                    |eraser| {
+                        let [on, tripped, cancel] = eraser.waiting(answered);
+                        eraser.suspension(
                             curios_anf::SuspensionOperation::Build,
                             vec![
                                 on,
@@ -285,17 +285,17 @@ impl Eraser<'_> {
                             ],
                         )
                     },
-                    |lowering| {
-                        let next = lowering.applied(curios_anf::Atom::Value(frame), vec![answered]);
-                        let resumed = lowering.forced(next);
-                        lowering.applied(
+                    |eraser| {
+                        let next = eraser.applied(curios_anf::Atom::Value(frame), vec![answered]);
+                        let resumed = eraser.forced(next);
+                        eraser.applied(
                             curios_anf::Atom::Function(frames),
                             vec![resumed, curios_anf::Atom::Value(later)],
                         )
                     },
                 )
             });
-            lowering.let_atom(curios_anf::Rhs::UnconsSequence {
+            eraser.let_atom(curios_anf::Rhs::UnconsSequence {
                 grain: curios_anf::SequenceGrain::List,
                 scrutinee: curios_anf::Atom::Value(pending),
                 empty,
@@ -329,32 +329,32 @@ impl Eraser<'_> {
         let surface = self.builder.reserve_function();
         let suspension = self.builder.value(None);
         let held = curios_anf::Atom::Value(suspension);
-        let body = self.block(|lowering| {
-            let [on, tripped, cancel] = lowering.waiting(held);
-            let woken = lowering.any_tripped(tripped);
-            let waiting = lowering.block(|lowering| {
-                let rest = lowering.description("io/rest", |lowering| {
-                    let answer = lowering.applied(curios_anf::Atom::Function(resume), vec![held]);
-                    lowering.surfaced(surface, answer)
+        let body = self.block(|eraser| {
+            let [on, tripped, cancel] = eraser.waiting(held);
+            let woken = eraser.any_tripped(tripped);
+            let waiting = eraser.block(|eraser| {
+                let rest = eraser.description("io/rest", |eraser| {
+                    let answer = eraser.applied(curios_anf::Atom::Function(resume), vec![held]);
+                    eraser.surfaced(surface, answer)
                 });
-                let cancel = lowering.description("io/cancel", |lowering| {
-                    let answer = lowering.forced(cancel);
-                    lowering.surfaced(surface, answer)
+                let cancel = eraser.description("io/cancel", |eraser| {
+                    let answer = eraser.forced(cancel);
+                    eraser.surfaced(surface, answer)
                 });
-                let none = lowering.let_atom(curios_anf::Rhs::Sequence {
+                let none = eraser.let_atom(curios_anf::Rhs::Sequence {
                     operation: curios_anf::SequenceOp::ListBuild,
                     operands: Vec::new(),
                 });
-                lowering.suspension(
+                eraser.suspension(
                     curios_anf::SuspensionOperation::Build,
                     vec![on, tripped, cancel, rest, none],
                 )
             });
-            let ready = lowering.block(|lowering| {
-                let answer = lowering.applied(curios_anf::Atom::Function(resume), vec![held]);
-                lowering.surfaced(surface, answer)
+            let ready = eraser.block(|eraser| {
+                let answer = eraser.applied(curios_anf::Atom::Function(resume), vec![held]);
+                eraser.surfaced(surface, answer)
             });
-            lowering.let_atom(curios_anf::Rhs::SwitchBool {
+            eraser.let_atom(curios_anf::Rhs::SwitchBool {
                 scrutinee: woken,
                 if_false: waiting,
                 if_true: ready,

@@ -12,7 +12,7 @@ use {
         Cache, Checked, CompileError, EntryTail, Judging, Listeners, PartRung, PartView, Progress,
         Reached, ReadElaborated, ReadLowering, ReadRefusal, Rung, Runner, Stage, TestProgram, Told,
         check_entrypoint, compile_entrypoint, compile_subject, compile_units, declared_test_paths,
-        enter_core_text, lower_from_anf, lower_subject,
+        emit_from_anf, enter_core_text, lower_subject,
     },
     curios_abi::ForeignStore,
     curios_common::{Qualifier, Source, SourceName},
@@ -147,7 +147,7 @@ impl<'a> Fold<'a> {
 
     /// [`Fold::compile`] asked for the one rung `rung`, read by `read` where the driver emits it: what was read of it, beside how the compile went on past it, or why the compile stopped before it.
     ///
-    /// A unit rung is reached by [`Fold::check`], which stops where the verdicts stop: what follows erasure is the back half (`lower_from_anf`), which refuses nothing, so a failure past a unit rung is one the check meets, and a rung before the back half waits for none of it.
+    /// A unit rung is reached by [`Fold::check`], which stops where the verdicts stop: what follows erasure is the back half (`emit_from_anf`), which refuses nothing, so a failure past a unit rung is one the check meets, and a rung before the back half waits for none of it.
     pub fn rung<T>(
         self,
         entrypoint: &curios_surface::Entrypoint,
@@ -307,7 +307,7 @@ impl<'a> Fold<'a> {
                 progress,
             )?;
 
-            Ok(entered.linked.map(|linked| lower_from_anf(linked, observe)))
+            Ok(entered.linked.map(|linked| emit_from_anf(linked, observe)))
         })
     }
 

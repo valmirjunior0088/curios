@@ -2,8 +2,8 @@
 
 use {
     crate::{
-        EmissionBody, EmissionData, EmissionModule, EmissionTail, EmissionValue, hoist_consts,
-        lower, structurize, test_support::*, value_id, value_name,
+        EmissionBody, EmissionData, EmissionModule, EmissionTail, EmissionValue, build,
+        hoist_consts, structurize, test_support::*, value_id, value_name,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -57,7 +57,7 @@ fn every_hoisted_binding_is_constant_data() {
         (constant_row(), 2),
     ] {
         let representation = curios_cps::representation(&module);
-        let mut structured = structurize(&lower(
+        let mut structured = structurize(&build(
             &module,
             &representation.results,
             module.entry_suspension(),
@@ -96,7 +96,7 @@ fn every_hoisted_binding_is_constant_data() {
 fn a_block_takes_no_parameter_for_a_binding_it_reads() {
     let module = constant_tuple_across_a_jump();
     let representation = curios_cps::representation(&module);
-    let mut structured = structurize(&lower(
+    let mut structured = structurize(&build(
         &module,
         &representation.results,
         module.entry_suspension(),

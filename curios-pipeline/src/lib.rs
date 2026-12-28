@@ -20,10 +20,10 @@ pub use judging::{Judging, Judgments};
 mod compile;
 use compile::*;
 pub use compile::{
-    After, COMPILE_ENTRYPOINT, Cache, Checked, CheckedProgram, CompileError, Earlier, EntryTail,
-    Findings, LOWER_FROM_ANF, Progress, ReadElaborated, Refused, Refuted, Runner, ScheduledTest,
-    TestModule, TestProgram, Took, compile_units, declared_test_paths, examine_entrypoint, globals,
-    spelling_at, spelling_for, with_broken,
+    After, COMPILE_ENTRYPOINT, Cache, Checked, CheckedProgram, CompileError, EMIT_FROM_ANF,
+    Earlier, EntryTail, Findings, Progress, ReadElaborated, Refused, Refuted, Runner,
+    ScheduledTest, TestModule, TestProgram, Took, compile_units, declared_test_paths,
+    examine_entrypoint, globals, spelling_at, spelling_for, with_broken,
 };
 
 mod recompile;

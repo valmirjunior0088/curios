@@ -1,6 +1,6 @@
 //! Arena-backed high CPS.
 //!
-//! The surface of this module is intentionally small: explication constructs a [`Module`], the optimizer mutates that graph through its checked mutation API, and `curios-emit`'s lowering to WebAssembly consumes it. Stable integer identities, tombstoned arena entries, and deterministic traversal are representation invariants rather than optimizer conventions. Use information is derived on demand (see [`Module::value_use_counts`]) rather than maintained as a shadow arena, and what a pass reads off the module whole is filed with the generation it was read at, which every write through the module's one door advances, so it is handed again only to a reader of the module it was read off.
+//! The surface of this module is intentionally small: explication constructs a [`Module`], the optimizer mutates that graph through its checked mutation API, and `curios-emit`'s emission of WebAssembly consumes it. Stable integer identities, tombstoned arena entries, and deterministic traversal are representation invariants rather than optimizer conventions. Use information is derived on demand (see [`Module::value_use_counts`]) rather than maintained as a shadow arena, and what a pass reads off the module whole is filed with the generation it was read at, which every write through the module's one door advances, so it is handed again only to a reader of the module it was read off.
 
 mod readings;
 use readings::*;

@@ -7,7 +7,7 @@ use {
     std::{fmt, rc::Rc},
 };
 
-/// A borrowed view of one intermediate representation, handed to the caller's `observe` callback the moment that stage is produced. This is the pipeline's only introspection surface — `wonder --stage`'s dumps and the test suites' IR assertions both hang off it — and borrowing keeps the driver from retaining any stage it has already lowered past.
+/// A borrowed view of one intermediate representation, handed to the caller's `observe` callback the moment that stage is produced. This is the pipeline's only introspection surface — `wonder --stage`'s dumps and the test suites' IR assertions both hang off it — and borrowing keeps the driver from retaining any stage it has already moved past.
 ///
 /// The rungs end at the emitted module, the last representation the compiler controls: what Binaryen makes of it is the browser target's `.wasm`, inspected there by hand.
 pub enum Stage<'a> {

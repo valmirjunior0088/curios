@@ -12,7 +12,7 @@
 //!
 //! Every `Produced::Fixed` result goes through the ordinary type-formation judgment in both checkers. A row is read off its node alone and names nothing of the library.
 //!
-//! **These rows cover what a program writes, and nothing below erasure.** The lowerings emit sequence reads of their own, where a proposition cannot be stated at all — so what holds those is that they name no extent to get wrong rather than a bound anything re-checks; see [A lowering names the elimination it performs](../../../documentation/design/compilation/a-lowering-names-the-elimination-it-performs.md).
+//! **These rows cover what a program writes, and nothing below erasure.** The stages below it make sequence reads of their own, where a proposition cannot be stated at all — so what holds those is that they name no extent to get wrong rather than a bound anything re-checks; see [A stage below Core names the elimination it performs](../../../documentation/design/compilation/a-stage-below-core-names-the-elimination-it-performs.md).
 //!
 //! **Totality is the point, not the coverage.** A signature every operation states is one no operation can be forgotten from, which is a stronger property than any individual entry. `Nat`'s successor payload is the standing example: `Nat::Succ` carries a `Term` — that is how `x + 3` is represented — and a rule `Intrinsic::Nat(_) => Ok(nat_type())` would type a successor over a `Bool` as a `Nat`. The elaborator never builds one; catching an elaborator that did is the entire reason a second checker exists, and here that check is a consequence of the table being total rather than an arm someone remembered.
 
@@ -476,7 +476,7 @@ impl Intrinsic {
                 io_type(unit()),
             ),
 
-            // The constructors of the opaque effect carrier — `IoPure`, `IoBind` and `IoSuspend` below, beside the latch and box operations — and its one handler, `IoAdvance`, which answers an `Io` too. Nothing anywhere lowers an `Io(T)` to its `T`, which is what makes every term of non-`Io` type pure by typing.
+            // The constructors of the opaque effect carrier — `IoPure`, `IoBind` and `IoSuspend` below, beside the latch and box operations — and its one handler, `IoAdvance`, which answers an `Io` too. Nothing anywhere takes an `Io(T)` to its `T`, which is what makes every term of non-`Io` type pure by typing.
             Self::IoPure { result, .. } => sig(
                 vec![Operand::IsType, Operand::At(result.clone())],
                 io_type(result.clone()),

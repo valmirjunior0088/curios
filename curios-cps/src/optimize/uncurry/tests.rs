@@ -642,7 +642,7 @@ fn returning(module: &mut Module, name: &str, returned: FunctionId) -> FunctionI
     function
 }
 
-/// A caller of `producer` whose resume applies the closure below a `LetCont`, so the rewrite keeps the resume and rewrites it — the shape a `match` choosing a parser lowers to — with `beside` entering it too, on the other arm of a switch.
+/// A caller of `producer` whose resume applies the closure below a `LetCont`, so the rewrite keeps the resume and rewrites it — the shape a `match` choosing a parser becomes — with `beside` entering it too, on the other arm of a switch.
 fn shared_resume(beside: Beside) -> (Module, FunctionId) {
     let mut module = Module::default();
     let inner = unary(&mut module, "inner");
@@ -895,7 +895,7 @@ enum Arm {
     ThroughClosure,
 }
 
-/// `producer(n, through) = match n | 0 => inner | _ => <arm>`, and a caller applying what it hands back once: the shape a monadic `match` lowers to, one arm returning `Parse/pure`'s closure and the other building its action through a dictionary's `bind` and tail-calling it.
+/// `producer(n, through) = match n | 0 => inner | _ => <arm>`, and a caller applying what it hands back once: the shape a monadic `match` becomes, one arm returning `Parse/pure`'s closure and the other building its action through a dictionary's `bind` and tail-calling it.
 fn two_armed(arm: Arm) -> (Module, FunctionId) {
     let mut module = Module::default();
     let inner = unary(&mut module, "inner");

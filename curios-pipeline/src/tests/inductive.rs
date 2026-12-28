@@ -8,7 +8,7 @@ use {
 };
 
 #[test]
-fn a_goal_mentioning_a_type_param_lowers() {
+fn a_goal_mentioning_a_type_param_compiles() {
     // `pick` is polymorphic in `A`, and the `match c` has nothing expected of it. Its goal metavariable is solved to `A` — a binder local to `pick`'s telescope. zonk must realign that solution to the enclosing binders when it splices it back in; otherwise `A` dangles as a free var after the module is re-closed and `erase` rejects it with `unbound variable`. Guards zonk's binder realignment.
     let source = r#"
         use /std/{Bool}
@@ -25,8 +25,8 @@ fn a_goal_mentioning_a_type_param_lowers() {
 }
 
 #[test]
-fn projection_through_a_stuck_inductive_payload_lowers() {
-    // `Fmt/print`'s return type is `format_type_with(Io({}), parse(s))`, so erasing `print` evaluates `parse(s)` at compile time with a *symbolic* `s`. The `Parse` combinator's result is a `Result` inductive whose discriminant is therefore stuck, and the inlined `success` payload is reached by a projection. `erase` must lower that projection through the neutral payload `match` (every variant carries the field at the same index) instead of demanding a literal `TupleType`. Guards the projection lowering; without it this panics `erase: projected a non-tuple/struct`.
+fn projection_through_a_stuck_inductive_payload_compiles() {
+    // `Fmt/print`'s return type is `format_type_with(Io({}), parse(s))`, so erasing `print` evaluates `parse(s)` at compile time with a *symbolic* `s`. The `Parse` combinator's result is a `Result` inductive whose discriminant is therefore stuck, and the inlined `success` payload is reached by a projection. `erase` must take that projection through the neutral payload `match` (every variant carries the field at the same index) instead of demanding a literal `TupleType`. Guards the projection's erasure; without it this panics `erase: projected a non-tuple/struct`.
     let source = r#"
         use /std/{Fmt, Bytes}
         Fmt/print("% is %")("a")(1)
@@ -139,7 +139,7 @@ fn match_on_a_non_inductive_scrutinee_is_rejected_directly() {
 }
 
 #[test]
-fn new_style_inductive_match_lowers_end_to_end() {
+fn new_style_inductive_match_compiles_end_to_end() {
     // The same program with correct arities compiles through to wasm: the `Result` declaration takes the intrinsic-inductive path (`InductType`, `Variant`, `Match`) and erases to its runtime shape.
     let source = r#"
         use /std/{Result}
@@ -158,7 +158,7 @@ fn new_style_inductive_match_lowers_end_to_end() {
 
 #[test]
 fn indexed_inductive_declares_constructs_and_matches() {
-    // Indexed inductives, end to end: an indexed `Vec` declares (head index telescope, named/`@` payload binders, per-case targets), constructs with `@T`/`@m` inferred — `Nat/succ(?m)` unifies against the annotation's `2` — and matches at a goal that names no index (Rung 0: arms are typed from the constructor telescopes; indices ride along), lowering through to wasm.
+    // Indexed inductives, end to end: an indexed `Vec` declares (head index telescope, named/`@` payload binders, per-case targets), constructs with `@T`/`@m` inferred — `Nat/succ(?m)` unifies against the annotation's `2` — and matches at a goal that names no index (Rung 0: arms are typed from the constructor telescopes; indices ride along), compiling through to wasm.
     let source = r#"
         use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
@@ -179,7 +179,7 @@ fn indexed_inductive_declares_constructs_and_matches() {
 }
 
 #[test]
-fn indexed_inductive_without_params_and_unnamed_index_lowers() {
+fn indexed_inductive_without_params_and_unnamed_index_compiles() {
     // The head's index names are optional (`: (Nat)`), and an inductive can be indexed without being parameterized. Targets are arbitrary index expressions — here distinct literals — and conversion compares them pointwise: `Tag(7)` accepts `Tag/b` and the match dispatches on the tag as ever.
     let source = r#"
         use /std/{Nat, Bytes}
@@ -262,8 +262,8 @@ fn index_refinement_learns_inside_the_arm() {
 }
 
 #[test]
-fn empty_inductive_lowers_and_vacuous_match_eliminates_it() {
-    // An inductive may declare zero cases — `False`. Its eliminator is a match with zero arms: every omission is vacuously justified, so the match checks at any goal and lowers through erasure and codegen.
+fn empty_inductive_compiles_and_vacuous_match_eliminates_it() {
+    // An inductive may declare zero cases — `False`. Its eliminator is a match with zero arms: every omission is vacuously justified, so the match checks at any goal and compiles through erasure and codegen.
     let source = r#"
         induct False : Type
         end
@@ -304,8 +304,8 @@ fn inversion_prunes_impossible_arms_and_solves_binders() {
 }
 
 #[test]
-fn impossible_inductive_arm_lowers_to_unreachable() {
-    // The element is read at run time so the scrutinee stays runtime — a fully-constant vector would be folded whole by ANF's `evaluate` pass, and the pruned arm would never reach the lowering this pins.
+fn impossible_inductive_arm_compiles_to_unreachable() {
+    // The element is read at run time so the scrutinee stays runtime — a fully-constant vector would be folded whole by ANF's `evaluate` pass, and the pruned arm would never reach the stage this pins.
     let source = r#"
         use /std/{Nat, Bytes}
         induct Vec(T : Type) : (n : Nat) -> Type
@@ -495,7 +495,7 @@ fn payload_relying_on_implicit_insertion_is_rebuilt() {
     "#;
     assert!(typecheck(index).is_ok());
 
-    // End to end: construct and eliminate through the rebuilt registry — the match arm's binder is typed from the rebuilt payload type, and the whole program lowers to wasm.
+    // End to end: construct and eliminate through the rebuilt registry — the match arm's binder is typed from the rebuilt payload type, and the whole program compiles to wasm.
     let through = r#"
         use /std/{Nat}
         induct Eq(@A : Type) : (x : A, y : A) -> Type

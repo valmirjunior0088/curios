@@ -29,23 +29,23 @@ pub fn program(definitions: &str, result: &str) -> String {
     )
 }
 
-/// The module `source` lowers to before the CPS optimizer, and the one it is emitted from.
+/// The module `source` is explicated to before the CPS optimizer, and the one it is emitted from.
 pub fn modules(source: &str) -> (Module, Module) {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
-    let (mut lowered, mut emitted) = (None, None);
+    let (mut explicated, mut emitted) = (None, None);
     compile_with_prelude(
         &Judging::default(),
         &entrypoint,
         &RootSource::none(),
         |stage| match stage {
-            Stage::Cps(module) => lowered = Some(module.clone()),
+            Stage::Cps(module) => explicated = Some(module.clone()),
             Stage::CpsOptm(module) => emitted = Some(module.clone()),
             _ => {}
         },
     )
     .expect("fixture compiles");
     (
-        lowered.expect("the pipeline observes cps"),
+        explicated.expect("the pipeline observes cps"),
         emitted.expect("the pipeline observes cps-optm"),
     )
 }

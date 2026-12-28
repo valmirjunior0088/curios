@@ -349,7 +349,7 @@ fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: Vec<KnownC
     retire(module, callee);
 }
 
-/// Hand every transfer to `callee`'s return to `return_to`, and make each of its tail calls to itself a jump to `loop_cont`, the continuation its body is about to stand under: a switch's edge goes as a jump does, since the machine lowering gives an edge to a function's return a block of its own, so the call's return may be the caller's.
+/// Hand every transfer to `callee`'s return to `return_to`, and make each of its tail calls to itself a jump to `loop_cont`, the continuation its body is about to stand under: a switch's edge goes as a jump does, since the machine graph gives an edge to a function's return a block of its own, so the call's return may be the caller's.
 fn hand_returns(
     module: &mut Module,
     callee: FunctionId,

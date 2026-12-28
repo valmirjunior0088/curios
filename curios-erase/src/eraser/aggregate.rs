@@ -355,7 +355,7 @@ impl<'s> Eraser<'s> {
         schema
     }
 
-    /// Lower a tuple against its checked tuple type. A member that is a proof has no field ([`Eraser::tuple_mask`]), one that is a type is held as its stand-in, and a tuple left with one member is that member, all of which [`erase_proj`](Self::erase_proj) reads back by the same mask.
+    /// Erase a tuple against its checked tuple type. A member that is a proof has no field ([`Eraser::tuple_mask`]), one that is a type is held as its stand-in, and a tuple left with one member is that member, all of which [`erase_proj`](Self::erase_proj) reads back by the same mask.
     pub fn erase_tuple(
         &mut self,
         context: &mut Reader,
@@ -394,7 +394,7 @@ impl<'s> Eraser<'s> {
         ))
     }
 
-    /// Lower a struct value: a newtype is its bare field; anything else is a product over the declaration's schema.
+    /// Erase a struct value: a newtype is its bare field; anything else is a product over the declaration's schema.
     pub fn erase_struct(
         &mut self,
         context: &mut Reader,
@@ -426,7 +426,7 @@ impl<'s> Eraser<'s> {
         }
     }
 
-    /// Lower a constructor value to a schema-carrying `Construct`; the discriminant is the constructor's registry position, which the declaring item's family lists it at and an importing item's import states.
+    /// Erase a constructor value to a schema-carrying `Construct`; the discriminant is the constructor's registry position, which the declaring item's family lists it at and an importing item's import states.
     pub fn erase_variant(
         &mut self,
         context: &mut Reader,
@@ -462,7 +462,7 @@ impl<'s> Eraser<'s> {
         ))
     }
 
-    /// Lower a projection by the count of the fields kept before the one it reads: those a structure's declaration keeps, and those an anonymous tuple's type does. A head left with a single field already *is* that field, so the projection vanishes.
+    /// Erase a projection by the count of the fields kept before the one it reads: those a structure's declaration keeps, and those an anonymous tuple's type does. A head left with a single field already *is* that field, so the projection vanishes.
     pub fn erase_proj(
         &mut self,
         context: &mut Reader,

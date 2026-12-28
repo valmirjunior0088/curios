@@ -73,7 +73,7 @@ fn check_binary(left: f64, right: f64) {
     agrees("div", case, left / right, a / b);
     agrees("rem", case, left % right, a % b);
 
-    // `f64::min`/`f64::max` are not 754-2019's `minimum`/`maximum`: they answer the non-NaN operand, and leave an equal pair's sign to the lowering. The model and Wasm both answer a NaN and the signed one, so this oracle is spelled out rather than borrowed.
+    // `f64::min`/`f64::max` are not 754-2019's `minimum`/`maximum`: they answer the non-NaN operand, and leave an equal pair's sign to the machine. The model and Wasm both answer a NaN and the signed one, so this oracle is spelled out rather than borrowed.
     let ordered = |negative_wins: bool| match left.is_nan() || right.is_nan() {
         true => f64::NAN,
         false if left == right => match left.is_sign_negative() == negative_wins {
