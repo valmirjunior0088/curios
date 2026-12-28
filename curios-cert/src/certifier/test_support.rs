@@ -19,11 +19,11 @@ impl Memo for Uncached {
 
     fn store_held(&mut self, _: RecursionAt, _: HeldHeads) {}
 
-    fn whnf(&self, _: &Term, _: bool, _: bool) -> Option<Term> {
+    fn whnf(&self, _: &Term, _: bool, _: bool, _: bool) -> Option<Term> {
         None
     }
 
-    fn store_whnf(&mut self, _: Term, _: bool, _: bool, _: Term) {}
+    fn store_whnf(&mut self, _: Term, _: bool, _: bool, _: bool, _: Term) {}
 
     fn sort(&self, _: &Term, _: bool, _: bool) -> Option<(Option<Prefix>, GroundSort)> {
         None

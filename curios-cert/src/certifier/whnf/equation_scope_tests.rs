@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_common::{Qualifier, fill},
-    curios_core::{Cost, Exhaustion, Global, Reducer, Term, UniverseContext},
+    curios_core::{Cost, Exhaustion, Global, Reducer, Term, Totality, UniverseContext},
 };
 
 /// A case equation lives exactly as long as its arm.
@@ -13,7 +13,7 @@ use {
 #[test]
 fn a_case_equation_does_not_outlive_its_scope() {
     let mut certifier = certifier();
-    // Local-free scrutinees are deliberately not recorded, so the key has to mention a local.
+    // A scrutinee that names neither a local nor a loop is deliberately not recorded, so the key mentions a local.
     let [stuck] = under(&mut certifier, "n: #NatType", "n,");
 
     certifier.scoped(|certifier| {
@@ -27,7 +27,7 @@ fn a_case_equation_does_not_outlive_its_scope() {
 
 /// An arm's case equation reaches the reduct and not the table.
 ///
-/// This is the load-bearing half of the memos' first invariant, and it is a claim held in one component about another: the tables that outlive an arm hold only *local-free* terms, while [`Scope::refine`](super::super::Scope) records only a *local-bearing* scrutinee, so the two sets are disjoint and no remembered reduct that outlives an arm can rest on an equation it retracted — and the local-bearing tables, which may, are cleared with it. `curios-prelude`'s `memo_parity_in` averages the whole prelude rather than aiming at the interlock — coverage by corpus, the standard the soundness board declines to accept elsewhere — so this aims at it.
+/// This is the load-bearing half of the memos' first invariant, and it is a claim held in one component about another: the tables that outlive an arm hold only the *declaration's* terms, while [`Scope::refine`](super::super::Scope) records only a scrutinee that names a local or a loop, which is the *scope's* while its equation stands, so the two sets are disjoint and no remembered reduct that outlives an arm can rest on an equation it retracted — and the scope's tables, which may, are cleared with it. `curios-prelude`'s `memo_parity_in` averages the whole prelude rather than aiming at the interlock — coverage by corpus, the standard the soundness board declines to accept elsewhere — so this aims at it.
 ///
 /// Both terms are needed and they check different halves. The open one is the equation's subject: inside the arm it reduces to `1` where nothing outside makes it anything but stuck, so the retraction has something to fail to survive — without that inequality the assertion below would hold of a certifier that had never refined anything. The closed one is the other half: no equation answers it, so the machine takes it inside the arm as it does outside, and the outside call is served by the table entry the inside run stored. Both have to reach the same value as a certifier that never entered the arm at all, which is what `control` is.
 ///
@@ -302,9 +302,9 @@ fn settling_a_reduced_spelling_withholds_the_equations_inside_it() {
 /// `konst`, the function answering `7` whatever it is handed.
 const KONST: &str = "let /konst: (x: #NatType) -> #NatType = (x: #NatType) => 7;";
 
-/// A local-free term is never refined, however an equation's reduced spelling settles.
+/// A term that names neither a local nor a loop is never refined, however an equation's reduced spelling settles.
 ///
-/// **The interlock's other half, and the one the written key does not cover.** `Scope::refine` admits only a local-bearing scrutinee, so nothing an equation is *recorded* under can collide with what the evaluation memos store; a reduced spelling is whatever reduction returned, and can perfectly well be local-free. What holds the line there is `refined_reduct`'s gate: a term with no local free is not probed at all, so it cannot be answered by an equation and its remembered reduct cannot outlive the arm.
+/// **The interlock's other half, and the one the written key does not cover.** `Scope::refine` admits only a scrutinee that names one of the two, so nothing an equation is *recorded* under can collide with what the evaluation memos store; a reduced spelling is whatever reduction returned, and can perfectly well name neither. What holds the line there is `refined_reduct`'s gate: a term that is not the scope's is not probed at all, so it cannot be answered by an equation and its remembered reduct cannot outlive the arm.
 ///
 /// Both sides are asserted for the reason `a_case_equation_reaches_the_reduct_and_not_the_memos` asserts both: the inside reduct is what a leak would corrupt, and the outside one is what a leaked memo entry would then hand back.
 #[test]
@@ -332,7 +332,7 @@ fn a_local_free_term_is_never_refined() {
 
 /// A closed term remembered before an arm answers inside it as a certifier with no memo would, which is the precondition of `whnf_within` asking the memo before the equations.
 ///
-/// The memo's declaration-lived tables hold only local-free terms, and no equation is recorded under a local-free spelling (`records_case_equation`), so an entry can never stand in for an answer an equation in force would give. The fixture asks for exactly that: `konst(1)` reduced outside, then an arm that would equate `konst(1)` with `0` were the equation recorded, and the same term asked inside it — of a caching certifier and an uncaching one, which must agree.
+/// The memo's declaration-lived tables hold only the declaration's terms, and no equation is recorded under a spelling that names neither a local nor a loop (`records_case_equation`), so an entry can never stand in for an answer an equation in force would give. The fixture asks for exactly that: `konst(1)` reduced outside, then an arm that would equate `konst(1)` with `0` were the equation recorded, and the same term asked inside it — of a caching certifier and an uncaching one, which must agree.
 #[test]
 fn a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does() {
     let sequence = |certifier: &mut Certifier| {
@@ -359,6 +359,56 @@ fn a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does(
         sequence(&mut uncached),
         cached,
         "the memo changed an answer inside the arm"
+    );
+}
+
+/// `/circles`, a function of one number declared as a recursion not shown to end.
+fn declare_circles(certifier: &mut Certifier) {
+    let circles = Global::Authored(Qualifier::from(["circles"]));
+    certifier
+        .declare(
+            &circles,
+            &term("(x: #NatType) -> #NatType"),
+            &UniverseContext::default(),
+        )
+        .expect("a name is declared once");
+    certifier.file_totality(&circles, Totality::Unfounded);
+}
+
+/// A call of a loop, a recursion not shown to end, is the scope's inside an arm on one and the declaration's outside: remembered before the arm, it is asked anew within, and what the arm answers is not what it comes to after.
+///
+/// The certifier with no memo says the same, so what was asked first decides nothing; and `/konst(1)`, which names no loop, is `7` throughout.
+#[test]
+fn a_call_of_a_loop_remembered_before_an_arm_on_one_is_asked_anew_inside_it() {
+    let sequence = |certifier: &mut Certifier| {
+        declared(certifier, KONST);
+        declare_circles(certifier);
+        let [called, over, computed] =
+            ["/circles(1)", "/konst(/circles(1))", "/konst(1)"].map(term);
+        let read = |certifier: &mut Certifier| {
+            [&called, &over, &computed].map(|term| certifier.reduce_forced(term.clone()))
+        };
+
+        let before = read(certifier);
+        let inside = certifier.scoped(|certifier| {
+            certifier
+                .refine(called.clone(), term("0"))
+                .expect("an equation about a loop is recorded");
+            read(certifier)
+        });
+
+        [before, inside, read(certifier)]
+    };
+
+    let cached = sequence(&mut certifier());
+    let outside = ["/circles(1)", "7", "7"].map(|text| Ok(term(text)));
+    let inside = ["0", "7", "7"].map(|text| Ok(term(text)));
+
+    assert_eq!(cached, [outside.clone(), inside, outside]);
+    assert_eq!(
+        sequence(&mut Certifier::uncached(1_000_000)),
+        cached,
+        "what was remembered changed an answer"
     );
 }
 
@@ -610,6 +660,54 @@ fn a_spelling_is_settled_again_where_the_equation_a_height_adds_answers_a_probe(
     });
 }
 
+/// A spelling is settled again where the equation a height adds is the first in view that speaks of a loop, since a term naming one was put to no equation a height down. The guard `match /circles(1) | 0 => k(0) | _ + 1 => k(1) end` is spelled again past an equation on `u(b)`, where the call is the declaration's; one height up an arm says the call is `0`, of the call itself or of `/same` of it, and the guard is `k(0)` there.
+#[test]
+fn a_spelling_is_settled_again_where_a_height_brings_in_the_first_equation_of_a_loop() {
+    for (scrutinee, asked_outside) in [
+        ("/circles(1)", false),
+        ("/circles(1)", true),
+        ("/same(/circles(1))", false),
+        ("/same(/circles(1))", true),
+    ] {
+        let mut certifier = certifier();
+        declared(
+            &mut certifier,
+            "let /same: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+        );
+        declare_circles(&mut certifier);
+        let [guard, unrelated, at_nought] = under(
+            &mut certifier,
+            "b: #NatType, k: (x: #NatType) -> #BoolType, u: (x: #NatType) -> #BoolType",
+            "#{goal = #BoolType} match /circles(1) | 0 => k(0) | p + 1 => k(1) end, u(b), k(0)",
+        );
+
+        certifier.scoped(|certifier| {
+            for equation in [guard, unrelated] {
+                certifier
+                    .refine(equation, term("true"))
+                    .expect("the equation records");
+            }
+            if asked_outside {
+                assert_eq!(
+                    certifier.reduce(at_nought.clone()).expect("reduces"),
+                    at_nought,
+                    "the guard is the stuck match past an equation on `u(b)`"
+                );
+            }
+            certifier.scoped(|certifier| {
+                certifier
+                    .refine(term(scrutinee), term("0"))
+                    .expect("the arm's equation records");
+                assert_eq!(
+                    certifier.reduce(at_nought).expect("reduces").as_bool(),
+                    Some(true),
+                    "{scrutinee}, asked outside: {asked_outside}"
+                );
+            });
+        });
+    }
+}
+
 /// A spelling is settled again where a spelling it reads has moved, though the equation a height adds answers none of its forms. The guard `match k(0) | false => s(2) | true => s(1) end` reads the guard `match e(c) | false => k(1) | true => k(0) end` at its scrutinee, one height down; an arm on `e(c)` moves that one to `k(0)` where it is read a height past the arm, so there the first takes its `true` arm, `s(1)`, and answers `s(1)`.
 #[test]
 fn a_spelling_is_settled_again_where_a_spelling_it_reads_has_moved() {
@@ -856,20 +954,22 @@ fn a_case_equation_follows_the_solution_an_arm_is_checked_under() {
     });
 }
 
-/// `g`, a name with a type and no body, declared in `certifier`: no text writes a definition without one, so the entry is declared as a judgment declares one before its body.
+/// `g`, a name with a type and no body, declared in `certifier` and filed as shown to end: no text writes a definition without one, so the entry is declared as a judgment declares one before its body.
 fn declare_g(certifier: &mut Certifier) {
+    let g = Global::Authored(Qualifier::from(["g"]));
     certifier
         .declare(
-            &Global::Authored(Qualifier::from(["g"])),
+            &g,
             &term("(x: #NatType) -> #NatType"),
             &UniverseContext::default(),
         )
         .expect("a name is declared once");
+    certifier.file_totality(&g, Totality::Total);
 }
 
-/// A restated equation is recorded by the rule every equation is: one the solution leaves naming no local is not.
+/// A restated equation is recorded by the rule every equation is: one the solution leaves naming neither a local nor a loop is not.
 ///
-/// `g` is a name with no body and no local in it, so `g(n) < 5` at `n := 0` is local-free, and an equation about a local-free term would leave the evaluation memos an entry resting on an equation the arm's exit retracts (`curios_analysis::records_case_equation`). The instance therefore stays the stuck term it is.
+/// `g` is shown to end, so `g(n) < 5` at `n := 0` names neither, and an equation about such a term would leave the evaluation memos an entry resting on an equation the arm's exit retracts (`curios_analysis::records_case_equation`). The instance therefore stays the stuck term it is.
 #[test]
 fn a_restated_equation_naming_no_local_is_not_recorded() {
     let mut certifier = certifier();

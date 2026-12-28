@@ -12,7 +12,9 @@
 mod test_support;
 
 use {
-    super::{Again, Certifier, Converted, Error, Settled, kept_spelling, proof_parts},
+    super::{
+        Again, Certifier, Converted, Error, Settled, kept_spelling, names_a_loop, proof_parts,
+    },
     curios_analysis::{
         By, Driver, Erased, HeldHeads, ReadsProofs, Reducts, another_case, built_by_a_call,
         held_pairs, reduce_folded, resolved_spelling, unfold_kept_call,
@@ -103,19 +105,29 @@ impl<'s> Certifier<'s> {
     ///
     /// **A door.** Both are unfolded first, so the equation is keyed by the spelling the readings inside the arm are handed, made where it is recorded.
     ///
-    /// The resolved spelling is computed before the equation is pushed, so it rests only on the equations outside it, which retract no earlier than it does — the view [`ByValue::settle_refinement`] has to reconstruct by withholding, had for free here. Only a local-bearing scrutinee is resolved, since a local-free one is recorded under no spelling of its own, and only one with no head a probe presents already. The resolution is a [`Probe`], as a settlement is: a scrutinee with no value at the type level records the written spelling alone.
+    /// The resolved spelling is computed before the equation is pushed, so it rests only on the equations outside it, which retract no earlier than it does — the view [`ByValue::settle_refinement`] has to reconstruct by withholding, had for free here. Only a scrutinee that names a local or a loop is resolved, since any other is recorded under no spelling of its own, and only one with no head a probe presents already. The resolution is a [`Probe`], as a settlement is: a scrutinee with no value at the type level records the written spelling alone.
     pub(crate) fn refine(&mut self, scrutinee: Term, value: Term) -> Result<(), ReduceError> {
         let (scrutinee, value, resolved) =
             self.read_by_value([&scrutinee, &value], |certifier, [scrutinee, value]| {
-                let resolved = match scrutinee.has_local_free() && scrutinee.head_key().is_none() {
+                let recorded = scrutinee.has_local_free() || certifier.names_a_loop(&scrutinee);
+                let resolved = match recorded && scrutinee.head_key().is_none() {
                     true => resolved_spelling(certifier, &scrutinee).probed()?.flatten(),
                     false => None,
                 };
 
                 Ok::<_, ReduceError>((scrutinee, value, resolved))
             })?;
-        // What was read off the scope goes where the equations in force change, and an arm that records none — its scrutinee names no local, a literal an outer arm substituted there among them — leaves them as they were.
-        if self.scope.refine(scrutinee, resolved, value) {
+        // What was read off the scope goes where the equations in force change, and an arm that records none — its scrutinee names neither a local nor a loop, a literal an outer arm substituted there among them — leaves them as they were.
+        let Self {
+            scope,
+            globals,
+            reads,
+            ..
+        } = self;
+        let recorded = scope.refine(scrutinee, resolved, value, &|term: &Term| {
+            names_a_loop(globals, reads, term)
+        });
+        if recorded {
             self.memos.begin_equations();
         }
 
@@ -276,7 +288,7 @@ impl ByValue<'_, '_> {
     ///
     /// **Two readers need it.** A question reduction puts to conversion is answered by plain reduction: conversion reduces, and left to ask again, a term that reaches itself through an unfolding would be asked about without end, so a question is one conversion the budget bounds, over the reduction that stood before reduction asked anything. And a shared analysis reads a term by it (`Driver::force`): conversion's proof irrelevance is sound because acceptance waits on totality, which must therefore read terms on no verdict of conversion's.
     ///
-    /// **Each of the two reductions keeps its own answers.** A local-bearing reduct is remembered by the reduction that took it, and so are a sort and a comparison's verdict, which are read through reducts (`Memos`); an equation's reduced spelling is settled once for each. So what plain reduction made of a term never answers for a judgment's, nor the other way, and no answer depends on which of the two asked first.
+    /// **Each of the two reductions keeps its own answers.** The reduct of a term of the scope's is remembered by the reduction that took it, and so are a sort and a comparison's verdict, which are read through reducts (`Memos`); an equation's reduced spelling is settled once for each. So what plain reduction made of a term never answers for a judgment's, nor the other way, and no answer depends on which of the two asked first.
     ///
     /// **Nothing is typed under it.** The mode is the reading's, and a reading offers no typing, so the types and the checks the certifier remembers, and the erased halves it classifies positions by, are a judgment's alone, and none is filed twice.
     pub(crate) fn plainly<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
@@ -464,7 +476,10 @@ impl ByValue<'_, '_> {
     ///
     /// The one hit that cannot fail, because it spends no steps and mints no identity: the certifier did not perform this computation, and charging it what a memo-free evaluator would have spent, in units or in identities, would run a judgment out on work nobody did. `Spend`'s module documentation and `Memos` state the two halves of why that is safe.
     pub(crate) fn whnf_hit(&self, term: &Term, forced: bool) -> Option<Term> {
-        self.certifier.memos.whnf(term, forced, self.plain)
+        let of_the_scope = self.certifier.of_the_scope(term);
+        self.certifier
+            .memos
+            .whnf(term, forced, self.plain, of_the_scope)
     }
 
     /// The remembered sort of `type_`, read by this reading's reduction, with nothing spent and nothing minted, as every hit is. A local-free type's, read with no case equation in force, is the declaration's; one read off the scope, for a type naming a local or under an equation, is taken only while the binders it was read under stand.
@@ -538,9 +553,10 @@ impl ByValue<'_, '_> {
     ///
     /// **Stored for nothing.** `Memos::begin_declaration` clears the table exactly where `Spend::restore_budget` fires, and every node it holds was built under that budget, which charges a construction what it builds — so the budget that built an entry is its bound. Charging it besides, against a compilation-wide allowance at the tree footprint of key and reduct, would bill entries that die with the declaration, and bill them by their trees where a reduct is a graph whose tree has `2^n` nodes.
     pub(crate) fn whnf_store(&mut self, term: Term, forced: bool, reduct: Term) {
+        let of_the_scope = self.certifier.of_the_scope(&term);
         self.certifier
             .memos
-            .store_whnf(term, forced, self.plain, reduct);
+            .store_whnf(term, forced, self.plain, of_the_scope, reduct);
     }
 
     /// Remember `type_`'s sort, beside the binders it rests on ([`Scope::sort_prefix`](super::scope::Scope::sort_prefix)).
@@ -576,7 +592,7 @@ impl ByValue<'_, '_> {
         );
     }
 
-    /// The closed machine's memo, which lives the declaration as the local-free reducts do.
+    /// The closed machine's memo, which lives the declaration as the reducts of its terms do.
     pub(crate) fn closed_memo_mut(&mut self) -> &mut ClosedMemo {
         self.certifier.memos.closed()
     }
@@ -699,7 +715,11 @@ impl Driver for Certifier<'_> {
         self.universe_parameters
     }
 
-    /// A climb this declaration made of the group, filed as a local-free reduct is (`Memos`).
+    fn of_the_scope(&self, term: &Term) -> bool {
+        Certifier::of_the_scope(self, term)
+    }
+
+    /// A climb this declaration made of the group, filed as the reduct of a term of the declaration's is (`Memos`).
     fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         self.memos.held(recursion)
     }

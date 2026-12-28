@@ -279,15 +279,15 @@ pub struct HeldHeads {
     pub every: bool,
 }
 
-/// [`group_held`] of `group`, `term` its member's name as generalized, asked of the driver first and kept by it where the group is [`lasting`] and its climb was refused nothing.
+/// [`group_held`] of `group`, `term` its member's name as generalized, asked of the driver first and kept by it where the group is [`lasting`], is not the scope's ([`Driver::of_the_scope`]), and its climb was refused nothing.
 ///
-/// **A lasting group's climb reads the definitions alone.** [`Driver::force`] is plain reduction in both checkers, which puts no question to conversion, and an equation in force answers only a spelling that names a local, which no unfolding of a group naming none holds. So what one climb of the group found is what every climb would, for as long as the definitions stand, and a second comparison of two of its instances apart at the same positions reads it. A group that names a local, which a refinement in scope may move, or holds a metavariable, which a solution or a rollback may, climbs each time.
+/// **A lasting group's climb reads the definitions alone.** [`Driver::force`] is plain reduction in both checkers, which puts no question to conversion, and an equation in force answers only a term that is the scope's, which no unfolding of a group that is not holds: a recursion shown to end names no loop, and one that is not is a loop itself. So what one climb of the group found is what every climb would, for as long as the definitions stand, and a second comparison of two of its instances apart at the same positions reads it. A group that names a local, which a refinement in scope may move, or holds a metavariable, which a solution or a rollback may, climbs each time.
 fn held_by_group<D: Driver>(
     driver: &mut D,
     term: &Term,
     recursion: &RecursionAt,
 ) -> HeldLevels<D::Error> {
-    let keeps = lasting(term);
+    let keeps = lasting(term) && !driver.of_the_scope(term);
     if keeps && let Some(HeldHeads { heads, every }) = driver.held_kept(recursion) {
         return HeldLevels {
             heads,

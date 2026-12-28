@@ -54,6 +54,8 @@ struct Refinement {
     again: BTreeMap<usize, [Option<Again>; 2]>,
     /// Whether an arm restated this equation under its solution, which answers in its place until the arm closes. See [`Scope::restate`].
     aside: bool,
+    /// Whether it speaks of a loop, a definition not shown to end: where its key, its second spelling or what it stands for names one, any of which a spelling settled under it may come to.
+    of_a_loop: bool,
     /// How many binders had been opened when it was recorded: a local opened by then is older than the equation, which may read it ([`Scope::open`]).
     recorded: u64,
     /// Whether the arm that restated it has still to bind its solution ([`Scope::settle_anew`]).
@@ -396,7 +398,22 @@ impl Scope {
         self.in_force() != 0
     }
 
-    /// Assume an arm's case equation: within the arm, `scrutinee` is `value`, definitionally. Answers whether one was recorded — a scrutinee naming no local records none under itself, nor does one that comes to its case already or whose case is always read through it, and then nothing in force has changed. Both are by value: the door that records one unfolds them (`Certifier::refine`), and a restatement substitutes a solution into a recorded one ([`Scope::restate`]).
+    /// Whether an equation in force speaks of a loop: what makes a term that names one the scope's (`Certifier::of_the_scope`).
+    pub fn speaks_of_a_loop(&self) -> bool {
+        self.in_force_innermost_first()
+            .any(|(_, entry)| entry.of_a_loop)
+    }
+
+    /// Whether the equation at `added` is the first in view that speaks of a loop at the height past it, the one at `settled` withheld alone. One height down a term that names a loop was then the declaration's and put to no equation, so what a settlement recorded there says nothing of such a term.
+    pub fn first_of_a_loop(&self, added: usize, settled: usize) -> bool {
+        self.refinements[added].of_a_loop
+            && !self.refinements[..added]
+                .iter()
+                .enumerate()
+                .any(|(index, entry)| index != settled && !entry.aside && entry.of_a_loop)
+    }
+
+    /// Assume an arm's case equation: within the arm, `scrutinee` is `value`, definitionally. Answers whether one was recorded — a scrutinee naming neither a local nor a loop, which `names_a_loop` tells, records none under itself, nor does one that comes to its case already or whose case is always read through it, and then nothing in force has changed. Both are by value: the door that records one unfolds them (`Certifier::refine`), and a restatement substitutes a solution into a recorded one ([`Scope::restate`]).
     ///
     /// **Recorded between the ends of its two sides**, as the shared rule reads them through the equations in force ([`recorded_equation`]).
     ///
@@ -404,22 +421,33 @@ impl Scope {
     ///
     /// **Keyed on a spelling as written, never on a reduct.** Keying on its weak-head normal form would compute it in every arm that records it, and again in each arm inside, what the tables hold of a term naming a local going wherever an equation is recorded, to produce a key a literal arm body never probes. The written spelling costs nothing to record; the reduced one is computed only when a probe misses, once for each height it is asked at ([`Scope::height`]), by the scan of the positions [`Scope::keys_in_force`] gives.
     ///
-    /// A local-free scrutinee is no key — [`records_case_equation`], the rule the elaborator records by as well — and that gate sits on the written spelling. Local-free terms reduce to their case values instead of sticking, and the skip is also what keeps the evaluation memos sound — a local-free term's entry outlives the arm, and reduction of a local-free term never encounters a local-bearing stuck form, so no such reduct can depend on an equation that was later retracted; a local-bearing term's entry may, and is cleared with the equation. The reduced spelling a settlement computes is *not* covered by this gate, and does not need to be: the probe that consults it is asked only about local-bearing terms, so a local-free reduct can be recorded and can never fire. The resolved spelling *is* gated, separately, because it is asked at the probe before decomposition, which every term reaches: opening a dispatch substitutes its arguments into the method's body, and a method that ignores its local argument resolves to a local-free comparison that would then answer local-free terms inside the arm and hand the memos an entry resting on the equation.
+    /// A scrutinee that names neither is no key — [`records_case_equation`], the rule the elaborator records by as well — and that gate sits on the written spelling. Such terms reduce to their case values instead of sticking, and the skip is also what keeps the evaluation memos sound — such a term's entry outlives the arm, and its reduction never encounters a stuck form an equation speaks of, so no such reduct can depend on an equation that was later retracted; the entry of a term that is the scope's (`Certifier::of_the_scope`) may, and is cleared with the equation. The reduced spelling a settlement computes is *not* covered by this gate, and does not need to be: the probe that consults it is asked only about the scope's terms, so a reduct that names neither can be recorded and can never fire. The resolved spelling *is* gated, separately, because it is asked at the probe before decomposition, which every term reaches: opening a dispatch substitutes its arguments into the method's body, and a method that ignores its local argument resolves to a comparison that names neither, which would then answer such terms inside the arm and hand the memos an entry resting on the equation.
     ///
     /// An equation is a claim about *one* term, so the only sound key is one that identifies terms already definitionally equal, and structural equality is the under-approximation of that which costs nothing to justify. Both spellings satisfy it — the written one *is* the scrutinee, and the reduced one is what the certifier's own reduction says it computes to.
     ///
     /// Keying with the universes left out would rest on the premise that a universe argument cannot affect what a term computes to, and the premise is false: Core has no eliminator over levels, but `Type u` embeds one *in a term*, so a definition carrying its parameter into a constructor payload reduces to genuinely different values at two instances. Read as a quotient by definitional equality such a key identifies `Type 0` with `Type 1`, which is the universe hierarchy's whole content. See `crate::recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance`.
-    pub fn refine(&mut self, scrutinee: Term, resolved: Option<Term>, value: Term) -> bool {
+    pub fn refine(
+        &mut self,
+        scrutinee: Term,
+        resolved: Option<Term>,
+        value: Term,
+        names_a_loop: &impl Fn(&Term) -> bool,
+    ) -> bool {
         let stands = |term: &Term| self.refinement_of(term);
-        let Some((key, standing)) = recorded_equation(&scrutinee, &value, stands, Term::eq) else {
+        let Some((key, standing)) =
+            recorded_equation(&scrutinee, &value, stands, Term::eq, names_a_loop)
+        else {
             return false;
         };
         let resolved = match key == scrutinee {
-            true => resolved.filter(records_case_equation),
-            false => {
-                recorded_as_written(&scrutinee, &standing, Term::eq).then(|| scrutinee.clone())
-            }
+            true => resolved.filter(|spelling| records_case_equation(spelling, names_a_loop)),
+            false => recorded_as_written(&scrutinee, &standing, Term::eq, names_a_loop)
+                .then(|| scrutinee.clone()),
         };
+        let of_a_loop = [Some(&key), resolved.as_ref(), Some(&standing)]
+            .into_iter()
+            .flatten()
+            .any(names_a_loop);
         self.refinements.push(Refinement {
             written: (scrutinee, value),
             key,
@@ -428,6 +456,7 @@ impl Scope {
             reducts: [Reduct::Unasked, Reduct::Unasked],
             again: BTreeMap::new(),
             aside: false,
+            of_a_loop,
             recorded: self.openings,
             restating: false,
         });
@@ -447,8 +476,12 @@ impl Scope {
     ///
     /// **From what the arm wrote, and not from what was recorded.** Which term an equation is keyed on was read through the others in force, and each of those is another at the solution.
     ///
-    /// A restated equation goes through [`Scope::refine`] like any other, so one the solution leaves with no local is not recorded, for the reason no local-free equation is. It is pushed inside the arm's bracket, and [`Scope::retract`] both drops it and lets the recorded one answer again. It is answered whether or not it was recorded: the arm assumes it either way, and an arm refused under one that computes to another case is one no reduction takes.
-    pub fn restate(&mut self, solutions: &[(Free, Term)]) -> Vec<(Term, Term)> {
+    /// A restated equation goes through [`Scope::refine`] like any other, so one the solution leaves naming neither a local nor a loop is not recorded, for the reason no such equation is. It is pushed inside the arm's bracket, and [`Scope::retract`] both drops it and lets the recorded one answer again. It is answered whether or not it was recorded: the arm assumes it either way, and an arm refused under one that computes to another case is one no reduction takes.
+    pub fn restate(
+        &mut self,
+        solutions: &[(Free, Term)],
+        names_a_loop: &impl Fn(&Term) -> bool,
+    ) -> Vec<(Term, Term)> {
         assert!(
             self.hidden.is_none(),
             "an arm's solution restated while an equation's reduced spelling was being settled"
@@ -487,7 +520,7 @@ impl Scope {
 
         let mut answered = Vec::new();
         for (key, resolved, value, moved) in restated {
-            if self.refine(key.clone(), resolved, value.clone())
+            if self.refine(key.clone(), resolved, value.clone(), names_a_loop)
                 && let Some(instance) = self.refinements.last_mut()
             {
                 instance.restating = true;

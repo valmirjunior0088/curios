@@ -225,10 +225,13 @@ pub trait Driver {
     /// The least universe parameter nothing in this checker's scope names. The certifier's is the count of parameters the declaration it judges binds, which bounds every level its scope states; the elaborator's, whose declaration's levels are still open, is one above every parameter the equations in force name. Two instances of a group are generalized at parameters from here up ([`held_pairs`](crate::held_pairs)), so nothing in force speaks of a generalized position.
     fn universe_floor(&self) -> usize;
 
+    /// Whether `term` is the scope's, as this checker's reduction tells it ([`WeakHeadHost::of_the_scope`](crate::WeakHeadHost::of_the_scope)): what is found of one stands no longer than the equations in force.
+    fn of_the_scope(&self, term: &Term) -> bool;
+
     /// What a climb of `recursion` found earlier in the judgment in progress, where this checker keeps it ([`crate::held_pairs`]): `None` where it keeps nothing of it.
     fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads>;
 
-    /// Keep what a climb of `recursion` found for the rest of the judgment in progress: one naming no local and holding no metavariable, whose climb [`Driver::force`] takes off the definitions alone, as it takes every reduct that lasts the judgment.
+    /// Keep what a climb of `recursion` found for the rest of the judgment in progress: one whose name is not the scope's ([`Driver::of_the_scope`]) and holds no metavariable, whose climb [`Driver::force`] takes off the definitions alone, as it takes every reduct that lasts the judgment.
     fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads);
 
     /// How two instances of the family `name` compare in its `index`th universe parameter, as this checker holds it: [`Variance::Invariant`], never irrelevant, where it holds no vector for the name or the vector ends before `index`.

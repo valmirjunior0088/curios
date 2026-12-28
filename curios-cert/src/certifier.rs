@@ -702,6 +702,14 @@ pub struct Certifier<'s> {
     hearing: Option<Rc<Hearing>>,
 }
 
+/// [`Certifier::names_a_loop`], over the two components it reads: a judgment that concludes by a verdict reads it, so each name asked about is read ([`Certifier::read_verdict`]).
+fn names_a_loop(globals: &Environment, reads: &ReadRecorder, term: &Term) -> bool {
+    term.mentions().declarations().any(|name| {
+        reads.signature(name);
+        !globals.totality(name).is_some_and(Totality::is_total)
+    })
+}
+
 /// What a judgment the certifier decided concludes, in the words a hearing writes it in.
 fn concluded(decided: &Result<bool, Error>) -> Outcome {
     match decided {
@@ -1062,6 +1070,18 @@ impl<'s> Certifier<'s> {
         self.reads.signature(name);
     }
 
+    /// Whether `term` names a loop: a definition not shown to end, one closed over such a one, or one with no verdict yet, as a member of the item being judged has none ([`Certifier::verdict`]). No certifier unfolds a recursion not shown to end, so a term that names one may stick with no local in it.
+    pub(crate) fn names_a_loop(&self, term: &Term) -> bool {
+        names_a_loop(&self.globals, &self.reads, term)
+    }
+
+    /// Whether `term` is the scope's, and no answer about it the declaration's: it names a local, or it names a loop while an equation in force speaks of one ([`WeakHeadHost::of_the_scope`](curios_analysis::WeakHeadHost::of_the_scope)).
+    ///
+    /// **An equation about a loop is what makes the difference, and not the loop.** With none in force no equation answers a term that names no local, so its reduct is a function of the definitions, whatever they are; with one, it may answer. Which a term is follows from the term and the equations in force alone, so it is looked up where it was filed, and an answer filed before the arm is not served inside it.
+    pub(crate) fn of_the_scope(&self, term: &Term) -> bool {
+        term.has_local_free() || self.scope.speaks_of_a_loop() && self.names_a_loop(term)
+    }
+
     /// How the family `name` uses its parameter at `index`, by the vector this walk or the walk over its unit filed for it: a read of the family's signature, as a read of its registry entry is.
     pub(crate) fn polarity(&self, name: &Global, index: usize) -> Polarity {
         self.reads.signature(name);
@@ -1298,10 +1318,16 @@ impl<'s> Certifier<'s> {
         outcome
     }
 
-    /// Restate every equation in force under an arm's solution, answering those the solution changed ([`Scope::restate`](scope::Scope)). Which equations answer has changed where any was restated, so the local-bearing reducts remembered before it go.
+    /// Restate every equation in force under an arm's solution, answering those the solution changed ([`Scope::restate`](scope::Scope)). Which equations answer has changed where any was restated, so the reducts of the scope's terms remembered before it go.
     pub(crate) fn restate_refinements(&mut self, solutions: &[(Free, Term)]) -> Vec<(Term, Term)> {
         let moved = !solutions.is_empty() && self.scope.has_refinements();
-        let restated = self.scope.restate(solutions);
+        let Self {
+            scope,
+            globals,
+            reads,
+            ..
+        } = self;
+        let restated = scope.restate(solutions, &|term: &Term| names_a_loop(globals, reads, term));
         if moved {
             self.memos.begin_equations();
         }

@@ -89,6 +89,10 @@ impl ReductionDriver for ByValue<'_, '_> {
 
 /// What the weak-head loop both checkers run asks of the certifier.
 impl WeakHeadHost for ByValue<'_, '_> {
+    fn of_the_scope(&self, term: &Term) -> bool {
+        Certifier::of_the_scope(self, term)
+    }
+
     fn enter_level(&mut self) -> Result<(), ReduceError> {
         ByValue::enter_level(self)
     }
@@ -146,7 +150,7 @@ pub trait Acceleration {
     fn takes(&self, term: &Term) -> bool;
 }
 
-/// Every term in the machine's domain ([`accelerable`]), the representation-side gate and the whole of it. An equation in force is no reason to stand aside, since none answers a term that names no local: `Scope::refine` records only a local-bearing scrutinee and [`refined_reduct`] probes only a local-bearing form.
+/// Every term in the machine's domain ([`accelerable`]), the representation-side gate. The machine reads no equation, so what one in force may answer is asked about beside it, at each door: a term that is the scope's is the recursive strategy's (`Certifier::of_the_scope`).
 pub struct Accelerable;
 
 impl Acceleration for Accelerable {
@@ -155,7 +159,7 @@ impl Acceleration for Accelerable {
     }
 }
 
-/// The certifier's reduction strategy: everything unfolds, and what a term unfolds to is remembered — for the declaration if it is local-free, for as long as the equations in force stand if it is not — see the `memos` and `spend` modules for what that does and does not concede, and for why a hit is free.
+/// The certifier's reduction strategy: everything unfolds, and what a term unfolds to is remembered — for as long as the equations in force stand if it is the scope's (`Certifier::of_the_scope`), and for the declaration if it is not — see the `memos` and `spend` modules for what that does and does not concede, and for why a hit is free.
 ///
 /// **A reading's terms are by value already**, so the strategy reads what it is handed: a shared fold or analysis the reading called hands back terms built from the reading's own ([`ByValue`]).
 impl Reducer for ByValue<'_, '_> {
@@ -240,15 +244,15 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
 
     // **The memo is consulted here, at every level, and not only where something outside reduction asks for one.**
     //
-    // Probing only at the two `Reducer` methods would leave every internal call below — a scrutinee, an application's head, each turn of `force`'s loop, `unfold_spelling` — re-deriving what the table already holds. Reaching every level is safe because the table a term belongs to is decided inside [`Memos`](super::Memos), on the lookup as well as the store: a local-free term by the tables that live for the declaration, a local-bearing one by the tables that live only as long as the equations in force.
+    // Probing only at the two `Reducer` methods would leave every internal call below — a scrutinee, an application's head, each turn of `force`'s loop, `unfold_spelling` — re-deriving what the table already holds. Reaching every level is safe because which table a term belongs to is one question, asked on the lookup as well as the store (`Certifier::of_the_scope`): a term of the declaration's is answered by the tables that live for the declaration, one of the scope's by the tables that live only as long as the equations in force.
     //
-    // **The memo is asked before the case equations below, and that order rests on the recording rule.** A term the declaration-lived tables answer is local-free, and no equation is recorded under a local-free spelling (`curios_analysis::records_case_equation`), so no entry there can stand in for an answer an equation in force would give; a local-bearing entry is cleared wherever the equations in force change. `a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does` holds the first half, and fails once a local-free equation is recorded with this order kept; `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under` holds the second.
+    // **The memo is asked before the case equations below, and that order rests on the recording rule.** A term the declaration-lived tables answer names no local, and no loop while an equation in force speaks of one, and no equation is recorded under a spelling that names neither (`curios_analysis::records_case_equation`), so no entry there can stand in for an answer an equation in force would give; the entry of a term of the scope's is cleared wherever the equations in force change. `a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does` holds the first half, and fails once an equation about a term that names neither is recorded with this order kept; `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under` holds the second.
     if let Some(remembered) = certifier.whnf_hit(&term, false) {
         return Ok(remembered);
     }
 
-    // A closed term takes the machine: same rules, same counter, machine depth instead of one native frame per element. Stored under the same memo entry a strategy-derived reduct would be.
-    if certifier.machine.takes(&term) {
+    // A closed term takes the machine, unless an equation in force may answer it: same rules, same counter, machine depth instead of one native frame per element. Stored under the same memo entry a strategy-derived reduct would be.
+    if certifier.machine.takes(&term) && !certifier.of_the_scope(&term) {
         let entry = term.clone();
         let value = closed_run(certifier, term, Demand::Whnf)?;
         certifier.whnf_store(entry, false, value.clone());
@@ -271,8 +275,8 @@ fn force_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError
         return Ok(term);
     }
 
-    // A closed term takes the machine at the eliminator's demand; the recursive strategy ([`force`]) is for everything the gate declines.
-    if certifier.machine.takes(&term) {
+    // A closed term no equation in force may answer takes the machine at the eliminator's demand; the recursive strategy ([`force`]) is for everything the gate declines.
+    if certifier.machine.takes(&term) && !certifier.of_the_scope(&term) {
         // A forced value answers first, and a reduct that is no folded spelling is its own forced form and answers too, as the elaborator's `force_rec` reads its own table: a remembered answer is free in both checkers, so a demand of what was just reduced runs no machine.
         if let Some(remembered) = certifier.whnf_hit(&term, true).or_else(|| {
             certifier
@@ -307,13 +311,13 @@ pub const WHNF_REFINED_REDUCT: &str = "whnf::refined_reduct";
 ///
 /// **Why the escalation is here and not at the other probe point.** An equation is recorded under a term as it is written, and reduction reaches the scrutinee's *reduct* — `Le(s + l, len b)` instantiated at a call arrives as `Le(0 + n, len b)` and folds to a spelling the written key does not carry. The point before decomposition sees terms on the way in, where the written spelling is what matches; this point sees the forms reduction produced, which is exactly where a spelling that exists only as a reduct can appear.
 ///
-/// **The local-bearing gate is the guard, not an optimization.** `Scope::refine` records only local-bearing written spellings, but a *reduced* spelling is whatever reduction returned and may well be local-free. Refusing to probe on a local-free term is what keeps every refined term local-bearing, which is the half of the evaluation memos' first invariant this component owns: a local-free term's entry outlives the arm, so a local-free term whose reduct came from a case equation is precisely the entry that could outlive the arm that justified it — where a local-bearing term's entry is cleared with the arm's equations and may. It is also what makes the deferral pay — an arm body of literals reduces to local-free forms and settles nothing at all.
+/// **The gate on what is the scope's is the guard, not an optimization.** `Scope::refine` records only written spellings that name a local or a loop, but a *reduced* spelling is whatever reduction returned and may well name neither. Refusing to probe on a term that is not the scope's is what keeps every refined term the scope's, which is the half of the evaluation memos' first invariant this component owns: the entry of a term of the declaration's outlives the arm, so one whose reduct came from a case equation is precisely the entry that could outlive the arm that justified it — where the entry of a term of the scope's is cleared with the arm's equations and may. It is also what makes the deferral pay — an arm body of literals reduces to forms that name neither and settles nothing at all.
 ///
 /// **A settled spelling answers what this checker's conversion holds equal to it.** Each is put to `curios_analysis::answers` with the probe where its turn comes, the one that is the probe's own answering there: the rule the elaborator's reducer asks at the same point, so a guard respelled as conversion reads through — a definition unfolded in an operand, a sum stepped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here.
 ///
 /// **The reduced spellings meet in operand-canonical form.** A settled reduct is the key's weak-head form with each operand weak-head reduced, and the value probed against it is brought to the same form here, so that two sides differ by no fold the escalation exists to see through. An operator of `Bool` is no such form: `x && h(7)` under a `match x && g(7)` is stuck at the match on `x` its definition is, as the key is, and conversion holds the two one arm by arm. It is computed only on a miss under a live equation and only for a tagged intrinsic — a `head_key` — which is the gate the elaborator's `reduct_spelling` canonicalizes behind, and what keeps the two checkers reaching the same occurrences.
 fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, ReduceError> {
-    if !value.has_local_free() || !certifier.has_refinements() {
+    if !certifier.has_refinements() || !certifier.of_the_scope(value) {
         return Ok(None);
     }
 
@@ -451,6 +455,10 @@ pub fn kept_spelling(
     }
     // The height one down, which is also the position of the equation the step up to `height` adds.
     let below = height - 1;
+    // Its forms that name a loop were recorded at no height that showed no equation of one.
+    if certifier.scope.first_of_a_loop(below, index) {
+        return Ok(None);
+    }
     let Some(spelled) = certifier.scope.again(index, below, certifier.plain()) else {
         return Ok(None);
     };

@@ -21,8 +21,7 @@ use {
     },
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
-        records_case_equation, scrutinee_solution, solve_indices, unfold_kept_call,
-        unfold_rec_apply, written_as_a_case,
+        scrutinee_solution, solve_indices, unfold_kept_call, unfold_rec_apply, written_as_a_case,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -2163,13 +2162,13 @@ fn retry_checking(
 ///
 /// A scrutinee's *indices* are not refined here: an arm solves their equations with `curios_analysis::solve_indices`, the certifier's own function, and records the variables it solves. Keying a non-variable index — a constructor, a stuck application — as an equation on the index itself would record the reverse of what the inverter pins, or a fact the certifier does not have.
 ///
-/// Nothing is recorded under a spelling [`records_case_equation`] refuses — one that mentions no local, which is where the certifier records none either — judged on the scrutinee as the certifier spells it, its local definitions substituted and the variables the arms around it refined spelled as their values ([`Context::certifier_spelling`]), and again on each spelling the term-keyed store would hold: an equation one checker records and the other does not reads a dead arm two ways.
+/// Nothing is recorded under a spelling the recording rule refuses ([`Context::records_of`]), one that mentions no local — judged on the scrutinee as the certifier spells it, its local definitions substituted and the variables the arms around it refined spelled as their values ([`Context::certifier_spelling`]), and again on each spelling the term-keyed store would hold: an equation one checker records and the other does not reads a dead arm two ways.
 ///
 /// Both rest on one premise — the arm is reached only when the scrutinee *equals* the case's value — and every scrutinee has it, because a term of non-`Io` type denotes one value.
 ///
 /// That is a typing fact, not an analysis, because every host operation returns `Io`. `Box/get(b)` denotes differently before and after a `Box/set`, and an equation for it would read one term as `true` in one arm and `false` in a nested one — an equation between two `Bool` literals, and from there a closed inhabitant of `False` — but it has type `Io(T)`, which is opaque and has no cases, so it cannot be a scrutinee at all. And no inhabitant of `(Bool) -> Bool` performs an effect, so `f(true)` fixes a value for every possible caller binding, a binder `f` included.
 pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(), Error> {
-    if !records_case_equation(&context.certifier_spelling(head)) {
+    if !Context::records_of(&context.certifier_spelling(head)) {
         return Ok(());
     }
 
@@ -2185,7 +2184,7 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
             }
 
             let mut spellings = scrutinee_spellings(context, head)?;
-            spellings.retain(|(key, _)| records_case_equation(key));
+            spellings.retain(|(key, _)| Context::records_of(key));
             context.refine_scrutinee_spellings(spellings, value);
         }
     }
@@ -2239,10 +2238,10 @@ pub fn matched_on(context: &Context, scrutinee: &Term) -> Term {
     matched
 }
 
-/// The local `scrutinee` is, where its case is recorded ([`records_case_equation`]).
+/// The local `scrutinee` is, where its case is recorded ([`Context::records_of`]).
 fn solved_local(context: &Context, scrutinee: &Term) -> Option<Free> {
     match &**scrutinee {
-        Subterm::Var(var) if records_case_equation(&context.certifier_spelling(scrutinee)) => {
+        Subterm::Var(var) if Context::records_of(&context.certifier_spelling(scrutinee)) => {
             var.as_free().copied()
         }
         _ => None,
@@ -2407,7 +2406,7 @@ pub fn comes_to(context: &mut Context, head: &Term) -> Result<Term, Error> {
     }
 }
 
-/// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or on the frames beneath it: under it the guard is the arm's case, whatever it computes to.
+/// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`Context::records_of`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or on the frames beneath it: under it the guard is the arm's case, whatever it computes to.
 ///
 /// A budget spent asking is handed up, here as by [`contradicted_guard`] and [`overruled_guard`]: that the guard was not computed says nothing of the arm, and whether that refuses a declaration or is said beside a report is the asker's to know.
 pub fn refuted_guard(

@@ -53,6 +53,8 @@ mod intrinsic_tests;
 #[cfg(test)]
 mod kept_call_tests;
 #[cfg(test)]
+mod loop_tests;
+#[cfg(test)]
 mod nominal_tests;
 #[cfg(test)]
 mod occurrence_tests;

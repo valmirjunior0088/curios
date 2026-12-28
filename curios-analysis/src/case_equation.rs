@@ -4,7 +4,7 @@
 mod tests;
 
 use {
-    crate::{Driver, Invert, Judge, ReductionDriver, invert_indices, may_be_one},
+    crate::{Driver, Invert, Judge, WeakHeadHost, invert_indices, may_be_one},
     curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Free, Func, Global, Instance, Intrinsic, Keys, Match,
@@ -21,15 +21,15 @@ use {
 /// One number because the checkers answer the same occurrences at the same point only while they resolve the same spellings: the certifier's `resolved_spelling`, the elaborator's `spine_whnf` and its `open_until` all stop here.
 pub const RESOLVED_SPELLING_LAYERS: usize = 16;
 
-/// Whether an arm's case equation may be recorded under `spelling` — the scrutinee as the certifier is handed it, local definitions substituted, or a spelling a dispatch resolves it to: only where it mentions a local and is no value former ([`value_former`]).
+/// Whether an arm's case equation may be recorded under `spelling` — the scrutinee as the certifier is handed it, local definitions substituted, or a spelling a dispatch resolves it to: only where it mentions a local or a loop, a definition not shown to end, which `names_a_loop` tells of it, and is no value former ([`value_former`]).
 ///
 /// **An equation states what a stuck scrutinee is.** A value former, a constructor's node, a structure, a tuple or a type, is its own case, which reduction reads off it, so an equation under one teaches nothing, and one whose value is its key would answer that key with itself for as long as the budget lasts: an inner match over a scrutinee an outer arm solved to a constructor with no fields, `T/a(A)` of a family with a parameter, is one. A constructor written as a call of its definition, `Option/some(n)`, is an application and no value former here, so an equation is recorded under it.
 ///
-/// **The certifier's evaluation memos are why.** A local-free term's reduct is remembered for the whole declaration, so an equation about one would leave an entry resting on an equation the arm's exit retracts; a local-bearing term's entry is cleared with the equations in force. The rule costs nothing a program needs: a local-free scrutinee reduces to its case value rather than sticking, so an arm under one is either the arm reduction takes or dead.
+/// **What a checker remembers for the whole declaration is why.** A term that names neither reduces to its case rather than sticking, so an arm under one is either the arm reduction takes or dead, and an equation about one would leave its reduct, which the declaration keeps, resting on what the arm's exit retracts. A term that names a loop sticks as one that names a local does, since no checker unfolds the loop, and what is read of it while an equation about one is in view is cleared with the equations in force ([`WeakHeadHost::of_the_scope`]).
 ///
 /// **Both checkers call it, and the elaborator on the certifier's spelling.** An equation one checker records and the other does not reads one arm two ways, and the arm is always a dead one: a proof the elaborator accepted there, under a guard over a top-level name, a global's projection, a local definition of a closed term or a dispatch whose method ignores its locals, is one the certifier refuses.
-pub fn records_case_equation(spelling: &Term) -> bool {
-    spelling.has_local_free() && !value_former(spelling)
+pub fn records_case_equation(spelling: &Term, names_a_loop: impl Fn(&Term) -> bool) -> bool {
+    !value_former(spelling) && (spelling.has_local_free() || names_a_loop(spelling))
 }
 
 /// The equation recorded where an arm assumes `scrutinee` is `case`: a key and what it stands for, `stands` answering what an equation in force gives a term as written and `same` the caller's identity of two spellings. `None` where nothing is recorded: the two sides come to one term already, no spelling met can be a key, or the scrutinee would stand for a value always read through it.
@@ -48,6 +48,7 @@ pub fn recorded_equation(
     case: &Term,
     stands: impl Fn(&Term) -> Option<Term>,
     same: impl Fn(&Term, &Term) -> bool,
+    names_a_loop: impl Fn(&Term) -> bool,
 ) -> Option<(Term, Term)> {
     let end = |term: &Term| {
         let mut met = vec![term.clone()];
@@ -63,13 +64,15 @@ pub fn recorded_equation(
         return None;
     }
 
-    let turns = |key: &Term, value: &Term| can_be_a_key(key) && !value.mentions_term(key);
+    let turns =
+        |key: &Term, value: &Term| can_be_a_key(key, &names_a_loop) && !value.mentions_term(key);
     if turns(&last, &standing) {
         Some((last, standing))
     } else if turns(&standing, &last) {
         Some((standing, last))
     } else {
-        recorded_as_written(scrutinee, &standing, same).then(|| (scrutinee.clone(), standing))
+        recorded_as_written(scrutinee, &standing, same, names_a_loop)
+            .then(|| (scrutinee.clone(), standing))
     }
 }
 
@@ -80,16 +83,22 @@ pub fn recorded_as_written(
     scrutinee: &Term,
     value: &Term,
     same: impl Fn(&Term, &Term) -> bool,
+    names_a_loop: impl Fn(&Term) -> bool,
 ) -> bool {
-    records_case_equation(scrutinee) && !always_reads(value, |part| same(part, scrutinee))
+    records_case_equation(scrutinee, &names_a_loop)
+        && !always_reads(value, |part| same(part, scrutinee), &names_a_loop)
 }
 
-/// Whether reduction of `value` always reads a part that `sought` says is the one: `value` itself, a part it always reads ([`always_read`]), or one of theirs.
-fn always_reads(value: &Term, sought: impl Fn(&Term) -> bool) -> bool {
+/// Whether reduction of `value` always reads a part that `sought` says is the one: `value` itself, a part it always reads ([`always_read`]), or one of theirs. A part that names neither a local nor a loop holds no scrutinee an equation is recorded under.
+fn always_reads(
+    value: &Term,
+    sought: impl Fn(&Term) -> bool,
+    names_a_loop: impl Fn(&Term) -> bool,
+) -> bool {
     let mut met = HashSet::new();
     let mut pending = vec![value];
     while let Some(part) = pending.pop() {
-        if !part.has_local_free() || !met.insert(part) {
+        if !(part.has_local_free() || names_a_loop(part)) || !met.insert(part) {
             continue;
         }
         if sought(part) {
@@ -138,9 +147,9 @@ fn always_read(term: &Term) -> Vec<&Term> {
 
 /// Whether an equation may be recorded under `term` where no arm wrote it: a spelling an equation is recorded under at all, and a form both checkers look up, a projection or one with a head key. A variable is none, being bound to its solution.
 ///
-/// **It asks [`records_case_equation`], and a reduct that outlives the arm rests on that**: a term naming no local is answered by no equation, so what each checker remembers of one for the whole declaration, the certifier's evaluation memos and the elaborator's `lasting` and `held` reducts, reads none.
-fn can_be_a_key(term: &Term) -> bool {
-    records_case_equation(term)
+/// **It asks [`records_case_equation`], and a reduct that outlives the arm rests on that**: a term naming neither a local nor a loop is answered by no equation, so what each checker remembers of one for the whole declaration, the certifier's evaluation memos and the elaborator's `lasting` and `held` reducts, reads none.
+fn can_be_a_key(term: &Term, names_a_loop: impl Fn(&Term) -> bool) -> bool {
+    records_case_equation(term, names_a_loop)
         && !matches!(&**term, Subterm::Var(_))
         && (term.head_key().is_some() || matches!(&**term, Subterm::Proj(_)))
 }
@@ -545,6 +554,8 @@ fn names_a_value(candidate: &Term, in_view: &[EquationInView<'_>]) -> Option<[us
 ///
 /// **It may miss one.** An equation whose key names none of these can be spelled over one of them, by what a third brings in: under `g(y)` assumed `some(x)`, a match on `pick(g(y))` is one on `x / 2`, and answers a part of a guard over `x / 2`. What it brings in there is not followed, so a form that names it is put to no guard over `x`, whatever was asked before: a claim that rests on it by computing is refused, and a bound is proved from the two facts as hypotheses.
 ///
+/// **An equation whose key names no local is met by every key.** It is on a loop ([`records_case_equation`]), and what tells that a guard's reduct may hold a loop is no name of the guard's: `found < 9` holds one by the name of the definition that comes to it. Left out, `k` of `found = k + 1` would never reach the guard `found < 9`, and `k + 1 < 9` be put to no equation.
+///
 /// **In the order they were recorded**, which `in_view` holds innermost first: a key names what an equation before it brought in, so one pass follows a chain however long.
 fn reaches(equation: &EquationInView<'_>, in_view: &[EquationInView<'_>]) -> Vec<Free> {
     let mut names = equation
@@ -561,11 +572,12 @@ fn reaches(equation: &EquationInView<'_>, in_view: &[EquationInView<'_>]) -> Vec
     loop {
         let unmet = rest.len();
         rest.retain(|other| {
-            let met = other
-                .key
-                .mentions()
-                .locals()
-                .any(|name| names.contains(name));
+            let met = !other.key.has_local_free()
+                || other
+                    .key
+                    .mentions()
+                    .locals()
+                    .any(|name| names.contains(name));
             if met {
                 for name in other.value.mentions().locals() {
                     if !names.contains(name) {
@@ -756,9 +768,9 @@ pub fn answers(term: &Term, key: &Term) -> Answered {
     }
 }
 
-/// The arm a dispatch its checker's reduction left stuck takes by the equations in force about its keys' tests (`tested_arm`), each test decided by reducing it to a literal: asked only where an equation is in force and the scrutinee names a local, the one place a test of a value that is no literal can be decided.
+/// The arm a dispatch its checker's reduction left stuck takes by the equations in force about its keys' tests (`tested_arm`), each test decided by reducing it to a literal: asked only where an equation is in force and the scrutinee is the scope's ([`WeakHeadHost::of_the_scope`]), the one place a test of a value that is no literal can be decided.
 pub fn tested_dispatch(
-    driver: &mut impl ReductionDriver,
+    host: &mut impl WeakHeadHost,
     stuck: &Term,
 ) -> Result<Option<Term>, ReduceError> {
     let Subterm::Match(Match {
@@ -769,9 +781,9 @@ pub fn tested_dispatch(
     else {
         return Ok(None);
     };
-    if !driver.equations_in_force() || !head.has_local_free() {
+    if !host.equations_in_force() || !host.of_the_scope(head) {
         return Ok(None);
     }
 
-    tested_arm(keys, default, head, |test| Ok(driver.whnf(test)?.as_bool()))
+    tested_arm(keys, default, head, |test| Ok(host.whnf(test)?.as_bool()))
 }

@@ -97,6 +97,10 @@ impl Driver for Unreducing {
         0
     }
 
+    fn of_the_scope(&self, term: &Term) -> bool {
+        term.has_local_free()
+    }
+
     fn held_kept(&self, _: &RecursionAt) -> Option<HeldHeads> {
         None
     }

@@ -701,7 +701,7 @@ impl<'s> Context<'s> {
     ) -> Option<(Term, Term)> {
         let same = |this: &Term, that: &Term| at_one_instance(self, this, that).unwrap_or(false);
 
-        recorded_equation(scrutinee, case, stands, same)
+        recorded_equation(scrutinee, case, stands, same, |_| false)
     }
 
     /// What the newest of `standing` that is on `term` gives it, `standing` being equations as the certifier spells them, the newest last.
@@ -758,7 +758,7 @@ impl<'s> Context<'s> {
         let scrutinee = self.certifier_spelling(scrutinee);
         let same = |this: &Term, that: &Term| at_one_instance(self, this, that).unwrap_or(false);
 
-        recorded_as_written(&scrutinee, value, same).then_some(scrutinee)
+        recorded_as_written(&scrutinee, value, same, |_| false).then_some(scrutinee)
     }
 
     /// Register an equation the arm wrote as `written` under the term it is recorded under instead, a spelling of the certifier's, and beside it under the scrutinee ([`Context::scrutinee_beside`]), an alias, so a settlement reads the first alone. The caller clears the caches first.
@@ -813,6 +813,11 @@ impl<'s> Context<'s> {
         self.spelled_as_refined(&zonk_solved_term_metas(self, &by_value))
     }
 
+    /// Whether an arm's equation is recorded under `spelling`, one of the certifier's ([`Context::certifier_spelling`]) or one a dispatch of it resolves to: the shared rule (`curios_analysis::records_case_equation`), under which the elaborator records none of a term that names no local.
+    pub(crate) fn records_of(spelling: &Term) -> bool {
+        records_case_equation(spelling, |_| false)
+    }
+
     /// Withhold, for as long as the current frame stands, every equation in force whose scrutinee names no local as the certifier spells it now ([`Context::certifier_spelling`]).
     ///
     /// **The recording rule, read where the certifier reads it.** No checker records an equation under a spelling that mentions no local (`curios_analysis::records_case_equation`). The certifier restates the equations in force under an arm's solution, so a guard over a variable an arm inside refines to a closed value is, to the certifier, an equation about a closed term, which it does not record; the elaborator's key still names the variable, and left answering it would accept in that arm a proof the certifier refuses. A closed scrutinee computes, so nothing is lost where the arm is one a value reaches: the fact holds by reduction. Where it computes to another case than its guard assumed the arm is dead, and a proof resting on the guard is refused where it is written.
@@ -825,7 +830,7 @@ impl<'s> Context<'s> {
             .frames
             .scrutinee_equations()
             .into_iter()
-            .filter(|(_, entry)| !records_case_equation(&self.certifier_spelling(&entry.original)))
+            .filter(|(_, entry)| !Self::records_of(&self.certifier_spelling(&entry.original)))
             .collect::<Vec<_>>();
         for (_, entry) in closed {
             self.typing.frames.withhold_scrutinee(entry);

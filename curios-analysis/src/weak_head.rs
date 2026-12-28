@@ -22,6 +22,8 @@ pub trait WeakHeadHost: ReductionDriver {
     fn enter_level(&mut self) -> Result<(), ReduceError>;
     /// Leave the level [`WeakHeadHost::enter_level`] entered.
     fn leave_level(&mut self);
+    /// Whether `term` is the scope's, and no answer about it the declaration's: it names a local, or it names a loop, a definition not shown to end, while an equation in view speaks of one. What is the scope's is put to the equations in force, is remembered for as long as they stand, and is not taken by the closed machine, which reads none of them. Every other term is the declaration's, a loop's name in it or not: no equation in view can answer it, so it has the one reduct wherever it is asked about.
+    fn of_the_scope(&self, term: &Term) -> bool;
     /// What a case equation in force says of `term` by a spelling it was recorded under.
     fn refined_written(&mut self, term: &Term) -> RefinedWritten;
     /// What a case equation in force says the stuck form `value` is, by a reduced spelling.
@@ -232,8 +234,8 @@ impl EquationRun {
         host: &mut impl WeakHeadHost,
         value: &Term,
     ) -> Result<Option<Term>, ReduceError> {
-        // What names no local is put to no equation either, and is asked first: the mark is kept, where a former is told by its signature.
-        if self.reduced || self.round || !value.has_local_free() || value.is_type_former() {
+        // What is not the scope's is put to no equation either.
+        if self.reduced || self.round || !host.of_the_scope(value) || value.is_type_former() {
             return Ok(None);
         }
         let refined = host.refined_reduct(value)?;
@@ -976,6 +978,11 @@ impl<H: WeakHeadHost + ClosedHost> WeakHeadHost for Folded<'_, H> {
 
     fn leave_level(&mut self) {
         self.host.leave_level();
+    }
+
+    /// Nothing is: no equation is asked about here.
+    fn of_the_scope(&self, _: &Term) -> bool {
+        false
     }
 
     fn refined_written(&mut self, _: &Term) -> RefinedWritten {

@@ -12,7 +12,7 @@ use {
         reached_by_name, read_outside_spines, read_through_unnamed, reader_writes, reduce_with,
         synth_neutral, zonk_solved_term_metas,
     },
-    curios_analysis::{Obligation, records_case_equation, written_congruence},
+    curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
     curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Probe, Proj, Subterm, Term},
     curios_num::{Integer, Natural},
@@ -1166,13 +1166,13 @@ fn carrier_at(context: &mut Context, atom: &Term) -> Result<Option<Integral>, Er
     Ok(carrier.as_ref().and_then(Integral::of))
 }
 
-/// `decision` as an arm on it would record it, where the arm would be told nothing: it stands stuck where it names no local, and no equation is recorded of such a term ([`records_case_equation`]). One that decides itself is no guard anyone is told to write.
+/// `decision` as an arm on it would record it, where the arm would be told nothing: it stands stuck where it names no local, and no equation is recorded of such a term ([`Context::records_of`]). One that decides itself is no guard anyone is told to write.
 fn untaught(context: &mut Context, decision: &Term) -> Option<Term> {
     let decided = reduce_with(context, decision)
         .is_ok_and(|reduced| matches!(&*reduced, Subterm::Intrinsic(Intrinsic::Bool(_))));
     let recorded = context.certifier_spelling(decision);
 
-    (!decided && !records_case_equation(&recorded)).then_some(recorded)
+    (!decided && !Context::records_of(&recorded)).then_some(recorded)
 }
 
 /// Whether a program is sure to take `values`, what a counterexample gives its atoms: each is an integer, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.

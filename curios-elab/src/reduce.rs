@@ -183,6 +183,11 @@ impl ReductionDriver for Context<'_> {
 
 /// What the weak-head loop both checkers run asks of the elaborator ([`WeakHeadHost`]).
 impl WeakHeadHost for Context<'_> {
+    /// What names a local, the elaborator recording no equation of any other term (`Context::records_of`).
+    fn of_the_scope(&self, term: &Term) -> bool {
+        term.has_local_free()
+    }
+
     fn enter_level(&mut self) -> Result<(), ReduceError> {
         Context::enter_level(self)
     }
@@ -344,6 +349,10 @@ impl Driver for Context<'_> {
             .map(|UniverseParam(index)| index + 1)
             .max()
             .unwrap_or(0)
+    }
+
+    fn of_the_scope(&self, term: &Term) -> bool {
+        WeakHeadHost::of_the_scope(self, term)
     }
 
     fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {

@@ -12,7 +12,7 @@ use {
     curios_common::{Candidates, Digest, Facet, SyntaxRegistry, fill, grown, test_support::*},
     curios_core::{
         Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places, Program,
-        Recursion, Subterm, Term, UniverseContext, Universes,
+        Recursion, Subterm, Term, Totality, UniverseContext, Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
     std::collections::BTreeSet,
@@ -238,7 +238,7 @@ pub fn checked(certifier: &mut Certifier, text: &str) -> Result<bool, Error> {
         .map(|checked| !checked.unfounded)
 }
 
-/// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursion's member as one of a recursion that ends, which a judgment would have to find ([`checked`]), as the module's check defines each (`define_as_stated`). What a suite below the walk reads its declarations from.
+/// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it and filing each name as shown to end, since each unfolds: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursion's member as one of a recursion that ends, which a judgment would have to find ([`checked`]), as the module's check defines each (`define_as_stated`). What a suite below the walk reads its declarations from.
 ///
 /// # Panics
 ///
@@ -289,6 +289,9 @@ pub fn declared(certifier: &mut Certifier, text: &str) {
             certifier
                 .define(&made.name, &made.type_, &made.body, &made.universe_context)
                 .expect("a name is declared once");
+        }
+        for name in item.declared_names() {
+            certifier.file_totality(&name, Totality::Total);
         }
     }
 }

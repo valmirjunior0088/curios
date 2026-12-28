@@ -19,18 +19,18 @@ fn nat(n: usize) -> Term {
 fn a_spelling_that_mentions_a_local_carries_an_equation() {
     let n = Free::local(0, Some("n"));
 
-    assert!(records_case_equation(&Term::intrinsic(Intrinsic::nat_lt(
-        Term::free_var(&n),
-        nat(2)
-    ))));
+    assert!(records_case_equation(
+        &Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), nat(2))),
+        |_| false
+    ));
 }
 
 #[test]
 fn a_closed_spelling_carries_none() {
-    assert!(!records_case_equation(&Term::intrinsic(Intrinsic::nat_lt(
-        nat(3),
-        nat(2)
-    ))));
+    assert!(!records_case_equation(
+        &Term::intrinsic(Intrinsic::nat_lt(nat(3), nat(2))),
+        |_| false
+    ));
 }
 
 // A byte's dispatch keyed at `0` and `7` stuck at `h`, its tests decided as each case states them, in key order.
@@ -61,7 +61,7 @@ fn a_scrutinee_stands_for_no_value_always_read_through_it() {
     let sum = |left: &Term, right: &Term| {
         Term::intrinsic(Intrinsic::nat_add(left.clone(), right.clone()))
     };
-    let recorded = |value: &Term| recorded_equation(&key, value, |_| None, Term::eq);
+    let recorded = |value: &Term| recorded_equation(&key, value, |_| None, Term::eq, |_| false);
 
     for circle in [
         sum(&key, &other),
@@ -87,14 +87,32 @@ fn a_scrutinee_stands_for_no_value_always_read_through_it() {
 fn a_top_level_name_carries_none() {
     let flag = Global::Authored(Qualifier::from(["flag"]));
 
-    assert!(!records_case_equation(&Term::instance(
-        flag,
-        Universes::default()
-    )));
-    assert!(!records_case_equation(&Term::proj(
-        Term::instance(flag, Universes::default()),
-        0
-    )));
+    assert!(!records_case_equation(
+        &Term::instance(flag, Universes::default()),
+        |_| false
+    ));
+    assert!(!records_case_equation(
+        &Term::proj(Term::instance(flag, Universes::default()), 0),
+        |_| false
+    ));
+}
+
+/// A spelling that names a loop carries an equation though it mentions no local, and a value former carries none whatever it names.
+#[test]
+fn a_spelling_that_names_a_loop_carries_an_equation() {
+    let flag = Global::Authored(Qualifier::from(["flag"]));
+    let named = Term::instance(flag, Universes::default());
+    let names_flag = |term: &Term| term.mentions().declarations().any(|name| *name == flag);
+
+    assert!(records_case_equation(&named, names_flag));
+    assert!(records_case_equation(
+        &Term::proj(named.clone(), 0),
+        names_flag
+    ));
+    assert!(!records_case_equation(
+        &Term::tuple(vec![named]),
+        names_flag
+    ));
 }
 
 /// A reducer that reads every part as `reduct` and counts the parts it reads, to which no part is a proof, and which reads no declaration, so that no call builds a value to it.
@@ -185,6 +203,36 @@ fn a_form_over_a_binder_an_equation_brings_in_is_put_to_the_equations_that_reach
             "{form:?}"
         );
     }
+}
+
+/// An equation keyed on a term that names no local, which is on a loop, brings its binders in for every guard: `k + 3` is put to the guard over `m`, and to one on another such term, where it stands for `k + 1`, no name of either guard saying that it does not come to the loop. The equation that brings `k` in is still none of those its form is put to.
+#[test]
+fn a_binder_the_equation_of_a_loop_brings_in_reaches_every_guard() {
+    let [m, k] = [0, 1].map(|index| Free::local(index, None));
+    let past =
+        |name: &Free, by: usize| Term::intrinsic(Intrinsic::nat_add(Term::free_var(name), nat(by)));
+    let [found, other] = ["found", "other"].map(|name| {
+        Term::instance(
+            Global::Authored(Qualifier::from([name])),
+            Universes::default(),
+        )
+    });
+    let holds = nat(1);
+    let (over_m, brings_k) = (past(&m, 1), past(&k, 1));
+    let in_view = [
+        assumed(0, &over_m, &holds),
+        assumed(1, &other, &holds),
+        assumed(2, &found, &brings_k),
+    ];
+    let mut reducer = Counting {
+        reduct: nat(0),
+        read: 0,
+    };
+
+    assert_eq!(
+        could_answer(&mut reducer, &in_view, &in_view, &[], &past(&k, 3), &[]),
+        Ok(vec![0, 1])
+    );
 }
 
 /// Beside an equation no arm could record of its scrutinee, in view or withheld, a form is held to the binders each key names. Among the guards and the two arms of the test above stands `m + 2` for a field read: `k + 3` is put to the equation keyed over `k` and to no guard over `n`, and `j + 3`, which no key names, to none.
