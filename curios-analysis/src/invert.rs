@@ -10,7 +10,7 @@
 //! - **Injectivity.** Two applications of one constructor of a relevant family, two tuples of one arity, two literals of one structure, a pair the peel reduces to another, and two words that each start with a known element ([`Peeled::Heads`]) become an equation per component.
 //! - **Eta.** A tuple or structure literal the rules above leave undecided, against a side a lookup types at the literal's record ([`Judge::looked_up`]), is one equation per slot: the literal's field against the side's projection, a hidden field among them ([`Unifier::take_apart`]).
 //! - **Conflict.** Two constructors of a relevant family under different tags, and a pair the peel answers `Impossible`, make the case unreachable.
-//! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a layer injectivity takes apart, a struct literal's among them, or as a chunk of a longer word, or under a successor — makes the case unreachable too, no finite value being its own proper part ([`Unifier::cycles`]).
+//! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a layer injectivity takes apart, a struct literal's among them, or as a chunk of a longer word, or under a successor — makes the case unreachable too, no finite value being its own proper part. A proof is met in no cycle, two proofs of one proposition being one value ([`Unifier::cycles`]).
 //! - **Anything else is undecided.** It stands aside without taking its siblings with it and is read again after a later solution; what is still undecided at the end specializes nothing, and keeps the arm mandatory.
 //!
 //! Each equation is read at the entry of the telescope it stands at — the family's indices, a constructor's payload, a structure's fields, a tuple type — and names the equations before it that entry's type names ([`components`]): its two sides are at one type only once none of those stands, the condition a solution waits on.
@@ -994,15 +994,29 @@ impl<'f> Unifier<'f> {
         false
     }
 
-    /// The cycle rule: whether `value`, which `named` — a flexible variable or a field read — was not solved to, holds `named` as a proper part, so that no value of `named` is `value` and the case is unreachable.
+    /// The cycle rule: whether `value`, which `named` — a flexible variable or a field read — was not solved to, holds `named` as a proper part ([`Unifier::holds`]), so that no value of `named` is `value` and the case is unreachable.
     ///
-    /// The walk goes beneath the layers injectivity takes apart: a constructor of a relevant family, a tuple, a struct literal, and an element a word spells out, each part read as the walk reads a pair, forced and through the solutions. Met beneath one, `name` is a proper part of the value it would have to be, and no finite value is. At the top, a word that spells out an element is longer than a chunk of it, and a successor of `name` is greater than `name`, however many it is under. That a sum is no smaller than its summand is a law, and no cycle is read off one. Anything else stops the walk: an application or a projection, whose value is no part of it as written; a proposition's constructor, which irrelevance identifies with any other proof; and a word's chunk beneath nothing, which may be the whole word.
+    /// **A proof is met in no cycle.** Two proofs of one proposition are one value, so a proof that holds `h` is `h` wherever their two propositions are one: `(h, h)` and a literal of a structure of proofs as much as `wrap(h)`. The rule is asked where an equation the type names still stands, so `(P, h) ~ ({P, P}, (h, h))`, read as a cycle, would refute that two propositions that imply one another are one. What is asked is the type of `named`: the value it would have to be is at that type, and so is a proof where `named` is one. A type no sort is read of is not known to be data's, and the equation stands undecided.
     fn cycles<J: Judge>(
         &self,
         judge: &mut J,
         value: &Term,
         named: &Term,
     ) -> Result<bool, J::Error> {
+        if !self.holds(judge, value, named)? {
+            return Ok(false);
+        }
+        let Some(type_) = field_type(judge, named)? else {
+            return Ok(false);
+        };
+
+        Ok(judge.is_proposition(&type_)? == Some(false))
+    }
+
+    /// Whether `value` holds `named` as a proper part, as it is written.
+    ///
+    /// The walk goes beneath the layers injectivity takes apart: a constructor of a relevant family, a tuple, a struct literal, and an element a word spells out, each part read as the walk reads a pair, forced and through the solutions. Met beneath one, `named` is a proper part of `value`. At the top, a word that spells out an element is longer than a chunk of it, and a successor of `named` is greater than `named`, however many it is under. That a sum is no smaller than its summand is a law, and no cycle is read off one. Anything else stops the walk: an application or a projection, whose value is no part of it as written; a proposition's constructor, which irrelevance identifies with any other proof; and a word's chunk beneath nothing, which may be the whole word.
+    fn holds<J: Judge>(&self, judge: &mut J, value: &Term, named: &Term) -> Result<bool, J::Error> {
         let mut pending = vec![(value.clone(), false)];
         let mut seen = HashMap::new();
 

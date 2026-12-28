@@ -791,6 +791,29 @@ fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
         universes: Universes::default(),
         params: Vec::new(),
     }));
+    // Whether a value of it is data is read off its declaration.
+    certifier
+        .declare_struct(
+            &record,
+            &StructDecl {
+                universe_context: UniverseContext::default(),
+                arity: Telescope::done(Telescope::build(
+                    [(
+                        Free::local(1, Some("next")),
+                        Term::tuple_type([
+                            (Free::local(2, None), structure.clone()),
+                            (Free::local(3, None), Term::intrinsic(Intrinsic::NatType)),
+                        ]),
+                    )],
+                    (),
+                )),
+                result_sort: GroundSort::Type(Level::constant(0)),
+                rep_public: true,
+                polarities: Vec::new(),
+                variances: Vec::new(),
+            },
+        )
+        .expect("a name is declared once");
     certifier.assume(&w, &structure);
     let holding = |part: Term| {
         Term::struct_at(

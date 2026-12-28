@@ -394,6 +394,84 @@ fn a_proof_met_against_a_constructor_holding_it_is_reachable() {
     });
 }
 
+// A proof is met in no cycle, whatever it is written as: a pair that holds `h`, as a tuple, a structure's literal or a constructor's value, is one value with `h` wherever their propositions are one, and so is one that holds a field that is a proof. So each arm is owed, as it is where the propositions stand alone. Excused, `tuple` answers `False` to whoever holds that two propositions that imply one another are one. Each refusal leaves an arm out.
+#[test]
+fn a_proof_met_against_a_pair_of_proofs_holding_it_is_reachable() {
+    let program = control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct Both(A: Prop, B: Prop): pub Prop
+        | both(left: A, right: B)
+        end
+
+        struct Pair(A: Prop, B: Prop): pub Prop { left: A, right: B }
+
+        let pack(A: Prop, a: A) -> {A: Prop, a: A} => (A, a);
+
+        let tuple(P: Prop, h: P, e: Eq()(pack(P, h), pack({P, P}, (h, h)))) -> Nat =>
+            match e | refl() => 1 end;
+
+        let record(
+            P: Prop,
+            h: P,
+            e: Eq()(pack(P, h), pack(Pair(P, P), Pair { left = h, right = h })),
+        ) -> Nat =>
+            match e | refl() => 2 end;
+
+        let family(P: Prop, h: P, e: Eq()(pack(P, h), pack(Both(P, P), Both/both(h, h)))) -> Nat =>
+            match e | refl() => 3 end;
+
+        let field(p: {A: Prop, a: A}, e: Eq()(pack(p.0, p.1), pack({p.0, p.0}, (p.1, p.1)))) -> Nat =>
+            match e | refl() => 4 end;
+
+        let types(P: Prop, e: Eq()(P, {P, P})) -> Nat =>
+            match e | refl() => 5 end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (at, arm) in [
+        ("/tuple", "| refl() => 1 "),
+        ("/record", "| refl() => 2 "),
+        ("/family", "| refl() => 3 "),
+        ("/field", "| refl() => 4 "),
+        ("/types", "| refl() => 5 "),
+    ] {
+        program
+            .refused(&[(arm, "")])
+            .by_elaborator_in(at, |error| matches!(error, Error::MatrixUncovered { .. }));
+    }
+}
+
+// The cycle rule beneath a tuple: `x` is a proper part of `(x, 1)`, and no value is, though what makes the two one type stands undecided. The refusal puts an opaque function's value in its place, which may hold no `x`.
+#[test]
+fn a_value_met_against_a_tuple_holding_it_is_impossible() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let pack(A: Type, a: A) -> {A: Type, a: A} => (A, a);
+
+        let never(
+            T: Type,
+            f: (T) -> {T, Nat},
+            x: T,
+            e: Eq()(pack(T, x), pack({T, Nat}, (x, 1))),
+        ) -> Nat =>
+            match e end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("pack({T, Nat}, (x, 1))", "pack({T, Nat}, f(x))")])
+    .by_elaborator_in("/never", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
+
 // A proposition's constructor breaks the chain between a value and itself as well: `t(squash(x))` holds `x` beneath a proof, and two proofs of `Squash(T)` are one, so the two sides of `one` are one value, and at them the case `x ~ t(squash(x))` is met. Its arm is owed. It fails where the search for a proper part goes beneath a proposition's constructor, which excuses the arm and proves anything of `one`. The refusal leaves the arm out.
 #[test]
 fn a_value_met_against_a_constructor_holding_it_beneath_a_proof_is_reachable() {

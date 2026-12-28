@@ -878,6 +878,78 @@ fn two_lists_of_proofs_that_irrelevance_holds_one_do_not_clash() {
     );
 }
 
+/// Each takes an equation between a value beside its type and a pair that holds the value, and leaves out the equation's arm. In the first four the value is a proof, and the pair a tuple, a structure's literal, a constructor's value, and a tuple that holds a field read; in `/value` it is of any type, beside a number.
+const VALUES_EQUATED_WITH_A_PAIR_THAT_HOLDS_THEM: &str = r#"
+induct /Same: (x: {A: Prop, a: A}, y: {A: Prop, a: A}) -> pub #{level = 1} Prop
+| same(z: {A: Prop, a: A}): (z, z)
+end
+induct /Held: (x: {A: Type, a: A}, y: {A: Type, a: A}) -> pub #{level = 1} Prop
+| held(z: {A: Type, a: A}): (z, z)
+end
+induct /Both(A: Prop, B: Prop): pub Prop
+| both(left: A, right: B)
+end
+struct /Pair(A: Prop, B: Prop): pub Prop { left: A, right: B }
+let /tuple : (P: Prop, h: P, e: #{node = InductType} /Same()((P, h), ({P, P}, (h, h)))) -> /std/Bool/False =
+    (P: Prop, h: P, e: #{node = InductType} /Same()((P, h), ({P, P}, (h, h)))) =>
+        #{goal = /std/Bool/False, cases = {family = /Same}} match e end;
+let /record : (
+    P: Prop,
+    h: P,
+    e: #{node = InductType} /Same()((P, h), (#{node = StructType} /Pair(P, P), /Pair(P, P) { h, h }))) -> /std/Bool/False =
+    (
+        P: Prop,
+        h: P,
+        e: #{node = InductType} /Same()((P, h), (#{node = StructType} /Pair(P, P), /Pair(P, P) { h, h }))) =>
+        #{goal = /std/Bool/False, cases = {family = /Same}} match e end;
+let /family : (
+    P: Prop,
+    h: P,
+    e: #{node = InductType} /Same()((P, h), (#{node = InductType} /Both(P, P), #{node = Variant} /Both/both(@P, @P, h, h)))) -> /std/Bool/False =
+    (
+        P: Prop,
+        h: P,
+        e: #{node = InductType} /Same()((P, h), (#{node = InductType} /Both(P, P), #{node = Variant} /Both/both(@P, @P, h, h)))) =>
+        #{goal = /std/Bool/False, cases = {family = /Same}} match e end;
+let /field : (p: {A: Prop, a: A}, e: #{node = InductType} /Same()((p.0, p.1), ({p.0, p.0}, (p.1, p.1)))) -> /std/Bool/False =
+    (p: {A: Prop, a: A}, e: #{node = InductType} /Same()((p.0, p.1), ({p.0, p.0}, (p.1, p.1)))) =>
+        #{goal = /std/Bool/False, cases = {family = /Same}} match e end;
+let /value : (T: Type, x: T, e: #{node = InductType} /Held()((T, x), ({T, #NatType}, (x, 1)))) -> /std/Bool/False =
+    (T: Type, x: T, e: #{node = InductType} /Held()((T, x), ({T, #NatType}, (x, 1)))) =>
+        #{goal = /std/Bool/False, cases = {family = /Held}} match e end;
+/std/Bool/False
+"#;
+
+// A proof met inside a pair of proofs is no clash, whatever the pair is written as, since irrelevance makes the two one value wherever their propositions are one: `same` stays mandatory in each of the four, and `held` is excused, no value being its own proper part. Excused at a proof, the arm refutes that two propositions that imply one another are one. `curios`'s `tests::rules::inversion` puts the same equations to the elaborator.
+#[test]
+fn a_proof_met_inside_a_pair_of_proofs_is_no_clash() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${VALUES_EQUATED_WITH_A_PAIR_THAT_HOLDS_THEM}",
+        PROPOSITIONS,
+        VALUES_EQUATED_WITH_A_PAIR_THAT_HOLDS_THEM
+    ));
+
+    for name in ["tuple", "record", "family", "field"] {
+        assert!(
+            verdicts.iter().any(|verdict| {
+                verdict.name == Some(global(name))
+                    && verdict.error
+                        == Error::MissingArm {
+                            family: global("Same"),
+                            tag: Atom::from("same"),
+                        }
+            }),
+            "{name}: {verdicts:?}"
+        );
+    }
+    assert!(
+        verdicts
+            .iter()
+            .all(|verdict| verdict.name != Some(global("value"))),
+        "{verdicts:?}"
+    );
+}
+
 /// `drain` recurses on the payload of its proof's own case, which the size order reads as structure, at a proposition whose index is a proof: irrelevance makes `Q(v)` and `Q(Wit/s(v))` one type, so the call on the payload types, and `Q/nil()` stands at `Q(Wit/s(Wit/triv()))` for the same reason, so `drain(triv, nil)` closes the module at `False` were `nil`'s arm excused.
 const A_RECURSION_ON_A_PROPOSITIONS_CASE: &str = r#"
 induct /Wit: pub Prop

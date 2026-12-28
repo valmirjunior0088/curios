@@ -602,22 +602,24 @@ fn named_part(part: &DeclaredPart) -> String {
     }
 }
 
+/// Whether `error` says that a type is read no sort, which a shared analysis is told as a miss ([`Judge`]), and not that the reading was refused.
+fn reads_no_sort(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Unclassified(_) | Error::NotASort(_) | Error::OpenSort(_)
+    )
+}
+
 impl Judge for Certifier<'_> {
     fn sort_below(&mut self, type_: &Term, universe: &Term) -> Result<bool, Self::Error> {
-        let unread = |error: &Error| {
-            matches!(
-                error,
-                Error::Unclassified(_) | Error::NotASort(_) | Error::OpenSort(_)
-            )
-        };
         let below = match sort_of(self, type_) {
             Ok(sort) => sort,
-            Err(error) if unread(&error) => return Ok(false),
+            Err(error) if reads_no_sort(&error) => return Ok(false),
             Err(error) => return Err(error),
         };
         let above = match as_sort(self, universe) {
             Ok(sort) => sort,
-            Err(error) if unread(&error) => return Ok(false),
+            Err(error) if reads_no_sort(&error) => return Ok(false),
             Err(error) => return Err(error),
         };
 
@@ -626,6 +628,14 @@ impl Judge for Certifier<'_> {
             | (GroundSort::Prop(lower), GroundSort::Prop(upper)) => self.level_leq(&lower, &upper),
             _ => false,
         })
+    }
+
+    fn is_proposition(&mut self, type_: &Term) -> Result<Option<bool>, Self::Error> {
+        match sort_of(self, type_) {
+            Ok(sort) => Ok(Some(sort.is_prop())),
+            Err(error) if reads_no_sort(&error) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     /// Typing's reduction, by its door ([`Reducer::reduce_forced`]): the term read by value, its questions asked of this checker's conversion.
