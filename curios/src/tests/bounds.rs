@@ -3760,6 +3760,52 @@ fn a_member_of_a_recursion_reads_what_its_own_module_may() {
     }
 }
 
+/// A member of a recursion states no fact in it, what it claims being what is under way: `prove()` proves `lemma` by no `lemma`, and a refused `Eq/refl()`, which is told once the recursion is over, offers no `prove()`. A premise is a fact in a recursion as it is anywhere.
+#[test]
+fn a_member_of_a_recursion_states_no_fact_in_it() {
+    let source = |proof: &str| {
+        fill!(
+            r#"
+        use /std/{Eq, Bool, Io}
+        def kept(@P: Prop, _p: P, b: Bool) -> Bool => b;
+        def f(x: Bool, y: Bool) -> Bool =>
+            match x
+            | true => Bool/not(y)
+            | false => match y | true => true | false => kept(lemma, true) end
+            end;
+        def lemma: Eq()(f(f(false, false), true), true) = ${proof};
+        Io/pure(())
+        "#,
+            proof
+        )
+    };
+
+    for (proof, headed) in [
+        ("/std/prove()", "undischarged bound"),
+        ("Eq/refl()", "type mismatch"),
+    ] {
+        let refused = typecheck(&source(proof)).expect_err("the two sides differ");
+        assert!(refused.contains(headed), "{proof}: {refused}");
+        assert!(
+            !refused.contains("evaluates itself") && !refused.contains("proves it"),
+            "{proof}: {refused}"
+        );
+    }
+
+    let premised = r#"
+        use /std/{Eq, Nat, Io}
+        def counted(h: (Nat) -> Nat, same: Eq()(h(1), 2), n: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 =>
+                let _again: Eq()(h(1), 2) = /std/prove();
+                counted(h, same, k)
+            end;
+        Io/pure(())
+        "#;
+    assert_eq!(typecheck(premised), Ok(()));
+}
+
 /// So does a bound asked again with the facts of its arms as hypotheses, which is asked of the member it stands in: of two functions of one recursion, each written in a module of its own, neither is given a bound of the other's private field, whichever of them is written first. Where the fields are open each is.
 #[test]
 fn a_bound_asked_again_in_a_member_reads_what_its_own_module_may() {

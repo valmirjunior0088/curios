@@ -28,7 +28,7 @@ pub struct Attempt {
     pub solutions: Solutions,
     pub universe_solver: UniverseSolver,
     pub goals: Goals,
-    /// The declaration each local the attempt named a member of a group by stands for ([`Context::within_group`](crate::Context::within_group)), which a report writes it as. Held as long as the locals are, past the group. A witness is not among them: no program writes a name for one.
+    /// The declaration each local the attempt named a member of a group by stands for ([`Context::within_group`](crate::Context::within_group)), a witness's among them: which locals state no fact ([`Context::locals_past_its_group`](crate::Context::locals_past_its_group)), and what a report writes each one a program names as ([`Context::members_named`](crate::Context::members_named)). Held as long as the locals are, past the group, since a report is built past it.
     pub members: Rc<[(Free, Global)]>,
     /// Each member of a recursion the attempt found not shown to end ([`Context::withhold_group`](crate::Context::withhold_group)), a lone witness's among them: what a refusal that stops at one names it and its circuit by. Held as `members` is, past the group, since a report is built past it.
     pub loops: Vec<Loop>,

@@ -275,25 +275,20 @@ fn stands_in(term: &Term, part: &Term) -> bool {
     false
 }
 
-/// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing. A member of the recursion being elaborated is no such proof, what it claims being what is under way, and a local whose type holds an unsolved metavariable is no hypothesis.
+/// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing. A member of the recursion being elaborated is none ([`Context::locals_past_its_group`]), and a local whose type holds an unsolved metavariable is no hypothesis.
 fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
     let mut locals = Vec::new();
-    for (name, type_) in context.birth_telescope().iter() {
-        let by_value = match context.definition_body(name).is_some() {
-            true => !is_prop(context, type_)?,
-            false => context.refinement_of(name).is_some(),
+    for (name, type_) in context.locals_past_its_group() {
+        let by_value = match context.definition_body(&name).is_some() {
+            true => !is_prop(context, &type_)?,
+            false => context.refinement_of(&name).is_some(),
         };
-        if by_value
-            || context
-                .group_members()
-                .iter()
-                .any(|(_, member)| member == name)
-        {
+        if by_value {
             continue;
         }
-        let type_ = context.certifier_spelling(type_);
+        let type_ = context.certifier_spelling(&type_);
         if !context.any_unsolved([&type_]) {
-            locals.push((*name, type_));
+            locals.push((name, type_));
         }
     }
 

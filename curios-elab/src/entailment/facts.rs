@@ -2103,14 +2103,10 @@ fn beneath(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> 
     })
 }
 
-/// The hole's own binders, each at its innermost binding: the frames past the base, read as a metavariable born here is. They are in scope order, those someone named ahead of each `_`, and each `_` ahead of those nobody wrote, so a fact both a matched value's own local and the pattern's binder state is read by the name in the program, which is then a name something reads. A variable put for a proof where a bound is asked again is none of them, a proof that stands in a term being no fact of the scope ([`Context::proof_behind`]). An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
+/// The hole's own binders, each at its innermost binding: the frames past the base, read as a metavariable born here is. They are in scope order, those someone named ahead of each `_`, and each `_` ahead of those nobody wrote, so a fact both a matched value's own local and the pattern's binder state is read by the name in the program, which is then a name something reads. A member of the recursion under way is none of them ([`Context::locals_past_its_group`]), and neither is a variable put for a proof where a bound is asked again, a proof that stands in a term being no fact of the scope ([`Context::proof_behind`]). An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
 pub fn binders(context: &Context) -> Vec<(Free, Term)> {
-    let mut binders = context
-        .birth_telescope()
-        .iter()
-        .filter(|(name, _)| context.proof_behind(name).is_none())
-        .cloned()
-        .collect::<Vec<_>>();
+    let mut binders = context.locals_past_its_group();
+    binders.retain(|(name, _)| context.proof_behind(name).is_none());
     binders.sort_by_key(|(name, _)| {
         let written = context.written_of(name).is_some();
 

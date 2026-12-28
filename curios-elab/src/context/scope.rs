@@ -83,10 +83,7 @@ impl<'s> Context<'s> {
         members: Vec<(Global, Free)>,
         elaborate: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let named = members
-            .iter()
-            .filter(|(name, _)| matches!(name, Global::Authored(_)))
-            .map(|(name, local)| (*local, *name));
+        let named = members.iter().map(|(name, local)| (*local, *name));
         let attempt = &mut self.underway.attempt;
         attempt.members = attempt.members.iter().copied().chain(named).collect();
         let enclosing = std::mem::replace(&mut self.underway.group, members);
@@ -164,19 +161,39 @@ impl<'s> Context<'s> {
         &self.underway.group
     }
 
-    /// The declaration each local this attempt named a member of a group by stands for, whether or not the group has closed: what a report writes the local as.
-    pub(crate) fn members_named(&self) -> Rc<[(Free, Global)]> {
-        Rc::clone(&self.underway.attempt.members)
+    /// The locals in scope a fact may be read off, in scope order, each at its innermost binding beside its type: every one but a member of a recursion this attempt elaborates ([`Context::within_group`]).
+    ///
+    /// **A member states no fact.** What it claims is what is under way, so a proof by one may be the proof being written, and no text asked for it: outside a recursion a declaration is no fact either, until one cites it. Read off the attempt and not off the group being elaborated, since a report asks what the facts prove once the group has closed.
+    pub(crate) fn locals_past_its_group(&self) -> Vec<(Free, Term)> {
+        let members = &self.underway.attempt.members;
+
+        self.birth_telescope()
+            .iter()
+            .filter(|(name, _)| members.iter().all(|(member, _)| member != name))
+            .cloned()
+            .collect()
     }
 
-    /// The declaration the local `name` stands for, where this attempt named a member of a group by it ([`Context::members_named`]).
+    /// The declaration each local this attempt named a member of a group by stands for, whether or not the group has closed: what a report writes the local as. A witness is not among them: no program writes a name for one.
+    pub(crate) fn members_named(&self) -> Rc<[(Free, Global)]> {
+        self.underway
+            .attempt
+            .members
+            .iter()
+            .filter(|(_, name)| matches!(name, Global::Authored(_)))
+            .copied()
+            .collect()
+    }
+
+    /// The declaration the local `name` stands for, where this attempt named a member of a group by it and a program names the declaration ([`Context::members_named`]).
     pub(crate) fn member_named(&self, name: &Free) -> Option<&Global> {
         self.underway
             .attempt
             .members
             .iter()
-            .find(|(local, _)| local == name)
-            .map(|(_, member)| member)
+            .find(|(member, _)| member == name)
+            .map(|(_, declaration)| declaration)
+            .filter(|declaration| matches!(declaration, Global::Authored(_)))
     }
 
     /// The type the declaration `name`, written where the context stands, is read at before an instance of it is chosen: a member of the group being elaborated at its local's, any other at its scheme's.
