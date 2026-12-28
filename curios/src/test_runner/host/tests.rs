@@ -154,3 +154,22 @@ fn what_a_closed_stream_refuses_leaves_the_line_where_it_was() {
 
     assert_eq!(String::from_utf8(io.output()).unwrap(), "│  > told\n");
 }
+
+/// A print its host holds keeps the status away until a flush has handed on all of it.
+#[test]
+fn a_held_print_is_ended_by_the_flush_that_hands_it_on() {
+    let (host, reader) = piped();
+    let text = "a line\n".repeat(20_000);
+    let wrote = HostOps::handle_write(&host, Handle::Stdout, text.into_bytes().into());
+    assert_eq!(wrote.now(), Some(Err(Failure::WouldBlock)));
+    assert!(host.frame.relayed().is_amid());
+
+    let read = thread::spawn(move || io::read_to_string(reader));
+    while HostOps::handle_flush(&host, Handle::Stdout) == Err(Failure::WouldBlock) {
+        thread::yield_now();
+    }
+    assert!(!host.frame.relayed().is_amid());
+
+    drop(host);
+    read.join().expect("the reader ends").expect("it is text");
+}

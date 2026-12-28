@@ -129,6 +129,15 @@ impl Transcript {
             Drawer::Live(live) => live.cut(),
         }
     }
+
+    /// Draw the live status again behind what the work of the open node wrote, which `relayed` is of, where that has ended its line.
+    fn redraw(&mut self, relayed: &Relayed) {
+        if let Drawer::Live(live) = &mut self.drawer {
+            live.stand_amid(relayed.is_amid());
+            let shown = live.tick(Instant::now(), measured());
+            self.show(&shown);
+        }
+    }
 }
 
 /// A frame of a drawing that only ever writes: what it writes, written for good.
@@ -192,7 +201,7 @@ pub fn transcribe(drawing: Drawing) {
     }
 }
 
-/// The live drawing's clock: the status drawn again each tick, for as long as the drawing is live. Taking the transcript's lock, it never draws inside another's line.
+/// The live drawing's clock: the status drawn again each tick, for as long as the drawing is live. It draws inside no other's line: the transcript's lock keeps it out of one being written, and [`Live::stand_amid`] out of one left open.
 fn clock() {
     loop {
         thread::sleep(TICK);
@@ -245,12 +254,45 @@ pub fn kept() -> Vec<u8> {
 pub struct Relayed {
     wrote: bool,
     column: Column,
+    /// Whether the work's host holds some of what it wrote on standard output, and on standard error.
+    output_held: bool,
+    error_held: bool,
+}
+
+/// How a stream took a print: what the work is answered, and whether its host holds some of the print still, to be written later.
+pub struct Taken<R> {
+    pub reply: R,
+    pub held: bool,
 }
 
 impl Relayed {
     /// What the work wrote, as its node is closed by.
     pub fn wrote(&self) -> Wrote {
         Wrote::of(self.wrote, self.column)
+    }
+
+    /// Whether the stream `quoted` names has some of the work's writes held.
+    fn held(&mut self, quoted: Quoted) -> &mut bool {
+        match quoted {
+            Quoted::Output => &mut self.output_held,
+            Quoted::Error => &mut self.error_held,
+        }
+    }
+
+    /// Note a print the stream `quoted` names took, which leaves the line at `column`, and whether some of it is `held`.
+    pub fn took(&mut self, quoted: Quoted, column: Column, held: bool) {
+        self.column = column;
+        *self.held(quoted) = held;
+    }
+
+    /// Note that nothing of the work's is held for the stream `quoted` names any more, and answer whether anything was.
+    pub fn handed_on(&mut self, quoted: Quoted) -> bool {
+        mem::take(self.held(quoted))
+    }
+
+    /// Whether what the work wrote is not ended: its line is open, or some of it is held.
+    pub fn is_amid(&self) -> bool {
+        self.column != Column::Start || self.output_held || self.error_held
     }
 
     /// Note a write of the work of the open node: the first is owed what the drawing owes a node's work ahead of it.
@@ -272,6 +314,13 @@ pub fn written_past(relayed: &mut Relayed) {
     }
 }
 
+/// The host of the work `relayed` is of holds nothing more for the stream `quoted` names: the live status is drawn again where it waited for that alone.
+pub fn written_out(relayed: &mut Relayed, quoted: Quoted) {
+    if relayed.handed_on(quoted) {
+        held().redraw(relayed);
+    }
+}
+
 /// Relay `bytes`, which the work of `tree`'s open node wrote on the stream `quoted` names, each line behind its frame as that stream's reader sees it, handed whole to `write`, whose answer is this one's; `relayed` is what that work wrote before.
 ///
 /// **One write, whatever it holds.** A stream that takes only part of it now, and holds the rest, has every line of it all the same. One that fails is taken to have taken none of it, as a closed one has, so the next line is owed what this one was: nothing says how much of it another took.
@@ -280,18 +329,18 @@ pub fn relay<R, E>(
     relayed: &mut Relayed,
     quoted: Quoted,
     bytes: &[u8],
-    write: impl FnOnce(Vec<u8>) -> Result<R, E>,
+    write: impl FnOnce(Vec<u8>) -> Result<Taken<R>, E>,
 ) -> Result<R, E> {
     // An empty write is no write: it ends no line.
     if bytes.is_empty() {
-        return write(Vec::new());
+        return write(Vec::new()).map(|taken| taken.reply);
     }
     let style = match quoted {
         Quoted::Output => answered(),
         Quoted::Error => reader(),
     };
     let mut transcript = held();
-    // The live status is cleared, so the work's lines stand where it stood, and drawn again once they leave the stream at a line's start.
+    // The live status is cleared, so the work's lines stand where it stood, and drawn again once they have ended theirs.
     if let Drawer::Live(live) = &mut transcript.drawer {
         let shown = live.clear();
         transcript.show(&shown);
@@ -321,17 +370,15 @@ pub fn relay<R, E>(
         rest = after;
     }
 
-    let wrote = write(framed);
-    if wrote.is_ok() {
-        relayed.column = column;
+    let wrote = write(framed).map(|Taken { reply, held }| {
+        relayed.took(quoted, column, held);
         if let (Some(kept), Some(plain)) = (transcript.kept.as_mut(), plain) {
             kept.extend(plain);
         }
-    }
-    if let (Drawer::Live(live), Column::Start) = (&mut transcript.drawer, relayed.column) {
-        let shown = live.tick(Instant::now(), measured());
-        transcript.show(&shown);
-    }
+
+        reply
+    });
+    transcript.redraw(relayed);
 
     wrote
 }

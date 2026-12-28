@@ -4,7 +4,7 @@
 mod tests;
 
 use {
-    crate::{Opened, Quoted, Relayed, Wrote, relay, written_past},
+    crate::{Opened, Quoted, Relayed, Taken, Wrote, relay, written_out, written_past},
     curios_abi::{Answered, ChildHandles, Failure, Handle, HostFront, HostOps, StdioMode},
     std::sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -35,6 +35,15 @@ impl Frame {
     }
 }
 
+/// Which of the standard streams a test writes `handle` is, where it is one.
+fn quoted_of(handle: &Handle) -> Option<Quoted> {
+    match handle {
+        Handle::Stdout => Some(Quoted::Output),
+        Handle::Stderr => Some(Quoted::Error),
+        Handle::Stdin | Handle::Held(_) => None,
+    }
+}
+
 /// A host in front of `host`, which answers every row: the test's own writes are never held back, and each line of them is written behind the frame.
 pub struct TestHost<H> {
     host: H,
@@ -56,14 +65,9 @@ impl<H: HostOps> HostFront for TestHost<H> {
     }
 
     fn handle_write(&self, h: Handle, b: Box<[u8]>) -> Answered<Result<(), Failure>> {
-        let quoted = match h {
-            Handle::Stdout => Quoted::Output,
-            Handle::Stderr => Quoted::Error,
-            _ => return self.host.handle_write(h, b),
-        };
-        if b.is_empty() {
+        let Some(quoted) = quoted_of(&h).filter(|_| !b.is_empty()) else {
             return self.host.handle_write(h, b);
-        }
+        };
 
         relay(
             self.frame.tree,
@@ -72,13 +76,24 @@ impl<H: HostOps> HostFront for TestHost<H> {
             &b,
             |framed| match self.host.handle_write(h, framed.into()) {
                 // Told to wait, the test has written all of it: the host holds what the stream has yet to take.
-                taken @ (Answered::Later(_) | Answered::Now(Ok(()) | Err(Failure::WouldBlock))) => {
-                    Ok(taken)
-                }
+                reply @ Answered::Now(Err(Failure::WouldBlock)) => Ok(Taken { reply, held: true }),
                 Answered::Now(Err(failure)) => Err(failure),
+                reply => Ok(Taken { reply, held: false }),
             },
         )
         .unwrap_or_else(|failure| Answered::Now(Err(failure)))
+    }
+
+    fn handle_flush(&self, h: Handle) -> Result<(), Failure> {
+        let quoted = quoted_of(&h);
+        let flushed = self.host.handle_flush(h);
+        if let Some(quoted) = quoted
+            && flushed != Err(Failure::WouldBlock)
+        {
+            written_out(&mut self.frame.relayed(), quoted);
+        }
+
+        flushed
     }
 
     fn proc_spawn(

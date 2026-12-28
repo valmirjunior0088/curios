@@ -775,6 +775,81 @@ fn a_terminal_that_reports_no_size_is_drawn_for_eighty_by_twenty_four() {
     assert_eq!(sized(None), (80, 24));
 }
 
+/// No status is drawn over a line a test left open, whose bytes it would erase, nor over a print its host holds, which is written where the status would stand: the clock draws none until the line is ended and written, and then draws it beneath.
+#[test]
+fn no_status_is_drawn_over_what_a_test_has_not_ended() {
+    let start = Instant::now();
+    let mut live = Live::new(start);
+    let mut screen = Screen::default();
+    let mut relayed = Relayed::default();
+    let tree = Opened::minted();
+    for event in [
+        Event::Planned { units: 1 },
+        Event::Named {
+            tree,
+            subject: "/app".to_string(),
+            beside: None,
+            tested: false,
+        },
+        Event::Began {
+            tree,
+            node: Node::Step(Step::Check),
+            last: false,
+        },
+    ] {
+        screen.write(&live.draw(event, start, TERMINAL).shown);
+    }
+    screen.write(&live.cut().shown);
+
+    screen.write("│  > abc");
+    relayed.took(Quoted::Output, Column::Within, false);
+    live.stand_amid(relayed.is_amid());
+    assert_eq!(live.tick(at(start, 1), TERMINAL), "", "its line is open");
+
+    // Its host answers that it holds the rest of the line.
+    relayed.took(Quoted::Output, Column::Start, true);
+    live.stand_amid(relayed.is_amid());
+    assert_eq!(live.tick(at(start, 2), TERMINAL), "", "its line is held");
+
+    screen.write("def\n");
+    assert!(relayed.handed_on(Quoted::Output));
+    live.stand_amid(relayed.is_amid());
+    screen.write(&live.tick(at(start, 3), TERMINAL));
+    assert_eq!(
+        screen.shown(),
+        "/app\n├─ check\n│  > abcdef\n0 of 1 units; 0.3s\n"
+    );
+}
+
+/// A print one stream holds keeps the status away until that stream is handed on, whatever the other writes meanwhile, and a node that closes draws it again.
+#[test]
+fn a_print_held_for_one_stream_outlasts_what_the_other_writes() {
+    let mut relayed = Relayed::default();
+    relayed.took(Quoted::Output, Column::Start, true);
+    relayed.took(Quoted::Error, Column::Start, false);
+    assert!(relayed.is_amid());
+    assert!(!relayed.handed_on(Quoted::Error));
+    assert!(relayed.is_amid());
+    assert!(relayed.handed_on(Quoted::Output));
+    assert!(!relayed.is_amid());
+
+    let start = Instant::now();
+    let mut live = Live::new(start);
+    let events = one_at_a_time();
+    for event in events[..3].iter().cloned() {
+        live.draw(event, start, TERMINAL);
+    }
+    live.cut();
+    live.stand_amid(true);
+    assert_eq!(live.tick(at(start, 1), TERMINAL), "");
+    let closed = live.draw(events[3].clone(), at(start, 2), TERMINAL);
+    assert!(
+        closed.shown.contains("0 of 1 units; 0.2s"),
+        "{:?}",
+        closed.shown
+    );
+}
+
 /// The status is gone before what writes past the drawing, and nothing of it is ever written for good.
 #[test]
 fn the_status_is_cleared_before_a_program_writes_and_never_kept() {

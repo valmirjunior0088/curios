@@ -6,6 +6,8 @@
 //!
 //! **The cursor is the boundary.** Between frames the cursor stands at the start of the status's first line, where what is written for good ends, so a terminal that reflows on a resize carries the boundary with the text it stands in. A frame erases from the cursor to the end of the screen, which takes the status however a narrowing wrapped it, writes what is for good, then writes the status with autowrap off, so each line takes one row whatever width the terminal has by the time it reads the frame, and moves back up over the lines that write drew alone: nothing is counted across frames, and no mode is left set.
 //!
+//! **None is drawn over a line that is not ended.** What a test prints may leave its line open, or be held by its host until its stream takes it, and a status drawn over either would erase it, or be written over. So none is drawn until the line is ended and written, by the clock no more than by whoever wrote ([`Live::stand_amid`]).
+//!
 //! **Every ending erases it.** The finish writes the tally for good, a blank line above it, in the regular colour; a signal or a panic that ends the command writes what the finish would have written then ([`Live::farewell`]), which each frame leaves for it.
 //!
 //! **Time and the terminal are handed in**: every frame is drawn for a moment and a size the caller reads, so a frame is a function of what the drawing was told and when.
@@ -77,6 +79,8 @@ pub struct Live {
     status: Vec<String>,
     /// Whether something writes past the drawing: no status is drawn until a node closes again.
     quiet: bool,
+    /// Whether the cursor stands amid what the open node's work writes: no status is drawn until it does not, or the node closes.
+    amid: bool,
     /// Whether the command has finished: no status is drawn again.
     finished: bool,
 }
@@ -93,6 +97,7 @@ impl Live {
             started,
             status: Vec::new(),
             quiet: false,
+            amid: false,
             finished: false,
         }
     }
@@ -133,13 +138,14 @@ impl Live {
         });
         // A closing is the drawing's own again, whatever wrote past it while the node ran.
         self.quiet &= opening;
+        self.amid &= opening;
 
         self.framed(above, now, size)
     }
 
     /// A frame writing `above`, erasing the status before it and drawing it again after; nothing where neither changed.
     fn framed(&mut self, above: Piece, now: Instant, size: (u16, u16)) -> Frame {
-        let status = match self.quiet || self.finished {
+        let status = match self.quiet || self.amid || self.finished {
             true => Vec::new(),
             false => self.lines(now, size),
         };
@@ -198,6 +204,11 @@ impl Live {
     /// The status erased ahead of a write past the drawing, which then stands where the status stood until it is drawn again.
     pub fn clear(&mut self) -> String {
         self.erased()
+    }
+
+    /// Say whether what the open node's work wrote leaves the cursor `amid` it: in a line left open, or short of a print its host holds.
+    pub fn stand_amid(&mut self, amid: bool) {
+        self.amid = amid;
     }
 
     /// What the status's clock draws at `now`: the status again where it changed or a running node's time moved, and nothing otherwise.

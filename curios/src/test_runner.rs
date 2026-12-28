@@ -13,8 +13,8 @@ use host::*;
 use {
     crate::{
         Access, Failure, How, Opened, Piece, Quoted, Relayed, Reporting, Run, Served, Steps,
-        Subject, Then, Tree, Wrote, alone, apart, bound, keep, kept, port_of, program_tree, reader,
-        relay, said, serve_run, settle, total, troubled, url,
+        Subject, Taken, Then, Tree, Wrote, alone, apart, bound, keep, kept, port_of, program_tree,
+        reader, relay, said, serve_run, settle, total, troubled, url,
     },
     curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
@@ -543,6 +543,12 @@ pub fn serve_tests(
     Ok(printer.green())
 }
 
+/// A print this process's own stream took whole, as its writes wait until it has.
+const WHOLE: Taken<()> = Taken {
+    reply: (),
+    held: false,
+};
+
 /// A browser run's printer, with each served subject yet to be taken on, its tree and its modules, in the order the runner opens its pages: what the run tells of each step, and whose transcript it sends.
 struct Printing<'p, 'a> {
     printer: &'p mut Printer<'a>,
@@ -566,7 +572,10 @@ impl Reporting for Printing<'_, '_> {
             Stream::Stdout => {
                 let relayed = relay(tree, &mut self.relayed, Quoted::Output, bytes, |framed| {
                     let mut stdout = io::stdout();
-                    stdout.write_all(&framed).and_then(|()| stdout.flush())
+                    stdout
+                        .write_all(&framed)
+                        .and_then(|()| stdout.flush())
+                        .map(|()| WHOLE)
                 });
                 if let Err(error) = relayed {
                     settle();
@@ -575,7 +584,7 @@ impl Reporting for Printing<'_, '_> {
             }
             Stream::Stderr => {
                 let _ = relay(tree, &mut self.relayed, Quoted::Error, bytes, |framed| {
-                    io::stderr().write_all(&framed)
+                    io::stderr().write_all(&framed).map(|()| WHOLE)
                 });
             }
         }

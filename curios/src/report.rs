@@ -38,7 +38,8 @@ use plain::*;
 mod transcript;
 use transcript::*;
 pub use transcript::{
-    Drawing, PROGRESS, Relayed, finish, keep, kept, relay, settle, transcribe, written_past,
+    Drawing, PROGRESS, Relayed, Taken, finish, keep, kept, relay, settle, transcribe, written_out,
+    written_past,
 };
 
 mod tree;
