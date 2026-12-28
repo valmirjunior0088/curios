@@ -1,22 +1,22 @@
 -- `Bytes/Sized`: a literal at its stated length and a read under it, bytes taken at a length the run decides, two runs one after the other, and what a map and a report make of one.
 use /std/{Bytes, Byte, Nat, Option, Map, Show, Spell, Test}
 use /std/Bool/{Holds}
-use /std/Bytes/{Sized}
 
 -- The third byte of a run at least three long: `Bytes/get` asks a bound on the length of the bytes, and the count makes one on `n` that bound.
-let third(@n: Nat, b: Sized(n), @ok: Holds(2 < n)) -> Byte =>
+let third(@n: Nat, b: Bytes/Sized(n), @ok: Holds(2 < n)) -> Byte =>
     Bytes/get(b.bytes, 2);
 
 -- The count is a bound, so a literal at the length its type states needs no proof of it.
 test a_literal_at_a_stated_length_is_read_under_it =>
-    let key: Sized(4) = Sized { bytes = 0x[1, 2, 3, 4] };
+    let key: Bytes/Sized(4) = Bytes/Sized { bytes = 0x[1, 2, 3, 4] };
     Test/all([
         Test/equal(Byte/to_nat(Bytes/get(key.bytes, 3)), 4),
         Test/equal(Byte/to_nat(third(key)), 3)]);
 
 -- Bytes whose length only the run knows are taken at the length asked for, or not at all.
 test bytes_are_taken_at_the_length_asked_for_or_not_at_all =>
-    let three(b: Bytes) -> Option(Bytes) => Option/map(Sized/try_of(3, b), (run) => run.bytes);
+    let three(b: Bytes) -> Option(Bytes) =>
+        Option/map(Bytes/Sized/try_of(3, b), (run) => run.bytes);
     Test/all([
         Test/equal(three(0x[1, 2, 3]), Option/some(0x[1, 2, 3])),
         Test/equal(three(0x[1, 2]), Option/none()),
@@ -24,15 +24,15 @@ test bytes_are_taken_at_the_length_asked_for_or_not_at_all =>
 
 -- Two runs one after the other hold the sum of their counts, which a read past the first rests on.
 test two_runs_one_after_the_other_hold_the_sum_of_their_counts =>
-    let one: Sized(2) = Sized { bytes = 0x[1, 2] };
-    let other: Sized(1) = Sized { bytes = 0x[3] };
-    let both = Sized/append(one, other);
+    let one: Bytes/Sized(2) = Bytes/Sized { bytes = 0x[1, 2] };
+    let other: Bytes/Sized(1) = Bytes/Sized { bytes = 0x[3] };
+    let both = Bytes/Sized/append(one, other);
     Test/all([Test/equal(both.bytes, 0x[1, 2, 3]), Test/equal(Byte/to_nat(third(both)), 3)]);
 
 -- One compares, orders, shows and keys as its bytes, and spells as the call over them that makes it.
 test one_stands_for_its_bytes_as_a_key_and_in_a_report =>
-    let low: Sized(2) = Sized { bytes = 0x[1, 9] };
-    let high: Sized(2) = Sized { bytes = 0x[2, 0] };
+    let low: Bytes/Sized(2) = Bytes/Sized { bytes = 0x[1, 9] };
+    let high: Bytes/Sized(2) = Bytes/Sized { bytes = 0x[2, 0] };
     let held = Map/of_list([(high, "high"), (low, "low")]);
     Test/all([
         Test/assert("one equals itself", low == low),

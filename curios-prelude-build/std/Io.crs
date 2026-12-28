@@ -30,7 +30,6 @@ pub mod Task
 
 use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program}
 use /std/ops/{Monad}
-use /std/List/{Sized}
 use /std/internal/{Handle, Waiting, on_tripped, suspend_on, until, wait_tripped}
 use /std/time/{Duration, Instant}
 use /std/Bool/{Holds}
@@ -640,27 +639,27 @@ pub let both(@A: Type, @B: Type, a: Io(A), b: Io(B)) -> Io({A, B}) =>
 let promised(
     @A: Type,
     actions: List(Io(A)),
-) -> Io(Sized({Io(A), Future(A)}, List/length(actions))) =>
+) -> Io(List/Sized({Io(A), Future(A)}, List/length(actions))) =>
     match actions
-    | [] => pure(Sized/nil())
+    | [] => pure(List/Sized/nil())
     | [a, ..more] =>
         let f = Future/new()!;
         let rest = promised(more)!;
-        pure(Sized/cons((a, f), rest))
+        pure(List/Sized/cons((a, f), rest))
     end;
 
 -- The answer of each future of `fs`, in their order.
-let awaited(@A: Type, fs: List(Future(A))) -> Io(Sized(A, List/length(fs))) =>
+let awaited(@A: Type, fs: List(Future(A))) -> Io(List/Sized(A, List/length(fs))) =>
     match fs
-    | [] => pure(Sized/nil())
+    | [] => pure(List/Sized/nil())
     | [f, ..more] =>
         let a = Future/wait(f)!;
         let rest = awaited(more)!;
-        pure(Sized/cons(a, rest))
+        pure(List/Sized/cons(a, rest))
     end;
 
 --- Every action of `actions` side by side, and their answers in their order once all have them, one for each action: an answer is read by its position, with no case for one missing, whatever the actions do.
-pub let all(@A: Type, actions: List(Io(A))) -> Io(Sized(A, List/length(actions))) =>
+pub let all(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
     let pairs = promised(actions)!;
     let () =
         drive(
@@ -669,7 +668,7 @@ pub let all(@A: Type, actions: List(Io(A))) -> Io(Sized(A, List/length(actions))
             pure(false))!;
     let answers = awaited(List/map(pairs.list, (p: {Io(A), Future(A)}) => p.1))!;
     let kept = List/map/length(pairs.list, (p: {Io(A), Future(A)}) => p.1);
-    pure(Sized { list = answers.list });
+    pure(List/Sized { list = answers.list });
 
 --- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, but where `a` reads a stream, which lets the others run first, or writes one, which lets them run once its bytes are taken: `timeout(Duration/zero, a)` tries a read, and makes a write. In a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers, as with `never`. Every one cancelled has ended before this answers, the releases of its scopes among it, so a release that waits holds the answer.
 ---

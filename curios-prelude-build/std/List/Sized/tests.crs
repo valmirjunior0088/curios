@@ -1,49 +1,51 @@
 -- `List/Sized` beyond its carrier: its list read by `List`'s readers under its count, the list round trip, `replicate`, `zip`, and its witnesses.
 use /std/{List, Nat, Str, Bool, Hash, Test}
-use /std/List/{Sized}
 
 -- The bound is decided, so a literal index inside the length discharges by reduction, and the count is what carries that bound onto the list underneath.
 test a_literal_index_inside_the_length_reads_the_list_under_its_count =>
-    let v: Sized(Nat, 3) = Sized/cons(10, Sized/cons(20, Sized/cons(30, Sized/nil())));
-    Test/equal([Sized/get(v, 0), Sized/get(v, 1), Sized/get(v, 2)], [10, 20, 30]);
+    let v: List/Sized(Nat, 3) =
+        List/Sized/cons(10, List/Sized/cons(20, List/Sized/cons(30, List/Sized/nil())));
+    Test/equal([List/Sized/get(v, 0), List/Sized/get(v, 1), List/Sized/get(v, 2)], [10, 20, 30]);
 
 -- An update keeps the count, so it answers a list of the same length, and the element written reads back.
 test set_writes_an_element_at_the_same_length =>
-    let v: Sized(Nat, 3) = Sized/cons(10, Sized/cons(20, Sized/cons(30, Sized/nil())));
-    let w: Sized(Nat, 3) = Sized/set(v, 1, 25);
-    Test/all([Test/equal(w.list, [10, 25, 30]), Test/equal(Sized/get(w, 1), 25)]);
+    let v: List/Sized(Nat, 3) =
+        List/Sized/cons(10, List/Sized/cons(20, List/Sized/cons(30, List/Sized/nil())));
+    let w: List/Sized(Nat, 3) = List/Sized/set(v, 1, 25);
+    Test/all([Test/equal(w.list, [10, 25, 30]), Test/equal(List/Sized/get(w, 1), 25)]);
 
 -- A list is already counted by `List/length`, so `of` keeps the list it was given and takes that length as the index.
 test of_keeps_its_list_at_the_lists_own_length =>
-    let v: Sized(Nat, 3) = Sized/of([1, 2, 3]);
+    let v: List/Sized(Nat, 3) = List/Sized/of([1, 2, 3]);
     Test/equal(v.list, [1, 2, 3]);
 
 -- Equal lengths are in the types, so `zip` demands no proof and `replicate` builds the second operand at exactly the first's length.
 test zip_pairs_two_lists_of_one_length_position_by_position =>
-    let v: Sized(Nat, 3) = Sized/cons(1, Sized/cons(2, Sized/cons(3, Sized/nil())));
-    let z = Sized/zip(v, Sized/replicate(3, "x"));
+    let v: List/Sized(Nat, 3) =
+        List/Sized/cons(1, List/Sized/cons(2, List/Sized/cons(3, List/Sized/nil())));
+    let z = List/Sized/zip(v, List/Sized/replicate(3, "x"));
     Test/equal(
         List/fold(z.list, "", (p, acc) => Str/flatten([acc, Nat/to_str(p.0), p.1])),
         "1x2x3x");
 
 -- One compares as its list, and a length past zero makes its first element and `rest` total.
 test a_sized_list_compares_as_its_list_and_a_length_past_zero_is_total =>
-    let v: Sized(Nat, 2) = Sized/cons(1, Sized/cons(2, Sized/nil()));
-    let w: Sized(Nat, 2) = Sized/cons(1, Sized/cons(3, Sized/nil()));
+    let v: List/Sized(Nat, 2) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()));
+    let w: List/Sized(Nat, 2) = List/Sized/cons(1, List/Sized/cons(3, List/Sized/nil()));
     Test/all([
         Test/equal(v.list, [1, 2]),
-        Test/equal(Sized/get(v, 0), 1),
-        Test/equal(Sized/rest(v).list, [2]),
+        Test/equal(List/Sized/get(v, 0), 1),
+        Test/equal(List/Sized/rest(v).list, [2]),
         Test/assert("one equals itself", v == v),
         Test/assert("two apart are not equal", Bool/not(v == w)),
         Test/assert("two apart are unequal", v != w)]);
 
 -- The count is a bound, so a literal at the length its type states needs no proof of it.
 test a_literal_at_a_stated_length_needs_no_proof_of_its_count =>
-    let v: Sized(Nat, 3) = Sized { list = [1, 2, 3] };
+    let v: List/Sized(Nat, 3) = List/Sized { list = [1, 2, 3] };
     Test/equal(v.list, [1, 2, 3]);
 
 -- One is hashed as its list, so a structure that holds one derives its hash as it would with a list.
 test a_sized_list_is_hashed_as_its_list =>
-    let v: Sized(Nat, 2) = Sized { list = [1, 2] };
+    let v: List/Sized(Nat, 2) = List/Sized { list = [1, 2] };
     Test/equal(Hash/hash(v), Hash/hash([1, 2]));

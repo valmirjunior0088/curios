@@ -1,5 +1,4 @@
 use /std/{Nat, Bool, List}
-use /std/List/{Sized}
 use /std/Bool/{Holds}
 
 --- How a part claims its share of an axis.
@@ -33,19 +32,19 @@ let settled(
     cs: List(Constraint),
     share: (Constraint) -> Nat,
     shortfall: Nat,
-) -> {given: Bool, out: Sized(Nat, List/length(cs))} =>
+) -> {given: Bool, out: List/Sized(Nat, List/length(cs))} =>
     match cs
-    | [] => (given = false, out = Sized/nil())
+    | [] => (given = false, out = List/Sized/nil())
     | [c, ..more] =>
         let after = settled(more, share, shortfall);
         match after.given || weight(c) == 0
-        | true => (given = after.given, out = Sized/cons(share(c), after.out))
-        | false => (given = true, out = Sized/cons(share(c) + shortfall, after.out))
+        | true => (given = after.given, out = List/Sized/cons(share(c), after.out))
+        | false => (given = true, out = List/Sized/cons(share(c) + shortfall, after.out))
         end
     end;
 
 --- `avail` shared among `cs` in one deterministic pass, a share for each: lengths, floors and percentages claim first, the rest is shared among the floors and the fills by weight, and the rounding's shortfall goes to the last of those. Claims that overrun the axis are answered as written, and the view cuts them where it ends.
-pub let distribute(cs: List(Constraint), avail: Nat) -> Sized(Nat, List/length(cs)) =>
+pub let distribute(cs: List(Constraint), avail: Nat) -> List/Sized(Nat, List/length(cs)) =>
     let total(ns: List(Nat)) -> Nat => List/fold(ns, 0, (n, sum) => n + sum);
     let fixed = total(List/map(cs, (c) => claimed(avail, c)));
     let weights = total(List/map(cs, weight));

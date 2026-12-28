@@ -1,5 +1,4 @@
 use /std/{Nat, Bool, Str, Bytes, List, Option}
-use /std/List/{Sized}
 use /std/Tui/{Style, Glyph, Tile, Frame, View, Mode, ansi}
 
 struct Pen: Type {
@@ -43,16 +42,16 @@ let paint_row(
     @w: Nat,
     pen: Pen,
     y: Nat,
-    row: Sized(Tile, w),
-    before: Option(Sized(Tile, w)),
+    row: List/Sized(Tile, w),
+    before: Option(List/Sized(Tile, w)),
 ) -> Pen =>
-    let previous: Sized(Option(Tile), w) =
+    let previous: List/Sized(Option(Tile), w) =
         match before
-        | some(b) => Sized/map(b, Option/some)
-        | none() => Sized/replicate(w, Option/none())
+        | some(b) => List/Sized/map(b, Option/some)
+        | none() => List/Sized/replicate(w, Option/none())
         end;
     List/fold(
-        List/indexed(Sized/zip(row, previous).list),
+        List/indexed(List/Sized/zip(row, previous).list),
         pen,
         (entry, acc) => paint(acc, entry.0, y, entry.1.0, entry.1.1));
 
@@ -69,10 +68,10 @@ pub let render(
         match synchronized | true => b | false => 0x[] end;
     let clear =
         match previous | some(_) => 0x[] | none() => ansi/clear end;
-    let before: Sized(Option(Sized(Tile, w)), h) =
+    let before: List/Sized(Option(List/Sized(Tile, w)), h) =
         match previous
-        | some(p) => Sized/map(p, Option/some)
-        | none() => Sized/replicate(h, Option/none())
+        | some(p) => List/Sized/map(p, Option/some)
+        | none() => List/Sized/replicate(h, Option/none())
         end;
     let start =
         Pen {
@@ -81,7 +80,7 @@ pub let render(
             at = Option/none() };
     let painted =
         List/fold(
-            List/indexed(Sized/zip(next, before).list),
+            List/indexed(List/Sized/zip(next, before).list),
             start,
             (entry, acc) => paint_row(acc, entry.0, entry.1.0, entry.1.1));
     let place =

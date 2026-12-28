@@ -2,7 +2,6 @@ mod tests
 
 use /std/{Result, List, Io, Program, Show, Str, print_err, Proc}
 use /std/ops/{Monad}
-use /std/List/{Sized}
 use /std/Io/{Future}
 
 --- An action that may fail with an `E`: an `Io(Result(E, A))` sequenced so that a failure stops the region.
@@ -67,11 +66,11 @@ pub let all(
     @E: Type,
     @A: Type,
     actions: List(Try(E, A)),
-) -> Try(E, Sized(A, List/length(actions))) =>
+) -> Try(E, List/Sized(A, List/length(actions))) =>
     let failed: Future(E) = Future/new()!;
-    let guards = Sized/map(Sized/of(actions), (x: Try(E, A)) => guarded(failed, x));
+    let guards = List/Sized/map(List/Sized/of(actions), (x: Try(E, A)) => guarded(failed, x));
     let answers = first_failure(failed, Io/all(guards.list))!;
-    pure(Sized { list = answers.list });
+    pure(List/Sized { list = answers.list });
 
 --- How `m` ended, as data, in a region that may fail otherwise.
 pub let outcome(@E: Type, @F: Type, @A: Type, m: Try(E, A)) -> Try(F, Result(E, A)) =>

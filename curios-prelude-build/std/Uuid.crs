@@ -3,19 +3,18 @@ mod tests
 use /std/{Nat, Int, Byte, Bytes, Bool, Char, Option, List, Str, Eq, Hash, Show, Spell, Fmt, Io,
     rand, prove}
 use /std/ops/{Cmp, Ord, Eql}
-use /std/Bytes/{Sized}
 use /std/time/{Timestamp}
 use /std/Bool/{Holds}
 
 --- A universally unique identifier (RFC 9562): sixteen bytes, laid out as the RFC lays them out, of any version and variant.
 pub struct Uuid: pub Type {
     --- The bytes, in the RFC's order.
-    sixteen: Sized(16),
+    sixteen: Bytes/Sized(16),
 }
 
 --- The UUID the sixteen bytes `b` spell, in the order RFC 9562 lays them out: any sixteen bytes, of any version and variant, as a UUID read off a wire or out of a store is. Their count is decided where `b` is written, so a literal needs nothing more.
 pub let of_bytes(b: Bytes, @sixteen: Holds(Bytes/length(b) == 16)) -> Uuid =>
-    Uuid { sixteen = Sized { bytes = b } };
+    Uuid { sixteen = Bytes/Sized { bytes = b } };
 
 --- The sixteen bytes, in the order RFC 9562 lays them out.
 pub let to_bytes(u: Uuid) -> Bytes =>
@@ -26,7 +25,7 @@ let marked(byte: Byte, mask: Byte, high: Byte) -> Byte =>
     Byte/or(Byte/and(byte, mask), high);
 
 -- The sixteen bytes of `drawn` as a UUID of version `version`, its version's nibble and its variant's bits, `10`, set.
-let versioned(drawn: Sized(16), version: Byte) -> Uuid =>
+let versioned(drawn: Bytes/Sized(16), version: Byte) -> Uuid =>
     of_bytes(0x[
         Bytes/get(drawn.bytes, 0),
         Bytes/get(drawn.bytes, 1),
@@ -56,7 +55,7 @@ let byte_of(n: Nat, place: Nat) -> Byte =>
     Byte/low(n / Nat/pow(256, place));
 
 -- The UUID of version 7 `nanos` nanoseconds after 1970 makes of the eight bytes `drawn`: the milliseconds in the first 48 bits, the fraction of the millisecond in twelve, and the 62 bits after the variant drawn. A moment before 1970 is read as 1970, which RFC 9562's unsigned timestamp has no earlier moment than.
-let at_time(nanos: Int, drawn: Sized(8)) -> Uuid =>
+let at_time(nanos: Int, drawn: Bytes/Sized(8)) -> Uuid =>
     let at_least = Int/max/at_least_r(nanos, +0);
     let since = Int/to_nat(Int/max(nanos, +0));
     let millis = since / 1000000 % Nat/pow(2, 48);
@@ -126,7 +125,7 @@ pub let try_of_str(s: Str) -> Option(Uuid) =>
     | false => Option/none()
     | true =>
         let b = try_of_digits(List/filter(chars, (c) => c != '-'))!;
-        let sixteen = Sized/try_of(16, b)!;
+        let sixteen = Bytes/Sized/try_of(16, b)!;
         Option/some(Uuid { sixteen = sixteen })
     end;
 

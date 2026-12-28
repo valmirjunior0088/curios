@@ -1,5 +1,5 @@
 use /std/{Nat, Bool, Option, List, Eq, Hash, Bytes, Map, prove}
-use /std/List/{Member, Sized}
+use /std/List/{Member}
 use /std/Map/internal/{Node}
 use /std/Map/digits/{digit, small}
 use /std/Bool/{True, False, Holds}
@@ -241,7 +241,7 @@ let either(
     @V: Type,
     @R: Type,
     at: Nat,
-    tw: Sized(Node(K, V), 16),
+    tw: List/Sized(Node(K, V), 16),
     sound: Node/Sound(Node/branch(at, tw)),
     k: Bytes,
     f: (Option(V), R) -> R,

@@ -1,25 +1,24 @@
 mod tests
 
 use /std/{Nat, Byte, Bytes, List, Io, prove}
-use /std/Bytes/{Sized}
 use /std/Bool/{Holds}
 
 --- Sixty-four random bits, as the number they spell.
 foreign rand_word() -> Nat;
 
 -- The `k` low bytes of `word`, the least significant first: the count is the recursion's own, so a word of any size makes `k` bytes.
-let low(word: Nat, k: Nat) -> Sized(k) =>
+let low(word: Nat, k: Nat) -> Bytes/Sized(k) =>
     match k
-    | 0 => Sized { bytes = 0x[] }
+    | 0 => Bytes/Sized { bytes = 0x[] }
     | j + 1 =>
         let rest = low(word / 256, j);
-        Sized { bytes = 0x[Byte/low(word), ..rest.bytes] }
+        Bytes/Sized { bytes = 0x[Byte/low(word), ..rest.bytes] }
     end;
 
 --- `n` bytes from the operating system's generator: a word's eight at a time, the last word giving what is left, so their count is this function's and no host's to answer short of.
-pub let bytes(n: Nat) -> Io(Sized(n)) =>
+pub let bytes(n: Nat) -> Io(Bytes/Sized(n)) =>
     match n
-    | 0 => Io/pure(Sized { bytes = 0x[] })
+    | 0 => Io/pure(Bytes/Sized { bytes = 0x[] })
     | _ =>
         let word = rand_word()!;
         match n <= 8
@@ -27,7 +26,7 @@ pub let bytes(n: Nat) -> Io(Sized(n)) =>
         | false =>
             let head = low(word, 8);
             let rest = bytes(n - 8)!;
-            Io/pure(Sized { bytes = 0x[..head.bytes, ..rest.bytes] })
+            Io/pure(Bytes/Sized { bytes = 0x[..head.bytes, ..rest.bytes] })
         end
     end;
 
