@@ -102,6 +102,7 @@ fn main() -> ExitCode {
     let ended = match launch() {
         Ok(code) => ExitCode::from(code),
         Err(stop) => {
+            last_writes.errors_written();
             eprintln!("{stop}");
 
             ExitCode::FAILURE

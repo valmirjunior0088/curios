@@ -910,6 +910,9 @@ impl OsHost {
             }
             (_, errors) => errors,
         };
+        if let Ok(Some(errors)) = &errors {
+            host.writes.errors_are(errors);
+        }
         host.files =
             [input, output, errors].map(|opened| Mutex::new(opened.map(|file| file.map(Arc::new))));
 

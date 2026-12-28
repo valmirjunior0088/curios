@@ -14,9 +14,10 @@ use {
     },
     curios_abi::{Answered, Failure, Later, Told},
     std::{
+        convert::Infallible,
         io::{Read, Write},
         os::fd::{AsFd, BorrowedFd},
-        sync::{Arc, Condvar, Mutex},
+        sync::{Arc, Condvar, Mutex, OnceLock, mpsc},
     },
 };
 
@@ -93,17 +94,38 @@ impl Writes {
 
 /// The wait for the writes and the closes a host's files have begun, made as the last to hold this lets go of it: the host, or whoever ran it and asked for this first ([`OsHost::last_writes`](crate::OsHost::last_writes)). So nobody has to remember to wait.
 #[derive(Default)]
-pub struct LastWrites(Arc<Writes>);
+pub struct LastWrites {
+    writes: Arc<Writes>,
+    /// The queue of standard error's file, where it is one.
+    errors: OnceLock<Arc<Turns>>,
+}
 
 impl LastWrites {
     /// The count a file adds its writes to.
     pub(crate) fn counted(&self) -> Arc<Writes> {
-        Arc::clone(&self.0)
+        Arc::clone(&self.writes)
     }
 
     /// Wait for them now.
     pub(crate) fn ended(&self) {
-        self.0.ended();
+        self.writes.ended();
+    }
+
+    /// Have `errors` be the file standard error is, which [`LastWrites::errors_written`] waits for.
+    pub(crate) fn errors_are(&self, errors: &DiskFile) {
+        let _ = self.errors.set(Arc::clone(&errors.turns));
+    }
+
+    /// Wait for what the run printed on standard error where that is a file, and for what it printed on standard output where that is the same one: what whoever ran it has to say of it there then stands behind that. No other file is waited for, so a disk that holds one up holds up nothing said of the run. Asked once the run is over.
+    pub fn errors_written(&self) {
+        let Some(errors) = self.errors.get() else {
+            return;
+        };
+        let (tell, told) = mpsc::channel::<Infallible>();
+        errors.once_first(move |turn| drop((turn, tell)));
+
+        // Nothing is ever sent: the wait ends as the turn comes, and is let go of.
+        let _ = told.recv();
     }
 }
 

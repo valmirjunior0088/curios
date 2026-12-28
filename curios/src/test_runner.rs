@@ -173,7 +173,12 @@ pub fn run_tests(
 
                 TestHost::new(host, Arc::clone(&frame))
             });
-            printer.ended(end.into(), frame.wrote(), began.elapsed());
+            let taken = began.elapsed();
+            // Its ending stands behind what the test printed.
+            if let Some(last_writes) = &last_writes {
+                last_writes.errors_written();
+            }
+            printer.ended(end.into(), frame.wrote(), taken);
             // Once its ending is said, and before the next test, which may read what this one wrote.
             drop(last_writes);
             // A signal that asked this test to end asked it of the command, whose other tests are not run.

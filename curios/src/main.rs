@@ -429,7 +429,12 @@ fn dispatch() -> Result<(), Failure> {
             let last_writes = host.last_writes();
             let code = match compiled.run(host, bindings) {
                 Ok(code) => code,
-                Err(stop) => return Err(Failure::Halted(stop, last_writes)),
+                Err(stop) => {
+                    // Ahead of all that is said of the run past here, a recording cut short and judgments not written among it.
+                    last_writes.errors_written();
+
+                    return Err(Failure::Halted(stop, last_writes));
+                }
             };
             // Ahead of the code, which ends the process.
             drop(last_writes);

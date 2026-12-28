@@ -859,6 +859,20 @@ fn a_host_ends_once_what_was_printed_to_a_file_is_there() {
     assert!(std::fs::read(&path).unwrap() == [long.as_slice(), b"why"].concat());
 }
 
+/// What is said of a run on standard error, where that is a file, is said behind all that the run printed to it.
+#[test]
+fn what_is_said_of_a_run_stands_behind_what_it_printed() {
+    const LENGTH: usize = 16 << 20;
+    let (_dir, path, host) = printing_to_a_file("file-output-said");
+    let last_writes = host.last_writes();
+
+    drop(host.handle_write(Handle::Stdout, vec![b'x'; LENGTH].into()));
+    drop(host);
+    last_writes.errors_written();
+
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), LENGTH as u64);
+}
+
 /// A print a file will not take is told at the print, by the system's own word.
 #[test]
 fn a_print_a_file_refuses_is_told_at_the_print() {
