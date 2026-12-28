@@ -2434,6 +2434,11 @@ impl NominalSplit {
         }
     }
 
+    /// The family the scrutinee is of.
+    pub fn family_name(&self) -> Global {
+        self.name
+    }
+
     /// The constructor `tag` names, declared beside the family it constructs: what a pattern written with the tag names.
     pub fn constructor(&self, tag: &Atom) -> Option<Global> {
         Some(Global::Authored(self.name.qualifier()?.with(tag.as_str())))

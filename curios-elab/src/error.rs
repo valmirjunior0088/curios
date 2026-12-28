@@ -7,8 +7,8 @@ mod tests;
 
 use {
     super::{
-        Answer, Context, Half, Held, HeldFrames, Pending, Refusal, Stopped, evaluated_for_reader,
-        goal_shown, reduce_by_name, written,
+        Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Stopped,
+        evaluated_for_reader, goal_shown, reduce_by_name, written,
     },
     curios_analysis::{DeclaredPart, Undescended},
     curios_common::{
@@ -1783,7 +1783,7 @@ macro_rules! parts {
             }
             | Self::UseEntryOutsideConcept { name: _ }
             | Self::PrivateField { name: _, field: _ }
-            | Self::ExposedField { by: _, seen: _, representation: _, structure: _, field: _ }
+            | Self::ExposedRepresentation { by: _, seen: _, representation: _, kept: _, opened: _ }
             | Self::PrivateRepresentation { name: _ }
             | Self::NoDerivation { concept: _ }
             | Self::DeriveOutsideWitness
@@ -2249,15 +2249,16 @@ pub enum Error {
         name: Global,
         field: String,
     },
-    /// A declaration states a field of a structure whose representation is private to a module, and is seen outside it.
-    ExposedField {
+    /// What a declaration states opens a representation that is private to a module, and the declaration is seen outside it.
+    ExposedRepresentation {
         by: Global,
         /// The alias it is seen by there, where that is not its own name.
         seen: Option<Box<Global>>,
         /// Whether what `by` states is an open representation, which it may keep.
         representation: bool,
-        structure: Global,
-        field: String,
+        /// The type whose representation is private.
+        kept: Global,
+        opened: OpenedBy,
     },
     /// Constructing or eliminating a nominal type whose representation is private, from outside the declaring module's subtree.
     PrivateRepresentation {
@@ -2648,7 +2649,7 @@ variants!(Error {
     UseEntryOutsideConcept,
     SpreadBaseTypeMismatch,
     PrivateField,
-    ExposedField,
+    ExposedRepresentation,
     PrivateRepresentation,
     NoDerivation,
     Underivable,
@@ -3325,18 +3326,18 @@ impl Error {
         }
     }
 
-    pub fn exposed_field(
+    pub fn exposed_representation(
         [by, seen]: [Global; 2],
         representation: bool,
-        structure: Global,
-        field: String,
+        kept: Global,
+        opened: OpenedBy,
     ) -> Self {
-        Self::ExposedField {
+        Self::ExposedRepresentation {
             by,
             seen: (seen != by).then(|| Box::new(seen)),
             representation,
-            structure,
-            field,
+            kept,
+            opened,
         }
     }
 

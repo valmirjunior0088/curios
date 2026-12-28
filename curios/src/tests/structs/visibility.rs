@@ -378,18 +378,25 @@ fn a_public_signature_may_hold_a_string_literal_and_a_written_qed() {
 
 /// A program whose module `Box` declares a structure of `fields`, its representation `kept` or open, and `written` beside it.
 fn beside_a_box(representation: &str, fields: &str, written: &str) -> String {
+    outside_a_box(representation, fields, written, "")
+}
+
+/// [`beside_a_box`], with `outside` written outside the module.
+fn outside_a_box(representation: &str, fields: &str, written: &str, outside: &str) -> String {
     fill!(
-        "use /std/{Io}
+        "use /std/{Nat, Io}
         mod Box {
             use /std/{Nat, Eq, Option}
             use /std/Bool/{Holds}
             pub struct Box: ${representation} { ${fields} }
             ${written}
         }
+        ${outside}
         Io/pure(())",
         representation,
         fields,
         written,
+        outside,
     )
 }
 
@@ -466,6 +473,106 @@ fn a_public_signature_reads_no_field_its_callers_may_not() {
             "{written}"
         );
     }
+}
+
+/// A value of a kept representation built in what a declaration states, or one taken apart there, refuses the declaration as a field read there does, and says what to write instead.
+#[test]
+fn a_public_signature_neither_builds_nor_takes_apart_what_is_closed_to_its_callers() {
+    const LIGHT: &str = "pub induct Light: KEPT | on() | off() end";
+    for (declared, written, [does, instead]) in [
+        (
+            "",
+            "pub let same(b: Box, p: Eq()(b, Box { port = Nat/Below/of(3) })) -> Nat => 0;",
+            ["builds a `Box`", "build it in a function"],
+        ),
+        (
+            "",
+            "pub let same(b: Box, p: Eq()(b, Box { ..b, port = Nat/Below/of(3) })) -> Nat => 0;",
+            ["builds a `Box`", "build it in a function"],
+        ),
+        (
+            LIGHT,
+            "pub let lit(l: Light, @_: Holds(match l | on() => true | off() => false end)) -> Nat => 0;",
+            ["takes a `Light` apart", "take it apart in a function"],
+        ),
+        (
+            "pub induct Never: KEPT end",
+            "pub let none(n: Never, p: Eq()(0, match n end)) -> Nat => 0;",
+            ["takes a `Never` apart", "take it apart in a function"],
+        ),
+        (
+            "",
+            "pub let same(b: Box, @_: Holds(match b | Box {} => true end)) -> Nat => 0;",
+            ["takes a `Box` apart", "take it apart in a function"],
+        ),
+        // A structure that is open states its fields, and may keep them instead.
+        (
+            LIGHT,
+            "pub struct Lit: pub Type { of: Light, lit: Holds(match of | on() => true | off() => false end) }",
+            ["takes a `Light` apart", "keep the representation of"],
+        ),
+        // A dictionary written out builds its concept, which a sealed one keeps to its module.
+        (
+            "pub concept Low(A: Type): KEPT { low() -> Nat }",
+            "pub let same(l: Low(Nat), p: Eq()(l, Low { low() => 1 })) -> Nat => 0;",
+            ["builds a `Low`", "build it in a function"],
+        ),
+    ] {
+        let source = |representation: &str| {
+            let written = format!("{declared} {written}").replace("KEPT", representation);
+            beside_a_box(representation, "port: Nat/Below(10)", &written)
+        };
+        let refused = typecheck(&source("Type")).expect_err(written);
+        for part in ["private representation exposed", does, instead] {
+            assert!(refused.contains(part), "{written}: {refused}");
+        }
+        assert_eq!(typecheck(&source("pub Type")), Ok(()), "{written}");
+    }
+}
+
+/// A concept's method is called by its path wherever the concept is seen, so what its type reads is held to the concept's readers, whether or not the concept is sealed. A superclass is no part of what a sealed concept states.
+#[test]
+fn a_concepts_method_reads_no_field_its_callers_may_not() {
+    const ROW: &str =
+        "let row(A: Type, use /Box/Low(A), a: A, b: /Box/Box) -> Nat => /Box/Low/low(a, b);";
+    for sealed in ["Type", "pub Type"] {
+        let method = fill!(
+            "pub concept Low(A: Type): ${sealed} { low(a: A, b: Box, @_: Holds(b.port.number < 10)) -> Nat }",
+            sealed
+        );
+        let kept = beside_a_box("Type", "port: Nat/Below(10)", &method);
+        let refused = typecheck(&kept).expect_err(sealed);
+        assert!(
+            refused.contains("private field exposed") && refused.contains("make `Low` private"),
+            "{sealed}: {refused}"
+        );
+        assert!(
+            !refused.contains("keep the representation of"),
+            "{sealed}: {refused}"
+        );
+        // Where the representation is open, whoever calls the method reads the field, and its bound is found.
+        let open = outside_a_box("pub Type", "port: Nat/Below(10)", &method, ROW);
+        assert_eq!(typecheck(&open), Ok(()), "{sealed}");
+    }
+
+    let superclass = "concept Small(n: Nat): Type { small() -> Nat }
+        pub concept Low(b: Box): Type { use Small(b.port.number), low() -> Nat }";
+    let source = beside_a_box("Type", "port: Nat/Below(10)", superclass);
+    assert_eq!(typecheck(&source), Ok(()));
+}
+
+/// What a definition's body reads is not what it states: a proposition over a private field is stated by its name, proved in the module and carried by whoever may not read the field.
+#[test]
+fn a_proposition_over_a_private_field_is_carried_by_who_may_not_read_it() {
+    let source = outside_a_box(
+        "Type",
+        "port: Nat/Below(10)",
+        "pub let Small(b: Box) -> Prop => Holds(b.port.number < 10);
+         pub let small(b: Box) -> Small(b) => b.port.below;
+         pub let at(b: Box, @_: Small(b)) -> Nat => b.port.number;",
+        "let row(b: /Box/Box) -> Nat => /Box/at(b, @/Box/small(b));",
+    );
+    assert_eq!(typecheck(&source), Ok(()));
 }
 
 /// What reads the field where only its readers see it, or reads it through a function, is accepted, and so is a read nobody wrote: a proof the elaborator found, and an implicit solved through a function's body.

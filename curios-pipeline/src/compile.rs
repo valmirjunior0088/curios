@@ -1795,26 +1795,26 @@ pub fn compile_unit(
         .map(|(unit, _)| unit)
 }
 
-/// The refusal of each field of a kept representation that a declaration of the unit states to somebody who may not read it: the interface audit's rule, that a consumer sees everything a signature names, asked once elaboration has said what each read reads.
+/// The refusal of what opens a kept representation in what a declaration of the unit states to somebody it is closed to: the interface audit's rule, that a consumer sees everything a signature names, asked once elaboration has said which type each term opens.
 ///
 /// Every record is asked, over a baseline as well: a `pub` written elsewhere moves who sees a declaration and elaborates nothing.
-fn exposed_fields(lowered: &PreparedText, traces: &Traces) -> Option<curios_elab::Error> {
+fn exposed_representations(lowered: &PreparedText, traces: &Traces) -> Option<curios_elab::Error> {
     let refused = traces
         .declarations()
         .flat_map(|(_, record)| &record.concluded().exposed)
-        .filter_map(|read| {
-            let module = lowered.minted().island(&read.structure);
-            let seen = lowered.seen_beyond(&read.by, &module)?;
+        .filter_map(|opening| {
+            let module = lowered.minted().island(&opening.kept);
+            let seen = lowered.seen_beyond(&opening.by, &module)?;
 
             Some(
-                curios_elab::Error::exposed_field(
-                    [read.by, seen],
-                    read.representation,
-                    read.structure,
-                    read.field.clone(),
+                curios_elab::Error::exposed_representation(
+                    [opening.by, seen],
+                    opening.representation,
+                    opening.kept,
+                    opening.opened.clone(),
                 )
-                .at_opt(read.at)
-                .in_declaration([read.by]),
+                .at_opt(opening.at)
+                .in_declaration([opening.by]),
             )
         })
         .collect::<Vec<_>>();
@@ -1960,7 +1960,7 @@ pub fn compile_lowered(
     if let (Some(elaborated), Some(entry)) = (&mut elaborated, &entry) {
         elaborated(&core, entry);
     }
-    if let Some(error) = exposed_fields(&lowered, &traces) {
+    if let Some(error) = exposed_representations(&lowered, &traces) {
         let refusal = lowering_refusal(
             &error,
             &predecessors.lexicons(),

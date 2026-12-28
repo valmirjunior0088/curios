@@ -2797,11 +2797,25 @@ fn into_core_unit_within(
                 .unwrap_or_else(|| name.faithful().to_string())
         };
         let behind = unseen.behind(&|module, label| table.get(module)?.get_child(label));
+        let (item, referent) = (spelled(&owner), spelled(unseen.referent()));
 
-        Error::PrivateItemInPublicInterface {
-            item: spelled(&owner),
-            referent: spelled(unseen.referent()),
-            behind: behind.map(|module| module.join()),
+        match behind {
+            Some(family)
+                if table
+                    .get(&family.without_last())
+                    .is_some_and(|info| info.is_opaque_constructor_child(family.last())) =>
+            {
+                Error::ConstructorInPublicInterface {
+                    item,
+                    constructor: referent,
+                    family: spelled(&curios_core::Global::Authored(family)),
+                }
+            }
+            behind => Error::PrivateItemInPublicInterface {
+                item,
+                referent,
+                behind: behind.map(|module| module.join()),
+            },
         }
     };
     // Over a baseline, what could fail now that did not: each definition lowered now, each re-export made otherwise, and each export of a former lowered now or taken away, where no alias was lowered or taken away and no name the baseline declared is seen otherwise. A whole audit otherwise.

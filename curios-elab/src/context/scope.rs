@@ -204,7 +204,7 @@ impl<'s> Context<'s> {
         self.as_member(name, None, f)
     }
 
-    /// [`Context::within_member`], where `f` elaborates the type `name` states to whoever sees it. Each field of a kept representation written there is recorded ([`Context::exposes`]).
+    /// [`Context::within_member`], where `f` elaborates the type `name` states to whoever sees it, or a method of the concept `name` is. What opens a kept representation there is recorded ([`Context::opens`]).
     pub(crate) fn within_signature<R>(
         &mut self,
         name: &Global,

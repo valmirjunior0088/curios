@@ -12,7 +12,7 @@ use {
         RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Uncomputed, Underivable, Unfit, Unread,
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
-    crate::{Again, Answer, Conclusion, Held, Origin, Refusal, Stopped, Valued},
+    crate::{Again, Answer, Conclusion, Held, OpenedBy, Origin, Refusal, Stopped, Valued},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
@@ -68,6 +68,11 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
 /// Whose a field of a kept representation is, as each refusal of a read of one says it.
 fn private_to(field: &str, structure: impl fmt::Display) -> String {
     format!("`{field}` of `{structure}` is private to its declaring module and its descendants")
+}
+
+/// Who the representation of `kept` is open to.
+fn kept_to(kept: impl fmt::Display) -> String {
+    format!("the representation of `{kept}` is private to its declaring module and its descendants")
 }
 
 /// The article a sentence writes before `spelled`, a type or a monad as a report spells it. A name of one letter is read as the letter, `an M` and `a U`.
@@ -2179,41 +2184,57 @@ impl Displayed<'_> {
                 f.text("private field");
                 f.stating(private_to(field, spelling.symbol(name)));
             }
-            Error::ExposedField {
+            Error::ExposedRepresentation {
                 by,
                 seen,
                 representation,
-                structure,
-                field,
+                kept,
+                opened,
             } => {
                 let stands = seen.is_some();
-                let [by, seen] =
-                    [by, seen.as_deref().unwrap_or(by)].map(|name| spelling.symbol(name));
-                f.text("private field exposed");
-                f.stating(private_to(field, spelling.symbol(structure)));
+                let [by, seen] = [by, seen.as_deref().unwrap_or(by)]
+                    .map(|name| format!("`{}`", spelling.symbol(name)));
+                let hidden = format!("make {seen} private");
+                let kept = spelling.symbol(kept).to_string();
+                // What the declaration states does, and where its author may do it instead.
+                let (does, instead) = match opened {
+                    OpenedBy::Field(field) => {
+                        f.text("private field exposed");
+                        f.stating(private_to(field, &kept));
+                        ("reads it".to_string(), "read it through")
+                    }
+                    OpenedBy::Building => {
+                        f.text("private representation exposed");
+                        f.stating(kept_to(&kept));
+                        (format!("builds {} `{kept}`", article(&kept)), "build it in")
+                    }
+                    OpenedBy::Matching => {
+                        f.text("private representation exposed");
+                        f.stating(kept_to(&kept));
+                        (
+                            format!("takes {} `{kept}` apart", article(&kept)),
+                            "take it apart in",
+                        )
+                    }
+                };
                 match stands {
                     true => f.stating(format_args!(
-                        "what `{by}` states reads it, and `{seen}`, which stands for `{by}`, is seen outside them"
+                        "what {by} states {does}, and {seen}, which stands for {by}, is seen outside them"
                     )),
                     false => f.stating(format_args!(
-                        "what `{by}` states reads it, and `{by}` is seen outside them"
+                        "what {by} states {does}, and {by} is seen outside them"
                     )),
                 }
                 match representation {
-                    true => f.stating(format_args!(
-                        "keep the representation of `{by}`, or make `{seen}` private"
-                    )),
+                    true => f.stating(format_args!("keep the representation of {by}, or {hidden}")),
                     false => f.stating(format_args!(
-                        "read it through a function that is seen where `{seen}` is, or make `{seen}` private"
+                        "{instead} a function that is seen where {seen} is, or {hidden}"
                     )),
                 }
             }
             Error::PrivateRepresentation { name } => {
                 f.text("private representation");
-                f.stating(format_args!(
-                    "the representation of `{}` is private to its declaring module and its descendants",
-                    spelling.symbol(name)
-                ));
+                f.stating(kept_to(spelling.symbol(name)));
             }
             Error::NoDerivation { concept } => {
                 f.text("no derivation");

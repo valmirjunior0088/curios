@@ -60,7 +60,7 @@ pub struct Concluded {
     pub binders: Vec<(WrittenBinder, Term)>,
     /// What each word of its text elaboration resolved names, where it is written, one a place ([`Resolved`]): a pattern's constructor, a field's label. What a question about a place answers such a word with. Placed as `lints` are.
     pub resolved: Vec<(Extent, Resolved)>,
-    /// Each field of a kept representation its signatures write ([`Exposed`]). Placed as `lints` are.
+    /// What opens a kept representation in what it states ([`Exposed`]). Placed as `lints` are.
     pub exposed: Vec<Exposed>,
     /// The recursion it is, as it was graded, where it is not shown to end: what a refusal in a later declaration of the unit that stops at one of its definitions says why by. Its calls are placed as `lints` are, so a unit compiled after this one is handed none, and is told of the recursion with no reason. Boxed, since most declarations hold none and each one's record is stored.
     pub graded: Option<Box<Graded>>,
@@ -91,19 +91,32 @@ pub fn recorded<'t>(types: impl IntoIterator<Item = &'t Term>) -> Vec<Term> {
         .collect()
 }
 
-/// A field of a kept representation that a declaration states to whoever sees it, as its author wrote it: in the type of `by`, or in a field or a constructor of the representation `by` opens. The compile holds each to who sees `by`.
+/// What opens a kept representation in what a declaration states to whoever sees it, as its author wrote it: in the type of `by`, in a method where `by` is a concept, or in a field or a constructor of the representation `by` opens. The compile holds each to who sees `by`.
 ///
 /// **What was written, and not what the finished type reads.** A proof the elaborator found, or an implicit solved through a function's body, puts there a read nobody wrote, and nothing in the term tells it from a written one.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub struct Exposed {
     pub by: Global,
-    /// Whether it is written in the representation `by` opens, which `by` may keep, and not in its type, which it may not.
+    /// Whether it is written in the representation `by` opens, which `by` may keep, and not in its type or a method, which it may not.
     pub representation: bool,
-    pub structure: Global,
-    pub field: String,
+    /// The type whose representation is kept.
+    pub kept: Global,
+    pub opened: OpenedBy,
     /// Where it is written: `None` for a pattern's field that is written with no label.
     pub at: Option<Extent>,
+}
+
+/// How a term opens a representation: each is refused outside the subtree a kept one is open in.
+#[derive(Debug, Clone, PartialEq)]
+#[curios_archive::archived]
+pub enum OpenedBy {
+    /// It reads the field so written, by a projection or a pattern.
+    Field(String),
+    /// It builds a value by a literal, an update of another among them. A constructor is a name, which the interface audit answers for.
+    Building,
+    /// It takes a value apart: a family's by its constructors, or by there being none, and a structure's by a pattern that writes no field, since one that writes some reads each ([`OpenedBy::Field`]).
+    Matching,
 }
 
 /// What a word a declaration writes names, where elaboration resolved it rather than the lowering ([`Concluded::resolved`]): a declaration — the constructor a pattern's tag names, the method a concept's field label names — or a structure's field, by its label, which no declaration is.

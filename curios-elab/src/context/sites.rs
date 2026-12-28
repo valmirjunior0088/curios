@@ -7,7 +7,7 @@
 use {
     super::Stating,
     crate::{
-        Binders, Context, Exposed, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead, Resolved,
+        Binders, Context, Exposed, HeldFrames, LINT_ALLOWANCE, Mode, MonadHead, OpenedBy, Resolved,
         SettledPlace, Traces, bang_runs, elaborate, has_witness_at, is_prop, recorded, reduce_with,
         site_lints, synth_neutral, zonk_solved_term_metas,
     },
@@ -463,22 +463,13 @@ impl Context<'_> {
 
     /// Record that the field at `slot` of `structure` is written at `at` in what a declaration states, where the structure keeps its representation. A concept's is no such read: its methods are its interface, called by their paths wherever it is seen.
     pub(crate) fn exposes(&mut self, structure: Global, slot: usize, at: Option<Extent>) {
-        if self.concept(&structure).is_some() {
+        if self.states().is_none() || self.concept(&structure).is_some() {
             return;
         }
-        let declaration = self
+        let fields = self
             .struct_decl(&structure)
-            .expect("a field read is a declared structure's");
-        if declaration.rep_public {
-            return;
-        }
-        let Some(member) = self.typing.frames.member().copied() else {
-            return;
-        };
-        let Some(stating) = member.stating else {
-            return;
-        };
-        let fields = declaration.fields();
+            .expect("a field read is a declared structure's")
+            .fields();
         let (_, label) = fields
             .members()
             .nth(slot)
@@ -493,31 +484,70 @@ impl Context<'_> {
                 .count()
                 .to_string(),
         };
+        self.opens(structure, OpenedBy::Field(field), at);
+    }
+
+    /// Record that a pattern written at `at` in what a declaration states takes a value of `structure` apart and writes no field, where the structure keeps its representation. A concept's is none, as a field of it is no read ([`Context::exposes`]).
+    pub(crate) fn takes_apart(&mut self, structure: Global, at: Option<Extent>) {
+        if self.concept(&structure).is_none() {
+            self.opens(structure, OpenedBy::Matching, at);
+        }
+    }
+
+    /// Record that what is written at `at` in what a declaration states opens the representation of `kept`, as `opened` says, where `kept` keeps it.
+    pub(crate) fn opens(&mut self, kept: Global, opened: OpenedBy, at: Option<Extent>) {
+        let Some((by, stating)) = self.states() else {
+            return;
+        };
+        let open = match &opened {
+            OpenedBy::Field(_) | OpenedBy::Building => {
+                self.struct_decl(&kept)
+                    .expect("a structure read or built is declared")
+                    .rep_public
+            }
+            OpenedBy::Matching => match self.struct_decl(&kept) {
+                Some(structure) => structure.rep_public,
+                None => self
+                    .induct_decl(&kept)
+                    .expect("what is taken apart is a declared structure or family")
+                    .rep_public(),
+            },
+        };
+        if open {
+            return;
+        }
         self.underway.exposed.push(Exposed {
-            by: member.declaration,
+            by,
             representation: stating == Stating::Representation,
-            structure,
-            field,
+            kept,
+            opened,
             at,
         });
     }
 
-    /// How many reads are recorded since the last record was filed: what an item that is refused or void takes back to ([`Context::truncate_exposed`]).
+    /// The declaration what is being elaborated is stated by, and as what, where a declaration states it.
+    fn states(&self) -> Option<(Global, Stating)> {
+        let member = self.typing.frames.member()?;
+
+        Some((member.declaration, member.stating?))
+    }
+
+    /// How many openings are recorded since the last record was filed: what an item that is refused or void takes back to ([`Context::truncate_exposed`]).
     pub(crate) fn exposed_mark(&self) -> usize {
         self.underway.exposed.len()
     }
 
-    /// Take back each read recorded since `mark`.
+    /// Take back each opening recorded since `mark`.
     pub(crate) fn truncate_exposed(&mut self, mark: usize) {
         self.underway.exposed.truncate(mark);
     }
 
-    /// Take the reads of the declaration filed now, each once: a term elaborated again records it again.
+    /// Take the openings of the declaration filed now, each once: a term elaborated again records it again.
     pub(crate) fn take_exposed(&mut self) -> Vec<Exposed> {
         let mut exposed = Vec::new();
-        for read in std::mem::take(&mut self.underway.exposed) {
-            if !exposed.contains(&read) {
-                exposed.push(read);
+        for opening in std::mem::take(&mut self.underway.exposed) {
+            if !exposed.contains(&opening) {
+                exposed.push(opening);
             }
         }
         exposed

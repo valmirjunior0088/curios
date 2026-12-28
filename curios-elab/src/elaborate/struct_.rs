@@ -3,8 +3,9 @@ use {
         SlotPositions, check_args_against, check_part, insert_implicit_argument, is_placeholder,
     },
     crate::{
-        Context, Error, Expectation, Mode, Occurrence, RecordKeyword, attempt_witness_goal, check,
-        elaborate, expect_as, is_prop, reduce_with, resolve_witness_goal,
+        Context, Error, Expectation, Mode, Occurrence, OpenedBy, RecordKeyword,
+        attempt_witness_goal, check, elaborate, expect_as, is_prop, reduce_with,
+        resolve_witness_goal,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -291,6 +292,7 @@ pub fn elaborate_written_struct(
             context.resolved_label(label, literal.name);
         }
     }
+    context.opens(literal.name, OpenedBy::Building, term.extent());
 
     Ok(elaborated)
 }

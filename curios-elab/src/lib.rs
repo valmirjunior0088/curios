@@ -101,10 +101,10 @@ use lints::*;
 mod traces;
 use traces::*;
 pub use traces::{
-    ArchivedClassifications, ArchivedClassified, ArchivedExposed, ArchivedSettledPlace,
-    ArchivedTraceTable, ArchivedTraces, ArchivedVectors, Classifications, Classified, Concluded,
-    Exposed, HeldTrace, KeyAnswers, Keyed, Made, Parts, Readers, Resolved, SettledPlace,
-    TraceRecord, TraceTable, Traced, TracedEntry, Traces, Vectors,
+    ArchivedClassifications, ArchivedClassified, ArchivedExposed, ArchivedOpenedBy,
+    ArchivedSettledPlace, ArchivedTraceTable, ArchivedTraces, ArchivedVectors, Classifications,
+    Classified, Concluded, Exposed, HeldTrace, KeyAnswers, Keyed, Made, OpenedBy, Parts, Readers,
+    Resolved, SettledPlace, TraceRecord, TraceTable, Traced, TracedEntry, Traces, Vectors,
 };
 
 mod same;

@@ -1,6 +1,6 @@
 //! The representation-exposure audit: what a public representation or signature may name, what a dependency exposed apart admits, and what a private module's name is told.
 
-use crate::into_core::test_support::*;
+use {crate::into_core::test_support::*, curios_common::fill};
 
 #[test]
 fn unexposed_public_representation_may_use_private_helpers() {
@@ -88,6 +88,34 @@ fn a_name_exported_into_a_private_module_is_told_of_that_one() {
             && error.contains("mark `/M/Outer` `pub`"),
         "unexpected error: {error}"
     );
+}
+
+// A constructor stands in a namespace nobody writes `pub` on: what keeps it is its family's representation.
+
+#[test]
+fn a_constructor_of_a_kept_family_is_told_of_its_representation() {
+    let source = |representation: &str| {
+        fill!(
+            r#"
+        pub mod M {
+            pub induct T : ${representation} | make() end
+            pub induct Is(t : T) : pub Type | is() end
+            pub let g(p : Is(T/make())) -> Type => Type;
+        }
+        Type
+    "#,
+            representation
+        )
+    };
+    let error = run_err(&source("Type"));
+
+    assert!(
+        error.contains(
+            "the public `g` names `T/make` in its signature\n  the representation of `T` is private to its declaring module and its descendants\n  build the value in a function that is seen where `g` is, make `g` private, or mark the representation of `T` public"
+        ),
+        "unexpected error: {error}"
+    );
+    run(&source("pub Type"));
 }
 
 // A name written without `pub` is the declaration to mark, whatever its module is written with.

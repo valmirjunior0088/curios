@@ -668,7 +668,7 @@ pub struct MemberUnderway {
 /// What a declaration states to whoever sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stating {
-    /// Its type, a former's parameters among it ([`Context::within_signature`](crate::Context::within_signature)).
+    /// Its type, a former's parameters among it, or a concept's method ([`Context::within_signature`](crate::Context::within_signature)).
     Type,
     /// The fields or constructors of a representation it opens, and may keep instead ([`Context::within_representation`](crate::Context::within_representation)).
     Representation,

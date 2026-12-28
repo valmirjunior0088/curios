@@ -92,10 +92,13 @@ type Members = Vec<(Plicity, Free, Term)>;
 
 /// Walk a (params-first) telescope, checking each binder's type against `Type` under the earlier binders (fresh-gensym, assume), and return the rebuilt `(mark, label, type)` entries, the level typing read each at ([`size_domains`]'s), and the telescope's terminal — opened under those binders. Runs in the caller's frame; the same gensym-then-relabel discipline as `elaborate_tuple_type`.
 ///
+/// **A method is stated to whoever sees its concept**, `concept` being the one the telescope is of, where it is one's: it is called by its path wherever the concept is seen, whether or not the concept's representation is open, so each is elaborated as a type the concept states ([`Context::within_signature`]). A superclass is none: resolution discharges it, and its consumer never names it.
+///
 /// **Each member is entered under the mark its entry states.** A `use` entry joins the witness scope as well as the ordinary one, so resolution in the *later* entries' types finds it — which is what a function telescope does for a `use` premise, and what a concept's superclass edge needs to be visible to the field types below it ([`Context::enter`]).
 fn check_telescope_entries<B: Bound<Lowered>>(
     context: &mut Context,
     telescope: Telescope<B, Lowered>,
+    concept: Option<&Global>,
 ) -> Result<(Members, Vec<Level>, B), Error> {
     let mut entries = Vec::new();
     let mut levels = Vec::new();
@@ -104,7 +107,13 @@ fn check_telescope_entries<B: Bound<Lowered>>(
         mark, domain: ty, ..
     }) = cursor.entry()
     {
-        let (rebuilt, sort) = match check_is_sort(context, &ty) {
+        let checked = match concept {
+            Some(concept) if mark != Plicity::Witness => {
+                context.within_signature(concept, |context| check_is_sort(context, &ty))
+            }
+            _ => check_is_sort(context, &ty),
+        };
+        let (rebuilt, sort) = match checked {
             Ok(checked) => checked,
             Err(error) => return Err(refused_entry(context, &ty, cursor, error)),
         };
@@ -340,7 +349,8 @@ fn elaborate_record(
             for (mark, binder, domain) in &params {
                 context.enter(binder, domain, *mark);
             }
-            let (fields, field_levels, ()) = check_telescope_entries(context, inner)?;
+            let concept = context.concept(name).is_some().then_some(name);
+            let (fields, field_levels, ()) = check_telescope_entries(context, inner, concept)?;
 
             // Soundness of a `Prop`-sorted struct: a `Prop` is governed by proof irrelevance, yet projection is an *unguarded* eliminator — it reads a field out of a value the theory believes is interchangeable with any other. That is consistent only when every field is a proof, so that every projection lands in a `Prop`, the side irrelevance governs; it is checked here at declaration time rather than per projection, so `elaborate_proj` needs no guard.
             if result_sort.is_prop() {
@@ -920,7 +930,7 @@ fn elaborate_entries(
     for ((name, lowered), (type_, levels)) in nominals.entries().iter().zip(&signatures) {
         let elaborate =
             |context: &mut Context| elaborate_entry_of(context, name, lowered, type_, levels);
-        // An open representation is stated to whoever sees the type, and a kept one to nobody.
+        // An open representation is stated to whoever sees the type, and a kept one to nobody, a concept's methods apart ([`check_telescope_entries`]).
         let entry = match opens(lowered) {
             true => context.within_representation(name, elaborate),
             false => context.within_member(name, elaborate),

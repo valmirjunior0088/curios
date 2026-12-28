@@ -91,7 +91,7 @@ pub struct Underway<'s> {
     pub settled: Vec<SettledPlace>,
     /// What each word written in the declaration under way that elaboration resolved names, where it is written ([`Resolved`]): taken into its record where it is filed (`Context::take_resolved`), and taken back with what an item that is refused or void wrote (`ItemMark`).
     pub resolved: Vec<(Extent, Resolved)>,
-    /// Each field of a kept representation the signatures of the declaration under way write ([`Exposed`]): taken into its record and taken back as `resolved` is.
+    /// What opens a kept representation in what the declaration under way states ([`Exposed`]): taken into its record and taken back as `resolved` is.
     pub exposed: Vec<Exposed>,
     /// The declarations that elaborated, where the walk refused, with the record of each, taken where it ends (`Context::hold_elaborated`): what `Context::observed` hands out beside the lints.
     pub elaborated: Option<(Definitions, Traces)>,

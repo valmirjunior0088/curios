@@ -66,6 +66,12 @@ pub enum Error {
         /// The module that keeps the referent from the item's readers, where the referent is exposed to all of that module's and the module is the declaration written without `pub`.
         behind: Option<String>,
     },
+    /// [`Error::PrivateItemInPublicInterface`] for a constructor of a family whose representation is private: what keeps it from the item's readers is the family's second `pub`, and no module's.
+    ConstructorInPublicInterface {
+        item: String,
+        constructor: String,
+        family: String,
+    },
     /// A `Sort` written where no caller states it. A sort left open is a parameter of a top-level declaration, stated at each use of it, so the word stands in the signature of a top-level `let`, `induct` or `struct` and nowhere else.
     SortOutsideSignature {
         /// What it was written in instead.
@@ -270,6 +276,20 @@ impl Error {
                     "`{referent}` is in the private module `{module}`"
                 ));
                 f.stating(format_args!("mark `{module}` `pub`, re-export `{referent}` beside `{item}`, or make `{item}` private"));
+            }
+            Error::ConstructorInPublicInterface {
+                item,
+                constructor,
+                family,
+            } => {
+                f.text("private representation exposed");
+                f.stating(format_args!(
+                    "the public `{item}` names `{constructor}` in its signature"
+                ));
+                f.stating(format_args!(
+                    "the representation of `{family}` is private to its declaring module and its descendants"
+                ));
+                f.stating(format_args!("build the value in a function that is seen where `{item}` is, make `{item}` private, or mark the representation of `{family}` public, `: pub Type` or `: pub Prop`"));
             }
             Error::QualifierConflict { qualifier, .. } => {
                 f.text("name conflict");

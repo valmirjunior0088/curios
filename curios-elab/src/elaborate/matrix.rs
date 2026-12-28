@@ -25,11 +25,11 @@ use {
         reference, refused_scrutinee,
     },
     crate::{
-        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, ParkedWork, Passed,
-        PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached, WrittenLiteral,
-        check, entail_again, entail_within, equal_in_its_arm, expect, expect_as, literal_carriers,
-        overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type,
-        written_place, zonk_solved_term_metas,
+        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, OpenedBy, ParkedWork,
+        Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached,
+        WrittenLiteral, check, entail_again, entail_within, equal_in_its_arm, expect, expect_as,
+        literal_carriers, overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
+        undetermined_type, written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -2360,6 +2360,7 @@ impl<'m> Compiler<'m> {
         context.awaiting(|context| {
             let vacuous = groups.is_empty() && binders.is_empty();
             let mut split = NominalSplit::resolve(context, scrutinee, &goal, &mode, vacuous)?;
+            context.opens(split.family_name(), OpenedBy::Matching, term.extent());
             if moves {
                 split = split.written_as_a_function(context)?;
             }
@@ -3243,6 +3244,15 @@ impl<'m> Compiler<'m> {
                 }
             }
             written.push((cells, line));
+        }
+        // A structure no row reads a field of is taken apart all the same.
+        if fields.is_empty()
+            && let Fields::Struct {
+                structure: Mention::Declaration(structure),
+                ..
+            } = first
+        {
+            context.takes_apart(*structure, column.term.extent());
         }
 
         let flattened = written

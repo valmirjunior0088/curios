@@ -1032,7 +1032,7 @@ A path is reachable where the rule holds at each of its hops, and the root's sub
 
 A glob, `use M/*` or `pub use M/*`, imports what `M` exports and never a private declaration of its subtree, which is reached only by naming it. `use /*` imports what a program declares at the root, and none of the units mounted there.
 
-A public interface mentions only what its consumers reach. Why: [Privacy is scoped to a subtree](design/surface/privacy-is-scoped-to-a-subtree.md).
+A public interface mentions only what its consumers reach, and neither reads a field, builds a value nor matches one of a representation that is private to them. Why: [Privacy is scoped to a subtree](design/surface/privacy-is-scoped-to-a-subtree.md).
 
 ## Recursion
 

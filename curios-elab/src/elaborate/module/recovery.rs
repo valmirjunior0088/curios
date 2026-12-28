@@ -109,7 +109,7 @@ impl ItemMark {
         }
     }
 
-    /// What a refusal and a void attempt alike take back before their declarations: the terms recorded with what each settled at, the words resolved, the fields its signatures write, the places settled, the binders its proofs read, the rows of matches of one arm watched, the written sites opened, and the parked work.
+    /// What a refusal and a void attempt alike take back before their declarations: the terms recorded with what each settled at, the words resolved, what it states that opens a kept representation, the places settled, the binders its proofs read, the rows of matches of one arm watched, the written sites opened, and the parked work.
     fn unwind(self, context: &mut Context) {
         context.truncate_checked(self.checked);
         context.truncate_resolved(self.resolved);
