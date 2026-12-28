@@ -97,18 +97,36 @@ fn an_errno_a_user_meets_is_named() {
     }
 }
 
-/// `EAGAIN` is a wait where a stream answers it and a refusal everywhere else, and every other error is told alike by both.
+/// `EAGAIN` is a wait where a stream answers it, a system that starts no more where a start does, and a number everywhere else; `ENOMEM` is the second where a start answers it; every other error is told alike by the three.
 #[test]
-fn a_stream_alone_would_block() {
+fn an_errno_that_says_two_things_is_told_by_what_was_asked() {
+    let told = |errno: rustix::io::Errno| {
+        [stream_failure, start_failure, failure_from_error]
+            .map(|told| told(std::io::Error::from(errno)))
+    };
+    let numbered = |errno: rustix::io::Errno| Failure::Other(errno.raw_os_error() as u32);
+
+    assert_eq!(
+        told(rustix::io::Errno::AGAIN),
+        [
+            Failure::WouldBlock,
+            Failure::NoMoreProcesses,
+            numbered(rustix::io::Errno::AGAIN),
+        ]
+    );
+    assert_eq!(
+        told(rustix::io::Errno::NOMEM),
+        [
+            numbered(rustix::io::Errno::NOMEM),
+            Failure::NoMoreProcesses,
+            numbered(rustix::io::Errno::NOMEM),
+        ]
+    );
     for (errno, failure) in [
-        (rustix::io::Errno::AGAIN, Failure::WouldBlock),
         (rustix::io::Errno::PIPE, Failure::BrokenPipe),
-        (
-            rustix::io::Errno::NOTTY,
-            Failure::Other(rustix::io::Errno::NOTTY.raw_os_error() as u32),
-        ),
+        (rustix::io::Errno::NOTTY, numbered(rustix::io::Errno::NOTTY)),
     ] {
-        assert_eq!(stream_failure(std::io::Error::from(errno)), failure);
+        assert_eq!(told(errno), [failure; 3]);
     }
 }
 

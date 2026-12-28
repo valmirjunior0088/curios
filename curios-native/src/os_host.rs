@@ -4,8 +4,8 @@ use {
     },
     crate::{
         CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, failure_from_error,
-        in_turns, left, lookup_address, serial_frame, serial_speed, stream_failure, worked,
-        worked_until,
+        in_turns, left, lookup_address, serial_frame, serial_speed, start_failure, stream_failure,
+        worked, worked_until,
     },
     curios_abi::{
         Answered, Awaited, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked,
@@ -1237,7 +1237,7 @@ impl OsHost {
 
     /// Hand the terminals this host takes to the thread that meets a terminating signal ([`watch_endings`]): the terminals once, at the first take, and the thread asked for at each, since the system may refuse it at one and not at the next. Its refusal is the take's, since a terminal nobody would give back is not to be taken.
     fn give_back_on_signals(&self) -> Result<(), Failure> {
-        watch_endings().map_err(failure_from_error)?;
+        watch_endings().map_err(start_failure)?;
         self.signals.get_or_init(|| {
             ENDINGS
                 .lock()
@@ -2047,18 +2047,14 @@ fn writable_by(fd: BorrowedFd<'_>, deadline: std::time::Instant) -> bool {
 fn on_a_path<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Failure> + Send + 'static,
 ) -> Later<Result<T, Failure>> {
-    worked(work).map(|worked| worked.map_err(failure_from_error).flatten())
+    worked(work).map(Result::flatten)
 }
 
 /// [`on_a_path`] for work over what a directory holds, which stops short where its call is cut and answers nothing then.
 fn over_a_tree<T: Send + 'static>(
     work: impl FnOnce(&Told) -> Option<Result<T, TreeFailure>> + Send + 'static,
 ) -> Later<Result<T, TreeFailure>> {
-    worked_until(work).map(|worked| {
-        worked
-            .map_err(|error| failure_from_error(error).into())
-            .flatten()
-    })
+    worked_until(work).map(|worked| worked.map_err(TreeFailure::from).flatten())
 }
 
 /// The names in the directory at `path`, sorted: its own order is whatever the filesystem keeps, and so two listings of one directory agree and a test can pin one.
@@ -2158,7 +2154,6 @@ impl HostOps for OsHost {
             // The blocking `getaddrinfo`, run off the host's thread, and left running where the call is cut: how long it takes is a name server's to say.
             Ok(lookup) => left(move || resolved(&lookup.host, lookup.port)).map(|found| {
                 found
-                    .map_err(failure_from_error)
                     .flatten()
                     .map(|found| found.into_iter().map(Vec::into_boxed_slice).collect())
             }),
@@ -2784,9 +2779,7 @@ impl HostOps for OsHost {
         match drain {
             // `tcdrain`, run off the host's thread, and left running where the call is cut: how long it takes is the device's to say.
             Ok(drain) => left(drain).map(|drained| {
-                drained
-                    .map_err(failure_from_error)?
-                    .map_err(|errno| failure_from_error(std::io::Error::from(errno)))
+                drained?.map_err(|errno| failure_from_error(std::io::Error::from(errno)))
             }),
             Err(failure) => Later::new(future::ready(Err(failure))),
         }

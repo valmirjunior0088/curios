@@ -55,7 +55,8 @@ let errors: List({Nat, Io/Error/Reason}) =
         (/sys/status/on_another_disk, Io/Error/on_another_disk()),
         (/sys/status/name_too_long, Io/Error/name_too_long()),
         (/sys/status/links_in_a_circle, Io/Error/links_in_a_circle()),
-        (/sys/status/no_address_free, Io/Error/no_address_free())];
+        (/sys/status/no_address_free, Io/Error/no_address_free()),
+        (/sys/status/no_more_processes, Io/Error/no_more_processes())];
 
 --- The status `code` names: one of the named statuses, or a failure `other` with the errno the host passed through.
 pub let of(code: Nat) -> Status =>

@@ -270,7 +270,7 @@ fn a_wait_on_a_reply_to_come_sleeps_until_it_wakes() {
     signal.send(()).unwrap();
     host.wait(vec![token.clone()]).unwrap();
 
-    assert_eq!(read::<std::io::Result<u64>>(&host, &token).unwrap(), 3);
+    assert_eq!(read::<Result<u64, Failure>>(&host, &token).unwrap(), 3);
 }
 
 /// A running child is not ready and cannot be waited for until a kill ends it by `SIGKILL`, which is recorded; a child that has ended is not signaled again, and nothing is recorded — the mirror of a native host that never signals a pid it has reaped.
@@ -547,7 +547,7 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     signal.send(()).unwrap();
     let listed = vec![token.clone(), token.clone()];
     assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
-    assert_eq!(read::<std::io::Result<u64>>(&host, &token).unwrap(), 3);
+    assert_eq!(read::<Result<u64, Failure>>(&host, &token).unwrap(), 3);
 }
 
 /// A directory is no file: it opens to be read and has nothing to read, and every other mode is refused, as the native host refuses it. A path beneath a file is beneath no directory.

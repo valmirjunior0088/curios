@@ -29,7 +29,7 @@ pub struct DiskFile {
     /// There until this is dropped, which has it closed.
     open: Option<Open>,
     /// The reply that comes once the file is closed, until its close takes it.
-    closed: Mutex<Option<Later<std::io::Result<()>>>>,
+    closed: Mutex<Option<Later<Result<(), Failure>>>>,
     /// What is let go of with the file, ahead of it.
     beside: Mutex<Option<Box<dyn Send>>>,
     turns: Arc<Turns>,
@@ -295,7 +295,7 @@ impl DiskFile {
 
         Answered::Later(Later::after(told, first, move |standing| {
             worked(move || standing.read(length)).map(|read| {
-                let (mut standing, found) = read.map_err(failure_from_error)?;
+                let (mut standing, found) = read?;
                 standing.untaken = 0;
 
                 found.map_err(failure_from_error)
@@ -323,7 +323,7 @@ impl DiskFile {
             });
         });
 
-        written.map(|wrote| wrote.flatten().map_err(failure_from_error))
+        written.map(|wrote| wrote?.map_err(failure_from_error))
     }
 
     /// Let go of this file once what was asked of it is over, whether or not anybody looks, and answer once it is closed, whoever held it last. What stands behind it, as a print on the other of two streams that are one file, waits for nobody to look either.

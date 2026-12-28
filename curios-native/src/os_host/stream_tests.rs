@@ -108,7 +108,7 @@ fn a_reply_to_come_wakes_the_wait_once_it_has_come() {
     host.wait(vec![token.clone()]).unwrap();
     assert_eq!(host.handle_ready(vec![token.clone()]), [0]);
 
-    assert_eq!(read::<std::io::Result<u64>>(&host, &token).unwrap(), 7);
+    assert_eq!(read::<Result<u64, Failure>>(&host, &token).unwrap(), 7);
     assert!(host.settled(token, false).is_err());
 }
 
@@ -129,7 +129,7 @@ fn a_reply_to_come_wakes_its_wait_in_a_process_that_can_open_nothing_more() {
         signal.send(()).unwrap();
         host.wait(vec![token.clone()]).expect("the wait ends");
 
-        read::<std::io::Result<u64>>(&host, &token).unwrap()
+        read::<Result<u64, Failure>>(&host, &token).unwrap()
     };
     let room = getrlimit(Resource::Nofile);
     // Every number past the three standard ones is refused.

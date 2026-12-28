@@ -14,7 +14,7 @@
 mod tests;
 
 use {
-    super::{a_program, failure_from_error, recording_an_end},
+    super::{a_program, failure_from_error, recording_an_end, start_failure},
     curios_abi::{ChildExit, Failure},
     rustix::fd::{AsFd, BorrowedFd},
     signal_hook::{consts::SIGCHLD, flag},
@@ -342,7 +342,7 @@ pub fn spawn(
     std::thread::Builder::new()
         .name("curios-reaper".to_string())
         .spawn(move || {
-            let child = command.spawn().map_err(failure_from_error);
+            let child = command.spawn().map_err(start_failure);
             // It holds the child's ends of the pipes, and a pipe ends only once this process holds none.
             drop(command);
             tell.send(
@@ -359,7 +359,7 @@ pub fn spawn(
             // Leaving the pipe is the signal, and nothing is written before it.
             drop(signal);
         })
-        .map_err(failure_from_error)?;
+        .map_err(start_failure)?;
 
     let pid = told
         .recv()

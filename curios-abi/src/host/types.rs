@@ -138,6 +138,8 @@ pub enum Failure {
     LinksInACircle,
     /// Nothing of this machine's is free to connect from (`ErrorKind::AddrNotAvailable`): each port is taken by a connection to that address already, or the machine has no address of its family. A listener is told [`AddressNotHere`](Self::AddressNotHere) of the same errno, which is then said of the address it was given.
     NoAddressFree,
+    /// The system will start no more threads or processes, for a limit met or for want of memory. Mapped where one is started, since of a stream the same errno says that it would have to wait.
+    NoMoreProcesses,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }
@@ -186,6 +188,7 @@ impl fmt::Display for Failure {
             Failure::NoAddressFree => {
                 "this machine has no address and port free to connect from"
             }
+            Failure::NoMoreProcesses => "the system will start no more threads or processes",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }

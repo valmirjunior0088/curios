@@ -1,7 +1,7 @@
 use {
     super::{
         Asked, BundledPlugin, Import, Lift, Linking, Lower, Plugin, Raised, Reply, Stop, Unlinked,
-        made_from, raised, replied, returning, taken, worked,
+        made_from, raised, replied, returning, start_failure, taken, worked,
     },
     curios_abi::{
         Answered, Carrier, DEFECT, ENTRY, Failure, ForeignFunction, ForeignStore, Handle, HostOp,
@@ -165,7 +165,10 @@ pub fn on_guest_stack<T: Send>(enter: impl FnOnce() -> T + Send) -> Result<T, St
             .map_err(|error| {
                 Stop::of(
                     "host failure",
-                    format_args!("the program's stack could not be reserved: {error}"),
+                    format_args!(
+                        "the program could not be given a thread and its stack: {}",
+                        start_failure(error)
+                    ),
                 )
             })?;
 
@@ -536,12 +539,12 @@ impl Answers {
                     Ok(Asked::Later(worked(move || f(operands)).erased()))
                 },
                 move |caller, settled| {
-                    taken::<std::io::Result<Lo>>(settled)?
-                        .map_err(|error| {
+                    taken::<Result<Lo, Failure>>(settled)?
+                        .map_err(|failure| {
                             raised(
                                 "host failure",
                                 format_args!(
-                                    "{row}: the system gave no thread to answer it on: {error}"
+                                    "{row}: no thread could be started to answer it: {failure}"
                                 ),
                             )
                         })?

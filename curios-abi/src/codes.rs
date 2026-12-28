@@ -149,8 +149,10 @@ code_sets! {
         LINKS_IN_A_CIRCLE = 36 => links_in_a_circle, LinksInACircle;
         /// Nothing of this machine's is free to connect from (`ErrorKind::AddrNotAvailable`): each port is taken by a connection to that address already, or the machine has no address of its family.
         NO_ADDRESS_FREE = 37 => no_address_free, NoAddressFree;
+        /// The system will start no more threads or processes: `EAGAIN` of a start, which it answers at a limit met and for want of memory alike, and `ENOMEM`. Mapped where one is started, since of a stream the errno says that it would have to wait.
+        NO_MORE_PROCESSES = 38 => no_more_processes, NoMoreProcesses;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::NO_ADDRESS_FREE + 1 => other_base;
+        OTHER_BASE = Self::NO_MORE_PROCESSES + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }

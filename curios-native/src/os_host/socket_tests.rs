@@ -1011,7 +1011,7 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     signal.send(()).unwrap();
     let listed = vec![token.clone(), token.clone()];
     assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
-    assert_eq!(read::<std::io::Result<u64>>(&host, &token).unwrap(), 3);
+    assert_eq!(read::<Result<u64, Failure>>(&host, &token).unwrap(), 3);
 }
 
 /// A connection the program let go of unclosed stays open until a collection finds it unreached, and its peer then reads its end.

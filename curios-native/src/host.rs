@@ -200,10 +200,20 @@ pub fn failure_from_error(error: std::io::Error) -> Failure {
     }
 }
 
-/// [`failure_from_error`] of a handle that never waits, whose `WouldBlock` says that it can go no further now and is to be asked again. Of anything else that error is a refusal, as of a thread or a process the system will not start: read as a wait there, a write that was never made is told as held.
+/// [`failure_from_error`] of a handle that never waits, whose `WouldBlock` says that it can go no further now and is to be asked again. Of anything else that error is a refusal, as of a thread or a process the system will not start ([`start_failure`]): read as a wait there, a write that was never made is told as held.
 pub fn stream_failure(error: std::io::Error) -> Failure {
     match error.kind() {
         std::io::ErrorKind::WouldBlock => Failure::WouldBlock,
+        _ => failure_from_error(error),
+    }
+}
+
+/// [`failure_from_error`] of a thread or a process asked for, whose `WouldBlock` and `OutOfMemory` both say that the system will start no more of them: a limit is told by the first, and a want of memory by either.
+pub fn start_failure(error: std::io::Error) -> Failure {
+    match error.kind() {
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::OutOfMemory => {
+            Failure::NoMoreProcesses
+        }
         _ => failure_from_error(error),
     }
 }

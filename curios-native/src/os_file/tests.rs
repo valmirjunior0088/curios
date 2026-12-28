@@ -235,7 +235,7 @@ fn an_operation_given_no_thread_is_refused_and_never_told_as_held() {
         return;
     }
     let (dir, file) = holding("no-thread", b"some text");
-    let refused = Failure::Other(rustix::io::Errno::AGAIN.raw_os_error() as u32);
+    let refused = Failure::NoMoreProcesses;
     let whole = getrlimit(Resource::Nproc);
     let none = Rlimit {
         current: Some(0),

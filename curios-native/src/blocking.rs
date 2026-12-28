@@ -9,10 +9,11 @@
 //! **Where the system refuses a pool its last thread, the work queued for one is refused, never run on the thread that asked.** That thread is the host's, which never waits on a peer, as the crate's `README.md` decides, and nothing else would ever take the work; so each piece answers the system's error, which its row answers in its failure lane, and an embedder's work, whose row may have none, ends the run with.
 
 use {
-    curios_abi::{Later, Told},
+    super::start_failure,
+    curios_abi::{Failure, Later, Told},
     std::{
         collections::VecDeque,
-        hint, io, mem,
+        hint, mem,
         panic::{self, AssertUnwindSafe},
         pin::Pin,
         sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard},
@@ -37,17 +38,17 @@ const AWAKE: Duration = Duration::from_micros(20);
 /// How long a thread waits for work before it ends.
 const KEEP_ALIVE: Duration = Duration::from_secs(10);
 
-/// Run `work` off the thread that asks, and answer later what it returns, or the error the system refused it a thread with, `work` never run then. A call cut meanwhile is over once `work` has returned. A panic in `work` is raised again where the reply is looked at.
+/// Run `work` off the thread that asks, and answer later what it returns, or why the system started no thread for it, `work` never run then. A call cut meanwhile is over once `work` has returned. A panic in `work` is raised again where the reply is looked at.
 pub fn worked<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
-) -> Later<io::Result<T>> {
+) -> Later<Result<T, Failure>> {
     Later::worked(WORKED.start(work))
 }
 
 /// [`worked`] for work that asks whether its call was cut, and comes to nothing where it stops short for that.
 pub fn worked_until<T: Send + 'static>(
     work: impl FnOnce(&Told) -> Option<T> + Send + 'static,
-) -> Later<io::Result<T>> {
+) -> Later<Result<T, Failure>> {
     let told = Told::default();
     let asked = told.clone();
     let answer = WORKED.start(move || work(&asked));
@@ -56,12 +57,14 @@ pub fn worked_until<T: Send + 'static>(
 }
 
 /// [`worked`] for work that may never return, whose cut leaves it running, its answer unread: one of at most [`LEFT_THREADS`] at once.
-pub fn left<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Later<io::Result<T>> {
+pub fn left<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Later<Result<T, Failure>> {
     Later::new(LEFT.start(work))
 }
 
 /// Work asked for ahead of there being any, and its reply, which comes once [`Promised::kept`] has run it: for a reply one place hands over and another's work brings.
-pub fn promised<T: Send + 'static>() -> (Promised<T>, Later<io::Result<T>>) {
+pub fn promised<T: Send + 'static>() -> (Promised<T>, Later<Result<T, Failure>>) {
     let outcome = Outcome::to_come();
 
     (
@@ -92,7 +95,7 @@ fn delivering<T: Send + 'static>(
     outcome: Arc<Mutex<Outcome<T>>>,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Job {
-    Box::new(move |thread: io::Result<()>| {
+    Box::new(move |thread: Result<(), Failure>| {
         let value = thread.map(|()| panic::catch_unwind(AssertUnwindSafe(work)));
         let mut outcome = outcome.lock().expect(OUTCOME);
         outcome.value = Some(value);
@@ -104,9 +107,9 @@ fn delivering<T: Send + 'static>(
 /// What a piece of blocking work returns, once it has: private, since dropping it does not end the work, which only the [`Later`] made of it says.
 struct Blocking<T>(Arc<Mutex<Outcome<T>>>);
 
-/// What a piece of blocking work came to, if it has, and the waker of whoever waits for it: what it returned or the panic it raised, or the error that left it no thread.
+/// What a piece of blocking work came to, if it has, and the waker of whoever waits for it: what it returned or the panic it raised, or why it had no thread.
 struct Outcome<T> {
-    value: Option<io::Result<thread::Result<T>>>,
+    value: Option<Result<thread::Result<T>, Failure>>,
     waker: Option<Waker>,
 }
 
@@ -121,9 +124,9 @@ impl<T> Outcome<T> {
 }
 
 impl<T> Future for Blocking<T> {
-    type Output = io::Result<T>;
+    type Output = Result<T, Failure>;
 
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<T>> {
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Result<T, Failure>> {
         let mut outcome = self.0.lock().expect(OUTCOME);
         // Looked for the first time, since it is woken for every other.
         if outcome.value.is_none() && outcome.waker.is_none() {
@@ -162,8 +165,8 @@ fn awake_until(there: impl Fn() -> bool) {
     }
 }
 
-/// One piece of work a thread of the pool runs, handed `Ok` by the thread that runs it, or the error that left the pool no thread to run it on. It answers the waker of whoever waits for it, for whoever ran it to wake.
-type Job = Box<dyn FnOnce(io::Result<()>) -> Option<Waker> + Send>;
+/// One piece of work a thread of the pool runs, handed `Ok` by the thread that runs it, or why the pool has none to run it on. It answers the waker of whoever waits for it, for whoever ran it to wake.
+type Job = Box<dyn FnOnce(Result<(), Failure>) -> Option<Waker> + Send>;
 
 /// Threads, and the work waiting for one.
 struct Pool {
@@ -220,7 +223,7 @@ impl Pool {
                 .spawn(move || self.serve());
 
             if let Err(error) = started {
-                self.refused(&error);
+                self.refused(start_failure(error));
             }
         }
     }
@@ -243,8 +246,8 @@ impl Pool {
         true
     }
 
-    /// Give up the thread [`queued`](Self::queued) counted, which the system refused with `error`, and where the pool has no other, refuse every job queued with that error: no thread would ever take them, and the thread that asked never waits on one.
-    fn refused(&self, error: &io::Error) {
+    /// Give up the thread [`queued`](Self::queued) counted, which the system did not start for `failure`, and where the pool has no other, refuse every job queued for the same: no thread would ever take them, and the thread that asked never waits on one.
+    fn refused(&self, failure: Failure) {
         let stranded = {
             let mut state = self.held();
             state.threads -= 1;
@@ -256,7 +259,7 @@ impl Pool {
         };
 
         for job in stranded {
-            if let Some(waker) = job(Err(again(error))) {
+            if let Some(waker) = job(Err(failure)) {
                 waker.wake();
             }
         }
@@ -306,14 +309,6 @@ impl Pool {
     /// The pool's state, locked.
     fn held(&self) -> MutexGuard<'_, State> {
         self.state.lock().expect(HELD)
-    }
-}
-
-/// `error` once more, for each job it refuses: the system's by its code, any other by its kind and its words.
-fn again(error: &io::Error) -> io::Error {
-    match error.raw_os_error() {
-        Some(code) => io::Error::from_raw_os_error(code),
-        None => io::Error::new(error.kind(), error.to_string()),
     }
 }
 
