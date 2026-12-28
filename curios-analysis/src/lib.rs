@@ -63,7 +63,7 @@ use reading::*;
 mod positivity;
 use positivity::*;
 pub use positivity::{
-    Declarations, DeclaredPart, HoldsItself, MemberLabel, NotPositive, PositivityRefusal,
+    Analyzed, DeclaredPart, HoldsItself, MemberLabel, NotPositive, PositivityRefusal,
     answers_a_type, positivity_vectors,
 };
 

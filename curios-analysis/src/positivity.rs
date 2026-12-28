@@ -108,12 +108,12 @@ pub struct HoldsItself {
 ///
 /// A name is one declaration, and the set is read by name. A name in both registries would be read as the inductive wherever it is asked for, the record never analysed, so the certifier refuses a module that holds one, and lowering refuses the declaration that would produce one.
 #[derive(Clone, Copy)]
-pub struct Declarations<'a> {
+pub struct Analyzed<'a> {
     inducts: &'a BTreeMap<Global, InductDecl>,
     structs: &'a BTreeMap<Global, StructDecl>,
 }
 
-impl<'a> Declarations<'a> {
+impl<'a> Analyzed<'a> {
     /// These declarations.
     pub fn of(
         inducts: &'a BTreeMap<Global, InductDecl>,
@@ -149,19 +149,19 @@ impl<'a> Declarations<'a> {
 /// The set is exactly what to analyze: the entries one declaration declares, in either checker. Anything the walk reaches outside it answers from the driver's registry ([`Driver::induct_decl`] / [`Driver::struct_decl`]), whose vector was computed when that declaration was judged — sound because a declaration judged before the one analysed cannot mention it, so every out-of-set declaration the driver judged ([`Driver::judged`]) is a sink of the occurrence relation. One it has not judged is none: a family stored after the one analysed and outside its declaration may reach it again through what nothing has read, and its occurrence is read as reaching the declaration walked at [`Polarity::Mixed`]. The elaborator never meets one, refusing a declaration that reaches one stored after it outside its group.
 pub fn positivity_vectors<D: Driver>(
     driver: &mut D,
-    declarations: Declarations<'_>,
+    analyzed: Analyzed<'_>,
 ) -> Result<BTreeMap<Global, Vec<Polarity>>, PositivityRefusal<D::Error>> {
     profile!("positivity_vectors");
-    if declarations.is_empty() {
+    if analyzed.is_empty() {
         return Ok(BTreeMap::new());
     }
 
     // Opening a telescope mints binders and is the expensive half of the pass, while the fixpoint below re-walks the same pieces several times — so split every declaration exactly once, up front.
-    let names = declarations.names();
+    let names = analyzed.names();
     let mut split = BTreeMap::new();
     for name in &names {
         // Which parameters are type parameters is read by reduction, so a refused one is reported as every other is.
-        match Split::of(driver, declarations, name) {
+        match Split::of(driver, analyzed, name) {
             Ok(opened) => split.insert(*name, opened),
             Err(error) => {
                 return Err(PositivityRefusal::Unfinished { name: *name, error });
@@ -169,7 +169,7 @@ pub fn positivity_vectors<D: Driver>(
         };
     }
 
-    let mut consulted = Consulted::of(declarations);
+    let mut consulted = Consulted::of(analyzed);
     let (vectors, occurrences, exhausted) = fixpoint(driver, &mut consulted, &split);
 
     // Nothing computed past a refused reduction is handed back: an acceptance would file a vector that may hold the budget's `Mixed`, and a refusal may be that reading's alone.
@@ -194,7 +194,7 @@ pub fn positivity_vectors<D: Driver>(
     // A structure strictly positive in itself may still hold itself through its fields alone, which no finite value does.
     let mut holding = Holding {
         driver,
-        declarations,
+        analyzed,
         climbs: Climbs::default(),
         structures: BTreeMap::new(),
         members: HashMap::new(),
@@ -203,10 +203,7 @@ pub fn positivity_vectors<D: Driver>(
         ahead_of_an_arm: 0,
         refused: None,
     };
-    for name in names
-        .iter()
-        .filter(|name| declarations.struct_(name).is_some())
-    {
+    for name in names.iter().filter(|name| analyzed.struct_(name).is_some()) {
         let holds = holding.holds_itself(name);
         if let Some(error) = holding.refused.take() {
             return Err(PositivityRefusal::Unfinished { name: *name, error });
@@ -228,7 +225,7 @@ pub fn positivity_vectors<D: Driver>(
 /// A node one field's walk has entered is not entered again, told apart by its address and held so the address stays the node's, as the strict-positivity walk's [`Entered`] is. On one path it may be a call read by its member's body and on another one unfolded, and either way what it holds was read, so a second path has nothing to add; and a field typed by a tower of tuples, each level naming the one below twice, is walked in its size and not in its paths.
 struct Holding<'d, 'e, D: Driver> {
     driver: &'e mut D,
-    declarations: Declarations<'d>,
+    analyzed: Analyzed<'d>,
     /// What each structure's fields hold, and each group's members, in declaration order.
     climbs: Climbs<Holder, Vec<Held>>,
     /// Each structure climbed, opened once, as is each recursion's members and each form a position reads as: each step of a climb walks the same nodes, so what a position reads as is forced once and not at every step.
@@ -379,7 +376,7 @@ impl<D: Driver> Holding<'_, '_, D> {
             return Some(opened.clone());
         }
         let declaration = self
-            .declarations
+            .analyzed
             .struct_(name)
             .or_else(|| self.driver.struct_decl(name))?
             .clone();
@@ -605,7 +602,7 @@ impl<D: Driver> Holding<'_, '_, D> {
                 ..
             }) => {
                 // One outside the set is judged: the strict walk refused what reaches one that is not.
-                if self.declarations.struct_(name).is_some() {
+                if self.analyzed.struct_(name).is_some() {
                     reach.structures.insert(*name);
                 }
                 if arguments.is_empty() {
@@ -671,10 +668,10 @@ enum Stands {
 impl Split {
     fn of<D: Driver>(
         driver: &mut D,
-        declarations: Declarations<'_>,
+        analyzed: Analyzed<'_>,
         name: &Global,
     ) -> Result<Self, D::Error> {
-        if let Some(declaration) = declarations.induct(name) {
+        if let Some(declaration) = analyzed.induct(name) {
             let params = binders(driver, declaration.arity());
             let type_params = type_parameters(driver, declaration.arity())?;
             let arguments = params.iter().map(Term::free_var).collect::<Vec<_>>();
@@ -717,7 +714,7 @@ impl Split {
             });
         }
 
-        let declaration = declarations
+        let declaration = analyzed
             .struct_(name)
             .expect("every analyzed name is an inductive or a struct");
         let params = binders(driver, &declaration.arity);
@@ -1133,9 +1130,9 @@ struct Consulted<'d> {
 
 impl<'d> Consulted<'d> {
     /// Nothing read yet of `declarations`.
-    fn of(declarations: Declarations<'d>) -> Self {
+    fn of(analyzed: Analyzed<'d>) -> Self {
         Self {
-            data: Data::new(declarations),
+            data: Data::new(analyzed),
             reaching: HashMap::new(),
             named: HashMap::new(),
         }
@@ -1604,8 +1601,8 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         params: &[Term],
         indices: &[Term],
     ) -> (Vec<Option<Term>>, Vec<Option<Term>>) {
-        let declarations = self.consulted.data.declarations();
-        let induct = declarations
+        let analyzed = self.consulted.data.analyzed();
+        let induct = analyzed
             .induct(name)
             .or_else(|| self.driver.induct_decl(name));
         if let Some(declaration) = induct {
@@ -1616,7 +1613,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             };
             return (along(declaration.arity(), params), indices);
         }
-        let record = declarations
+        let record = analyzed
             .struct_(name)
             .or_else(|| self.driver.struct_decl(name));
         match record {

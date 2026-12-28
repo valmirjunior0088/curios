@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     curios_analysis::{
-        Declarations, EquationInView, Invert, PositivityRefusal, could_answer, group_totality,
+        Analyzed, EquationInView, Invert, PositivityRefusal, could_answer, group_totality,
         invert_indices, positivity_vectors, variance_vectors,
     },
     curios_cert::{Certifier, Error, test_support::hold},
@@ -489,7 +489,7 @@ fn a_type_a_self_calling_recursion_computes_leaves_the_walk_terminating() {
             .expect("a name is declared once");
     }
 
-    let vectors = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
+    let vectors = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()))
         .expect("a payload the walk cannot see through is admitted, not refused");
     assert_eq!(vectors.get(&name), Some(&Vec::new()));
 }
@@ -729,7 +729,7 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         certifier
     };
     let structs = BTreeMap::new();
-    let declarations = Declarations::of(&inducts, &structs);
+    let analyzed = Analyzed::of(&inducts, &structs);
     // The binder is assumed at its type, as every case a checker inverts has its binders assumed: one with none fits no value.
     let assumed = || {
         let mut certifier = certifier();
@@ -771,11 +771,11 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         ),
         (
             "positivity over a payload of its shape",
-            positivity_vectors(&mut declared(), declarations).is_ok(),
+            positivity_vectors(&mut declared(), analyzed).is_ok(),
         ),
         (
             "variance over a payload of its shape",
-            variance_vectors(&mut declared(), declarations)
+            variance_vectors(&mut declared(), analyzed)
                 .exhausted
                 .is_none(),
         ),
@@ -863,7 +863,7 @@ fn a_payload_stuck_on_a_neutral_is_read_through_its_arms() {
             }
 
             let verdict =
-                positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
+                positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()));
             match admitted {
                 true => assert_eq!(
                     verdict

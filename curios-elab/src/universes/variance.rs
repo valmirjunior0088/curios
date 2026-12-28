@@ -7,7 +7,7 @@
 use {
     crate::{Context, Error, Opened, Vectors, is_proof_in, reduce_with, zonk_solved_term_metas},
     curios_analysis::{
-        Declarations, VarianceVectors, answers_a_type, held_by, held_levels, variance_vectors,
+        Analyzed, VarianceVectors, answers_a_type, held_by, held_levels, variance_vectors,
     },
     curios_common::Plicity,
     curios_core::{
@@ -106,7 +106,7 @@ pub fn record_variances(context: &mut Context, names: &[Global]) -> Result<(), E
     let (inducts, structs) = spliced(context, names);
 
     let VarianceVectors { vectors, exhausted } =
-        variance_vectors(context, Declarations::of(&inducts, &structs));
+        variance_vectors(context, Analyzed::of(&inducts, &structs));
     if let Some((walked, error)) = exhausted {
         return Err(error.in_declaration([walked]));
     }
@@ -133,7 +133,7 @@ pub fn record_variances(context: &mut Context, names: &[Global]) -> Result<(), E
 pub fn family_levels(context: &mut Context, names: &[Global]) -> Option<BTreeSet<UniverseMetaId>> {
     profile!("family_levels");
     let (inducts, structs) = spliced(context, names);
-    let found = held_by(context, Declarations::of(&inducts, &structs));
+    let found = held_by(context, Analyzed::of(&inducts, &structs));
     if found.every {
         return None;
     }

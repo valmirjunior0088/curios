@@ -40,7 +40,7 @@ pub struct Frames<'s> {
     /// The units in scope, beneath the declarations: asked where the elaboration has declared no name, and never written.
     scope: Option<&'s Established<'s>>,
     /// The declarations the elaboration has made: they persist for the whole elaboration, beneath every frame.
-    declarations: Declarations,
+    top_level: TopLevel,
     /// The base frame: it persists for the whole elaboration, beneath every frame entered.
     base: Frame,
     /// The innermost local frame, which holds every local frame beneath it: `None` where none stands.
@@ -130,7 +130,7 @@ impl<'s> Frames<'s> {
     pub fn new() -> Self {
         Self {
             scope: None,
-            declarations: Declarations::default(),
+            top_level: TopLevel::default(),
             base: Frame::base(),
             top: None,
             aside: Vec::new(),
@@ -393,7 +393,7 @@ impl<'s> Frames<'s> {
 
     /// Declare `name : type_`, generalized over no universe yet: what the name is read at from here on, replacing whatever it was declared at before.
     pub fn declare(&mut self, name: &Global, type_: &Term) {
-        self.declarations.assumptions.insert(
+        self.top_level.assumptions.insert(
             *name,
             Declared {
                 type_: type_.clone(),
@@ -404,7 +404,7 @@ impl<'s> Frames<'s> {
 
     /// Replace the type `name` is declared at, its universe context kept: a declaration's signature upgraded to its rebuilt form, as [`Frames::reassume_all`] upgrades a binder's. Panics where `name` is not declared.
     pub fn redeclare(&mut self, name: &Global, type_: &Term) {
-        self.declarations
+        self.top_level
             .assumptions
             .get_mut(name)
             .unwrap_or_else(|| panic!("redeclare: '{}' is not declared", name.faithful()))
@@ -413,7 +413,7 @@ impl<'s> Frames<'s> {
 
     /// The type the declaration `name` is read at: as declared here, or as a unit in scope declares it.
     pub fn declared_type(&self, name: &Global) -> Option<&Term> {
-        self.declarations
+        self.top_level
             .assumptions
             .get(name)
             .map(|declared| &declared.type_)
@@ -623,8 +623,8 @@ impl<'s> Frames<'s> {
 
     /// Drop the declaration `name`: its type, its universe context and its definition, undone when its item is refused.
     pub fn forget(&mut self, name: &Global) {
-        self.declarations.assumptions.remove(name);
-        self.declarations.definitions.remove(name);
+        self.top_level.assumptions.remove(name);
+        self.top_level.definitions.remove(name);
     }
 
     /// The universe context the declaration `name` is generalized over, where it is declared.
@@ -634,7 +634,7 @@ impl<'s> Frames<'s> {
 
     /// Overwrite the universe context the declaration `name` is generalized over. Panics where `name` is not declared.
     pub fn set_universe_context(&mut self, name: &Global, universe_context: UniverseContext) {
-        self.declarations
+        self.top_level
             .assumptions
             .get_mut(name)
             .unwrap_or_else(|| panic!("'{}' has no universe context to replace", name.faithful()))
@@ -648,7 +648,7 @@ impl<'s> Frames<'s> {
 
     /// Whether the declaration `name` is defined, here or in a unit in scope, read as [`Frames::is_defined`] is of a local.
     pub fn is_declaration_defined(&self, name: &Global) -> bool {
-        self.declarations.definitions.contains_key(name) || self.in_scope(name).is_some()
+        self.top_level.definitions.contains_key(name) || self.in_scope(name).is_some()
     }
 
     /// The locals of the frames past the base, in scope order: the binders a term stands under, which no declaration is, so a question about them costs the scope a judgment stands in and not the program's size.
@@ -670,7 +670,7 @@ impl<'s> Frames<'s> {
 
     /// Define the declaration `name` as `entry`, beneath every frame. The façade decides the cache protocol from [`Frames::is_declaration_defined`] first.
     pub fn define_declaration(&mut self, name: &Global, entry: DefEntry) {
-        self.declarations
+        self.top_level
             .definitions
             .insert(*name, entry.defined_at(0));
     }
@@ -697,7 +697,7 @@ impl<'s> Frames<'s> {
     ///
     /// A proof a declaration published unfolds to nothing, here as in a unit in scope: this is the one place a declaration's body is handed out, so no reader of one is handed a proof's.
     pub fn declaration_body(&self, name: &Global) -> Option<&Term> {
-        match self.declarations.definitions.get(name) {
+        match self.top_level.definitions.get(name) {
             Some(entry) => entry.reduct(),
             None => self.in_scope(name).and_then(|defined| defined.body),
         }
@@ -705,7 +705,7 @@ impl<'s> Frames<'s> {
 
     /// What the declaration `name` is written as, here or in a unit in scope, whether or not reduction may unfold it: what binds the name again with its body withheld. Nothing unfolds it through here; reduction reads [`Frames::declaration_body`], which withholds it.
     pub fn declaration_term(&self, name: &Global) -> Option<&Term> {
-        match self.declarations.definitions.get(name) {
+        match self.top_level.definitions.get(name) {
             Some(entry) => Some(entry.body()),
             None => self.in_scope(name).and_then(|defined| defined.body),
         }
@@ -737,7 +737,7 @@ impl<'s> Frames<'s> {
 
     /// The recursion the declaration `name` is a member of and its position there, here or in a unit in scope, where it is one that unfolds.
     fn recursion_of(&self, name: &Global) -> Option<(&Recursion, usize)> {
-        match self.declarations.definitions.get(name) {
+        match self.top_level.definitions.get(name) {
             Some(entry) => entry.member(),
             None => self.in_scope(name).and_then(|defined| defined.recursion),
         }
@@ -751,7 +751,7 @@ impl<'s> Frames<'s> {
 
     /// The universe scheme the declaration `name` is generalized over: as declared here, or as a unit in scope declares it.
     fn scheme(&self, name: &Global) -> Option<&UniverseContext> {
-        self.declarations
+        self.top_level
             .assumptions
             .get(name)
             .map(|declared| &declared.universes)
@@ -1573,7 +1573,7 @@ impl Height {
 
 /// What the elaboration holds of the declarations it has made: each top-level name's type and universe scheme, and its definition where it has one. Beneath every frame and never inside one, since a declaration stands for the whole elaboration: only one whose item is refused is forgotten ([`Frames::forget`]).
 #[derive(Debug, Default)]
-struct Declarations {
+struct TopLevel {
     assumptions: HashMap<Global, Declared>,
     definitions: HashMap<Global, DefEntry>,
 }

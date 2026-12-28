@@ -4,7 +4,7 @@
 
 use {
     super::{Context, Error, Published},
-    curios_analysis::{Declarations, PositivityRefusal, positivity_vectors},
+    curios_analysis::{Analyzed, PositivityRefusal, positivity_vectors},
     curios_core::StructDecl,
     curios_tracing::profile,
     std::collections::BTreeMap,
@@ -33,7 +33,7 @@ pub fn decide_polarities(context: &mut Context, published: &Published) -> Result
         .collect::<BTreeMap<_, _>>();
     // These are this declaration's own; every other was analyzed as it was published, and its vector rides its registry entry.
     let vectors =
-        positivity_vectors(context, Declarations::of(&inducts, &structs)).map_err(|refusal| {
+        positivity_vectors(context, Analyzed::of(&inducts, &structs)).map_err(|refusal| {
             match refusal {
                 // Placed at the offending part's type as written, where the published telescope kept its position.
                 PositivityRefusal::NotPositive(refusal) => {

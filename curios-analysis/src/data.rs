@@ -7,7 +7,7 @@
 //! **The least answer is enough, and is one whichever family is asked first.** A value is finite, so whatever stands inside one stands at some depth of it, and an answer the reading adds nothing to covers every depth: each payload of a value is data under what the family it belongs to needs, and so is each payload of that. Families that hold one another are climbed one inside the other, which comes to the least fixpoint of them together.
 
 use {
-    crate::{Climbing, Climbs, Declarations, Driver, binders, climb, forceable, labelled},
+    crate::{Analyzed, Climbing, Climbs, Driver, binders, climb, forceable, labelled},
     curios_common::{Keyed, recurse},
     curios_core::{
         Advance, Build, Entry, Free, FuncType, Global, InductType, Intrinsic, StructType, Subterm,
@@ -37,22 +37,22 @@ impl Need {
 
 /// The classification one analysis keeps: the declarations it analyses, none of which is data, and what each family it has classified needs, by the position of the parameter.
 pub struct Data<'d> {
-    declarations: Declarations<'d>,
+    analyzed: Analyzed<'d>,
     families: Climbs<Global, Need>,
 }
 
 impl<'d> Data<'d> {
     /// The classification of an analysis of `declarations`, nothing computed yet.
-    pub fn new(declarations: Declarations<'d>) -> Self {
+    pub fn new(analyzed: Analyzed<'d>) -> Self {
         Self {
-            declarations,
+            analyzed,
             families: Climbs::default(),
         }
     }
 
     /// The declarations the analysis this classification is part of analyses.
-    pub fn declarations(&self) -> Declarations<'d> {
-        self.declarations
+    pub fn analyzed(&self) -> Analyzed<'d> {
+        self.analyzed
     }
 
     /// Whether `type_` is data. A reduction the driver refuses answers no, and is kept in `refused` for the analysis to report.
@@ -171,8 +171,8 @@ impl<D: Driver> Reading<'_, '_, D> {
 
     /// What `name` needs of its parameters: a family of the declarations analysed can have none of it, being what the analysis is deciding.
     fn family(&mut self, name: &Global) -> Need {
-        let declarations = self.data.declarations;
-        if declarations.induct(name).is_some() || declarations.struct_(name).is_some() {
+        let analyzed = self.data.analyzed;
+        if analyzed.induct(name).is_some() || analyzed.struct_(name).is_some() {
             return Need::Never;
         }
         let key = Keyed::new(*name);

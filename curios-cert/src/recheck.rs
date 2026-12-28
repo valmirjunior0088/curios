@@ -104,7 +104,7 @@ use {
         unstated_entry,
     },
     curios_analysis::{
-        Declarations, PositivityRefusal, definition_applications, group_applications,
+        Analyzed, PositivityRefusal, definition_applications, group_applications,
         positivity_vectors, variance_vectors,
     },
     curios_common::{Blob, Digest, grown, part_bytes},
@@ -2482,7 +2482,7 @@ fn accept(
     }
 
     certifier.restore_budget();
-    match positivity_vectors(certifier, Declarations::of(inducts, structs)) {
+    match positivity_vectors(certifier, Analyzed::of(inducts, structs)) {
         Ok(vectors) => {
             for (name, vector) in vectors {
                 certifier.file_polarities(&name, vector);
@@ -2498,7 +2498,7 @@ fn accept(
     }
 
     certifier.restore_budget();
-    let recomputed = variance_vectors(certifier, Declarations::of(inducts, structs));
+    let recomputed = variance_vectors(certifier, Analyzed::of(inducts, structs));
     match recomputed.exhausted {
         // A refused reduction read its term as invariant throughout, so what the walk computed past it may be the budget's: nothing is filed, the entries answer invariant from then on, and the budget is what is reported.
         Some((walked, error)) => verdicts.push(Refusal {

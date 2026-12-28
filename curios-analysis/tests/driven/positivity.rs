@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{Declarations, Driver, PositivityRefusal, positivity_vectors},
+    curios_analysis::{Analyzed, Driver, PositivityRefusal, positivity_vectors},
     curios_cert::{Certifier, test_support::*},
     curios_common::{Qualifier, fill},
     curios_core::{
@@ -37,7 +37,7 @@ fn a_negative_self_occurrence_is_refused() {
             .expect("a name is declared once");
     }
 
-    let refusal = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
+    let refusal = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()))
         .expect_err("a negative self-occurrence must be refused");
     assert!(
         matches!(&refusal, PositivityRefusal::NotPositive(refusal) if refusal.name == bad_name),
@@ -95,9 +95,8 @@ fn a_negative_occurrence_through_an_indirection_is_refused() {
                 .expect("a name is declared once");
         }
 
-        let refusal =
-            positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
-                .expect_err("a negative self-occurrence must be refused however it is spelled");
+        let refusal = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()))
+            .expect_err("a negative self-occurrence must be refused however it is spelled");
         assert!(
             matches!(&refusal, PositivityRefusal::NotPositive(refusal) if refusal.name == bad_name),
             "{label}: refused by the rule, at `Bad`: {refusal:?}",
@@ -140,7 +139,7 @@ fn a_payload_type_the_driver_cannot_reduce_is_refused_not_admitted() {
             .expect("a name is declared once");
     }
 
-    let refusal = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
+    let refusal = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()))
         .expect_err("an alias the driver cannot unfold is followed, not admitted");
     assert!(
         matches!(&refusal, PositivityRefusal::Unfinished { name, .. } if *name == bad_name),
@@ -186,7 +185,7 @@ fn a_payload_behind_a_universe_instance_of_an_alias_is_refused_by_the_rule() {
             .expect("a name is declared once");
     }
 
-    let refusal = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
+    let refusal = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()))
         .expect_err("an alias named as a universe instance is read through, not admitted");
     assert!(
         matches!(&refusal, PositivityRefusal::NotPositive(refusal) if refusal.name == bad_name),
@@ -228,8 +227,7 @@ fn a_strict_payload_the_driver_cannot_reduce_is_refused_for_the_budget() {
                 .expect("a name is declared once");
         }
 
-        let verdict =
-            positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
+        let verdict = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()));
         match budget {
             0 => assert!(
                 matches!(&verdict, Err(PositivityRefusal::Unfinished { name, .. }) if *name == good_name),
@@ -280,8 +278,7 @@ fn a_set_the_driver_cannot_finish_reading_is_refused_for_the_budget() {
                 .expect("a name is declared once");
         }
 
-        let verdict =
-            positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
+        let verdict = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()));
         match budget {
             0 => assert!(
                 matches!(&verdict, Err(PositivityRefusal::Unfinished { name, .. }) if *name == wrap_name),
@@ -316,7 +313,7 @@ fn a_strict_self_occurrence_is_admitted() {
             .expect("a name is declared once");
     }
 
-    let vectors = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
+    let vectors = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()))
         .expect("a strictly positive declaration is admitted");
     assert_eq!(vectors.get(&name), Some(&Vec::new()));
 }
@@ -475,8 +472,7 @@ fn what_a_group_is_judged_is_what_its_equations_say() {
                 .expect("a name is declared once");
         }
 
-        let judged =
-            positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
+        let judged = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()));
         match (expected, judged) {
             (Some(member), Err(PositivityRefusal::NotPositive(refusal))) => {
                 assert_eq!(refusal.name, names[member], "{group:?}");
@@ -546,7 +542,7 @@ fn a_family_met_through_a_recursion_is_followed_as_one_met_by_name() {
                 .collect::<BTreeMap<_, _>>();
 
             let vectors =
-                positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
+                positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()))
                     .expect("neither reaches itself");
             assert!(
                 vectors.values().eq([&vec![polarity], &vec![polarity]]),
@@ -587,7 +583,7 @@ fn a_carried_polarity_vector_is_recomputed_rather_than_believed() {
     }
 
     assert!(
-        positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()),).is_err(),
+        positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()),).is_err(),
         "the carried vector was believed instead of recomputed",
     );
 }
@@ -633,7 +629,7 @@ fn a_vector_an_entry_is_handed_in_with_is_not_the_certifiers() {
     }
 
     assert!(
-        positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()),).is_err(),
+        positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()),).is_err(),
         "a family the certifier has filed no vector for must read `Mixed`, not the vector its entry was handed in with",
     );
 }
@@ -667,7 +663,7 @@ fn a_tower_of_negations_is_analysed_on_the_default_stack() {
     }
 
     assert!(
-        positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new())).is_ok(),
+        positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new())).is_ok(),
         "a payload that mentions no family of the analysed set is strictly positive at every depth",
     );
 }
@@ -725,6 +721,6 @@ fn a_group_not_shown_to_end_is_read_as_written() {
         .into_iter()
         .collect::<BTreeMap<_, _>>();
 
-    let verdict = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
+    let verdict = positivity_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()));
     assert!(verdict.is_ok(), "{verdict:?}");
 }

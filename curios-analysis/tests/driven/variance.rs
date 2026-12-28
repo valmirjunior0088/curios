@@ -4,7 +4,7 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{Declarations, held_levels, variance_vectors},
+    curios_analysis::{Analyzed, held_levels, variance_vectors},
     curios_cert::Certifier,
     curios_common::Qualifier,
     curios_core::{
@@ -98,7 +98,7 @@ fn vectors(
             .expect("a name is declared once");
     }
 
-    variance_vectors(certifier, Declarations::of(inducts, &BTreeMap::new()))
+    variance_vectors(certifier, Analyzed::of(inducts, &BTreeMap::new()))
         .vectors
         .iter()
         .map(|(name, vector)| (*name, spelled(vector)))
@@ -253,8 +253,7 @@ fn a_structs_field_is_read() {
             .declare_struct(name, entry)
             .expect("a name is declared once");
     }
-    let found =
-        variance_vectors(&mut certifier, Declarations::of(&BTreeMap::new(), &structs)).vectors;
+    let found = variance_vectors(&mut certifier, Analyzed::of(&BTreeMap::new(), &structs)).vectors;
 
     assert_eq!(spelled(&found[&named("Holds")]), "=");
     assert_eq!(spelled(&found[&named("Keeps")]), "*");
@@ -335,7 +334,7 @@ fn an_instance_reduction_removes_leaves_no_level() {
         certifier
             .declare_induct(&named("Uses"), &inducts[&named("Uses")])
             .expect("a name is declared once");
-        let found = variance_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
+        let found = variance_vectors(&mut certifier, Analyzed::of(&inducts, &BTreeMap::new()));
 
         assert_eq!(spelled(&found.vectors[&named("Uses")]), expected);
         assert_eq!(

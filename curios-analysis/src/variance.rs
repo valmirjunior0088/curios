@@ -14,7 +14,7 @@
 
 use {
     crate::{
-        Climbing, Climbs, Declarations, Driver, Segment, binders, call_path, climb, forceable,
+        Analyzed, Climbing, Climbs, Driver, Segment, binders, call_path, climb, forceable,
         labelled, opened, peel, rec_member,
     },
     curios_common::{Keyed, recurse},
@@ -47,10 +47,10 @@ pub struct VarianceVectors<E> {
 /// A name outside `declarations` answers from the driver's registry: a family of a unit in scope, whose vector the same checker held to that unit's declarations when it took the unit, and which it reads from then on as it reads the rest of the entry. A name no registry holds is invariant.
 pub fn variance_vectors<D: Driver>(
     driver: &mut D,
-    declarations: Declarations<'_>,
+    analyzed: Analyzed<'_>,
 ) -> VarianceVectors<D::Error> {
     profile!("variance_vectors");
-    if declarations.is_empty() {
+    if analyzed.is_empty() {
         return VarianceVectors {
             vectors: BTreeMap::new(),
             exhausted: None,
@@ -58,11 +58,11 @@ pub fn variance_vectors<D: Driver>(
     }
 
     // Opening a telescope mints binders, and the fixpoint re-walks the same pieces, so every declaration is split once, up front.
-    let split = declarations
+    let split = analyzed
         .names()
         .into_iter()
         .map(|name| {
-            let entry = Split::of(driver, declarations, &name);
+            let entry = Split::of(driver, analyzed, &name);
             (name, entry)
         })
         .collect::<BTreeMap<_, _>>();
@@ -112,8 +112,8 @@ struct Split {
 }
 
 impl Split {
-    fn of<D: Driver>(driver: &mut D, declarations: Declarations<'_>, name: &Global) -> Self {
-        if let Some(declaration) = declarations.induct(name) {
+    fn of<D: Driver>(driver: &mut D, analyzed: Analyzed<'_>, name: &Global) -> Self {
+        if let Some(declaration) = analyzed.induct(name) {
             let params = binders(driver, declaration.arity());
             let arguments = params.iter().map(Term::free_var).collect::<Vec<_>>();
 
@@ -139,7 +139,7 @@ impl Split {
             };
         }
 
-        let declaration = declarations
+        let declaration = analyzed
             .struct_(name)
             .expect("every analyzed name is an inductive or a struct");
         let params = binders(driver, &declaration.arity);
@@ -309,14 +309,14 @@ fn held_by_group<D: Driver>(
 /// The levels `declarations` hold while their own are still open: what [`variance_vectors`] reads of each, its index types, payloads, fields and targets, reported by head as [`held_levels`] reports a term's, where a vector has no parameter yet to report an open level under.
 ///
 /// One sweep, since nothing iterates: a family whose levels are open takes no parameter, and an occurrence of it inside its own group carries no instance. Every other family answers from the driver's registry.
-pub fn held_by<D: Driver>(driver: &mut D, declarations: Declarations<'_>) -> HeldLevels<D::Error> {
+pub fn held_by<D: Driver>(driver: &mut D, analyzed: Analyzed<'_>) -> HeldLevels<D::Error> {
     profile!("held_by");
     let mut vectors = Vectors {
         computed: BTreeMap::new(),
     };
     let mut parts = Vec::new();
-    for name in declarations.names() {
-        let entry = Split::of(driver, declarations, &name);
+    for name in analyzed.names() {
+        let entry = Split::of(driver, analyzed, &name);
         vectors
             .computed
             .insert(name, vec![Variance::Irrelevant; entry.parameters]);
