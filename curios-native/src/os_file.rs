@@ -2,7 +2,7 @@
 //!
 //! **One operation at a time, in the order they are asked.** A file has one place its reads and its writes share, so each operation stands in a queue from where it is asked until its reply is its call's or its call is cut ([`Standing`]), and has the file while it stands first. What waits so holds no thread. A close stands last, its handle naming nothing from then on, so it is the close that closes the file and never whatever let go of it last.
 //!
-//! **A write that has begun is written whole, unless a signal ends the process first.** A cut waits for it, and so does the end of a host whose run stopped with no cancel, as by a panic ([`Writes::ended`]), since a process that ends stops its threads where they are.
+//! **A write that has begun is written whole, unless a signal ends the process first.** A cut waits for it, and so does the end of a run that stopped with no cancel, as by a panic ([`LastWrites`]), since a process that ends stops its threads where they are.
 //!
 //! **A read asks memory first.** The bytes of a file are most often in memory already, and Linux answers those without waiting (`preadv2` with `RWF_NOWAIT`), on the thread that asks. A file system that cannot promise it refuses to, as tmpfs does, so only what needs the disk is handed to a thread. A write has no such door that opens: `pwritev2` with the same flag was refused at every write on btrfs and is not known to tmpfs, on Linux 7.3.
 
@@ -61,8 +61,8 @@ impl Writes {
         Begun(self)
     }
 
-    /// Wait until every write that has begun is over. None begins meanwhile, since a write begins where its call is looked at, on the thread that waits here.
-    pub fn ended(&self) {
+    /// Wait until every write that has begun is over. None begins meanwhile, since a write begins where its call is looked at, and the run that looks at them is over.
+    fn ended(&self) {
         let begun = self.begun.lock().expect(WRITES);
 
         drop(
@@ -70,6 +70,23 @@ impl Writes {
                 .wait_while(begun, |begun| *begun > 0)
                 .expect(WRITES),
         );
+    }
+}
+
+/// The wait for the writes a host's files have begun, made as the last to hold this lets go of it: the host, or whoever ran it and asked for this first ([`OsHost::last_writes`](crate::OsHost::last_writes)). So nobody has to remember to wait.
+#[derive(Default)]
+pub struct LastWrites(Arc<Writes>);
+
+impl LastWrites {
+    /// The count a file adds its writes to.
+    pub(crate) fn counted(&self) -> Arc<Writes> {
+        Arc::clone(&self.0)
+    }
+}
+
+impl Drop for LastWrites {
+    fn drop(&mut self) {
+        self.0.ended();
     }
 }
 

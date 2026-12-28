@@ -373,6 +373,54 @@ fn a_dropped_host_gives_back_the_last_take_first() {
     assert!(cooked(held.as_fd()));
 }
 
+/// A host is over, its terminal given back, while a write its caller holds the last writes for is under way, and the caller waits for that write as it lets go of them: what is said of a run is said between the two. The file written is a pipe's end, whose write lasts for as long as nobody reads the other.
+#[test]
+fn a_host_is_over_before_the_last_writes_its_caller_holds() {
+    let long = std::time::Duration::from_secs(10);
+    let (near, name) = pseudo_terminal();
+    let held = far_end(&name);
+    let (mut reader, writer) = std::io::pipe().expect("a pipe");
+    let mut read = vec![0; 1 << 20];
+
+    let host = OsHost::with_args(vec![]);
+    let last_writes = host.last_writes();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
+    assert_eq!(host.tty_take(far, Box::from(*b"screen")), Ok(()));
+    let file = mint(OsResource::File(Arc::new(DiskFile::new(
+        std::fs::File::from(OwnedFd::from(writer)),
+        last_writes.counted(),
+    ))));
+    let Answered::Later(write) = host.handle_write(file, vec![b'x'; read.len()].into()) else {
+        panic!("a write of a file is answered later");
+    };
+    let _under_way = host.later(write.erased());
+
+    let (over, told) = std::sync::mpsc::channel();
+    let host_over = over.clone();
+    std::thread::spawn(move || {
+        drop(host);
+        host_over.send(())
+    });
+    assert_eq!(told.recv_timeout(long), Ok(()), "the host waits for nobody");
+    assert_eq!(read_until(&near, b"screen"), b"screen");
+    assert!(cooked(held.as_fd()));
+
+    std::thread::spawn(move || {
+        drop(last_writes);
+        over.send(())
+    });
+    assert_eq!(
+        told.recv_timeout(std::time::Duration::from_millis(50)),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout),
+        "the write is under way"
+    );
+    reader.read_exact(&mut read).expect("the write goes on");
+    assert_eq!(told.recv_timeout(long), Ok(()), "the write is over");
+}
+
 /// A terminal two handles take stays the program's until both have given it back, in whichever order, and is then as it stood before either.
 #[test]
 fn a_terminal_taken_twice_is_given_back_by_the_last_give() {

@@ -40,6 +40,7 @@ mod os_child;
 use os_child::*;
 
 mod os_file;
+pub use os_file::LastWrites;
 use os_file::*;
 
 mod os_serial;

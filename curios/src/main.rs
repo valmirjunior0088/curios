@@ -32,7 +32,8 @@ use {
     curios_document::write_documentation,
     curios_module::SYNTAX,
     curios_native::{
-        Bundle, Compiled, GuestMap, OsHost, Stop, end_as_signalled, module_exports, start_engine,
+        Bundle, Compiled, GuestMap, LastWrites, OsHost, Stop, end_as_signalled, module_exports,
+        start_engine,
     },
     curios_package::{
         Address, Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate,
@@ -127,8 +128,8 @@ enum Failure {
     Stopped(CompileError),
     /// What a command refuses before anything is compiled, as its report: rendered where it is printed, for whoever reads it there.
     Refused(Box<Report>),
-    /// A program that could not go on, with how it stopped: said on one line, as the program built into an executable says it of itself.
-    Halted(Stop),
+    /// A program that could not go on, with how it stopped: said on one line, as the program built into an executable says it of itself. Its last writes are waited for once that is said.
+    Halted(Stop, Arc<LastWrites>),
     Concluded(Concluded),
 }
 
@@ -140,12 +141,6 @@ enum Concluded {
     Failed,
     /// The program's own exit code.
     Exited(u8),
-}
-
-impl From<Stop> for Failure {
-    fn from(stop: Stop) -> Self {
-        Failure::Halted(stop)
-    }
 }
 
 impl From<Box<Report>> for Failure {
@@ -426,14 +421,18 @@ fn dispatch() -> Result<(), Failure> {
                 .unwrap_or_else(|error| {
                     panic!("the engine refuses machine code this compiler made: {error}")
                 });
-            let code = compiled.run(
-                OsHost::with_args(
-                    iter::once(entry)
-                        .chain(args.into_iter().map(OsString::into_encoded_bytes))
-                        .collect(),
-                ),
-                bindings,
-            )?;
+            let host = OsHost::with_args(
+                iter::once(entry)
+                    .chain(args.into_iter().map(OsString::into_encoded_bytes))
+                    .collect(),
+            );
+            let last_writes = host.last_writes();
+            let code = match compiled.run(host, bindings) {
+                Ok(code) => code,
+                Err(stop) => return Err(Failure::Halted(stop, last_writes)),
+            };
+            // Ahead of the code, which ends the process.
+            drop(last_writes);
 
             if code != 0 {
                 return Err(Failure::Concluded(Concluded::Exited(code)));
@@ -1109,8 +1108,9 @@ fn exited(dispatched: Result<(), Failure>) -> ExitCode {
 
             ExitCode::FAILURE
         }
-        Err(Failure::Halted(stop)) => {
+        Err(Failure::Halted(stop, last_writes)) => {
             said(Piece::lines(&stop.to_string()));
+            drop(last_writes);
 
             ExitCode::FAILURE
         }

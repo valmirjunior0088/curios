@@ -166,10 +166,16 @@ pub fn run_tests(
             printer.began();
             let frame = Arc::new(Frame::of(printer.testing()));
             let began = Instant::now();
+            let mut last_writes = None;
             let end = run.run(index, |arguments| {
-                TestHost::new(OsHost::with_args(arguments), Arc::clone(&frame))
+                let host = OsHost::with_args(arguments);
+                last_writes = Some(host.last_writes());
+
+                TestHost::new(host, Arc::clone(&frame))
             });
             printer.ended(end.into(), frame.wrote(), began.elapsed());
+            // Once its ending is said, and before the next test, which may read what this one wrote.
+            drop(last_writes);
             // A signal that asked this test to end asked it of the command, whose other tests are not run.
             end_as_signalled();
         }

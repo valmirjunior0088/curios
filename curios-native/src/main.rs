@@ -55,6 +55,10 @@ fn main() -> ExitCode {
     // argv crosses to the guest as the bytes the OS handed over, argv[0], this executable, through `/std/Proc/program` and the rest through `/std/Proc/args`; `env::args` would panic on an argument that is not UTF-8, which the row promises to carry.
     let args = env::args_os().map(OsString::into_encoded_bytes).collect();
 
+    let host = OsHost::with_args(args);
+    // Held past the run, so what stopped the program is said before its writes are waited for.
+    let last_writes = host.last_writes();
+
     let launch = || {
         // A compiled program writes no map a sampler would read: that is the compiler's, asked by `--profile`.
         start_engine(GuestMap::Unwritten).map_err(|refusal| Stop::of("host failure", refusal))?;
@@ -92,7 +96,7 @@ fn main() -> ExitCode {
         let program = unsafe { Compiled::deserialize(engine, &bundle.program, bundle.foreigns) }
             .map_err(|error| Stop::of("corrupt bundle", error))?;
 
-        program.run(OsHost::with_args(args), bindings)
+        program.run(host, bindings)
     };
 
     let ended = match launch() {
@@ -103,6 +107,8 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     };
+    // Ahead of the signal, which would cut them short.
+    drop(last_writes);
     end_as_signalled();
 
     ended
