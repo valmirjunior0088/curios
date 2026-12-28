@@ -106,7 +106,9 @@ impl Eraser<'_> {
                     }
                     Member::Computed(value) => {
                         lowering.builder.open_block();
-                        let outcome = lowering.kept_operand(context, body, type_, None)?;
+                        let outcome = lowering.in_block(|lowering| {
+                            lowering.kept_operand(context, body, type_, None)
+                        })?;
                         let init = lowering.seal(outcome);
                         values.push((value, init));
                     }

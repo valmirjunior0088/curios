@@ -272,6 +272,20 @@ fn a_sixty_line_tower_in_an_action_compiles() {
     assert_eq!(compiles(&source), Ok(()));
 }
 
+/// A tower of hidden values runs at sixty calls: each call's `@s` holds the one before it twice and is kept, erasure binds each value once, and the last is handed to a loop whose length is known at run time alone, so every stage to the running module holds it.
+#[test]
+fn a_sixty_call_tower_of_hidden_values_runs() {
+    let mut source = String::from(
+        "use /std/{Nat, List, Io, Proc, print}\n\ninduct Shape: pub Type\n| tip()\n| fork(Shape, Shape)\nend\nstruct On(s: Shape): pub Type { it: Nat }\nlet seed: On(Shape/tip()) = On { it = 1 };\nlet twice(@s: Shape, x: On(s)) -> On(Shape/fork(s, s)) => On { it = x.it };\nlet top(s: Shape) -> Nat => match s | tip() => 1 | fork(_, _) => 2 end;\nlet walk(s: Shape, n: Nat) -> Nat => match n | 0 => top(s) | m + 1 => walk(s, m) end;\nlet held(@s: Shape, x: On(s), n: Nat) -> Nat => walk(s, n);\nlet entry() -> Io({}) =>\n    let arguments = Proc/args()!;\n",
+    );
+    chain(&mut source, "    ", "x", 60, "seed", |before| {
+        format!("twice({before})")
+    });
+    source.push_str("    print(Nat/to_str(held(x60, List/length(arguments))));\n\nentry()\n");
+
+    assert_eq!(run(&source), b"2");
+}
+
 /// A tower's `core-elab` rung prints. The type each `let` was elaborated at is a graph the rung prints as its tree — sixty lines of pairs are a type of 2⁶⁰ leaves — and a print bounded by its term's graph shows its beginning and elides the rest.
 #[test]
 fn a_towers_elaborated_rung_prints() {

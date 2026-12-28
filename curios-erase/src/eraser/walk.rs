@@ -3,10 +3,10 @@
 //! The walk produces operands under the operand law rather than terms: [`Outcome::Emitted`] carries the atom a subexpression erased to, [`Outcome::Diverged`] carries the terminator that seals the innermost block when the subexpression provably never yields a value. Every non-atomic computation is bound by the builder at the point the walk reaches it, so evaluation order is statement order by construction.
 
 use {
-    super::{Eraser, Readings},
+    super::{Eraser, Hidden, Readings},
     crate::{AtSorts, Environment, ErasedItem, Error, Export, Sorts, binder_shape, emitted},
     curios_cert::Reader,
-    curios_common::{SyntaxRegistry, recurse},
+    curios_common::{Keyed, Plicity, SyntaxRegistry, recurse},
     curios_core::{Bound, Build},
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -51,6 +51,7 @@ impl<'s> Eraser<'s> {
             pending_families: BTreeMap::new(),
             in_flight: BTreeSet::new(),
             readings: Readings::default(),
+            hidden: Hidden::default(),
             extents: BTreeMap::new(),
             names: ErasedNames::default(),
         }
@@ -160,6 +161,41 @@ impl<'s> Eraser<'s> {
         *minted += 1;
         Some(format!("{owner}/{minted}"))
     }
+
+    /// Run `erase` over an operand the elaborator found where `hidden` says so, as whatever stands inside one is: what is walked for it is bound once ([`walk`](Self::walk)).
+    pub fn in_hidden<R>(&mut self, hidden: bool, erase: impl FnOnce(&mut Self) -> R) -> R {
+        let around = self.hidden.entered;
+        self.hidden.entered = around || hidden;
+        let erased = erase(self);
+        self.hidden.entered = around;
+
+        erased
+    }
+
+    /// Run `erase` over the block just opened, and take what it filed among the hidden arguments' operands out again: a block's values are in scope in it and in what it holds, and nowhere after it.
+    pub fn in_block<R>(&mut self, erase: impl FnOnce(&mut Self) -> R) -> R {
+        let around = std::mem::take(&mut self.hidden.filed);
+        let erased = erase(self);
+        for key in std::mem::replace(&mut self.hidden.filed, around) {
+            self.hidden.operands.remove(&key);
+        }
+
+        erased
+    }
+
+    /// Run `erase` over the body of a function, with none of the operands bound around it: naming one would make the function a closure over it, for a value its body can bind.
+    pub fn in_body<R>(&mut self, erase: impl FnOnce(&mut Self) -> R) -> R {
+        let within = Hidden {
+            entered: self.hidden.entered,
+            ..Hidden::default()
+        };
+        let around = std::mem::replace(&mut self.hidden, within);
+        let erased = erase(self);
+        self.hidden = around;
+
+        erased
+    }
+
     /// Seal the innermost open block: a computed value returns, a divergence keeps its own terminator.
     pub fn seal(&mut self, outcome: Outcome) -> curios_anf::BlockId {
         match outcome {
@@ -213,6 +249,8 @@ impl<'s> Eraser<'s> {
 
     /// Erase each value against its telescope domain under `mask`, opening the telescope with the un-erased value so later dependent domains stay correct. Erasable slots are dropped entirely; kept slots erase through [`kept_operand`](Self::kept_operand).
     ///
+    /// A slot under a mark is a hidden argument ([`in_hidden`](Self::in_hidden)).
+    ///
     /// The one walk that consumes a mask, which only a nominal declaration has: a structure's fields and a constructor's payload, dropped by the declaration's own signature, read once where its row is registered. A structural type has no declaration to read and drops nothing ([`Eraser::slots`]).
     pub fn masked_fields<B: Bound>(
         &mut self,
@@ -226,9 +264,15 @@ impl<'s> Eraser<'s> {
         for (index, value) in values.iter().enumerate() {
             // Only a kept slot reads its domain, so an erased one steps past without opening it.
             if !mask[index] {
-                let curios_core::Entry { domain: type_, .. } =
-                    cursor.entry().expect("erase: arity checked by elaborate");
-                match self.kept_operand(context, value, &type_, None)? {
+                let curios_core::Entry {
+                    mark,
+                    domain: type_,
+                    ..
+                } = cursor.entry().expect("erase: arity checked by elaborate");
+                let operand = self.in_hidden(mark != Plicity::Explicit, |lowering| {
+                    lowering.kept_operand(context, value, &type_, None)
+                })?;
+                match operand {
                     Outcome::Emitted(atom) => atoms.push(atom),
                     diverged => return Ok(Err(diverged)),
                 }
@@ -249,7 +293,33 @@ impl<'s> Eraser<'s> {
     }
 
     /// Erase one expression to an operand. `expected` is the type the expression was checked against, consumed where a runtime shape must be read off it; `hint` names the statement when this expression binds one.
+    ///
+    /// **Inside a hidden argument, a term is bound once.** The elaborator fills one with the value unification or resolution found, a graph whose tree can double with every call, so an operand in scope that was walked for the same term at the same type is named again. Anywhere else a term is bound where it stands, however many times it was written: two values written apart stay two, which a write in place may rest on.
     pub fn walk(
+        &mut self,
+        context: &mut Reader,
+        term: &curios_core::Term,
+        expected: &curios_core::Term,
+        hint: Option<&str>,
+    ) -> Result<Outcome, Error> {
+        if !self.hidden.entered {
+            return self.walk_located(context, term, expected, hint);
+        }
+        let key = Keyed::new((term.clone(), expected.clone()));
+        if let Some(&operand) = self.hidden.operands.get(&key) {
+            return Ok(Outcome::Emitted(operand));
+        }
+        let outcome = self.walk_located(context, term, expected, hint)?;
+        if let Outcome::Emitted(operand) = &outcome {
+            self.hidden.operands.insert(key.clone(), *operand);
+            self.hidden.filed.push(key);
+        }
+
+        Ok(outcome)
+    }
+
+    /// [`walk`](Self::walk) one occurrence, an error of it placed where the term stands.
+    fn walk_located(
         &mut self,
         context: &mut Reader,
         term: &curios_core::Term,

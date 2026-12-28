@@ -405,7 +405,7 @@ impl Eraser<'_> {
                     curios_core::Term::free_var(&accumulator_label),
                 ],
             );
-            self.walk(context, &body, result, None)
+            self.in_body(|lowering| lowering.walk(context, &body, result, None))
         })?;
         let cons = match outcome {
             Outcome::Emitted(next) => {
@@ -738,7 +738,12 @@ impl Eraser<'_> {
             // Computed where a kept position first reads it, and once: the arm names the payload in its types and its proofs as well, so a side they alone name is computed by nothing, as is one only a branch not taken reads.
             let value = self.builder.value(hint.map(str::to_string));
             self.builder.open_block();
-            let computed = self.kept_operand(context, index, &index_type, None)?;
+            // No one wrote the index here: the elaborator found it, as it finds a hidden argument.
+            let computed = self.in_block(|lowering| {
+                lowering.in_hidden(true, |lowering| {
+                    lowering.kept_operand(context, index, &index_type, None)
+                })
+            })?;
             let init = self.seal(computed);
             let group = self.builder.rec_group(Vec::new(), vec![(value, init)]);
             self.builder.let_rec(group);
@@ -772,14 +777,16 @@ impl Eraser<'_> {
         read: impl FnOnce(&mut Self, &mut Reader, &curios_core::Term) -> Result<Outcome, Error>,
     ) -> Result<Outcome, Error> {
         let outer = std::mem::take(&mut self.readings);
-        let entered = context.arm(
-            head,
-            goal,
-            arm,
-            binders,
-            self.withdrew,
-            |context, expected| read(self, context, expected),
-        );
+        let entered = self.in_block(|lowering| {
+            context.arm(
+                head,
+                goal,
+                arm,
+                binders,
+                lowering.withdrew,
+                |context, expected| read(lowering, context, expected),
+            )
+        });
         self.readings = outer;
 
         match entered.map_err(|refusal| Error::reading(head, refusal))? {

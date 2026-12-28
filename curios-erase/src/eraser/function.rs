@@ -10,7 +10,7 @@ use {
     super::{Eraser, Outcome},
     crate::{Error, advance_assumed, emitted, reduced},
     curios_cert::Reader,
-    curios_common::recurse,
+    curios_common::{Plicity, recurse},
     curios_core::Build,
 };
 
@@ -86,7 +86,9 @@ impl Eraser<'_> {
 
             self.builder.open_block();
             // A body answering a proof or a type is its stand-in, as every slot that holds one is: a call of the function is read by nothing that runs, and the body may read what erasure left unbound.
-            let terminator = match self.kept_operand(context, &body, &output, None)? {
+            let erased =
+                self.in_body(|lowering| lowering.kept_operand(context, &body, &output, None))?;
+            let terminator = match erased {
                 Outcome::Emitted(atom) => curios_anf::Terminator::Return(atom),
                 Outcome::Diverged(terminator) => terminator,
             };
@@ -163,6 +165,7 @@ impl Eraser<'_> {
             let mut cursor = func.telescope.cursor();
             for (position, argument) in arguments.iter().enumerate() {
                 let curios_core::Entry {
+                    mark,
                     hint: label,
                     domain,
                     ..
@@ -172,7 +175,10 @@ impl Eraser<'_> {
                 let name = context.fresh(label);
                 // Left unbound, never bound to a stand-in: a read this missed stops the compiler rather than answering a value the program did not compute.
                 if !(carries && position == 0) {
-                    let atom = emitted!(self.kept_operand(context, argument, &domain, label)?);
+                    let operand = self.in_hidden(mark != Plicity::Explicit, |lowering| {
+                        lowering.kept_operand(context, argument, &domain, label)
+                    })?;
+                    let atom = emitted!(operand);
                     self.environment.bind(name, atom);
                 }
                 context.bind(&name, &domain, argument);

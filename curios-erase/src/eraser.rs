@@ -2,7 +2,7 @@
 
 use {
     crate::{AtSorts, Environment, Sorts},
-    curios_common::SyntaxRegistry,
+    curios_common::{Keyed, SyntaxRegistry},
     std::collections::{BTreeMap, BTreeSet, HashMap},
 };
 
@@ -44,6 +44,17 @@ struct Readings {
     erasable: HashMap<curios_core::Term, bool>,
 }
 
+/// The operands bound inside hidden arguments, which the elaborator fills with values it shares, and inside an index that states a payload, which it found as well ([`Eraser::in_hidden`]): each is bound once and named again wherever one of them holds its term at its type, for as long as the block it was bound in is open ([`Eraser::in_block`]) and within the body it was bound in ([`Eraser::in_body`]).
+#[derive(Default)]
+struct Hidden {
+    /// Whether the walk stands inside one of them, where alone an operand is filed or asked for.
+    entered: bool,
+    /// Each operand in scope, by its term and the type it was walked at.
+    operands: HashMap<Keyed<(curios_core::Term, curios_core::Term)>, curios_anf::Atom>,
+    /// What the block being filled has filed, taken out as it closes.
+    filed: Vec<Keyed<(curios_core::Term, curios_core::Term)>>,
+}
+
 /// One item's erasure state: the checked builder constructing its fragment and the environment mapping Core names to their operands there.
 pub struct Eraser<'s> {
     builder: curios_anf::Builder,
@@ -68,6 +79,8 @@ pub struct Eraser<'s> {
     in_flight: BTreeSet<AtSorts>,
     /// What the walk read of the types it met, for the item being erased and the arm being walked ([`Readings`]).
     readings: Readings,
+    /// The operands bound inside the hidden arguments of the body being walked ([`Hidden`]).
+    hidden: Hidden,
     /// The extent of each computed recursive member's initializer, by the identity it was minted as. The erased verifier refuses a member by that identity after the module holding it is gone, so the frame for the refusal is kept here rather than in the representation, whose nodes are the stored-unit format and carry no extents.
     extents: BTreeMap<curios_anf::ValueId, curios_core::Extent>,
     /// The name each member of a group and each import was minted for, for the same refusal: it knows identities alone.
