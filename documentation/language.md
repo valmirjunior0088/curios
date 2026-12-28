@@ -93,7 +93,7 @@ The forms the language spells with symbols dispatch through ordinary `/std` decl
 
 ### Numeric literals
 
-An integer literal is decimal, hexadecimal after `0x`, or binary after `0b`. A sign, `-` or `+`, touches the digits.
+An integer literal is decimal, hexadecimal after `0x`, or binary after `0b`. Nothing separates its digits: `1_000` is refused. A sign, `-` or `+`, touches the digits.
 
 ```text
 0
@@ -104,7 +104,7 @@ An integer literal is decimal, hexadecimal after `0x`, or binary after `0b`. A s
 +3
 ```
 
-A numeral takes its type from where it stands: `Nat`, `Int`, `Byte`, `Bool` or `Flt`. A `-` rules out `Nat`, `Byte` and `Bool`. `Byte` is taken only where a `Byte` is expected, from `0` through `255`, and `Bool` only where a `Bool` is expected, `0` or `1`. Where nothing gives it a type, a numeral is `Nat`, or `Int` when it is written with either sign.
+A numeral takes its type from where it stands: `Nat`, `Int`, `Byte`, `Bool` or `Flt`. A `-` rules out `Nat`, `Byte` and `Bool`, and a `+` rules out none of the five. `Byte` is taken only where a `Byte` is expected, from `0` through `255`, and `Bool` only where a `Bool` is expected, `0` or `1`. Where nothing gives it a type, a numeral is `Nat`, or `Int` when it is written with either sign.
 
 At any other type, a numeral written without a sign is a call of `/std/ops/Number`'s `number` on the natural it spells, where the type has a witness of the concept, and is refused where it has none. `Number` is sealed and its witnesses are `Nat`'s and `Int`'s, so the type such a numeral stands at is a parameter under the premise `use Number(A)`: a function over `A` writes its `0` and its `1` at `A`. A numeral written with a sign is refused there.
 
@@ -228,7 +228,7 @@ Only the `0x` and the `[` are glued, and the prefix is the literal's alone: a [h
 
 ### Sorts
 
-`Type` is the sort of computational types, and `Prop` the sort of proof-irrelevant propositions. Each written `Type`, `Prop` or `Sort` stands at a level the compiler infers, and no syntax writes a level.
+`Type` is the sort of computational types, and `Prop` the sort of proof-irrelevant propositions. Each written `Type`, `Prop` or `Sort` stands at a level the compiler infers, and no syntax writes a level. A `def` stands at a level of its own at each use, and a `let` at one for all of them: after `let id(@A: Type, x: A) -> A => x;`, `id(id)` is refused, and it is accepted where `id` is a `def`.
 
 `Sort` is a sort the declaration leaves to each caller: `Prop` at a use that hands it a proposition, and `Type` at one that hands it a type. It is written in the signature of a `def`, an `induct` or a `struct`, and a use states it by inference, as it states a level. It is refused in a body, a local definition, a `concept` or a `satisfy`, and as the sort of an `induct` or a `struct` after its `:`, which is `Type` or `Prop`.
 
@@ -399,7 +399,7 @@ pub def sum: Nat =
     x + y;
 ```
 
-A local function is written with its parameters and its result type, as a declared one is:
+A local function may be written with its parameters and its result type, as a declared one is:
 
 ```crs
 use /std/{Nat}
@@ -427,7 +427,7 @@ pub def sum(pair: {Nat, Nat}, point: Point) -> Nat =>
     a + b + x + y;
 ```
 
-A binding is named only by what follows it, so a `let` whose value or type writes the name it binds is refused, whether or not something outside the block has that name: `let n: Nat = n + 1;` is, where a language that shadows would read an outer `n`. A function of a block that is to call itself is a declaration instead, and what it read of the block is handed to it as parameters, facts included ([Recursion](#recursion)).
+A binding is named only by what follows it, so a `let` whose value or type writes the name it binds is refused, whether or not something outside the block has that name: `let n: Nat = n + 1;` is, where a language that shadows would read an outer `n`. A function of a block that is to call itself is a declaration instead ([Recursion](#recursion)).
 
 ### Irrefutable binder patterns
 
@@ -517,7 +517,7 @@ An operator is a call of its concept's method, resolved as any witness is, intri
 
 `==` is `Eql`'s method `eql`, and `a != b` is `Bool/not(a == b)`: a witness states equality once, so the two never disagree. A witness of `Eql` proves nothing of its answer. That it is equality is a witness of `Eql/Lawful`, a concept over the `Eql` it is of with two laws: `eq`, that two values `==` holds equal are one, and `refl`, that a value is `==` to itself. A signature that rests on the laws takes both, `use Eql(A), use Eql/Lawful(A)`, and each has a [derived witness](#derived-witnesses).
 
-`<` and `<=` are `Cmp`'s methods `lt` and `le`, and `a > b` and `a >= b` are `b < a` and `b <= a`. `Ord` holds `ord` beside an `Eql` and a `Cmp` as its superclasses, and none of the three proves anything of what it computes. That an order is a total one is a witness of `Ord/Lawful`, a concept over the `Ord` it is of, which holds the laws of that order's `Eql` and five of its own: `flips`, that `ord` answers the flipped answer with its operands swapped; `trans`, that it carries across a middle value; `eq`, that two values it answers `eq` at are one; and `is_lt` and `is_le`, that `<` and `<=` are what `ord` answers. A signature that rests on the laws takes both, `use Ord(A), use Ord/Lawful(A)`, as `List/sort` does, and each has a [derived witness](#derived-witnesses).
+`<` and `<=` are `Cmp`'s methods `lt` and `le`, and `a > b` and `a >= b` are `b < a` and `b <= a`, their operands computed in the order they are written. `Ord` holds `ord` beside an `Eql` and a `Cmp` as its superclasses, and none of the three proves anything of what it computes. That an order is a total one is a witness of `Ord/Lawful`, a concept over the `Ord` it is of, which holds the laws of that order's `Eql` and five of its own: `flips`, that `ord` answers the flipped answer with its operands swapped; `trans`, that it carries across a middle value; `eq`, that two values it answers `eq` at are one; and `is_lt` and `is_le`, that `<` and `<=` are what `ord` answers. A signature that rests on the laws takes both, `use Ord(A), use Ord/Lawful(A)`, as `List/sort` does, and each has a [derived witness](#derived-witnesses).
 
 `Flt`'s `==`, `!=`, `<`, `<=`, `>` and `>=` are IEEE's: a NaN fails all but `!=`, itself included, and `+0.0` and `-0.0` are `==`. They are no equality and no total order, so `Flt` has `Eql` and `Cmp` and neither their laws nor an `Ord`: a sort of floats names its order, `List/sort_by(xs, Flt/ord)`, and a float's bit pattern is compared by `Flt/identical`.
 
@@ -544,7 +544,9 @@ pub def parser() -> Parse(Bytes, Nat) =>
     Parse/pure(Byte/to_nat(a) + Byte/to_nat(b));
 ```
 
-A `!` stands in a function's body, at any depth there: a declared function's, a local function's, a lambda's or a witness method's, and a test's body and a program's final term, each a function of none the runner calls. A top-level value and a witness's value hold none, and a `!` there is refused: a value that sequences is a function of none, called where its description is needed.
+Several in one statement run in the order they are written.
+
+A `!` stands in a function's body, at any depth there: a declared function's, a local function's, a lambda's or a witness method's, and a test's body and a program's final term, each a function of none the runner calls. A top-level value and a witness's value hold none, and a `!` there is refused: a value that sequences is a function of none, called where its description is needed. The type of the body it stands in is to be known, from the function's result type or from where a lambda stands: `let f = (s: Str) => print(s)!;` states none, and is refused.
 
 A `match` arm keeps a region of its own, a guard holds no `!` ([Guards](#guards)), and a `let`'s value, which is a term and never a chain ([Whole-term forms and operand positions](#whole-term-forms-and-operand-positions)), shares the region around it; no `let !` header or `end` marks a region. Why: [Bang sequencing is governed by the region's type](design/surface/bang-sequencing-is-governed-by-the-regions-type.md).
 
@@ -617,13 +619,13 @@ pub def job() -> Job({}) =>
 
 `Monad/lift(action)` names the same embedding, its target monad read from where it stands. An action that names no monad of its own, a `Monad/pure` by itself, is one of the monad it is embedded into, as it is one of its region's under a `!`: in a written `Monad/lift`, and in a function that takes its action, or a handler of one, through a `use Monad/Lift(N, M)`. Nothing else in the declaration may name its monad, it may go into no other embedding, and the monad it goes into must have an embedding in itself, as `Io` and `Test` have; otherwise the monad is written, `Monad/lift(@Io, action)`. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`.
 
-Embeddings never chain: an action of `Io` sequences in a `Sched` region only where `Monad/Lift(Io, Sched)` is declared. Why: [A fallible operation returns `Try`, and `!` lifts along declared edges](design/prelude/a-fallible-operation-returns-try-and-bang-lifts-along-declared-edges.md).
+Embeddings never chain: with `Monad/Lift(Io, Job)` declared, and one from `Job` to a third monad, an action of `Io` sequences in a region of the third only where an embedding of `Io` in it is declared too. Why: [A fallible operation returns `Try`, and `!` lifts along declared edges](design/prelude/a-fallible-operation-returns-try-and-bang-lifts-along-declared-edges.md).
 
 ## Pattern matching
 
 ### Match shell
 
-A `match` has a scrutinee, an arm `| pattern => body` for each case — or for several, written as [alternatives](#alternatives) — and a closing `end`. Its result is the type expected where it stands, and a match writes no result type of its own. Why: [An arm is checked in a context specialized by index inversion](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md).
+A `match` has a scrutinee, an arm `| pattern => body` for each case — or for several, written as [alternatives](#alternatives) — and a closing `end`. Its result is the type expected where it stands or, where nothing expects one, as in a `let` with no type, the one type its arms answer. A match writes no result type of its own. Why: [An arm is checked in a context specialized by index inversion](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md).
 
 An arm may be left out where its constructor's indices cannot meet the scrutinee's: a match over a `Stack(T)(n + 1)` needs no `empty()` arm, and one over a type with no constructors, `match contradiction end`, writes no arm at all. An arm may also be left out where the facts in scope rule its case out, as they would prove a bound ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)): over `r: List/Sized(Nat, 3)`, `match r.list | [a, b, c] => a + b + c end` needs no arm for a list of any other length, and under `Holds(n < 3)`, `match n | 0 => … | 1 => … | 2 => … end` needs none for the naturals past `2`. A guard around the match rules out a case at which it computes to something else: under `match 0 < n | true`, `match n | k + 1 => … end` needs no `0` arm, and under `match Option/is_some(o) | true`, `match o | some(x) => … end` needs no `none()`. So may every arm but one where the value is already known to be at that one's case: by a match around it on the same term, by how the value is written, or by what it computes to: `match 1 < 2 | true => … end` is whole, and so is `let some(y) = wrap(n);` where `wrap(n)` comes to `some(n)`. What the value holds is to be a name, a literal other than a list with elements, or a constructor with no payload, which the arm's names stand for. Over `some(half(n))`, written in the match or in the `let` it is on, every arm is written, or `let y = half(n);` stands in place of the match, since the match is what computes `half(n)` once. Over a call that answers such a value, `wrap(half(n))`, the match stands, `half(n)` is computed once, and the facts rule the `none()` arm out: `match wrap(half(n)) | some(y) => y end` is whole. In the `false` arm of `match 1 < n`, a second `match 1 < n` needs no `true` arm, and is its `false` arm; in the `some(x)` arm of `match o`, `let some(y) = o;` names the `x` again; and after `let o = some(n);` it names the `n`. An arm that a match around it or the way the value is written rules out may be written all the same, and answers what its match does where it stands ([why](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md)): in the `k + 1` arm of `match n`, the `0` arm of a second `match n | 0 => … | j + 1 => …` is typed with `n` at `k + 1`, so a list of no elements does not answer there for one of `n`. A match by literals, `| 0 => … | 5 => … | _ => …`, knows no `k + 1`, and its `0` arm is typed there with `n` at `0`. So is the `0` arm of a match on `half(n) + 1`, with that number at `0`, where the `none()` arm of one on `some(half(n))` answers what its match does. One that only what the value computes to rules out answers for its own case. A match left with one arm whose body reads nothing its case states decides nothing, as the second `match 1 < n` does, which `unused-case` reports ([`curios check`](usage.md#check)). Where the facts in scope contradict each other elsewhere, `prove(@False)` is the contradiction to match on. An arm written for a case that only a guard rules out may find no such proof, since the guard computes there: leave it out.
 
@@ -687,7 +689,7 @@ pub def sum(left: Option(Nat), right: Option(Nat)) -> Nat =>
 
 ### Boolean match
 
-A `Bool` match has a `true` arm and a `false` arm in either order, or one of them followed by the bare `_` of [The arm that cannot fail](#the-arm-that-cannot-fail).
+A `Bool` match has a `true` arm and a `false` arm in either order, or one of them followed by the `_` or the name of [The arm that cannot fail](#the-arm-that-cannot-fail).
 
 ```crs
 use /std/{Bool, Str}
@@ -698,7 +700,7 @@ pub def answer(condition: Bool) -> Str =>
 
 ### Number patterns
 
-A `Nat` is taken apart by its literals, its successors and a binder. A literal is the successors it builds over zero, and a successor arm binds a predecessor before a `+` and a step of one or more: `p + 2` takes the value apart two successors deep, so `p` is the value less two. The `+` takes whitespace on both sides, as an operator does: `pred+1` is no successor pattern, and `p + 0` is the binder `p`.
+A `Nat` is taken apart by its literals, its successors and a binder. A literal is the successors it builds over zero, and a successor arm binds a predecessor before a `+` and a step of one or more: `p + 2` takes the value apart two successors deep, so `p` is the value less two. The `+` takes whitespace on both sides, as an operator does: `pred+1` is no successor pattern. A step of none is refused too: `p + 0` would be the binder `p`, and is written `p`.
 
 ```crs
 use /std/{Nat}
@@ -880,7 +882,7 @@ pub def size(value: Option(Nat)) -> Nat =>
     end;
 ```
 
-Where a guard fails, the value goes on to the arms after it, in the order they are written, and a value only guarded arms reach is a value no arm matches, unless the facts in scope, a lone condition's failure among them, rule it out. Guards never order patterns: two arms whose patterns meet are held to the rules of [Binders beside patterns](#binders-beside-patterns) as they would be with no guard.
+Where a guard fails, the value goes on to the arms after it, in the order they are written, and a value only guarded arms reach is a value no arm matches, unless the facts in scope, a lone condition's failure among them, rule it out. The arms after a guarded one know that its guard failed only where the guard is one condition by itself: after `| some(n), n == 0 =>`, `100 / n` needs no proof under the next `some(n)`. After several guards, `| some(n), n < 5, n == 0 =>`, or a `let` that missed, they know nothing of it. Guards never order patterns: two arms whose patterns meet are held to the rules of [Binders beside patterns](#binders-beside-patterns) as they would be with no guard.
 
 `let pattern = term` is one form in a guard and in a body. A body's pattern matches every value: a case its value's type has beside it is one the facts in scope or the value itself rules out ([Irrefutable binder patterns](#irrefutable-binder-patterns)). A guard's can fail: one that matches every value of its type, a name, fields of names, or the one constructor the type or its indices allow, is refused as an `irrefutable pattern`, a binding with no case to test being a `let` of the arm's body. The type alone is asked there, so `let some(x) = o` is a guard even where the facts in scope say that `o` is a `some`. A `=` binds only after `let`: a guard's term that one follows, `| x, n = m =>`, is refused at the `=`, a comparison being written `==`. A guard takes no [alternatives](#alternatives); the value they would test is written as the head. A guard's term is an operand, so a lambda or a function type stands in one in parentheses, and a `let` chain in none: what it would name is bound in the arm's body. A guard holds no `!`: it decides which arm is taken, so an action it would test is bound inside an arm, `| p => let held = action!; match | held => … | _ => … end`, and one written in a guard is refused as `action in a guard`.
 
@@ -897,7 +899,7 @@ pub def or_zero(option: Option(Nat)) -> Nat =>
     match option | some(value) => value | _ => 0 end;
 ```
 
-After arms that each take the scrutinee itself apart — constructors, `true` and `false`, `Nat` shapes, runs under `[` and `0x[` — a final arm may bind a name, which names the value those arms leave: under a head that is an expression, `match n + 1 | 0 => … | m => … end`, it is that value's one name. A name that is a constructor of the family the arms take apart is refused there, since it binds every value they leave where the case was likely meant: `| none =>` after `| some(x) =>` is written `| none() =>`. A literal's dispatch names no constructor, so over one any name binds. Under a head that is itself a name, the final arm's name only renames it, which `renaming-binder` reports ([`curios check`](usage.md#check)). A lone `_` with no other arm binds rather than matches.
+After arms that each take the scrutinee itself apart — constructors, `true` and `false`, `Nat` shapes, runs under `[` and `0x[` — a final arm may bind a name, which names the value those arms leave: under a head that is an expression, `match n + 1 | 0 => … | m => … end`, it is that value's one name. A name that is a constructor of the family the arms take apart is refused there, since it binds every value they leave where the case was likely meant: `| none =>` after `| some(x) =>` is written `| none() =>`. A literal's dispatch names no constructor, so over one any name binds. Under a head that is itself a name, the final arm's name only renames it, which `renaming-binder` reports ([`curios check`](usage.md#check)). A match whose only arm is a name or `_` is accepted, and is a `let`.
 
 ### A match with no head
 
@@ -1081,7 +1083,7 @@ A value names itself only under a lambda, where it is a recursive value computed
 
 The types of a recursion hold one another in their cases and fields, never in what they are indexed by: a family's parameters and indices, and a structure's or a concept's parameters, name nothing of their recursion. So `induct S: (W) -> Prop | mk(v: W): (v) end` is refused beside `induct W: Type | base() | wrap(x: W, s: S(x)) end`.
 
-A recursion need not end: a program that runs may loop. A type or a proof computes only through a recursion shown to end, one where each round hands some argument on smaller. Smaller than an argument are a part a `match` takes out of it, a field of that part, an element `List/get` reads from it or that `List/map` and `List/fold` hand on from it, and, where it is a number a guard shows is large enough, that number less a literal, or divided by a literal of two or more. What another function answers is known to be a part only where working it out comes to one: a recursion that goes on from what `List/find` answers is not shown to end, and one that searches the list by its own `match` is. A recursion not shown to end answers a type the compiler finds a value of, or is refused, `def spin(n: Nat) -> False => spin(n)` among them. A type or a proof may name one, and there it stands as it is written: what is proved of its answer holds of every value of the type it answers. A refusal that waits on one names it, with the calls that keep it from being shown to end where it is of the same package. Why: [A recursion not shown to end answers a type that has a value](design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md).
+A recursion need not end: a program that runs may loop. A type or a proof computes only through a recursion shown to end: along every way round it that could go on for ever, some argument keeps coming back smaller. Which argument may differ from one way to another, as where a merge goes on from either of its two lists. Smaller than an argument are a part a `match` takes out of it, a field of it or of that part, an element `List/get` reads from it or that `List/map` and `List/fold` hand on from it, what a function answers that a `match` took out of a proof, and, where it is a `Nat` a guard shows is not zero, that number less a literal of one or more, or divided by a literal of two or more. No `Int` counts as smaller than another, so a recursion over one counts by a `Nat`. What another function answers is known to be a part only where working it out comes to one: a recursion that goes on from what `List/find` answers is not shown to end, and one that searches the list by its own `match` is. A recursion not shown to end answers a type the compiler finds a value of, or is refused, `def spin(n: Nat) -> False => spin(n)` among them. A type or a proof may name one, and there it stands as it is written: what is proved of its answer holds of every value of the type it answers. A refusal that waits on one names it, with the calls that keep it from being shown to end where it is of the same package. Why: [A recursion not shown to end answers a type that has a value](design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md).
 
 ## Inductive declarations
 
@@ -1133,7 +1135,9 @@ end
 
 The outer `pub` exports the family's name. The inner one exports its constructors and every way of taking it apart; without it, building and matching it are kept to the declaring module's subtree.
 
-Inductives may name one another ([Recursion](#recursion)).
+A match on a proposition answers a proposition. It answers data only where no constructor applies, or where the proposition declares one whose every payload its indices determine, as `Eq` does: which proof was given is not there when the program runs.
+
+Inductives may name one another ([Recursion](#recursion)). A payload may be of the family being declared, or a function that answers it, and never a function that takes it: `mk(f: (Bad) -> Nat)` is refused in `Bad`. Why: [Strict positivity modulo polarity](design/theory/strict-positivity-modulo-polarity.md).
 
 ## Structure declarations
 
@@ -1322,7 +1326,7 @@ satisfy Show(Meters) {
 }
 ```
 
-A witness may take implicit parameters and require other witnesses, in a telescope separated from the concept application by `->`. It takes no explicit parameter.
+A witness may take implicit parameters and require other witnesses, in a telescope separated from the concept application by `->`. It takes no explicit parameter, and each implicit one is to be read off the application: `satisfy (@a: Nat, @b: Nat) -> Tagged(Gap(a + b))` is refused, since a sum does not say which two numbers it is of.
 
 ```crs
 use /std/{List, Show, Str}
@@ -1336,7 +1340,7 @@ satisfy (@A: Type, use Show(A)) -> Show(Bag(A)) {
 }
 ```
 
-A witness is keyed by its concept and by the head of each of the concept's arguments, which its signature spells: an inductive, a structure, an intrinsic type or a tuple type's shape, applied or not, or a family applied in part, written as a lambda, `(A: Type) => State(S, A)`. A function type has no key, and a dictionary the concept takes is no part of one ([A type declared under a premise](#a-type-declared-under-a-premise)). One witness at most stands at a key in a whole program, declared where its concept or a head of its key is, and its `use` premises are smaller than its own application, a dictionary weighed in neither. Why: [Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md).
+A witness is keyed by its concept and by the head of each of the concept's arguments, which its signature spells: an inductive, a structure, an intrinsic type or a tuple type's shape, applied or not, or a family applied in part, written as a lambda, `(A: Type) => State(S, A)`. Neither a function type nor a parameter by itself has a key, so no witness stands at every type, and a dictionary the concept takes is no part of one ([A type declared under a premise](#a-type-declared-under-a-premise)). One witness at most stands at a key in a whole program, declared where its concept or a head of its key is, and its `use` premises are smaller than its own application, a dictionary weighed in neither. Why: [Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md).
 
 Witnesses may resolve through one another, and a witness through its own key ([Recursion](#recursion)); the superclasses of each read through its key as the registered witnesses once the recursion is shown to end ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)). A method written by another method of its witness — `le(a, b) = Bool/not(b < a)` — reads that method alone, so only a method that reaches itself makes its witness recursive.
 
@@ -1367,7 +1371,7 @@ satisfy Show(Forest) {
 }
 ```
 
-A concept with no parameter has no registered witness: a value of it is supplied to a `use` parameter.
+A concept with no parameter, or with none but dictionaries, has no registered witness: a value of it is supplied to a `use` parameter.
 
 A second dictionary for an unsealed concept at the same key is an ordinary concept value, supplied explicitly; a sealed concept refuses the literal outside its module. Laws held by a concept of their own are a value of it in the same way, over the dictionary they are of: the reversed order below takes its comparisons, its order and each of its laws from `Nat`'s, with the operands swapped, and `List/sort` takes the laws beside it.
 
@@ -1437,7 +1441,7 @@ satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Tree(A)) {
 }
 ```
 
-The key is a declared `induct` or `struct` whose representation is open where the witness is declared, and every payload goes through its own witness, resolved in the witness's scope. What each concept's body is, is [A witness body may be written by the compiler](design/surface/a-witness-body-may-be-written-by-the-compiler.md)'s.
+The key is a declared `induct` or `struct` whose representation is open where the witness is declared, and every payload that is a value goes through its own witness, resolved in the witness's scope. A proof takes no part: two values that differ in one alone compare equal, and `Spell` writes it `?`. `Spell` refuses a payload that is a type, which no value spells. What each concept's body is, is [A witness body may be written by the compiler](design/surface/a-witness-body-may-be-written-by-the-compiler.md)'s.
 
 ### Superclass fields in literals
 
@@ -1453,7 +1457,7 @@ In an update, a spread copies the superclasses from the base. A `use value` afte
 
 ### Witness parameters and arguments
 
-A witness parameter is written `use Concept(args)` in a function type or a definition's parameters. It has no name, and joins the witnesses the body resolves from, which are the `use` members in scope. Its type reduces to a concept application; any other type is refused where the parameter is declared, and a proof to be discharged is an `@` parameter instead. A dictionary a program names is an ordinary value — a `let`, or a plain or `@` parameter of the concept's type — and fills a witness slot through `use value`.
+A witness parameter is written `use Concept(args)` in a function type or a definition's parameters. It has no name, and the body resolves from it ahead of the registered witnesses. A slot left out takes the nearest `use` member in scope that answers it, the last written first; then a superclass of one, the fewest steps away, two at one distance being refused as ambiguous; then the registered witness. Its type reduces to a concept application; any other type is refused where the parameter is declared, and a proof to be discharged is an `@` parameter instead. A dictionary a program names is an ordinary value — a `def` or a `let` of the concept's type, a plain parameter, or an `@` one that a later type names — and fills a witness slot through `use value`. An `@` one that no later type names is refused, since no call could fill it.
 
 ```crs
 use /std/{List, Show, Str}
@@ -1606,7 +1610,7 @@ pub def agree(f: (Nat) -> Nat, g: (Nat) -> Nat, same: Eq()(f, g), n: Nat) -> Eq(
 
 Against `(n: Nat) => n + 1`, the same `Eq/refl()` is refused, the two reducing to different terms. Where a type has witnesses of `Eql` and of `Eql/Lawful`, its decision proves the equation too ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)).
 
-Two numbers are one term where they compute to one. At `Nat`, a sum brings a successor out of either operand and a product steps on its first, so `n + 1 + 2`, `n + 3` and `3 + n` are one term and so are `2 * n` and `n + n`. At `Int`, an operation computes where both operands show their form, a literal or `Int/of_nat(n)`, so at a variable `i + +1 + +2` and `i + +3` are two. And at either `x + y` and `y + x` are two, equal at every value by a law `Nat/add/comm` states and `prove()` writes. So a value at a type that names one is no value at a type that names the other, and `Eq/subst` takes it across:
+Two numbers are one term where they compute to one. At `Nat`, a sum brings a successor out of either operand and a product steps on its first, so `n + 1 + 2`, `n + 3` and `3 + n` are one term and so are `2 * n` and `n + n`. At `Int`, an operation computes where both operands show their form, a literal, `Int/of_nat(n)` or `-1 - Int/of_nat(n)`, so at a variable `i + +1 + +2` and `i + +3` are two. And at either `x + y` and `y + x` are two, equal at every value by a law `Nat/add/comm` states and `prove()` writes. So a value at a type that names one is no value at a type that names the other, and `Eq/subst` takes it across:
 
 ```crs
 use /std/{Eq, List, Nat, prove}
@@ -1622,9 +1626,9 @@ Why: [Conversion computes, and the library proves the ring](design/arithmetic/co
 
 ### Bounds from the facts in scope
 
-A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds}`. `Holds(b)` is the proposition that the decision `b` holds, the equation `Eq()(b, true)`: it is `True`, proved by `True/qed()` or by `Eq/refl()`, where `b` is `true`, and `False`, which nothing proves, where it is not. Reduction computes a comparison of `Nat` or `Int` from its operands and decides nothing else of it: `Holds(0 <= n)` is `True`, and `Holds(n <= n)` is a bound to prove, by `prove()` below or by a lemma of `/std`.
+A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds}`. `Holds(b)` is the proposition that the decision `b` holds, the equation `Eq()(b, true)`: it is `True`, proved by `True/qed()` or by `Eq/refl()`, where `b` is `true`, and `False`, which nothing proves, where it is `false`. Reduction computes a comparison of `Nat` or `Int` from its operands and decides nothing else of it: `Holds(0 <= n)` is `True`, and `Holds(n <= n)` is a bound to prove, by `prove()` below or by a lemma of `/std`.
 
-Where a bound that reduction does not decide follows by linear arithmetic from the facts in scope — the hypotheses, their proof fields and the guards of the arms around it — you write no proof of it: the compiler finds one. A structure whose representation is private states nothing of its fields outside its module's subtree, where you could not read them either. A number keeps its bound under a name: after `let p = s.port.number;`, `p` is known to be below what `s.port` says it is. The facts are read together, a guard at the case that a match on a part of it gives, inside the guard's arm or around it, and through a function that makes the check: with `def few(xs: List(Nat)) -> Bool => List/length(xs) < 10;`, the bound `w <= 8` needs no proof in the `w + 1` arm of `match List/length(xs)` where `few(xs)` holds. Nor does any bound in an arm that those facts show no value reaches. It finds one too for what holds of whole numbers alone, as `2 * a != 3` does. A match that says `&&`, `||` or `Bool/not` of what it matches on is read as that operator. Where `a || b` fails, both do: in the `false` arm of a match on `i < lo || hi <= i`, both `lo <= i` and `i < hi` hold. Where it holds, one of them does, and a bound that follows from each of them follows: in the `true` arm of a match on `b == 9600 || b == 115200`, `0 < b` holds. So too where `a && b` fails. A number that a condition chooses between two is read as either of them, so `List/take(xs, Nat/min(n, List/length(xs)))` needs no proof, and neither does a clamp of your own. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
+Where a bound that reduction does not decide follows by linear arithmetic from the facts in scope — the hypotheses, their proof fields and the guards of the arms around it — you write no proof of it: the compiler finds one. A structure whose representation is private states nothing of its fields outside its module's subtree, where you could not read them either. A number keeps its bound under a name: after `let p = s.port.number;`, `p` is known to be below what `s.port` says it is. The facts are read together, a guard at the case that a match on a part of it gives, inside the guard's arm or around it, and through a function that makes the check: with `def few(xs: List(Nat)) -> Bool => List/length(xs) < 10;`, the bound `w <= 8` needs no proof in the `w + 1` arm of `match List/length(xs)` where `few(xs)` holds. Nor does any bound in an arm that those facts show no value reaches. It finds one too for what holds of whole numbers alone, as `2 * a != 3` does. Two facts are multiplied where the bound names their product: `i * w + j < h * w` follows from `i < h` and `j < w`. Of a quotient, a remainder, a shift or a power it knows nothing but what a fact in scope states, so a line that states it stands ahead of the proof: `let _ = Nat/DivMod/of(n, 2);` for `Holds(n / 2 <= n)`. A match that says `&&`, `||` or `Bool/not` of what it matches on is read as that operator. Where `a || b` fails, both do: in the `false` arm of a match on `i < lo || hi <= i`, both `lo <= i` and `i < hi` hold. Where it holds, one of them does, and a bound that follows from each of them follows: in the `true` arm of a match on `b == 9600 || b == 115200`, `0 < b` holds. So too where `a && b` fails. A number that a condition chooses between two is read as either of them, so `List/take(xs, Nat/min(n, List/length(xs)))` needs no proof, and neither does a clamp of your own. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
 
 ```crs
 use /std/{List, Nat}
@@ -1650,7 +1654,7 @@ pub def pick(n: Nat, q: Holds(n < 3)) -> Nat =>
     match n | 0 => 10 | 1 => 11 | 2 => 12 end;
 ```
 
-An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `Eql/Lawful`, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses the laws to the equation. Where a type has an `Eql` and no laws, as one that compares a single field, the equation is refused and the refusal names the laws it wants. Two sides that are one, as written or as they reduce, ask for neither: `prove()` is a proof of `Eq()(f, f)` at a function type as at `Nat`. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/Lawful/eq` is written by name only where the decision lies beyond what the facts state, as one a field of a field states.
+An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `Eql/Lawful`, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses the laws to the equation. Where a type has an `Eql` and no laws, as one that compares a single field, the equation is refused and the refusal names the laws it wants. Two sides that are one, as written or as they reduce, ask for neither: `prove()` is a proof of `Eq()(f, f)` at a function type as at `Nat`. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/Lawful/eq` is written by name only where the decision lies beyond what the facts state, as one of two texts that a field of a field states.
 
 ```crs
 use /std/{Eq, Str, prove}
@@ -1663,7 +1667,7 @@ pub def moved(F: (Str) -> Type, a: Str, b: Str, h: Holds(a == b), x: F(a)) -> F(
     Eq/subst(F, prove(@Eq()(a, b)), x);
 ```
 
-A bound the facts do not imply is refused, the report naming the facts it read and values under which they hold and the bound fails, and so is a case of a match that neither they nor the matched value itself rules out.
+A bound the facts do not imply is refused, the report naming the facts it read and, where the search finds some, values under which they hold and the bound fails, and so is a case of a match that neither they nor the matched value itself rules out.
 
 ## Quick reference
 
@@ -1673,6 +1677,12 @@ A bound the facts do not imply is refused, the report naming the facts it read a
 | `--- ` | Documentation comment, attached to the declaration below it |
 | `def x: T = term;` / `def f(x: T) -> R => body;` | Declaration of a value / of a function, its type stated |
 | `let pattern = term;` / `let pattern: T = term;` | Binding, for what follows it in a body |
+| `induct Name(A: Type): Type \| tag(A) \| … end` | Inductive family — a constructor after each bar, its payload in parentheses, empty where it has none; indices stand ahead of the sort, `: (n: Nat) -> Type` |
+| `struct Name(A: Type): Type { label: A, … }` | Structure — a record under a name; one plain field alone may leave its label out |
+| `concept Name(A: Type): Type { method(A) -> A, … }` | Concept — an interface, each field a method, and `use C(A)` a superclass |
+| `mod Name` / `mod Name { … }` | Module in a file of its own, `Name.crs` / written where it stands |
+| `foreign name(Nat) -> Nat;` | Function implemented outside the program, its operands and its result wire types |
+| `pub` | Export: ahead of a declaration, its name; ahead of the sort of an `induct`, a `struct` or a `concept`, its representation |
 | `{}` / `()` | Unit type / unit value |
 | `@A: Type` / `@_: T` / `@value` | Implicit parameter or hidden structure field under its name / implicit parameter nothing reads / implicit argument written explicitly |
 | `use C(A)` / `use _` / `use value` | Witness parameter of a signature / its place in a lambda / witness argument written explicitly, or a concept literal's superclass |
