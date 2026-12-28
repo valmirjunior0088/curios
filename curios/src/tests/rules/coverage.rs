@@ -801,7 +801,7 @@ fn a_case_a_guard_rules_out_is_left_unwritten_whatever_else_the_guard_names() {
     }
 }
 
-// A guard is asked of a case where what the case states reaches it, and it may do so through what another arm stands a term for, or from outside the dispatch the case is read at. One too dear to compute closes no case, and neither ends the match nor keeps another guard from closing one. Each refusal asks a guard that holds at the case left out.
+// A guard is asked of a case where what the case states reaches it, and it may do so through what another arm stands a term for, or from outside the dispatch the case is read at. One too dear for the first asking neither ends the match nor keeps another guard from closing the case. Each refusal asks a guard that holds at the case left out.
 #[test]
 fn a_guard_is_asked_of_each_case_that_may_move_it_and_of_no_other() {
     let program = control(
@@ -825,7 +825,7 @@ fn a_guard_is_asked_of_each_case_that_may_move_it_and_of_no_other() {
         let beside(n: Nat) -> Nat =>
             match 0 < n
             | false => 0
-            | true => match slow(100000000 - n) | 0 => match n | k + 1 => k end | _ + 1 => 0 end
+            | true => match slow(20000 - n) | 0 => match n | k + 1 => k end | _ + 1 => 0 end
             end;
 
         print(Nat/to_str(through((Option/some(8), 0)) + outside([1], Option/none())))
@@ -848,6 +848,143 @@ fn a_guard_is_asked_of_each_case_that_may_move_it_and_of_no_other() {
             .refused(&[edit])
             .by_elaborator_in(at, |error| matches!(error, Error::MatrixUncovered { .. }));
     }
+}
+
+// A guard long to compute still rules its case out: one the first asking does not compute is asked again on more, up to its declaration's budget, so nothing but `--budget` decides it. Where that runs out as well, whether the guard would end or not, the refusal names the case first, then the guard and both ways out. The refusal's guard is as long to compute and holds at the case, so no budget is told of it.
+#[test]
+fn a_guard_long_to_compute_rules_its_case_out_within_the_budget() {
+    let program = |rounds: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+
+            induct Msg: pub Type | ask() | tell() end
+
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let urgent(x: Msg) -> Bool =>
+                match x
+                | ask() => match slow(${rounds}) | 0 => false | _ + 1 => true end
+                | tell() => true
+                end;
+            let f(x: Msg) -> Nat =>
+                match urgent(x) | true => match x | tell() => 1 end | false => 0 end;
+
+            print(Nat/to_str(f(Msg/tell())))
+            "#,
+            rounds
+        )
+    };
+
+    control(&program("20000"), b"1")
+        .refused(&[(
+            "| 0 => false | _ + 1 => true end",
+            "| 0 => true | _ + 1 => false end",
+        )])
+        .by_elaborator_in("/f", |error| {
+            matches!(error, Error::MatrixUncovered { value, uncomputed: None, .. }
+                if value == "ask()")
+        });
+
+    for rounds in ["20000", "100000000"] {
+        let report = typecheck_within(100_000, &program(rounds))
+            .expect_err("the guard is longer than the budget");
+        assert!(
+            report.contains(
+                "missing arm\n│  no arm matches `ask()`\n│  `urgent(x)`, matched around it, may rule this case out, but takes too long to compute\n│  this takes more than the 100000 units of reduction work a declaration may spend\n│  `--budget` allows more\n│  write an arm for the case"
+            ) && !report.contains("budget spent")
+                && !report.contains("ran out"),
+            "{rounds}: {report}"
+        );
+    }
+}
+
+// A guard that never ends keeps no other from closing a case: the one that rules it out is computed at the second asking, whichever of the two is written outside. The refusal's second guard holds at the case, and the one not computed is the one named.
+#[test]
+fn a_guard_that_never_ends_keeps_no_other_from_closing_a_case() {
+    let program = |at_ask: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+
+            induct Msg: pub Type | ask() | tell() end
+
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let endless(x: Msg) -> Bool =>
+                match x
+                | ask() => match slow(100000000) | 0 => true | _ + 1 => false end
+                | tell() => true
+                end;
+            let urgent(x: Msg) -> Bool =>
+                match x
+                | ask() => match slow(20000) | 0 => ${at_ask} | _ + 1 => true end
+                | tell() => true
+                end;
+            let outside(x: Msg) -> Nat =>
+                match endless(x)
+                | true => match urgent(x) | true => match x | tell() => 1 end | false => 0 end
+                | false => 0
+                end;
+            let inside(x: Msg) -> Nat =>
+                match urgent(x)
+                | true => match endless(x) | true => match x | tell() => 1 end | false => 0 end
+                | false => 0
+                end;
+
+            print(Nat/to_str(outside(Msg/tell()) + inside(Msg/tell())))
+            "#,
+            at_ask
+        )
+    };
+
+    typecheck_within(2_000_000, &program("false")).expect("`urgent(x)` rules `ask()` out");
+
+    let report =
+        typecheck_within(2_000_000, &program("true")).expect_err("no guard rules `ask()` out");
+    assert!(
+        report.contains("`endless(x)`, matched around it, may rule this case out")
+            && !report.contains("`urgent(x)`, matched around it"),
+        "{report}"
+    );
+}
+
+// A case is named beside one no arm matches only where none matches it either: one a guard too long to compute may rule out is counted among those no arm names. The guard's control ends, and rules the case out.
+#[test]
+fn a_case_a_guard_may_rule_out_is_counted_beside_a_missing_one_and_not_named() {
+    let report = |rounds: &str| {
+        let program = fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+
+            induct Msg: pub Type | ask() | poll() | tell() end
+
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let urgent(x: Msg) -> Bool =>
+                match x
+                | ask() => true
+                | poll() => match slow(${rounds}) | 0 => false | _ + 1 => true end
+                | tell() => true
+                end;
+            let f(x: Msg) -> Nat =>
+                match urgent(x) | true => match x | tell() => 1 end | false => 0 end;
+
+            print(Nat/to_str(f(Msg/tell())))
+            "#,
+            rounds
+        );
+
+        typecheck_within(100_000, &program).expect_err("no arm matches `ask()`")
+    };
+
+    let ruled_out = report("3");
+    let counted = report("100000000");
+    for told in [&ruled_out, &counted] {
+        assert!(
+            told.contains("missing arm\n│  no arm matches `ask()`") && !told.contains("`poll()`"),
+            "{told}"
+        );
+    }
+    assert!(!ruled_out.contains("more case"), "{ruled_out}");
+    assert!(counted.contains("no arm names 1 more case"), "{counted}");
 }
 
 // The same of a row's one condition: where it holds already no value is left for a row after it.

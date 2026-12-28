@@ -26,7 +26,7 @@ use {
     },
     crate::{
         BirthMark, BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, Error, HeldFrames, LonePlace,
-        ParkedWork, Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Unreached,
+        ParkedWork, Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached,
         WrittenLiteral, check, entail, equal_in_its_arm, expect, expect_as, literal_carriers,
         overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type,
         written_place, zonk_solved_term_metas,
@@ -960,6 +960,8 @@ struct Compiler<'m> {
     waiting: usize,
     /// The dispatches the compiler stands beneath, outermost first.
     dispatches: Vec<Dispatch>,
+    /// Whether the case asked after is one to name beside a case found missing, of which only what the first asking of its guards finds is said ([`Compiler::overturned`]).
+    naming_beside: bool,
     /// Whether what refused the match is the shape a pattern of it is written in ([`Compiler::misshapen`]).
     misshapen: cell::Cell<bool>,
     /// Where the match began to be read, by what had been born: what its head and its pattern settled of a type written outside it is asked where its one row's body begins.
@@ -1058,6 +1060,14 @@ enum Closing {
     Closed(Term, Term),
 }
 
+/// What the guards around a leaf no arm reaches say of it, all of them asked.
+enum Overturned {
+    /// One rules it out: the arm that closes it, and the type it is at.
+    Closed(Term, Term),
+    /// None that was computed does, beside the first that was not.
+    Open(Option<Uncomputed>),
+}
+
 /// The locals `term` names.
 fn named_in(term: &Term) -> HashSet<Free> {
     term.mentions().locals().copied().collect()
@@ -1109,6 +1119,7 @@ impl<'m> Compiler<'m> {
             syntax: context.syntax(),
             waiting: 0,
             dispatches: Vec::new(),
+            naming_beside: false,
             misshapen: cell::Cell::new(false),
             idle: false,
             births,
@@ -1375,9 +1386,10 @@ impl<'m> Compiler<'m> {
             let mode = at.mode();
 
             return self
-                .unreached(context, mode, |value| Unreached::Uncovered {
+                .unreached(context, mode, |value, uncomputed| Unreached::Uncovered {
                     value,
                     indexed: false,
+                    uncomputed,
                 })
                 .map(|(arm, _)| arm);
         }
@@ -1504,7 +1516,7 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// A leaf no row reaches, entered as an arm of its case is: the zero-arm match on the contradiction the facts in scope prove where it stands, the proof an omitted bound at `False` is given ([`crate::entail`]), read at `mode`. Where the facts prove none, `case` is handed the value the leaf stands for, as a pattern with `_` wherever no case was read, and says what the case's refusal is of.
+    /// A leaf no row reaches, entered as an arm of its case is: the zero-arm match on the contradiction the facts in scope prove where it stands, the proof an omitted bound at `False` is given ([`crate::entail`]), read at `mode`. Where the facts prove none and no guard around it rules it out ([`Compiler::overturned`]), `case` is handed the value the leaf stands for, as a pattern with `_` wherever no case was read, beside the first guard that was not computed, and says what the case's refusal is of.
     ///
     /// **A case waits as an omitted bound at `False` does.** A proof stands however a metavariable is solved, and a refusal does not: where the scope the search read still holds an unsolved one, the leaf is closed over a slot at `False` born here, parked as a bound's discharge is and searched again as each is solved, so the arm stands and elaboration goes on. A slot nothing fills is reported as the case's refusal ([`Unreached`]). Where no work may park, inside an oracle, the case declines as a bound does.
     ///
@@ -1513,9 +1525,8 @@ impl<'m> Compiler<'m> {
         &mut self,
         context: &mut Context,
         mode: Mode,
-        case: impl FnOnce(String) -> Unreached,
+        case: impl FnOnce(String, Option<Uncomputed>) -> Unreached,
     ) -> Result<(Term, Term), Error> {
-        let case = case(self.value(0));
         let (bound, reduced) = empty(context)?;
 
         let credited = context.credited_mark();
@@ -1528,9 +1539,11 @@ impl<'m> Compiler<'m> {
             }
             Entailed::Refused(refusal) => refusal,
         };
-        if let Some(closed) = self.overturned(context, &mode)? {
-            return Ok(closed);
-        }
+        let spent = match self.overturned(context, &mode)? {
+            Overturned::Closed(arm, type_) => return Ok((arm, type_)),
+            Overturned::Open(spent) => spent,
+        };
+        let case = case(self.value(0), spent);
         let frames = context.hold_frames();
         if context.any_unsolved(frames.terms()) {
             let at = case.at().or(self.term.extent());
@@ -1553,20 +1566,36 @@ impl<'m> Compiler<'m> {
         Err(case.refused(refusal).in_scope(context.reader_scope()))
     }
 
-    /// The leaf where the context stands, no arm of the match reaching it, closed by a guard around it that comes to another case there: under `match 0 < n | true`, the case of a match on `n` that puts `0` for it. `None` where no guard does.
+    /// The leaf where the context stands, no arm of the match reaching it, closed by a guard around it that comes to another case there: under `match 0 < n | true`, the case of a match on `n` that puts `0` for it. Where no guard does, the first that was not computed.
     ///
     /// **The guard is proved where a dispatch is entered with it in force**, the innermost such one: that of the match, or one beneath, which a guard the match itself reads stands around, as `0 < n` does in `match (0 < n, n)`. A guard is an equation its arm assumed, and in a case that puts a value for the variables it names it computes, so nothing there says what the arm around assumed. Bound around the dispatch, `let h: Eq()(0 < n, true) = Eq/refl();`, it keeps what it states whatever the dispatch solves, and in the case it states `false = true`, which a match with no arm closes. A reader names a guard in the same way. It is stated with each local it names handed back by a function ([`overturned`]): a guard that names a type parameter names a local in every case, so its equation stands there too, and would answer for the guard as it is written. It is asked only of a leaf the facts leave open, so a match that is whole without it is written as it was.
     ///
-    /// **A guard is asked where its answer may be new**: where something an arm since the dispatch refined reaches it ([`Guard::may_have_moved`]), and once, a guard that stands at the case its arm assumed, or that is too dear to compute, doing so from every dispatch it is read at. One that comes to another case and is not proved at a dispatch may be at one further out, where fewer guards are in force.
+    /// **A guard is asked where its answer may be new**: where something an arm since the dispatch refined reaches it ([`Guard::may_have_moved`]), and once, a guard that stands at the case its arm assumed, or that is too dear to compute, doing so from every dispatch it is read at, on one allowance. One that comes to another case and is not proved at a dispatch may be at one further out, where fewer guards are in force.
     ///
-    /// **Each is asked on an allowance of its own** ([`DEAD_ARM_ALLOWANCE`]): a guard may compute for as long as its program likes, and the match is no less a match for it.
-    fn overturned(
+    /// **Each is asked on an allowance of its own**, [`DEAD_ARM_ALLOWANCE`] and then ten times as much at each asking, at last as much as the declaration's budget, until one closes the leaf or every one is computed. A guard may compute for as long as its program likes, so one that never ends keeps no other from closing the leaf, and is asked no further than the asking that affords the one that does. That a guard was not computed is no answer, so a case is refused for it only at the limit its reader sets, and the refusal is then the budget's, which names the first such guard ([`Uncomputed`]). A case to name beside one found missing is not worth more than the first asking.
+    fn overturned(&mut self, context: &mut Context, mode: &Mode) -> Result<Overturned, Error> {
+        let budget = context.budget();
+        let mut allowance = DEAD_ARM_ALLOWANCE.min(budget);
+        loop {
+            match self.asked_around(context, mode, allowance)? {
+                Overturned::Open(Some(_)) if allowance < budget && !self.naming_beside => {
+                    allowance = allowance.saturating_mul(10).min(budget);
+                }
+                answered => return Ok(answered),
+            }
+        }
+    }
+
+    /// [`Compiler::overturned`], every guard asked once, each on an `allowance` of its own.
+    fn asked_around(
         &mut self,
         context: &mut Context,
         mode: &Mode,
-    ) -> Result<Option<(Term, Term)>, Error> {
+        allowance: u64,
+    ) -> Result<Overturned, Error> {
+        let mut spent = None;
         if self.dispatches.is_empty() {
-            return Ok(None);
+            return Ok(Overturned::Open(spent));
         }
         let here = context.in_force_refinements();
         let refined = here
@@ -1600,24 +1629,30 @@ impl<'m> Compiler<'m> {
                 if answered.contains(&question) {
                     continue;
                 }
-                let closed = context.aside(DEAD_ARM_ALLOWANCE, |context| {
+                let closed = context.aside(allowance, |context| {
                     self.closed_by(context, place, &held, guard, mode)
                 });
                 match closed {
-                    Ok(Closing::Closed(arm, type_)) => return Ok(Some((arm, type_))),
+                    Ok(Closing::Closed(arm, type_)) => return Ok(Overturned::Closed(arm, type_)),
                     Ok(Closing::Unproved) => {}
                     Ok(Closing::Stands) => {
                         answered.insert(question);
                     }
-                    Err(error) if error.is_exhausted() => {
+                    Err(error) => {
+                        let Some(refusal) = error.refusal().cloned() else {
+                            return Err(error);
+                        };
+                        spent.get_or_insert_with(|| Uncomputed {
+                            guard: Box::new(written.clone().into()),
+                            refusal: Box::new(refusal),
+                        });
                         answered.insert(question);
                     }
-                    Err(error) => return Err(error),
                 }
             }
         }
 
-        Ok(None)
+        Ok(Overturned::Open(spent))
     }
 
     /// What `guard`, in force where the dispatch at `place` was entered on the frames of `held`, says of the leaf where the context stands.
@@ -2085,10 +2120,11 @@ impl<'m> Compiler<'m> {
         let at_written = self.row(row).at().0;
         let mode = at.mode();
 
-        self.unreached(context, mode, |value| Unreached::Guarded {
+        self.unreached(context, mode, |value, uncomputed| Unreached::Guarded {
             value,
             guarded,
             at: at_written,
+            uncomputed,
         })
     }
 
@@ -2373,27 +2409,28 @@ impl<'m> Compiler<'m> {
                     let waiting = self.waiting;
                     match self.unnamed(context, &split, tag, &column, second.as_ref()) {
                         Ok(arm) => arms.push(arm),
-                        // The next few cases no row names are asked as they would have been, so one refusal names those no arm matches either, and the rest are counted and not asked. A named case's arm is not read for it.
+                        // The next few cases no row names are asked as they would have been, so one refusal names those no arm matches either, and the rest are counted and not asked. One a guard too long to compute may rule out is counted with them, since whether an arm is owed for it was not found out. A named case's arm is not read for it.
                         Err(refused) => {
                             let later = cases[place + 1..]
                                 .iter()
                                 .filter(|tag| unnamed.contains(&tag.as_string()))
                                 .collect::<Vec<_>>();
-                            let (asked, more) = later.split_at(later.len().min(CASES_BESIDE));
+                            let (asked, after) = later.split_at(later.len().min(CASES_BESIDE));
                             let mut beside = Vec::new();
+                            let mut more = after.len();
+                            self.naming_beside = true;
                             for tag in asked {
-                                let other =
-                                    self.unnamed(context, &split, tag, &column, second.as_ref());
-                                let other = other.err();
-                                beside.extend(
-                                    other
-                                        .as_ref()
-                                        .and_then(Error::uncovered)
-                                        .map(str::to_string),
-                                );
+                                match self.unnamed(context, &split, tag, &column, second.as_ref()) {
+                                    Ok(_) => {}
+                                    Err(other) if other.is_exhausted() => more += 1,
+                                    Err(other) => {
+                                        beside.extend(other.uncovered().map(str::to_string));
+                                    }
+                                }
                             }
+                            self.naming_beside = false;
 
-                            return Err(refused.beside(beside, more.len()));
+                            return Err(refused.beside(beside, more));
                         }
                     }
                     waited |= self.waiting > waiting;
@@ -2440,9 +2477,10 @@ impl<'m> Compiler<'m> {
                 context.assume(&second.binder, &second.type_);
             }
             self.entered(context, split, tag, column, |compiler, context, mode| {
-                compiler.unreached(context, mode, |value| Unreached::Uncovered {
+                compiler.unreached(context, mode, |value, uncomputed| Unreached::Uncovered {
                     value,
                     indexed,
+                    uncomputed,
                 })
             })
         })

@@ -247,13 +247,27 @@ impl DeadArm {
 #[derive(Clone, Debug)]
 pub enum Unreached {
     /// A case no row reaches, or a constructor no row names, `indexed` where its family is, which inversion alone excuses a case of.
-    Uncovered { value: String, indexed: bool },
+    Uncovered {
+        value: String,
+        indexed: bool,
+        uncomputed: Option<Uncomputed>,
+    },
     /// What the guards of `guarded`, the last row that reaches the value, leave, refused at that row's body.
     Guarded {
         value: String,
         guarded: String,
         at: Option<Extent>,
+        uncomputed: Option<Uncomputed>,
     },
+}
+
+/// The first guard around a case no arm matches that was not computed on as much as its declaration's budget. It may rule the case out, so a refusal that holds one is the budget's ([`Exhaustion`]), told as the case.
+#[derive(Clone, Debug)]
+pub struct Uncomputed {
+    /// The guard as its arm wrote it.
+    pub guard: Box<Reported>,
+    /// The budget's refusal of it.
+    pub refusal: Box<ReduceError>,
 }
 
 impl Unreached {
@@ -269,17 +283,28 @@ impl Unreached {
     pub fn refused(&self, refusal: Refusal) -> Error {
         let refusal = Box::new(refusal);
         match self {
-            Self::Uncovered { value, indexed } => Error::MatrixUncovered {
+            Self::Uncovered {
+                value,
+                indexed,
+                uncomputed,
+            } => Error::MatrixUncovered {
                 value: value.clone(),
                 beside: Vec::new(),
                 more: 0,
                 indexed: *indexed,
                 refusal,
+                uncomputed: uncomputed.clone(),
             },
-            Self::Guarded { value, guarded, at } => Error::MatrixGuarded {
+            Self::Guarded {
+                value,
+                guarded,
+                at,
+                uncomputed,
+            } => Error::MatrixGuarded {
                 value: value.clone(),
                 guarded: guarded.clone(),
                 refusal,
+                uncomputed: uncomputed.clone(),
             }
             .at_opt(*at),
         }
@@ -1420,12 +1445,19 @@ macro_rules! parts {
                 more: _,
                 indexed: _,
                 refusal,
+                uncomputed,
             }
             | Self::MatrixGuarded {
                 value: _,
                 guarded: _,
                 refusal,
-            } => $visit(Part::Refusal(refusal)),
+                uncomputed,
+            } => {
+                $visit(Part::Refusal(refusal));
+                if let Some(Uncomputed { guard, refusal: _ }) = uncomputed {
+                    $visit(Part::Term(guard));
+                }
+            }
             Self::UndischargedBound {
                 slot,
                 bound,
@@ -2026,19 +2058,23 @@ pub enum Error {
     BindCannotFail {
         pattern: String,
     },
-    /// A value no arm matches, written as the pattern that matches it: the cases read on the way to it, and `_` wherever none was. `indexed` says the case left out is a constructor of an indexed family, which inversion excuses only where its indices clash with the scrutinee's. `refusal` is what the procedure that proves a bound said of the facts in scope where the case stands, which refute nothing there. `beside` is each of the next few cases of the same dispatch that no arm matches either, asked as this one was, and `more` how many after them no arm names, which were not asked, so a match is told at once how much it leaves out.
+    /// A value no arm matches, written as the pattern that matches it: the cases read on the way to it, and `_` wherever none was. `indexed` says the case left out is a constructor of an indexed family, which inversion excuses only where its indices clash with the scrutinee's. `refusal` is what the procedure that proves a bound said of the facts in scope where the case stands, which refute nothing there. `beside` is each of the next few cases of the same dispatch that no arm matches either, asked as this one was, and `more` how many others no arm names: those after them, which were not asked, and those among them a guard too long to compute may rule out. So a match is told at once how much it leaves out.
     MatrixUncovered {
         value: String,
         beside: Vec<String>,
         more: usize,
         indexed: bool,
         refusal: Box<Refusal>,
+        /// The guard around it that may rule it out and was not computed.
+        uncomputed: Option<Uncomputed>,
     },
     /// A value only a guarded arm reaches: where its guards fail, no arm takes it. `value` is the value as a pattern, `guarded` the last arm that reaches it, as written, and `refusal` what the procedure that proves a bound said of the facts in scope where the guards fail.
     MatrixGuarded {
         value: String,
         guarded: String,
         refusal: Box<Refusal>,
+        /// As [`Error::MatrixUncovered`]'s is.
+        uncomputed: Option<Uncomputed>,
     },
     /// A guarded arm written before an arm that is a case of it. Guards order no pattern: with no guard the case would be reached by nothing, so a general arm stands after its exceptions, guarded or not. `general` and `case` are the two arms as written.
     MatrixGuardedBeforeCase {
@@ -3678,11 +3714,20 @@ impl Error {
     pub(crate) fn ran_out(self) -> Self {
         match self {
             Self::Batch(_) | Self::Goals(_) => self,
-            error if error.is_exhausted() || error.says_it_ran_out() => error,
+            error if error.is_only_spent() || error.says_it_ran_out() => error,
             error => Self::ReportRanOut {
                 error: Box::new(error),
             },
         }
+    }
+
+    /// Whether this error is a spent budget's and says nothing else: a case no arm matches that names a guard not computed is the budget's too, and a report of its own.
+    pub fn is_only_spent(&self) -> bool {
+        self.is_exhausted()
+            && !matches!(
+                self.raised(),
+                Self::MatrixUncovered { .. } | Self::MatrixGuarded { .. }
+            )
     }
 
     /// Whether this error says already that its report ran out ([`Error::ran_out`]), under whatever was stamped over it.
@@ -4355,6 +4400,14 @@ impl Exhaustion for Error {
             Self::ReduceExhausted { refusal, .. } | Self::ConvertExhausted { refusal, .. } => {
                 Some(refusal)
             }
+            Self::MatrixUncovered {
+                uncomputed: Some(uncomputed),
+                ..
+            }
+            | Self::MatrixGuarded {
+                uncomputed: Some(uncomputed),
+                ..
+            } => Some(&uncomputed.refusal),
             error => error.context()?.refusal(),
         }
     }

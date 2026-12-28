@@ -83,6 +83,11 @@ impl<'s> Context<'s> {
         self.aside(self.typing.spend.budget(), ask)
     }
 
+    /// The units each declaration may spend.
+    pub(crate) fn budget(&self) -> u64 {
+        self.typing.spend.budget()
+    }
+
     /// The module the declaration being elaborated is declared in (empty for the root): the one the member under way is, where a group elaborates, and otherwise the item's. `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).
     pub(crate) fn island(&self) -> Option<&Qualifier> {
         let item = self.underway.posture.island()?;

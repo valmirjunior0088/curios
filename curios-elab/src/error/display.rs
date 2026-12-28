@@ -9,8 +9,8 @@ use {
     super::{
         ArgumentSlot, BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm,
         Error, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
-        RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, UntypedName,
-        Watched, Whose, WrittenLiteral, asked_apart,
+        RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Uncomputed, Underivable, Unfit, Unread,
+        UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
     crate::{Answer, Conclusion, Origin, Refusal, Valued},
     curios_analysis::{
@@ -178,6 +178,17 @@ fn parted_line(
         Code(&this),
         Code(&that)
     ));
+}
+
+/// Say onto `said` which guard around a case no arm matches was not computed, what computing it is allowed, and the ways out: more units, where any would do, and `write`, the arm that covers the case whatever the guard comes to.
+fn uncomputed_said(said: &mut Said, uncomputed: &Uncomputed, write: &str, spelling: &Rc<Spelling>) {
+    let Uncomputed { guard, refusal } = uncomputed;
+    said.stating(format_args!(
+        "{}, matched around it, may rule this case out, but takes too long to compute",
+        Code(guard.spelled(spelling))
+    ));
+    refusal.say_spent(said);
+    said.stating(write);
 }
 
 /// What a report says where its budget was spent before each of its questions had an answer.
@@ -2270,6 +2281,7 @@ impl Displayed<'_> {
                 more,
                 indexed,
                 refusal,
+                uncomputed,
             } => {
                 f.text("missing arm");
                 f.stating(format_args!("no arm matches `{value}`"));
@@ -2283,7 +2295,9 @@ impl Displayed<'_> {
                 if *more > 0 {
                     f.stating(format_args!("no arm names {} more", counted(*more, "case")));
                 }
-                if *indexed {
+                if let Some(uncomputed) = uncomputed {
+                    uncomputed_said(f, uncomputed, "write an arm for the case", spelling);
+                } else if *indexed {
                     f.stating(match beside.is_empty() && *more == 0 {
                         true => "write the arm",
                         false => "write the arms",
@@ -2294,6 +2308,7 @@ impl Displayed<'_> {
                 value,
                 guarded,
                 refusal,
+                uncomputed,
             } => {
                 f.text("missing arm");
                 f.stating(format_args!(
@@ -2301,7 +2316,11 @@ impl Displayed<'_> {
                 ));
                 refused(f, refusal, spelling);
                 f.stating("a guarded arm takes nothing for itself");
-                f.stating("write an arm with no guard after it");
+                let write = "write an arm with no guard after it";
+                match uncomputed {
+                    Some(uncomputed) => uncomputed_said(f, uncomputed, write, spelling),
+                    None => f.stating(write),
+                }
             }
             Error::MatrixGuardedBeforeCase { general, case } => {
                 f.text("misplaced arm");
