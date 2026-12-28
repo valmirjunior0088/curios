@@ -223,6 +223,10 @@ fn a_literal_keeps_the_spelling_it_was_written_in() {
         formatted("let hidden: Str =\n    \"a\u{200B}b\tc\";\n\nhidden\n"),
         "let hidden: Str =\n    \"a\\u{200B}b\\tc\";\n\nhidden\n"
     );
+
+    // A character of private use is an icon where its author's font draws one, so it stays as written.
+    let icon = "let icon: Str =\n    \"\u{E0A0}\";\n\nicon\n";
+    assert_eq!(formatted(icon), icon);
 }
 
 /// Modules written one in another, `depth` of them, the innermost holding nothing.

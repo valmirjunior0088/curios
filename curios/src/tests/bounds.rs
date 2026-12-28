@@ -2343,11 +2343,12 @@ fn a_refused_bound_reads_no_field_of_a_text_or_a_character() {
         "{code}"
     );
 
-    let surrogate = refusal("", "c: Char", "Holds(c.code < 0xD800)");
-    assert!(
-        surrogate.contains("it fails at `c = '\u{E000}'`"),
-        "{surrogate}"
-    );
+    // A character no reader could tell, one of private use or one that is none, is its code.
+    for (bound, code) in [("0xD800", "E000"), ("0xFFFE", "FFFE")] {
+        let untold = refusal("", "c: Char", &format!("Holds(c.code < {bound})"));
+        let told = format!("it fails at `c = '\\u{{{code}}}'`");
+        assert!(untold.contains(&told), "{untold}");
+    }
 
     let byte = refusal("", "b: Byte", "Holds(Byte/to_nat(b) < 200)");
     assert!(byte.contains("it fails at `b = 0xC8`"), "{byte}");

@@ -226,7 +226,7 @@ fn print_string_literal(literal: &StrLit) -> Printer {
     }
 }
 
-/// `text` by the escapes a string literal on one line writes it with, so that it reads back as the text it is: a quote, a backslash, a newline, a tab and a carriage return by their named ones, and a character no reader sees by its braced one ([`braced_escape`]).
+/// `text` by the escapes a string literal on one line writes it with, so that it reads back as the text it is: a quote, a backslash, a newline, a tab and a carriage return by their named ones, and a character its reader could not tell by its braced one ([`braced_escape`]).
 pub fn escaped(text: &str) -> String {
     text.chars()
         .map(|character| match character {
@@ -235,7 +235,7 @@ pub fn escaped(text: &str) -> String {
             '\n' => "\\n".to_string(),
             '\t' => "\\t".to_string(),
             '\r' => "\\r".to_string(),
-            hidden if unseen(hidden) => braced_escape(hidden),
+            hidden if unclear(hidden) => braced_escape(hidden),
             _ => character.to_string(),
         })
         .collect()
@@ -274,7 +274,7 @@ fn spell_block_line(line: &str) -> String {
             '\t' => spelled.push_str("\\t"),
             '\r' => spelled.push_str("\\r"),
             ' ' if offset >= kept => spelled.push_str("\\u{20}"),
-            hidden if unseen(hidden) => spelled.push_str(&braced_escape(hidden)),
+            hidden if unclear(hidden) => spelled.push_str(&braced_escape(hidden)),
             _ => spelled.push(character),
         }
         if character == '"' {
@@ -708,7 +708,7 @@ fn print_doc(doc: Option<Doc>) -> Printer {
     }))
 }
 
-/// A character literal as written, see [`visible`], and one the compiler built in its canonical spelling: the five escapes by their spellings, any other character no reader sees by its braced escape, anything else verbatim — shared by the expression and match-pattern positions.
+/// A character literal as written, see [`visible`], and one the compiler built in its canonical spelling: the five escapes by their spellings, any other character its reader could not tell ([`unclear`]) by its braced escape, anything else verbatim — shared by the expression and match-pattern positions.
 fn print_char_literal(literal: CharLit) -> Printer {
     if let Some(written) = literal.written.text() {
         return pure(format!("'{}'", visible(written)));
@@ -719,7 +719,7 @@ fn print_char_literal(literal: CharLit) -> Printer {
         '\n' => "\\n".to_string(),
         '\t' => "\\t".to_string(),
         '\r' => "\\r".to_string(),
-        hidden if unseen(hidden) => braced_escape(hidden),
+        hidden if unclear(hidden) => braced_escape(hidden),
         character => character.to_string(),
     };
     pure(format!("'{escaped}'"))
@@ -753,6 +753,16 @@ fn visible(written: &str) -> String {
     }
 
     spelled
+}
+
+/// Whether a literal the compiler built spells `character` by its braced escape: one that prints as nothing ([`unseen`]), one Unicode leaves to private use, which has no shape but the one a font gives it, and one it promises never to be a character. The reader of either cannot tell which it is. One an author wrote keeps its text ([`visible`]): it may be an icon of the font they chose.
+fn unclear(character: char) -> bool {
+    let private = matches!(character, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}');
+
+    let noncharacter =
+        matches!(character, '\u{FDD0}'..='\u{FDEF}') || u32::from(character) & 0xFFFE == 0xFFFE;
+
+    private || noncharacter || unseen(character)
 }
 
 /// A scalar as `\u{…}`, for a character a literal cannot show — what [`unseen`] reads as printing as nothing, a control, a format character such as a zero-width joiner or a direction override, white space other than a blank: written verbatim it is a byte no reader sees, and the escape is the only spelling of it that survives a reading.
