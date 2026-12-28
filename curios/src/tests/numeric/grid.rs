@@ -1,6 +1,9 @@
 //! The differential grid: every `Nat` and `Int` operation, run by the compiled program across the i31, limb and sign boundaries, against `curios-num`'s carrier arithmetic.
+//!
+//! And the smaller grid both checkers evaluate and the program runs with either operand written in the code, over the values where one of those takes another path.
 
 use {
+    super::test_support::*,
     crate::test_support::*,
     curios_native::test_support::*,
     curios_num::{Floating, Integer, Natural},
@@ -199,4 +202,220 @@ fn every_operation_agrees_with_curios_num_across_the_boundaries() {
             assert_eq!(got, want, "column {column} of {x} and {y}");
         }
     }
+}
+
+/// Each operation of `Nat` and `Int` answers one way however its answer is come to. The operands are those where the emitted code changes its way: each side of the i31, one and two limbs and one past them, at both signs, and as a divisor a power of two inside the i31, one past it and a negative one, of which the first alone is a shift and a mask where it is written.
+#[test]
+fn every_operation_answers_alike_evaluated_and_run_with_either_operand_written() {
+    fn bit(holds: bool) -> Integer {
+        Integer::from(u32::from(holds))
+    }
+    let power = |bits: u32| 1i128 << bits;
+    let integers = |values: &[i128]| {
+        values
+            .iter()
+            .copied()
+            .map(Integer::from)
+            .collect::<Vec<_>>()
+    };
+    let naturals = |values: &[u128]| {
+        values
+            .iter()
+            .copied()
+            .map(Natural::from)
+            .collect::<Vec<_>>()
+    };
+    let nat_power = |bits: u32| 1u128 << bits;
+
+    let int_xs = integers(&[
+        0,
+        1,
+        -1,
+        7,
+        -7,
+        power(30) - 1,
+        -power(30),
+        power(30),
+        -power(30) - 1,
+        power(31),
+        -power(32),
+        power(63),
+        -power(64) - 1,
+    ]);
+    let nat_xs = naturals(&[
+        0,
+        1,
+        7,
+        nat_power(30) - 1,
+        nat_power(30),
+        nat_power(31),
+        nat_power(32) - 1,
+        nat_power(32),
+        nat_power(63),
+        nat_power(64) - 1,
+        nat_power(64) + 1,
+    ]);
+
+    answer_alike(&[
+        grid(
+            "int",
+            &int_xs,
+            &integers(&[
+                0,
+                1,
+                -1,
+                3,
+                power(30) - 1,
+                -power(30),
+                power(32),
+                -power(64),
+            ]),
+            &[
+                (
+                    |x, y| format!("Int/add({x}, {y})"),
+                    |x, y| x.clone() + y.clone(),
+                ),
+                (
+                    |x, y| format!("Int/sub({x}, {y})"),
+                    |x, y| x.clone() - y.clone(),
+                ),
+                (
+                    |x, y| format!("Int/mul({x}, {y})"),
+                    |x, y| x.clone() * y.clone(),
+                ),
+                (
+                    |x, y| format!("Int/and({x}, {y})"),
+                    |x, y| x.clone() & y.clone(),
+                ),
+                (
+                    |x, y| format!("Int/or({x}, {y})"),
+                    |x, y| x.clone() | y.clone(),
+                ),
+                (
+                    |x, y| format!("Int/xor({x}, {y})"),
+                    |x, y| x.clone() ^ y.clone(),
+                ),
+                (|x, y| format!("Int/min({x}, {y})"), |x, y| x.min(y).clone()),
+                (|x, y| format!("Int/max({x}, {y})"), |x, y| x.max(y).clone()),
+                (|x, y| format!("bit(Int/lt({x}, {y}))"), |x, y| bit(x < y)),
+                (|x, y| format!("bit(Int/le({x}, {y}))"), |x, y| bit(x <= y)),
+                (|x, y| format!("bit(Int/ge({x}, {y}))"), |x, y| bit(x >= y)),
+                (|x, y| format!("bit(Int/eql({x}, {y}))"), |x, y| bit(x == y)),
+            ],
+        ),
+        // No divisor here is nought: the case on one is what lets a program divide by a value it does not know.
+        grid(
+            "int_divided",
+            &int_xs,
+            &integers(&[
+                1,
+                -1,
+                2,
+                -2,
+                3,
+                -3,
+                power(29),
+                power(30),
+                -power(30),
+                power(32),
+                -power(64),
+            ]),
+            &[
+                (
+                    |x, y| format!("match {y} == +0 | true => +0 | false => Int/div({x}, {y}) end"),
+                    |x, y| x.div(y).expect("a divisor that is not nought"),
+                ),
+                (
+                    |x, y| {
+                        format!(
+                            "match {y} == +0 | true => +0 | false => Int/of_nat(Int/rem({x}, {y})) end"
+                        )
+                    },
+                    |x, y| x.rem(y).expect("a divisor that is not nought"),
+                ),
+            ],
+        ),
+        grid(
+            "nat",
+            &nat_xs,
+            &naturals(&[
+                0,
+                1,
+                3,
+                nat_power(30) - 1,
+                nat_power(30),
+                nat_power(32) + 1,
+                nat_power(64),
+            ]),
+            &[
+                (
+                    |x, y| format!("Int/of_nat(Nat/add({x}, {y}))"),
+                    |x, y| Integer::from(x + y),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(Nat/sub({x}, {y}))"),
+                    |x, y| Integer::from(x.monus(y)),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(Nat/mul({x}, {y}))"),
+                    |x, y| Integer::from(x * y),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(Nat/and({x}, {y}))"),
+                    |x, y| Integer::from(x & y),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(Nat/or({x}, {y}))"),
+                    |x, y| Integer::from(x | y),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(Nat/xor({x}, {y}))"),
+                    |x, y| Integer::from(x ^ y),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(Nat/min({x}, {y}))"),
+                    |x, y| Integer::from(x.min(y).clone()),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(Nat/max({x}, {y}))"),
+                    |x, y| Integer::from(x.max(y).clone()),
+                ),
+                (|x, y| format!("bit(Nat/lt({x}, {y}))"), |x, y| bit(x < y)),
+                (|x, y| format!("bit(Nat/le({x}, {y}))"), |x, y| bit(x <= y)),
+                (|x, y| format!("bit(Nat/ge({x}, {y}))"), |x, y| bit(x >= y)),
+                (|x, y| format!("bit(Nat/eql({x}, {y}))"), |x, y| bit(x == y)),
+            ],
+        ),
+        grid(
+            "nat_divided",
+            &nat_xs,
+            &naturals(&[
+                1,
+                2,
+                3,
+                nat_power(29),
+                nat_power(30),
+                nat_power(32),
+                nat_power(64),
+            ]),
+            &[
+                (
+                    |x, y| {
+                        format!(
+                            "match {y} == 0 | true => +0 | false => Int/of_nat(Nat/div({x}, {y})) end"
+                        )
+                    },
+                    |x, y| Integer::from(x / y),
+                ),
+                (
+                    |x, y| {
+                        format!(
+                            "match {y} == 0 | true => +0 | false => Int/of_nat(Nat/rem({x}, {y})) end"
+                        )
+                    },
+                    |x, y| Integer::from(x % y),
+                ),
+            ],
+        ),
+    ]);
 }

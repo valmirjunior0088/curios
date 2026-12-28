@@ -1,6 +1,13 @@
 //! The `Flt` codec against Rust's own encoding: the little-endian round trip byte-for-byte, and the decimal round trip over runtime-tainted values so the pair runs in emitted Wasm rather than folding; and the literals of the values no decimal spells. The narrowings that answer partiality with an `Option` are `/std/Flt`'s own tests'.
+//!
+//! And the operations [`rounding`](super::rounding) does not hold: the remainder, the least and the greatest, the sign operations, the comparisons and the truncations to a number.
 
-use {crate::test_support::*, curios_common::fill};
+use {
+    super::test_support::*,
+    crate::test_support::*,
+    curios_common::fill,
+    curios_num::{Floating, Integer, Natural, test_support::*},
+};
 
 /// The codec round-trips at runtime: `to_str` prints the shortest decimal that reads back as its input, and `try_of_str` reads it back exactly. Every value is scaled by a runtime-tainted `1.0` so the whole pair runs in emitted Wasm rather than folding at compile time; a closed program would only exercise the partial evaluator.
 #[test]
@@ -125,4 +132,141 @@ fn floats_compare_as_ieee_with_no_laws_and_no_order() {
         let report = error(&program(last));
         assert!(report.contains(wanted), "{last}\n{report}");
     }
+}
+
+/// The remainder, the least, the greatest, a sign copied and the comparisons answer one way however their answer is come to, a float being its pattern. The operands are both zeros and both infinities, a subnormal at either end, the least normal number, the two largest powers a remainder doubles its divisor toward, and a NaN of each kind at either sign.
+#[test]
+fn every_operation_of_two_floats_that_rounds_nothing_answers_alike_evaluated_and_run() {
+    fn pattern(f: Floating) -> Integer {
+        Integer::from(f.to_bits())
+    }
+    fn bit(holds: bool) -> Integer {
+        Integer::from(u32::from(holds))
+    }
+    let operands = [
+        0x0000_0000_0000_0000,
+        0x8000_0000_0000_0000,
+        0x3ff0_0000_0000_0000,
+        0xc008_0000_0000_0000,
+        0x3fb9_9999_9999_999a,
+        0x0000_0000_0000_0001,
+        0x800f_ffff_ffff_ffff,
+        0x0010_0000_0000_0000,
+        0x7fef_ffff_ffff_ffff,
+        0x7fe0_0000_0000_0000,
+        0x7ff0_0000_0000_0000,
+        0xfff0_0000_0000_0000,
+        0x7ff0_0000_0000_0001,
+        0xfff8_0000_0000_0012,
+    ]
+    .map(Floating::from_bits);
+
+    answer_alike(&[grid(
+        "flt",
+        &operands,
+        &operands,
+        &[
+            (
+                |x, y| format!("Int/of_nat(bits(Flt/rem({x}, {y})))"),
+                |x, y| pattern(*x % *y),
+            ),
+            (
+                |x, y| format!("Int/of_nat(bits(Flt/min({x}, {y})))"),
+                |x, y| pattern(Floating::min(*x, *y)),
+            ),
+            (
+                |x, y| format!("Int/of_nat(bits(Flt/max({x}, {y})))"),
+                |x, y| pattern(Floating::max(*x, *y)),
+            ),
+            (
+                |x, y| format!("Int/of_nat(bits(Flt/copysign({x}, {y})))"),
+                |x, y| pattern(x.copysign(*y)),
+            ),
+            (
+                |x, y| format!("bit(Flt/eql({x}, {y}))"),
+                |x, y| bit(x.eql(*y)),
+            ),
+            (
+                |x, y| format!("bit(Flt/lt({x}, {y}))"),
+                |x, y| bit(Floating::lt(*x, *y)),
+            ),
+            (
+                |x, y| format!("bit(Flt/le({x}, {y}))"),
+                |x, y| bit(Floating::le(*x, *y)),
+            ),
+            (
+                |x, y| format!("bit(Flt/gt({x}, {y}))"),
+                |x, y| bit(Floating::lt(*y, *x)),
+            ),
+            (
+                |x, y| format!("bit(Flt/ge({x}, {y}))"),
+                |x, y| bit(Floating::le(*y, *x)),
+            ),
+        ],
+    )]);
+}
+
+/// A float truncated to a number answers one way however its answer is come to, its negation and its magnitude beside it: at a half either side of nought, each side of the i31 with the part a truncation drops, and at each power of two a word ends at, with the float before it.
+#[test]
+fn a_float_truncated_at_a_power_of_two_answers_alike_evaluated_and_run() {
+    /// What stands for a float that is no such number, which no operand here truncates to.
+    const NO_NUMBER: u32 = 7777;
+    let power = |bits: i32| 2f64.powi(bits);
+    let operands = [
+        0.5,
+        -0.5,
+        -0.0,
+        1f64.next_down(),
+        power(30) - 1.0,
+        power(30) - 0.5,
+        power(30),
+        -power(30),
+        -power(30) - 0.5,
+        -power(30) - 1.0,
+        -power(30) - 1.5,
+        power(31),
+        power(32) - 0.5,
+        power(32),
+        power(63).next_down(),
+        power(63),
+        -power(63),
+        -power(63).next_up(),
+        power(64).next_down(),
+        power(64),
+        1e22,
+        f64::MAX,
+        f64::from_bits(1),
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+    ]
+    .map(floating);
+
+    // An operation of one float reads nothing of the second operand, which is one nought.
+    answer_alike(&[grid(
+        "flt_truncated",
+        &operands,
+        &[Natural::zero()],
+        &[
+            (
+                |x, _| format!("Option/unwrap_or(Flt/try_to_int({x}), +{NO_NUMBER})"),
+                |x, _| x.to_integer().unwrap_or(Integer::from(NO_NUMBER)),
+            ),
+            (
+                |x, _| format!("Int/of_nat(Option/unwrap_or(Flt/try_to_nat({x}), {NO_NUMBER}))"),
+                |x, _| {
+                    x.to_natural()
+                        .map_or(Integer::from(NO_NUMBER), Integer::from)
+                },
+            ),
+            (
+                |x, _| format!("Int/of_nat(bits(Flt/neg({x})))"),
+                |x, _| Integer::from((-*x).to_bits()),
+            ),
+            (
+                |x, _| format!("Int/of_nat(bits(Flt/abs({x})))"),
+                |x, _| Integer::from(x.abs().to_bits()),
+            ),
+        ],
+    )]);
 }
