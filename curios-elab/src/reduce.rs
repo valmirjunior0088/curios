@@ -1309,6 +1309,8 @@ fn settle_at(
             .probed()
     });
     let probes = Rc::new(context.end_probes());
+    // A run out records nothing: that the key has no spelling is what was not found out, and a question on a small allowance may run out where the declaration goes on, which asks again.
+    let reduct = settled?;
 
     // What a solution still to land could change: a key reducing through a metavariable, or stuck on one.
     let unsolved = !zonk_solved_term_metas(context, start).metavars().is_empty();
@@ -1319,26 +1321,17 @@ fn settle_at(
     // A spelling again is read beside the own spelling it was reduced on from, which a settlement anew of that one replaces.
     let again = (height > context.own_bound(entry)).then(|| start.clone());
 
-    let (settled, footing, outcome) = match settled {
-        Ok(reduct) => {
-            let unsolved = unsolved
-                || reduct
-                    .as_ref()
-                    .is_some_and(|spelled| !spelled.metavars().is_empty());
-            // And what a rewrite of levels could: a universe metavariable the key or its spelling holds.
-            let universes = start.has_universe_meta()
-                || reduct
-                    .as_ref()
-                    .is_some_and(|spelled| spelled.has_universe_meta());
-            let footing = context.footing(unsolved, levels, universes, asked);
-            let settled = reduct.map(|reduct| Settled { reduct });
-            (settled, footing, Ok(()))
-        }
-        Err(error) => {
-            let footing = context.footing(unsolved, levels, start.has_universe_meta(), asked);
-            (None, footing, Err(error))
-        }
-    };
+    let unsolved = unsolved
+        || reduct
+            .as_ref()
+            .is_some_and(|spelled| !spelled.metavars().is_empty());
+    // And what a rewrite of levels could: a universe metavariable the key or its spelling holds.
+    let universes = start.has_universe_meta()
+        || reduct
+            .as_ref()
+            .is_some_and(|spelled| spelled.has_universe_meta());
+    let footing = context.footing(unsolved, levels, universes, asked);
+    let settled = reduct.map(|reduct| Settled { reduct });
     match again {
         Some(from) => {
             let unchanged = spelled_below(context, entry, height)
@@ -1352,7 +1345,7 @@ fn settle_at(
         None => context.record_settled_key(entry, settled, footing),
     }
 
-    outcome
+    Ok(())
 }
 
 /// The spelling a reduct is compared in: its operands in weak-head normal form where it is a tagged comparison ([`canonical_operands`]), so that two sides differ by no fold this probe exists to see through, and its solved metavariables materialized. Its levels and sorts as written: a hit holds it at the instance of the form it is compared with.
