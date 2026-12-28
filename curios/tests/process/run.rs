@@ -414,13 +414,17 @@ let entry() -> Io({}) =>
 entry()
 "#;
 
-/// A program that takes the terminal and then computes without end, waiting for nothing.
+/// A program that takes the terminal and then computes without end, waiting for nothing, as the last of its releases does too: the screen it sets up is seen before the write that set it up is over, so the key that asks it to end may come while it still waits there, and has its releases run.
 const COMPUTES: &str = r#"
 use /std/{Nat, Io, print}
 use /std/Tui/{Session}
 let spin(n: Nat) -> Nat => match n % 7 | 9 => n | _ => spin(n + 1) end;
+let endless() -> Io({}) =>
+    let n = Io/pure(0)!;
+    match spin(n) | 0 => Io/pure(()) | _ => print("over") end;
 let entry() -> Io({}) =>
     let _ = Io/Try/run(Io/Try/scope((s) =>
+        let _ = Io/defer(s, endless())!;
         let _ = Session/open(s)!;
         Io/Try/pure(spin(0))))!;
     print("over");
