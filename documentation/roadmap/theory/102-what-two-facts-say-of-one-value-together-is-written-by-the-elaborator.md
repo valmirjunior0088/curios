@@ -70,7 +70,7 @@ On 2026-12-27 the step was written at every match: each match stated what was kn
 ## What it does not reach
 
 - **A type that must compute before a match on it is typed**, `match mk(k < 9)` under `match n / 2 < 10` and `match n / 2 | k + 1`. No proof makes a type compute; conversion answers it, with the filter that follows what an arm brings in.
-- **A form whose part another fact answers**, which the filter in front of the equations still passes over: an entry of [the soundness findings](../soundness/000-findings.md).
+- **A form whose part another fact answers**, which the filter in front of the equations still passes over: [An arm's fact is spelled once and found by its form](../soundness/205-an-arms-fact-is-spelled-once-and-found-by-its-form.md) takes the filter away.
 
 ## The investigation
 
