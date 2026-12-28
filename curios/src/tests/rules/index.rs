@@ -86,9 +86,10 @@ fn a_proposition_valued_index_cannot_make_an_elimination_vacuous() {
             "let bad : False = boom(coerce(Ind/only()));",
         ),
     ])
-    .by_elaborator_in("/boom", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/boom",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The same disagreement through coverage rather than vacuity, which is why the fix belongs in the shared walk and not at one of its callers: here the elimination has an arm, and it is the *omitted* one that inversion wrongly excuses. `Ind/right()` inhabits `Ind(Two/a())` by the same conversion, so the match falls through every arm it enumerated. The control's `Two` is relevant, so `right` clashes and its arm is excused.
@@ -127,9 +128,10 @@ fn a_proposition_valued_index_cannot_excuse_an_omitted_arm() {
         ),
         ("f(Ind/left())", "f(coerce(Ind/right()))"),
     ])
-    .by_elaborator_in("/f", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/f",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The same rule one decomposition step down, which is where its implementation could most plausibly have parted from its statement. `invert_indices` decides the `Prop` condition from the *family of the values being compared* rather than from the declared type of the position, and it decides it wherever the recursion reaches rather than only at the top of one: here `Pair` is relevant and the `Two` it carries is not, so the condition has to fire inside a matching constructor's payload. Read off the index domain instead — `Pair : Type`, therefore relevant — or applied only at `top`, `Two/a()` against `Two/b()` would clash at depth as it would at the surface, and both routes below would be closed inhabitants of `False`.
@@ -178,9 +180,10 @@ fn a_nested_proposition_valued_index_cannot_make_an_elimination_vacuous() {
             "let bad : False = boom(coerce(Ind/only()));",
         ),
     ])
-    .by_elaborator_in("/boom", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/boom",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 #[test]
@@ -222,9 +225,10 @@ fn a_nested_proposition_valued_index_cannot_excuse_an_omitted_arm() {
         ),
         ("f(Ind/left())", "f(coerce(Ind/right()))"),
     ])
-    .by_elaborator_in("/f", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/f",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // Coverage's *accepting* rung: an omitted arm excused because its index target genuinely clashes with the scrutinee's. Every fixture above asserts the refusing direction, so a change that made every absent arm mandatory would break nothing else in this file. `AN_EMPTY_PROPOSITION_STILL_ELIMINATES_INTO_DATA` is not this control: a family with no constructors leaves the coverage loop with nothing to iterate, so it exercises the loop's absence rather than its verdict.
@@ -280,9 +284,10 @@ fn two_proofs_forced_on_one_binder_do_not_clash() {
             "let forged : False = absurd(Same/same());",
         ),
     ])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The same conflict met from the scrutinee's side. `mk()` targets `(0, 1)` and the scrutinee's indices are `(n, n)`, one variable twice, so no position clashes on its own: `n` is solved to `0`, and the second position, read through that solution, is `0 ~ 1`, which clashes as two forcings of one binder do: no value of `Two(n, n)` is `mk()`, whatever `n` is. Both checkers ask an absent arm by the call a written arm is specialized by, so an arm may be left out exactly where the certifier would type none of it — a goal the case would refine among them, where a written arm has no body.
@@ -326,9 +331,10 @@ fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
             "let forged : False = absurd(Two/a(), Apart/apart());",
         ),
     ])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
     control(
         r#"
         use /std/Bool/{False}
@@ -362,9 +368,10 @@ fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
             "let forged : False = absurd(Wrap/wrap(Two/a()), Apart/apart());",
         ),
     ])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // A variable forced twice to one value is forced once. `Two(m, m + 1)` against `(0, 1)` solves `m` to `0` from either position, so the case is reachable, at `m` zero, and its arm stays mandatory: excused, `absurd(0, Two/mk())` would be a closed inhabitant of `False`. The control forces `m` to `0` and to minus one, which clash.
@@ -395,9 +402,10 @@ fn a_variable_of_the_indices_forced_to_one_value_twice_does_not_clash() {
             "let forged : False = absurd(0, Two/mk());",
         ),
     ])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // Short of a definite clash the pair is dropped and the arm stays mandatory. A variable may yet be `red()`. The control's two colours are both closed, and clash.
@@ -421,9 +429,10 @@ fn an_open_forcing_does_not_clash() {
         b"ok",
     )
     .refused(&[("Eq()(Color/green(), Color/red())", "Eq()(c, Color/red())")])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // An opaque function may send `0` and `1` to one value, so its two applications neither convert nor clash. The control's successor of an application clashes with zero.
@@ -442,9 +451,10 @@ fn two_applications_of_one_opaque_function_do_not_clash() {
         b"ok",
     )
     .refused(&[("Eq()(f(0) + 1, 0)", "Eq()(f(0), f(1))")])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // `x * 2 + 1` is never `y * 2`, and no index clashes to say so: a comparison of the two is stuck, and inversion reads no divisor their coefficients share. The match leaves its case to no arm because the facts in scope refute it, the equation among them, and what closes it is the proof the elaborator writes: `curios-cert`'s `an_absent_arm_apart_by_a_divisor_is_refused` holds an absent arm with no such proof to the certifier alone. The refusal's equation has a solution, `x = 1` and `y = 1`.
@@ -463,9 +473,10 @@ fn a_parity_disagreement_is_refuted_by_the_facts_and_no_clash() {
         b"ok",
     )
     .refused(&[("Eq()(x * 2 + 1, y * 2)", "Eq()(x * 2 + 1, y * 3)")])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // A successor's clash with nought, at the arm whose guard is the whole of its soundness. The peel both checkers read concludes impossibility only where one side is nought and the other shows a successor; a truncated difference shows none, and `a - 1` is `0` at `a` zero and at `a` one. Read as a positive floor — the summand answering where the constant is asked about — the arm would be excused and `absurd(0, Eq/refl())` would be a closed inhabitant of `False`. The control's successor clashes with zero.
@@ -484,9 +495,10 @@ fn a_truncated_difference_does_not_clash_with_zero() {
         b"ok",
     )
     .refused(&[("Eq()(a + 1, 0)", "Eq()(a - 1, 0)")])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The one place the two numeric carriers' clashes must part. ℕ's rests on every summand being at least zero, so a successor facing nought is impossible — which is `a_clash_between_two_forcings_of_one_binder_excuses_the_arm`'s `absurd_successor`, and must stay accepted. An `Int` summand may be negative, so `i + +1` is `+0` at `i` minus one, and two integers clash only where both are constants. ℕ's rule read at ℤ would excuse this arm and prove `False` at `absurd(-1, Eq/refl())`. The control's two `Int` constants clash.
@@ -505,9 +517,10 @@ fn an_int_successor_does_not_clash_with_zero() {
         b"ok",
     )
     .refused(&[("Eq()(+1, +0)", "Eq()(i + +1, +0)")])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The same question at a sequence carrier, where the strip decides a residual against the empty value by whether anything left in it has a positive length. A window has none to state: `Bytes/slice(b, 0, n)` is the empty value at `n` zero, so a run or a single element clashes with `0x[]` and a window does not. Counted positive, the arm would be excused and `absurd(0x[], 0, Eq/refl())` would prove `False`. The control's window follows a byte, a run opening with a generator, which clashes with `0x[]`.
@@ -534,9 +547,10 @@ fn a_window_that_may_be_empty_does_not_clash_with_the_empty_value() {
         "Eq()(0x[0x01, ..Bytes/slice(b, 0, n)], 0x[])",
         "Eq()(Bytes/slice(b, 0, n), 0x[])",
     )])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The strip where a chunk faces a run: `0x[..b, 0x01]` opens with an opaque operand and `0x[0x01, ..c]` with a byte, so the two share no certain prefix and the pair is handed on rather than clashed. They are one value wherever `b` and `c` are both empty, which is what makes a clash here a `False` rather than imprecision. The control's two values each open with a byte, and the bytes differ.
@@ -555,9 +569,10 @@ fn a_value_extended_at_one_end_does_not_clash_with_one_extended_at_the_other() {
         b"ok",
     )
     .refused(&[("0x[0x02, ..b]", "0x[..b, 0x01]")])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The strip's accepting rung, as `an_unmentioned_payload_binder_is_not_forced` is the pinning rule's: a byte an opaque tail follows is a generator wherever that tail stands, so the run clashes with the empty value and the arm is excused. Without it a strip that read every sequence residual as undecided would satisfy the two refusals above and nothing else here would notice.

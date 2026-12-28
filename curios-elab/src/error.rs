@@ -246,10 +246,10 @@ impl DeadArm {
 /// What a leaf no arm reaches says of itself, which its refusal is built from: at once, where the facts in scope settle nothing and nothing they hold is open, or from the report of the slot the leaf waited behind, whose birth record keeps it.
 #[derive(Clone, Debug)]
 pub enum Unreached {
-    /// A case no row reaches, or a constructor no row names, `indexed` where its family is, which inversion alone excuses a case of.
+    /// A case no row reaches, or a constructor no row names, beside the scrutinee's `indices`, which inversion alone excuses a case by, where its family has any.
     Uncovered {
         value: String,
-        indexed: bool,
+        indices: Vec<Term>,
         uncomputed: Option<Uncomputed>,
     },
     /// What the guards of `guarded`, the last row that reaches the value, leave, refused at that row's body.
@@ -288,13 +288,13 @@ impl Unreached {
         match self {
             Self::Uncovered {
                 value,
-                indexed,
+                indices,
                 uncomputed,
             } => Error::MatrixUncovered {
                 value: value.clone(),
                 beside: Vec::new(),
                 more: 0,
-                indexed: *indexed,
+                indices: indices.clone(),
                 refusal,
                 uncomputed: uncomputed.clone().or(unread),
             },
@@ -1427,7 +1427,7 @@ macro_rules! parts {
                 value: _,
                 beside: _,
                 more: _,
-                indexed: _,
+                indices: _,
                 refusal,
                 uncomputed,
             }
@@ -2035,12 +2035,12 @@ pub enum Error {
     BindCannotFail {
         pattern: String,
     },
-    /// A value no arm matches, written as the pattern that matches it: the cases read on the way to it, and `_` wherever none was. `indexed` says the case left out is a constructor of an indexed family, which inversion excuses only where its indices clash with the scrutinee's. `refusal` is what the procedure that proves a bound said of the facts in scope where the case stands, which refute nothing there. `beside` is each of the next few cases of the same dispatch that no arm matches either, asked as this one was, and `more` how many others no arm names: those after them, which were not asked, and those among them a guard too long to compute may rule out. So a match is told at once how much it leaves out.
+    /// A value no arm matches, written as the pattern that matches it: the cases read on the way to it, and `_` wherever none was. `indices` are the scrutinee's, where the case left out is a constructor of an indexed family, which inversion excuses only where its own clash with them. `refusal` is what the procedure that proves a bound said of the facts in scope where the case stands, which refute nothing there. `beside` is each of the next few cases of the same dispatch that no arm matches either, asked as this one was, and `more` how many others no arm names: those after them, which were not asked, and those among them a guard too long to compute may rule out. So a match is told at once how much it leaves out.
     MatrixUncovered {
         value: String,
         beside: Vec<String>,
         more: usize,
-        indexed: bool,
+        indices: Vec<Term>,
         refusal: Box<Refusal>,
         /// The guards around it that may rule it out and were not computed.
         uncomputed: Option<Uncomputed>,
@@ -3933,6 +3933,25 @@ impl Error {
             }
             shown.rewrite(|held| goal_shown(context, held));
         }
+        // What the judgment stopped at is looked for in what the bound asks, and in the indices of a case left out, before either is respelled for its reader.
+        match self {
+            Self::UndischargedBound {
+                bound,
+                refusal: Some(refusal),
+                ..
+            } => {
+                refusal.look_in(context, bound.held());
+            }
+            Self::MatrixUncovered {
+                indices, refusal, ..
+            } => {
+                let written = indices.iter().collect::<Vec<_>>();
+                refusal.look(context, &written, |look| {
+                    indices.iter().find_map(|index| look.beneath(index))
+                });
+            }
+            _ => {}
+        }
         self.each_part_mut(&mut |part| match part {
             Part::Refusal(refusal) => refusal.show(context),
             Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
@@ -4066,11 +4085,18 @@ impl Error {
                     let spelling = for_reader(goal.reader(), &goal.members);
                     // Said before it is asked how its terms printed, which is known once every one has.
                     let said = goal_said(goal, &spelling);
+                    let stopped = goal.answer.as_ref().and_then(Answer::stopped);
 
-                    Report::of(
-                        placed(goal.extent.as_ref(), goal.owner),
-                        held(said, &spelling),
-                    )
+                    Report {
+                        notes: stopped
+                            .into_iter()
+                            .flat_map(|stopped| loop_notes(stopped, anchors))
+                            .collect(),
+                        ..Report::of(
+                            placed(goal.extent.as_ref(), goal.owner),
+                            held(said, &spelling),
+                        )
+                    }
                 })
                 .collect();
         }
@@ -4131,10 +4157,15 @@ impl Error {
         let written =
             |extent: &Option<Extent>| extent.and_then(|extent| Anchors::resolved(anchors, &extent));
 
-        // Why nothing unfolds what the judgment stopped at is a layer's, and is told of whatever error it is a layer of, ahead of the places that error is about.
+        // Why nothing unfolds what the judgment stopped at is told of whatever error it is told in, a layer of it or the refusal of a bound, ahead of the places that error is about.
         let calls = iter::successors(Some(self), |error| error.context())
             .filter_map(|error| match error {
                 Self::Stopped { stopped, .. } => Some(&**stopped),
+                Self::UndischargedBound {
+                    refusal: Some(refusal),
+                    ..
+                }
+                | Self::MatrixUncovered { refusal, .. } => refusal.stopped(),
                 _ => None,
             })
             .flat_map(|stopped| loop_notes(stopped, anchors))

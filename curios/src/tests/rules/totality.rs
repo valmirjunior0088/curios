@@ -308,7 +308,7 @@ fn a_recursion_on_a_propositions_case_still_needs_the_arm_it_omits() {
     .by_elaborator_in("/drain", |error| {
         matches!(
             error,
-            curios_elab::Error::MatrixUncovered { indexed: true, .. }
+            curios_elab::Error::MatrixUncovered { indices, .. } if !indices.is_empty()
         )
     });
 }
@@ -439,7 +439,7 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
         .by_elaborator_in("/f", |error| {
             matches!(
                 error,
-                curios_elab::Error::MatrixUncovered { indexed: true, .. }
+                curios_elab::Error::MatrixUncovered { indices, .. } if !indices.is_empty()
             )
         });
     }

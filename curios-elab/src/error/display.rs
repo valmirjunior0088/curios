@@ -447,7 +447,10 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
     if !refusal.considered().is_empty() {
         // A counterexample no program is known to take says what the search found, and nothing of the facts themselves.
         let heading = match refusal.conclusion() {
-            Conclusion::Counterexample(_) | Conclusion::Undecided | Conclusion::Equal(_)
+            Conclusion::Counterexample(_)
+            | Conclusion::Undecided
+            | Conclusion::Unvalued
+            | Conclusion::Equal(_)
                 if refusal.absurd() && !refusal.confirmed() =>
             {
                 "the search finds no contradiction among the facts in scope:"
@@ -457,7 +460,9 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             {
                 "the facts in scope do not refute each other:"
             }
-            Conclusion::Counterexample(_) | Conclusion::Undecided if !refusal.confirmed() => {
+            Conclusion::Counterexample(_) | Conclusion::Undecided | Conclusion::Unvalued
+                if !refusal.confirmed() =>
+            {
                 "the search finds no proof from the facts in scope:"
             }
             Conclusion::Equal(_) => "the search finds no proof from the facts in scope:",
@@ -470,6 +475,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             Conclusion::Unsearched
             | Conclusion::Counterexample(_)
             | Conclusion::Undecided
+            | Conclusion::Unvalued
             | Conclusion::Lawless(_) => "it does not follow from the facts in scope:",
         };
         // One fact: the heading, and each fact it heads on a line beneath it.
@@ -561,12 +567,18 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating("the search finds no proof, and no values under which it fails");
             said.stating("it reads a product of unknowns as an unknown of its own");
         }
-        Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Undecided => {}
+        Conclusion::Unsearched
+        | Conclusion::Counterexample(_)
+        | Conclusion::Undecided
+        | Conclusion::Unvalued => {}
     }
     if let Some(Again::RanOut(allowance)) = refusal.again() {
         said.stating(format_args!(
             "asked again with what the arms around it matched as hypotheses, it ran out of the {allowance} units a declaration has for that"
         ));
+    }
+    if let Some(stopped) = refusal.stopped() {
+        stopped_stated(said, stopped, spelling);
     }
 }
 
@@ -2336,13 +2348,13 @@ impl Displayed<'_> {
                 value,
                 beside,
                 more,
-                indexed,
+                indices,
                 refusal,
                 uncomputed,
             } => {
                 f.text("missing arm");
                 f.stating(format_args!("no arm matches `{value}`"));
-                if *indexed {
+                if !indices.is_empty() {
                     f.stating("its indices are not provably impossible at the scrutinee's");
                 }
                 refused(f, refusal, spelling);
@@ -2354,7 +2366,7 @@ impl Displayed<'_> {
                 }
                 if let Some(uncomputed) = uncomputed {
                     uncomputed_said(f, uncomputed, "write an arm for the case", spelling);
-                } else if *indexed {
+                } else if !indices.is_empty() {
                     f.stating(match beside.is_empty() && *more == 0 {
                         true => "write the arm",
                         false => "write the arms",
@@ -2688,6 +2700,7 @@ impl Displayed<'_> {
                 let searched = refusal.as_ref().is_some_and(|refusal| {
                     !refusal.considered().is_empty()
                         || matches!(refusal.conclusion(), Conclusion::Counterexample(values) if !values.is_empty())
+                        || *refusal.conclusion() == Conclusion::Unvalued
                 });
                 let decision = refusal
                     .as_ref()

@@ -164,3 +164,222 @@ fn a_call_stuck_on_a_match_is_read_to_what_the_match_waits_on() {
     }
     untold(&program("S(n)"), "type mismatch");
 }
+
+/// `declared` over `g`, a recursion not shown to end, and `need`, which wants its number below three.
+fn needing(declared: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, List, prove}
+        use /std/Bool/{Holds}
+        let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
+        let past(n: Nat) -> Nat => g(n) + 1;
+        let need(n: Nat, @_: Holds(n < 3)) -> Nat => n;
+        ${declared}
+        /std/print("ran")
+        "#,
+        declared,
+    )
+}
+
+/// A bound that waits on a recursion not shown to end is told of the recursion, in the place of a value for its call, which any number is as much: written at the call, reached through a definition or a `let`'s name, and asked for with no call around it.
+#[test]
+fn a_bound_is_told_of_the_recursion_it_waits_on_and_of_no_value() {
+    for (declared, named) in [
+        (
+            "let used() -> Nat => need(g(0));",
+            "`g` is not shown to end, so nothing unfolds it",
+        ),
+        (
+            "let used() -> Holds(g(0) < 3) => prove();",
+            "`g` is not shown to end, so nothing unfolds it",
+        ),
+        (
+            "let used() -> Nat => need(past(0));",
+            "`past` reaches `g`, which is not shown to end, so nothing unfolds it",
+        ),
+        (
+            "let used() -> Nat => let k = g(0); need(k);",
+            "`g` is not shown to end, so nothing unfolds it",
+        ),
+    ] {
+        let report = error(&needing(declared));
+        assert!(report.contains("undischarged bound"), "{report}");
+        assert!(report.contains(named), "{report}");
+        assert!(!report.contains("failing at"), "{report}");
+        assert!(!report.contains("it fails at"), "{report}");
+    }
+}
+
+/// Inside the recursion's own declaration, where a member stands under a local, its call is no variable a program gives any value: the bound is told of the member and of the calls that go round it, whichever member is written first.
+#[test]
+fn a_bound_inside_a_recursion_is_told_of_the_member_it_waits_on() {
+    let g = "let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end;";
+    let h = "let h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], g(0)) end;";
+    for (first, second) in [(g, h), (h, g)] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, List}
+            ${first}
+            ${second}
+            /std/print("unreachable")
+            "#,
+            first,
+            second,
+        );
+        told(
+            &source,
+            &[
+                "undischarged bound",
+                "`g` is not shown to end, so nothing unfolds it",
+                "or supply it explicitly",
+                "├─ `g` calls `h` here, `n` smaller than `n`; ",
+                "├─ `h` calls `g` here, `n` of no known size; ",
+            ],
+        );
+        assert!(!error(&source).contains("it fails at"));
+    }
+}
+
+/// Beside a variable's, the value the search gives such a call is kept, as the search's and never as sure; and a bound over variables alone fails at values a program takes, and is told of no recursion.
+#[test]
+fn a_bound_over_a_variable_keeps_the_values_it_fails_at() {
+    told(
+        &needing("let used(x: Nat) -> Nat => need(x + g(0));"),
+        &[
+            "the search finds it failing at",
+            "`g` is not shown to end, so nothing unfolds it",
+        ],
+    );
+    untold(
+        &needing("let used(x: Nat) -> Nat => need(x);"),
+        "it fails at `x = 3`",
+    );
+}
+
+/// A bound that waits on a definition a goal is written in is told of the goal, and of no value for the call.
+#[test]
+fn a_bound_is_told_of_the_goal_it_waits_on() {
+    let report = error(&needing(
+        "let held(n: Nat) -> Nat => ?;\nlet used(a: Nat) -> Nat => need(held(a));",
+    ));
+
+    assert!(
+        report.contains("`held` holds a goal, so nothing unfolds it until the goal is filled"),
+        "{report}"
+    );
+    assert!(!report.contains("failing at"), "{report}");
+}
+
+/// An arm left out is told of the recursion its scrutinee's index waits on, and of none where the index is a variable.
+#[test]
+fn a_missing_arm_is_told_of_the_recursion_its_index_waits_on() {
+    let program = |index: &str| {
+        needing(&fill!(
+            r#"
+            induct Vect: (n: Nat) -> Type
+            | nil(): (0)
+            | cons(n: Nat, Nat, Vect(n)): (n + 1)
+            end
+            let used(n: Nat, v: Vect(${index})) -> Nat => match v | nil() => 0 end;
+            "#,
+            index,
+        ))
+    };
+
+    told(
+        &program("g(0)"),
+        &[
+            "missing arm",
+            "its indices are not provably impossible at the scrutinee's",
+            "`g` is not shown to end, so nothing unfolds it",
+            "write the arm",
+        ],
+    );
+    untold(&program("n"), "missing arm");
+}
+
+/// What comes off both sides of a refused comparison stopped neither, two sums that add the call alike or two lists that open or close with it, and what the constructors of a side answer for did not: a successor is no nought and an element no end, whatever the call is worth, and two lists whose first elements are apart are apart whatever follows. None is told of a recursion. Two calls at other arguments, or one an operation reads and does not add, may be one at some value, and are.
+#[test]
+fn a_call_both_sides_add_alike_is_not_told_of() {
+    let program = |this: &str, that: &str| {
+        needing(&fill!(
+            r#"
+            let h(n: Nat) -> List(Nat) => match n | 0 => [] | k + 1 => h(k + 1) end;
+            let used(a: Nat, b: Nat) -> /std/Eq()(${this}, ${that}) => /std/Eq/refl();
+            "#,
+            this,
+            that,
+        ))
+    };
+
+    for (this, that) in [
+        ("g(0) + 1", "g(0) + 2"),
+        ("g(0) + a", "g(0) + b"),
+        ("[..h(0), a]", "[..h(0), b]"),
+        ("[a, ..h(0)]", "[b, ..h(0)]"),
+        ("[a, ..h(0)]", "[b, ..h(1)]"),
+        ("g(0) + a + b", "g(0) + b + a"),
+        ("g(0) + 1", "0"),
+        ("g(0) + 2", "1"),
+        ("[a, ..h(0)]", "[]"),
+        ("[a, b, ..h(0)]", "[a, ..h(0)]"),
+        ("g(0) + a", "g(0)"),
+    ] {
+        untold(&program(this, that), "type mismatch");
+    }
+    for (this, that) in [
+        ("g(0) + 1", "g(1) + 2"),
+        ("g(0) + 1", "2"),
+        ("g(0) < 1", "g(0) < 2"),
+        ("[..h(0), a]", "[..h(1), b]"),
+        ("[a, ..h(0)]", "[a, ..h(1)]"),
+        ("[g(0), ..h(0)]", "[1, ..h(0)]"),
+        ("a + g(0)", "g(0) + a"),
+        ("g(0) + a + b", "g(1) + b + a"),
+    ] {
+        let report = error(&program(this, that));
+        assert!(
+            report.contains("is not shown to end, so nothing unfolds it"),
+            "{this} and {that}: {report}"
+        );
+    }
+}
+
+/// A case left out keeps the values that reach it where its report tells of no recursion in their place: the values are a guard's, and the report looks at the scrutinee's indices.
+#[test]
+fn a_missing_arm_keeps_the_values_that_reach_it() {
+    for (value, holding) in [
+        ("g(x)", "the search finds them all holding at `g(x) = 5`"),
+        ("x", "they all hold at `x = 5`"),
+    ] {
+        untold(
+            &needing(&fill!(
+                r#"
+                let used(x: Nat) -> Nat =>
+                    match (${value} < 9, ${value} < 5) | (true, true) => 1 | (false, _) => 0 end;
+                "#,
+                value,
+            )),
+            holding,
+        );
+    }
+}
+
+/// A goal at a bound is told of the recursion its refusal waits on, and of the calls that go round it, as the bound left out there is; one over a variable, of the value it fails at.
+#[test]
+fn a_goal_at_a_bound_is_told_of_the_recursion_it_waits_on() {
+    let source = needing("let used() -> Holds(g(0) < 3) => ?;");
+    told(
+        &source,
+        &[
+            "`Holds(g(0) < 3)` expected",
+            "`g` is not shown to end, so nothing unfolds it",
+            "├─ `g` calls `g` here, `n` at most `n`; ",
+        ],
+    );
+    assert!(!error(&source).contains("failing at"));
+    untold(
+        &needing("let used(x: Nat) -> Holds(x < 3) => ?;"),
+        "it fails at `x = 3`",
+    );
+}

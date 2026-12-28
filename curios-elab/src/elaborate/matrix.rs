@@ -1400,7 +1400,7 @@ impl<'m> Compiler<'m> {
             return self
                 .unreached(context, mode, |value, uncomputed| Unreached::Uncovered {
                     value,
-                    indexed: false,
+                    indices: Vec::new(),
                     uncomputed,
                 })
                 .map(|(arm, _)| arm);
@@ -2506,7 +2506,7 @@ impl<'m> Compiler<'m> {
         })
     }
 
-    /// The arm of `tag`'s case where no row names it and inversion leaves it possible, closed by the contradiction the facts prove where the arm stands ([`Compiler::unreached`]). Its refusal is the arm's, and says whether the family is indexed, which inversion alone excuses a case of.
+    /// The arm of `tag`'s case where no row names it and inversion leaves it possible, closed by the contradiction the facts prove where the arm stands ([`Compiler::unreached`]). Its refusal is the arm's, and holds the scrutinee's indices, which inversion alone excuses a case by.
     ///
     /// **What the scrutinee's own type states is read through a second name.** In its own arm the scrutinee is typed as its case is ([`NominalSplit::arm`]), so the equation of an `Eq` the unifier leaves standing, `g(n) = g(n) + 1`, is stated by no local there. `second`, the scrutinee bound once more at the type it has where the match stands ([`NominalSplit::second_name`]), states it in the arm's scope, as a reader's `let` does, so one search reads both what the arm states and what the scrutinee was declared at.
     fn unnamed(
@@ -2517,7 +2517,7 @@ impl<'m> Compiler<'m> {
         column: &Column,
         second: Option<&SecondName>,
     ) -> Result<(Atom, InductArm), Error> {
-        let indexed = split.indexed();
+        let indices = split.actual_indices().to_vec();
         context.with_frame(|context| {
             if let Some(second) = second {
                 context.assume(&second.binder, &second.type_);
@@ -2525,7 +2525,7 @@ impl<'m> Compiler<'m> {
             self.entered(context, split, tag, column, |compiler, context, mode| {
                 compiler.unreached(context, mode, |value, uncomputed| Unreached::Uncovered {
                     value,
-                    indexed,
+                    indices,
                     uncomputed,
                 })
             })

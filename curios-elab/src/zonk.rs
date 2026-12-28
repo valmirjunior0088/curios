@@ -1076,7 +1076,7 @@ pub fn report_goals(
             let candidates = context.standing_on(&frames, |context| {
                 // What the procedure said of the goal was made while the goal was tried, so its terms are shown here, as the report's others were where they were read.
                 if let Some(answer) = &mut answer {
-                    answer.show(context);
+                    answer.show(context, goal.held());
                 }
                 let terms = scope
                     .iter_mut()

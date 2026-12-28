@@ -2206,6 +2206,11 @@ impl NominalSplit {
         Ok(matches!(inversion, Invert::Impossible))
     }
 
+    /// The scrutinee's indices, each reduced where the match stands.
+    pub fn actual_indices(&self) -> &[Term] {
+        &self.actual_indices
+    }
+
     /// Whether the family is indexed, which is where inversion may excuse an arm left out.
     pub fn indexed(&self) -> bool {
         !self.actual_indices.is_empty()

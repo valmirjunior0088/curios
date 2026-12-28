@@ -61,7 +61,7 @@ fn a_fill_that_may_be_empty_does_not_clash_with_the_empty_value() {
     .by_elaborator_in("/absurd", |error| {
         matches!(
             error,
-            curios_elab::Error::MatrixUncovered { indexed: true, .. }
+            curios_elab::Error::MatrixUncovered { indices, .. } if !indices.is_empty()
         )
     });
 }

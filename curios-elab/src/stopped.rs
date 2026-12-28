@@ -72,6 +72,35 @@ impl<'l, 's> Look<'l, 's> {
         })
     }
 
+    /// What the bound `bound` comes to a stop at: beneath each side of the equation a decision's bound is, and at its own head where it is none.
+    pub fn of_bound(&mut self, bound: &Term) -> Option<Stop> {
+        let reduced = reduce_forced(self.context, bound.clone()).ok()?;
+        let equality = Global::Authored(self.context.syntax().equality.family.qualifier());
+        match &*reduced {
+            Subterm::InductType(family) if family.name == equality => {
+                family.indices.iter().find_map(|side| self.beneath(side))
+            }
+            _ => self.of(&reduced),
+        }
+    }
+
+    /// [`Look::of`] beneath what `term` builds: in a tuple's fields and a constructor's payload, which a comparison takes apart part by part.
+    pub fn beneath(&mut self, term: &Term) -> Option<Stop> {
+        recurse(|| {
+            let reduced = reduce_forced(self.context, term.clone()).ok()?;
+            let parts = match &*reduced {
+                Subterm::Tuple(tuple) => &tuple.fields,
+                Subterm::Variant(variant) => &variant.payload,
+                _ => return self.of(&reduced),
+            };
+            if !self.read.insert(reduced.clone()) {
+                return None;
+            }
+
+            parts.iter().find_map(|part| self.beneath(part))
+        })
+    }
+
     /// What a comparison refused along `route` stopped at: the outermost pair of it with a side that does. Two calls of one definition are compared by what they are handed, so a pair further in may be apart where the calls would not be, had they unfolded.
     ///
     /// **What comes off both sides stopped neither** ([`uncommon`]): `g(0) + 1` and `g(0) + 2` are apart at any value of `g(0)`, where `g(0) < 1` and `g(0) < 2` are one at some. And a pair its constructors answer for stopped at nothing itself ([`Look::constructed`]).

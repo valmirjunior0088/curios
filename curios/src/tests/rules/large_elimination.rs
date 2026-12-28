@@ -60,9 +60,10 @@ fn two_spellings_of_one_type_forced_on_one_binder_do_not_clash() {
         ),
         ("let _forged: Nat", "let _forged: False"),
     ])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The shared walk pins a binder only where a target is the binder itself, and does not descend into a constructor: at a proposition `Tag/t(0)` and `Tag/t(7)` are one value, so `P(Tag/t(0))` and `P(Tag/t(7))` are one type and `mk(@a)` holds a payload no index recovers. Read through the constructor, `read` would answer `0` and `7` at two calls that convert, `apart` would equate them, and the transport would prove `Holds(7 == 0)`. `curios-analysis`'s `invert::tests::a_binder_under_a_constructor_is_not_pinned` holds the walk at the same target. The control's target is the binder itself, which pins it.

@@ -7,8 +7,8 @@ use {
         Facts, Origin, Rational, Respelling, Split, check, closed_read, names_beneath, says_nothing,
     },
     crate::{
-        Atoms, Binders, Context, Error, HeldFrames, Integral, Monomial, Opened, Polynomial,
-        Reported, Uncomputed, goal_shown, is_prop, locals_outside_spines, normalize,
+        Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
+        Reported, Stop, Stopped, Uncomputed, goal_shown, is_prop, locals_outside_spines, normalize,
         reached_by_name, read_outside_spines, read_through_unnamed, reader_writes, reduce_with,
         synth_neutral, zonk_solved_term_metas,
     },
@@ -43,6 +43,8 @@ pub struct Refusal {
     goal: Option<Box<Reported>>,
     /// What asking again with the facts of the arms as hypotheses came to ([`from_hypotheses`](super::from_hypotheses)), where that was asked of the bound, or of the conjunct of it the refusal is about, which its conjunction is then not asked for.
     again: Option<Again>,
+    /// The definition nothing unfolds that what was asked stopped at, once its report has looked ([`Refusal::look`]).
+    stopped: Option<Box<Stopped>>,
     /// The flow out of the judgment of the bound that concluded with this refusal, where a hearing drew one ([`Held::flow_out`](curios_tracing::Held::flow_out)): what the judgment of the hole the bound leaves ends, reading the refusal beneath itself.
     flow: Option<u64>,
     /// What the report asks past what the search left, until it is made ([`Refusal::show`]): none where the bound was not searched.
@@ -86,6 +88,8 @@ pub enum Conclusion {
     Unsearched,
     /// Every atom a value that satisfies the facts and falsifies the goal, each as its reader writes the two ([`Valued`]): empty where the search read no atom, as a case no fact speaks of.
     Counterexample(Vec<(Reported, Valued)>),
+    /// Values that satisfy the facts and falsify the goal, each of a term nothing unfolds, which any value is one of as much: none is named, and what the terms stopped at is told in their place ([`Refusal::stopped`]).
+    Unvalued,
     /// Two calls the search found values for apart, which a law of the ring holds equal: one function at arguments that are the same or one number by a law. No program takes such values, so none is named.
     Equal(Box<EqualCalls>),
     /// Values that satisfy the facts and falsify the goal, over a product they do not make of its factors': the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value. So too where the search over no product, which would name the atoms' values, ran out of its cap.
@@ -252,6 +256,10 @@ impl Refusal {
         self.again = Some(again);
     }
 
+    pub fn stopped(&self) -> Option<&Stopped> {
+        self.stopped.as_deref()
+    }
+
     pub fn flow(&self) -> Option<u64> {
         self.flow
     }
@@ -274,6 +282,7 @@ impl Refusal {
             && self.conclusion == Conclusion::Unsearched
             && self.conjunct.is_none()
             && !matches!(self.again, Some(Again::RanOut(_)))
+            && self.stopped.is_none()
     }
 
     /// This refusal, of a search whose budget ran out before every fact was read: the values found without them are told of nothing.
@@ -418,6 +427,49 @@ impl Refusal {
                     .chain(spelled.iter_mut().flatten())
                     .chain(valued.iter_mut().map(|(atom, _)| atom))
             }))
+    }
+
+    /// [`Refusal::look`] in what `bound` asks for: the decision it is, or the conjunct of it not proved, where it is one of either.
+    pub(crate) fn look_in(&mut self, context: &mut Context, bound: &Term) {
+        let asked = self
+            .goal()
+            .or(self.conjunct())
+            .map_or(bound, Reported::held)
+            .clone();
+
+        self.look(context, &[bound], |look| look.of_bound(&asked));
+    }
+
+    /// Look for what the judgment stopped at, as `look` asks it, for a report that writes `written`: on the frames the bound was searched on, where a `let`'s name stands for its value, and on a budget of its own, before [`Refusal::show`] asks its questions on them and lets them go.
+    ///
+    /// Told of the refusal and not of what holds it, so that it stands where the values the search found do, ahead of the ways out.
+    pub(crate) fn look(
+        &mut self,
+        context: &mut Context,
+        written: &[&Term],
+        look: impl FnOnce(&mut Look) -> Option<Stop>,
+    ) {
+        let frames = self.asks.as_ref().map(|asks| asks.frames.clone());
+        context.aside_whole(|context| {
+            let ask = |context: &mut Context| {
+                self.stopped =
+                    look(&mut Look::new(context)).map(|stop| Box::new(stop.told(context, written)));
+                // The values go only where the account of what they are values of is told in their place: a case left out is looked at in its indices, and its values may be of a guard's.
+                if self.stopped.is_some()
+                    && let Conclusion::Counterexample(values) = &self.conclusion
+                    && !values.is_empty()
+                    && values
+                        .iter()
+                        .all(|(atom, _)| Look::new(context).of(atom.held()).is_some())
+                {
+                    self.conclusion = Conclusion::Unvalued;
+                }
+            };
+            match &frames {
+                Some(frames) => context.standing_on(frames, ask),
+                None => ask(context),
+            }
+        });
     }
 
     /// Ask what the report asks past what the search left, and show every term the refusal spells as a report shows a term ([`goal_shown`]), the context standing where the report's reader does. A refusal is made while its bound is tried, in an attempt that may be dropped, so both wait for the report that holds it.
@@ -807,7 +859,7 @@ pub enum Answer {
     /// The bound holds, by reduction or from the facts in scope, which are named as a refusal names those it considered.
     Follows(Vec<(Origin, Reported)>),
     /// It does not, and why.
-    Refused(Refusal),
+    Refused(Box<Refusal>),
 }
 
 impl Answer {
@@ -815,7 +867,7 @@ impl Answer {
     pub fn terms(&self) -> impl Iterator<Item = &Reported> {
         let (facts, refusal) = match self {
             Answer::Follows(facts) => (facts.as_slice(), None),
-            Answer::Refused(refusal) => (&[][..], Some(refusal)),
+            Answer::Refused(refusal) => (&[][..], Some(&**refusal)),
         };
         facts
             .iter()
@@ -823,8 +875,8 @@ impl Answer {
             .chain(refusal.into_iter().flat_map(Refusal::terms))
     }
 
-    /// Show every term the answer spells as a report shows a term ([`goal_shown`]), as a refusal's are shown ([`Refusal::show`]).
-    pub(crate) fn show(&mut self, context: &mut Context) {
+    /// Show every term the answer spells as a report shows a term ([`goal_shown`]), as a refusal's are shown ([`Refusal::show`]), once what the answer to `goal` stopped at is looked for ([`Refusal::look_in`]).
+    pub(crate) fn show(&mut self, context: &mut Context, goal: &Term) {
         match self {
             Answer::Follows(facts) => {
                 for (from, statement) in facts {
@@ -833,7 +885,18 @@ impl Answer {
                     }
                 }
             }
-            Answer::Refused(refusal) => refusal.show(context),
+            Answer::Refused(refusal) => {
+                refusal.look_in(context, goal);
+                refusal.show(context);
+            }
+        }
+    }
+
+    /// The definition nothing unfolds that the answer waits on, where it is a refusal that does.
+    pub fn stopped(&self) -> Option<&Stopped> {
+        match self {
+            Answer::Follows(_) => None,
+            Answer::Refused(refusal) => refusal.stopped(),
         }
     }
 
@@ -841,7 +904,7 @@ impl Answer {
     pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         let (facts, refusal): (&mut [(Origin, Reported)], _) = match self {
             Answer::Follows(facts) => (facts.as_mut_slice(), None),
-            Answer::Refused(refusal) => (&mut [][..], Some(refusal)),
+            Answer::Refused(refusal) => (&mut [][..], Some(&mut **refusal)),
         };
         facts
             .iter_mut()
@@ -1126,7 +1189,7 @@ fn confirmed(context: &mut Context, values: &[(Reported, Valued)]) -> Result<boo
             Subterm::Intrinsic(Intrinsic::ByteToNat(_)) => byte_at(value).is_none(),
             _ => character_read(context, term).is_some() && character_at(value).is_none(),
         };
-        if of_none || !any_value(term) {
+        if of_none || !any_value(context, term) {
             let reduced = reduce_with(context, &closed).probed()?;
             if reduced.as_ref().and_then(integer).as_ref() != Some(value) {
                 return Ok(false);
@@ -1146,14 +1209,16 @@ fn confirmed(context: &mut Context, values: &[(Reported, Valued)]) -> Result<boo
     Ok(true)
 }
 
-/// Whether a program may give `term` any value of its type, whatever it gives a term of another spelling: a local, a call or a field of one, the length of a list that is one, and the number of a byte that is one.
-fn any_value(term: &Term) -> bool {
+/// Whether a program may give `term` any value of its type, whatever it gives a term of another spelling: a local that is no member of a recursion being checked, whose calls answer what its body does, a call or a field of one, the length of a list that is one, and the number of a byte that is one.
+fn any_value(context: &Context, term: &Term) -> bool {
     match &**term {
-        Subterm::Var(_) => true,
-        Subterm::Apply(apply) => any_value(&apply.head),
-        Subterm::Proj(proj) => any_value(&proj.head),
-        Subterm::Intrinsic(Intrinsic::ListLen { list, .. }) => any_value(list),
-        Subterm::Intrinsic(Intrinsic::ByteToNat(byte)) => any_value(byte),
+        Subterm::Var(var) => var
+            .as_free()
+            .is_some_and(|local| !context.is_recursive_member(local)),
+        Subterm::Apply(apply) => any_value(context, &apply.head),
+        Subterm::Proj(proj) => any_value(context, &proj.head),
+        Subterm::Intrinsic(Intrinsic::ListLen { list, .. }) => any_value(context, list),
+        Subterm::Intrinsic(Intrinsic::ByteToNat(byte)) => any_value(context, byte),
         _ => false,
     }
 }

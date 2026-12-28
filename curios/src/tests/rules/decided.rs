@@ -77,7 +77,7 @@ fn a_guard_serves_the_equation_it_decides() {
             "| true => match h end | false => 0 end",
         )])
         .by_elaborator_in("/at", |error| {
-            matches!(error, Error::MatrixUncovered { value, indexed: true, .. } if value == "refl()")
+            matches!(error, Error::MatrixUncovered { value, indices, .. } if !indices.is_empty() && value == "refl()")
         });
 }
 

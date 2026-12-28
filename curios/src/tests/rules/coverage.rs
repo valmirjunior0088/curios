@@ -26,9 +26,10 @@ fn an_elimination_must_enumerate_its_constructors() {
         b"5",
     )
     .refused(&[("            | none() => 0\n", "")])
-    .by_elaborator_in("/f", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: false, .. })
-    });
+    .by_elaborator_in(
+        "/f",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if indices.is_empty()),
+    );
 }
 
 // An index pair is impossible only where no value meets it: a truncated difference is zero wherever its subtrahend is at least its minuend, so `x - y` against `0` is no clash. The control's index is a successor, which no value meets zero at.
@@ -46,9 +47,10 @@ fn a_truncated_difference_against_zero_is_no_clash() {
         b"0",
     )
     .refused(&[("Eq()(x + 1, 0)", "Eq()(x - y, 0)")])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // The same over the free monoid: a concatenation of chunks is empty wherever every chunk is, so `[..xs, ..xs]` against `[]` is no clash. The control opens with an element, which no value leaves empty.
@@ -66,9 +68,10 @@ fn a_concatenation_of_chunks_against_the_empty_list_is_no_clash() {
         b"0",
     )
     .refused(&[("[1, ..xs]", "[..xs, ..xs]")])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // `j + j` is `0` at `j = 0` and a successor everywhere else, so neither case's target clashes with it and each arm is written. `curios_cert`'s `recheck::case_tests` puts the module to the certifier under this name, with `j + 1` as the control a clash excuses. The control writes both arms where `j + j` may meet either target.
@@ -94,9 +97,10 @@ fn an_arm_absent_where_a_sum_may_meet_its_target_is_refused() {
     .refused(&[(" | succ(k) => 1", ""), ("| zero() => 2 ", "")]);
 
     for at in ["/only_zero", "/only_succ"] {
-        refusals.by_elaborator_in(at, |error| {
-            matches!(error, Error::MatrixUncovered { indexed: true, .. })
-        });
+        refusals.by_elaborator_in(
+            at,
+            |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+        );
     }
 }
 
@@ -165,9 +169,10 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
         "/chunks",
         "/fill",
     ] {
-        refusals.by_elaborator_in(at, |error| {
-            matches!(error, Error::MatrixUncovered { indexed: true, .. })
-        });
+        refusals.by_elaborator_in(
+            at,
+            |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+        );
     }
 }
 
@@ -231,9 +236,10 @@ fn two_lists_of_proofs_that_irrelevance_holds_one_do_not_clash() {
             "let forged: False = absurd(Ix/mk());",
         ),
     ])
-    .by_elaborator_in("/absurd", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: true, .. })
-    });
+    .by_elaborator_in(
+        "/absurd",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+    );
 }
 
 // Two `List` literals of one length are as many positions as a tuple's fields, so a definite clash at one element is a clash of the two, and two literals whose lengths differ clash whatever their elements: the empty match is excused at an element, a length and an element beside a shared one. The control is `two_lists_of_proofs_that_irrelevance_holds_one_do_not_clash`, where the elements are two of a proposition's constructors.
@@ -313,9 +319,10 @@ fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
     for at in [
         "/swapped", "/mixed", "/open", "/spread", "/window", "/twice", "/bytes",
     ] {
-        refusals.by_elaborator_in(at, |error| {
-            matches!(error, Error::MatrixUncovered { indexed: true, .. })
-        });
+        refusals.by_elaborator_in(
+            at,
+            |error| matches!(error, Error::MatrixUncovered { indices, .. } if !indices.is_empty()),
+        );
     }
 }
 
@@ -339,7 +346,7 @@ fn a_successor_no_arm_writes_is_refused() {
     .refused(&[("            | m + 1 => m\n", "")])
     .by_elaborator_in(
         "/f",
-        |error| matches!(error, Error::MatrixUncovered { value, indexed: false, .. } if value == "1"),
+        |error| matches!(error, Error::MatrixUncovered { value, indices, .. } if indices.is_empty() && value == "1"),
     );
 }
 
@@ -361,9 +368,10 @@ fn a_string_dispatch_is_covered_only_by_a_final_arm() {
         b"1",
     )
     .refused(&[("            | _ => 1\n", "")])
-    .by_elaborator_in("/f", |error| {
-        matches!(error, Error::MatrixUncovered { indexed: false, .. })
-    });
+    .by_elaborator_in(
+        "/f",
+        |error| matches!(error, Error::MatrixUncovered { indices, .. } if indices.is_empty()),
+    );
 }
 
 // A character's literal dispatches as its code point, so over a `Nat` `'a'` and `97` are one case, and the arm written second is one no value reaches: the dispatch takes the first arm at `97`, and a duplicate check that told the two spellings apart would leave a reader an arm the compiled match never takes. The control writes `98`, another case.
@@ -505,7 +513,7 @@ fn a_constructor_the_facts_refute_is_left_unwritten() {
     )
     .refused(&[(", @q: Holds(Option/is_some(o))", "")])
     .by_elaborator_in("/unwrap", |error| {
-        matches!(error, Error::MatrixUncovered { value, indexed: false, .. } if value == "none()")
+        matches!(error, Error::MatrixUncovered { value, indices, .. } if indices.is_empty() && value == "none()")
     });
 }
 
@@ -550,7 +558,7 @@ fn a_case_its_scrutinees_own_type_refutes_is_left_unwritten() {
     )
     .refused(&[("Eq()(g(n), g(n) + 1)", "Eq()(g(n), g(n + 1))")])
     .by_elaborator_in("/never", |error| {
-        matches!(error, Error::MatrixUncovered { value, indexed: true, .. } if value == "refl()")
+        matches!(error, Error::MatrixUncovered { value, indices, .. } if !indices.is_empty() && value == "refl()")
     });
 }
 
@@ -659,9 +667,10 @@ fn a_case_a_guard_around_it_decided_is_left_unwritten() {
             ),
         ),
     ] {
-        program.refused(&[edit]).by_elaborator_in(at, |error| {
-            matches!(error, Error::MatrixUncovered { indexed: false, .. })
-        });
+        program.refused(&[edit]).by_elaborator_in(
+            at,
+            |error| matches!(error, Error::MatrixUncovered { indices, .. } if indices.is_empty()),
+        );
     }
 }
 
@@ -1267,11 +1276,10 @@ fn an_arm_a_value_computes_past_is_left_unwritten() {
         ),
         ("/empty", "| none() => n", "| some(y) => y"),
     ] {
-        program
-            .refused(&[(written, wrong)])
-            .by_elaborator_in(at, |error| {
-                matches!(error, Error::MatrixUncovered { indexed: false, .. })
-            });
+        program.refused(&[(written, wrong)]).by_elaborator_in(
+            at,
+            |error| matches!(error, Error::MatrixUncovered { indices, .. } if indices.is_empty()),
+        );
     }
     program
         .refused(&[("m, 1 < 2 => m", "m, 1 < m => m")])
@@ -1419,9 +1427,10 @@ fn a_known_case_is_left_unwritten_beside_other_columns() {
         ("/ahead", ("(1 < n, m)", "(2 < n, m)")),
         ("/after", ("(m, 1 < n)", "(m, 2 < n)")),
     ] {
-        program.refused(&[edit]).by_elaborator_in(at, |error| {
-            matches!(error, Error::MatrixUncovered { indexed: false, .. })
-        });
+        program.refused(&[edit]).by_elaborator_in(
+            at,
+            |error| matches!(error, Error::MatrixUncovered { indices, .. } if indices.is_empty()),
+        );
     }
     program
         .refused(&[("(k, _), 1 < n", "(k, _), 2 < n")])
@@ -1595,11 +1604,10 @@ fn an_arm_a_value_is_known_not_at_is_left_unwritten() {
             "match p | some(k) => k end",
         ),
     ] {
-        program
-            .refused(&[(written, wrong)])
-            .by_elaborator_in(at, |error| {
-                matches!(error, Error::MatrixUncovered { indexed: false, .. })
-            });
+        program.refused(&[(written, wrong)]).by_elaborator_in(
+            at,
+            |error| matches!(error, Error::MatrixUncovered { indices, .. } if indices.is_empty()),
+        );
     }
 }
 
@@ -1630,8 +1638,9 @@ fn a_case_a_catch_all_or_an_equation_leaves_out_is_still_written() {
             ("| some(y) => y | none() => 9 end", "| some(y) => y end"),
         ),
     ] {
-        program.refused(&[edit]).by_elaborator_in(at, |error| {
-            matches!(error, Error::MatrixUncovered { indexed: false, .. })
-        });
+        program.refused(&[edit]).by_elaborator_in(
+            at,
+            |error| matches!(error, Error::MatrixUncovered { indices, .. } if indices.is_empty()),
+        );
     }
 }

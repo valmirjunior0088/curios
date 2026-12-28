@@ -233,7 +233,7 @@ fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
             match entail(context, goal_type, &reduced)? {
                 Entailed::Proved(_) => {}
                 Entailed::Refused(refused) if !refused.is_silent() => {
-                    return Ok(Some(Answer::Refused(refused)));
+                    return Ok(Some(Answer::Refused(Box::new(refused))));
                 }
                 Entailed::Refused(_) => return Ok(None),
             }
