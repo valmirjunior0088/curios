@@ -284,9 +284,9 @@ fn a_source_reads_each_file_once() {
     }
 }
 
-/// An entry program's own text is logged as read however the source it is opened with is made ready: an overlay laid over it, one that holds the entry or one that does not, takes back what the source read and never that, since the program is compiled from it and an edit of it is told by nothing else.
+/// An entry program's own text is listed as read however the source it is opened with is made ready: an overlay laid over it, one that holds the entry or one that does not, takes back what the source read and never that, since the program is compiled from it and an edit of it is told by nothing else.
 #[test]
-fn an_overlay_leaves_the_entrys_own_text_logged() {
+fn an_overlay_leaves_the_entrys_own_text_listed() {
     let root = tree(
         "memo-entry",
         &[

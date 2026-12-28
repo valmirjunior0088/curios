@@ -78,8 +78,8 @@ enum Base {
 
 /// The file a mount's own namespace is declared in, by who reads it.
 enum Header {
-    /// The entry program's, which its caller parsed as the program it is ([`Entrypoint`](curios_surface::Entrypoint)) and this source never reads: named for which program the unit is.
-    InHand(PathBuf),
+    /// The entry program's, with the text its caller parsed as the program it is ([`Entrypoint`](curios_surface::Entrypoint)): this source never reads it, and lists it as read whatever overlay it is given.
+    InHand(PathBuf, Arc<Source>),
     /// Read through this source, as every file below it is.
     Read(PathBuf),
 }
@@ -88,14 +88,14 @@ impl Header {
     /// The file, whoever reads it.
     fn file(&self) -> &Path {
         match self {
-            Header::InHand(file) | Header::Read(file) => file,
+            Header::InHand(file, _) | Header::Read(file) => file,
         }
     }
 
     /// The file, where this source is what reads it.
     fn read(&self) -> Option<&Path> {
         match self {
-            Header::InHand(_) => None,
+            Header::InHand(..) => None,
             Header::Read(file) => Some(file),
         }
     }
@@ -107,14 +107,14 @@ impl RootSource {
         Self::over(vec![(root_mount(), Base::Supplied(BTreeMap::new()))])
     }
 
-    /// The entry program written in `header`, its own modules beside it: `mod util` in `<dir>/main.crs` reads `<dir>/util.crs`.
+    /// The entry program written in `header`, its own modules beside it: `mod util` in `<dir>/main.crs` reads `<dir>/util.crs`. `source` is the text that was parsed as the program.
     ///
-    /// `header` is never read — the entry's own body is its [`Entrypoint`](curios_surface::Entrypoint), which the caller already has — so the path is here for the directory it names and to say which program this is ([`headers`](Self::headers)), and an entrypoint parsed from a string can still be given one.
-    pub fn entry(header: &Path) -> Self {
+    /// `header` is never read — the entry's own body is its [`Entrypoint`](curios_surface::Entrypoint), which the caller already has — so its text is held here, where nothing takes it from the list of what was read ([`reads`](Self::reads)): a cabinet that verifies a unit against what it was compiled from tells one text of a program from the next by it alone. It is the text that was parsed, never a re-read of the path, which races an edit landing between the parse and the digest and records newer text against an older artifact.
+    pub(crate) fn entry(header: &Path, source: &Arc<Source>) -> Self {
         Self::over(vec![(
             root_mount(),
             Base::Disk {
-                header: Header::InHand(header.to_path_buf()),
+                header: Header::InHand(header.to_path_buf(), Arc::clone(source)),
                 directory: Self::namespace_of(header),
                 package: None,
             },
@@ -124,18 +124,6 @@ impl RootSource {
     /// The directory a unit's root reads its modules from: the one `header` sits in, so `mod util` in `<dir>/main.crs` reads `<dir>/util.crs`. A module below the root reads its own from its stem directory, which the qualifier spells below this one.
     pub fn namespace_of(header: &Path) -> PathBuf {
         header.parent().unwrap_or(Path::new(".")).to_path_buf()
-    }
-
-    /// [`entry`](Self::entry) for an entry whose text is in hand: `source` is what was parsed from `header`, and is logged as read.
-    ///
-    /// The header is never read through this source, so nothing else would log it, and a cabinet that verifies a unit against what it was compiled from finds the entry's own text among them only if it is put there: the text that was parsed, never a re-read of the path, which races an edit landing between the parse and the digest and records newer text against an older artifact.
-    pub(crate) fn opened(header: &Path, source: &Arc<Source>) -> Self {
-        let unit = Self::entry(header);
-        unit.reads
-            .borrow_mut()
-            .insert(header.to_path_buf(), Arc::clone(source));
-
-        unit
     }
 
     /// A unit mounted at `prefix`, declared in `header` and holding its modules under `directory`: a root's is [`namespace_of`](Self::namespace_of) its header.
@@ -297,25 +285,24 @@ impl RootSource {
     /// This source with `overlay` consulted before the disk on every read, and before what an overlay it was given earlier holds.
     pub fn with_overlay(self, overlay: Overlay) -> Self {
         let overlay = overlay.over(&self.overlay);
-        // What this source read before may stand under another text, and is read again. The entry program's own text it never read: the caller parsed it and is compiled from it, and with nothing logged for it a cabinet would answer the next text of the program by what this one came to.
-        let reads = self
-            .reads
-            .take()
-            .into_iter()
-            .filter(|(path, _)| self.in_hand(path))
-            .collect::<BTreeMap<_, _>>();
 
         Self {
             overlay,
-            reads: RefCell::new(reads),
+            // What was read before may stand under another text, and is read again.
+            reads: RefCell::default(),
+            kept: RefCell::default(),
             ..self
         }
     }
 
-    /// Whether the file at `path` is the entry program's, whose text the caller has in hand ([`Header::InHand`]).
-    fn in_hand(&self, path: &Path) -> bool {
-        self.bases.iter().any(|(_, base)| {
-            matches!(base, Base::Disk { header: Header::InHand(file), .. } if file == path)
+    /// The entry program's file and its text, where this source is an entry's ([`Header::InHand`]).
+    fn in_hand(&self) -> Option<(&PathBuf, &Arc<Source>)> {
+        self.bases.iter().find_map(|(_, base)| match base {
+            Base::Disk {
+                header: Header::InHand(file, source),
+                ..
+            } => Some((file, source)),
+            _ => None,
         })
     }
 
@@ -350,11 +337,12 @@ impl RootSource {
     ///
     /// Keyed by the path each was read as, which within one source is its mount's directory and the module's segments, so each module is an entry: two modules that are one file through a link are two reads, each under the name its package gives it, and a record that held the file once would go on believing a unit after the link became a file of its own. What outlives the process holds each by its name (`curios_unit::recorded`), so a project moved keeps its records.
     pub fn reads(&self) -> Vec<(PathBuf, Arc<Source>)> {
-        self.reads
-            .borrow()
-            .iter()
-            .map(|(path, source)| (path.clone(), Arc::clone(source)))
-            .collect()
+        let mut reads = self.reads.borrow().clone();
+        if let Some((file, source)) = self.in_hand() {
+            reads.insert(file.clone(), Arc::clone(source));
+        }
+
+        reads.into_iter().collect()
     }
 
     /// The file each mount's own namespace is declared in, an entry's among them though its caller reads it: with the prefixes claimed, which unit this source is. None for a mount supplied already parsed, so a source with none has nothing on disk.
@@ -423,6 +411,12 @@ impl RootSource {
 
     /// The source this one read at `path` before, which it is answered by from then on: **a source reads each file once**, so all that is made from it is made from one text, the one [`RootSource::reads`] lists, whenever the file is saved.
     fn first_read(&self, path: &Path) -> Option<Arc<Source>> {
+        if let Some((file, source)) = self.in_hand()
+            && file.as_path() == path
+        {
+            return Some(Arc::clone(source));
+        }
+
         self.reads.borrow().get(path).cloned()
     }
 

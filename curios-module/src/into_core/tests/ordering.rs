@@ -82,14 +82,8 @@ fn an_entry_reads_its_modules_beside_it_and_a_module_from_its_stem_directory() {
     // What a stem directory of the entry's would hold, which nothing may resolve to.
     write_module(&base, "main/A.crs", "pub let wrong : Type = Type;");
 
-    let entrypoint = r#"
-        pub mod A
-        pub mod B
-        A/y
-        "#
-    .parse::<Entrypoint>()
-    .unwrap();
-    let loader = RootSource::entry(&base.join("main.crs"));
+    write_module(&base, "main.crs", "pub mod A\npub mod B\nA/y\n");
+    let (entrypoint, loader, _) = open_entrypoint(&base.join("main.crs"), None).unwrap();
 
     into_core(&entrypoint, &loader, syntax()).unwrap();
 }

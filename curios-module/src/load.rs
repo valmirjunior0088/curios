@@ -51,7 +51,7 @@ fn read_entrypoint(
 ///
 /// The pairing is the point: `read_entrypoint` leaves a parsed entrypoint's file-backed `mod` declarations unresolved, and every caller that opens a file then has to know which `RootSource` goes with it. That is one answer, not a caller's choice, so it lives beside the two calls it makes.
 ///
-/// **The loader logs the entry's own header as read, from the text parsed here.** A `RootSource` logs what it resolves, and the entry's header is deliberately never resolved through it — the caller already has the body — so it is logged where the two are paired (`RootSource::opened`), and a cache that verifies a compilation against what it read finds the entry among the rest. It must be *this* text rather than a re-read of the path: re-reading races an edit landing between the parse and the digest, and records newer text against an older artifact, which is the one direction that admits stale. The source comes back too, for a caller that files what the whole program compiled to.
+/// **The loader holds the entry's own text, the one parsed here** (`RootSource::entry`), and lists it among what was read. A `RootSource` logs what it resolves, and the entry's header is deliberately never resolved through it — the caller already has the body — so its text is held where the two are paired, and a cache that verifies a compilation against what it read finds the entry among the rest. It must be *this* text rather than a re-read of the path: re-reading races an edit landing between the parse and the digest, and records newer text against an older artifact, which is the one direction that admits stale. The source comes back too, for a caller that files what the whole program compiled to.
 pub fn open_entrypoint(
     path: &Path,
     package: Option<&PackageRoot>,
@@ -63,7 +63,7 @@ pub fn open_entrypoint(
 
 /// The loader of the entry at `path`, its text `source`, read for `package` where a package declares it.
 fn opened(path: &Path, source: &Arc<Source>, package: Option<&PackageRoot>) -> RootSource {
-    let loader = RootSource::opened(path, source);
+    let loader = RootSource::entry(path, source);
 
     match package {
         Some(package) => loader.reading_for(package.clone()),
@@ -84,7 +84,7 @@ pub fn supply_entrypoint(
     Ok((entrypoint, RootSource::none(), source))
 }
 
-/// The module `loader` holds at the compilation root, as the entry of the program that runs its tests: its items, closed by [`Entrypoint::trivial`]'s term, which the tests' own tail takes the place of. `loader` is the module's own source, so its header is logged as read and its `mod` lines resolve where the module's do.
+/// The module `loader` holds at the compilation root, as the entry of the program that runs its tests: its items, closed by [`Entrypoint::trivial`]'s term, which the tests' own tail takes the place of. `loader` is the module's own source, so its header is listed as read and its `mod` lines resolve where the module's do.
 pub fn module_entrypoint(loader: &RootSource) -> Result<Entrypoint, Error> {
     Ok(Entrypoint {
         module: loader.load(&Qualifier::empty())?,
