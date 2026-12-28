@@ -1807,19 +1807,26 @@ impl Changed {
         for place in &items {
             visited.visit(&definitions.items, *place);
         }
-        // A declaration the baseline holds, now stored ahead of one it read, is no adoption a walk in the module's order makes: in its turn what it read is not settled yet, so it is asked, as that walk would ask it.
-        visited.visit_ahead(
-            &definitions.items,
-            places,
-            touched.iter().copied(),
-            |name| {
-                baseline
-                    .certification
-                    .reads(name)
-                    .into_iter()
-                    .flat_map(|reads| reads.signatures.iter().chain(&reads.bodies).copied())
-            },
-        );
+        // A declaration the baseline holds, now stored ahead of one it read, is no adoption a walk in the module's order makes: in its turn what it read is not settled yet, so it is asked, as that walk would ask it. Either of the two may be the one that moved, so whoever read what stands at a place that changed is asked with it, where the item there is the baseline's own: the readers of any other are visited with it.
+        let mut moved = touched.clone();
+        for name in touched
+            .difference(&items)
+            .flat_map(|place| definitions.items.names(*place))
+        {
+            let readers = read_by.signature(&name).iter().chain(read_by.body(&name));
+            moved.extend(
+                readers
+                    .filter_map(|reader| places.place(reader))
+                    .map(|place| place.item()),
+            );
+        }
+        visited.visit_ahead(&definitions.items, places, moved, |name| {
+            baseline
+                .certification
+                .reads(name)
+                .into_iter()
+                .flat_map(|reads| reads.signatures.iter().chain(&reads.bodies).copied())
+        });
         if !globals.settled() {
             let foreign = read_by
                 .names()

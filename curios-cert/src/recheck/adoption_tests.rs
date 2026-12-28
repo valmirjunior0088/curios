@@ -99,6 +99,40 @@ fn a_walk_over_a_version_files_what_a_walk_over_every_declaration_files() {
     );
 }
 
+/// A declaration is judged again where one it read has moved past it, neither of the two edited: it names what its order leaves unbound, as a walk over every declaration finds. Moved to where its reader still comes after it, the same declaration leaves the reader adopted.
+#[test]
+fn a_declaration_whose_read_moved_past_it_is_judged_again() {
+    let baseline = versioned(written());
+    let certification = walked(&baseline).certification().clone();
+    let relocated = |after: &str| {
+        let places = Places::of(&baseline);
+        let [moved, after] = ["identity", after].map(|name| {
+            let place = places.place(&global(name));
+            place.expect("the module declares the name").item()
+        });
+        let mut items = baseline.items.clone();
+        let place = items.relocate(moved, Some(after));
+        assert!(place.is_some(), "a place lies between the two");
+
+        Definitions { items }
+    };
+    let refused = |rechecked: Rechecked<Definitions>| {
+        rechecked
+            .refusals()
+            .iter()
+            .map(|refusal| refusal.name)
+            .collect::<Vec<_>>()
+    };
+
+    for (after, unbound) in [("five", vec![Some(global("five"))]), ("alias", Vec::new())] {
+        let edited = relocated(after);
+        let whole = fixture_certified(&edited, BUDGET, &Globals::default());
+        assert_eq!(refused(whole), unbound, "every declaration, after {after}");
+        let over = walked_over(&edited, &baseline, &certification);
+        assert_eq!(refused(over), unbound, "over the baseline, after {after}");
+    }
+}
+
 /// A declaration a recompile writes under a name a unit in scope declares is refused for the name over a baseline, as over every declaration, though the unit in scope is the one the baseline's walk read: `three` respelled as the environment's `shadowed`, the baseline's other declarations shared.
 #[test]
 fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
