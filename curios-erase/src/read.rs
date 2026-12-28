@@ -32,15 +32,17 @@ pub fn erased(
         Ok(half) => return Ok(Some(half)),
         Err(refusal) => refusal,
     };
-    let unreached = refusal.refusal().is_none()
-        && reader
-            .contradicts()
-            .map_err(|refusal| Error::reading(type_, refusal))?;
-
-    match unreached {
+    match refusal.refusal().is_none() && unreached(reader, type_)? {
         true => Ok(None),
         false => Err(Error::reading(type_, refusal)),
     }
+}
+
+/// Whether no run comes where `reader` stands, the facts of the arms around it contradicting (`Reader::contradicts`), asked for `term`, which is read there.
+pub fn unreached(reader: &mut Reader, term: &curios_core::Term) -> Result<bool, Error> {
+    reader
+        .contradicts()
+        .map_err(|refusal| Error::reading(term, refusal))
 }
 
 /// Open the next entry of `walk` with a fresh binder assumed at `domain`, and hand the binder back.

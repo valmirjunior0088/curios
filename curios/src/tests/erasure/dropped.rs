@@ -311,6 +311,45 @@ fn a_value_whose_type_an_arms_facts_contradict_is_kept() {
     }
 }
 
+/// In an arm whose facts contradict, a proposition accepted outside it may be data: where `n` is `0`, `g(n)` is both `true` and `false`, so `D` is at `Prop` around the arm and at `Type` in it, and what is read there of a proof at `D` is read as a value. Erasure dropped the proof, a field of a structure, and one that is a function. No run enters the arm, and the read ends it. The control asks `g(1)`, which contradicts nothing.
+#[test]
+fn a_proof_an_arms_facts_contradict_into_data_is_read_by_no_run() {
+    for (type_, read) in [
+        ("Beside(D)", "d.proof"),
+        ("Beside((x: Nat) -> Pick(D, x))", "d.proof(0)"),
+    ] {
+        for asked in ["0", "1"] {
+            let source = fill!(
+                r#"
+                use /std/{Nat, Bool}
+                use /std/Bool/{True}
+                let Sorted(b: Bool) -> Type => match b | true => Prop | false => Type end;
+                let Pick(P: Prop, x: Nat) -> Prop => match x | 0 => P | _ + 1 => True end;
+                struct Beside(P: Prop): Type { proof: P, at: Nat }
+                let read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n))) -> Nat =>
+                    match g(n)
+                    | false => 0
+                    | true =>
+                        let used(d: ${type_}) -> Nat =>
+                            match g(${asked})
+                            | true => 2
+                            | false => match n | 0 => let held: D = ${read}; 3 | _ + 1 => 4 end
+                            end;
+                        let _used = used;
+                        1
+                    end;
+                /std/print(Nat/to_str(read((_) => true, 5, True)))
+                "#,
+                type_,
+                asked,
+                read
+            );
+
+            assert_eq!(run(&source), b"1", "{source}");
+        }
+    }
+}
+
 /// Facts contradict through what a definition computes, and where an arm's solution leaves a fact no variable, as well as at one scrutinee: `once(g, n)` is `0` in one arm and `n + 1` where another says `g(n)` is `false`, and `n == 3` is `true` in one and computes to `false` where `n` is `0`. Each control takes the case that contradicts nothing.
 #[test]
 fn a_value_whose_type_facts_contradict_through_a_computation_is_kept() {

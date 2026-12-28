@@ -491,10 +491,9 @@ impl<'s> Eraser<'s> {
             }) => {
                 let row =
                     self.struct_row(context, self.named(*name, Sorts::of(&universes.qualities)))?;
-                assert!(
-                    !row.mask[index],
-                    "erase: a field the declaration drops is a proof or a type, read by no value"
-                );
+                if row.mask[index] {
+                    return Outcome::read_of_a_proof(context, head);
+                }
                 (row.schema, row.relevant_before(index))
             }
             _ => unreachable!("erase: projected a non-tuple/struct"),

@@ -4,7 +4,9 @@
 
 use {
     super::{Eraser, Hidden, Readings},
-    crate::{AtSorts, Environment, ErasedItem, Error, Export, Sorts, binder_shape, emitted},
+    crate::{
+        AtSorts, Environment, ErasedItem, Error, Export, Sorts, binder_shape, emitted, unreached,
+    },
     curios_cert::Reader,
     curios_common::{Keyed, Plicity, SyntaxRegistry, recurse},
     curios_core::{Bound, Build},
@@ -16,6 +18,23 @@ use {
 pub enum Outcome {
     Emitted(curios_anf::Atom),
     Diverged(curios_anf::Terminator),
+}
+
+impl Outcome {
+    /// What a value read out of `dropped` is, a proof erasure holds nothing of: the end of its block, since no run comes there.
+    ///
+    /// Of a type at one sort, what is read of a proof is a proof, which no walk reaches ([`Eraser::kept_operand`]). Where the facts of the arms around the read contradict, a type that is a proposition outside them may be data within them, and the same read is walked as a value. Where they do not contradict it is a defect.
+    pub fn read_of_a_proof(
+        context: &mut Reader,
+        dropped: &curios_core::Term,
+    ) -> Result<Self, Error> {
+        assert!(
+            unreached(context, dropped)?,
+            "erase: a value is read of a proof, which erasure drops, where a run may come"
+        );
+
+        Ok(Self::Diverged(curios_anf::Terminator::Unreachable))
+    }
 }
 
 /// How one item's erasure reads the erased form of another: by a name the other declares, at the sorts it is read at.
