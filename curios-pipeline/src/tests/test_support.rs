@@ -666,7 +666,7 @@ pub fn keeps_lowered(baseline: &Unit, unit: &Unit, name: &str) -> bool {
             .lowered(&declared)
         {
             Some(Item::Def(definition)) => definition.body.clone(),
-            _ => panic!("{name} is a let item of the unit"),
+            _ => panic!("{name} is a `def` of the unit"),
         }
     };
     let (before, after) = (body(baseline), body(unit));
@@ -712,7 +712,7 @@ pub fn placed(unit: &Unit, name: &str) -> Vec<(usize, String)> {
             }
             _ => None,
         })
-        .unwrap_or_else(|| panic!("{name} is a let item of the unit"));
+        .unwrap_or_else(|| panic!("{name} is a `def` of the unit"));
     let mut extents = Vec::new();
     for term in [&definition.type_, &definition.body] {
         term.walk(

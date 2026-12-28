@@ -8,7 +8,7 @@ fn a_documentation_comment_attaches_to_the_declaration_below_it() {
     let source = "--- Doubles.\n---\n--- Twice, that is.\n\n-- plain\npub def double(n: Nat) -> Nat => n + n;";
     let module = source.parse::<Module>().unwrap();
     let TopItem::Def(definition) = &module.items[0] else {
-        panic!("expected a let item");
+        panic!("expected a `def`");
     };
     let doc = definition.doc.as_ref().expect("documented");
     assert_eq!(doc.lines, ["Doubles.", "", "Twice, that is."]);
@@ -67,7 +67,7 @@ fn a_documentation_comment_attaches_to_a_module_a_witness_a_foreign_and_a_def() 
     };
     assert_eq!(foreign.doc.as_ref().unwrap().lines, ["Ticks."]);
     let TopItem::Def(definition) = &module.items[3] else {
-        panic!("expected a let item");
+        panic!("expected a `def`");
     };
     assert_eq!(definition.doc.as_ref().unwrap().lines, ["The other."]);
 }
