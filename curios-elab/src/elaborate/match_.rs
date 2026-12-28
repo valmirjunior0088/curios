@@ -545,7 +545,7 @@ fn known<C: PartialEq>(
 
 /// The case a scrutinee nothing is read of ([`read_case`]) comes to, where its match leaves a case to no arm, `uncovered`: by the reduction the report of an arm never taken asks by ([`comes_to`]). Not asked of a local that no guard around the match can be on ([`is_itself`]).
 ///
-/// **A match with every arm written reduces nothing for it at a declaration's first attempt**, and is noted. Where the declaration is a recursion not shown to end, it is attempted again with those computed too ([`WrittenAs::Computed`]), if one of them comes to a case ([`other_ways`]): the arm of `wrap(k)` at `some(j)` then names `k`, which is below `k + 1`, where `j` is below nothing. Each is then computed as it was asked, on an allowance of its own ([`comes_to_soon`]), and one that takes more stands.
+/// **A match with every arm written reduces nothing for it at a declaration's first attempt**, and is noted. Where the declaration is a recursion not shown to end, or is refused, it is attempted again with those computed too ([`WrittenAs::Computed`]), if one of them comes to a case ([`other_ways`]): the arm of `wrap(k)` at `some(j)` then names `k`, which is below `k + 1`, where `j` is below nothing. Each is then computed as it was asked, on an allowance of its own ([`comes_to_soon`]), and one that takes more stands.
 ///
 /// **Each part is to stand for itself** ([`stands_for_itself`]), as one that is read is. Over `some(half(n))` the match stands and every arm is written: with it gone, `half(n)` would be run again wherever the arm names it.
 ///
@@ -605,7 +605,7 @@ fn computed_case<C: PartialEq>(
     }))
 }
 
-/// The ways the second matches of the attempt under way could be written otherwise, in the order a recursion not shown to end is attempted in them: none where each would write what the attempt wrote. `ran_out` is raised where the budget is why a scrutinee was not computed, whose match is then taken for one that stands.
+/// The ways the second matches of the attempt under way could be written otherwise, in the order they are attempted in: none where each would write what the attempt wrote. `ran_out` is raised where the budget is why a scrutinee was not computed, whose match is then taken for one that stands.
 ///
 /// **Apart, where a match on a variable was written at another term's names**, or would be were the variable computed: a call may then hand on a name below the variable. **Computed, where a match left standing would be its arm were its scrutinee computed** ([`computed_case`]): a call may then hand on the part, `k` for the `j` of `match wrap(k) | some(j)`.
 ///

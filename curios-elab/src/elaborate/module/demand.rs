@@ -22,20 +22,19 @@ pub use ahead::{Ahead, DEMAND_OVERTAKEN, DEMAND_TAKEN, Helping};
 
 use {
     super::{
-        Elaborated, Holding, ItemMark, ItemStamp, Poison, Recursions, Survivors,
+        CameTo, Elaborated, Holding, ItemMark, ItemStamp, Poison, Recursions, Survivors, Turns,
         elaborate_module_item, withhold,
     },
     crate::{
         Answered, Compared, Concluded, Context, CycleNeed, CycleReason, Error, Established,
         GoalSite, HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traced,
-        Traces, Walked, WrittenAs, callee, concepts_alike, declaration_input, entries_alike,
-        inducts_alike, item_of, item_part_digest, lowered_digest, other_ways, part_digest,
-        structs_alike,
+        Traces, Walked, callee, concepts_alike, declaration_input, entries_alike, inducts_alike,
+        item_of, item_part_digest, lowered_digest, part_digest, structs_alike,
     },
     curios_common::{Candidates, CompilerFault, part_bytes, recurse},
     curios_core::{
-        Abroad, CalleeId, Declarations, Definitions, Exhaustion, Global, Item, Mention, Nominal,
-        Place, Places, ReadItem, Storable, Term, Trace, WitnessOrigin,
+        Abroad, CalleeId, Declarations, Definitions, Global, Item, Mention, Nominal, Place, Places,
+        ReadItem, Storable, Term, Trace, WitnessOrigin,
     },
     curios_surface::{Lowered, Minted},
     curios_tracing::{profile, sample},
@@ -49,9 +48,6 @@ use {
 
 /// The sample taken of each attempt a need made void, a declaration's or the entry's, one made to tell a cycle among them, its magnitude the needs the attempt met.
 pub const DEMAND_VOID: &str = "demand::void";
-
-/// The sample taken of each further attempt at a recursion not shown to end, made with its second matches written otherwise.
-pub const DEMAND_FURTHER: &str = "demand::further";
 
 /// Where one declaration stands in the walk.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -85,16 +81,6 @@ enum Outcome {
     },
     Refused(Error),
     Withheld,
-}
-
-/// Which of its attempts an attempt at a declaration is, where none was void. A declaration has one, but for a recursion not shown to end, which is attempted again with its second matches written otherwise ([`WrittenAs`]).
-#[derive(Clone, Copy)]
-enum Turn {
-    First,
-    /// One that stands only where it is accepted and its recursion is shown to end.
-    Further(WrittenAs),
-    /// As the first, no further one having stood, so that what stands and what is reported is what the first came to.
-    Last,
 }
 
 /// What stood of a declaration once an attempt at it read nothing unfinished.
@@ -1839,45 +1825,37 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// The attempt at `declaration` that stands, made in a state of its own: what stood of it where it read nothing unfinished and nobody overtook it, and otherwise, the attempt undone, why it is void. A recursion not shown to end may be attempted more than once for it ([`Turn`]).
+    /// The attempt at `declaration` that stands, made in a state of its own: what stood of it where it read nothing unfinished and nobody overtook it, and otherwise, the attempt undone, why it is void. A recursion not shown to end and a declaration refused may be attempted more than once for it ([`Turns`]).
     ///
     /// **Whoever makes a void attempt again asks for the declaration it needed first, and for no other.** An attempt goes on past a read it was not answered, so what it needs after that the attempt that stands may never read. Asked for, such a declaration would be settled before the unit's lemmas are on offer, or close a cycle and be tied into a recursion it is no part of, and which one is would follow what had finished when. Up to its first need an attempt is one that is made whatever finished when: the one that will stand, or one whose verdict says which will.
     fn stood(&self, context: &mut Context, declaration: usize) -> Result<Stood, Void> {
         let names = self.recursions.names(declaration);
         let written = self.recursions.written(declaration);
-        let mut turn = Turn::First;
-        // The ways a recursion not shown to end is still to be attempted in, the first of them last.
-        let mut ways = Vec::new();
-        // Whether the budget is why a further attempt was not made or does not stand, which a refusal that stands says.
-        let mut ran_out = false;
+        let mut turns = Turns::new();
         loop {
             // What an attempt makes is held until it is known to stand: a void attempt refused nothing and poisoned nothing.
             let mark = ItemMark::begin(context);
-            match turn {
-                Turn::First => context.attempt(&names),
-                Turn::Further(written_as) => {
-                    sample!(DEMAND_FURTHER, 1u64);
-                    context.attempt_again(written_as);
-                }
-                Turn::Last => context.attempt_again(WrittenAs::default()),
-            }
+            turns.begin(context, &names);
             let outcome = match self.poisoned(declaration) {
                 true => Outcome::Withheld,
                 false => {
                     let elaborated = self.elaborated(context, declaration);
-                    if let Some(next) =
-                        gives_way(context, &elaborated, turn, &mut ways, &mut ran_out)
-                    {
+                    let came = match &elaborated {
+                        Ok(Elaborated::Published(_)) => CameTo::Accepted,
+                        Ok(Elaborated::Held { .. }) => CameTo::Goals,
+                        Err(error) => CameTo::Refused(error),
+                    };
+                    if turns.give_way(context, came) {
                         mark.void(context, self.definitions, &names);
-                        turn = next;
                         continue;
                     }
-                    let elaborated = match ran_out {
-                        true => elaborated.map_err(Error::ran_out),
-                        false => elaborated,
-                    };
 
-                    came_to(context, &names, elaborated, mark)
+                    came_to(
+                        context,
+                        &names,
+                        elaborated.map_err(|error| turns.told(error)),
+                        mark,
+                    )
                 }
             };
 
@@ -2015,38 +1993,6 @@ impl<'a> Demand<'a> {
             }
         }
     }
-}
-
-/// The turn an attempt in its `turn` that came to `elaborated` gives way to, which only an attempt at a recursion does. `ways` are the ones it is still to be attempted in, which the first attempt says, and `ran_out` is raised where the budget is why one was not made or does not stand.
-///
-/// **The first gives way where its recursion is not shown to end and a second match of it can be written otherwise** ([`other_ways`]). One that wrote a goal does not, since its report is of what its author wrote, nor does one that needed a declaration, which is made again whole. **A further one gives way unless it was accepted and its recursion is shown to end**: what it was refused for is no error of the program's.
-fn gives_way(
-    context: &mut Context,
-    elaborated: &Result<Elaborated, Error>,
-    turn: Turn,
-    ways: &mut Vec<WrittenAs>,
-    ran_out: &mut bool,
-) -> Option<Turn> {
-    if !context.needs_nothing() {
-        return None;
-    }
-    let next = match (turn, elaborated) {
-        (Turn::Last, _) | (Turn::First, Ok(Elaborated::Held { .. })) => None,
-        (_, Ok(Elaborated::Published(_))) if !context.is_undescended() => None,
-        (Turn::First, _) if !context.is_undescended() => None,
-        (Turn::First, _) => {
-            *ways = other_ways(context, ran_out);
-            ways.reverse();
-            ways.pop().map(Turn::Further)
-        }
-        (Turn::Further(_), elaborated) => {
-            *ran_out |= elaborated.as_ref().is_err_and(Error::is_exhausted);
-            Some(ways.pop().map_or(Turn::Last, Turn::Further))
-        }
-    };
-
-    // What was asked to answer may itself have read something unfinished, or been overtaken: the attempt is then void.
-    next.filter(|_| context.needs_nothing() && !context.is_cut_short())
 }
 
 /// What an attempt at the declaration declaring `names`, begun at `mark`, came to, `elaborated` being what its item did: a refusal that stands is told, and its item taken out.

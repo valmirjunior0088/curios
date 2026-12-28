@@ -473,6 +473,47 @@ fn a_binder_is_a_proof_by_what_the_arm_in_force_says_of_its_type() {
     }
 }
 
+/// What a second match's names are one with is read by computing alone, whichever of its arms are written: the match is written at the case its scrutinee comes to once the declaration that holds it is refused. So it is in a declaration, in a recursion that ends and in a program's entry, for a claim and for a type that reads the value. One refused either way is told as it was written, by the names its author gave.
+#[test]
+fn a_refused_text_is_attempted_again_with_its_second_matches_computed() {
+    let program = |text: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Option, Eq}
+            let wrap(n: Nat) -> Option(Nat) => Option/some(n);
+            let again(n: Nat) -> Option(Nat) => Option/some(n);
+            induct Of: (Nat) -> Type | of(n: Nat): (n) end
+            let read(n: Nat, _of: Of(n)) -> Nat => 1;
+            let use_(f: (n: Nat) -> Nat) -> Nat => f(1);
+            ${text}
+            "#,
+            text
+        )
+    };
+    let named = "match wrap(n) | none() => 0 | some(y) => let _: Eq()(y, THAT) = Eq/refl(); y end";
+    let twice = "match wrap(n) | none() => 0 | some(w) => match again(n) | none() => 0 | some(u) => let _: Eq()(w, THAT) = Eq/refl(); u end end";
+    let typed = "match wrap(n) | none() => 0 | some(y) => read(THAT, Of/of(y)) end";
+    let places = [
+        "let f(n: Nat) -> Nat => TEXT; /std/print(Nat/to_str(f(1)))",
+        "let f(n: Nat, m: Nat) -> Nat => match m | 0 => 0 | k + 1 => f(n, k) + TEXT end; /std/print(Nat/to_str(f(1, 1)))",
+        "/std/print(Nat/to_str(use_((n) => TEXT)))",
+    ];
+
+    for place in places {
+        for (text, holds, fails, told) in [
+            (named, "n", "n + 1", "`y`"),
+            (twice, "u", "u + 1", "`w`"),
+            (typed, "n", "n + 1", "`Of(y)`"),
+        ] {
+            let at = |that: &str| program(&place.replace("TEXT", &text.replace("THAT", that)));
+            assert_eq!(run(&at(holds)), b"1", "{place}: {text}");
+            let refusal = error(&at(fails));
+            assert!(refusal.contains("type mismatch"), "{place}: {refusal}");
+            assert!(refusal.contains(told), "{place}: {refusal}");
+        }
+    }
+}
+
 /// Two matches on one value name it twice, and every spelling of the value is one with every other by computing alone, whichever of the two names it is spelled by and whichever match stands outside. A value that is another is refused.
 #[test]
 fn two_names_for_one_value_are_one_with_every_spelling_of_it() {

@@ -1,6 +1,6 @@
 mod demand;
 use demand::*;
-pub use demand::{Ahead, DEMAND_FURTHER, DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, Helping};
+pub use demand::{Ahead, DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, Helping};
 
 mod own_method;
 use own_method::*;
@@ -10,6 +10,10 @@ use recovery::*;
 
 mod recursions;
 use recursions::*;
+
+mod turns;
+pub use turns::DEMAND_FURTHER;
+use turns::*;
 
 #[cfg(test)]
 mod tests;
@@ -1994,16 +1998,28 @@ fn elaborate_definitions_suffix<'s>(
     if let Some(entry) = entry.filter(|_| !withheld) {
         publisher.publish_needed(context, entry.reaches());
     }
+    let mut turns = Turns::new();
     let entry = loop {
         let mark = ItemMark::begin(context);
-        context.attempt(&[]);
+        turns.begin(context, &[]);
         // The entry is not an item, so each attempt at it gets its own budget on the same footing as one.
         context.restore_budget();
         let opened = entry
             .filter(|_| !withheld)
             .map(|entry| context.open_entry(entry));
+        let elaborated = attempted(context, opened.as_ref());
+        let came = match &elaborated {
+            Ok(settled) if settled.whole => CameTo::Accepted,
+            // No entry, or one that wrote a goal.
+            Ok(_) => CameTo::Goals,
+            Err(error) => CameTo::Refused(error),
+        };
+        if turns.give_way(context, came) {
+            mark.void(context, definitions, &[]);
+            continue;
+        }
         // A refusal that stands is settled for its reader before the needs are taken, so what its report read of a kept declaration voids the attempt as what the entry read does.
-        let elaborated = match attempted(context, opened.as_ref()) {
+        let elaborated = match elaborated.map_err(|error| turns.told(error)) {
             Err(error) if context.needs_nothing() => Err(error.settled(context)),
             elaborated => elaborated,
         };
@@ -2021,6 +2037,7 @@ fn elaborate_definitions_suffix<'s>(
                 publisher.publish_needed(context, needs.into_keys()),
                 "the entry read a declaration no item finished and the walk did not keep"
             );
+            turns = Turns::new();
             continue;
         }
         break match elaborated {

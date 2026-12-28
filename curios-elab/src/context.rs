@@ -427,9 +427,9 @@ impl<'s> Context<'s> {
         self.underway.attempt.second_matches.lent
     }
 
-    /// Note that a match on `scrutinee`, of type `type_`, is left standing where the context stands, every arm of it written. Of a recursion alone, since nothing else is attempted again for how it is written.
+    /// Note that a match on `scrutinee`, of type `type_`, is left standing where the context stands, every arm of it written.
     pub(crate) fn note_standing_match(&mut self, scrutinee: &Term, type_: &Term) {
-        if self.group_members().is_empty() || self.in_oracle() {
+        if self.in_oracle() {
             return;
         }
         let standing = StandingMatch {

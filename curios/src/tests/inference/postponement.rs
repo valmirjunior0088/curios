@@ -939,7 +939,7 @@ fn an_argument_left_out_in_an_arm_is_what_the_arm_says_of_its_call() {
     }
 }
 
-/// What a hidden argument is solved to stands where the call left it out, so where what it is solved with names an arm's binder it is what that comes to there only if the arm says the same, and otherwise is spelled as far as it takes to lose the name and no further: by what the match is on, which the arm answers. The predecessor of `n + 1` is `n` where the call stands, and the arm's `j` is not said to be `n`. A side that loses the name only past there, or inside what a match takes apart, is told as the name it carries out.
+/// What a hidden argument is solved to stands where the call left it out, so where what it is solved with names an arm's binder it is what that comes to there only if the arm says the same, and otherwise is spelled as far as it takes to lose the name and no further: by what the match is on, which the arm answers. The predecessor of `n + 1` is `n` where the call stands, and the arm's `j` is not said to be `n`. A side that loses the name only past there, or inside what a match takes apart, is solved once the refused text is written with its match at the value `n + 1` is; and where the match is on a value nothing computes, it is refused, and the elaborator says so.
 #[test]
 fn an_argument_solved_inside_a_match_keeps_what_the_match_is_on() {
     let program = |on: &str, solved: &str| {
@@ -956,7 +956,7 @@ fn an_argument_solved_inside_a_match_keeps_what_the_match_is_on() {
         let mk(a: Nat) -> Eq()(a, a) => Eq/refl();
         let seen(@a: Nat, p: Eq()(a, a)) -> Nat => a;
         let kept(@a: Nat, p: Eq()(a, a)) -> Eq()(a, a) => p;
-        let f(n: Nat) -> Nat => seen(match ${on} | 0 => Eq/refl() | j + 1 => mk(${solved}) end);
+        let f(g: (Nat) -> Nat, n: Nat) -> Nat => seen(match ${on} | 0 => Eq/refl() | j + 1 => mk(${solved}) end);
         /std/print("ok")
         "#,
             on,
@@ -971,13 +971,14 @@ fn an_argument_solved_inside_a_match_keeps_what_the_match_is_on() {
         let report = error(&program(on, "j"));
         assert!(report.contains("binder out of scope"), "{on}: {report}");
     }
-    for solved in ["drop(j, n + 1)", "pred(both(n + 1, j).0)"] {
-        let report = error(&program("n + 1", solved));
-        assert!(
-            report.contains("binder out of scope") && !report.contains("certifier"),
-            "{solved}: {report}"
-        );
+    for solved in ["drop(j, ON)", "pred(both(ON, j).0)"] {
+        assert_eq!(run(&program("n + 1", solved)), b"ok", "{solved}");
     }
+    let report = error(&program("g(n)", "drop(j, ON)"));
+    assert!(
+        report.contains("undecided conversion") && !report.contains("certifier"),
+        "{report}"
+    );
 
     let claimed = |that: &str| {
         program("n + 1", "pred(n + 1)").replace(
@@ -993,7 +994,7 @@ fn an_argument_solved_inside_a_match_keeps_what_the_match_is_on() {
     assert!(!report.contains("certifier"), "{report}");
 }
 
-/// A hidden argument solved from two calls of one definition is held to the calls and not to the argument: `Slot` computes from the first half of a pair, so the second, `n` where the argument was left out and `j` to the arm, is nothing the two types differ in. Where the definition reads that half, the pair is solved to a form the arm says is the one handed, `left(n + 1, j)` as the match it opens to, and where there is none the calls are apart, and the elaborator says so. The controls write the argument, and hand a pair the arm says nothing of.
+/// A hidden argument solved from two calls of one definition is held to the calls and not to the argument: `Slot` computes from the first half of a pair, so the second, `n` where the argument was left out and `j` to the arm, is nothing the two types differ in. Where the definition reads that half, the pair is solved to a form the arm says is the one handed, `left(n + 1, j)` as the match it opens to, and where there is none the calls are apart until the refused text is written with its match at the value `n + 1` is. Over a value nothing computes they stay apart, and the elaborator says so. The controls write the argument, and hand a pair the arm says nothing of.
 #[test]
 fn an_argument_solved_from_two_calls_is_held_to_the_calls() {
     let program = |written: &str, second: &str| {
@@ -1021,7 +1022,8 @@ fn an_argument_solved_from_two_calls_is_held_to_the_calls() {
         assert_eq!(run(&program(written, second)), b"ok", "{written}{second}");
     }
 
-    let read = |second: &str| {
+    let read = |on: &str, second: &str| {
+        let second = second.replace("ON", on);
         fill!(
             r#"
         use /std/{Nat, Bool}
@@ -1030,18 +1032,22 @@ fn an_argument_solved_from_two_calls_is_held_to_the_calls() {
         let Read(p: {Nat, Nat}) -> Type => match p.1 | 0 => Nat | _ + 1 => Bool end;
         let made(p: {Nat, Nat}) -> Read(p) => match p.1 | 0 => 0 | _ + 1 => true end;
         let took(@p: {Nat, Nat}, _s: Read(p)) -> Nat => 0;
-        let f(any: (@A: Type, n: Nat) -> A, n: Nat) -> Nat =>
-            took(match n + 1 | 0 => any(0) | j + 1 => made((0, ${second})) end);
+        let f(any: (@A: Type, n: Nat) -> A, g: (Nat) -> Nat, n: Nat) -> Nat =>
+            took(match ${on} | 0 => any(0) | j + 1 => made((0, ${second})) end);
         /std/print("ok")
         "#,
+            on,
             second
         )
     };
 
-    for second in ["n", "left(n + 1, j)"] {
-        assert_eq!(run(&read(second)), b"ok", "{second}");
+    for second in ["n", "left(ON, j)", "drop(j, ON)"] {
+        assert_eq!(run(&read("n + 1", second)), b"ok", "{second}");
     }
-    let report = error(&read("drop(j, n + 1)"));
+    for second in ["n", "left(ON, j)"] {
+        assert_eq!(run(&read("g(n)", second)), b"ok", "{second}");
+    }
+    let report = error(&read("g(n)", "drop(j, ON)"));
     assert!(!report.contains("certifier"), "{report}");
 }
 

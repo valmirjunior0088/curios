@@ -46,7 +46,7 @@ pub struct Loop {
 
 /// How an attempt writes a second match, one on a scrutinee whose case is known where the match stands, and what says whether the declaration is to be attempted again with its second matches written otherwise.
 ///
-/// Whether a recursion descends can follow from it, since what names an arm's payload has is what the size order holds below what. So a recursion not shown to end is attempted again with them written otherwise, and stands as it was first written where it is not shown to end so either.
+/// Whether a recursion descends can follow from it, since what names an arm's payload has is what the size order holds below what. So a recursion not shown to end is attempted again with them written otherwise, and stands as it was first written where it is not shown to end so either. So is a declaration that is refused, since what an arm's names are one with is what its claims and its types may rest on.
 #[derive(Debug, Default)]
 pub struct SecondMatches {
     pub written: WrittenAs,
@@ -54,7 +54,7 @@ pub struct SecondMatches {
     pub undescended: bool,
     /// Whether a match on a variable was written at the names of an arm on another term, or of what the variable was solved to.
     pub lent: bool,
-    /// The matches of the attempt's recursion left standing with every arm written, whose scrutinee nothing was asked of but what is read. Noted by the first attempt alone.
+    /// The matches of the attempt left standing with every arm written, whose scrutinee nothing was asked of but what is read. Noted by the first attempt alone.
     pub standing: Vec<StandingMatch>,
 }
 
