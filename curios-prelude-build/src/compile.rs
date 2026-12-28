@@ -436,7 +436,7 @@ fn validate_syntax_targets(roots: &[(&str, &Definitions<Lowered>)]) {
     }
 
     // A concept can exist under the registered name and still not declare the method the elaborator projects, which the presence check above cannot see. Elaboration refuses a call of such a method by its name, so a drifted label is met here rather than at the first program that writes the form.
-    for target in SYNTAX.concept_fields() {
+    for target in SYNTAX.concept_methods() {
         let symbol = target.concept.symbol();
         let field = target.field;
         let name = Global::Authored(target.concept.qualifier());

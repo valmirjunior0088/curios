@@ -3,7 +3,7 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_common::{ConceptField, InfixOp, Qualifier, SyntaxName},
+    curios_common::{ConceptMethod, InfixOp, Qualifier, SyntaxName},
     curios_core::{
         Build, CalleeId, ConceptDecl, Constructors, Cost, DefinitionKind, Free, Global, GroundSort,
         HeadKey, InductDecl, Instance, Intrinsic, Level, ReduceError, StructDecl, Subterm,
@@ -147,7 +147,7 @@ fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
             },
         )
         .expect("a name is registered once");
-    let field = ConceptField {
+    let field = ConceptMethod {
         concept: SyntaxName::new(&["Concept"]),
         field: "ord",
     };

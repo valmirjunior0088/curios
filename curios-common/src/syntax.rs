@@ -41,14 +41,14 @@ impl SyntaxName {
 ///
 /// The label is deliberately not a [`SyntaxName`]. A concept field is a structure field resolved positionally against its declaration, not a global anything can name, so it travels beside the concept it belongs to instead of pretending to be a name of its own — and it is checked differently: presence in the declaration's field list rather than presence in the module's declared names.
 #[derive(Debug, Clone, Copy)]
-pub struct ConceptField {
+pub struct ConceptMethod {
     pub concept: SyntaxName,
     pub field: &'static str,
 }
 
 /// The compiler-known names, grouped by the surface feature that emits them, and a name more than one feature emits in a group they all read — `eql`, `string`, `proof`, `equality` and `conjunction` — so each name is one slot.
 ///
-/// The crate that owns the corresponding source declarations fills the fields as an exhaustive named struct literal: a new slot is a compile error at every fill site until it is filled, and the fill names each slot, where a positional constructor would let two like-typed slots swap silently past every check. [`SyntaxRegistry::targets`] and [`SyntaxRegistry::concept_fields`] enumerate the whole obligation, which is what lets the prelude build check every slot against the sources rather than trusting them to agree.
+/// The crate that owns the corresponding source declarations fills the fields as an exhaustive named struct literal: a new slot is a compile error at every fill site until it is filled, and the fill names each slot, where a positional constructor would let two like-typed slots swap silently past every check. [`SyntaxRegistry::targets`] and [`SyntaxRegistry::concept_methods`] enumerate the whole obligation, which is what lets the prelude build check every slot against the sources rather than trusting them to agree.
 #[derive(Debug, Clone, Copy)]
 pub struct SyntaxRegistry {
     pub roots: RootSyntax,
@@ -122,10 +122,10 @@ impl SyntaxRegistry {
     /// Every registered concept method, for the prelude build's field check. A concept can exist under the registered name and still not declare the field the compiler projects, which is the drift a presence check alone cannot see.
     ///
     /// Only seven groups hold concept methods; the other ten are bound and discarded rather than elided with `..`, so a group added with methods of its own cannot quietly miss this check.
-    pub fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
+    pub fn concept_methods(self) -> impl Iterator<Item = ConceptMethod> {
         let rows = self
             .derivation_rows()
-            .flat_map(Derivation::concept_fields)
+            .flat_map(Derivation::concept_methods)
             .collect::<Vec<_>>();
         let Self {
             roots: _,
@@ -148,8 +148,8 @@ impl SyntaxRegistry {
         } = self;
 
         operator
-            .concept_fields()
-            .chain(eql.concept_fields())
+            .concept_methods()
+            .chain(eql.concept_methods())
             .chain([number.number])
             .chain([monad.bind])
             .chain([lift.lift])
@@ -237,7 +237,7 @@ impl OptionSyntax {
 /// The method postfix `!` sequences with: `/std/ops/Monad`'s `bind`, projected from the witness the region's monad resolves.
 #[derive(Debug, Clone, Copy)]
 pub struct MonadSyntax {
-    pub bind: ConceptField,
+    pub bind: ConceptMethod,
 }
 
 impl MonadSyntax {
@@ -251,7 +251,7 @@ impl MonadSyntax {
 /// The embedding concept auto-lift resolves at a postfix `!` whose action's monad differs from its region's: `/std/ops/Monad/Lift`'s `lift` method, projected from the witness keyed by the two monads. Consulted by `elaborate_bang` only — lowering never reads it.
 #[derive(Debug, Clone, Copy)]
 pub struct LiftSyntax {
-    pub lift: ConceptField,
+    pub lift: ConceptMethod,
 }
 
 impl LiftSyntax {
@@ -267,27 +267,27 @@ impl LiftSyntax {
 /// One slot per *method* rather than per concept, because that is the granularity the elaborator asks at — `Cmp`'s `lt` and `le` answer four operators, `>` and `>=` reading them swapped, and `Eql` answers two, and a per-concept grouping would have to reintroduce the method as a positional index into a field list. Every operator, `&&`/`||` included, resolves through a witness projection of its concept; there is no carved-out exception, so there is no operator without a slot.
 #[derive(Debug, Clone, Copy)]
 pub struct OperatorSyntax {
-    pub add: ConceptField,
-    pub sub: ConceptField,
-    pub mul: ConceptField,
-    pub div: ConceptField,
-    pub rem: ConceptField,
-    pub lt: ConceptField,
-    pub le: ConceptField,
-    pub and: ConceptField,
-    pub or: ConceptField,
+    pub add: ConceptMethod,
+    pub sub: ConceptMethod,
+    pub mul: ConceptMethod,
+    pub div: ConceptMethod,
+    pub rem: ConceptMethod,
+    pub lt: ConceptMethod,
+    pub le: ConceptMethod,
+    pub and: ConceptMethod,
+    pub or: ConceptMethod,
     /// The function that negates an answer: `a != b` is `not(a == b)` ([`MethodForm::Negated`]).
     pub not: SyntaxName,
 }
 
 impl OperatorSyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
-        self.concept_fields()
+        self.concept_methods()
             .map(|target| target.concept)
             .chain([self.not])
     }
 
-    fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
+    fn concept_methods(self) -> impl Iterator<Item = ConceptMethod> {
         let Self {
             add,
             sub,
@@ -309,7 +309,7 @@ impl OperatorSyntax {
 #[derive(Debug, Clone, Copy)]
 pub struct EqlSyntax {
     /// Whether the two are equal.
-    pub eql: ConceptField,
+    pub eql: ConceptMethod,
     /// Its laws, which `/std/ops/Eql/Lawful` holds of the dictionary it takes.
     pub lawful: EqlLaws,
 }
@@ -318,17 +318,17 @@ pub struct EqlSyntax {
 #[derive(Debug, Clone, Copy)]
 pub struct EqlLaws {
     /// Two values `eql` holds equal are one value.
-    pub eq: ConceptField,
+    pub eq: ConceptMethod,
     /// A value is `eql` to itself.
-    pub refl: ConceptField,
+    pub refl: ConceptMethod,
 }
 
 impl EqlSyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
-        self.concept_fields().map(|target| target.concept)
+        self.concept_methods().map(|target| target.concept)
     }
 
-    fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
+    fn concept_methods(self) -> impl Iterator<Item = ConceptMethod> {
         let Self { eql, lawful } = self;
 
         [eql, lawful.eq, lawful.refl].into_iter()
@@ -338,7 +338,7 @@ impl EqlSyntax {
 /// What an operator calls: the method it projects and how it reads its answer.
 #[derive(Debug, Clone, Copy)]
 pub struct OperatorMethod {
-    pub method: ConceptField,
+    pub method: ConceptMethod,
     pub form: MethodForm,
 }
 
@@ -356,7 +356,7 @@ pub enum MethodForm {
 /// The method an unsigned numeral is a call of at a type that is none of the literal's own: `/std/ops/Number`'s `number`, projected from the witness the type resolves and applied to the natural the numeral spells. The door to polymorphic numerals: a numeral at a type parameter stands under a premise of the concept, the elaborator writes the call, and a report folds it back to the numeral.
 #[derive(Debug, Clone, Copy)]
 pub struct NumberSyntax {
-    pub number: ConceptField,
+    pub number: ConceptMethod,
 }
 
 impl NumberSyntax {
@@ -663,7 +663,7 @@ impl LinearSyntax {
 /// What closes a program is executed through: `/std/Program`'s `execute` method, projected from the witness the closing term's type resolves. Written by `curios-pipeline` around each tail of an authored entry's final term, and read by the elaborator to say what a missing witness of it was needed for.
 #[derive(Debug, Clone, Copy)]
 pub struct ProgramSyntax {
-    pub execute: ConceptField,
+    pub execute: ConceptMethod,
 }
 
 impl ProgramSyntax {
@@ -725,7 +725,7 @@ pub struct DerivationSyntax {
 /// The body writer and [`Derivation::vocabulary`] both receive [`SyntaxRegistry::string`] and [`ProofSyntax::true_qed`]: `curios_surface::str_literal` constructs the carrier and closes its `Valid` field at every rendered piece, so a derived witness references those shared names too. They have one registry entry each, shared with ordinary string literals.
 #[derive(Debug, Clone, Copy)]
 pub struct SpellDerivation {
-    pub spell: ConceptField,
+    pub spell: ConceptMethod,
     pub call: SyntaxName,
     pub record: SyntaxName,
     /// What a hidden member spells as, under its mark.
@@ -735,7 +735,7 @@ pub struct SpellDerivation {
 /// The names a derived `Cmp` witness body is written with, beside the method of the `Ord` it reads ([`OrdDerivation::ord`]): `Ordering/is_lt` and `is_le`, which read `lt` and `le` off its answer. The row is keyed by `lt`, the concept's first method.
 #[derive(Debug, Clone, Copy)]
 pub struct CmpDerivation {
-    pub lt: ConceptField,
+    pub lt: ConceptMethod,
     pub is_lt: SyntaxName,
     pub is_le: SyntaxName,
 }
@@ -745,7 +745,7 @@ pub struct CmpDerivation {
 /// No string machinery, and deliberately: the match takes the payload answers alone, where `Spell`'s renderers take a constructor path. An `Ordering` has no text to re-parse and no report to read, so the path would be a literal nothing consumes — and carrying one would put every `/std/Str` name back into this row's vocabulary for a value that is never rendered.
 #[derive(Debug, Clone, Copy)]
 pub struct OrdDerivation {
-    pub ord: ConceptField,
+    pub ord: ConceptMethod,
     pub by_tag: SyntaxName,
     /// The three answers, which the match taking one answer after another has an arm for each of.
     pub lt: SyntaxName,
@@ -760,9 +760,9 @@ pub struct OrdDerivation {
 #[derive(Debug, Clone, Copy)]
 pub struct OrdLaws {
     /// The law that `ord` answers the flipped answer with its operands swapped.
-    pub flips: ConceptField,
+    pub flips: ConceptMethod,
     /// The law that two values `ord` answers `eq` at are one value.
-    pub eq: ConceptField,
+    pub eq: ConceptMethod,
     /// That an order's answers at three values chain, from its laws.
     pub chains: SyntaxName,
     /// A step flips to the step of the flipped answers.
@@ -819,7 +819,7 @@ impl OrdLaws {
 /// The body joins the pieces as a packed literal of spreads, an intrinsic, which needs no name. No string machinery, for `Ord`'s reason: an encoding is `Bytes`, never rendered.
 #[derive(Debug, Clone, Copy)]
 pub struct HashDerivation {
-    pub hash: ConceptField,
+    pub hash: ConceptMethod,
     /// A natural's encoding, `/std/Nat/hash`: in the order of the numbers and parting at a byte from every other, so a position orders the encodings as it orders the values.
     pub position: SyntaxName,
     /// `/std/Hash/delimited`, which writes a part so it orders as it does whatever follows it.
@@ -831,7 +831,7 @@ pub struct HashDerivation {
 /// The body also writes what the derived `Ord` and `Hash` write — the fold of the payloads' answers, each payload's comparison and encoding, a delimited part — read off their rows ([`OrdDerivation`], [`HashDerivation`]), as `Spell`'s writer reads [`SyntaxRegistry::string`]; and it closes a pair of constructors on [`SyntaxRegistry::equality`]'s `refl`.
 #[derive(Debug, Clone, Copy)]
 pub struct KeyDerivation {
-    pub mono: ConceptField,
+    pub mono: ConceptMethod,
     pub then: SyntaxName,
     pub last: SyntaxName,
 }
@@ -853,7 +853,7 @@ pub enum Derivation<'r> {
 
 impl Derivation<'_> {
     /// The concept method a derived `satisfy` of this derivation asks for — the key the lookup matches on, and the field the prelude build checks against the declaration.
-    pub const fn concept_field(self) -> ConceptField {
+    pub const fn concept_field(self) -> ConceptMethod {
         match self {
             Derivation::Spell(row) => row.spell,
             Derivation::Eql(row) => row.eql,
@@ -867,9 +867,9 @@ impl Derivation<'_> {
     }
 
     /// Every concept method a body written by this derivation projects, for the prelude build's field check: the method the lookup keys on, and for the laws of `Eql` and of `Ord` the laws the body proves through each payload's own, with the method they are of. A key's body projects `Ord`'s and `Hash`'s methods too, and a comparison's body `Ord`'s, which their own rows hold.
-    fn concept_fields(self) -> Vec<ConceptField> {
+    fn concept_methods(self) -> Vec<ConceptMethod> {
         match self {
-            Derivation::EqlLawful(row) => row.concept_fields().collect(),
+            Derivation::EqlLawful(row) => row.concept_methods().collect(),
             Derivation::Ord(row) => vec![row.ord],
             Derivation::OrdLawful(row) => vec![row.ord, row.laws.flips, row.laws.eq],
             Derivation::Spell(_)

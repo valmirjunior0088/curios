@@ -80,7 +80,7 @@ pub use infix_op::{ArchivedInfixOp, InfixOp, InfixOpResolver};
 
 mod syntax;
 pub use syntax::{
-    BoundLaws, CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, Derivation,
+    BoundLaws, CharacterSyntax, CmpDerivation, ConceptMethod, ConjunctionSyntax, Derivation,
     DerivationSyntax, EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation,
     IntegerSyntax, KeyDerivation, LiftSyntax, LinearSyntax, MethodForm, MonadSyntax, NaturalSyntax,
     NumberSyntax, OperatorMethod, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws,

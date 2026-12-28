@@ -325,7 +325,7 @@ fn every_syntax_target_is_present_after_restore() {
 #[test]
 fn every_registered_concept_declares_its_method_after_restore() {
     with_prelude(|prelude| {
-        for target in SYNTAX.concept_fields() {
+        for target in SYNTAX.concept_methods() {
             let name = Global::Authored(target.concept.qualifier());
             // A concept's methods are named by its record's fields.
             let record = prelude

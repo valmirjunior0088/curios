@@ -4,7 +4,7 @@
 
 use {
     crate::{Lowered, Matrix},
-    curios_common::{ConceptField, InfixOp, Sign},
+    curios_common::{ConceptMethod, InfixOp, Sign},
     curios_core::{
         Bound, Extent, Global, Keys, Shaped, SortForm, Traverse, UniverseRole, Visitor, WrittenSort,
     },
@@ -119,8 +119,8 @@ pub struct Method {
 }
 
 /// The method a registry slot names.
-impl From<ConceptField> for Method {
-    fn from(field: ConceptField) -> Self {
+impl From<ConceptMethod> for Method {
+    fn from(field: ConceptMethod) -> Self {
         Self {
             concept: Global::Authored(field.concept.qualifier()),
             field: field.field.to_string(),

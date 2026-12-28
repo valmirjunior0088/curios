@@ -1,7 +1,7 @@
 //! The names the compiler knows, each a declaration of `/sys` or of `/std`: the one fill of the [`SyntaxRegistry`], which the prelude's build holds to the declarations.
 
 use curios_common::{
-    BoundLaws, CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
+    BoundLaws, CharacterSyntax, CmpDerivation, ConceptMethod, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
     KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NaturalSyntax, NumberSyntax,
     OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, ProgramSyntax, ProofSyntax, ReportSyntax,
@@ -14,8 +14,8 @@ const fn name(segments: &'static [&'static str]) -> SyntaxName {
 }
 
 /// One concept method: the concept's segments, and the label of the field the elaborator projects out of its witness.
-const fn field(segments: &'static [&'static str], label: &'static str) -> ConceptField {
-    ConceptField {
+const fn field(segments: &'static [&'static str], label: &'static str) -> ConceptMethod {
+    ConceptMethod {
         concept: name(segments),
         field: label,
     }

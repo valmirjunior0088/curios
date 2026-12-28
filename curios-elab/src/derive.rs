@@ -28,7 +28,7 @@ use {
     crate::{SortReader, differ, is_prop_in, same_uncommitted},
     curios_analysis::Invert,
     curios_common::{
-        CmpDerivation, ConceptField, Derivation, EqlSyntax, EqualitySyntax, HashDerivation,
+        CmpDerivation, ConceptMethod, Derivation, EqlSyntax, EqualitySyntax, HashDerivation,
         InfixOp, KeyDerivation, OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation,
         StringSyntax, Symbol, SyntaxName, SyntaxRegistry,
     },
@@ -592,7 +592,7 @@ fn wanted_by(derived: SyntaxName, role: WitnessRole) -> WitnessOrigin {
 }
 
 /// The role of a read of `field` in a derived body whose concept holds `field`'s neither as a premise nor as a superclass.
-fn read_of(field: ConceptField) -> WitnessRole {
+fn read_of(field: ConceptMethod) -> WitnessRole {
     WitnessRole::Read {
         concept: Global::Authored(field.concept.qualifier()),
         field: Symbol::new(field.field),
@@ -603,7 +603,7 @@ fn read_of(field: ConceptField) -> WitnessRole {
 fn key_read(
     context: &mut Context,
     site: &Site<'_>,
-    field: ConceptField,
+    field: ConceptMethod,
     wanted: &WitnessOrigin,
     args: Vec<Lowered>,
 ) -> Result<Lowered, Error> {
@@ -616,7 +616,7 @@ fn key_read(
 fn method_call(
     context: &mut Context,
     site: &Site<'_>,
-    field: ConceptField,
+    field: ConceptMethod,
     goal: Lowered,
     args: Vec<Lowered>,
 ) -> Result<Lowered, Error> {
@@ -634,7 +634,7 @@ fn method_call(
 fn lemma_call(
     context: &mut Context,
     site: &Site<'_>,
-    (lemma, field): (SyntaxName, ConceptField),
+    (lemma, field): (SyntaxName, ConceptMethod),
     classified: &Classified,
     premise: Option<&Term>,
     args: Vec<Lowered>,
@@ -656,7 +656,7 @@ fn lemma_call(
 fn witness_call(
     context: &mut Context,
     site: &Site<'_>,
-    field: ConceptField,
+    field: ConceptMethod,
     classified: &Classified,
     premise: Option<&Term>,
     args: Vec<Lowered>,
@@ -957,7 +957,7 @@ fn positioned(
     (key, ord, hash): (KeyDerivation, OrdDerivation, HashDerivation),
     values: [&Free; 2],
 ) -> Result<Lowered, Error> {
-    let read = |context: &mut Context, field: ConceptField, args: Vec<Lowered>| {
+    let read = |context: &mut Context, field: ConceptMethod, args: Vec<Lowered>| {
         let role = WitnessRole::Superclass(Global::Authored(field.concept.qualifier()));
         key_read(
             context,
@@ -1100,7 +1100,7 @@ fn departing(
     hash: HashDerivation,
 ) -> Result<Option<Global>, Error> {
     // Both are superclasses of a key, so each read is wanted as a written key's superclass is.
-    let superclass = |field: ConceptField| {
+    let superclass = |field: ConceptMethod| {
         wanted_by(
             key.mono.concept,
             WitnessRole::Superclass(Global::Authored(field.concept.qualifier())),
@@ -1416,7 +1416,7 @@ impl<'c> Compared<'c> {
         &self,
         context: &mut Context,
         site: &Site<'_>,
-        field: ConceptField,
+        field: ConceptMethod,
         index: usize,
         args: Vec<Lowered>,
     ) -> Result<Lowered, Error> {
@@ -2165,7 +2165,7 @@ impl<'c> Pieces<'c> {
         &self,
         context: &mut Context,
         site: &Site<'_>,
-        field: ConceptField,
+        field: ConceptMethod,
         index: usize,
         args: Vec<Lowered>,
     ) -> Result<Lowered, Error> {

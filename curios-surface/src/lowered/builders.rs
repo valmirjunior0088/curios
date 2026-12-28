@@ -8,7 +8,7 @@ use {
         Matrix, Method, Node, Numeral, StructEntry, Transient, WrittenField, WrittenProj,
         WrittenStruct, WrittenTuple,
     },
-    curios_common::{ConceptField, InfixOp, ProofSyntax, StringSyntax, SyntaxName, recurse},
+    curios_common::{ConceptMethod, InfixOp, ProofSyntax, StringSyntax, SyntaxName, recurse},
     curios_core::{Apply, Build, Declared, Extent, Func, Global, Intrinsic, Subterm},
     curios_num::Binary,
 };
@@ -56,7 +56,7 @@ impl Lowered {
     }
 
     /// The method a registry slot names, as the compiler writes a call of it: a program's `execute`, a `!`'s `bind`, an embedding's `lift`, a derived body's methods.
-    pub fn registered_method(field: ConceptField) -> Self {
+    pub fn registered_method(field: ConceptMethod) -> Self {
         Self::from(Transient::Method(Method::from(field)))
     }
 
