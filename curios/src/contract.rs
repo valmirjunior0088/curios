@@ -1021,6 +1021,28 @@ fn homeless(command: &str, entry: &Entry) -> Box<Report> {
     }
 }
 
+/// Refuse `path`, which `flag` names as a file to write, where a Curios source stands: a file whose name ends as one's does, by the name written or by the one a link of that name leads to ([`WrittenIn::of_extension`]). What is written would replace the source, whether or not the command reads it. A path nothing stands at is written, whatever its name.
+pub fn over_no_source(flag: &str, path: &Path) -> Result<(), Box<Report>> {
+    // One that cannot be resolved is no file the write would reach either, and the write says why.
+    let Ok(standing) = path.canonicalize() else {
+        return Ok(());
+    };
+    let source = |path: &Path| {
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .and_then(WrittenIn::of_extension)
+            .is_some()
+    };
+
+    match standing.is_file() && (source(path) || source(&standing)) {
+        false => Ok(()),
+        true => Err(Refused::of("output over a source")
+            .stating(format_args!("`{flag}` takes the path of a file to write"))
+            .stating("a Curios source stands at this one, and would be lost")
+            .about_path(path)),
+    }
+}
+
 /// Where the process stands, which is where an invocation's argument is resolved from.
 pub fn here() -> Result<PathBuf, Box<Report>> {
     env::current_dir().map_err(|error| {

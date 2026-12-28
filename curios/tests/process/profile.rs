@@ -15,6 +15,7 @@ use {
         collections::BTreeSet,
         fs,
         io::Write,
+        os::unix,
         path::{Path, PathBuf},
         process::{Command, Output, Stdio},
     },
@@ -264,6 +265,52 @@ fn a_rung_before_the_back_half_is_answered_without_it() {
             "{rung}"
         );
     }
+}
+
+/// A path a flag names to be written is refused where a Curios source stands, one the command reads or another, by its own name or through a link, and the source is as it was. A path that names no source is written.
+#[test]
+fn no_command_writes_over_a_curios_source() {
+    let root = Temporary::new("profile", "sources");
+    fs::create_dir_all(&root).expect("the test's directory is made");
+    for name in ["app.crs", "other.crs", "proof.crsc"] {
+        fs::write(root.join(name), PROGRAM).expect("the test's file is written");
+    }
+    unix::fs::symlink("other.crs", root.join("linked")).expect("the test's link is made");
+    let curios = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_curios"))
+            .env_remove(CABINET)
+            .current_dir(&root)
+            .args(arguments)
+            .output()
+            .expect("the command runs")
+    };
+
+    for arguments in [
+        // The path of the recording left out, so the subject is taken for it.
+        &["check", "--profile", "app.crs"][..],
+        &["--profile", "other.crs", "check", "app.crs"],
+        &["--profile", "proof.crsc", "check", "app.crs"],
+        &["--profile", "linked", "check", "app.crs"],
+        &["check", "--judgments", "/main", "app.crs", "app.crs"],
+        &["compile", "app.crs", "--output", "other.crs"],
+        &["compile", "app.crs", "--output", "linked"],
+    ] {
+        let output = curios(arguments);
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{arguments:?}: {said}");
+        assert!(
+            said.contains("output over a source"),
+            "{arguments:?}: {said}"
+        );
+        for name in ["app.crs", "other.crs", "proof.crsc"] {
+            let held = fs::read_to_string(root.join(name)).expect("the source stands");
+            assert_eq!(held, PROGRAM, "{arguments:?}: {name}");
+        }
+    }
+
+    let output = curios(&["--profile", "stream.pftrace", "check", "app.crs"]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(root.join("stream.pftrace").is_file());
 }
 
 /// `curios check` over `program` on standard input in `root`, filing the judgments of `asked` at `stream`: what it answered.

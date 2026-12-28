@@ -283,6 +283,16 @@ fn dispatch() -> Result<(), Failure> {
     })?;
     transcribe(drawing);
 
+    // Ahead of the recorder, which empties the file it is filed at as it opens it: `check --profile app.crs`, its path left out, names the subject.
+    let filed = match &cli.recording {
+        Some(Recording::Profile(stream)) => Some(("--profile", stream)),
+        Some(Recording::Judgments { stream, .. }) => Some(("--judgments", stream)),
+        None => None,
+    };
+    if let Some((flag, stream)) = filed {
+        over_no_source(flag, stream)?;
+    }
+
     // After parsing, because the destination is one of the arguments; before dispatch, because everything worth measuring is downstream of it.
     // The guest's map is the other half of a profile's ask, written where a sampler looks for it.
     let (map, _cut_short) = match &cli.recording {
@@ -585,6 +595,7 @@ fn dispatch() -> Result<(), Failure> {
                             .about_path(output.path())
                             .into());
                     }
+                    over_no_source("--output", output.path())?;
                     // A directory takes no executable's place, and the write would say so only after the whole compilation.
                     if output.path().is_dir() {
                         return Err(Refused::of("not a file")
