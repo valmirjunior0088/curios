@@ -3534,7 +3534,7 @@ impl Convert {
     ///
     /// A metavariable met at below is held to an inequality, and the other side's own sort is only the nearest solution of it. Solved to that, `S` in `both(@S, f: (Bool) -> S, g: (Bool) -> S)` is the first argument's sort and the second is held to it: the call is admitted in one order and refused in the other, and a declaration that makes it bounds its own callers by that order. The fresh level is bounded by the one it copies in the problem's direction, so the problem holds as asked and a later bound moves the copy alone, the declaration's closing taking the join. It stands for the sort the program would have written at the implicit and takes that level's provenance ([`UniverseSolver::fresh_beside`](crate::UniverseSolver::fresh_beside)), so the call elaborates to what it does with `@Type` or `@Prop` written. The copy is a sort of the kind it copies: a proposition stands for no type, so a metavariable met at `Prop` is a `Prop`. Rocq's `refresh_universes` gives an evar met under cumulativity the same copy, for a universe that cannot move.
     ///
-    /// Each reading is under the refinements `metavar` was born under and no others, for the reason [`Self::solve_at_birth`] gives. The caller holds the transaction: a level minted and bounded here goes with a candidate `solve` does not commit.
+    /// Each reading is under the refinements `metavar` was born under and no others, for the reason [`Self::solve_at_birth`] gives, and is taken where it is one with the side as the arms here read it ([`stands_here`]). The caller holds the transaction: a level minted and bounded here goes with a candidate `solve` does not commit.
     fn sorts_of_its_own(
         &mut self,
         context: &mut Context,
@@ -3551,6 +3551,13 @@ impl Convert {
             }
             None => reduce_forced(context, term.clone())?,
         };
+        // An arm may say otherwise of what the sort is read off: `Fam(pred(n + 2))`, a sort at every successor, is one there and is `Fam(j)` under an arm that takes `n + 2` for `j + 1`. The candidate is then the term as it stands.
+        if let Some(birth) = &birth
+            && matches!(&*forced, Subterm::Sort(_) | Subterm::FuncType(_))
+            && !stands_here(context, birth, term, &forced)?
+        {
+            return Ok(None);
+        }
 
         match &*forced {
             Subterm::Sort(Sort { quality, level }) => {

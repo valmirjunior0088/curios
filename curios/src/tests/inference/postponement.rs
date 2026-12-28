@@ -941,6 +941,42 @@ fn an_argument_solved_from_two_calls_is_held_to_the_calls() {
     assert!(!report.contains("certifier"), "{report}");
 }
 
+/// A type an implicit argument is solved to from below is a sort of its own only where the arms around its use say it is a sort: read where the argument was left out it may be one, `Fam` of a successor, where the arm has only a name for the number it is of. The controls write the argument, and read a number the arm says nothing of.
+#[test]
+fn an_implicit_type_solved_inside_a_match_is_no_sort_the_arm_does_not_say_it_is() {
+    let program = |written: &str, number: &str, sort: &str| {
+        fill!(
+            r#"
+        use /std/{Nat}
+        let pred(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p end;
+        let Fam(k: Nat) -> Type => match k | 0 => Nat | _ + 1 => ${sort} end;
+        let wrap(@S: Type, x: S) -> S => x;
+        let f(n: Nat, x: Fam(${number})) -> Nat =>
+            let _ = wrap(${written}match n + 2 | 0 => x | _ + 1 => x end);
+            0;
+        /std/print("ok")
+        "#,
+            written,
+            number,
+            sort
+        )
+    };
+
+    for [written, number] in [
+        ["@Fam(pred(n + 2)), ", "pred(n + 2)"],
+        ["", "n + 1"],
+        ["", "pred(n + 2)"],
+    ] {
+        for sort in ["Type", "(Nat) -> Type"] {
+            assert_eq!(
+                run(&program(written, number, sort)),
+                b"ok",
+                "{written}{number}: {sort}"
+            );
+        }
+    }
+}
+
 // The result of a match bound with no type stated is its arms' to give, and a match on a proposition reads its sort as soon as they are elaborated, so a match in an arm is read where it stands. The refusal makes that result data.
 #[test]
 fn a_match_in_an_arm_that_decides_a_result_is_read_where_it_stands() {
