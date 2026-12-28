@@ -36,8 +36,8 @@ use {
     curios_common::recurse,
     curios_core::{
         Apply, Bound, Extent, Folded, Free, FuncType, Global, Instance, Item, Mention, Mentions,
-        MetavarSpine, Quality, QualityMetaId, ReadItem, Scalars, Shaped, Sort, Storable, Subterm,
-        Term, Traverse, UniverseMetaId, Var, Visitor, looked,
+        MetavarSpine, ReadItem, Scalars, Shaped, Storable, Subterm, Term, Traverse, Var, Visitor,
+        looked,
     },
     std::{
         cell::OnceCell,
@@ -228,47 +228,6 @@ impl Lowered {
     /// Whether any variable some scope opened occurs in this term.
     pub fn has_local_free(&self) -> bool {
         self.scalars().newest_local.is_some()
-    }
-
-    /// Whether any universe metavariable in this term satisfies `pred`: read past every subterm that holds none, each node once.
-    pub fn any_universe_meta(&self, mut pred: impl FnMut(UniverseMetaId) -> bool) -> bool {
-        self.any_universe_node(&mut HashSet::new(), &mut |node| match node {
-            Node::Core(Subterm::Metavar(metavar)) => metavar
-                .spine
-                .iter()
-                .any(|entry| entry.any_universe_meta(&mut pred)),
-            Node::Core(subterm) => subterm.any_direct_universe_meta(&mut pred),
-            Node::Transient(_) => false,
-        })
-    }
-
-    /// Whether any quality metavariable one of this term's sorts states satisfies `pred`, read as [`Lowered::any_universe_meta`] reads.
-    pub fn any_quality_meta(&self, mut pred: impl FnMut(QualityMetaId) -> bool) -> bool {
-        self.any_universe_node(&mut HashSet::new(), &mut |node| match node {
-            Node::Core(Subterm::Metavar(metavar)) => metavar
-                .spine
-                .iter()
-                .any(|entry| entry.any_quality_meta(&mut pred)),
-            Node::Core(Subterm::Sort(Sort {
-                quality: Quality::Meta(meta),
-                ..
-            })) => pred(*meta),
-            _ => false,
-        })
-    }
-
-    /// Whether `found` answers for a node of this term that holds a universe metavariable, itself or beneath it, each read once.
-    fn any_universe_node(
-        &self,
-        walked: &mut HashSet<usize>,
-        found: &mut impl FnMut(&Node) -> bool,
-    ) -> bool {
-        if !self.has_universe_meta() || !walked.insert(self.identity()) {
-            return false;
-        }
-
-        found(self.look())
-            || recurse(|| self.any_child_term(&mut |child| child.any_universe_node(walked, found)))
     }
 
     /// Whether this term references the declaration `name`.

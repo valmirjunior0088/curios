@@ -167,7 +167,7 @@ fn case_telescope_entries(
 
 /// A former's type as its entry spells it, elaborated as [`check_is_sort`] elaborates a type, with the level typing read each binder of its first call at handed back beside it, in order: a record's parameters, which its fields are sized against ([`elaborate_record`]), and a family's, which its constructors are ([`elaborate_family`]), or its indices where it takes no parameter. A former that takes nothing is declared at its result sort and hands back none.
 ///
-/// Its function type is walked by the walk every function type is, which reads each domain's sort, and around it this does what [`elaborate`] does around a term, as `elaborate_func_settle` does: the refusal placed at the term, the extent restamped, the settled node recorded. The elaboration cache is not consulted, a former's type being elaborated once.
+/// Its function type is walked by the walk every function type is, which reads each domain's sort, and around it this does what [`elaborate`] does around a term, as `elaborate_func_settle` does: the refusal placed at the term, the extent restamped, the settled node recorded. No oracle's table is consulted, a former's type being elaborated outside every one.
 fn check_former_type(context: &mut Context, type_: &Lowered) -> Result<(Term, Vec<Level>), Error> {
     let Node::Core(Subterm::FuncType(func_type)) = &**type_ else {
         return Ok((check_is_sort(context, type_)?.0, Vec::new()));

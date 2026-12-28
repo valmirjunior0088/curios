@@ -21,11 +21,10 @@ use {
     curios_analysis::{LevelModel, model, satisfiable},
     curios_common::recurse,
     curios_core::{
-        Extent, Global, Level, LevelHead, Quality, QualityMetaId, Term, UniverseConstraint,
+        Extent, Global, Level, LevelHead, Quality, QualityMetaId, UniverseConstraint,
         UniverseConstraintOrigin, UniverseContext, UniverseError, UniverseMetaId, UniverseParam,
         UniverseRole, Universes,
     },
-    curios_surface::Lowered,
     curios_tracing::{profile, sample},
     std::{
         cell::RefCell,
@@ -173,31 +172,6 @@ fn bare_meta(level: &Level) -> Option<UniverseMetaId> {
 }
 
 impl UniverseSolver {
-    /// Whether `term` holds a universe or quality metavariable this solver has not settled.
-    pub fn has_unsolved_meta(&self, term: &Term) -> bool {
-        term.any_universe_meta(|meta| self.unsettled(meta))
-            || term.any_quality_meta(|meta| self.unsettled_quality(meta))
-    }
-
-    /// [`UniverseSolver::has_unsolved_meta`] of a lowered term.
-    pub fn has_unsolved_meta_written(&self, term: &Lowered) -> bool {
-        term.any_universe_meta(|meta| self.unsettled(meta))
-            || term.any_quality_meta(|meta| self.unsettled_quality(meta))
-    }
-
-    /// Whether this solver has not settled the universe metavariable `meta`.
-    fn unsettled(&self, meta: UniverseMetaId) -> bool {
-        match self.zonk(&Level::meta(meta)) {
-            Ok(level) => level.metas().next().is_some(),
-            Err(_) => true,
-        }
-    }
-
-    /// Whether this solver has not settled the quality metavariable `meta`.
-    fn unsettled_quality(&self, meta: QualityMetaId) -> bool {
-        matches!(self.quality(Quality::Meta(meta)), Quality::Meta(_))
-    }
-
     /// The metas reachable from `metas` through constraints and solutions — the declaration's universe closure.
     ///
     /// Reachability is a graph search over the occurrence index, so each constraint is visited once per newly reached level rather than once per pass over the whole store.

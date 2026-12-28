@@ -188,7 +188,7 @@ impl<'s> Context<'s> {
         &self.underway.attempt.universe_solver
     }
 
-    /// The universe solver for a judgment's writes ([`UniverseMutation`]), advancing the elaboration cache's universe stamp where they move it. Rollback performs the conservative cache clear separately.
+    /// The universe solver for a judgment's writes ([`UniverseMutation`]), advancing the memo tables' universe stamp where they move it. Rollback performs the conservative cache clear separately.
     pub(crate) fn universes_mut(&mut self) -> UniverseMutation<'_> {
         let hearing = self.hearing_in_force();
         UniverseMutation::new(

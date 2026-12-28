@@ -32,7 +32,7 @@ impl<T: Shaped> FuncType<T> {
     }
 }
 
-/// A function literal: the parameter annotations and the body as one [`Telescope`] (each entry a parameter type under its mark, the `Done` payload the body). Plicity is part of a function's identity and calling convention: a lambda carries the marks its binders were written with (before elaboration) and the complete canonical marks of its checked type (after elaboration, once omitted hidden binders are inserted). The marks are the telescope's own, so `Eq`/`Hash` read them and two lambdas differing only in a written mark never share an elaboration-cache entry.
+/// A function literal: the parameter annotations and the body as one [`Telescope`] (each entry a parameter type under its mark, the `Done` payload the body). Plicity is part of a function's identity and calling convention: a lambda carries the marks its binders were written with (before elaboration) and the complete canonical marks of its checked type (after elaboration, once omitted hidden binders are inserted). The marks are the telescope's own, so `Eq`/`Hash` read them and two lambdas differing only in a written mark never share a remembered elaboration.
 ///
 /// Erasure ignores the marks; its keep/drop decisions come from the checked function type and sort information.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -65,7 +65,7 @@ pub enum Mode {
 }
 
 impl Mode {
-    /// The expected type this mode carries — the elaboration-cache key's second component (`None` in `Infer`). The slot is no part of the key: the cache keeps only a run that wrote nothing, and a refusal or a constraint raised against the expectation is a write.
+    /// The expected type this mode carries — the second component of the key an oracle's table files by (`None` in `Infer`). The slot is no part of the key: it decides what a refusal says and whether a function waits, and neither a refusal nor an answer still open is remembered.
     fn expected(&self) -> Option<Term> {
         match self {
             Mode::Check(expected) => Some(expected.type_.clone()),
@@ -184,7 +184,7 @@ fn elaborated(
     mode: Mode,
     expected: Option<Term>,
 ) -> Result<(Term, Term), Error> {
-    // Route through the elaboration cache: ground, local-free subterms — which the lowerer emits as `Rc`-shared DAGs — elaborate once per distinct node instead of once per occurrence. Placing stays outside it, since extents are excluded from `Term` equality: occurrences differing only in extent share one un-stamped entry and restamp per occurrence.
+    // Asked of the oracle's table first, where one is in progress. Placing stays outside it: an extent is an occurrence's and no part of its term, so equal terms share one unplaced entry and each is placed.
     let result = context.get_or_init_elaborated(term, expected.as_ref(), |context| {
         elaborate_subterm(context, term, mode)
     });
@@ -198,7 +198,7 @@ fn elaborated(
         None => rebuilt,
     };
 
-    // Every settled node passes here with the type it settled at, which a walk over the finished term could only re-derive: what a declaration's record says each place its text wrote settled at is read off it. Taken after the restamp so the recorded term is the one that reaches the module, outside the cache so a hit records too, and independent of `Mode` because `type_` is the term's type whether it was checked or inferred.
+    // Every settled node passes here with the type it settled at, which a walk over the finished term could only re-derive: what a declaration's record says each place its text wrote settled at is read off it. Taken after the restamp so the recorded term is the one that reaches the module, outside the oracle's table so a hit records too, and independent of `Mode` because `type_` is the term's type whether it was checked or inferred.
     context.record_checked(&rebuilt, &type_);
 
     Ok((rebuilt, type_))
@@ -259,7 +259,7 @@ fn elaborate_ascribed(
     Ok((checked, type_))
 }
 
-/// Synthesize a lambda no expectation reached, for the term that awaits its type and has read its parts ([`Context::complete`](super::Context)): the infer walk with each unannotated domain admitted as a metavariable named after its binder, pinned by the body or by whatever the settled type later unifies with, rather than refused, and the body read with no expectation, as its annotations leave it. Only a completion may ask for it — while the expectation could still gain structure, committing the lambda's written shape would guess. Deliberately outside the elaboration cache: admitting the holes is a side effect. The extent restamp and checked-record mirror [`elaborate`]'s tail, so the settled node reaches the module exactly as an ordinarily elaborated one does.
+/// Synthesize a lambda no expectation reached, for the term that awaits its type and has read its parts ([`Context::complete`](super::Context)): the infer walk with each unannotated domain admitted as a metavariable named after its binder, pinned by the body or by whatever the settled type later unifies with, rather than refused, and the body read with no expectation, as its annotations leave it. Only a completion may ask for it — while the expectation could still gain structure, committing the lambda's written shape would guess. Deliberately outside the oracle's table: the metavariables it admits are this occurrence's own. The extent restamp and checked-record mirror [`elaborate`]'s tail, so the settled node reaches the module exactly as an ordinarily elaborated one does.
 pub fn elaborate_func_settle(
     context: &mut Context,
     func: &Func<Lowered>,

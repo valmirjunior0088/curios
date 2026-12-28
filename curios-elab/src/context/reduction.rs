@@ -1,10 +1,7 @@
 //! The context's doors to reduction's caches and to the protocol by which reduction asks conversion.
 
 use {
-    super::{
-        ElabProbe, ElaborationStamp, EntryName, Footing, Height, Probes, SpelledAgain, Spelling,
-        Stuck,
-    },
+    super::{EntryName, Footing, Height, Probes, SpelledAgain, Spelling, Stuck},
     crate::{
         AskedAt, Context, Conversion, Converted, Opened, ScrutineeEntry, Settled,
         UniverseStateToken,
@@ -336,65 +333,40 @@ impl<'s> Context<'s> {
         self.typing.asking.questions()
     }
 
-    /// The elaboration-level counterpart of the reduction cache ([`Context::cached_reduced`] / [`Context::reduce`]): memoize `(term, expected) → (rebuilt, type)` for subterms whose elaboration can neither read nor write anything context-dependent. Eligibility is O(1) per call (the bits are cached per `Term` node): the term — and the expected type, when checking — must contain no metavariable, no unsolved universe metavariable and no local ([`Term::has_local_free`](curios_core::Term::has_local_free)), so every free name it holds is a global. Writes are detected by snapshotting `mutation_stamp` around the computation: an entry is inserted only when the run minted, solved, parked, defined, and refined nothing — a pure run whose replay would be the identity on the context. Errors are never cached. The one deliberate delta on a hit: the skipped run's `expect` does not drain `retry_parked` at that exact point — safe deferral, since retries re-run at every later `expect` and the module drain reports whatever survives.
+    /// The elaboration of `term` against `expected`, as `compute` runs it, or as the oracle's bracket in progress remembers it.
     ///
-    /// A cached entry additionally names only *already-defined* globals: the insert refuses any result — or `Check` expected — naming a not-yet-defined global (`Context::elaboration_cacheable`), the name analogue of the unsolved-metavariable refusal above. Definedness is the one ambient fact a pure, ground elaboration reads (through `expect`'s conversions, which unfold definitions), so an entry that surfaces only settled globals cannot be invalidated by a later *fresh* `define`. That is what lets `define_entry` keep the memo warm, with no wholesale clear, across the definitions that reduction and the frame elaborators mint within one item. (`restore_budget` still clears at each declaration boundary, and `set_island` at each change of item, so the survival is within-item.)
+    /// **Outside every oracle nothing is remembered.** What elaboration says of a term it says of the places inside it too, their types and what their labels name, so an answer handed to a term written alike would leave its places with none; and one kept to its own node would almost never be asked for.
     ///
-    /// An oracle's bracket needs no insert refusal. Privacy: validity is directional (an entry that passed an island's strict checks is valid under suppression, but not the reverse), so `island.is_some()` is part of the key — a re-validation under the suppression bracket populates and hits its own partition, and `set_island` clears on every item change. Parked work: `expect` can only be `Blocked` on unsolved metavariables, which the groundness gate excludes, so a cacheable run leaves nothing waiting, inside an oracle or out. Refinements: the registrar, frame-exit, and suppression-boundary clears already remove every entry a live refinement could have influenced, on both sides of the flag.
-    ///
-    /// Whether reduction is plain is part of the key too ([`Context::plainly`]). A question reduction puts to conversion writes nothing, so a run that rests on one is as pure as one that asked nothing, and plain reduction, which asks nothing, would refuse it.
-    ///
-    /// Without this cache, elaboration walks a shared term as a tree, a node once for each occurrence; with it, a shared subterm the gate admits elaborates once. No program is known to need it: the ones measured take as long without it.
-    ///
-    /// Probe, compute under the stamp snapshot, record — the one way in, used by every `elaborate_subterm` dispatch. The halves are split out as [`Context::probe_elaborated`] and [`Context::record_elaborated`] because this method is exactly the two of them with the `compute` call spliced in; nothing else calls them.
+    /// **Inside one, an answer is any equal term's**, since what a candidate is made of was elaborated where it was written, and its places were told there. What is admitted and for how long is [`Context::oracle_memoizable`]'s to say, and what may be handed on [`Context::oracle_shareable`]'s. Whether an island's privacy checks are live and whether reduction is plain are part of the key: a run under either answers no run under the other.
     pub(crate) fn get_or_init_elaborated<E>(
         &mut self,
         term: &Lowered,
         expected: Option<&Term>,
         compute: impl FnOnce(&mut Self) -> Result<(Term, Term), E>,
     ) -> Result<(Term, Term), E> {
-        match self.probe_elaborated(term, expected) {
-            ElabProbe::Hit(hit) => Ok(hit),
-            // A miss as much as a term the gate refuses: a miss is recorded only when its run wrote nothing, and a run over this declaration's levels writes, so a miss is what the oracle's re-runs were.
-            probe if self.oracle_memoizable(term, expected) => {
-                let privacy_checked = self.underway.posture.island().is_some();
-                let plain = self.typing.asking.plain();
-                if let Some(hit) =
-                    self.typing
-                        .caches
-                        .oracle_get(term, expected, privacy_checked, plain)
-                {
-                    return Ok(hit);
-                }
-                let result = compute(self)?;
-                if let ElabProbe::Miss(stamp) = probe {
-                    self.record_elaborated(term, expected, stamp, &result);
-                }
-                if self.oracle_shareable(term, expected, &result) {
-                    self.typing.caches.oracle_insert(
-                        term,
-                        expected,
-                        privacy_checked,
-                        plain,
-                        &result,
-                    );
-                }
-                Ok(result)
-            }
-            ElabProbe::Uncacheable => compute(self),
-            ElabProbe::Miss(stamp) => {
-                let result = compute(self)?;
-                self.record_elaborated(term, expected, stamp, &result);
-                Ok(result)
-            }
+        if !self.oracle_memoizable(term, expected) {
+            return compute(self);
         }
+        let privacy_checked = self.underway.posture.island().is_some();
+        let plain = self.typing.asking.plain();
+        let caches = &self.typing.caches;
+        if let Some(hit) = caches.oracle_get(term, expected, privacy_checked, plain) {
+            return Ok(hit);
+        }
+        let result = compute(self)?;
+        if self.oracle_shareable(term, expected, &result) {
+            let caches = &mut self.typing.caches;
+            caches.oracle_insert(term, expected, privacy_checked, plain, &result);
+        }
+
+        Ok(result)
     }
 
-    /// Whether an elaboration the cache refuses may be remembered for the live oracle bracket: the term, and the expected type when checking, name no metavariable — the locals, the universe metavariables and the impurity the cache's gate refuses are admitted. A name as a program writes it is not: each occurrence is an instance of its own, whose levels and sorts what stands around it decides, `Nat`'s in one place and a proposition's in another, and elaborating it again costs what looking it up does. A name an elaborated term holds states its instance, and is kept with the rest.
+    /// Whether an elaboration may be remembered for the live oracle bracket: the term, and the expected type when checking, name no metavariable. Locals and universe metavariables are admitted, and a run that writes is. A name as a program writes it is not: each occurrence is an instance of its own, whose levels and sorts what stands around it decides, `Nat`'s in one place and a proposition's in another, and elaborating it again costs what looking it up does. A name an elaborated term holds states its instance, and is kept with the rest.
     ///
-    /// **An entry answers for as long as what it read stands.** Within one bracket the context only accumulates, and what is not accumulation empties the table: a rollback ([`Caches::invalidate_for_rollback`](super::Caches::invalidate_for_rollback)), an arm's equation as it is recorded and as its frame is left, and a local given another type ([`Context::assume_all`], [`Context::reassume_all`]). A nested bracket keeps a table of its own. So elaborating a metavariable-free term again against the same expectation would repeat the first run's writes — mint its own fresh metavariables, solve them alike, add level constraints already present — and reach the same answer, which is what a hit hands back. One the run leaves unsolved is not solved alike, so such an answer is kept for no other occurrence ([`Context::oracle_shareable`]). The cache's purity gate exists because its entries outlive the run that made them; these do not outlive the bracket.
+    /// **An entry answers for as long as what it read stands.** Within one bracket the context only accumulates, and what is not accumulation empties the table: a rollback ([`Caches::invalidate_for_rollback`](super::Caches::invalidate_for_rollback)), an arm's equation as it is recorded and as its frame is left, and a local given another type ([`Context::assume_all`], [`Context::reassume_all`]). A nested bracket keeps a table of its own. So elaborating a metavariable-free term again against the same expectation would repeat the first run's writes — mint its own fresh metavariables, solve them alike, add level constraints already present — and reach the same answer, which is what a hit hands back. One the run leaves unsolved is not solved alike, so such an answer is kept for no other occurrence ([`Context::oracle_shareable`]). None outlives the bracket.
     ///
-    /// **What it is for.** A candidate is a reduct, and a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the one before it four times, and a line of a program's arithmetic the one before it as often. Elaborating one writes — the level constraints its instances raise, the metavariables its implicit arguments mint — and it names the locals the program stands under, so the cache keeps almost none of it, and without this table re-validation, and the check of a proof the entailment writes, read the tree: re-validating a three-character `Str/trim` claim stated in a type asks for some hundred thousand elaborations, most of them misses the cache declines to record, and runs out of steps.
+    /// **What it is for.** A candidate is a reduct, and a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the one before it four times, and a line of a program's arithmetic the one before it as often. Elaborating one writes — the level constraints its instances raise, the metavariables its implicit arguments mint — and it names the locals the program stands under, and without this table re-validation, and the check of a proof the entailment writes, read the tree: re-validating a three-character `Str/trim` claim stated in a type asks for some hundred thousand elaborations, and runs out of steps.
     fn oracle_memoizable(&self, term: &Lowered, expected: Option<&Term>) -> bool {
         let instantiates = matches!(
             &**term,
@@ -423,88 +395,6 @@ impl<'s> Context<'s> {
             true => !rebuilt.has_metavar() && !type_.has_metavar(),
             false => !self.any_unsolved([rebuilt, type_]),
         }
-    }
-
-    /// Read half of the elaboration cache (see [`Context::get_or_init_elaborated`] for the full contract). Applies the O(1) groundness gate, then either answers from the cache (`Hit`), reports the term ineligible (`Uncacheable`), or snapshots `mutation_stamp` for the caller to thread back into [`record_elaborated`](Self::record_elaborated) (`Miss`). Pure: it never mutates the context, so a driver may probe speculatively at a frame push.
-    fn probe_elaborated(&self, term: &Lowered, expected: Option<&Term>) -> ElabProbe {
-        let universes = &self.underway.attempt.universe_solver;
-        let ground =
-            |t: &Term| !t.has_metavar() && !universes.has_unsolved_meta(t) && !t.has_local_free();
-        let written_ground = !term.has_metavar()
-            && !universes.has_unsolved_meta_written(term)
-            && !term.has_local_free();
-        if !written_ground || !expected.is_none_or(ground) {
-            return ElabProbe::Uncacheable;
-        }
-
-        // Locally-nameless discipline: every scope is opened before descent, so a term in elaboration position carries no loose bound indices — which is what makes it keyable without any binder context.
-        assert!(term.closed(), "elaboration-cache key has loose indices");
-
-        match self.typing.caches.elaboration_get(
-            term,
-            expected,
-            self.underway.posture.island().is_some(),
-            self.typing.asking.plain(),
-        ) {
-            Some(hit) => ElabProbe::Hit(hit),
-            None => ElabProbe::Miss(self.typing.caches.stamps()),
-        }
-    }
-
-    /// Write half of the elaboration cache, paired with a [`probe_elaborated`](Self::probe_elaborated) `Miss`. Keys the same way the probe did (extents excluded from `Term` equality, so the un-restamped result the caller passes keys identically) and defers to [`insert_elaborated`](Self::insert_elaborated)'s purity/groundness condition against the snapshotted `stamp`.
-    fn record_elaborated(
-        &mut self,
-        term: &Lowered,
-        expected: Option<&Term>,
-        stamp: ElaborationStamp,
-        result: &(Term, Term),
-    ) {
-        self.insert_elaborated(term, expected, &stamp, result);
-    }
-
-    /// Insert-side tail of [`Context::get_or_init_elaborated`], kept out of the caller's frame deliberately: `elaborate` recurses natively once per term level with `get_or_init_elaborated` on the stack, so the insert path's locals must not ride along on every level.
-    #[inline(never)]
-    fn insert_elaborated(
-        &mut self,
-        term: &Lowered,
-        expected: Option<&Term>,
-        stamp: &ElaborationStamp,
-        result: &(Term, Term),
-    ) {
-        if self.elaboration_cacheable(stamp, expected, result) {
-            self.typing.caches.elaboration_insert(
-                term,
-                expected,
-                self.underway.posture.island().is_some(),
-                self.typing.asking.plain(),
-                result,
-            );
-        }
-    }
-
-    /// Whether a [`probe_elaborated`](Self::probe_elaborated) `Miss` may be recorded: the purity and groundness condition, plus the *settled-globals* gate. Every declaration the entry names — in the result, and in the `Check` `expected` half of the key — must already be defined. Definedness is the one ambient fact a pure, ground elaboration reads (through the conversions in `expect`, which unfold definitions), so an entry that surfaces only settled globals cannot be invalidated by a later *fresh* `define` — the name analogue of the reduction cache's unsolved-metavariable refusal (`Context::reduce`), and what lets [`define_entry`](Self::define_entry) keep the elaboration cache across a fresh definition. A constructor, intrinsic, inductive, or struct is no reference, so it never trips the gate; only a reference to a definition does.
-    fn elaboration_cacheable(
-        &self,
-        stamp: &ElaborationStamp,
-        expected: Option<&Term>,
-        result: &(Term, Term),
-    ) -> bool {
-        let ground = |t: &Term| {
-            !t.has_metavar()
-                && !self.underway.attempt.universe_solver.has_unsolved_meta(t)
-                && !t.has_local_free()
-        };
-        let settled = |t: &Term| {
-            t.mentions()
-                .declarations()
-                .all(|name| self.is_declaration_defined(name))
-        };
-        self.typing.caches.stamps_unchanged(stamp)
-            && ground(&result.0)
-            && ground(&result.1)
-            && settled(&result.0)
-            && settled(&result.1)
-            && expected.is_none_or(settled)
     }
 
     /// Whether reduction is plain: it asks the elaborator's conversion nothing ([`Context::plainly`]).

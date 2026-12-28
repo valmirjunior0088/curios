@@ -6,7 +6,7 @@
 mod tests;
 
 use {
-    crate::{Context, ElaborationStamp, EveryPosition, Structural, reduce_forced},
+    crate::{Context, EveryPosition, Structural, WriteStamp, reduce_forced},
     curios_analysis::{held_pairs, member_named},
     curios_common::{Keyed, recurse},
     curios_core::{
@@ -328,7 +328,7 @@ pub struct Opened {
 #[derive(Debug, Clone)]
 struct RememberedSort {
     sort: Sort,
-    stamp: ElaborationStamp,
+    stamp: WriteStamp,
 }
 
 impl Opened {
@@ -396,19 +396,14 @@ impl Opened {
     }
 
     /// The sort remembered of `type_`, read as `plain` says, where the context's write stamps are still `stamp`.
-    pub fn remembered_sort(
-        &self,
-        type_: &Term,
-        plain: bool,
-        stamp: &ElaborationStamp,
-    ) -> Option<Sort> {
+    pub fn remembered_sort(&self, type_: &Term, plain: bool, stamp: &WriteStamp) -> Option<Sort> {
         let remembered = self.sorts.get(&Keyed::new((type_.clone(), plain)))?;
 
         (remembered.stamp == *stamp).then(|| remembered.sort.clone())
     }
 
     /// Remember `type_`'s sort, read as `plain` says at the context's write stamps `stamp`, beside the innermost open binder it names. A type that names none is the context's to remember, and is not filed here.
-    pub fn remember_sort(&mut self, type_: Term, plain: bool, sort: Sort, stamp: ElaborationStamp) {
+    pub fn remember_sort(&mut self, type_: Term, plain: bool, sort: Sort, stamp: WriteStamp) {
         let Some(at) = self.innermost_in(&type_) else {
             return;
         };

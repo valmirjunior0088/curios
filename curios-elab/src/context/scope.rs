@@ -308,13 +308,13 @@ impl<'s> Context<'s> {
         self.typing.frames.witness_scope()
     }
 
-    /// [`Frames::reassume_all`](super::Frames::reassume_all), invalidating the elaboration cache — an entry elaborated between a recursion's lowered `assume` and this upgrade could embed the lowered signature.
+    /// [`Frames::reassume_all`](super::Frames::reassume_all), invalidating what an oracle remembers — an entry elaborated between a recursion's lowered `assume` and this upgrade could embed the lowered signature.
     pub(crate) fn reassume_all(&mut self, bindings: Vec<(Free, Term)>) {
         self.typing.caches.invalidate_for_reassumption();
         self.typing.frames.reassume_all(bindings);
     }
 
-    /// [`Frames::redeclare`](super::Frames::redeclare), invalidating the elaboration cache as [`Context::reassume_all`] does.
+    /// [`Frames::redeclare`](super::Frames::redeclare), invalidating what an oracle remembers as [`Context::reassume_all`] does.
     pub(crate) fn redeclare(&mut self, name: &Global, type_: &Term) {
         self.typing.caches.invalidate_for_reassumption();
         self.typing.frames.redeclare(name, type_);
@@ -334,11 +334,6 @@ impl<'s> Context<'s> {
         }
 
         declared
-    }
-
-    /// [`Frames::is_declaration_defined`](super::Frames::is_declaration_defined).
-    pub(super) fn is_declaration_defined(&self, name: &Global) -> bool {
-        self.typing.frames.is_declaration_defined(name)
     }
 
     /// [`Frames::local_binders`](super::Frames::local_binders).
@@ -368,9 +363,7 @@ impl<'s> Context<'s> {
     fn fresh_or_redefined(&mut self, defined: bool, name: Mention) {
         // A *fresh* definition can only unstick reductions that read this name's absence, and a stuck read always leaves the name free in the WHNF (the name analogue of the unsolved-metavariable argument in `Context::reduce`) — so the reduction cache retains every entry whose result does not mention it instead of clearing wholesale. This keeps reducts warm across the definitions one declaration mints, and across erasure's items, which erasure walks under one budget: it re-derives an item right after its `define`, and a cold re-reduction of a deep closed spine would repeat all of its work.
         //
-        // The elaboration cache survives the same fresh definition with no retain at all: its insert gate (`elaboration_cacheable`) already refused every entry naming a not-yet-defined declaration, so the fresh name appears in no surviving entry. A minted `let` binder — which the frame elaborators mint — is excluded from caching outright (`has_local_free`), and a declaration is only ever referenced once defined; so not clearing lets a deep spine memoize once across those definitions instead of re-elaborating its shared subterms after each.
-        //
-        // A *redefinition* voids both arguments — the frame elaborators define under labels that can rebind or shadow, and the old value may sit consumed inside a reduct or an elaboration result that no longer mentions the label — so there both caches clear wholesale.
+        // A *redefinition* voids that argument — the frame elaborators define under labels that can rebind or shadow, and the old value may sit consumed inside a reduct or an elaboration result that no longer mentions the label — so there the reducts and the elaborations clear wholesale.
         if defined {
             self.typing.caches.invalidate_for_redefinition();
         } else {

@@ -137,7 +137,7 @@ fn a_metavariable_born_ahead_of_the_counter_is_never_minted_again() {
     assert!(minted.0 > 3, "minted ?{} at or below a born id", minted.0);
 }
 
-/// Inside an oracle bracket, a term whose elaboration writes is elaborated once and answered from the bracket's table after: the verdict is all an oracle hands back, and a second run would repeat the first one's writes and reach it again. Outside a bracket the cache's purity gate keeps it out, and each ask runs — the control.
+/// Inside an oracle bracket, a term whose elaboration writes is elaborated once and answered from the bracket's table after: the verdict is all an oracle hands back, and a second run would repeat the first one's writes and reach it again. Outside a bracket nothing is remembered, and each ask runs — the control.
 #[test]
 fn an_oracle_elaborates_a_term_that_writes_once() {
     let mut context = context();
@@ -473,33 +473,22 @@ fn a_proof_credits_the_written_binder_a_local_was_opened_from_and_a_rollback_wit
     assert_eq!(context.credited(), BTreeSet::from([(Some(declaration), 2)]));
 }
 
-/// An elaboration is remembered by the reduction it ran under, in the cache and in an oracle's table: a run under plain reduction, which asks the elaborator's conversion nothing, is not answered from what a judgment's run remembered, nor a judgment's from plain reduction's. A judgment's run may rest on a fold or an equation its conversion decided, which plain reduction refuses, and asking writes nothing, so the purity gate lets such a run in.
+/// An elaboration is remembered by the reduction it ran under, in an oracle's table: a run under plain reduction, which asks the elaborator's conversion nothing, is not answered from what a judgment's run remembered, nor a judgment's from plain reduction's. A judgment's run may rest on a fold or an equation its conversion decided, which plain reduction refuses.
 #[test]
 fn an_elaboration_is_remembered_by_the_reduction_it_ran_under() {
     let mut context = context();
-    // Two terms, so the oracle's half is not answered from what the cache's half remembered.
-    let kept = Term::intrinsic(Intrinsic::nat_add(nat(), nat()));
-    let written = Term::intrinsic(Intrinsic::NatMul(nat(), nat()));
-    let elaborate_pure = |context: &mut Context, runs: &mut usize| {
+    let term = Term::intrinsic(Intrinsic::NatMul(nat(), nat()));
+    let elaborate = |context: &mut Context, runs: &mut usize| {
         context
-            .get_or_init_elaborated(&embed(&kept), None, |_| {
+            .get_or_init_elaborated(&embed(&term), None, |_| {
                 *runs += 1;
-                Ok::<_, ()>((kept.clone(), Term::type_ground()))
+                Ok::<_, ()>((term.clone(), Term::type_ground()))
             })
             .expect("the run succeeds");
     };
-    let elaborate_writing = |context: &mut Context, runs: &mut usize| {
-        context
-            .get_or_init_elaborated(&embed(&written), None, |context| {
-                *runs += 1;
-                let hole = context.mint_metavar();
-                context.birth_metavar(hole, Vec::new(), nat());
-                Ok::<_, ()>((written.clone(), Term::type_ground()))
-            })
-            .expect("the run succeeds");
-    };
+
     // A judgment's run, plain reduction's twice, and a judgment's again: one run each where each keeps its own.
-    let across = |context: &mut Context, elaborate: &dyn Fn(&mut Context, &mut usize)| {
+    let runs = context.with_oracle(|context| {
         let (mut judged, mut plain) = (0, 0);
         elaborate(context, &mut judged);
         context.plainly(|context| {
@@ -507,12 +496,10 @@ fn an_elaboration_is_remembered_by_the_reduction_it_ran_under() {
             elaborate(context, &mut plain);
         });
         elaborate(context, &mut judged);
-        (judged, plain)
-    };
+        Ok((judged, plain))
+    });
 
-    assert_eq!(across(&mut context, &elaborate_pure), (1, 1));
-    let inside = context.with_oracle(|context| Ok(across(context, &elaborate_writing)));
-    assert_eq!(inside.unwrap(), (1, 1));
+    assert_eq!(runs.unwrap(), (1, 1));
 }
 
 /// A sort is remembered by the reduction that read it, as an elaboration is: what plain reduction classified is not answered where a judgment asks, nor a judgment's where plain reduction does.

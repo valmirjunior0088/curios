@@ -36,8 +36,8 @@ pub use build::Build;
 use {
     super::{
         Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, MaskedLevels, Mention,
-        Quality, QualityMetaId, Shaped, Traverse, UniverseMetaId, Universes, Var, Variance, Visit,
-        Visitor, universe_metas,
+        Quality, Shaped, Traverse, UniverseMetaId, Universes, Var, Variance, Visit, Visitor,
+        universe_metas,
     },
     curios_common::recurse,
     std::{
@@ -195,7 +195,7 @@ impl Term {
             .expect("a parent's hash is filled after its children's")
     }
 
-    /// Whether any *free* variable — a binder some scope opened — occurs in this term, read off the newest one the node keeps (`Term::newest_local`). Binder labels inside `Scope`s are closed occurrences, not free variables, and never count. Cached per node and computed from the children's cached scalars, so a shared subterm — a DAG-shaped lowered literal — pays O(degree) here, not O(size): the elaboration cache gates every `elaborate` call on this bit and must not re-walk shared chains.
+    /// Whether any *free* variable — a binder some scope opened — occurs in this term, read off the newest one the node keeps (`Term::newest_local`). Binder labels inside `Scope`s are closed occurrences, not free variables, and never count. Cached per node and computed from the children's cached scalars, so a shared subterm — a DAG-shaped lowered literal — pays O(degree) here, not O(size): a table that files a term asks this bit to tell how long its answer lives ([`lasting`](crate::lasting)), and must not re-walk shared chains.
     pub fn has_local_free(&self) -> bool {
         self.scalars().newest_local.is_some()
     }
@@ -205,7 +205,7 @@ impl Term {
         self.scalars().newest_local
     }
 
-    /// Whether any `Metavar` node occurs in this term. Cached per node like `has_local_free` and for the same reason: the elaboration cache's O(1)-per-call gate.
+    /// Whether any `Metavar` node occurs in this term. Cached per node like `has_local_free` and for the same reason.
     pub(crate) fn has_metavar(&self) -> bool {
         self.scalars().has_metavar
     }
@@ -233,7 +233,7 @@ impl Term {
 
     /// Whether any universe metavariable in this subtree satisfies `pred`.
     ///
-    /// The walk is iterative ([`Term::try_walk`]) and pointer-deduplicated, matching the scalar cache fill: cache eligibility calls this on data-shaped terms and must not put their depth back onto the native stack.
+    /// The walk is iterative ([`Term::try_walk`]) and pointer-deduplicated, matching the scalar cache fill: it is asked of data-shaped terms, whose depth must not go back onto the native stack.
     pub fn any_universe_meta(&self, mut pred: impl FnMut(UniverseMetaId) -> bool) -> bool {
         let mut seen: HashSet<*const Node> = HashSet::new();
         self.try_walk(
@@ -243,30 +243,6 @@ impl Term {
                     return ControlFlow::Continue(Enter::Skip(()));
                 }
                 if term.look().any_direct_universe_meta(&mut pred) {
-                    return ControlFlow::Break(());
-                }
-                ControlFlow::Continue(Enter::Descend)
-            },
-            |_, _, _| (),
-        )
-        .is_break()
-    }
-
-    /// Whether any quality metavariable one of this subtree's sorts states satisfies `pred`. Walked as [`Term::any_universe_meta`] is, past every subtree that holds no universe metavariable.
-    pub fn any_quality_meta(&self, mut pred: impl FnMut(QualityMetaId) -> bool) -> bool {
-        let mut seen: HashSet<*const Node> = HashSet::new();
-        self.try_walk(
-            &mut seen,
-            |seen, term| {
-                if !seen.insert(Rc::as_ptr(&term.inner)) || !term.has_universe_meta() {
-                    return ControlFlow::Continue(Enter::Skip(()));
-                }
-                if let Subterm::Sort(Sort {
-                    quality: Quality::Meta(meta),
-                    level: _,
-                }) = term.look()
-                    && pred(*meta)
-                {
                     return ControlFlow::Break(());
                 }
                 ControlFlow::Continue(Enter::Descend)

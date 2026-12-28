@@ -10,7 +10,7 @@ pub use attempt::{Attempted, GoalObligation};
 
 mod caches;
 use caches::*;
-pub use caches::{Conversion, Converted, ElaborationStamp};
+pub use caches::{Conversion, Converted, WriteStamp};
 
 mod checked;
 use checked::*;
@@ -148,7 +148,7 @@ pub struct Restriction {
 /// Where the context stood when a comparison was asked ([`Context::asked_at`]): the two write stamps, and how many questions had been declined, how many pairs left apart and how many level equations withheld.
 #[derive(Debug)]
 pub struct AskedAt {
-    stamps: ElaborationStamp,
+    stamps: WriteStamp,
     declined: u64,
     apart: u64,
     withholdings: u64,
@@ -318,7 +318,7 @@ impl<'s> Context<'s> {
         self.underway.checked.mark()
     }
 
-    /// Forget every term recorded since `mark`: a refused item's, which no obligation may read.
+    /// Forget every term recorded since `mark`: a refused item's, which no obligation may read, or a discarded attempt's.
     pub(crate) fn truncate_checked(&mut self, mark: usize) {
         self.underway.checked.truncate(mark);
     }

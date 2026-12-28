@@ -1,4 +1,4 @@
-//! What a judgment writes to the universe solver while a declaration elaborates: the constraints a comparison raises, a scheme's instance at an occurrence, a fresh level or sort. Each write that moves the solver advances the elaboration cache's universe stamp, since an elaboration certified pure against the solver as it stood no longer is.
+//! What a judgment writes to the universe solver while a declaration elaborates: the constraints a comparison raises, a scheme's instance at an occurrence, a fresh level or sort. Each write that moves the solver advances the memo tables' universe stamp, since a sort or a verdict judged against the solver as it stood may be another now.
 //!
 //! **A constraint decided as it is asked is judged**, where a hearing is in force, one a scheme restates at an occurrence as one a comparison raises: held or refused, a `level` judgment of it written as the store answers. One the store records is decided with the rest where the declaration closes its levels, which is judged there.
 //!
@@ -184,7 +184,7 @@ impl Drop for UniverseMutation<'_> {
     }
 }
 
-/// Advance `stamp` where `solver` no longer stands as it did at `before`: a normalized ground or reflexive comparison reads as no write, so a pure elaboration does not look impure for having asked one.
+/// Advance `stamp` where `solver` no longer stands as it did at `before`: a normalized ground or reflexive comparison reads as no write, so asking one costs no remembered sort and no verdict.
 pub fn stamp_if_moved(solver: &UniverseSolver, before: UniverseStateToken, stamp: &Entropy) {
     if solver.state_token() != before {
         stamp.fresh();

@@ -234,7 +234,10 @@ impl Subterm {
 
 impl<T: Shaped> Subterm<T> {
     /// Whether a universe metavariable the node itself states — in a sort's level or a reference's levels, none of its children's — satisfies `pred`.
-    pub fn any_direct_universe_meta(&self, pred: &mut impl FnMut(UniverseMetaId) -> bool) -> bool {
+    pub(crate) fn any_direct_universe_meta(
+        &self,
+        pred: &mut impl FnMut(UniverseMetaId) -> bool,
+    ) -> bool {
         let mut level_matches = |level: &Level| level.metas().any(&mut *pred);
         match self {
             Subterm::Sort(Sort { level, .. }) => level_matches(level),

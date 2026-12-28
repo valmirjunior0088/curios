@@ -159,11 +159,11 @@ fn has_local_free_flags_locals_not_globals() {
         )
     }
 
-    // A local is a discriminant, not a spelling: what makes a free variable context-dependent — the only kind that can invalidate an elaboration-cache entry across frames — is that a scope opened it.
+    // A local is a discriminant, not a spelling: what makes a free variable context-dependent, so that what is remembered of a term naming it may not outlive a frame, is that a scope opened it.
     assert!(Term::free_var(&Free::local(3, Some("x"))).has_local_free());
     assert!(!global(["std", "Nat"]).has_local_free());
 
-    // A compiler-generated *global* is not context dependent and must not set the bit. A search for a marker character would misfire on every term mentioning a witness spelled `witness#N`, silently disabling the elaboration caches; the bit is a discriminant, so no spelling can.
+    // A compiler-generated *global* is not context dependent and must not set the bit. A search for a marker character would misfire on every term mentioning a witness spelled `witness#N`, silently shortening the life of every answer remembered of one; the bit is a discriminant, so no spelling can.
     assert!(
         !Term::instance(
             Global::Witness(WitnessId::Unspelled {

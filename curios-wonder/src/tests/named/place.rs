@@ -461,6 +461,38 @@ fn a_fields_label_answers_the_field() {
     assert_eq!(field("first = inner", 0), first);
 }
 
+/// A field read twice in one declaration answers at each of its places: what elaboration says of a place is said of the one asked about, and not of the first written like it.
+#[test]
+fn a_term_written_twice_answers_at_each_of_its_places() {
+    const TWICE: &str = "struct Pair: pub Type { port: /std/Nat, other: /std/Nat }\nstruct Outer: pub Type { within: Pair }\nlet outer: Outer = Outer { within = Pair { port = 3, other = 4 } };\nlet twice: {/std/Nat, /std/Nat} = (outer.within.port, outer.within.port);\n/std/print(\"\")";
+
+    for (within, label) in [("outer.".len(), "within"), ("outer.within.".len(), "port")] {
+        for occurrence in [0, 1] {
+            let answer =
+                at(TWICE, "outer.within.port", occurrence, within).map(|answer| answer.stands);
+            assert!(
+                matches!(&answer, Some(Stands::Field { label: read, .. }) if read == label),
+                "`{label}`, occurrence {occurrence}: {answer:?}"
+            );
+        }
+    }
+}
+
+/// The scrutinee of a match no arm names is bound under no name ahead of the first row: its inner places answer the types they settled at.
+#[test]
+fn a_term_inside_a_scrutinee_nothing_names_answers_its_type() {
+    const PASSED_OVER: &str = "let none: /std/Nat = match /std/Nat/add(/std/Nat/add(1, 1), 1) | _ => 0 end;\n/std/print(\"\")";
+    let applied = at(PASSED_OVER, ", 1)", 0, 1).expect("a term stands there");
+
+    assert_eq!(
+        applied.stands,
+        Stands::Term {
+            written: "/std/Nat/add(1, 1)".to_string(),
+            type_: Some("/std/Nat".to_string())
+        }
+    );
+}
+
 /// A word elaboration resolves to a declaration answers the declaration: a constructor a pattern names, and a method a witness defines.
 #[test]
 fn a_constructor_and_a_method_elaboration_resolves_answer_their_declarations() {

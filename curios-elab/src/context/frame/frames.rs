@@ -627,12 +627,12 @@ impl<'s> Frames<'s> {
             .universes = universe_context;
     }
 
-    /// Whether `name` has a definition entry in some frame. A name defined here will only ever be *re*defined (which clears both caches wholesale), never freshly defined, so an elaboration entry naming it is safe to keep across a later fresh `define`.
+    /// Whether `name` has a definition entry in some frame. Defining one that has is a redefinition, which clears the tables wholesale, and defining one that has none is fresh.
     pub fn is_defined(&self, name: &Free) -> bool {
         self.defined(name).is_some()
     }
 
-    /// Whether the declaration `name` is defined, here or in a unit in scope: the settled-globals gate for the elaboration cache, as [`Frames::is_defined`] is for a local.
+    /// Whether the declaration `name` is defined, here or in a unit in scope, read as [`Frames::is_defined`] is of a local.
     pub fn is_declaration_defined(&self, name: &Global) -> bool {
         self.declarations.definitions.contains_key(name) || self.in_scope(name).is_some()
     }

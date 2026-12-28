@@ -1,6 +1,6 @@
 //! The elaborator's memo tables and the write stamps that police them.
 //!
-//! The reduction and elaboration caches are sound only under an explicit invalidation protocol: every store write that could change a cached answer must either bump a stamp (so a pending insert is refused), clear a cache, or retain selectively. Each combination is a named method carrying its own justification, so a new mutation site chooses a protocol instead of improvising one.
+//! The tables are sound only under an explicit invalidation protocol: every store write that could change a cached answer must either bump a stamp (so what was judged before it answers no more), clear a table, or retain selectively. Each combination is a named method carrying its own justification, so a new mutation site chooses a protocol instead of improvising one.
 //!
 //! **Every table lives one declaration**, and that is what lets a hit on it be free: [`Caches::begin_declaration`] clears them where the budget is restored, so which entries are present is a fact about the declaration under judgment rather than about the ones compiled before it. `documentation/design/soundness/a-reduction-step-costs-what-it-builds.md` states the rule for both checkers.
 //!
@@ -62,13 +62,6 @@ impl ElaborationKey {
             plain,
         })
     }
-}
-
-/// Outcome of `Context::probe_elaborated` — the read half of the elaboration cache, torn out of `Context::get_or_init_elaborated`'s bracket so the iterative `elaborate` driver can probe at a frame push and record at the matching pop (the reduction cache's `cached_reduced`/`reduce` split, one level up). `Hit` carries the memoized, unplaced `(rebuilt, type)`; `Miss` carries the state snapshot the caller threads back into `Context::record_elaborated` as its purity witness; `Uncacheable` marks a term the groundness gate excludes — the caller elaborates it but records nothing.
-pub enum ElabProbe {
-    Hit((Term, Term)),
-    Miss(ElaborationStamp),
-    Uncacheable,
 }
 
 /// What a settled spelling or a kept window rests on beyond the frames it was read under, filed with it and asked later whether it all still stands (`Context::stands`). Each part is filed only where what it was taken of read what the part names, so a write reaches an answer only where the answer read what the write moves; under [`Caches::wholesale`] every part is filed.
@@ -140,13 +133,14 @@ struct Filed<T = Term> {
     footing: Option<Footing>,
 }
 
+/// Where the two write stamps stood when something was judged: it stands while neither has moved.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct ElaborationStamp {
+pub struct WriteStamp {
     terms: Entropy,
     universes: Entropy,
 }
 
-/// The reduction and elaboration caches with their two write stamps. See the module documentation for the protocol; `Context` holds exactly one of these.
+/// The elaborator's memo tables with their two write stamps. See the module documentation for the protocol; `Context` holds exactly one of these.
 #[derive(Debug, Default)]
 pub struct Caches {
     /// Reducts that may read the scope, for as long as it stands as it did: every boundary of the scope clears them. [`Caches::begin_declaration`] clears every table where the budget is restored, so every node one holds was built under that budget, a hit on it is free, and nothing charges an insertion; a table that outlived the declaration would carry across an item boundary what the work after finalization reduced — the witness goals retried and the parked ones drained — and whether a declaration could afford its reductions would depend on that.
@@ -181,19 +175,18 @@ pub struct Caches {
     /// **No solution and no level makes the two one**, so the answer outlives what moves a solver, which the verdicts of [`Caches::same`] do not. It rests on what else a reduct may read, the definitions, the equations in force and the types locals stand at, and goes wherever a reduct that may read the scope goes. A rollback drops what was filed since its mark, which may rest on a solution or a level it takes back.
     apart: [HashMap<Keyed<(Term, Term)>, u64>; 2],
     /// The stamps `sorts` and `same` were filled under.
-    sorts_at: ElaborationStamp,
-    elaboration: HashMap<Keyed<ElaborationKey>, (Term, Term)>,
-    /// Elaborations inside an oracle bracket (`Context::with_oracle`) that the table above must refuse, one table per live bracket, innermost last: see `Context::get_or_init_elaborated` for what they admit and why. Cleared wherever the table above is, and discarded with their bracket.
+    sorts_at: WriteStamp,
+    /// Elaborations inside an oracle bracket (`Context::with_oracle`), one table per live bracket, innermost last, each discarded with its bracket: see `Context::get_or_init_elaborated` for what they admit and why.
     oracle: Vec<HashMap<Keyed<ElaborationKey>, (Term, Term)>>,
     /// Whether a binder is itself a proof — assumed at a proposition — for each binder a stuck form naming it has put to the entries in scope (`reduce`'s `proofs_named`). A binder's identity is minted once, so an entry is never another binder's, and the table goes with the declaration. Only a sort that was read is an answer: a binder no sort is read of has no entry, and is asked again. An answer is read off the binder's type under the solutions in force, so it is filed with when it was, as a reduct is, and a rollback drops the ones filed since its mark. It is read under what the arms in force say too, `F(g(u))` a proposition in one arm of `g(u)` and data in the next, so the table is emptied where an arm opens and where it closes, and where a judgment stands on other frames. It is not set aside with a settlement's window: an answer read with an equation withheld differs only where two facts in force contradict.
     proofs: HashMap<Free, Filed<bool>>,
-    /// One tick per *write* to any certifier store — definitions, refinements, assumptions, name/metavariable minting, solves, parked/deferred work, the witness table. `Context::get_or_init_elaborated` snapshots it around a candidate sub-elaboration: an unchanged stamp certifies the run was pure (replaying it would be the identity on the context), which is what makes skipping the replay on a later cache hit sound.
+    /// One tick per *write* to any certifier store — definitions, refinements, assumptions, name/metavariable minting, solves, parked/deferred work, the witness table. A sort and a verdict are held against it: while it has not moved, nothing they read was written since ([`Caches::sorts`]).
     mutation_stamp: Entropy,
     /// A term against itself as the certifier spells it — solved metavariables materialized, local definitions substituted, refined variables as their values — kept where no metavariable in it is left unsolved: every key and every question put to one (`reduce`'s `key_spelling`), and what the filter in front of an entry reads, which would otherwise be rebuilt at every stuck form. It rests on the solutions, the definitions and the refinements in the window, so it goes wherever the reducts do, and a bracket sets it aside with them ([`Caches::enter_window`]). Behind a cell because the filter runs while the entries are borrowed.
     certifier_spellings: RefCell<HashMap<Term, Term>>,
     /// Every name a lookup found no definition for, and not defined since: what a remembered reduct can be stuck on — in a table of either life, a window set aside or one a frame keeps — and so the names a fresh definition can unstick one of ([`Caches::retain_reductions_without`]). Kept across every clear of the tables, since a window outlives one; a name leaves it where it is defined. A name minted for a binding is defined before anything reduces under it, so its definition reads no reduct. Behind a cell because a definition is looked up through a shared reference.
     absent: RefCell<HashSet<Mention>>,
-    /// Monotonic universe-solver writes are tracked separately. Elaboration entries may survive them only when their keys and results contain no transitively unresolved universe meta; reducts survive them outright, being parametric in levels (see `Context::cached_reduced`); a rollback, which is no such write, drops what may have read what it unwinds ([`Caches::invalidate_for_rollback`]), and a rewrite of levels what may hold one ([`Caches::invalidate_for_universe_rewrite`]).
+    /// Monotonic universe-solver writes are tracked separately. Reducts survive them outright, being parametric in levels (see `Context::cached_reduced`); a rollback, which is no such write, drops what may have read what it unwinds ([`Caches::invalidate_for_rollback`]), and a rewrite of levels what may hold one ([`Caches::invalidate_for_universe_rewrite`]).
     universe_mutation_stamp: Entropy,
     /// Whether every boundary clears every table, as each did before an answer was kept for as long as what it read stands ([`Caches::wholesale`]).
     wholesale: bool,
@@ -240,7 +233,7 @@ pub struct Window {
     scoped: [Scoped; 2],
     certifier_spellings: HashMap<Term, Term>,
     /// The stamps its sorts and verdicts were judged under.
-    judged_at: ElaborationStamp,
+    judged_at: WriteStamp,
 }
 
 impl Window {
@@ -362,7 +355,7 @@ impl Caches {
             && footing.redefinitions == self.redefinitions
     }
 
-    /// Record a write to a certifier store, poisoning any elaboration-cache insert whose computation spans it.
+    /// Record a write to a certifier store, after which no sort and no verdict judged before it answers.
     pub fn note_write(&mut self) {
         self.mutation_stamp.fresh();
     }
@@ -372,21 +365,21 @@ impl Caches {
         self.universe_mutation_stamp.fresh();
     }
 
-    /// The universe stamp itself, for `UniverseMutation`'s drop guard: solver mutations bump it only when solver state actually changed, so read-equivalent solver calls stay cache-pure.
+    /// The universe stamp itself, for `UniverseMutation`'s drop guard: solver mutations bump it only when solver state actually changed, so a call that only reads leaves every sort and verdict standing.
     pub fn universe_stamp(&self) -> &Entropy {
         &self.universe_mutation_stamp
     }
 
-    /// Snapshot both stamps — a `Miss`'s purity witness.
-    pub fn stamps(&self) -> ElaborationStamp {
-        ElaborationStamp {
+    /// Snapshot both stamps.
+    pub fn stamps(&self) -> WriteStamp {
+        WriteStamp {
             terms: self.mutation_stamp.clone(),
             universes: self.universe_mutation_stamp.clone(),
         }
     }
 
-    /// Whether nothing has been written since `stamps` was taken — the purity half of the elaboration cache's insert gate.
-    pub fn stamps_unchanged(&self, stamp: &ElaborationStamp) -> bool {
+    /// Whether nothing has been written since `stamp` was taken.
+    pub fn stamps_unchanged(&self, stamp: &WriteStamp) -> bool {
         self.mutation_stamp == stamp.terms && self.universe_mutation_stamp == stamp.universes
     }
 
@@ -725,32 +718,6 @@ impl Caches {
         }
     }
 
-    pub fn elaboration_get(
-        &self,
-        term: &Lowered,
-        expected: Option<&Term>,
-        privacy_checked: bool,
-        plain: bool,
-    ) -> Option<(Term, Term)> {
-        self.elaboration
-            .get(&ElaborationKey::of(term, expected, privacy_checked, plain))
-            .cloned()
-    }
-
-    pub fn elaboration_insert(
-        &mut self,
-        term: &Lowered,
-        expected: Option<&Term>,
-        privacy_checked: bool,
-        plain: bool,
-        result: &(Term, Term),
-    ) {
-        self.elaboration.insert(
-            ElaborationKey::of(term, expected, privacy_checked, plain),
-            result.clone(),
-        );
-    }
-
     /// Open a table for an oracle bracket being entered.
     pub fn begin_oracle(&mut self) {
         self.oracle.push(HashMap::new());
@@ -761,7 +728,7 @@ impl Caches {
         self.oracle.pop();
     }
 
-    /// Whether an oracle bracket is live, so an elaboration the table above refuses may be remembered for it.
+    /// Whether an oracle bracket is live, so an elaboration may be remembered for it.
     pub fn in_oracle(&self) -> bool {
         !self.oracle.is_empty()
     }
@@ -795,9 +762,8 @@ impl Caches {
         }
     }
 
-    /// Every remembered elaboration: the table that outlives a bracket and every live bracket's. An oracle's entries rest on everything the table above's do and on more — they may carry level metavariables and certify no purity — so every protocol below that clears the one clears the others through this.
+    /// Every remembered elaboration, of every live bracket.
     fn clear_elaborations(&mut self) {
-        self.elaboration.clear();
         for table in &mut self.oracle {
             table.clear();
         }
@@ -819,7 +785,7 @@ impl Caches {
         self.clear_elaborations();
     }
 
-    /// A name was *freshly* defined. A fresh definition can only unstick reductions that read this name's absence, and a stuck read always leaves the name free in the WHNF — so the reduction cache retains every entry whose result does not mention it instead of clearing. A name no lookup found absent unstuck nothing, and no reduct is read for it ([`Caches::note_absent`]): the definitions a declaration mints cost what they define, not what was remembered before them. The elaboration cache survives untouched: its insert gate already refused every entry naming a not-yet-defined global. No stamp — definition is the one ambient fact a pure run may read, and the settled-globals gate covers it.
+    /// A name was *freshly* defined. A fresh definition can only unstick reductions that read this name's absence, and a stuck read always leaves the name free in the WHNF — so the reduction cache retains every entry whose result does not mention it instead of clearing. A name no lookup found absent unstuck nothing, and no reduct is read for it ([`Caches::note_absent`]): the definitions a declaration mints cost what they define, not what was remembered before them. No stamp: the sorts and the verdicts, which are held against one, are cleared here.
     pub fn retain_reductions_without(&mut self, name: &Mention) {
         if self.absent.get_mut().remove(name) {
             let lives = self
@@ -851,7 +817,7 @@ impl Caches {
         self.clear_sorts();
     }
 
-    /// An assumption's type was replaced in place (`reassume_all`), or an arm bound its locals again at the types its case gives them (`assume_all`): an entry elaborated before could embed the type that stood, a recursion's lowered signature among them, so the elaboration cache clears. A reduct can rest on such a type too, through a question it put to conversion, and none goes here: an arm clears them as it opens (`Context::solve`) and as it closes ([`Caches::invalidate_frame_exit`]), and `reassume_all` puts in place the type that stood, elaborated. Stamped.
+    /// An assumption's type was replaced in place (`reassume_all`), or an arm bound its locals again at the types its case gives them (`assume_all`): an entry elaborated before could embed the type that stood, a recursion's lowered signature among them, so the elaborations clear. A reduct can rest on such a type too, through a question it put to conversion, and none goes here: an arm clears them as it opens (`Context::solve`) and as it closes ([`Caches::invalidate_frame_exit`]), and `reassume_all` puts in place the type that stood, elaborated. Stamped.
     pub fn invalidate_for_reassumption(&mut self) {
         self.note_write();
         self.clear_elaborations();
@@ -1008,7 +974,7 @@ impl Caches {
         }
         self.clear_sorts();
         self.certifier_spellings.get_mut().clear();
-        // Entries are metavar-free on both key and value, so an un-solve cannot invalidate them in principle; cleared anyway while the rollback bracket is young — conservative and cheap.
+        // An answer remembered may name a metavariable the rollback unsolves, and its run may have raised constraints the rollback withdraws, which a hit raises no second time.
         self.clear_elaborations();
     }
 
@@ -1025,7 +991,7 @@ impl Caches {
         self.clear_elaborations();
     }
 
-    /// Universe constraints were discarded at a transaction boundary with actual solver-state change: elaboration entries may have certified purity against constraints that no longer exist.
+    /// Universe constraints were discarded at a transaction boundary with actual solver-state change: a remembered elaboration may have raised some of them, and a hit raises none again.
     pub fn invalidate_for_universe_transaction(&mut self) {
         self.clear_elaborations();
     }
