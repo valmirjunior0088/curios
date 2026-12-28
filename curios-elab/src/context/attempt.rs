@@ -5,6 +5,7 @@
 use {
     super::Solutions,
     crate::UniverseSolver,
+    curios_analysis::Graded,
     curios_common::Entropy,
     curios_core::{Extent, Free, Global, MetavarId, Term},
     std::{
@@ -29,6 +30,17 @@ pub struct Attempt {
     pub goals: Goals,
     /// The declaration each local the attempt named a member of a group by stands for ([`Context::within_group`](crate::Context::within_group)), which a report writes it as. Held as long as the locals are, past the group. A witness is not among them: no program writes a name for one.
     pub members: Rc<[(Free, Global)]>,
+    /// Each member of a recursion the attempt found not shown to end ([`Context::withhold_group`](crate::Context::withhold_group)), a lone witness's among them: what a refusal that stops at one names it and its circuit by. Held as `members` is, past the group, since a report is built past it.
+    pub loops: Vec<Loop>,
+}
+
+/// A member of a recursion that is not shown to end: the local its group names it by, the declaration that is, and its place in the group as it was graded.
+#[derive(Debug)]
+pub struct Loop {
+    pub local: Free,
+    pub name: Global,
+    pub place: usize,
+    pub graded: Rc<Graded>,
 }
 
 impl Default for Attempt {
@@ -39,6 +51,7 @@ impl Default for Attempt {
             universe_solver: UniverseSolver::new(0),
             goals: Goals::default(),
             members: Rc::default(),
+            loops: Vec::new(),
         }
     }
 }

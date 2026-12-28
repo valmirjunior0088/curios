@@ -70,7 +70,7 @@ fn a_type_a_value_holds_of_itself_ties_no_knot() {
     .by_elaborator_in("/delta", |error| {
         matches!(error, curios_elab::Error::NotAInductType { .. })
     })
-    .folding(|folded| folded.definition == global("/P"));
+    .stopping(|stopped| stopped.definition == global("/P"));
 }
 
 // A total type-level function applied to a partial value ties no knot. Nothing here is a partial type former: `Shape` is structurally recursive and total, and `inf` an ordinary partial function into an ordinary data type, `Unfounded`, which no checker unfolds. So `Shape(inf(()))` is a stuck application and never `Sink(Shape(inf(())))`, and the match `delta` would take apart finds no family to take it apart as. The control applies `Shape` to a total value.
@@ -117,7 +117,7 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
     .by_elaborator_in("/delta", |error| {
         matches!(error, curios_elab::Error::NotAInductType { .. })
     })
-    .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
+    .stopping(|stopped| stopped.definition == global("/inf") && stopped.through.is_none());
 }
 
 // A shape that would abort the compiler rather than reject the program: reducing `Bad` rebuilds an arrow whose domain is `Bad`, so elaborating the first *use* would overflow the stack long before any whole-module gate could run. This is what the check made where a recursion is elaborated exists for, and the only claim it makes is that the compiler answers instead of dying. The control's arrow is out of the unit.
@@ -196,7 +196,7 @@ fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
     .by_elaborator_in("entry", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
+    .stopping(|stopped| stopped.definition == global("/inf") && stopped.through.is_none());
 }
 
 // A struct *field* is a type elaboration forces, and a type-level loop written there is no fault, the two fixtures below being its two halves. A productive field forms a structure nothing builds a value of, and the program runs, `Shape(inf(()))` with `inf` withheld being a stuck application; it runs with `inf` unfolding too, so the fold is not what this half rests on.
@@ -260,7 +260,7 @@ fn a_non_productive_type_level_loop_in_a_struct_field_stays_folded_too() {
     .by_elaborator_in("/take", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
+    .stopping(|stopped| stopped.definition == global("/inf") && stopped.through.is_none());
 }
 
 // A prelude shape the design is keyed to, exercised through the replay path rather than the prelude build: `Fmt/print`'s result type is `format_type_with(parse(s))`, a type-level `rec` over a parsed format. The other, recursion that descends on *either* of two lists depending on the arm — a shape only match refinement can see — is `/std/List/sort_by`'s `merge`, which the prelude's own build exercises.
@@ -331,9 +331,9 @@ fn a_partial_prelude_definition_stays_folded_in_a_user_unit() {
     .by_elaborator_in("entry", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .folding(|folded| {
-        folded.definition == global("/std/Json/decode/value")
-            && folded.through == Some(global("/Bad"))
+    .stopping(|stopped| {
+        stopped.definition == global("/std/Json/decode/value")
+            && stopped.through == Some(global("/Bad"))
     });
 }
 
@@ -437,7 +437,7 @@ fn a_family_whose_index_type_names_a_loop_stays_folded() {
     .by_elaborator_in("/F", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .folding(|folded| folded.definition == global("/spin") && folded.through.is_none());
+    .stopping(|stopped| stopped.definition == global("/spin") && stopped.through.is_none());
 }
 
 // A proof standing as a match's scrutinee may name a loop: `spin` is `Unfounded`, so it is defined with no value, and the index unification the match asks of `Eq()(spin(0), spin(0))` reads `spin(0)` as it stands, spending no budget on it. Nothing computes the proof, so the program answers. The control's lemma stands at a value that terminates.

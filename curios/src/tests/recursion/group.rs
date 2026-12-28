@@ -239,7 +239,7 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
         "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end;
         let val: T(2) = id((x) => x + 1);",
         "val(3)",
-        "`T` is kept folded: its recursion is not shown to end, so no type unfolds it",
+        "`T` is not shown to end, so nothing unfolds it",
     );
 }
 

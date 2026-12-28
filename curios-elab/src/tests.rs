@@ -150,7 +150,7 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
                 .collect::<Vec<_>>()
                 == [MetavarId(1)],
         ),
-        // A report reduces what it shows, so the sums fold into one product: that it answered at all is the row.
+        // A report reduces what it shows, so the sums fold into one product, and looks through each for what the refusal stopped at, which holds both operands of each: that it answered at all is the row.
         (
             "the display rendering",
             displayed(&mut context, &solved).mentions_free(&f),

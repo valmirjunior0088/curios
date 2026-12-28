@@ -11,32 +11,31 @@ mod tests;
 
 use {
     super::{
-        Beside, Context, CycleMember, Error, Escaping, Expectation, Folded, Given, HeldFrames,
-        LINT_ALLOWANCE, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation, Reported,
-        Sides, applied_head, contracted_at_head, contracted_redexes, decided_sort_of, differ,
-        elaborate, equal_by_law, is_action, is_prop, locals_outside_spines, may_embed, monad_of,
-        monads_differ, normalize, normalize_for, numeral_default, parted, passages, quality_of,
-        read_outside_spines, reduce_forced, settle_qualities, slot_of, stuck_on_metavar,
-        takes_alone, unfolded_with, watched, writes_operation, written, written_monad,
-        zonk_solved_term_metas,
+        Beside, Context, CycleMember, Error, Escaping, Expectation, Given, HeldFrames,
+        LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation,
+        Reported, RouteStep, Sides, applied_head, contracted_at_head, contracted_redexes,
+        decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
+        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
+        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
+        settle_qualities, slot_of, stuck_on_metavar, takes_alone, unfolded_with, watched,
+        writes_operation, written, written_monad, zonk_solved_term_metas,
     },
-    curios_analysis::{By, Graded, Undescended, blocker, records_case_equation, stopped_at},
+    curios_analysis::{By, Undescended, records_case_equation},
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Advance, Apply, Atom, Bound, Build, Cases, Enter, Entry, Field, Free, FuncType, Global,
         HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
-        ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant,
-        Visit, instantiate_universes,
+        ReduceError, Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant, Visit,
+        instantiate_universes,
     },
     curios_surface::{
         Lowered, Method, Node, Spelling, Transient, carrier_former, embed, operation_declared,
         syn_call, written_operator,
     },
     std::{
-        collections::{BTreeMap, HashMap, HashSet, VecDeque},
+        collections::{BTreeMap, HashMap, HashSet},
         fmt, mem,
         ops::{ControlFlow, Deref, DerefMut},
-        rc::Rc,
     },
 };
 
@@ -188,7 +187,6 @@ fn mismatch_of(
         (part.map(|side| held(context, side)), opened)
     });
     let beside = held_beside(context, beside);
-    let withheld = withheld_members(context);
     let module = context.island().copied();
 
     pending(context, [this, that], move |reporting, [this, that]| {
@@ -196,22 +194,35 @@ fn mismatch_of(
             Some(([here, there], _)) => [here, there],
             None => [&this, &that],
         };
-        if let Some(report) = read_through_withheld(reporting, &withheld, compared, [&this, &that])
-        {
-            return report;
-        }
         let of = (!annotation).then_some(&term);
         let report = display_mismatch(reporting, of, module.as_ref(), &sides, &this, &that);
         let part = match &part {
             Some(([here, there], false)) => Some([here, there]),
             _ => None,
         };
-        let report = with_parting(reporting, report, [&this, &that], part);
+        let (report, route) = with_parting(reporting, report, [&this, &that], part);
         let report = match of {
             Some(term) => with_given(reporting, report, term, given.as_ref(), [&this, &that]),
             None => report,
         };
-        said_beside(reporting, report.among_arms(among_arms), beside)
+        let report = said_beside(reporting, report.among_arms(among_arms), beside);
+        // What tells of something else than two types has its own say of why.
+        if !matches!(report, Error::TypeMismatch { .. }) {
+            return report;
+        }
+
+        let mut look = Look::new(reporting);
+        let stop = match &route {
+            Some(route) => look.along(route),
+            None => compared.into_iter().find_map(|side| look.of(side)),
+        };
+        match stop {
+            Some(stop) => Error::Stopped {
+                stopped: Box::new(stop.told(reporting, &[&this, &that])),
+                error: Box::new(report),
+            },
+            None => report,
+        }
     })
 }
 
@@ -607,62 +618,45 @@ pub fn escaped(context: &mut Context, escaping: Escaping) -> Error {
     })
 }
 
-/// `report` with where the comparison of the two types `sides` parted ([`parting`]), and the definition holding a goal that the pair stops at ([`unfilled`]), where it is a mismatch of the two: a report of another kind tells of something else. Where the comparison, asked again, tells no such pair, it is where `part`, what of it had waited, parts, or `part` itself.
+/// `report` with where the comparison of the two types `sides` parted ([`parting`]), and the route that comparison took to where it was refused, where it is a mismatch of the two: a report of another kind tells of something else. Where the comparison, asked again, tells no such pair, it is where `part`, what of it had waited, parts, or `part` itself.
 fn with_parting(
     reporting: &mut Reporting,
-    report: Error,
+    mut report: Error,
     sides: [&Term; 2],
     part: Option<[&Term; 2]>,
-) -> Error {
-    let Error::TypeMismatch {
-        inferred,
-        expected,
-        given,
-        among_arms,
-        ..
-    } = report
-    else {
-        return report;
+) -> (Error, Option<Vec<RouteStep>>) {
+    let Error::TypeMismatch { parted, .. } = &mut report else {
+        return (report, None);
     };
-    let parted = match (parting(reporting, By::sort(), Relation::Below, sides), part) {
-        (None, Some(part)) => parting(reporting, By::Lookup, Relation::Equal, part)
-            .or_else(|| shown_apart(reporting, part, Vec::new())),
-        (parted, _) => parted,
+    let mut route = refused_again(reporting, By::sort(), Relation::Below, sides);
+    let mut found = route
+        .as_ref()
+        .and_then(|route| parting(reporting, sides, route));
+    if let (None, Some(part)) = (&found, part) {
+        let waited = refused_again(reporting, By::Lookup, Relation::Equal, part);
+        found = waited
+            .as_ref()
+            .and_then(|route| parting(reporting, part, route))
+            .or_else(|| shown_apart(reporting, part, Vec::new()));
+        route = route.or(waited);
     }
-    .map(Box::new);
-    let unfilled = match &parted {
-        Some(parted) => unfilled(reporting, parted.pair.each_ref().map(Reported::held)),
-        None => unfilled(reporting, sides),
-    };
+    *parted = found.map(Box::new);
 
-    Error::TypeMismatch {
-        inferred,
-        expected,
-        parted,
-        unfilled,
-        given,
-        among_arms,
-    }
+    (report, route)
 }
 
-/// The definition a side of `pair` stops at, where a goal is written in it ([`Context::is_unfilled`]): the first side's, where both do. Nothing unfolds such a name, so a side that applies, eliminates or projects it is stuck there with no reduction asked. One an operation holds among its operands is not looked for.
-fn unfilled(context: &Context, pair: [&Term; 2]) -> Option<Global> {
-    pair.into_iter().find_map(|side| match &**stopped_at(side) {
-        Subterm::Instance(instance) if context.is_unfilled(&instance.name) => Some(instance.name),
-        _ => None,
-    })
-}
-
-/// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing, and no pair that shows one is stated ([`shows_a_body`]): a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Each side is read at its head ([`held_at_head`]). A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.
-fn parting(
+/// The route of the comparison of `sides` by `by` at `relation`, asked again ([`parted`]): `None` where the second asking is not refused, and where the budget refuses it, which the report says of itself ([`Error::shown`]).
+fn refused_again(
     reporting: &mut Reporting,
     by: By,
     relation: Relation,
-    sides: [&Term; 2],
-) -> Option<Parted> {
-    let Ok(Some(route)) = parted(reporting, by, relation, sides[0], sides[1]) else {
-        return None;
-    };
+    [this, that]: [&Term; 2],
+) -> Option<Vec<RouteStep>> {
+    parted(reporting, by, relation, this, that).ok()?
+}
+
+/// Where the comparison of `sides` that took `route` parted beneath what was written. The route is followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing, and no pair that shows one is stated ([`shows_a_body`]): a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Each side is read at its head ([`held_at_head`]). A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where no pair on the way is one its reader writes: the report states what it has.
+fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) -> Option<Parted> {
     let spelling = Spelling::new(&reporting.syntax());
     let mut candidates = Vec::new();
     let mut unfolded = Vec::new();
@@ -673,7 +667,7 @@ fn parting(
     let mut reduced_above = [false; 2];
     // The declaration of the outermost value written whole whose representation the pair lies in.
     let mut beneath = None;
-    for step in &route {
+    for step in route {
         let posed = [&step.this, &step.that].map(|side| held_at_head(reporting, side));
         let reduced = match &step.reduced {
             Some(reduced) => reduced.each_ref().map(|side| held_at_head(reporting, side)),
@@ -1078,35 +1072,6 @@ fn unfolded_name(
         .then(|| Term::instance(instance.name, Universes::default()))
 }
 
-/// A member of the group being elaborated, which does not descend: the local it is read through, the member as a report names it, and the group as it was graded with where the member stands in it.
-struct Withheld {
-    local: Free,
-    member: CycleMember,
-    group: Option<(Rc<Graded>, usize)>,
-}
-
-/// The members of the group being elaborated that stand for nothing ([`Withheld`]). Read where a refusal is raised, since its report is built past the group.
-fn withheld_members(context: &Context) -> Vec<Withheld> {
-    context
-        .group_members()
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, local))| {
-            matches!(
-                context.var_reduct(local).map(|slot| &**slot),
-                Some(Subterm::Metavar(slot)) if context.is_withheld_rec_slot(slot.id)
-            )
-        })
-        .map(|(place, (name, local))| Withheld {
-            local: *local,
-            member: member_named(context, name),
-            group: context
-                .withheld_group()
-                .map(|graded| (Rc::clone(graded), place)),
-        })
-        .collect()
-}
-
 /// The member `name` of the group being elaborated as a report names it: a witness, which has no name a reader knows, by the type its declaration states.
 fn member_named(context: &Context, name: &Global) -> CycleMember {
     match (
@@ -1147,40 +1112,6 @@ pub fn no_value(
         answer: Box::new(answer.into()),
         undescended: undescended.map(Box::new),
     }
-}
-
-/// A read through one of `withheld`, members of a group that does not descend, where a side of `compared` is stuck on it once reduced, told of the two types `sides` it is a part of or is: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotShownToEnd`]), named by the circuit through it. `None` where no side is.
-fn read_through_withheld(
-    reporting: &mut Reporting,
-    withheld: &[Withheld],
-    compared: [&Term; 2],
-    sides: [&Term; 2],
-) -> Option<Error> {
-    if withheld.is_empty() {
-        return None;
-    }
-    let read = compared.into_iter().find_map(|side| {
-        let reduced = reduce_forced(reporting, side.clone()).ok()?;
-        // A member's local reduces to its slot where its definition stands, and a held side spells the slot by the local where it does not.
-        let local = match &**blocker(&reduced)? {
-            Subterm::Var(var) => *var.as_free()?,
-            Subterm::Metavar(slot) => *reporting.rec_slot_name(slot.id)?,
-            _ => return None,
-        };
-        withheld.iter().find(|withheld| withheld.local == local)
-    })?;
-    let undescended = read
-        .group
-        .as_ref()
-        .and_then(|(graded, place)| graded.undescended(Some(*place)));
-    let [found, expected] = sides.map(|side| resolved_for_display(reporting, side));
-
-    Some(Error::member_not_shown_to_end(
-        read.member.clone(),
-        undescended,
-        found,
-        expected,
-    ))
 }
 
 /// `beside` with a rejected candidate held as reading the context gives it, so its report shows the solutions that had landed where the mismatch was raised.
@@ -1249,7 +1180,7 @@ impl Error {
                     .built(context);
             }
             // Made below, of a refusal built already: read again, it would say twice what it stands on.
-            Self::KeptFolded { .. } => return self,
+            Self::Stopped { .. } => return self,
             Self::ReportRanOut { error } => {
                 return Self::ReportRanOut {
                     error: Box::new(error.built(context)),
@@ -1259,15 +1190,21 @@ impl Error {
         };
         error.rebuild_held(&mut |held| held.built(context));
 
-        // A refusal is made ready once, so a type it states that stands on a definition kept folded is named here whatever refused it. What says more of another error states no type of its own.
-        let reporting = Reporting(context);
-        let folded = error
+        // A refusal is made ready once, so what a type it states stops at is told here whatever refused it. A mismatch of two is told of where their comparison stopped as it is built ([`mismatch_of`]), and what says more of another error states no type of its own.
+        let stated = error
             .stated_types()
             .into_iter()
-            .find_map(|stated| kept_folded(&reporting, stated));
-        match folded {
-            Some(folded) => Self::KeptFolded {
-                folded,
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut reporting = Reporting(context);
+        let stopped = stated.iter().find_map(|type_| {
+            let stop = Look::new(&mut reporting).of(type_)?;
+
+            Some(stop.told(&reporting, &[type_]))
+        });
+        match stopped {
+            Some(stopped) => Self::Stopped {
+                stopped: Box::new(stopped),
                 error: Box::new(error),
             },
             None => error,
@@ -1644,41 +1581,6 @@ fn rests_on(reporting: &mut Reporting, type_: &Term) -> Option<Term> {
         && reader_writes(reporting, &value);
 
     written.then_some(value)
-}
-
-/// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not shown to end it names reaches, through the bodies of the definitions not shown to end, each read once. Shown as a mismatch's side is, a name stands in it as written or where its unfolding stalled, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told.
-fn kept_folded(reporting: &Reporting, side: &Term) -> Option<Folded> {
-    let verdict = |name: &Global| reporting.filed_totality(name);
-    let unfounded = |name: &Global| verdict(name).is_some_and(Totality::is_unfounded);
-    if let Some(definition) = side.first_declaration(unfounded) {
-        return Some(Folded {
-            definition,
-            through: None,
-        });
-    }
-
-    let through =
-        side.first_declaration(|name| verdict(name).is_some_and(|totality| !totality.is_total()))?;
-    let mut read = HashSet::from([through]);
-    let mut pending = VecDeque::from([through]);
-    while let Some(name) = pending.pop_front() {
-        let Some(body) = reporting.declaration_body(&name).cloned() else {
-            continue;
-        };
-        if let Some(definition) = body.first_declaration(unfounded) {
-            return Some(Folded {
-                definition,
-                through: Some(through),
-            });
-        }
-        while let Some(next) = body.first_declaration(|name| {
-            !read.contains(name) && verdict(name).is_some_and(|totality| !totality.is_total())
-        }) {
-            read.insert(next);
-            pending.push_back(next);
-        }
-    }
-    None
 }
 
 /// `report`, a mismatch's, with what conversion said beside the mismatch. The plain report of two sides gives way to a rejected candidate's, its two sides not having been found apart. Any other report says what it says already: one that names the cause, an implicit handed a term of another sort among them, is not replaced by the check that refused the same thing.

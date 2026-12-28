@@ -191,7 +191,7 @@ impl Settling {
             }
             return Ok(());
         }
-        context.withhold_group(&self.names, graded);
+        context.withhold_group(&self.names, &self.declared, graded);
 
         self.refuse_evaluation_cycle(context, bodies)
     }

@@ -357,16 +357,15 @@ fn a_law_over_a_superclass_reads_through_each_members_entry_in_its_group() {
     assert_eq!(run(&fill!(LAWS, rest = "rest")), b"ok");
 }
 
-// A member whose recursion does not descend stands for nothing in its group, so a read through it is refused as that, naming the member, where the conversion stuck on it would show a local the program never wrote.
+// A member whose recursion does not descend stands for nothing in its group, so a mismatch that stops at a read through it is told of the member and of its circuit, where the conversion stuck on it would show a local the program never wrote.
 #[test]
 fn a_read_through_a_member_not_shown_to_end_is_refused_naming_the_member() {
     let report = error(&fill!(LAWS, rest = "f"));
     assert!(
-        report.contains("read through a member not shown to end")
+        report.contains("type mismatch")
             && report.contains(
-                "the witness of `Law(Tree)` is read here, and its recursion is not shown to end, so it stands for nothing"
+                "the witness of `Law` for head `Tree` is not shown to end, so nothing unfolds it"
             )
-            && report.contains("its recursion is here")
             && report.contains("├─ this call hands `f` at most `f`; "),
         "expected the read named by its member and that member's circuit:\n{report}"
     );
@@ -452,7 +451,7 @@ fn a_witness_reads_its_own_method_through_its_entry_as_written() {
     assert_eq!(run(source), b"reversed");
 }
 
-// A lone witness whose recursion does not descend stands for nothing through its own entry, as a group's member does, so a law reading its superclass through it is refused naming the witness.
+// A lone witness whose recursion does not descend stands for nothing through its own entry, as a group's member does, so a mismatch in a law that reads its superclass through it is told of the witness.
 #[test]
 fn a_lone_witness_not_shown_to_end_reads_nothing_through_its_entry() {
     let source = r#"
@@ -475,8 +474,10 @@ fn a_lone_witness_not_shown_to_end_reads_nothing_through_its_entry() {
 
     let report = error(source);
     assert!(
-        report.contains("read through a member not shown to end")
-            && report.contains("the witness of `Law(Tree)` is read here")
+        report.contains("type mismatch")
+            && report.contains(
+                "the witness of `Law` for head `Tree` is not shown to end, so nothing unfolds it"
+            )
             && report.contains("├─ this call hands `t` at most `t`; "),
         "expected the read named by the witness and its circuit:\n{report}"
     );

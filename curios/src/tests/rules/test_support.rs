@@ -5,7 +5,7 @@ use {
     curios_cert::Refusal,
     curios_common::{Qualifier, Variants},
     curios_core::{DEFAULT_BUDGET, Global, Polarity, Totality, WitnessKey},
-    curios_elab::{CycleMember, Folded, Reported},
+    curios_elab::{CycleMember, Reported, Stopped},
     curios_module::{RootSource, SYNTAX},
     curios_pipeline::{EntryTail, Judging, Refused, test_support::*},
     curios_surface::{Entrypoint, Spellable, Spelling},
@@ -250,7 +250,7 @@ fn layers(error: &curios_elab::Error) -> impl Iterator<Item = &curios_elab::Erro
         | curios_elab::Error::InDeclaration { error, .. }
         | curios_elab::Error::InArms { error, .. }
         | curios_elab::Error::CheckedAs { error, .. }
-        | curios_elab::Error::KeptFolded { error, .. }
+        | curios_elab::Error::Stopped { error, .. }
         | curios_elab::Error::ReportRanOut { error }
         | curios_elab::Error::Instead { error, .. }
         | curios_elab::Error::Resting { error, .. }
@@ -260,10 +260,10 @@ fn layers(error: &curios_elab::Error) -> impl Iterator<Item = &curios_elab::Erro
     })
 }
 
-/// The folded definition `error` names, wherever it stands among what wraps the refusal.
-fn folded(error: &curios_elab::Error) -> Option<&Folded> {
+/// The definition nothing unfolds that the judgment `error` refuses stopped at, wherever it stands among what wraps the refusal.
+fn stopped(error: &curios_elab::Error) -> Option<&Stopped> {
     layers(error).find_map(|layer| match layer {
-        curios_elab::Error::KeptFolded { folded, .. } => Some(folded),
+        curios_elab::Error::Stopped { stopped, .. } => Some(&**stopped),
         _ => None,
     })
 }
@@ -331,21 +331,21 @@ impl Refusals {
         self.elaborator.is_none()
     }
 
-    /// The elaborator's refusal of the program names a definition kept folded that `pattern` holds of: what a refusal carries where a type it states stands on a definition no checker unfolds (`curios_elab::Error::KeptFolded`), read as the data it is and not off the report that says it.
-    pub fn folding(&self, pattern: impl Fn(&Folded) -> bool) -> &Self {
-        let named = self.elaborated().filter_map(folded).collect::<Vec<_>>();
+    /// The elaborator's refusal of the program names a definition nothing unfolds that `pattern` holds of: what a refusal carries where its judgment stopped at one (`curios_elab::Error::Stopped`), read as the data it is and not off the report that says it.
+    pub fn stopping(&self, pattern: impl Fn(&Stopped) -> bool) -> &Self {
+        let named = self.elaborated().filter_map(stopped).collect::<Vec<_>>();
         assert!(
             named.iter().any(|&named| pattern(named)),
-            "no refusal of the elaborator's names such a definition as kept folded, among [{}]:\n{self}",
+            "no refusal of the elaborator's stopped at such a definition, among [{}]:\n{self}",
             named
                 .iter()
-                .map(|folded| match &folded.through {
+                .map(|stopped| match &stopped.through {
                     Some(through) => format!(
                         "`{}` through `{}`",
-                        folded.definition.faithful(),
+                        stopped.definition.faithful(),
                         through.faithful()
                     ),
-                    None => format!("`{}` as written", folded.definition.faithful()),
+                    None => format!("`{}` as written", stopped.definition.faithful()),
                 })
                 .collect::<Vec<_>>()
                 .join(", ")
@@ -448,8 +448,12 @@ impl fmt::Display for Refusals {
                     write!(formatter, "\n  parted: {this} and {that}")?;
                 }
             }
-            if let Some(kept) = folded(error) {
-                write!(formatter, "\n  kept folded: {}", kept.definition.faithful())?;
+            if let Some(stopped) = stopped(error) {
+                write!(
+                    formatter,
+                    "\n  stopped at: {}",
+                    stopped.definition.faithful()
+                )?;
             }
             writeln!(formatter)?;
         }

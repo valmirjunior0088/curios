@@ -67,15 +67,15 @@ fn a_monadic_type_computation_that_does_not_descend_stays_folded() {
     .expect_err("a type over a loop does not reduce");
     assert!(
         error.contains("type mismatch")
-            && error.contains("`chosen` is kept folded")
+            && error.contains("`chosen` is not shown to end")
             && !error.contains("so `match` on"),
         "{error}"
     );
 }
 
-// A refusal that reads a type for a shape names the definition kept folded the type stands on, whatever asked for the shape. The control, a type that merely has another shape, stands on none.
+// A refusal that reads a type for a shape names the definition nothing unfolds that the type stops at, whatever asked for the shape. The control, a type that merely has another shape, stops at none.
 #[test]
-fn a_type_read_for_a_shape_names_what_keeps_it_folded() {
+fn a_type_read_for_a_shape_names_what_nothing_unfolds() {
     for (declaration, refusal, other) in [
         (
             "let read(x: ${at}) -> Nat => match x | 0 => 1 | _ => 2 end;",
@@ -134,7 +134,7 @@ fn a_type_read_for_a_shape_names_what_keeps_it_folded() {
             ));
             assert!(report.contains(refusal), "{declaration}\n{report}");
             assert_eq!(
-                report.contains("`chosen` is kept folded"),
+                report.contains("`chosen` is not shown to end"),
                 folded,
                 "{declaration}\n{report}"
             );

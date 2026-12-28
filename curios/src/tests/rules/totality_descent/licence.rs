@@ -523,5 +523,5 @@ fn a_quotient_an_equation_names_is_below_what_it_divides() {
     .by_elaborator_in("/x", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .folding(|folded| folded.definition == global("/down"));
+    .stopping(|stopped| stopped.definition == global("/down"));
 }

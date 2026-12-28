@@ -7,8 +7,8 @@ mod tests;
 
 use {
     super::{
-        Answer, Context, Half, HeldFrames, Pending, Refusal, evaluated_for_reader, goal_shown,
-        reduce_by_name, written,
+        Answer, Context, Half, Held, HeldFrames, Pending, Refusal, Stopped, evaluated_for_reader,
+        goal_shown, reduce_by_name, written,
     },
     curios_analysis::{DeclaredPart, Undescended},
     curios_common::{
@@ -347,7 +347,7 @@ impl ReaderScope {
     }
 }
 
-/// One member of an [`Error::DeclarationCycle`], or the member an [`Error::MemberNotShownToEnd`] is read through: a declaration by its name, or a witness, which a reader knows by the type it is declared at and a report places by its identity.
+/// One member of an [`Error::DeclarationCycle`]: a declaration by its name, or a witness, which a reader knows by the type it is declared at and a report places by its identity.
 #[derive(Debug, Clone)]
 pub enum CycleMember {
     /// A definition, by its name.
@@ -508,13 +508,6 @@ impl fmt::Display for RecordKeyword {
             RecordKeyword::Concept => "concept",
         })
     }
-}
-
-/// A definition whose recursion does not descend, which no checker unfolds, that a type a refusal states stands on: named where the side writes it, or reached through `through`, a definition the side writes that is not shown to end and unfolds to a term reaching it.
-#[derive(Debug)]
-pub struct Folded {
-    pub definition: Global,
-    pub through: Option<Global>,
 }
 
 /// One written goal's entry in an [`Error::Goals`] batch: its occurrence extent, the local scope frozen at its birth, its expected type, and the solution unification committed (if any). Scope binders are free `Var` terms (not raw strings) for the same pretty-rename reason as [`Error::Goal`], an unnameable binder's line spelling `_` the way source does where no other term the report shows mentions it; every term is display-ready — tolerantly materialized, so committed substitutions appear while goal-origin and unsolved metavariables stay visible.
@@ -1110,7 +1103,7 @@ enum Part<'e, E, T, R> {
     Member(E),
     /// A term its message prints.
     Term(T),
-    /// A type its message states, which was read for a shape it did not have, or which a mismatch sets against another: a term its message prints as well, and one that may stand on a definition kept folded ([`Error::stated_types`]).
+    /// A type its message states, which was read for a shape it did not have, or which a mismatch sets against another: a term its message prints as well, and one that may stop at a definition nothing unfolds ([`Error::stated_types`]).
     Stated(T),
     /// What the procedure that proves a bound said, whose terms its message prints.
     Refusal(R),
@@ -1132,7 +1125,7 @@ macro_rules! parts {
         match $error {
             Self::Located { extent: _, error }
             | Self::InDeclaration { names: _, error }
-            | Self::KeptFolded { folded: _, error }
+            | Self::Stopped { stopped: _, error }
             | Self::ReportRanOut { error }
             | Self::InScope { scope: _, error } => $visit(Part::Context(error)),
             Self::Instead { given, error } => {
@@ -1213,7 +1206,6 @@ macro_rules! parts {
                 inferred,
                 expected,
                 parted,
-                unfilled: _,
                 given,
                 among_arms: _,
             } => {
@@ -1229,18 +1221,6 @@ macro_rules! parts {
                         $visit(Part::Term(term));
                     }
                 }
-            }
-            Self::MemberNotShownToEnd {
-                member,
-                undescended: _,
-                inferred,
-                expected,
-            } => {
-                if let CycleMember::Witness { name: _, type_ } = member {
-                    $visit(Part::Term(type_));
-                }
-                $visit(Part::Term(inferred));
-                $visit(Part::Term(expected));
             }
             Self::NoValue {
                 member,
@@ -1873,20 +1853,10 @@ pub enum Error {
         expected: Box<Reported>,
         /// Where the comparison parted beneath what was written, where asking it again for its report found a pair its reader writes.
         parted: Option<Box<Parted>>,
-        /// The definition a side of the pair stops at, where a goal is written in it: a name bound to nothing until the goal is filled, so the two may yet agree.
-        unfilled: Option<Global>,
         /// What was given in the place of what was expected, where a comparison asked for the report can tell.
         given: Option<Given>,
         /// Whether the type expected is one the arms of a `match` settle among themselves, nothing stating it.
         among_arms: bool,
-    },
-    /// A conversion stuck on a read through a member of a recursive group that does not descend, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Settling`). Reported at the read, with the member's declaration as a note.
-    MemberNotShownToEnd {
-        member: CycleMember,
-        /// Why the group does not descend, through the member, where the report found why.
-        undescended: Option<Box<Undescended>>,
-        inferred: Box<Reported>,
-        expected: Box<Reported>,
     },
     /// A recursion not shown to end, a member of which answers a type no value of was found: what a proof concludes of it would hold of nothing ([A recursion not shown to end answers a type that has a value](../../documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md)).
     NoValue {
@@ -2549,9 +2519,9 @@ pub enum Error {
         site: Box<ArgumentSite>,
         error: Box<Error>,
     },
-    /// A refusal stating a type that stands on a definition kept folded: the report names it, as why the type does not reduce to what the refusal expected of it.
-    KeptFolded {
-        folded: Folded,
+    /// A refusal whose judgment stopped at a definition nothing unfolds: the report names it beneath, and why nothing does, one account whatever was refused.
+    Stopped {
+        stopped: Box<Stopped>,
         error: Box<Error>,
     },
     /// An error whose report asked more than its budget held, whichever of its questions did: the report says that it may leave something out, and names no other cause (`Error::ran_out`).
@@ -2594,7 +2564,6 @@ variants!(Error {
     BoolLiteralOutOfRange,
     FltLiteralOutOfRange,
     TypeMismatch,
-    MemberNotShownToEnd,
     NoValue,
     RejectedCandidate,
     BinderOutOfScope,
@@ -2712,7 +2681,7 @@ variants!(Error {
     InDeclaration,
     InArms,
     CheckedAs,
-    KeptFolded,
+    Stopped,
     ReportRanOut,
     Instead,
     Resting,
@@ -2826,24 +2795,8 @@ impl Error {
             inferred: Box::new(Reported::from(inferred)),
             expected: Box::new(Reported::from(expected)),
             parted: None,
-            unfilled: None,
             given: None,
             among_arms: false,
-        }
-    }
-
-    /// A read through `member`, whose group does not descend, where a conversion of `inferred` and `expected` stuck on it.
-    pub fn member_not_shown_to_end<U: Into<Term>, V: Into<Term>>(
-        member: CycleMember,
-        undescended: Option<Undescended>,
-        inferred: U,
-        expected: V,
-    ) -> Self {
-        Self::MemberNotShownToEnd {
-            member,
-            undescended: undescended.map(Box::new),
-            inferred: Box::new(Reported::from(inferred)),
-            expected: Box::new(Reported::from(expected)),
         }
     }
 
@@ -4178,7 +4131,15 @@ impl Error {
         let written =
             |extent: &Option<Extent>| extent.and_then(|extent| Anchors::resolved(anchors, &extent));
 
-        match self.raised() {
+        // Why nothing unfolds what the judgment stopped at is a layer's, and is told of whatever error it is a layer of, ahead of the places that error is about.
+        let calls = iter::successors(Some(self), |error| error.context())
+            .filter_map(|error| match error {
+                Self::Stopped { stopped, .. } => Some(&**stopped),
+                _ => None,
+            })
+            .flat_map(|stopped| loop_notes(stopped, anchors))
+            .collect::<Vec<_>>();
+        let about = match self.raised() {
             // Every member but the first, which is where the report itself stands.
             Self::DeclarationCycle { members, .. } => members
                 .iter()
@@ -4221,23 +4182,6 @@ impl Error {
                 },
             )
             .into_iter()
-            .collect(),
-            Self::MemberNotShownToEnd {
-                member,
-                undescended,
-                ..
-            } => note(
-                Anchors::label(anchors, member.name()),
-                "its recursion is here; a member is read through once the recursion is shown to end"
-                    .to_string(),
-            )
-            .into_iter()
-            .chain(
-                undescended
-                    .iter()
-                    .flat_map(|undescended| undescended_notes(undescended))
-                    .filter_map(|(at, message)| note(written(&at), message)),
-            )
             .collect(),
             // The report stands at the declaration, which it is about as a whole, and the calls that keep it from being shown to end are where it is mended.
             Self::NoValue { undescended, .. } => undescended
@@ -4311,7 +4255,9 @@ impl Error {
                 uses.into_iter().chain(asked).collect()
             }
             _ => Vec::new(),
-        }
+        };
+
+        [calls, about].concat()
     }
 
     /// Whether this is an oracle's answer that its question still waits, under whatever located or scoped it.
@@ -4552,6 +4498,32 @@ impl Error {
     pub fn faithfully_said(&self, syntax: &SyntaxRegistry) -> Said {
         Displayed(self, Rc::new(Spelling::new(syntax)), &[]).said()
     }
+}
+
+/// A note at each call that keeps the recursion `stopped` names from being shown to end, or at its declaration, where its calls compose to more paths than the check follows and none is named. None for a recursion no reason is told of, nor for a definition a goal is written in.
+fn loop_notes(stopped: &Stopped, anchors: &[&Anchors]) -> Vec<Note> {
+    let Held::Loop(Some(undescended)) = &stopped.held else {
+        return Vec::new();
+    };
+    let declared = matches!(**undescended, Undescended::Outgrown)
+        .then(|| {
+            Some(Note {
+                span: Anchors::label(anchors, &stopped.definition)?,
+                message: "its recursion is here".to_string(),
+            })
+        })
+        .flatten();
+
+    undescended_notes(undescended)
+        .into_iter()
+        .filter_map(|(at, message)| {
+            Some(Note {
+                span: Anchors::resolved(anchors, &at?)?,
+                message,
+            })
+        })
+        .chain(declared)
+        .collect()
 }
 
 /// What a literal pattern writes, which says the types it takes apart ([`Error::MatrixLiteralColumn`]).

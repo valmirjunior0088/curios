@@ -2,7 +2,7 @@
 
 use {
     super::{
-        Bracket, DefEntry, EntryName, Frames, Height, KeptView, KeptWindow, MemberUnderway,
+        Bracket, DefEntry, EntryName, Frames, Height, KeptView, KeptWindow, Loop, MemberUnderway,
         Stating, Withheld,
     },
     crate::{
@@ -90,25 +90,34 @@ impl<'s> Context<'s> {
         let attempt = &mut self.underway.attempt;
         attempt.members = attempt.members.iter().copied().chain(named).collect();
         let enclosing = std::mem::replace(&mut self.underway.group, members);
-        let withheld = self.underway.withheld_group.take();
         let result = elaborate(self);
         self.underway.group = enclosing;
-        self.underway.withheld_group = withheld;
 
         result
     }
 
-    /// Record that the group being elaborated, whose members `names` name, does not descend, `graded` as it closed. A lone witness, elaborated in no group, records nothing.
-    pub(crate) fn withhold_group(&mut self, names: &[Free], graded: Graded) {
-        let members = self.underway.group.iter().map(|(_, local)| local);
-        if members.eq(names) {
-            self.underway.withheld_group = Some(Rc::new(graded));
-        }
+    /// Record that the group whose members `names` name, each the declaration at its place in `declared`, does not descend, as it was `graded` once it closed.
+    pub(crate) fn withhold_group(&mut self, names: &[Free], declared: &[Global], graded: Graded) {
+        let graded = Rc::new(graded);
+        let members = names.iter().zip(declared).enumerate();
+        self.underway
+            .attempt
+            .loops
+            .extend(members.map(|(place, (local, name))| Loop {
+                local: *local,
+                name: *name,
+                place,
+                graded: Rc::clone(&graded),
+            }));
     }
 
-    /// The group being elaborated as it was graded once it closed, where it does not descend ([`Context::withhold_group`]).
-    pub(crate) fn withheld_group(&self) -> Option<&Rc<Graded>> {
-        self.underway.withheld_group.as_ref()
+    /// The member `local` names, where the attempt found its recursion not shown to end ([`Context::withhold_group`]).
+    pub(crate) fn looping(&self, local: &Free) -> Option<&Loop> {
+        self.underway
+            .attempt
+            .loops
+            .iter()
+            .find(|member| member.local == *local)
     }
 
     /// The local the group being elaborated names `name` by, where `name` is one of its members.

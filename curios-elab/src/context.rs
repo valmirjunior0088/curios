@@ -6,7 +6,7 @@ pub use birth_telescope::*;
 
 mod attempt;
 use attempt::*;
-pub use attempt::{Attempted, GoalObligation};
+pub use attempt::{Attempted, GoalObligation, Loop};
 
 mod caches;
 use caches::*;

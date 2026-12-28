@@ -12,7 +12,7 @@ use {
         RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Uncomputed, Underivable, Unfit, Unread,
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
-    crate::{Again, Answer, Conclusion, Origin, Refusal, Valued},
+    crate::{Again, Answer, Conclusion, Held, Origin, Refusal, Stopped, Valued},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
@@ -806,6 +806,28 @@ fn reached(declaration: &Global, spelling: &Rc<Spelling>) -> String {
     }
 }
 
+/// What a refusal says of the definition nothing unfolds that its judgment stopped at, a circuit's calls standing in its notes ([`undescended_notes`]).
+fn stopped_stated(f: &mut Said, stopped: &Stopped, spelling: &Rc<Spelling>) {
+    let definition = reached(&stopped.definition, spelling);
+    let named = match &stopped.through {
+        Some(through) => format!("{} reaches {definition}, which", reached(through, spelling)),
+        None => definition,
+    };
+    match &stopped.held {
+        Held::Loop(undescended) => {
+            f.stating(format_args!(
+                "{named} is not shown to end, so nothing unfolds it"
+            ));
+            if let Some(undescended) = undescended {
+                undescended_stated(f, undescended);
+            }
+        }
+        Held::Goal => f.stating(format_args!(
+            "{named} holds a goal, so nothing unfolds it until the goal is filled"
+        )),
+    }
+}
+
 /// What a refusal says of a recursion that does not descend, the calls it names standing in its notes ([`undescended_notes`]).
 fn undescended_stated(f: &mut Said, undescended: &Undescended) {
     match undescended {
@@ -1282,22 +1304,6 @@ impl Displayed<'_> {
                 f.stating(format_args!("with: {}", Code(that.spelled(spelling))));
                 refusal.say_spent(f);
             }
-            Error::MemberNotShownToEnd {
-                member,
-                undescended,
-                inferred,
-                expected,
-            } => {
-                f.text("read through a member not shown to end");
-                f.stating(format_args!(
-                    "{} is read here, and its recursion is not shown to end, so it stands for nothing",
-                    member.spelled(spelling)
-                ));
-                if let Some(undescended) = undescended {
-                    undescended_stated(f, undescended);
-                }
-                sides(f, spelling, "inferred", inferred, expected, false);
-            }
             Error::NoValue {
                 member,
                 answer,
@@ -1325,7 +1331,6 @@ impl Displayed<'_> {
                 inferred,
                 expected,
                 parted,
-                unfilled,
                 given,
                 among_arms,
             } => {
@@ -1336,12 +1341,6 @@ impl Displayed<'_> {
                 sides(f, spelling, "inferred", inferred, expected, apart.is_some());
                 if let Some(parted) = parted {
                     parted_line(f, spelling, parted, apart, [inferred, expected]);
-                }
-                if let Some(unfilled) = unfilled {
-                    f.stating(format_args!(
-                        "{} holds a goal, so nothing unfolds it until the goal is filled",
-                        reached(unfilled, spelling)
-                    ));
                 }
                 // The collision every beginner meets once: a type handed over where a value of it belonged — `Eq/cong(f, Eq()(a, b))` with the statement in the proof's seat. The mismatch line already says `Prop` against `Eq()(…)`, but only to a reader who knows a proposition is a type and a proof is its inhabitant, which is the very thing they have not learned yet. One sentence names the level confusion; the `Type` twin is the same mistake with a type where a value belonged.
                 if let Some(given) = given {
@@ -3506,19 +3505,9 @@ impl Displayed<'_> {
                     Code(value.spelled(spelling))
                 ));
             }
-            Error::KeptFolded { folded, error } => {
+            Error::Stopped { stopped, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
-                match &folded.through {
-                    None => f.stating(format_args!(
-                        "{} is kept folded: its recursion is not shown to end, so no type unfolds it",
-                        reached(&folded.definition, spelling)
-                    )),
-                    Some(through) => f.stating(format_args!(
-                        "{} reaches {}, which is kept folded: its recursion is not shown to end, so no type unfolds it",
-                        reached(through, spelling),
-                        reached(&folded.definition, spelling)
-                    )),
-                }
+                stopped_stated(f, stopped, spelling);
             }
             Error::ReportRanOut { error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);

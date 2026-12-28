@@ -613,9 +613,9 @@ fn an_arm_its_scrutinees_constructor_rules_out_holds_no_call() {
         b"true",
     )
     .refused(&[("match Tree/leaf()\n", "match Tree/node(Tree/leaf(), Tree/leaf())\n")])
-    .folding(|folded| {
-        folded.definition.faithful().to_string() == "/witness~/Same(/Tree)"
-            && folded.through.is_none()
+    .stopping(|stopped| {
+        stopped.definition.faithful().to_string() == "/witness~/Same(/Tree)"
+            && stopped.through.is_none()
     });
 }
 
@@ -650,6 +650,10 @@ fn a_law_closed_by_reflexivity_holds_no_call_of_an_arm_its_arguments_rule_out() 
     )
     .refused(&[("pick = Tree/leaf()", "pick = Tree/node(Tree/leaf(), Tree/leaf())")])
     .by_elaborator_in("/witness~/Pick(/Tree)", |error| {
-        matches!(error, curios_elab::Error::MemberNotShownToEnd { .. })
+        matches!(error, curios_elab::Error::TypeMismatch { .. })
+    })
+    .stopping(|stopped| {
+        stopped.definition.faithful().to_string() == "/witness~/Pick(/Tree)"
+            && stopped.through.is_none()
     });
 }

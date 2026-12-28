@@ -114,11 +114,11 @@ fn a_blocks_function_read_in_an_arm_reads_what_the_arm_bound() {
     );
 }
 
-/// Whether `refusals` hold `x`'s `T(0)` refused as a mismatch with `f` kept folded: the grader classified `f`, which is then defined with no value, rather than spending its budget on it.
+/// Whether `refusals` hold `x`'s `T(0)` refused as a mismatch that stopped at `f`: the grader classified `f`, which is then defined with no value, rather than spending its budget on it.
 fn f_kept_folded_at_x(refusals: Refusals) {
     refusals
         .by_elaborator_in("/x", |error| matches!(error, Error::TypeMismatch { .. }))
-        .folding(|folded| folded.definition == global("/f"));
+        .stopping(|stopped| stopped.definition == global("/f"));
 }
 
 // The reading that grades a group leaves a call of the group where it stands, so a function whose call is read as a scrutinee or an operand is classified `Unfounded` and defined with no value, and `T(0)`, which reads it, is no `Nat`: each was refused as `budget spent` at `f`, its grading unfolding the call it reads. The control's `f` descends on its parameter, so `T(0)` is `Nat`.
@@ -170,7 +170,7 @@ fn a_field_of_a_call_of_the_group_graded_is_read_as_it_stands() {
     )
     .refused(&[("match n | 0 => 0 | k + 1 => f(k).v end", "f(f(n).v).v")])
     .by_elaborator_in("/x", |error| matches!(error, Error::TypeMismatch { .. }))
-    .folding(|folded| folded.definition == global("/f"));
+    .stopping(|stopped| stopped.definition == global("/f"));
 }
 
 // A call of a function withheld is no size the grader reads: `g` only calls itself, so read as a call's argument or as the scrutinee whose arm makes the call it leaves `f`'s call unread. The control's argument is a redex of the identity, which reads as `k`, below the `n` it matches on.

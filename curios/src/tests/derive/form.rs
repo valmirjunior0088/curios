@@ -20,7 +20,7 @@ fn the_stages_show_the_transient_and_its_expansion() {
 
 // --- Refusals, each at the declaration and naming what to write instead. ---
 
-// A derived body is a term judged as an authored one is, its termination included: over a recursive family it reaches its own entry through its method, as the body written out does, each call on a child below its argument, so a proof that reads either is admitted alike; and the written body that hands its method back its own argument is `Unfounded`, so its witness unfolds to nothing and the comparison of two leaves' encodings stays as written, no `False` for `h` to be, a refusal that names the witness as kept folded. No derivation is a recursion graded total that a written one is not. The concept is `Hash`, which carries no law, so the body that loops is one a witness may write.
+// A derived body is a term judged as an authored one is, its termination included: over a recursive family it reaches its own entry through its method, as the body written out does, each call on a child below its argument, so a proof that reads either is admitted alike; and the written body that hands its method back its own argument is `Unfounded`, so its witness unfolds to nothing and the comparison of two leaves' encodings stays as written, no `False` for `h` to be, a refusal that stops at the witness. No derivation is a recursion graded total that a written one is not. The concept is `Hash`, which carries no law, so the body that loops is one a witness may write.
 #[test]
 fn a_derived_body_reaching_a_proof_is_held_to_termination_as_its_written_body_is() {
     let derived = r#"
@@ -56,7 +56,7 @@ fn a_derived_body_reaching_a_proof_is_held_to_termination_as_its_written_body_is
     let report = error(&looping);
     assert!(
         report.contains("expected: `False`")
-            && report.contains("the witness of `Hash` for head `Tree` is kept folded"),
+            && report.contains("the witness of `Hash` for head `Tree` is not shown to end"),
         "{report}"
     );
 }
