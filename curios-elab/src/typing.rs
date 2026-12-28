@@ -2724,6 +2724,10 @@ fn root_blocker_error(
     if !proposition {
         return None;
     }
+    // One whose search was denied a refused lemma is that refusal's dependent, and so is what waited on it.
+    if refusal.as_ref().is_some_and(|refusal| refusal.denied()) {
+        return Some(Error::Poisoned);
+    }
 
     let slot = slot_of(context, &origin);
     let refuted = reduct

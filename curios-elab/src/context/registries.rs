@@ -86,7 +86,7 @@ impl<'s> Context<'s> {
         self.underway.needs.unpublished(name)
     }
 
-    /// Whether a proof the elaborator writes for the declaration being elaborated may apply `name`. A name another unit declares is applied wherever it is in scope. A name this unit declares is one of the prover's vocabulary, which the unit's walk elaborates before anything else, with every declaration it reads, and offers only from then on: so the vocabulary and what it reads are proved without it, every other declaration finds all of it elaborated, and what a declaration's proof is built from follows what the vocabulary reads, never where either is written or which of them was asked for first. A lemma that is on offer and not in scope was refused, and is applied by nothing.
+    /// Whether a proof the elaborator writes for the declaration being elaborated may apply `name`. A name another unit declares is applied wherever it is in scope. A name this unit declares is one of the prover's vocabulary, which the unit's walk elaborates before anything else, with every declaration it reads, and offers only from then on: so the vocabulary and what it reads are proved without it, every other declaration finds all of it elaborated, and what a declaration's proof is built from follows what the vocabulary reads, never where either is written or which of them was asked for first. A lemma that is on offer and not in scope was refused ([`Context::is_refused_lemma`]), and is applied by nothing.
     ///
     /// **A lemma of the unit is read only where the unit's lemmas are on offer.** Before that the answer is no whatever the lemma is, so what is noted is that none was on offer and nothing of the lemma: a trace asked again then waits for no lemma its elaboration did not read.
     pub(crate) fn proof_may_apply(&self, name: &Global) -> bool {
@@ -101,6 +101,23 @@ impl<'s> Context<'s> {
         self.asks(name, Question::Signature);
 
         self.typing.frames.declared_type(name).is_some()
+    }
+
+    /// Whether `name`, which no proof may apply, is a lemma the unit declares and refused: on offer, and not in scope.
+    pub(crate) fn is_refused_lemma(&self, name: &Global) -> bool {
+        self.underway.offering
+            && self.underway.declarations.declaration(name).is_some()
+            && self.typing.frames.declared_type(name).is_none()
+    }
+
+    /// Note that the search under way was denied a refused lemma: the bound it leaves open may be one that lemma proves.
+    pub(crate) fn note_denied(&self) {
+        self.underway.denied.set(true);
+    }
+
+    /// Say whether the search under way was denied a refused lemma, answering what stood before: a search begins at `false`, and what stood is the one it is made inside of.
+    pub(crate) fn set_denied(&self, denied: bool) -> bool {
+        self.underway.denied.replace(denied)
     }
 
     /// Name the declarations a lowering could not read, and the modules one of them may have been a witness of. Their dependents are withheld from elaboration before the first item is checked, so a parse failure in one declaration reports as that declaration's and nothing else's; a goal such a witness may have answered is met as it is asked.

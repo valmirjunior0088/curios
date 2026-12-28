@@ -8,7 +8,7 @@ use {
         reduce_with, reduces_to_false, settle_qualities, slot_of, states_a_told_fact,
         suggest_candidates, written,
     },
-    crate::Reported,
+    crate::{Refusal, Reported},
     curios_common::recurse,
     curios_core::{
         Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Entrypoint,
@@ -270,6 +270,15 @@ impl<'a> Zonk<'a> {
                 return Err(self.goal_report(*id).at_opt(self.goal_extent(*id).copied()));
             }
             (_, Some(solution)) => return self.spliced(term, *id, spine, solution),
+            // A bound, a derived law or a case left open by a search that was denied a refused lemma: that refusal's dependent.
+            (_, None)
+                if self
+                    .metavar_entry(*id)
+                    .and_then(|entry| entry.refusal())
+                    .is_some_and(Refusal::denied) =>
+            {
+                Error::Poisoned
+            }
             (MetavarOrigin::Implicit(origin), None) => {
                 // The birth record's `result` is the binder's instantiated type — the bound nothing discharged, or the type nothing determined, which the record decided at the mint since this walk cannot ask; display it through whatever solutions landed, keeping the raw spelling if holes survive, exactly as the witness branch below does with its goal.
                 let entry = self

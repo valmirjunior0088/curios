@@ -225,7 +225,7 @@ fn a_mismatch_beside_an_open_character_is_told_where_char_is_refused() {
     );
 }
 
-/// What reads a refused declaration by a name its text does not write says nothing: an operator and a numeral read their concept so, and a character its structure. Each of the three is given a field of a type nothing declares: that is told once, and no reader is told of an operator, a declaration, a type or a witness for it.
+/// What reads a refused declaration by a name its text does not write says nothing: an operator and a numeral read their concept so, and a character its structure. Each of the three is given a field of a type nothing declares: that is told once, and no reader is told of an operator, a declaration, a type or a witness for it, nor of a bound the refused operator's lemmas would prove.
 #[test]
 fn what_is_read_by_no_written_name_is_told_once_where_it_is_refused() {
     for (file, written, broken) in [
@@ -253,9 +253,66 @@ fn what_is_read_by_no_written_name_is_told_once_where_it_is_refused() {
             "unknown declaration",
             "type mismatch",
             "no witness",
+            "undischarged bound",
         ] {
             assert!(!report.contains(restated), "{file}: {restated}: {report}");
         }
+    }
+}
+
+/// A refused lemma silences the bound whose own search asked for it and no other: beside `abs_at_least_negated` refused, which a bound about a magnitude is proved by, an arm left out and a bound about a natural are told as they are beside a mistake in no lemma, and the bound about a magnitude is not, which beside that mistake is proved.
+#[test]
+fn a_refused_lemma_silences_the_bound_that_asked_for_it_and_no_other() {
+    let lemma =
+        "pub let abs_at_least_negated(a: Int) -> Holds(+0 - a <= Int/of_nat(Int/abs(a))) =>";
+    let refused = || {
+        replaced(
+            "Int/linear.crs",
+            lemma,
+            "pub let abs_at_least_negated(a: Int) -> Missing =>",
+        )
+    };
+    let elsewhere = || appended("Box.crs", "\nlet _mistaken: Missing =\n    0;\n");
+    let unmatched = || {
+        appended(
+            "Option.crs",
+            "\nlet _unmatched(o: /std/Option(/std/Bool)) -> /std/Bool =>\n    match o | some(a) => a end;\n",
+        )
+    };
+    let unbounded = || {
+        appended(
+            "Byte.crs",
+            "\nlet _unbounded(a: /std/Nat) -> /std/Byte =>\n    of_nat(a);\n",
+        )
+    };
+    let magnitude = || {
+        appended(
+            "Byte.crs",
+            "\nlet _magnitude(a: /std/Int) -> /std/Bool/Holds(+0 - a <= /std/Int/of_nat(/std/Int/abs(a))) =>\n    /std/prove();\n",
+        )
+    };
+
+    for (probe, told, silenced) in [
+        (unmatched as fn() -> _, "missing arm", false),
+        (unbounded, "undischarged bound", false),
+        (magnitude, "undischarged bound", true),
+    ] {
+        let beside_the_lemma = refused_with([refused(), probe()]);
+        assert_eq!(
+            beside_the_lemma
+                .matches("`Missing` is not in scope")
+                .count(),
+            1,
+            "{beside_the_lemma}"
+        );
+        assert_eq!(
+            !beside_the_lemma.contains(told),
+            silenced,
+            "{beside_the_lemma}"
+        );
+
+        let beside_another = refused_with([elsewhere(), probe()]);
+        assert_eq!(!beside_another.contains(told), silenced, "{beside_another}");
     }
 }
 

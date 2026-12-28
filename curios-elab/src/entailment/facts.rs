@@ -26,7 +26,10 @@
 //! **What is not read is recorded.** A proposition stating a decision the view does not read — an opaque `Bool` function, a disjunction one side of which is one — is kept for the report, and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
 
 use {
-    super::{Goal, Valued, decision_of, global, goal_of, in_scope, stated},
+    super::{
+        Goal, Valued, decision_of, global, goal_of, in_scope, may_apply, stated,
+        takes_conjunctions_apart,
+    },
     crate::{
         Atom, Atoms, Binders, Comparison, Context, EntryName, Error, Height, Integral, LinearForm,
         Monomial, Number, Passed, Polynomial, Reported, Uncomputed, answers_guard, arm_spelling,
@@ -2151,10 +2154,10 @@ pub fn conjuncts(
     statement: &Statement,
     stated_by: StatedBy,
 ) -> Result<Vec<Statement>, Error> {
-    let conjunction = context.syntax().conjunction;
-    if !in_scope(context, &[conjunction.first, conjunction.second]) {
+    if !takes_conjunctions_apart(context) {
         return Ok(Vec::new());
     }
+    let conjunction = context.syntax().conjunction;
     let mut found = Vec::new();
     let mut open = vec![(statement.stated.clone(), statement.proof.clone())];
     while let Some((stated, proof)) = open.pop() {
@@ -2197,8 +2200,7 @@ pub fn stated_by_a_guard(
     guards: &mut Guards,
     mut states: impl FnMut(&mut Context, &Statement) -> Result<bool, Error>,
 ) -> Result<Option<Statement>, Error> {
-    let conjunction = context.syntax().conjunction;
-    if !in_scope(context, &[conjunction.first, conjunction.second]) {
+    if !takes_conjunctions_apart(context) {
         return Ok(None);
     }
     let entries = context
@@ -3686,11 +3688,12 @@ pub fn citing(context: &Context, concept: SyntaxName, carrier: Integral) -> Opti
     let Some(witness) = context.witness(&concept, &key) else {
         // No entry is no answer while the unit declares a witness at the key it has not elaborated: the attempt needs it and is void, as where resolution asks the table.
         context.witness_unfinished(&concept, &key, None);
+        if context.is_poisoned_witness(&concept, &key) {
+            context.note_denied();
+        }
         return None;
     };
-    context
-        .proof_may_apply(&witness.name)
-        .then_some(witness.name)
+    may_apply(context, &witness.name).then_some(witness.name)
 }
 
 /// The witness an equality a carrier's own `==` decides is crossed through ([`crossed_through`]): `Eql/Lawful`'s at `carrier`.

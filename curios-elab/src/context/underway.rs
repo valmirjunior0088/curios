@@ -12,6 +12,7 @@ use {
     curios_core::{ArgumentSite, Declarations, Definitions, Extent, Free, Global, Sharing},
     curios_surface::{Imports, Lint, Minted},
     std::{
+        cell::Cell,
         collections::{BTreeSet, HashMap},
         fmt,
         rc::Rc,
@@ -106,6 +107,8 @@ pub struct Underway<'s> {
     pub published: Sharing,
     /// Whether the lemmas the unit being elaborated declares are on offer to the proofs the elaborator writes: not while its walk elaborates the prover's vocabulary, and from then on (`Context::offer_lemmas`). A context no unit was begun in offers whatever is in scope.
     pub offering: bool,
+    /// Whether the search for a bound under way was denied a lemma the unit declares and refused (`Context::note_denied`): each search's own, which its refusal takes ([`Refusal::denied`](crate::Refusal::denied)).
+    pub denied: Cell<bool>,
     /// What the unit's lowering minted, declaration by declaration: what each declaration's state starts above (`Context::begin_state`).
     pub minted: Rc<Minted>,
     /// The names whose declarations the parser could not read, handed in before elaboration so their dependents are withheld from the start. Empty until a lowering reports them.
@@ -154,6 +157,7 @@ impl Default for Underway<'_> {
             declarations: Declarations::default(),
             published: Sharing::new(),
             offering: true,
+            denied: Cell::new(false),
             minted: Rc::default(),
             broken: BTreeSet::new(),
             lost_witnesses: BTreeSet::new(),

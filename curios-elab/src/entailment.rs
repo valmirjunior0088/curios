@@ -274,7 +274,9 @@ pub fn entail_again(
     refused: Entailed,
 ) -> Result<Entailed, Error> {
     let entailment = context.open_entailment(bound);
+    let around = context.set_denied(false);
     let mut entailed = asked_again(context, bound, refused);
+    leave_denied(context, around, &mut entailed);
     context.close_entailment(entailment, &mut entailed);
 
     entailed
@@ -296,6 +298,7 @@ fn entailed(
 ) -> Result<Entailed, Error> {
     profile!("entailment::entail");
     let entailment = context.open_entailment(bound);
+    let around = context.set_denied(false);
     let mark = context.solution_mark();
     // Whoever reads the guards again itself asks the bound again itself.
     let asks_again = guards.reads_to_the_last();
@@ -327,9 +330,19 @@ fn entailed(
     if asks_again {
         entailed = entailed.and_then(|entailed| asked_again(context, bound, entailed));
     }
+    leave_denied(context, around, &mut entailed);
     context.close_entailment(entailment, &mut entailed);
 
     entailed
+}
+
+/// End a search that came to `entailed`: where it was refused and was denied a refused lemma, its refusal says so ([`Refusal::denied`]), and so does the search it was made inside of, `around` being what that one was denied before it. One that proved its bound was denied nothing it needed.
+fn leave_denied(context: &Context, around: bool, entailed: &mut Result<Entailed, Error>) {
+    let denied = context.set_denied(around);
+    if denied && let Ok(Entailed::Refused(refusal)) = entailed {
+        refusal.leave_denied();
+        context.note_denied();
+    }
 }
 
 /// `entailed`, what a search for `bound` came to, or where that was a refusal what asking the bound again with the facts of its arms as hypotheses makes of it ([`from_hypotheses`]), and then with its own arms computed ([`by_its_arms`]): a proof, or the refusal with what the first of the two came to.
@@ -1693,6 +1706,25 @@ fn equated_to(context: &mut Context, this: Lowered, value: &Term) -> Result<Opti
 fn in_scope(context: &Context, names: &[SyntaxName]) -> bool {
     names
         .iter()
+        .all(|name| may_apply(context, &Global::Authored(name.qualifier())))
+}
+
+/// Whether a proof form may apply `name`, a miss noted where `name` was refused: the search under way was denied it ([`Refusal::denied`]).
+fn may_apply(context: &Context, name: &Global) -> bool {
+    let applies = context.proof_may_apply(name);
+    if !applies && context.is_refused_lemma(name) {
+        context.note_denied();
+    }
+
+    applies
+}
+
+/// Whether a conjunction in scope may be taken apart, `and/first` and `and/second` being in scope. Every search asks it, ahead of looking for a conjunction, which may take a reduction, so a miss says nothing of the bound and is not noted as one of [`in_scope`] is.
+fn takes_conjunctions_apart(context: &Context) -> bool {
+    let conjunction = context.syntax().conjunction;
+
+    [conjunction.first, conjunction.second]
+        .into_iter()
         .all(|name| context.proof_may_apply(&Global::Authored(name.qualifier())))
 }
 

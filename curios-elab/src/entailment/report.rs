@@ -49,6 +49,8 @@ pub struct Refusal {
     flow: Option<u64>,
     /// What the report asks past what the search left, until it is made ([`Refusal::show`]): none where the bound was not searched.
     asks: Option<Box<Asks>>,
+    /// Whether its own search was denied a lemma the unit declares and refused ([`Refusal::denied`]).
+    denied: bool,
 }
 
 /// What the report of a refused search asks that reading what the search left does not answer, held as [`Pending`](crate::Pending) holds any other report's: computing it where the search refuses would spend the budget the bound is judged on, for words that may never be read.
@@ -220,6 +222,16 @@ impl Refusal {
     /// [`Refusal::uncomputed`], left to whoever takes it to tell.
     pub fn take_uncomputed(&mut self) -> Option<Uncomputed> {
         self.uncomputed.take().map(|uncomputed| *uncomputed)
+    }
+
+    /// Whether its own search was denied a lemma the unit declares and refused. The bound may be one that lemma proves, so what would report it restates the lemma's refusal and says nothing ([`Error::Poisoned`]).
+    pub fn denied(&self) -> bool {
+        self.denied
+    }
+
+    /// Say that its search was denied a refused lemma.
+    pub(super) fn leave_denied(&mut self) {
+        self.denied = true;
     }
 
     pub fn conclusion(&self) -> &Conclusion {

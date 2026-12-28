@@ -1588,6 +1588,11 @@ impl<'m> Compiler<'m> {
             return absurd(context, hole, reduced, mode, self.term);
         }
 
+        // A case the facts may rule out by a lemma that was refused is that refusal's dependent.
+        if refusal.denied() {
+            return Err(Error::Poisoned);
+        }
+
         // The facts a refusal names are terms of the case's own frame, its binders among them, so it records the scope its reader stands in here, which a report writes them in.
         Err(case.refused(refusal).in_scope(context.reader_scope()))
     }
