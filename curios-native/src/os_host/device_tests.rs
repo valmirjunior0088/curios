@@ -4,7 +4,10 @@ use {
     super::{test_support::*, *},
     curios_abi::ErrnoCodes,
     curios_common::test_support::*,
-    rustix::termios::{ControlModes, InputModes},
+    rustix::{
+        process::{Resource, Rlimit, getrlimit, setrlimit},
+        termios::{ControlModes, InputModes},
+    },
     std::{io::Read, os::unix},
 };
 
@@ -156,6 +159,37 @@ fn a_taken_terminal_leaves_the_interrupt_and_the_quit_to_the_system() {
         assert_eq!(taken.special_codes[key], found.special_codes[key]);
     }
     assert_eq!(taken.special_codes[SpecialCodeIndex::VSUSP], NO_KEY);
+}
+
+/// A terminal nobody would give back at a signal is not taken: where the system has no pipe left to hear one by, the take says so and the terminal is as it was, and one asked once there is room is given.
+#[test]
+fn a_terminal_no_signal_would_give_back_is_not_taken() {
+    let (_near, name) = pseudo_terminal();
+    let held = far_end(&name);
+    let host = OsHost::with_args(vec![]);
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
+
+    let free = rustix::io::fcntl_dupfd_cloexec(&held, 0).expect("a number is free");
+    let number = std::os::fd::AsRawFd::as_raw_fd(&free);
+    drop(free);
+    let room = getrlimit(Resource::Nofile);
+    // Room for the one descriptor a take keeps, and for no pipe, which is two.
+    let one = Rlimit {
+        current: Some(u64::try_from(number).expect("a descriptor's number") + 1),
+        maximum: room.maximum,
+    };
+
+    setrlimit(Resource::Nofile, one).expect("the limit is lowered");
+    let refused = host.tty_take(far.clone(), Box::default());
+    setrlimit(Resource::Nofile, room).expect("the limit is raised again");
+    assert_eq!(refused, Err(Failure::TooManyFiles));
+    assert!(cooked(held.as_fd()));
+
+    assert_eq!(host.tty_take(far, Box::default()), Ok(()));
+    assert!(!cooked(held.as_fd()));
 }
 
 /// The pseudo-terminal the child half of [`a_terminating_signal_gives_back_every_terminal_taken`] takes, named by the variable its parent sets.
