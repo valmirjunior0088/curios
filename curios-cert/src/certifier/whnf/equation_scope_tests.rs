@@ -447,7 +447,7 @@ fn an_equation_is_settled_again_under_an_arm_on_an_expression() {
     });
 }
 
-/// A value is answered only by a case that names neither a local nor a loop. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm: a pair assumed the pair turned round, a number past a floor assumed another, one assumed a call of a loop past the floor, and two assumed `5` and `(0, 1)`. A form that comes to one of the first three is that value still, and one that comes to either of the last is the case. The written spellings are asked all the same: a guard spelled `f(c)`, which is a scrutinee itself, assumed `(d, c)`, is that pair.
+/// A value is answered only by a case that names neither a local nor a loop. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm: a pair assumed the pair turned round, a number past a floor assumed another, one assumed a call of a loop past the floor, and three assumed `5`, `0` though it stands past it, and `(0, 1)`. A form that comes to one of the first three is that value still, and one that comes to any of the others is the case. The written spellings are asked all the same: a guard spelled `f(c)`, which is a scrutinee itself, assumed `(d, c)`, is that pair.
 #[test]
 fn a_value_is_answered_only_by_a_case_that_names_nothing() {
     let mut certifier = Certifier::new(20_000);
@@ -467,6 +467,7 @@ fn a_value_is_answered_only_by_a_case_that_names_nothing() {
             "#Nat(Succ(2, c))",
         ),
         ("#NatType", "#Nat(Succ(3, c))", "5", "5"),
+        ("#NatType", "#Nat(Succ(6, c))", "0", "0"),
         ("{#NatType, #NatType}", "(d, d)", "(0, 1)", "(0, 1)"),
         ("{#NatType, #NatType}", "f(c)", "(3, 3)", "(d, c)"),
     ];
@@ -487,7 +488,7 @@ fn a_value_is_answered_only_by_a_case_that_names_nothing() {
 
         [&guard, &form, case, comes_to].join(", ")
     });
-    let terms = under::<27>(
+    let terms = under::<31>(
         &mut certifier,
         "c: #NatType, d: #NatType, e: (x: #NatType) -> #BoolType, \
          f: (x: #NatType) -> {#NatType, #NatType}",
@@ -513,6 +514,85 @@ fn a_value_is_answered_only_by_a_case_that_names_nothing() {
             assert_eq!(certifier.reduce(form.clone()), Ok(comes_to.clone()));
         }
     });
+}
+
+/// An answer a reduced spelling gave is final. `/over(f(c))` computes to `f(c)` and is assumed `g(c)`, and `/under(g(c))` computes to `g(c)` and is assumed `f(c)`: each of the two is the other, answered once. The written spellings are still asked of what an answer is: `f(d)`, what `/over(f(d))` computes to, is assumed `g(d)`, itself a scrutinee assumed `7`, so it is `7`.
+#[test]
+fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
+    let mut certifier = Certifier::new(20_000);
+    declared(
+        &mut certifier,
+        "let /over: (x: #NatType) -> #NatType = (x: #NatType) => x;\n\n\
+         let /under: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+    );
+    let [f, g, over, back, chained, onward, stuck] = under(
+        &mut certifier,
+        "c: #NatType, d: #NatType, f: (x: #NatType) -> #NatType, g: (x: #NatType) -> #NatType",
+        "f(c), g(c), /over(f(c)), /under(g(c)), f(d), /over(f(d)), g(d)",
+    );
+
+    certifier.scoped(|certifier| {
+        for (scrutinee, case) in [
+            (over, g.clone()),
+            (back, f.clone()),
+            (onward, stuck.clone()),
+            (stuck, term("7")),
+        ] {
+            certifier
+                .refine(scrutinee, case)
+                .expect("the equation records");
+        }
+        for (form, comes_to) in [(f.clone(), g.clone()), (g, f), (chained, term("7"))] {
+            assert_eq!(certifier.reduce(form), Ok(comes_to));
+        }
+    });
+}
+
+/// What a value is read as in an arm stays in the arm: `#Nat(Succ(1, n))` is `5` where a call that computes to it is assumed `5`, and itself before the arm and after it, for a local and for a call of a loop. The certifier with no memo says the same.
+#[test]
+fn what_a_value_is_read_as_in_an_arm_stays_in_the_arm() {
+    for argument in ["n", "/circles(1)"] {
+        let sequence = |certifier: &mut Certifier| {
+            declared(
+                certifier,
+                "let /next: (n: #NatType) -> #NatType = (n: #NatType) => #Nat(Succ(1, n));\n\n\
+                 let /after: (n: #NatType) -> #NatType = (n: #NatType) => #Nat(Succ(1, n));",
+            );
+            declare_circles(certifier);
+            let [call, after, value] = under(
+                certifier,
+                "n: #NatType",
+                &fill!(
+                    "/next(${argument}), /after(${argument}), #Nat(Succ(1, ${argument}))",
+                    argument
+                ),
+            );
+            let read = |certifier: &mut Certifier| {
+                [&after, &value].map(|term| certifier.reduce_forced(term.clone()))
+            };
+
+            let before = read(certifier);
+            let inside = certifier.scoped(|certifier| {
+                certifier
+                    .refine(call.clone(), term("5"))
+                    .expect("the equation records");
+                read(certifier)
+            });
+
+            ([before, inside, read(certifier)], value)
+        };
+
+        let (cached, value) = sequence(&mut certifier());
+        let outside = [Ok(value.clone()), Ok(value)];
+        let inside = [Ok(term("5")), Ok(term("5"))];
+
+        assert_eq!(cached, [outside.clone(), inside, outside], "{argument}");
+        assert_eq!(
+            sequence(&mut Certifier::uncached(1_000_000)).0,
+            cached,
+            "what was remembered changed an answer for {argument}"
+        );
+    }
 }
 
 /// A spelling settled again under an arm goes with the arm. The guard above is `k(0)` in the arm on `e(c)` at `true`; in the arm beside it, at `false`, which stands at the same position among the equations, it is `k(1)`, and `k(0)` is no term the guard answers.

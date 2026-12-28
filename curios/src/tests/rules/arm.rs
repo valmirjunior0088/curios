@@ -1,6 +1,6 @@
 //! What an arm is checked at: its own case, and a hypothesis at the instance it was given.
 
-use {super::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 // A recursive call at the predecessor is typed at the predecessor, and the arm's goal at the successor: handed back directly, `bogus(k)` would prove `Eq()(k + 1, 0)` from `Eq()(k, 0)`, so a rule that typed the call at the scrutinee rather than at the peeled index would make every predicate provable by induction. The control builds a vector at each length from the one below, which only the call at the predecessor types.
 #[test]
@@ -876,6 +876,107 @@ fn two_calls_that_compute_to_each_others_cases_are_each_what_they_compute_to() {
         "-> Eq()(size(f(n, m, 0)), n) =>",
     )])
     .by_elaborator_in("/traded", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// What an arm says of a call is found without working out the guards around the arm, whichever stands within the other: `g(n)` is `some(w)`, which is no `true`, no `5`, no `none()` and no `[]`, so no guard at one of these is asked whether it is that value. The guard here takes a hundred million steps, on a budget a small part of that. The refusal claims the other answer.
+#[test]
+fn a_guard_at_a_case_a_value_could_not_be_is_not_worked_out_for_it() {
+    let program = |arms: [&str; 2], claim: &str| {
+        let body = arms
+            .iter()
+            .rev()
+            .fold(format!("let _: {claim} = Eq/refl(); 1"), |body, arm| {
+                arm.replace("INSIDE", &body)
+            });
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option, List, Eq}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let after(n: Nat, o: Option(Nat)) -> Option(Nat) => match slow(n) | 0 => o | _ + 1 => Option/none() end;
+            let past(n: Nat, l: List(Nat)) -> List(Nat) => match slow(n) | 0 => l | _ + 1 => [] end;
+            let same(@A: Type, x: A) -> A => x;
+            let has(o: Option(Nat)) -> Bool => match o | some(_) => true | none() => false end;
+            let f(g: (Nat) -> Option(Nat), n: Nat, o: Option(Nat), l: List(Nat)) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+    let slow = "100000000";
+
+    for (known, claim, claimed) in [
+        (
+            "match g(n) | none() => 0 | some(w) => INSIDE end",
+            "Eq()(has(g(n)), true)",
+            "Eq()(has(g(n)), false)",
+        ),
+        (
+            "match same(g(n)) | none() => 0 | some(w) => INSIDE end",
+            "Eq()(has(g(n)), true)",
+            "Eq()(has(g(n)), false)",
+        ),
+    ] {
+        for guard in [
+            "match slow(SLOW) + n < 10 | false => 0 | true => INSIDE end",
+            "match slow(SLOW) + n | 5 => INSIDE | _ => 0 end",
+            "match after(SLOW, o) | some(_) => 0 | none() => INSIDE end",
+            "match past(SLOW, l) | [_, .._] => 0 | [] => INSIDE end",
+        ] {
+            let guard = guard.replace("SLOW", slow);
+            for arms in [[known, &guard], [&guard, known]] {
+                assert_eq!(
+                    typecheck_within(200_000, &program(arms, claim)),
+                    Ok(()),
+                    "{arms:?}"
+                );
+                let refusal = typecheck_within(200_000, &program(arms, claimed))
+                    .expect_err("the claim does not hold");
+                assert!(refusal.contains("type mismatch"), "{arms:?}: {refusal}");
+            }
+        }
+    }
+}
+
+// Facts that lead round leave a claim beside them as it is: one made of a term outside the circle, whose first answer is what another of the circle comes to, and one whose circle runs through what a function reads. The refusals claim another number.
+#[test]
+fn facts_that_lead_round_are_each_answered_once() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let pair(n: Nat) -> {Nat, Nat} => (n, 0);
+        let strict(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k + 1 end;
+        let down(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+        let same(n: Nat) -> Nat => n;
+
+        let beside(
+            x: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat,
+            p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat},
+            a: Eq()(p.0, g(n)), b: Eq()(q.0, h(n)), c: Eq()(r.0, g(n)),
+            d: Eq()(p, pair(x(n))), e: Eq()(q, pair(g(n))), i: Eq()(r, pair(h(n)))
+        ) -> Nat =>
+            match a | refl() => match b | refl() => match c | refl() =>
+            match d | refl() => match e | refl() => match i | refl() =>
+                let _: Eq()(x(n), h(n)) = Eq/refl(); 0
+            end end end end end end;
+
+        let within(
+            g: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, p: {Nat, Nat}, q: {Nat, Nat},
+            a: Eq()(p.0, h(n)), b: Eq()(q.0, strict(g(n))),
+            c: Eq()(p, pair(g(n))), d: Eq()(q, pair(h(n)))
+        ) -> Nat =>
+            match a | refl() => match b | refl() => match c | refl() => match d | refl() =>
+                let _: Eq()(down(g(n)), down(same(g(n)))) = Eq/refl(); 0
+            end end end end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("let _: Eq()(x(n), h(n)) =", "let _: Eq()(x(n), h(n) + 1) =")])
+    .by_elaborator_in("/beside", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
 }

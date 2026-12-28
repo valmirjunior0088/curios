@@ -310,11 +310,27 @@ fn a_reader_is_told_whether_the_facts_it_stands_under_contradict() {
         ([("p(n)", "/Or/left()"), ("p(n)", "/Or/right()")], false),
         ([("#NatEql(n, 3)", "true"), ("n", "3")], false),
         ([("#NatEql(n, 3)", "true"), ("n", "0")], true),
+        (
+            [
+                ("/wrap(f(n))", "#{node = Variant} /Held/held(0)"),
+                ("f(n)", "3"),
+            ],
+            true,
+        ),
+        (
+            [
+                ("/wrap(f(n))", "#{node = Variant} /Held/held(3)"),
+                ("f(n)", "3"),
+            ],
+            false,
+        ),
     ] {
         let mut certifier = certifier();
         declared(
             &mut certifier,
-            "induct /Or: pub Prop\n| left()\n| right()\nend",
+            "induct /Or: pub Prop\n| left()\n| right()\nend\n\n\
+             induct /Held: pub Type\n| held(n: #NatType)\nend\n\n\
+             let /wrap: (n: #NatType) -> #{node = InductType} /Held() = (n: #NatType) => #{node = Variant} /Held/held(n);",
         );
         let [(one, its_case), (other, others_case)] = facts;
         let (_, stated) = opened(

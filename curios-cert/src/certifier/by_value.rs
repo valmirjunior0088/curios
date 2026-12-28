@@ -140,25 +140,30 @@ impl<'s> Certifier<'s> {
     ///
     /// **An equation an arm set aside is read with every one in view.** Its instance is asked about in its own turn where it was recorded; where the arm's solution left its scrutinee no local none was, and what that scrutinee computes to is the answer.
     ///
+    /// **The two are compared in the view the scrutinee was read in**, that equation withheld and every other in force. With it in force its own case answers what the others say, `k + 1` read as the `0` it assumes, and nothing contradicts; with the others withheld too, a part one of them computes is not read, `some(f(n))` against `some(0)` where `f(n)` is `3`.
+    ///
     /// **Two values are put to each other both ways**, since [`another_case`] asks of the first alone whether it names its case: `n + 1` against `0` is no more than the second against the first.
     pub(crate) fn contradicts(&mut self) -> Result<bool, Error> {
         for (index, (scrutinee, case)) in self.scope.assumed() {
-            let computed = self.read_by_value([&scrutinee], |certifier, [scrutinee]| match index {
-                Some(index) => {
-                    let height = certifier.refinement_height();
-                    certifier.settling(index, height, |certifier| {
-                        certifier.reduce_forced(scrutinee)
-                    })
-                }
-                None => certifier.reduce_forced(scrutinee),
-            });
-            let Some(computed) = computed.probed()? else {
-                continue;
-            };
-            let case = self.by_value(&case);
-            if another_case(self, &computed, &case, &[])?
-                || another_case(self, &case, &computed, &[])?
-            {
+            let apart =
+                self.read_by_value([&scrutinee, &case], |certifier, [scrutinee, case]| {
+                    let read = |certifier: &mut ByValue| {
+                        let Some(computed) = certifier.reduce_forced(scrutinee).probed()? else {
+                            return Ok::<_, Error>(false);
+                        };
+
+                        Ok(another_case(certifier.certifier, &computed, &case, &[])?
+                            || another_case(certifier.certifier, &case, &computed, &[])?)
+                    };
+                    match index {
+                        Some(index) => {
+                            let height = certifier.refinement_height();
+                            certifier.settling(index, height, read)
+                        }
+                        None => read(certifier),
+                    }
+                })?;
+            if apart {
                 return Ok(true);
             }
         }

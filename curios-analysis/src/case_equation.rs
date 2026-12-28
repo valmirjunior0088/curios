@@ -12,7 +12,7 @@ use {
     },
     std::{
         collections::{HashMap, HashSet},
-        slice,
+        mem, slice,
     },
 };
 
@@ -316,6 +316,28 @@ fn is_a_value(term: &Term) -> bool {
     value_former(term) || opens_as_a_case(term)
 }
 
+/// Whether the value `term` could be the value `case` is, by the two forms alone, with nothing reduced: one constructor built both, or both are of one carrier, a list or bytes with an element ahead of the same as a literal. Of a `case` that is no value, a call or a field read, it could be.
+///
+/// **A number could be any number**, `k + 1` the `0` it is past: an arm at a literal is typed at that literal, and stands under an arm that read a successor as it stands alone.
+fn could_be(term: &Term, case: &Term) -> bool {
+    match (&**term, &**case) {
+        _ if !is_a_value(case) => true,
+        (Subterm::Variant(this), Subterm::Variant(that)) => this.tag == that.tag,
+        (
+            Subterm::Intrinsic(Intrinsic::List { .. } | Intrinsic::ListConcat { .. }),
+            Subterm::Intrinsic(Intrinsic::List { .. } | Intrinsic::ListConcat { .. }),
+        )
+        | (
+            Subterm::Intrinsic(Intrinsic::Bytes(_) | Intrinsic::BytesConcat { .. }),
+            Subterm::Intrinsic(Intrinsic::Bytes(_) | Intrinsic::BytesConcat { .. }),
+        ) => true,
+        (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
+            mem::discriminant(this) == mem::discriminant(that)
+        }
+        (this, that) => mem::discriminant(this) == mem::discriminant(that),
+    }
+}
+
 /// An equation in view as the filter in front of it reads it ([`could_answer`]).
 #[derive(Clone, Copy)]
 pub struct EquationInView<'e> {
@@ -339,9 +361,9 @@ pub struct EquationInView<'e> {
 ///
 /// **Elaboration's own form ends the test.** An unsolved metavariable is no Core term the certifier compares, and the elaborator's conversion holds a metavariable equal to nothing but itself inside a question, so one naming a binder the key does not is no reduct of the key. Its spine read reduced would unfold a local whose definition holds the metavariable again while a recursive definition is elaborated, which the walk, filing what it read of a part only once that part is read, would not meet again.
 ///
-/// **A value is put to no equation but one whose case names neither a local nor a loop** (`is_a_value`), which is a rule and no filter. A value is what it is to every reader, and an equation about what comes to one says that two values are one: read as the other, it is another value in the arm than outside it, a claim that computing alone settles is refused there, and two checkers that meet the equations in another order part on it. A case that names nothing, `5` or `none()`, is put to no equation in turn, so a value answered by one goes no further, and a type that reads a number reads it in an arm at a literal.
+/// **A value is put to no equation but one whose case names neither a local nor a loop** (`is_a_value`), which is a rule and no filter. A value is what it is to every reader, and an equation about what comes to one says that two values are one: read as the other, it is another value in the arm than outside it, a claim that computing alone settles is refused there, and two checkers that meet the equations in another order part on it. A case that names nothing says which value a number or a list is: `5` of a `k + 1`, and a type that reads a number reads it in an arm at a literal. `none()` names the type it is of, so in a function over that type it names a local.
 ///
-/// **A name an arm gives a value is put to the equations recorded after it alone** (`names_a_value`), which is a rule and no filter: it decides which of two names a value is spelled by.
+/// **Nor to one whose case it could not be** (`could_be`): `some(w)` is no `true`, no `5` and no `none()`. Such an equation says something of it only in an arm no value reaches, and asking whether its scrutinee comes to `some(w)` would work out every guard around the arm, however long it takes, for an answer that is never wanted.
 ///
 /// The rest is a filter and not a rule: every candidate an eager key would match still passes it, because such a candidate *is* a reduct of the key. What it excludes is the traffic — every stuck form produced under a binder some other judgment opened, which is most of what a probe at a stuck reduct sees — most of it at the first such binder, standing as an operand reduction has already left, before anything is reduced.
 ///
@@ -358,7 +380,9 @@ pub fn could_answer(
 ) -> Result<Vec<usize>, ReduceError> {
     let value = is_a_value(candidate);
     let says_which = |reducer: &_, equation: &EquationInView<'_>| {
-        !equation.value.has_local_free() && !ReadsProofs::names_a_loop(reducer, equation.value)
+        !equation.value.has_local_free()
+            && !ReadsProofs::names_a_loop(reducer, equation.value)
+            && could_be(candidate, equation.value)
     };
     if value && !asked.iter().any(|equation| says_which(&*reducer, equation)) {
         return Ok(Vec::new());
@@ -374,13 +398,10 @@ pub fn could_answer(
                 .any(|equation| equation.value.mentions().contains(name))
         })
         && first_not_an_arms_own(reducer, in_view.iter().chain(withheld)).is_none();
-    let case_of = names_a_value(candidate, in_view);
     let mut read = HashMap::<Vec<Free>, bool>::new();
     let mut admitted = Vec::new();
     for (at, equation) in asked.iter().enumerate() {
-        if case_of.is_some_and(|case_of| equation.equation <= case_of)
-            || value && !says_which(&*reducer, equation)
-        {
+        if value && !says_which(&*reducer, equation) {
             continue;
         }
         let named = equation.key.mentions();
@@ -534,34 +555,6 @@ fn of_written_length(term: &Term) -> bool {
         ) => operands.iter().all(of_written_length),
         _ => false,
     })
-}
-
-/// The equation in view whose case `candidate` is, where that case names a binder its own arm opened: a name the arm gives a value, `some(u)` in `match again(n) | some(u) => …`.
-///
-/// **Of two names for one value the later stands.** Two matches on one value name it twice: under `wrap(n)` assumed `some(w)` and then `again(n)` assumed `some(u)`, both computing to `some(n)`, each case is a term the other's equation is about, and put to both, `some(w)` would come to `some(u)` and `some(u)` to `some(w)`. So a name is put to the equations recorded after its own and to none before, and the later name is what every spelling of the value comes to.
-///
-/// **A name its arm opened, and no other case.** `k(0)` assumed the value of `p.0` names nothing the arm brings in and may be another equation's scrutinee, recorded before this one or after it.
-fn names_a_value(candidate: &Term, in_view: &[EquationInView<'_>]) -> Option<[usize; 2]> {
-    if !candidate.has_local_free() {
-        return None;
-    }
-    let named = candidate.hash_up_to_universes();
-
-    in_view
-        .iter()
-        .filter(|case| {
-            case.value.hash_up_to_universes() == named
-                && case.value.mentions().locals().any(|name| {
-                    !case.key.mentions().contains(name)
-                        && !in_view.iter().any(|other| {
-                            other.equation < case.equation
-                                && (other.key.mentions().contains(name)
-                                    || other.value.mentions().contains(name))
-                        })
-                })
-        })
-        .map(|case| case.equation)
-        .max()
 }
 
 /// The binders a reduct of `equation`'s key may name: the key's own, and those the value of another equation in view names once its key names one already among them, until none brings more.
