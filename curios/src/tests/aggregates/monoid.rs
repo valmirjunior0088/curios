@@ -118,7 +118,8 @@ fn bytes_concat_leading_byte_clash_is_rejected() {
             /std/Io/pure(());
         entry()
         "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 #[test]
@@ -156,7 +157,8 @@ fn a_regrouped_run_still_respects_its_order() {
             /std/Io/pure(());
         entry()
         "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 #[test]
@@ -431,7 +433,8 @@ fn list_concat_length_clash_is_rejected() {
             /std/Io/pure(());
         entry()
         "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 #[test]

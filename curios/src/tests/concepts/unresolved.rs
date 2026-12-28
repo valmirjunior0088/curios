@@ -17,7 +17,11 @@ fn missing_witness_is_an_error() {
         /std/print(Show/show(b))
         "#;
 
-    assert!(error(source).contains("witness"));
+    let report = error(source);
+    assert!(
+        report.contains("no witness") && report.contains("wanted: `Show(Bool)`"),
+        "{report}"
+    );
 }
 
 // A missing operator witness used in an inductive's constructor *index type* once surfaced as a bare `?m ≡ ?n` metavariable mismatch: the constructor is elaborated twice, and reconciling the two elaborations parks a conversion between their (unsolvable) witness holes. It is now reported as the unresolved witness it is, naming the concept, the key, and the `+` that needed it.

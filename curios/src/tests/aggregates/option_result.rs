@@ -12,7 +12,7 @@ fn get_on_an_opaque_option_names_the_unfilled_bound() {
         "#;
 
     assert!(
-        error(source).contains("ok"),
+        error(source).contains("the bound `ok` of `Option/get` was not discharged"),
         "the refusal names the bound's binder"
     );
 }

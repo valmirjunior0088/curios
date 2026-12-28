@@ -67,7 +67,8 @@ fn parked_constraints_still_reject_the_unsolvable() {
         entry()
         "#;
 
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 // A form checked against a `match` waits where the `match` is stuck: on its head, an operation on a metavariable as much as the metavariable itself, since a solution of either may fold it. `take`'s lambda is checked before `List/Sized/nil()` pins `n`, against `match ? + ? | …`, and waits for it as `bare`'s does against `match ? | …`.

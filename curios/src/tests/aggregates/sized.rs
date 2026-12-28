@@ -12,7 +12,7 @@ fn a_read_of_the_list_past_its_count_is_refused_by_the_bound() {
         "#;
 
     assert!(
-        error(source).contains("ok"),
+        error(source).contains("the bound `ok` of `List/get` was not discharged"),
         "the refusal names the bound's binder"
     );
 }

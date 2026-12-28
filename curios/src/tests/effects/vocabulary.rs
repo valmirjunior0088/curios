@@ -72,7 +72,7 @@ fn a_non_io_tail_is_refused() {
     .expect_err("a pure tail must be refused");
 
     assert!(
-        error.contains("Nat"),
+        error.contains("this one's type is `Nat`"),
         "the refusal must name the tail's actual type: {error}"
     );
 }
@@ -92,10 +92,7 @@ fn an_io_scrutinee_is_refused() {
     )
     .expect_err("matching a description must be refused");
 
-    assert!(
-        !error.is_empty(),
-        "the refusal must carry a diagnostic: {error}"
-    );
+    assert!(error.contains("type mismatch"), "{error}");
 }
 
 /// `Monad(Io)` is occupied by `/std/Io` and cannot be occupied twice. A user program is refused on either of two independent grounds — the orphan rule, since it owns neither the concept nor `/sys`'s type head, and one-witness-per-key — and the operative fact is the same: the program's `!` always means the prelude's witness.
@@ -107,8 +104,8 @@ fn a_program_cannot_register_a_second_monad_witness_for_io() {
         use /std/ops/{Monad}
 
         satisfy Monad(Io) {
-            pure(x) => /sys/Io/pure(x),
-            bind(m, f) => /sys/Io/bind(m, f),
+            pure(x) => Io/pure(x),
+            bind(m, f) => Io/bind(m, f),
         }
 
         Io/pure(())
@@ -116,10 +113,7 @@ fn a_program_cannot_register_a_second_monad_witness_for_io() {
     )
     .expect_err("a duplicate Monad(Io) witness must be refused");
 
-    assert!(
-        !error.is_empty(),
-        "the refusal must carry a diagnostic: {error}"
-    );
+    assert!(error.contains("orphan witness"), "{error}");
 }
 
 // === `/std/State`: pure, deterministic state threading. ==========================

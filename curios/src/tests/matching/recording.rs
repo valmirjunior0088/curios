@@ -569,7 +569,9 @@ fn a_contradiction_claimed_in_a_dead_arm_is_refused_as_one_that_does_not_follow(
         "#,
     );
     assert!(
-        !error.contains(DEFECT_LINE) && !error.contains("certifier refusal"),
+        error.contains("undischarged bound")
+            && !error.contains(DEFECT_LINE)
+            && !error.contains("certifier refusal"),
         "expected the bound to be refused as not following, got: {error}"
     );
 }

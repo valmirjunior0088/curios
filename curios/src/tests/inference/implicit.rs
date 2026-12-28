@@ -65,7 +65,8 @@ fn implicit_inductive_type_param_rejects_explicit_spelling() {
         entry()
         "#;
 
-    error(source);
+    let report = error(source);
+    assert!(report.contains("argument count mismatch"), "{report}");
 }
 
 // An `Eq/subst` whose family contains `Eq()(_, _)` — whose `@A` is implicit — inserts that implicit when the family is instantiated. Dropping it would leave `Eq` (a 3-telescope `@A, x, y`) applied to 2 args, which panics `reduce_apply` with a telescope arity mismatch.
@@ -539,7 +540,10 @@ fn a_list_shorter_than_its_constructors_index_is_refused() {
         "#,
     );
 
-    assert!(refusal.contains("Swapped/swap"), "{refusal}");
+    assert!(
+        refusal.contains("undecided conversion") && refusal.contains("Swapped/swap"),
+        "{refusal}"
+    );
 }
 
 /// A candidate rejected where its implicit was born is reported as one. The value `g`'s `Eq/refl()` leaves implicit is born outside the arm, and its candidate holds a proof of `y <= z` that checks under the arm's guard alone: the report names the implicit, shows the candidate and gives the bound that did not hold. The pair conversion was comparing, a `?` the reader did not write and the candidate, was not found apart, and read as two terms that differ. The verdict stands, and the declaration compiles with the binding inside the arm.

@@ -93,14 +93,18 @@ fn infix_undefined_operator_for_type_is_rejected() {
             /std/Io/pure(());
         entry()
     "#;
-    error(source);
+    let report = error(source);
+    assert!(
+        report.contains("wanted: `/std/ops/And(/std/Nat)`"),
+        "{report}"
+    );
 }
 
 #[test]
 fn infix_mismatched_operand_types_are_rejected() {
     // No implicit coercion: a `Nat` and an `Int` cannot be added.
     let source = r#"
-        use /std/{Str, Int, Io}
+        use /std/{Nat, Str, Int, Io}
         let n : Nat = 1;
         let i : Int = -1;
         let entry() -> /std/Io({}) =>
@@ -108,7 +112,8 @@ fn infix_mismatched_operand_types_are_rejected() {
             /std/Io/pure(());
         entry()
     "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 // === Concept-dispatched operators (one path, no overload table) =============
@@ -233,7 +238,8 @@ fn infix_literal_against_a_user_type_is_rejected() {
             /std/Io/pure(());
         entry()
     "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 // A second operand refused at the type the first gave names that type, not the placeholder it arrived through: the shared operand type is a metavariable solved to `Nat` by the time the text is checked, and the report renders the solution rather than `?`.

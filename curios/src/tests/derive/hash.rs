@@ -93,7 +93,7 @@ fn a_hash_derivation_needs_its_payloads_own_witness() {
 
     let report = error(source);
     assert!(
-        report.contains("Hash"),
+        report.contains("wanted: `Hash(A)`"),
         "the report should name the missing witness: {report}"
     );
 }

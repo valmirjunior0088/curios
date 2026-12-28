@@ -72,7 +72,7 @@ fn type_payloads_still_occupy_storage() {
 fn a_zero_capacity_is_refused_at_the_public_constructor() {
     let error = typecheck("let main() -> /std/Io({}) => let c = /std/Channel/new(@/std/Nat, 0)!; /std/Io/pure(()); main()")
         .expect_err("zero has no positive-capacity evidence");
-    assert!(error.contains("Holds") || error.contains("Lt"), "{error}");
+    assert!(error.contains("Channel/new` was not discharged"), "{error}");
 }
 
 // Only `/std` advances a description: the driver every combinator is written over holds each branch's rest and performs each dropped branch's cancel, and a program reaches it through the combinators alone.
@@ -86,13 +86,14 @@ fn the_driver_of_branches_is_private() {
 // The pair a description suspends and is advanced by is `/sys`'s, which `/std` names and `Io` does not re-export: a program waits through the waits, the brackets and the combinators, which perform a rest once and a dropped rest's cancel.
 #[test]
 fn a_program_names_neither_suspend_nor_advance() {
-    for name in [
-        "/std/Io/suspend",
-        "/std/Io/advance",
-        "/sys/Io/suspend",
-        "/sys/Io/advance",
+    for (name, refusal) in [
+        ("/std/Io/suspend", "`/std/Io` has no `suspend`"),
+        ("/std/Io/advance", "`/std/Io` has no `advance`"),
+        ("/sys/Io/suspend", "internal name"),
+        ("/sys/Io/advance", "internal name"),
     ] {
-        typecheck(&format!("let d = {name}; /std/Io/pure(())"))
+        let error = typecheck(&format!("let d = {name}; /std/Io/pure(())"))
             .expect_err("a program cannot name the pair");
+        assert!(error.contains(refusal), "{name}: {error}");
     }
 }

@@ -544,7 +544,8 @@ fn a_witness_applying_no_concept_is_refused_as_naming_none() {
     let parameterless =
         refused("concept Flag: Type { on: Bool, }\nsatisfy Flag(Nat) { on = true }");
     assert!(
-        !parameterless.contains("applies a head that is no concept"),
+        parameterless.contains("not a function")
+            && !parameterless.contains("applies a head that is no concept"),
         "{parameterless}"
     );
 }

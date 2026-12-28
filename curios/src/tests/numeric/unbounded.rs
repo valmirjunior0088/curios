@@ -470,10 +470,18 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
     assert_eq!(io.output(), b"65");
 
     // Past the bound the proof has no inhabitant, so the literal is refused where it is written.
-    assert!(
-        typecheck_within(DEFAULT_BUDGET, "use /std/{Nat} Byte/of_nat(256)").is_err(),
-        "an out-of-range conversion typechecks nowhere"
-    );
+    let literal = |n: &str| {
+        typecheck_within(
+            DEFAULT_BUDGET,
+            &fill!(
+                "use /std/{Byte}\nlet b: Byte = Byte/of_nat(${n});\n/std/print(\"\")",
+                n
+            ),
+        )
+    };
+    assert_eq!(literal("255"), Ok(()));
+    let refusal = literal("256").expect_err("an out-of-range conversion typechecks nowhere");
+    assert!(refusal.contains("undischarged bound"), "{refusal}");
 }
 
 /// `Bytes/of_nat` emits minimal bytes least-significant first, as the carrier reads — empty at zero, no trailing zero, distinct per value — pinned across the byte-width boundaries.

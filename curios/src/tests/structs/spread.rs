@@ -78,7 +78,8 @@ fn struct_spread_dependent_field_mismatch_rejected() {
         /std/print("no")
         "#;
 
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 // The head may re-pin parameters, so an update can change them: the base is a `Pair(Nat, Nat)`, the result a `Pair(Str, Nat)` — the copied `snd` is checked against the new instantiation.
@@ -150,7 +151,10 @@ fn struct_spread_out_of_order_override_rejected() {
         "#;
 
     let error = error(source);
-    assert!(error.contains("order"), "unexpected error: {error}");
+    assert!(
+        error.contains("field out of order"),
+        "unexpected error: {error}"
+    );
 }
 
 // A repeated override is caught by the same subsequence walk.
@@ -165,7 +169,10 @@ fn struct_spread_duplicate_override_rejected() {
         "#;
 
     let error = error(source);
-    assert!(error.contains("order"), "unexpected error: {error}");
+    assert!(
+        error.contains("repeated field"),
+        "unexpected error: {error}"
+    );
 }
 
 // An override naming no declared field is an unknown field.

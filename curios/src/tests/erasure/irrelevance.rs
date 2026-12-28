@@ -34,7 +34,8 @@ fn data_is_not_proof_irrelevant() {
             /std/Io/pure(());
         entry()
         "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 #[test]

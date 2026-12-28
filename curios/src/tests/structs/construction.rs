@@ -111,7 +111,8 @@ fn struct_is_not_a_tuple() {
         /std/print("no")
         "#;
 
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 // A struct literal must supply exactly the declared fields, in order: one left out is named, and so is an entry the struct has no field for.
@@ -236,7 +237,8 @@ fn type_struct_distinct_values_not_convertible() {
         /std/print("no")
         "#;
 
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 // The function-field sugar, end to end: `label(params) -> T` in a struct declaration and a Σ-type, `label(params) => body` in a struct literal and a tuple literal. The parser keeps the sugar in the AST; `into_core` undoes it — this pins the lowering, not just the grammar.

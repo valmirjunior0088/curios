@@ -1,6 +1,6 @@
 //! Character literals as numerals: realization at each carrier with `Char` as the shape default, and dispatch as `Nat` pattern literals.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 #[test]
 fn a_character_realizes_at_the_expected_carrier() {
@@ -101,7 +101,7 @@ fn a_character_past_the_byte_range_is_refused() {
         /std/print("")
         "#,
     );
-    assert!(report.contains("Byte"), "{report}");
+    assert!(report.contains("literal out of range"), "{report}");
 }
 
 #[test]
@@ -171,18 +171,31 @@ fn a_character_dispatch_requires_a_default() {
         /std/print("")
         "#,
     );
-    assert!(!report.is_empty(), "{report}");
+    assert!(report.contains("missing arm"), "{report}");
 }
 
-// A character literal realizes at `Nat`, `Byte`, `Int` and `Char`, and at nothing else: none of these four coercions exists, so each is refused rather than silently reading a code point where a value of another type was written.
+// A character literal takes its type from where it stands, and a `Char` once made is no number: a value of it is refused where a `Nat` or a `Byte` is due, and so is a number compared with one, rather than silently reading the code point. Control: the literal itself is taken at either.
 #[test]
-fn character_literals_do_not_coerce_to_numeric_domains() {
-    for source in [
-        "use /std/{Nat} let n : Nat = 'a'; n",
-        "use /std/{Byte} let b : Byte = 'a'; b",
-        "use /std/{Char, Nat} let c : Char = 'a'; c == 97",
-        "use /std/{Char, Byte} let c : Char = 'a'; c == (0x61 : Byte)",
-    ] {
-        error(source);
+fn a_char_is_taken_for_no_number() {
+    for carrier in ["Nat", "Byte"] {
+        let program = |value: &str| {
+            fill!(
+                "use /std/{Char, ${carrier}}\nlet c: Char = 'a';\nlet n: ${carrier} = ${value};\n/std/print(\"\")",
+                carrier,
+                value
+            )
+        };
+        assert_eq!(typecheck(&program("'a'")), Ok(()), "{carrier}");
+        let report = error(&program("c"));
+        assert!(report.contains("type mismatch"), "{carrier}: {report}");
     }
+
+    let report = error(
+        r#"
+        use /std/{Bool, Char}
+        let c: Char = 'a';
+        /std/print(Bool/to_str(c == 97))
+        "#,
+    );
+    assert!(report.contains("type mismatch"), "{report}");
 }

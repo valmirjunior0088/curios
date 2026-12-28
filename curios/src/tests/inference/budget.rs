@@ -2,30 +2,32 @@
 //!
 //! A budget is a refusal about cost rather than about meaning, so each row is a pair in spirit: a computation the default budget affords, and one no budget should. A regression here shows up as a program that used to compile and now cannot, or as one that spends unboundedly before saying so.
 
-use {crate::test_support::*, curios_core::DEFAULT_BUDGET};
+use {crate::test_support::*, curios_common::fill, curios_core::DEFAULT_BUDGET};
 
-/// A budget too small to finish a literal-depth chain refuses loudly rather than spinning. The chain is a `rec` over a packed accumulator called at a *literal* depth and scrutinised by a comparison under a `match`: each unfolding substitutes the accumulator into two positions, so reduction results are linear DAGs with exponential tree expansions. `Term::any_metavar` visits a shared subterm once, which keeps `Context::reduce`'s cache-write gate from re-paying the full expansion uncharged by the budget — pinned structurally by curios-core's `any_metavar_visits_a_shared_subterm_once` and end to end by the sibling test below. What this test pins is that a guard's settlement re-raises the declaration's exhaustion rather than absorbing it as an entry with no reduced spelling, which would let elaboration continue at zero budget.
+/// A recursion a type calls at a literal is run by the checker, and refused where the budget does not reach its last round. Control: the same budget takes the program at one round, so what is refused is the thousand and nothing the program holds beside them.
 #[test]
-fn a_literal_depth_packed_recursion_refuses_within_a_small_budget() {
-    let source = r#"
-        use /std/{Nat, List, Byte, Bytes, Str, Proc}
-        let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
-            match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
-        let entry() -> /std/Io({}) =>
-            let taint = List/length(Proc/args()!);
-            let t: Byte = match taint == 0 | true => 1 | false => 0 end;
-            let grown = 0x[t, 1];
-            let wide = widen(t, 30, grown);
-            match Bytes/length(wide) == 32
-            | true => /std/print("ok\n")
-            | false => /std/print("bad\n")
-            end;
-        entry()
-        "#;
-    assert!(typecheck_within(1_000, source).is_err());
+fn a_recursion_in_a_type_is_refused_within_a_small_budget() {
+    let program = |rounds: &str, length: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Byte, Bytes, Eq}
+            let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
+                match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
+            let held: Eq()(Bytes/length(widen(1, ${rounds}, 0x[1, 1])), ${length}) = Eq/refl();
+            /std/print("ok")
+            "#,
+            rounds,
+            length
+        )
+    };
+
+    assert_eq!(typecheck_within(40_000, &program("1", "3")), Ok(()));
+    let refusal = typecheck_within(40_000, &program("1000", "1002"))
+        .expect_err("a thousand rounds take more than one does");
+    assert!(refusal.contains("budget spent"), "{refusal}");
 }
 
-/// The same chain end to end: with `Term::any_metavar` visiting a shared subterm once, it elaborates, compiles, and runs within the default budget. Kept beside the small-budget probe above so the pair states both directions — a budget too small refuses loudly, the default one finishes.
+/// A recursion at a literal depth over an accumulator each round names twice, whose every reduct is a line of nodes and an exponential tree: it elaborates, compiles, and runs within the default budget, `Term::any_metavar` visiting a shared subterm once, as curios-core's `any_metavar_visits_a_shared_subterm_once` pins. The program runs it and no type does, so its rounds are none of the checker's work.
 #[test]
 fn a_literal_depth_packed_recursion_compiles_within_the_default_budget() {
     let source = r#"
@@ -50,28 +52,20 @@ fn a_literal_depth_packed_recursion_compiles_within_the_default_budget() {
 ///
 /// Nothing in `spend`'s type says so. What holds it is that running out never *selects* anything (`documentation/design/soundness/the-soundness-board.md`): both checkers zero the remainder on the refusal and every exhaustion propagates, so a run under a larger budget replays a smaller one step for step up to the smaller one's first exhaustion. That is an argument from reading the sites that catch a reduction error, and this is what would see it fail: a fallback taken *because* the budget ran dry, going on to accept, shows up as a rung that accepts below one that refuses, or as a refusal that names no budget.
 ///
-/// Each program is marginal for a different reason, so that the ladder crosses each mechanism's own threshold rather than one: a literal-depth recursion the type level evaluates, guards whose reduced spellings are settled on the declaration's budget, a type-level `rec` whose descent the size-change engine reads only through an unfolding — the read that answers *unread* when the budget dies under it — and a proof closed by evaluating its subject.
+/// Each program is marginal for a different reason, so that the ladder crosses each mechanism's own threshold rather than one: a recursion over an accumulator that a type runs, guards whose bounds are proved, a type that is itself a recursion, unfolded to its end, and a proof closed by evaluating its subject. **Each is first accepted on a rung above a program that computes nothing**, which has a floor of its own: a program that shares that rung would put only that floor to the property.
 ///
 /// Every rung is compiled, the ones past the first acceptance included: the floor measurements in `reduction` walk the same ladder and stop at the first budget that accepts, which is reading a floor off the very property this asserts.
 #[test]
 fn acceptance_is_upward_closed_in_the_budget() {
     let programs = [
         (
-            "a literal-depth packed recursion",
+            "a recursion over an accumulator, run by a type",
             r#"
-            use /std/{Nat, List, Byte, Bytes, Str, Proc}
+            use /std/{Nat, Byte, Bytes, Eq}
             let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
                 match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
-            let entry() -> /std/Io({}) =>
-                let taint = List/length(Proc/args()!);
-                let t: Byte = match taint == 0 | true => 1 | false => 0 end;
-                let grown = 0x[t, 1];
-                let wide = widen(t, 30, grown);
-                match Bytes/length(wide) == 32
-                | true => /std/print("ok\n")
-                | false => /std/print("bad\n")
-                end;
-            entry()
+            let held: Eq()(Bytes/length(widen(1, 1000, 0x[1, 1])), 1002) = Eq/refl();
+            /std/print("ok")
             "#,
         ),
         (
@@ -92,7 +86,7 @@ fn acceptance_is_upward_closed_in_the_budget() {
             "#,
         ),
         (
-            "a type-level recursion descending by division",
+            "a type that is a recursion descending by division",
             r#"
             use /std/{Nat}
             let Good(n : Nat) -> Type =>
@@ -100,7 +94,7 @@ fn acceptance_is_upward_closed_in_the_budget() {
                 | 0 => {}
                 | _ => Good(n / 2)
                 end;
-            let held : Good(4) = ();
+            let held : Good(Nat/pow(2, 1000)) = ();
             /std/print("ok")
             "#,
         ),
@@ -124,7 +118,7 @@ fn acceptance_is_upward_closed_in_the_budget() {
         .chain([DEFAULT_BUDGET])
         .collect::<Vec<_>>();
 
-    for (label, source) in programs {
+    let floor = |label: &str, source: &str| {
         let mut accepted_at = None;
 
         for budget in &ladder {
@@ -142,10 +136,15 @@ fn acceptance_is_upward_closed_in_the_budget() {
             }
         }
 
-        // A program the lowest rung accepts, or the highest refuses, puts nothing to the property: the ladder has to cross its threshold.
+        accepted_at.unwrap_or_else(|| panic!("{label}: refused by the default budget"))
+    };
+
+    let plain = floor("a program that computes nothing", "/std/print(\"ok\")");
+    for (label, source) in programs {
+        let floor = floor(label, source);
         assert!(
-            accepted_at.is_some_and(|floor| floor != ladder[0]),
-            "{label}: first accepted at {accepted_at:?}, so the ladder crossed no threshold",
+            floor > plain,
+            "{label}: first accepted at {floor}, and a program that computes nothing at {plain}, so the ladder crossed no threshold of its own",
         );
     }
 }

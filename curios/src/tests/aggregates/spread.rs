@@ -71,7 +71,8 @@ fn list_spread_of_non_list_is_rejected() {
             /std/Io/pure(());
         entry()
         "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 #[test]
@@ -85,7 +86,8 @@ fn list_spread_element_type_clash_is_rejected() {
             /std/Io/pure(());
         entry()
         "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 #[test]
@@ -150,7 +152,8 @@ fn bytes_spread_of_non_bytes_is_rejected() {
             /std/Io/pure(());
         entry()
         "#;
-    error(source);
+    let report = error(source);
+    assert!(report.contains("type mismatch"), "{report}");
 }
 
 #[test]
