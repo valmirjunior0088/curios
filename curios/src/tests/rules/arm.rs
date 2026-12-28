@@ -647,12 +647,12 @@ fn a_projection_refined_through_a_lets_definition_answers_nothing_in_a_sibling_a
     .by_elaborator_in("/pair", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// An equation whose reduced spelling is its own case value answers it once. `pick(k, x)` is assumed `none()`, and the arm that solves `k` to `0` restates the equation over `pick(0, x)`, which reduces to `none()`; a list's empty case is the same. The refusal claims the other case, which the equation does not state. `curios-cert`'s `an_answer_a_reduced_spelling_gave_is_put_to_none_again` holds the rule.
+// What a scrutinee comes to in an arm that solves one of its variables is what it computes to, and another case an outer arm assumed does not stand for it. `pick(k, x)` is assumed `some(_)` in an arm that makes `k` `0`, where it computes to `none()`: `Eq/refl()` says nothing of the two, and `prove()` reads them off the facts, which contradict. A list is the same.
 #[test]
-fn an_equation_spelled_as_its_own_value_answers_it_once() {
-    control(
+fn a_value_stays_what_it_computes_to_where_an_arm_assumed_another() {
+    let program = control(
         r#"
-        use /std/{Nat, Option, List, Eq}
+        use /std/{Nat, Option, List, Eq, prove}
 
         let pick(@A: Type, k: Nat, x: A) -> Option(A) =>
             match k | 0 => Option/none() | _ + 1 => Option/some(x) end;
@@ -663,60 +663,185 @@ fn an_equation_spelled_as_its_own_value_answers_it_once() {
         let picked(@A: Type, k: Nat, x: A, e: Eq()(k, 0)) -> Eq()(pick(k, x), Option/none()) =>
             match pick(k, x)
             | none() => match e | refl() => Eq/refl() end
-            | some(_) => match e | refl() => Eq/refl() end
+            | some(_) => match e | refl() => prove() end
             end;
 
         let repeated(@A: Type, k: Nat, x: A, e: Eq()(k, 0)) -> Eq()(rep(k, x), []) =>
             match rep(k, x)
             | [] => match e | refl() => Eq/refl() end
-            | [_, .._] => match e | refl() => Eq/refl() end
+            | [_, .._] => match e | refl() => prove() end
             end;
 
         /std/print("ok")
         "#,
         b"ok",
-    )
-    .refused(&[(
-        "-> Eq()(pick(k, x), Option/none()) =>",
-        "-> Eq()(pick(k, x), Option/some(x)) =>",
-    )])
-    .by_elaborator_in("/picked", |error| {
-        matches!(error, Error::TypeMismatch { .. })
-    });
+    );
+    for (proved, computed, at) in [
+        (
+            "| some(_) => match e | refl() => prove() end",
+            "| some(_) => match e | refl() => Eq/refl() end",
+            "/picked",
+        ),
+        (
+            "| [_, .._] => match e | refl() => prove() end",
+            "| [_, .._] => match e | refl() => Eq/refl() end",
+            "/repeated",
+        ),
+    ] {
+        program
+            .refused(&[(proved, computed)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
 }
 
-// An equation whose reduced spelling is a value still says what that value is. Where `k` is `1`, `pick(k, x)` reduces to `some(x)` and its arm assumes `some(y)`, so in that arm `some(x)` is `some(y)`, which the goal needs. The refusal asks it of `none()`.
+// What a function reads of a value built in place is what the value holds, in an arm on a call that computes to such a value as above it: `get(some(g(n)))` is `g(n)` under `wrap(g(n))` assumed `some(w)`, and so where the call computes to a structure whose field is the value. The refusals claim another number.
 #[test]
-fn an_equation_spelled_as_a_value_says_what_the_value_is() {
-    control(
+fn what_is_read_of_a_value_is_what_it_holds_in_an_arm_as_above_it() {
+    let program = control(
         r#"
         use /std/{Nat, Option, Eq}
+
+        struct Held: pub Type { held: Option(Nat), left: Nat }
+
+        let get(o: Option(Nat)) -> Nat => match o | some(x) => x | none() => 0 end;
+        let wrap(n: Nat) -> Option(Nat) => Option/some(n);
+        let hold(n: Nat) -> Held => Held { held = Option/some(n), left = n };
+
+        let above(g: (Nat) -> Nat, n: Nat) -> Nat =>
+            let _: Eq()(get(Option/some(g(n))), g(n)) = Eq/refl();
+            1;
+
+        let called(g: (Nat) -> Nat, n: Nat) -> Nat =>
+            match wrap(g(n))
+            | none() => 0
+            | some(w) => let _: Eq()(get(Option/some(g(n))), g(n)) = Eq/refl(); w
+            end;
+
+        let field(g: (Nat) -> Nat, n: Nat) -> Nat =>
+            match hold(g(n)).held
+            | none() => 0
+            | some(w) => let _: Eq()(get(Option/some(g(n))), g(n)) = Eq/refl(); w
+            end;
+
+        /std/print(Nat/to_str(above((n) => n, 4) + called((n) => n, 4) + field((n) => n, 4)))
+        "#,
+        b"9",
+    );
+    for (at, ending) in [
+        ("above", "\n            1;"),
+        ("called", " w\n            end;\n\n        let field"),
+        ("field", " w\n            end;\n\n        /std/print"),
+    ] {
+        let claim = |other: &str| {
+            format!("let _: Eq()(get(Option/some(g(n))), {other}) = Eq/refl();{ending}")
+        };
+        program
+            .refused(&[(&claim("g(n)"), &claim("g(n) + 1"))])
+            .by_elaborator_in(&format!("/{at}"), |error| {
+                matches!(error, Error::TypeMismatch { .. })
+            });
+    }
+}
+
+// Both checkers read a fact between two matched calls alike. `g(n)` is `u + 1` by one arm and `g(m)` is `v + 1` by another, a proof makes `n` and `m` one, and a match on the first fact, held as a proof, gives `g(m)` for `u + 1`. Were `u + 1` read as `v + 1` by either arm's equation, the certifier would refuse what the elaborator accepts. The refusal claims another number.
+#[test]
+fn a_fact_between_two_matched_calls_is_read_alike_by_both_checkers() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let f(g: (Nat) -> Nat, n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
+            match g(n)
+            | 0 => 0
+            | u + 1 =>
+                match g(m)
+                | 0 => 0
+                | v + 1 =>
+                    let one: Eq()(g(n), u + 1) = Eq/refl();
+                    match e
+                    | refl() =>
+                        let _: Eq()(g(m), u + 1) = match one | refl() => Eq/refl() end;
+                        v
+                    end
+                end
+            end;
+
+        /std/print(Nat/to_str(f((n) => n + 1, 2, 2, Eq/refl())))
+        "#,
+        b"2",
+    )
+    .refused(&[("let _: Eq()(g(m), u + 1) =", "let _: Eq()(g(m), u + 2) =")])
+    .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// An arm at a literal says what the number is, though an arm around it already read it as a successor: under `k + 1` and then `5`, an `Of(n)` is an `Of(5)`. The refusal takes it for another.
+#[test]
+fn an_arm_at_a_literal_under_a_successor_gives_a_type_the_literal() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Of: (Nat) -> Type
+        | of(n: Nat): (n)
+        end
+
+        let five(_: Of(5)) -> Nat => 1;
+
+        let f(n: Nat, at: Of(n)) -> Nat =>
+            match n
+            | 0 => 0
+            | _ + 1 => match n | 5 => five(at) | _ => 0 end
+            end;
+
+        /std/print(Nat/to_str(f(5, Of/of(5))))
+        "#,
+        b"1",
+    )
+    .refused(&[("match n | 5 => five(at)", "match n | 4 => five(at)")])
+    .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// An arm's name for a part of a value is what the value holds by the arm's fact, which a proof reads, and not by computing. Where `k` is `1`, `pick(k, x)` computes to `some(x)` and its arm assumes `some(y)`, so `prove()` has `some(x)` for the claim and `Eq/refl()` does not. The refusals are that, and the claim of another value.
+#[test]
+fn a_part_an_arm_names_is_the_part_the_value_holds_by_its_fact() {
+    let program = control(
+        r#"
+        use /std/{Nat, Option, Eq, prove}
 
         let pick(@A: Type, k: Nat, x: A) -> Option(A) =>
             match k | 0 => Option/none() | _ + 1 => Option/some(x) end;
 
         let picked(@A: Type, k: Nat, x: A, e: Eq()(k, 1)) -> Eq()(pick(k, x), Option/some(x)) =>
             match pick(k, x)
-            | none() => match e | refl() => Eq/refl() end
-            | some(_) => match e | refl() => Eq/refl() end
+            | none() => match e | refl() => prove() end
+            | some(_) => match e | refl() => prove() end
             end;
 
         /std/print("ok")
         "#,
         b"ok",
-    )
-    .refused(&[(
-        "-> Eq()(pick(k, x), Option/some(x)) =>",
-        "-> Eq()(pick(k, x), Option/none()) =>",
-    )])
-    .by_elaborator_in("/picked", |error| {
-        matches!(error, Error::TypeMismatch { .. })
-    });
+    );
+    program
+        .refused(&[(
+            "| some(_) => match e | refl() => prove() end",
+            "| some(_) => match e | refl() => Eq/refl() end",
+        )])
+        .by_elaborator_in("/picked", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+    program
+        .refused(&[(
+            "-> Eq()(pick(k, x), Option/some(x)) =>",
+            "-> Eq()(pick(k, x), Option/none()) =>",
+        )])
+        .by_elaborator_in("/picked", |error| {
+            matches!(error, Error::UndischargedBound { .. })
+        });
 }
 
-// Two equations spelled as each other's values each answer once, in an arm a value reaches. Where `k` is `0`, `f` is `box(@plus(n, m))` and its arm assumes `box(@n + m)`, its index; `g` is the other way round. The two are one value, spelled apart, so either answers the other without end if what it answers is put to both again. The refusal claims an index neither has.
+// Two calls that compute to each other's cases are each what they compute to, in an arm a value reaches. Where `k` is `0`, `f` is `box(@plus(n, m))` and its arm assumes `box(@n + m)`, its index; `g` is the other way round. The two are one value, spelled apart, and neither equation answers it, since each case names `n` and `m`. The refusal claims an index neither has.
 #[test]
-fn two_equations_spelled_as_each_others_values_each_answer_once() {
+fn two_calls_that_compute_to_each_others_cases_are_each_what_they_compute_to() {
     control(
         r#"
         use /std/{Nat, Eq}

@@ -311,6 +311,11 @@ pub fn written_as_a_case<D: Driver>(driver: &D, term: &Term) -> bool {
     opens_as_a_case(term) || constructed(driver, term).is_some()
 }
 
+/// Whether `term` is a value, which every reader takes for what it is: a form reduction leaves as it is ([`value_former`]), a tuple and a structure among them, or one that opens as a case, a number past a floor and a list with an element ahead among them.
+fn is_a_value(term: &Term) -> bool {
+    value_former(term) || opens_as_a_case(term)
+}
+
 /// An equation in view as the filter in front of it reads it ([`could_answer`]).
 #[derive(Clone, Copy)]
 pub struct EquationInView<'e> {
@@ -334,6 +339,8 @@ pub struct EquationInView<'e> {
 ///
 /// **Elaboration's own form ends the test.** An unsolved metavariable is no Core term the certifier compares, and the elaborator's conversion holds a metavariable equal to nothing but itself inside a question, so one naming a binder the key does not is no reduct of the key. Its spine read reduced would unfold a local whose definition holds the metavariable again while a recursive definition is elaborated, which the walk, filing what it read of a part only once that part is read, would not meet again.
 ///
+/// **A value is put to no equation but one whose case names neither a local nor a loop** (`is_a_value`), which is a rule and no filter. A value is what it is to every reader, and an equation about what comes to one says that two values are one: read as the other, it is another value in the arm than outside it, a claim that computing alone settles is refused there, and two checkers that meet the equations in another order part on it. A case that names nothing, `5` or `none()`, is put to no equation in turn, so a value answered by one goes no further, and a type that reads a number reads it in an arm at a literal.
+///
 /// **A name an arm gives a value is put to the equations recorded after it alone** (`names_a_value`), which is a rule and no filter: it decides which of two names a value is spelled by.
 ///
 /// The rest is a filter and not a rule: every candidate an eager key would match still passes it, because such a candidate *is* a reduct of the key. What it excludes is the traffic — every stuck form produced under a binder some other judgment opened, which is most of what a probe at a stuck reduct sees — most of it at the first such binder, standing as an operand reduction has already left, before anything is reduced.
@@ -349,6 +356,13 @@ pub fn could_answer(
     candidate: &Term,
     proofs: &[Free],
 ) -> Result<Vec<usize>, ReduceError> {
+    let value = is_a_value(candidate);
+    let says_which = |reducer: &_, equation: &EquationInView<'_>| {
+        !equation.value.has_local_free() && !ReadsProofs::names_a_loop(reducer, equation.value)
+    };
+    if value && !asked.iter().any(|equation| says_which(&*reducer, equation)) {
+        return Ok(Vec::new());
+    }
     // A form no binder of which an equation brings in is held to the binders each key names: most are, their binders opened by another judgment. So is every form beside an equation that could not be an arm's own.
     let brought = candidate
         .mentions()
@@ -364,7 +378,9 @@ pub fn could_answer(
     let mut read = HashMap::<Vec<Free>, bool>::new();
     let mut admitted = Vec::new();
     for (at, equation) in asked.iter().enumerate() {
-        if case_of.is_some_and(|case_of| equation.equation <= case_of) {
+        if case_of.is_some_and(|case_of| equation.equation <= case_of)
+            || value && !says_which(&*reducer, equation)
+        {
             continue;
         }
         let named = equation.key.mentions();
@@ -611,6 +627,9 @@ pub trait ReadsProofs: Reducer {
 
     /// The constructed value `term` builds where it is a call of a constructor's definition handed every argument ([`built_by_a_call`]), by the declarations this checker reads.
     fn built_by_a_call(&self, term: &Term) -> Option<Term>;
+
+    /// Whether `term` names a loop, a definition not shown to end, by the verdicts this checker reads.
+    fn names_a_loop(&self, term: &Term) -> bool;
 }
 
 /// How a part of a stuck form stands to reduction, which is how [`could_answer`] reads it.

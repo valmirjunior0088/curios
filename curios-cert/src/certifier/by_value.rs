@@ -637,6 +637,10 @@ impl ReadsProofs for ByValue<'_, '_> {
     fn built_by_a_call(&self, term: &Term) -> Option<Term> {
         built_by_a_call(&**self, term)
     }
+
+    fn names_a_loop(&self, term: &Term) -> bool {
+        Certifier::names_a_loop(self, term)
+    }
 }
 
 /// The certifier's side of the shared-analysis seam: its reduction a door ([`ByValue`]).

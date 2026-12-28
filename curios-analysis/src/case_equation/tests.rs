@@ -165,6 +165,10 @@ impl ReadsProofs for Counting {
     fn built_by_a_call(&self, _: &Term) -> Option<Term> {
         None
     }
+
+    fn names_a_loop(&self, _: &Term) -> bool {
+        false
+    }
 }
 
 /// The equation numbered `number`, keyed on `key` and standing for `value`.

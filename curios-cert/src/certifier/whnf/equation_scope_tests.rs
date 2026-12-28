@@ -447,55 +447,71 @@ fn an_equation_is_settled_again_under_an_arm_on_an_expression() {
     });
 }
 
-/// An answer a reduced spelling gave is final. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm. The first is assumed `(c, c)` and spelled `(c, c)`, its own value; the other two are spelled as each other's values, `(c, d)` assumed `(d, c)` and `(d, c)` assumed `(c, d)`. A form that comes to the first value is it, and one that comes to `(c, d)` is `(d, c)`: each equation answers once, and what it answers is put to no reduced spelling. The written spellings are still asked of it: the last guard is spelled `(c, 7)` and assumed `f(c)`, which is a scrutinee itself, assumed `(c, c)`, so a form that comes to `(c, 7)` is `(c, c)`.
+/// A value is answered only by a case that names neither a local nor a loop. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm: a pair assumed the pair turned round, a number past a floor assumed another, one assumed a call of a loop past the floor, and two assumed `5` and `(0, 1)`. A form that comes to one of the first three is that value still, and one that comes to either of the last is the case. The written spellings are asked all the same: a guard spelled `f(c)`, which is a scrutinee itself, assumed `(d, c)`, is that pair.
 #[test]
-fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
+fn a_value_is_answered_only_by_a_case_that_names_nothing() {
     let mut certifier = Certifier::new(20_000);
-    let [
-        itself,
-        over,
-        back,
-        onward,
-        named,
-        key,
-        comes_to_itself,
-        comes_to_over,
-        comes_to_onward,
-        same,
-        one,
-        other,
-    ] = under(
+    declare_circles(&mut certifier);
+    let rows = [
+        ("{#NatType, #NatType}", "(c, d)", "(d, c)", "(c, d)"),
+        (
+            "#NatType",
+            "#Nat(Succ(1, c))",
+            "#Nat(Succ(1, d))",
+            "#Nat(Succ(1, c))",
+        ),
+        (
+            "#NatType",
+            "#Nat(Succ(2, c))",
+            "#Nat(Succ(2, /circles(1)))",
+            "#Nat(Succ(2, c))",
+        ),
+        ("#NatType", "#Nat(Succ(3, c))", "5", "5"),
+        ("{#NatType, #NatType}", "(d, d)", "(0, 1)", "(0, 1)"),
+        ("{#NatType, #NatType}", "f(c)", "(3, 3)", "(d, c)"),
+    ];
+    // Each guard, a form that comes to what it is spelled, its case, and what the form comes to.
+    let written = rows.map(|(goal, spelled, case, comes_to)| {
+        let [guard, form] = ["8", "9"].map(|closed| {
+            let closed = match goal {
+                "#NatType" => closed.to_string(),
+                _ => format!("({closed}, {closed})"),
+            };
+            fill!(
+                "#{goal = ${goal}} match e(c) | false => ${closed} | true => ${spelled} end",
+                goal,
+                closed,
+                spelled
+            )
+        });
+
+        [&guard, &form, case, comes_to].join(", ")
+    });
+    let terms = under::<27>(
         &mut certifier,
         "c: #NatType, d: #NatType, e: (x: #NatType) -> #BoolType, \
          f: (x: #NatType) -> {#NatType, #NatType}",
-        "#{goal = {#NatType, #NatType}} match e(c) | false => (0, 0) | true => (c, c) end, \
-         #{goal = {#NatType, #NatType}} match e(c) | false => (1, 1) | true => (c, d) end, \
-         #{goal = {#NatType, #NatType}} match e(c) | false => (2, 2) | true => (d, c) end, \
-         #{goal = {#NatType, #NatType}} match e(c) | false => (5, 5) | true => (c, 7) end, \
-         f(c), \
-         e(c), \
-         #{goal = {#NatType, #NatType}} match e(c) | false => (3, 3) | true => (c, c) end, \
-         #{goal = {#NatType, #NatType}} match e(c) | false => (4, 4) | true => (c, d) end, \
-         #{goal = {#NatType, #NatType}} match e(c) | false => (6, 6) | true => (c, 7) end, \
-         (c, c), (c, d), (d, c)",
+        &["e(c), (d, c), f(c)", &written.join(", ")].join(", "),
     );
+    let [key, turned, called, rows @ ..] = terms;
+    let (rows, []) = rows.as_chunks::<4>() else {
+        unreachable!("each row is four terms")
+    };
 
     certifier.scoped(|certifier| {
-        for (guard, value) in [
-            (itself, same.clone()),
-            (over, other.clone()),
-            (back, one),
-            (onward, named.clone()),
-            (named, same.clone()),
-            (key, term("true")),
-        ] {
+        for (scrutinee, case) in [(called, turned), (key, term("true"))] {
             certifier
-                .refine(guard, value)
+                .refine(scrutinee, case)
                 .expect("the equation records");
         }
-        assert_eq!(certifier.reduce(comes_to_itself), Ok(same.clone()));
-        assert_eq!(certifier.reduce(comes_to_over), Ok(other));
-        assert_eq!(certifier.reduce(comes_to_onward), Ok(same));
+        for [guard, _, case, _] in rows {
+            certifier
+                .refine(guard.clone(), case.clone())
+                .expect("the equation records");
+        }
+        for [_, form, _, comes_to] in rows {
+            assert_eq!(certifier.reduce(form.clone()), Ok(comes_to.clone()));
+        }
     });
 }
 

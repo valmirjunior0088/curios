@@ -486,6 +486,10 @@ impl ReadsProofs for Context<'_> {
     fn built_by_a_call(&self, term: &Term) -> Option<Term> {
         built_by_a_call(self, term)
     }
+
+    fn names_a_loop(&self, term: &Term) -> bool {
+        Context::names_a_loop(self, term)
+    }
 }
 
 impl Context<'_> {
