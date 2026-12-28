@@ -40,6 +40,13 @@ fn a_literal_splits_at_known_lengths_and_a_trailing_unknown_takes_the_rest() {
             cut: Cut::Undetermined
         }
     );
+    assert_eq!(
+        split(&[Some(1), None, Some(5)], 5),
+        Split {
+            ranges: vec![0..1; 1],
+            cut: Cut::Clash
+        }
+    );
 }
 
 // A length past a machine word is longer than any literal, so it clashes wherever the split reaches it.

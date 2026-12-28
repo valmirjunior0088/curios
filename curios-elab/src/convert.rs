@@ -1822,6 +1822,8 @@ impl Convert {
     /// [`Self::convert_intrinsic`] of two operations, taken at once where neither is `stuck` on a metavariable, and otherwise asked in a run of its own.
     ///
     /// **A congruence under an operation a metavariable holds stuck is sufficient and never necessary**, as one under a head is ([`Self::compare_stuck_apply`]). `?w.add(4, j - 4) % 4` against `(j - 4) % 4` are one once `?w` is solved as `Nat`'s witness, where the left operand is `j - 4 + 4` and its remainder is the right side's, and posed operand by operand they are apart at `j - 4 + 4` against `j - 4`, which no solution repairs. So where the run holds, what it solved stays, which is what has one answer ([`Self::convert_intrinsic`]). Where an operand is undecided, or would solve something, the pair waits whole: an operand's pair waiting alone is refused once the metavariable is solved and the operands are apart, whatever the operation makes of them. And where it finds the two apart the pair waits whole, what the run solved on its way there withdrawn with it, and is refused once the metavariable is solved and the two are apart still.
+    ///
+    /// **But what constructors tell apart is apart whatever a metavariable is solved to**: `[1, ..?l]` is no `[]`, and `?n + 5` no `3`. Such a pair is refused where it is first met, and a reader is told the two and never that `?l` was not solved. What is left once a shared constructor is off both sides is no such pair, though it holds exactly where the two do: `f(?x) + 1` against `1` leaves `f(?x)` against `0`, apart as it stands, and one in an arm that says `f(3)` is `0` once `?x` is `3`.
     fn convert_stuck_intrinsic(
         &mut self,
         context: &mut Context,
@@ -1833,15 +1835,21 @@ impl Convert {
             return self.convert_intrinsic(context, this, that);
         }
 
-        let mark = context.solution_mark();
-        let committed = context.solutions_committed();
         let mut run = Self::under(
             self.binders.clone(),
             self.pairs.clone(),
             self.extent,
             self.site.clone(),
         );
-        let outcome = match run.convert_intrinsic(context, this, that) {
+        let former = this.is_type_former();
+        let read = run.read_intrinsics(context, this, that)?;
+        if matches!(read, curios_analysis::Outcome::Unequal) {
+            return Ok(Settled::Decided(false));
+        }
+
+        let mark = context.solution_mark();
+        let committed = context.solutions_committed();
+        let outcome = match run.settle_intrinsics(context, former, read) {
             Ok(Settled::Decided(true)) => run.outcome(context),
             Ok(Settled::Decided(false)) => Ok(Outcome::Mismatch(None)),
             Ok(Settled::Waits) => Ok(Outcome::Blocked(Vec::new())),
@@ -4309,7 +4317,8 @@ impl Convert {
                 let stuck = blocked_on_unsolved_metavar(context, &problem.this)
                     || blocked_on_unsolved_metavar(context, &problem.that);
                 match self.convert_stuck_intrinsic(context, this, that, stuck)? {
-                    Settled::Decided(converts) => converts,
+                    // Final where a side is stuck as well: two that constructors tell apart are made one by no solution, and what a solution may still decide waits.
+                    Settled::Decided(converts) => return Ok(converts),
                     Settled::Waits => {
                         self.blocked.push(raw_problem(&problem.by));
                         return Ok(true);

@@ -5,7 +5,7 @@
 //! 1. the driver's preparation of each side ([`IntrinsicDriver::prepare`]);
 //! 2. the constructors: two sequences read together from their fronts, two literals, the successors two naturals share, and nought against a successor;
 //! 3. a product of a successor against a sum, stepped once (`nat_product_step`): the one step reduction leaves standing, since it lays no constructor bare, and which `(k + 1) * n` and `n + k * n` are one by;
-//! 4. the elaborator's solving views ([`IntrinsicDriver::solving_view`]);
+//! 4. the elaborator's split of two sequences ([`IntrinsicDriver::split_sequences`]);
 //! 5. the congruence, each operand at the type its operation declares.
 //!
 //! **The chain decides; each checker discharges.** What it cannot settle comes back — a residual pair or the congruence's operands — rather than being compared here, because the two checkers compare differently and must: the elaborator enqueues and may solve, while the certifier compares in order, inside the pairs its goal stands in. Nothing here calls a judgment.
@@ -26,8 +26,8 @@ pub trait IntrinsicDriver: Reducer {
     /// An intrinsic as this checker reads it before the chain does. The elaborator substitutes the metavariables it has solved, since two spellings of one sequence pair their generators only once a solved one is spliced; the certifier, handed finished terms, reads it as it is.
     fn prepare(&mut self, intrinsic: Intrinsic) -> Intrinsic;
 
-    /// The elaborator's solving views, each splitting a pair no congruence relates into goals the driver holds: a `Bytes` literal against an `append` or `concat` spine, at the spine's known lengths, and two lists that lead with written elements, one of them going on past its own, element by element. `Some(true)` once those goals are the driver's, `Some(false)` on a length clash no solution can repair, and `None` where no view applies. The certifier has none, since it compares what the elaborator's solutions already made agree by reduction.
-    fn solving_view(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool>;
+    /// Split two sequences no congruence relates into goals the driver holds: a `Bytes` literal against an `append` or `concat` spine, at the spine's known lengths, and two lists that lead with written elements, one of them going on past its own, element by element. `Some(true)` once those goals are the driver's, `Some(false)` on a length clash no solution can repair, and `None` where the two do not split. The certifier splits none, since it compares what the elaborator's solutions already made agree by reduction.
+    fn split_sequences(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool>;
 }
 
 /// What the chain concluded, for the checker to act on.
@@ -193,12 +193,12 @@ fn chained(
         return Ok((Outcome::Congruence(Some(summands)), "product"));
     }
 
-    if let Some(view) = driver.solving_view(&this, &that) {
+    if let Some(view) = driver.split_sequences(&this, &that) {
         let outcome = match view {
             true => Outcome::Equal,
             false => Outcome::Unequal,
         };
-        return Ok((outcome, "solving view"));
+        return Ok((outcome, "split"));
     }
 
     Ok((

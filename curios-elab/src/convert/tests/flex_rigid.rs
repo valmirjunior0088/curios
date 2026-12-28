@@ -286,6 +286,21 @@ fn stuck_intrinsic_on_a_metavar_parks_instead_of_mismatching() {
 }
 
 #[test]
+fn what_constructors_tell_apart_is_apart_under_a_metavariable() {
+    let mut context = context();
+    context.birth_metavar(MetavarId(0), Vec::new(), nat_type());
+    let sum = Term::intrinsic(Intrinsic::nat_add(Term::hole(0), nat(5)));
+
+    // No `?0` makes `?0 + 5` a `3`, and one makes it a `7`, which is solved.
+    let apart = convert_outcome(&mut context, &nat_type(), &sum, &nat(3));
+    assert!(matches!(apart, Ok(Outcome::Mismatch(_))));
+    assert_eq!(context.metavar_solution(MetavarId(0)), None);
+
+    assert_eq!(conv(&mut context, &sum, &nat(7)), Ok(true));
+    assert_eq!(context.metavar_solution(MetavarId(0)), Some(&nat(2)));
+}
+
+#[test]
 fn rigid_head_mismatch_with_a_metavar_inside_still_fails_fast() {
     let mut context = context();
     let a = context.fresh(Some("a"));

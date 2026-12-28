@@ -380,6 +380,33 @@ fn two_operations_wait_for_the_witness_an_operand_is_stuck_on() {
     assert!(report.contains("mismatch"), "{report}");
 }
 
+/// A sum's successors come off before what is left of it can be read: `f(x) + 1` against `1` leaves `f(x)` against `0`, and only the arm says that `f(3)` is `0`, once the argument after it says that `x` is `3`. So the pair waits for `x`, and the two arguments are taken in either order. The refusal is the other arm's, where `f(3)` is a successor.
+#[test]
+fn a_sum_waits_for_the_argument_an_arm_answers_its_operand_at() {
+    let armed = |arms: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            let first(f: (Nat) -> Nat, @x: Nat, _sum: Eq()(f(x) + 1, 1), _at: Eq()(x, 3)) -> Nat => x;
+            let last(f: (Nat) -> Nat, @x: Nat, _at: Eq()(x, 3), _sum: Eq()(f(x) + 1, 1)) -> Nat => x;
+            let _armed(f: (Nat) -> Nat) -> Nat => match f(3) ${arms} end;
+            /std/print("ok")
+            "#,
+            arms
+        )
+    };
+
+    for call in ["first", "last"] {
+        let call = fill!("${call}(f, Eq/refl(), Eq/refl())", call);
+        assert_eq!(
+            run(&armed(&fill!("| 0 => ${call} | _ + 1 => 0", call))),
+            b"ok"
+        );
+        let report = error(&armed(&fill!("| 0 => 0 | _ + 1 => ${call}", call)));
+        assert!(report.contains("type mismatch"), "{report}");
+    }
+}
+
 /// A function waits for what the parts written beside it say of its parameter, whatever holds them: a structure's field after or before it, a tuple's, a list of functions, and a proof about what the function answers. Each prints as the call that holds the same two does.
 #[test]
 fn a_function_waits_for_the_parts_written_beside_it() {

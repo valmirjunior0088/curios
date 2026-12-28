@@ -185,9 +185,9 @@ fn a_byte_moved_past_a_sixty_line_doubled_value_is_refused_for_its_budget() {
     }
 }
 
-/// A literal against sixty doubled lines beside an open value, whichever of the two stands first, waits on the value and is refused as undecided, and the lines are measured one at a time, so no budget is spent on it.
+/// A literal is cut against a doubled value by a length counted a line at a time, so one byte against sixty lines beside an open value, whichever of the two stands first, is refused as two values apart, and no budget is spent on it.
 #[test]
-fn a_literal_against_a_sixty_line_doubled_value_beside_an_open_one_is_left_undecided() {
+fn a_literal_is_told_apart_from_a_sixty_line_doubled_value() {
     for doubled in ["0x[..x, ..a60]", "0x[..a60, ..x]"] {
         let refusal = doubled_bytes(
             60,
@@ -196,7 +196,7 @@ fn a_literal_against_a_sixty_line_doubled_value_beside_an_open_one_is_left_undec
         .expect_err("one byte is no doubled value");
 
         assert!(
-            refusal.contains("undecided conversion") && !refusal.contains("budget spent"),
+            refusal.contains("type mismatch") && !refusal.contains("budget spent"),
             "{doubled}: {refusal}"
         );
     }

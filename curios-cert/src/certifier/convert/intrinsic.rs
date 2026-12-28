@@ -45,13 +45,13 @@ fn obligations_convert(
     Ok(true)
 }
 
-/// The certifier is handed finished terms, so it prepares nothing, and it has no solving view: the elaborator's views only propose solutions, and once they are committed the two spellings agree by reduction. A reading's reduction trusts what it is handed ([`ByValue`]).
+/// The certifier is handed finished terms, so it prepares nothing, and it splits no sequences: the elaborator's splits only propose solutions, and once they are committed the two spellings agree by reduction. A reading's reduction trusts what it is handed ([`ByValue`]).
 impl IntrinsicDriver for ByValue<'_, '_> {
     fn prepare(&mut self, intrinsic: Intrinsic) -> Intrinsic {
         intrinsic
     }
 
-    fn solving_view(&mut self, _: &Intrinsic, _: &Intrinsic) -> Option<bool> {
+    fn split_sequences(&mut self, _: &Intrinsic, _: &Intrinsic) -> Option<bool> {
         None
     }
 }

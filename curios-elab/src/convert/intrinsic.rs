@@ -36,12 +36,33 @@ impl Convert {
         this: Intrinsic,
         that: Intrinsic,
     ) -> Result<Settled, ReduceError> {
-        let outcome =
-            convert_intrinsics(&mut Elaborating { cmp: self, context }, this.clone(), that)?;
+        let former = this.is_type_former();
+        let read = self.read_intrinsics(context, this, that)?;
+
+        self.settle_intrinsics(context, former, read)
+    }
+
+    /// What the shared chain reads of two operations, for [`Convert::settle_intrinsics`] to act on. It solves nothing, and what a split makes of the pair joins the queue.
+    pub fn read_intrinsics(
+        &mut self,
+        context: &mut Context,
+        this: Intrinsic,
+        that: Intrinsic,
+    ) -> Result<Outcome, ReduceError> {
+        convert_intrinsics(&mut Elaborating { cmp: self, context }, this, that)
+    }
+
+    /// Act on what was `read` of two operations, of type formers where `former` says so ([`Convert::convert_intrinsic`]).
+    pub fn settle_intrinsics(
+        &mut self,
+        context: &mut Context,
+        former: bool,
+        read: Outcome,
+    ) -> Result<Settled, ReduceError> {
         // What a choice solves is kept where a completing term seeks whatever the pair solves, and nowhere else.
         let kept = context.seeks_solution();
 
-        Ok(Settled::Decided(match outcome {
+        Ok(Settled::Decided(match read {
             Outcome::Equal => true,
             Outcome::Unequal => false,
             Outcome::Residual(this, that) => {
@@ -50,7 +71,7 @@ impl Convert {
             }
             Outcome::Congruence(None) => false,
             Outcome::Congruence(Some(operands)) => {
-                if !kept && !this.is_type_former() {
+                if !kept && !former {
                     return self.compare_operands(context, operands);
                 }
                 self.enqueue_all(operands);
@@ -167,7 +188,7 @@ impl Convert {
     }
 }
 
-/// The elaborator as the shared chain's driver: its context reduces, and its queue takes the solving views' goals.
+/// The elaborator as the shared chain's driver: its context reduces, and its queue takes the goals two sequences split into.
 struct Elaborating<'a, 's> {
     cmp: &'a mut Convert,
     context: &'a mut Context<'s>,
@@ -218,7 +239,7 @@ impl IntrinsicDriver for Elaborating<'_, '_> {
     }
 
     /// Solving-side only. The packed-literal view undoes exactly the constant folding that removed the spine spelling from the literal side — `append(0x[], 0x01)` folds to `0x[0x01]`, and no shape congruence relates the folded form to `append(0x[], ?h)` — and the list view pairs what two lists are written to lead with, where the congruence would compare a run of one length with a run of another. The reducer's laws are untouched, and once the goals commit their solutions the two spellings agree by plain reduction, so the certifier needs no matching rule.
-    fn solving_view(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool> {
+    fn split_sequences(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool> {
         packed_literal_view(self.cmp, this, that).or_else(|| list_view(self.cmp, this, that))
     }
 }
