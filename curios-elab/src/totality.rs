@@ -147,6 +147,52 @@ pub fn file_settled_places(context: &mut Context, mark: usize) -> Result<(), Err
     let unnamed = context.unnamed_labels(mark);
     context.read_sites_through(&unnamed);
     let checked = context.split_checked(mark);
+
+    file_places(context, &unnamed, checked)
+}
+
+/// [`file_settled_places`] for a declaration, or an entry, that wrote a goal: each place whose type the goals leave closed, read through what is solved by now. A place whose type holds a goal, or what waits on one, is filed at none, since its reader has no name for the hole.
+///
+/// Where a type cannot be read, none is filed: what is reported here is the goal, and a refusal raised for a place would stand in its stead.
+pub fn file_places_around_goals(context: &mut Context, mark: usize) {
+    profile!("file_places_around_goals");
+    if let Err(_unread) = places_around_goals(context, mark) {
+        context.truncate_checked(mark);
+    }
+}
+
+/// [`file_places_around_goals`], or what reading a type was refused for.
+fn places_around_goals(context: &mut Context, mark: usize) -> Result<(), Error> {
+    context.restate_checked(mark, |context, held| {
+        Ok(zonk_solved_term_metas(context, held))
+    })?;
+    let unnamed = context.unnamed_labels(mark);
+    context.read_sites_through(&unnamed);
+    let checked = context
+        .split_checked(mark)
+        .into_iter()
+        .map(|(term, type_)| (term, type_.substitute(&unnamed)))
+        .collect::<Vec<_>>();
+    // The last recorded at a place stands for it, as where every type is closed, so one left open there leaves the place without a type.
+    let open = checked
+        .iter()
+        .filter_map(|(term, type_)| Some((term.extent()?, type_.has_metavar())))
+        .collect::<HashMap<_, _>>();
+    let closed = checked
+        .into_iter()
+        .filter(|(term, _)| term.extent().is_some_and(|at| !open[&at]))
+        .filter(|(_, type_)| !type_.has_metavar())
+        .collect();
+
+    file_places(context, &[], closed)
+}
+
+/// File what each place of `checked` settled at, `unnamed` being what each local nobody named stands for.
+fn file_places(
+    context: &mut Context,
+    unnamed: &[(Free, Term)],
+    checked: Vec<(Term, Term)>,
+) -> Result<(), Error> {
     let mut pass = ZonkPass::default();
     // The last recorded at a place, which is the term as it stands in what holds it. Every place is one of its own text: what it reads of another declaration is read under no position, of its own unit (`Context::publish`) as of a unit in scope (`Established::published`).
     let mut settled = Vec::<SettledPlace>::new();
@@ -164,7 +210,7 @@ pub fn file_settled_places(context: &mut Context, mark: usize) -> Result<(), Err
             at,
             type_: match unnamed.is_empty() || !type_.has_local_free() {
                 true => type_,
-                false => type_.substitute(&unnamed),
+                false => type_.substitute(unnamed),
             },
             local,
         };

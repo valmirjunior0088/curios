@@ -27,12 +27,13 @@ use {
         GoalSite, Published, Readers, RecordKeyword, Settling, Traces, Vectors,
         body_is_unfolded_to, body_levels, check, check_as, check_concept_registry, check_is_sort,
         classify_totality, closing_as_written, compared_levels, decide_polarities,
-        definition_vectors, file_settled_places, finalize_definition, finalize_signature,
-        goals_written, group_levels, hold_prop, member_applied, premise_answering,
-        record_definition_totalities, record_superclasses, record_variances, recursive_vectors,
-        reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
-        state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail, zonk_arity,
-        zonk_entry, zonk_published, zonk_solved_term_metas, zonk_sort,
+        definition_vectors, file_places_around_goals, file_settled_places, finalize_definition,
+        finalize_signature, goals_written, group_levels, hold_prop, member_applied,
+        premise_answering, record_definition_totalities, record_superclasses, record_variances,
+        recursive_vectors, reduce_with, register_witness, report_goals, result_sort_only_metas,
+        sort_family_levels, state_proof_binders, stuck_on_goal, superclass_targets,
+        test_program_tail, zonk_arity, zonk_entry, zonk_published, zonk_solved_term_metas,
+        zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -1158,7 +1159,10 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
             .any(|name| context.is_witness_declaration(name));
         let types = match witness {
             true => None,
-            false => Some(outside.declared_types(context, &rec)?),
+            false => {
+                outside.restate_places(context, checked_from);
+                Some(outside.declared_types(context, &rec)?)
+            }
         };
         return Ok(Reached::Holding {
             item: Item::Rec(rec),
@@ -1286,6 +1290,32 @@ impl Outside<'_> {
             .collect()
     }
 
+    /// What a group that goes no further than its goals settled at its places since `checked_from`, [`stored`](Self::stored) as [`declared_types`](Self::declared_types) stores a type, so a place names a member as one of a finished group does. No solution is restated: a goal is reported in the names it was written among. What will not be stored is forgotten, the goal being what is reported.
+    fn restate_places(&self, context: &mut Context, checked_from: usize) {
+        self.restate_sites(context);
+        let restated = context.restate_checked(checked_from, |context, held| {
+            self.stored(
+                context,
+                &BTreeSet::new(),
+                &zonk_solved_term_metas(context, held),
+            )
+        });
+        if let Err(_unread) = restated {
+            context.truncate_checked(checked_from);
+        }
+    }
+
+    /// The type each written binder of the declaration was opened at, naming each member by its declaration.
+    fn restate_sites(&self, context: &mut Context) {
+        let members = self
+            .locals
+            .iter()
+            .zip(self.declared)
+            .map(|(local, declared)| (**local, (*declared).clone()))
+            .collect::<Vec<_>>();
+        context.read_sites_through(&members);
+    }
+
     /// The solutions committed since `solved_from` and the terms settled since `checked_from`, each [`stored`](Self::stored): what the declaration recorded while its members were locals, which a later zonk, the obligations and the reports read once it has closed. `Eq()(a, a)` in a constructor's payload solves `Eq`'s `@A` to the member's reduct from before its generalization, with no instance, and `Eq()`'s recorded type carries it to what its place in the text is said to be of.
     ///
     /// One pass across the solutions and one across the terms, as [`Context::settle_checked`] makes one: a type nested deep is recorded at each of its layers, and restated apart they would cost the sum of their sizes.
@@ -1308,6 +1338,7 @@ impl Outside<'_> {
             .map(|(id, (_, stored))| (id, stored))
             .collect();
         context.restamp_solutions(restamped);
+        self.restate_sites(context);
 
         context.restate_checked(checked_from, |context, held| {
             self.stored(context, &settled, held)
@@ -1678,8 +1709,6 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
             for (id, _) in &sites {
                 context.judge_unsolved(*id, &MetavarOrigin::Goal);
             }
-            // Nothing is read off a term that holds a goal: the unit is refused for the goal.
-            context.truncate_checked(recorded);
             // What holds a goal in its own type is taken out, as a type is, and what reads it is withheld.
             let published = match types {
                 Some(types) => context
@@ -1687,6 +1716,14 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
                     .map_err(|error| error.in_declaration(declared.iter().copied()))?,
                 None => false,
             };
+            // What is taken out answers nothing, and what stands answers around its goals.
+            match published {
+                true => {
+                    context.restore_budget();
+                    file_places_around_goals(context, recorded);
+                }
+                false => context.truncate_checked(recorded),
+            }
 
             return Ok(Elaborated::Held {
                 item: held,
@@ -2020,9 +2057,9 @@ fn elaborate_declarations_suffix<'s>(
             Err(error) if context.needs_nothing() => Err(error.settled(context)),
             elaborated => elaborated,
         };
-        // What is concluded of an entry read whole, its binder lints decided before its needs are taken, as a declaration's are: of one refused, withheld or holding a goal, nothing.
+        // What is concluded of the entry, decided before its needs are taken, as a declaration's is: of one refused or withheld, nothing.
         let concluded = match &elaborated {
-            Ok(settled) if settled.whole && context.needs_nothing() => context.entry_concluded(),
+            Ok(settled) if context.needs_nothing() => context.entry_concluded(settled.whole),
             _ => Concluded::default(),
         };
         let concluded = match &opened {
@@ -2141,7 +2178,7 @@ fn elaborate_entry(
 /// An entry as [`settle_entry`] leaves it.
 struct SettledEntry {
     entry: Option<Entrypoint>,
-    /// Whether there is an entry and it wrote no goal: one read whole, which alone is told of its binders.
+    /// Whether there is an entry and it wrote no goal: one read whole, which alone is told a lint of its binders.
     whole: bool,
 }
 
@@ -2149,7 +2186,7 @@ struct SettledEntry {
 ///
 /// `default_universes` then [`zonk_entry`] come first, which is what makes the entry metavariable-free by construction: it errors on an unsolved hole. What its places settled at is read on a budget restored for it, on the same footing as an item's rather than on whatever the entry's check left, and off what is left recorded, which is the entry's alone: every item took the terms it recorded as it was published.
 ///
-/// **An entry that wrote a goal is settled no further**: it is reported with the unit's goals once the walk is done ([`finalize_and_check`]), and a strict zonk would report a goal as a hole nothing solved. A goal another declaration wrote stops nothing here, as it stops no item: the entry is zonked, and a refusal of it is told beside the goals.
+/// **An entry that wrote a goal is settled no further**, but for the places around its goals ([`file_places_around_goals`]): it is reported with the unit's goals once the walk is done ([`finalize_and_check`]), and a strict zonk would report a goal as a hole nothing solved. A goal another declaration wrote stops nothing here, as it stops no item: the entry is zonked, and a refusal of it is told beside the goals.
 fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<SettledEntry, Error> {
     let mut entry_terms = Vec::new();
     if let Some(entry) = &entry {
@@ -2167,6 +2204,9 @@ fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<Sett
     });
     let whole = entry.is_some() && !context.holds_goals();
     if !(whole || entry.is_none()) {
+        context.restore_budget();
+        file_places_around_goals(context, 0);
+
         return Ok(SettledEntry { entry, whole });
     }
 
@@ -2432,13 +2472,9 @@ fn elaborate_and_zonk<'s>(
             minted,
             tail,
         )?;
-        // Taken before finalizing consumes them: where the walk refused, the declarations that elaborated are what a question about the unit answers them from, with the ones the baseline holds that this walk kept — every one it did not hold, refused or withheld among those it held, and the new text's lowering did not drop.
-        if !elaborated.refusals.is_empty() {
-            let whole = elaborated
-                .whole
-                .clone()
-                .expect("a walk that refused hands on every item in hand");
-            context.hold_elaborated(whole, elaborated.traces.clone());
+        // Taken before finalizing consumes them: where the walk hands back no module, for a refusal or a written goal, the declarations that elaborated are what a question about the unit answers them from, with the ones the baseline holds that this walk kept — every one it did not hold, refused or withheld among those it held, and the new text's lowering did not drop.
+        if let Some(whole) = &elaborated.whole {
+            context.hold_elaborated(whole.clone(), elaborated.traces.clone());
         }
         let finalized = finalize_and_check(
             context,

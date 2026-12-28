@@ -25,12 +25,12 @@ use {
     },
 };
 
-/// What an elaboration that ran holds, whatever it concluded: the binder lints of every declaration its walk's traces hold — elaborated now, adopted from a cabinet or kept from a baseline — and what it concluded of an entry's final term, which no record holds, its binder lints among it, decided once it has run, the first what a unit is made with, the second told by whoever elaborated the term and held by no unit; and where the walk refused, the declarations that elaborated, which a question about the refused unit answers them from.
+/// What an elaboration that ran holds, whatever it concluded: the binder lints of every declaration its walk's traces hold — elaborated now, adopted from a cabinet or kept from a baseline — and what it concluded of an entry's final term, which no record holds, its binder lints among it, decided once it has run, the first what a unit is made with, the second told by whoever elaborated the term and held by no unit; and where the walk handed back no module, the declarations that elaborated, which a question about the unit answers them from.
 #[derive(Debug, Clone, Default)]
 pub struct Observed {
     pub lints: Vec<Lint>,
     pub closing: Concluded,
-    /// The declarations that elaborated, where the walk refused: each as it was published, zonked, a refused declaration and every one reaching it left out, and over a baseline the ones it kept beside them; with the walk's traces, which hold what elaboration concluded of each. None where the walk did not refuse, whose module is what it hands back, and where elaboration never ran.
+    /// The declarations that elaborated, where the walk handed back no module, for a refusal or a written goal: each as it was published, zonked, a refused declaration, every one reaching it and one that wrote a goal left out, and over a baseline the ones it kept beside them; with the walk's traces, which hold what elaboration concluded of each. None where the walk hands back its module, and where elaboration never ran.
     pub elaborated: Option<(Declarations, Traces)>,
 }
 
@@ -389,6 +389,8 @@ impl Context<'_> {
                 binders.push((binder, type_));
             }
         }
+        // A type a written goal leaves open is none to answer with.
+        binders.retain(|(_, type_)| !type_.has_metavar());
         let types = recorded(binders.iter().map(|(_, type_)| type_));
 
         binders
@@ -635,7 +637,7 @@ impl Context<'_> {
         lints
     }
 
-    /// Hold `elaborated`, the declarations a refused walk elaborated, with `traces`, the walk's, for [`Context::observed`] to hand out.
+    /// Hold `elaborated`, the declarations elaborated by a walk that hands back no module, with `traces`, the walk's, for [`Context::observed`] to hand out.
     pub(crate) fn hold_elaborated(&mut self, elaborated: Declarations, traces: Traces) {
         self.underway.elaborated = Some((elaborated, traces));
     }
@@ -648,10 +650,13 @@ impl Context<'_> {
             .collect();
     }
 
-    /// What elaboration concluded of an entry's final term, its attempt read whole: the type each place its text writes settled at, the type each of its written binders was opened at, read before its lints take the sites, what each word it resolved names, and those lints. It declares nothing, and states nothing of a kept representation.
-    pub(crate) fn entry_concluded(&mut self) -> Concluded {
+    /// What elaboration concluded of an entry's final term, whose attempt stands: the type each place its text writes settled at, the type each of its written binders was opened at, read before its lints take the sites, what each word it resolved names, and those lints, where it is read `whole`: one holding a goal is told no binder lint. It declares nothing, and states nothing of a kept representation.
+    pub(crate) fn entry_concluded(&mut self, whole: bool) -> Concluded {
         let binders = self.binders_of(Option::is_none);
-        let lints = self.entry_lints();
+        let lints = match whole {
+            true => self.entry_lints(),
+            false => Vec::new(),
+        };
 
         Concluded {
             lints,
@@ -708,7 +713,7 @@ impl Context<'_> {
         self.underway.entry = concluded;
     }
 
-    /// What this elaboration holds ([`Observed`]): the binder lints its walk held of the declarations, and what its entry's attempt concluded, of an entry read whole, with the lints its lowering decided.
+    /// What this elaboration holds ([`Observed`]): the binder lints its walk held of the declarations, and what its entry's attempt concluded, where it stands, with the lints its lowering decided.
     pub fn observed(&mut self) -> Observed {
         let mut closing = std::mem::take(&mut self.underway.entry);
         let minted = Rc::clone(&self.underway.minted);

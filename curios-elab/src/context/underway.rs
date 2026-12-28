@@ -79,7 +79,7 @@ pub struct Underway<'s> {
     pub lone_arms: Vec<LoneArm>,
     /// The binder lints of every declaration the walk's traces hold — elaborated now, adopted from a cabinet or kept from a baseline — taken where the walk ends (`Context::hold_lints`), whatever it concluded: what `Context::observed` hands out beside the final term's.
     pub held: Vec<Lint>,
-    /// What elaboration concluded of the entry's final term, where its attempt stood and read it whole (`Context::hold_entry`).
+    /// What elaboration concluded of the entry's final term, where its attempt stands, a goal in it or none (`Context::hold_entry`).
     pub entry: Concluded,
     /// The type each written place settled at, of the items published since the declaration they belong to was last filed ([`SettledPlace`]): taken into its record where it is filed (`Context::take_settled`).
     pub settled: Vec<SettledPlace>,
@@ -89,7 +89,7 @@ pub struct Underway<'s> {
     pub exposed: Vec<Exposed>,
     /// What a reader must see to ask for each witness of the declaration under way, in each way it may be written (`Context::hold_askable`): what its openings are completed with where they are taken.
     pub askable: BTreeMap<Global, [Vec<Global>; 2]>,
-    /// The declarations that elaborated, where the walk refused, with the record of each, taken where it ends (`Context::hold_elaborated`): what `Context::observed` hands out beside the lints.
+    /// The declarations that elaborated, where the walk handed back no module, with the record of each, taken where it ends (`Context::hold_elaborated`): what `Context::observed` hands out beside the lints.
     pub elaborated: Option<(Declarations, Traces)>,
     // Every term elaboration settled, with the type it settled at; see [`CheckedTerms`].
     pub checked: CheckedTerms,

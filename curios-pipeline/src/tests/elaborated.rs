@@ -104,6 +104,40 @@ fn a_restored_program_tells_what_its_closing_term_concluded() {
     );
 }
 
+/// A written goal hands back no module, and what elaborated is told as beside a refusal: the declarations that finished, the one holding the goal left out, and what the closing term concluded, its own goal or none.
+#[test]
+fn a_program_holding_a_goal_tells_what_elaborated() {
+    let held = PROGRAM.replace("Nat = 8;", "Nat = ?;");
+    let closing = PROGRAM.replace("/std/print(\"\")", "let nine = quad(9);\n?");
+
+    assert_eq!(
+        told(&held, None),
+        Some((paths(&["/seven", "/double", "/quad"]), false, true))
+    );
+    assert_eq!(
+        told(&closing, None),
+        Some((
+            paths(&["/seven", "/eight", "/double", "/quad"]),
+            false,
+            true
+        ))
+    );
+}
+
+/// Over the unit its accepted text left, a declaration whose new text holds a goal is told by neither: `eight`, a `Nat` there and a `Str` to come here, is left out.
+#[test]
+fn a_goal_over_a_kept_unit_leaves_its_declaration_out() {
+    let cache = Keeping::default();
+    told(PROGRAM, Some(&cache));
+    assert!(cache.kept.borrow().is_some(), "the accepted unit was kept");
+    let held = PROGRAM.replace("eight: Nat = 8", "eight: /std/Str = ?");
+
+    assert_eq!(
+        told(&held, Some(&cache)),
+        Some((paths(&["/seven", "/double", "/quad"]), false, true))
+    );
+}
+
 /// A closing term refused in the walk concludes nothing, and every declaration is told.
 #[test]
 fn a_refused_closing_term_tells_the_declarations_alone() {
