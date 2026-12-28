@@ -8,13 +8,15 @@ use {
         certifier_refusal, erasure_reported, globals, judged,
     },
     curios_cert::{Alongside, Certifier, Rechecked, Refusal, certify_definitions},
-    curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span, SyntaxRegistry},
+    curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span},
     curios_core::{
         Anchor, Anchored, Build, Definitions, Entrypoint, Global, Intrinsic, Program, Term,
     },
     curios_erase::{Erasures, erase_unit},
     curios_module::Compiled,
-    curios_surface::{Anchors, CoreFile, CoreItem, FormScope, ReadError, to_core_at},
+    curios_surface::{
+        Anchors, CoreFile, CoreItem, FormScope, ReadError, SyntaxRegistry, to_core_at,
+    },
     curios_unit::{Predecessors, Unit},
     std::sync::Arc,
 };

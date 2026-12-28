@@ -1,6 +1,6 @@
 //! The names the compiler knows, each a declaration of `/sys` or of `/std`: the one fill of the [`SyntaxRegistry`], which the prelude's build holds to the declarations.
 
-use curios_common::{
+use crate::{
     BoundLaws, CharacterSyntax, CmpDerivation, ConceptMethod, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
     KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NaturalSyntax, NumberSyntax,

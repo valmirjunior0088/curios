@@ -11,10 +11,7 @@ use {
         evaluated_for_reader, goal_shown, made_by_own, reduce_by_name, written,
     },
     curios_analysis::{DeclaredPart, Undescended},
-    curios_common::{
-        Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxName, SyntaxRegistry,
-        variants,
-    },
+    curios_common::{Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, variants},
     curios_core::{
         ArgumentSite, Atom, Build, CalleeId, DefinitionKind, Definitions, Exhaustion, Extent, Free,
         Global, Instance, Item, LawAsked, LawOrigin, Lexicon, Mention, Places, Polarity,
@@ -23,7 +20,8 @@ use {
     },
     curios_surface::{
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
-        ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, build_rename, embed,
+        ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, SyntaxName,
+        SyntaxRegistry, build_rename, embed,
     },
     std::{cell::OnceCell, fmt, iter, mem, rc::Rc, slice},
 };

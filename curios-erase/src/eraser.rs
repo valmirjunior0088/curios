@@ -2,7 +2,8 @@
 
 use {
     crate::{AtSorts, Environment, Sorts},
-    curios_common::{Keyed, SyntaxRegistry},
+    curios_common::Keyed,
+    curios_surface::SyntaxRegistry,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap},
         rc::Rc,

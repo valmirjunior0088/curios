@@ -5,7 +5,7 @@
 use {
     crate::{std_source, sys_source},
     curios_cert::{Accepted, Globals, Rechecked, certify_definitions},
-    curios_common::{Qualifier, Report, RootSyntax, Source, digest},
+    curios_common::{Qualifier, Report, Source, digest},
     curios_core::{
         Build, DEFAULT_BUDGET, Definitions, Global, Item, Order, Sharing, method_labels,
         validate_stored_identities,
@@ -14,7 +14,7 @@ use {
     curios_elab::{Context, Established, Reading, elaborate_and_zonk_unit},
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, UnitSource, document_unit, prepare_prelude},
-    curios_surface::{Anchors, Lowered, SYNTAX, Spelling},
+    curios_surface::{Anchors, Lowered, RootSyntax, SYNTAX, Spelling},
     curios_unit::{
         Predecessors, Record, Unit, certifying_with_helpers, elaborating_with_helpers, framed,
         packed, recorded,

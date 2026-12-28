@@ -4,9 +4,8 @@
 
 use {
     crate::*,
-    curios_common::SyntaxRegistry,
     curios_core::{Build, Free, Term},
-    curios_surface::Lowered,
+    curios_surface::{Lowered, SyntaxRegistry},
 };
 
 #[cfg(test)]

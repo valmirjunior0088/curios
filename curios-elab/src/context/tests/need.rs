@@ -3,13 +3,13 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_common::{ConceptMethod, InfixOp, Qualifier, SyntaxName},
+    curios_common::{InfixOp, Qualifier},
     curios_core::{
         Build, CalleeId, ConceptDecl, Constructors, Cost, DefinitionKind, Free, Global, GroundSort,
         HeadKey, InductDecl, Instance, Intrinsic, Level, ReduceError, StructDecl, Subterm,
         Telescope, Term, UniverseContext, Universes, WitnessKey, WitnessOrigin, WitnessRole,
     },
-    curios_surface::{Lowered, SYNTAX, embed},
+    curios_surface::{ConceptMethod, Lowered, SYNTAX, SyntaxName, embed},
     std::{
         collections::{BTreeMap, BTreeSet},
         sync::{

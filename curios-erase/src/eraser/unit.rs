@@ -9,7 +9,8 @@ use {
     },
     curios_abi::ForeignFunction,
     curios_cert::Reader,
-    curios_common::{CompilerFault, SyntaxRegistry, grown},
+    curios_common::{CompilerFault, grown},
+    curios_surface::SyntaxRegistry,
     curios_tracing::{profile, sample},
     std::{
         borrow::Cow,

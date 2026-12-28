@@ -37,13 +37,13 @@ use {
         synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
     curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost},
-    curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
+    curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Build, Cases, Cost, Enter, Entry, Exhaustion, Field, Free, Global, HeadKey,
         Instance, Intrinsic, Match, Probe, Proj, StructType, Subterm, Term, Traverse, TupleType,
         Universes, Visit, WitnessKey, instantiate_universes, project_literal,
     },
-    curios_surface::{Lowered, embed},
+    curios_surface::{BoundLaws, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
     std::{
         collections::{BTreeSet, HashMap, HashSet},

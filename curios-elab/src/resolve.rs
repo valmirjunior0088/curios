@@ -26,14 +26,14 @@ use {
         reduce_with, resolved_for_display, zonk_solved_term_metas,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
-    curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName, recurse},
+    curios_common::{Mount, Plicity, Qualifier, Symbol, recurse},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, ConceptDecl, Enter, Entry, Extent, Field,
         Free, Global, HeadKey, InductType, Instance, Intrinsic, Mention, Metavar, MetavarId, Proj,
         StructType, Subterm, Term, Traverse, UniverseContext, Universes, Visit, WitnessKey,
         WitnessOrigin, WitnessRole, project_literal,
     },
-    curios_surface::{Lowered, Node, Transient},
+    curios_surface::{Lowered, Node, SyntaxName, Transient},
     std::{
         collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
         ops::ControlFlow,

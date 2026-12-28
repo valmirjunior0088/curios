@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, tests::test_support::*, *},
     curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
     curios_cert::{Alongside, certify_definitions},
-    curios_common::{Qualifier, RootKind, SyntaxName, test_support::*},
+    curios_common::{Qualifier, RootKind, test_support::*},
     curios_core::{
         Build, Definition, Exhaustion, Free, Global, Intrinsic, Item, ItemRun, Places, Term,
     },
@@ -16,8 +16,8 @@ use {
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{
-        DefSignature, Label, ReaderPosition, SYNTAX, Spellable, Spelling, TopDef, TopItem, TopMod,
-        build_rename, display_names, spell,
+        DefSignature, Label, ReaderPosition, SYNTAX, Spellable, Spelling, SyntaxName, TopDef,
+        TopItem, TopMod, build_rename, display_names, spell,
     },
     curios_unit::{Predecessors, Unit},
     std::{
@@ -61,7 +61,7 @@ fn every_declaration_of_the_library_is_held_to_its_record_and_its_answers() {
     });
 }
 
-/// No public declaration of the library is one the procedure that proves a bound alone names: each name it writes into a proof ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)) is one a reader at a program's root reaches by no name, or one the library's own text names, its tests included. A law the procedure alone cites stands in a private module, `/std/Nat/linear` or `/std/Int/linear`; one an author cites too is a lemma of its subject.
+/// No public declaration of the library is one the procedure that proves a bound alone names: each name it writes into a proof ([`EntailmentSyntax::targets`](curios_surface::EntailmentSyntax::targets)) is one a reader at a program's root reaches by no name, or one the library's own text names, its tests included. A law the procedure alone cites stands in a private module, `/std/Nat/linear` or `/std/Int/linear`; one an author cites too is a lemma of its subject.
 #[test]
 fn no_public_declaration_of_the_library_is_the_procedures_alone() {
     with_prelude(|prelude| {

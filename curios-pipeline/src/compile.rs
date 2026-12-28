@@ -12,7 +12,7 @@ use {
     },
     curios_common::{
         About, Candidates, CompilerFault, DEFECT_LINE, Kind, Location, Qualifier, Report, Said,
-        Style, SyntaxRegistry, recurse,
+        Style, recurse,
     },
     curios_core::{
         Build, Exhaustion, Free, Func, Global, Intrinsic, Let, Places, Program, Shaped, Subterm,
@@ -32,7 +32,7 @@ use {
     },
     curios_surface::{
         Anchors, Arm, Entrypoint, Islands, Lint, Lowered, Matrix, Node, ReaderPosition, Spelling,
-        Spellings, Transient, embed, foreign_declared, in_module_of, spell,
+        Spellings, SyntaxRegistry, Transient, embed, foreign_declared, in_module_of, spell,
     },
     curios_tracing::profile,
     curios_unit::{Predecessors, Unit, certifying_with_helpers, elaborating_with_helpers},

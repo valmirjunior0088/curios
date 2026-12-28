@@ -4,9 +4,9 @@
 
 use {
     super::{FlatDef, FlatItem},
-    curios_common::{Span, SyntaxRegistry},
+    curios_common::Span,
     curios_core::Bound,
-    curios_surface::{Lowered, Node, Transient},
+    curios_surface::{Lowered, Node, SyntaxRegistry, Transient},
     std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 

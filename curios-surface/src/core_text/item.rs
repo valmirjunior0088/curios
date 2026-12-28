@@ -12,9 +12,9 @@ use {
     },
     crate::{
         CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, DefSignature, FormScope,
-        Spellable, Spelling, TopConcept, TopDef, TopTest, concept_supers_read_off,
+        Spellable, Spelling, SyntaxRegistry, TopConcept, TopDef, TopTest, concept_supers_read_off,
     },
-    curios_common::{Span, SyntaxRegistry},
+    curios_common::Span,
     curios_core::{
         Build, ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Foreign, Global,
         Item, Nominal, Nominals, RecItem, Sort, Subterm, Term, UniverseContext,

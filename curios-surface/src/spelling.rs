@@ -4,15 +4,15 @@ use {
     crate::{
         CoreEntry, CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, Decoration,
         DecoratorField, DefSignature, FlatMatch, Frame, Islands, Lowered, Node, Printable,
-        ProofLiteral, Rendered, Shown, ShownOptions, Spellings, StrLit, TopDef, TopTest, WordAt,
-        bracketed, core_written, decoration_fields, escaped, family_declared, from_core,
-        level_spelled, named, nested, print_core_entry, print_core_item, print_core_term,
-        print_shown, print_shown_entry, print_shown_item, print_term, reader_level,
-        record_declared, signature_written, spellings_reaching, tree, universe_context_written,
-        value, word_value,
+        ProofLiteral, Rendered, Shown, ShownOptions, Spellings, StrLit, SyntaxRegistry, TopDef,
+        TopTest, WordAt, bracketed, core_written, decoration_fields, escaped, family_declared,
+        from_core, level_spelled, named, nested, print_core_entry, print_core_item,
+        print_core_term, print_shown, print_shown_entry, print_shown_item, print_term,
+        reader_level, record_declared, signature_written, spellings_reaching, tree,
+        universe_context_written, value, word_value,
     },
     curios_abi::StdioCodes,
-    curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, SyntaxRegistry, recurse},
+    curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, recurse},
     curios_core::{
         Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Foreign,
         Free, Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon,
@@ -65,9 +65,9 @@ struct Certified {
 /// How a term is spelled for a reader. The one a registry makes ([`Spelling::new`]) spells nothing differently, which is what a faithful render uses.
 #[derive(Clone)]
 pub struct Spelling {
-    /// The root every intrinsic is written under, read off the registry the spelling is made with ([`RootSyntax::sys`](curios_common::RootSyntax)).
+    /// The root every intrinsic is written under, read off the registry the spelling is made with ([`RootSyntax::sys`](crate::RootSyntax)).
     sys: &'static str,
-    /// The function `a != b` is a call of, read off the registry as `sys` is ([`OperatorSyntax::not`](curios_common::OperatorSyntax::not)).
+    /// The function `a != b` is a call of, read off the registry as `sys` is ([`OperatorSyntax::not`](crate::OperatorSyntax::not)).
     not: Global,
     /// axis (a) — local binders to their source-style names.
     pretty: Option<Rc<Rename>>,

@@ -1,6 +1,6 @@
-//! Foundational utilities shared across every Curios pipeline stage: source spans, the fresh-name `Entropy`/`Mint` supply, the `name!` and `id!` newtype macros, the typed identity-addressed [`Arena`], the [`Persistent`], [`Ordered`] and [`Sorted`] maps a state extended a step at a time is kept in, the [`OnceMap`] a reader that answers by reference keeps what it makes in, the SHA-256 content [`digest()`] and the [`Fingerprint`] every cabinet key, record and tree hash is spelled with, the resolved-module-path `Qualifier` identity, the language's words ([`Keyword`]) and the classes code is painted in ([`Class`]), the value types the surface (`curios-surface`) and core (`curios-core`) representations share verbatim (`Plicity`, `InfixOp`), the [`SyntaxRegistry`] shape those two stages read their emitted vocabulary from, and the [`strongly_connected()`] components of a graph, which every stage that asks which nodes reach each other searches. The names themselves are `curios-surface`'s: this crate states the slots, never the spellings.
+//! Foundational utilities shared across every Curios pipeline stage: source spans, the fresh-name `Entropy`/`Mint` supply, the `name!` and `id!` newtype macros, the typed identity-addressed [`Arena`], the [`Persistent`], [`Ordered`] and [`Sorted`] maps a state extended a step at a time is kept in, the [`OnceMap`] a reader that answers by reference keeps what it makes in, the SHA-256 content [`digest()`] and the [`Fingerprint`] every cabinet key, record and tree hash is spelled with, the resolved-module-path `Qualifier` identity, the language's words ([`Keyword`]) and the classes code is painted in ([`Class`]), the value types the surface (`curios-surface`) and core (`curios-core`) representations share verbatim (`Plicity`, `InfixOp`), and the [`strongly_connected()`] components of a graph, which every stage that asks which nodes reach each other searches.
 //!
-//! Why names are never ordered, why every identity space has one source, why qualifiers and symbols are interned once per process, why a segment's legality is decided here, why a mount is a prefix, why the syntax registry states slots and never spellings, and why depth is bought with stack are `README.md`'s decisions.
+//! Why names are never ordered, why every identity space has one source, why qualifiers and symbols are interned once per process, why a segment's legality is decided here, why a mount is a prefix, and why depth is bought with stack are `README.md`'s decisions.
 //!
 //! Two neighbours hold the rest of the shared foundations. The numeric half of the shared vocabulary — `Natural`, `Integer`, `Flt`, and the erased carriers' scalar semantics — is `curios-num`, the one crate that names `num-bigint`. The two combinator DSLs are `curios-parse` and `curios-print`, two crates as `curios-print/README.md` decides.
 
@@ -77,16 +77,6 @@ pub use mount::{ArchivedMount, ArchivedRootKind, Mount, RootKind};
 
 mod infix_op;
 pub use infix_op::{ArchivedInfixOp, InfixOp, InfixOpResolver};
-
-mod syntax;
-pub use syntax::{
-    BoundLaws, CharacterSyntax, CmpDerivation, ConceptMethod, ConjunctionSyntax, Derivation,
-    DerivationSyntax, EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation,
-    IntegerSyntax, KeyDerivation, LiftSyntax, LinearSyntax, MethodForm, MonadSyntax, NaturalSyntax,
-    NumberSyntax, OperatorMethod, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws,
-    ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax,
-    SyntaxName, SyntaxRegistry, TestSyntax,
-};
 
 mod recurse;
 pub use recurse::{Recursing, grown, recurse};

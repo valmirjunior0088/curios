@@ -3,11 +3,12 @@
 use {
     crate::{Answered, Classified, Context, Declared, Error, Question, Vectors, Witness},
     curios_analysis::Graded,
-    curios_common::{Mount, Qualifier, SyntaxName},
+    curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, Atom, Build, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
         StructDecl, Term, Totality, UniverseContext, Variance, WitnessKey, WitnessOrigin,
     },
+    curios_surface::SyntaxName,
     std::{
         collections::{BTreeMap, BTreeSet},
         mem,

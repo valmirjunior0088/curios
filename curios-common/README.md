@@ -1,6 +1,6 @@
 # curios-common
 
-Foundational utilities shared across every pipeline stage: source spans and reports, the `Entropy`/`Mint` fresh-name supply, the `name!` and `id!` newtype macros, the typed identity-addressed `Arena`, the persistent maps a state extended a step at a time is kept in, the resolved-module-path `Qualifier`, the language's words, the mount table, the SHA-256 content digest and the fingerprint that finishes into one, the question whether files still hold what was recorded of them, the shape of the compiler's emitted vocabulary, and the native-stack bracket every recursive walk over user data runs inside. The numeric vocabulary is `curios-num`'s, and the two combinator DSLs are `curios-parse` and `curios-print`; each module's contract belongs to the crate rustdoc.
+Foundational utilities shared across every pipeline stage: source spans and reports, the `Entropy`/`Mint` fresh-name supply, the `name!` and `id!` newtype macros, the typed identity-addressed `Arena`, the persistent maps a state extended a step at a time is kept in, the resolved-module-path `Qualifier`, the language's words, the mount table, the SHA-256 content digest and the fingerprint that finishes into one, the question whether files still hold what was recorded of them, and the native-stack bracket every recursive walk over user data runs inside. The numeric vocabulary is `curios-num`'s, and the two combinator DSLs are `curios-parse` and `curios-print`; each module's contract belongs to the crate rustdoc.
 
 ## Design
 
@@ -37,14 +37,6 @@ Foundational utilities shared across every pipeline stage: source spans and repo
 **Decision.** Which mount owns a declaration is `Mount::owning` over the name — the most specific mounted prefix it lies within — and the only thing carried is the mount list, one per module. No answer is derivable from a name alone, since a leading segment identifies a mount only against the table of what is mounted: a package's prefix and a module the entry declares are the same shape.
 
 **Rejected.** A root stamp on each declaration, cached beside the name whose leading segment already determines it, which archived means something only in the compilation that wrote it — the shape rustc pays a `cnum_map` to translate.
-
-### The syntax registry states slots, never spellings
-
-**Decision.** `SyntaxRegistry` names every compiler-known slot as a typed field; `curios-surface` fills it (`registry.rs`), `curios-prelude`'s build holds every slot to a declaration of the prelude, and `curios-module`'s lowering and `curios-elab`'s type-directed features read the filled registry. Every enumeration over it opens by destructuring the struct it enumerates. Its `roots` group holds the word each root a name lies under is mounted at — `/sys` and `/std` — so every name of the fill opens with one of them, which the prelude's build holds, and every reader asking where a root is mounted reads it there: the surface, which writes an intrinsic under `/sys`, takes the root's word from the registry it is handed, and a reader above `curios-surface` reads the filled registry's.
-
-**Rationale.** The consumers sit below the crate holding the authored declarations, so the shape lives below both. A pattern naming fewer fields than its struct does not compile, so a slot added to a group is a compile error until it is enumerated. Every name is relative to a root, so a root restated where a reader needs it would be a second statement of where each name below it lives.
-
-**Rejected.** Enumerations written out by hand, which leave a slot unenumerated, and so unchecked, from the commit that adds it.
 
 ### Stack depth is bought here
 

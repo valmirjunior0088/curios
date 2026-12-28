@@ -12,13 +12,13 @@ pub use certifying::certifying_with_helpers;
 
 use {
     crate::Predecessors,
-    curios_common::{Blob, CompilerFault, Mount, Records, SyntaxRegistry, grown},
+    curios_common::{Blob, CompilerFault, Mount, Records, grown},
     curios_core::{Definitions, ItemRun, Places, WithoutItems},
     curios_elab::{
         Ahead, Classifications, Context, Established, Helping, Preceding, elaborate_ahead,
     },
     curios_module::PreparedText,
-    curios_surface::{Islands, Lowered, Minted},
+    curios_surface::{Islands, Lowered, Minted, SyntaxRegistry},
     curios_tracing::{heard, profile},
     std::{
         cell::{OnceCell, RefCell},

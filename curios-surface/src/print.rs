@@ -26,11 +26,11 @@ use {
         VariantPattern, WitnessField, intrinsic_form, intrinsic_path,
     },
     crate::{
-        ELIDED, Entrypoint, FlatMatch, LetBinding, Module, Writer, level_parts_text, op_precedence,
-        written_intrinsic,
+        ELIDED, Entrypoint, FlatMatch, LetBinding, Module, SyntaxRegistry, Writer,
+        level_parts_text, op_precedence, written_intrinsic,
     },
     curios_abi::{NEVER, ResultShape, WireResults, WireReturn, WireSignature, WireType},
-    curios_common::{InfixOp, Keyword, Plicity, SyntaxRegistry, recurse},
+    curios_common::{InfixOp, Keyword, Plicity, recurse},
     curios_num::Natural,
     curios_parse::unseen,
     curios_print::{

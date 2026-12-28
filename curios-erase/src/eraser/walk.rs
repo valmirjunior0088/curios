@@ -8,8 +8,9 @@ use {
         AtSorts, Environment, ErasedItem, Error, Export, Sorts, binder_shape, emitted, unreached,
     },
     curios_cert::Reader,
-    curios_common::{Keyed, Plicity, SyntaxRegistry, recurse},
+    curios_common::{Keyed, Plicity, recurse},
     curios_core::{Bound, Build},
+    curios_surface::SyntaxRegistry,
     std::collections::{BTreeMap, BTreeSet},
 };
 

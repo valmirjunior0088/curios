@@ -26,10 +26,10 @@ use {
     crate::{
         Atom, Atoms, Comparison, Context, Error, Integral, Number, Step, answers_guard, solved,
     },
-    curios_common::{LinearSyntax, SyntaxName, recurse},
+    curios_common::recurse,
     curios_core::{Build, Free, Intrinsic, Probe, Subterm, Term},
     curios_num::{Integer, Natural},
-    curios_surface::{Lowered, embed},
+    curios_surface::{LinearSyntax, Lowered, SyntaxName, embed},
     std::convert::Infallible,
 };
 

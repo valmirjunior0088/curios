@@ -103,12 +103,12 @@ use {
         zonk_solved_term_metas,
     },
     curios_analysis::Graded,
-    curios_common::{Qualifier, SyntaxRegistry},
+    curios_common::Qualifier,
     curios_core::{
         Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
         MetavarSpine, Nominal, Subterm, Term, UniverseContext, Universes, WrittenBinder,
     },
-    curios_surface::{Imports, InModule, Mints, ProofAsked},
+    curios_surface::{Imports, InModule, Mints, ProofAsked, SyntaxRegistry},
     std::{
         collections::{BTreeMap, BTreeSet},
         mem,

@@ -31,7 +31,7 @@ use {
         literal_carriers, overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
         undetermined_type, written_place, zonk_solved_term_metas,
     },
-    curios_common::{Plicity, SyntaxRegistry, recurse},
+    curios_common::{Plicity, recurse},
     curios_core::{
         Atom, Bound, Build, Exhaustion, Extent, Free, Global, InductArm, Intrinsic, IntrinsicHead,
         Keyed, Keys, Label, Many, Mention, Nat, Probe, Proj, Quality, ReduceError, Scope,
@@ -40,8 +40,8 @@ use {
     curios_num::{Integer, Natural},
     curios_surface::{
         Arm, Ending, EntryLabel, FieldLabel, Lowered, LoweredElements, LoweredGuard, LoweredNumLit,
-        LoweredPattern, LoweredSlot, Matrix, Node, Numeral, ProofAsked, Row, Subpattern, Transient,
-        WrittenAt, WrittenPlace, WrittenProj, embed, written_pattern,
+        LoweredPattern, LoweredSlot, Matrix, Node, Numeral, ProofAsked, Row, Subpattern,
+        SyntaxRegistry, Transient, WrittenAt, WrittenPlace, WrittenProj, embed, written_pattern,
     },
     std::{
         cell,

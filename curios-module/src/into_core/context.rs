@@ -4,11 +4,11 @@ use {
         lost, out_of_reach, unresolved, visible_binding, visible_child,
     },
     crate::{Error, OrderedMap},
-    curios_common::{Entropy, Mount, Qualifier, Span, SyntaxRegistry, nearest},
+    curios_common::{Entropy, Mount, Qualifier, Span, nearest},
     curios_core::Shaped,
     curios_surface::{
         Anchors, Hiding, HoleKey, Import, InScope, Label, LineName, LineNamed, LineRole, Lint,
-        Lowered, LoweredSort, Minted, Mints, Name, SortKey, SortPlace, Within,
+        Lowered, LoweredSort, Minted, Mints, Name, SortKey, SortPlace, SyntaxRegistry, Within,
     },
     std::{
         cell::{Cell, RefCell},

@@ -13,10 +13,10 @@ use {
         program_refusal, read_core_text,
     },
     curios_cert::certify_program,
-    curios_common::{About, Kind, Report, Said, Source, Style, SyntaxRegistry, Variants},
+    curios_common::{About, Kind, Report, Said, Source, Style, Variants},
     curios_core::{Build, Global, Program, Term, Universes},
     curios_module::RootSource,
-    curios_surface::{Entrypoint, FormScope, Spelling},
+    curios_surface::{Entrypoint, FormScope, Spelling, SyntaxRegistry},
     curios_unit::Predecessors,
     std::{fmt, sync::Arc},
 };

@@ -1,10 +1,9 @@
 //! How each declaration a compilation judges is judged: one value, handed by every entry point of the pipeline from the invocation down to each checker, so a setting of the judgment is added in one place and reaches every path a compilation takes.
 
 use {
-    curios_common::SyntaxRegistry,
     curios_core::{DEFAULT_BUDGET, Global, Hearing},
     curios_elab::SpelledHearing,
-    curios_surface::Spelling,
+    curios_surface::{Spelling, SyntaxRegistry},
     curios_unit::helpers_here,
     std::{
         rc::Rc,

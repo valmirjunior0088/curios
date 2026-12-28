@@ -22,14 +22,14 @@ use {
     curios_cert::{
         Alongside, Records, Refusal, certify_definitions, certify_program, test_support::concluded,
     },
-    curios_common::{Mount, Source, SyntaxRegistry},
+    curios_common::{Mount, Source},
     curios_core::{Certification, Global, Item, Places, Program, Totality},
     curios_elab::{Context, Established},
     curios_module::RootSource,
     curios_prelude::with_prelude,
-    curios_surface::FormScope,
     curios_surface::Lowered,
     curios_surface::{Entrypoint, SYNTAX},
+    curios_surface::{FormScope, SyntaxRegistry},
     curios_unit::{Predecessors, Unit},
     std::collections::BTreeMap,
 };

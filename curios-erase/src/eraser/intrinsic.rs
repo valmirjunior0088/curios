@@ -6,9 +6,9 @@ use {
     super::{Eraser, Outcome},
     crate::{Error, Sorts, emitted, registered_family},
     curios_cert::Reader,
-    curios_common::SyntaxName,
     curios_core::Build,
     curios_num::Natural,
+    curios_surface::SyntaxName,
 };
 
 /// One operand an operation computes with, beside what the roster demands of it.

@@ -1774,7 +1774,7 @@ enum Elaborated {
     },
 }
 
-/// The prover's vocabulary, as far as the unit declares it: the names its proofs write or read ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)).
+/// The prover's vocabulary, as far as the unit declares it: the names its proofs write or read ([`EntailmentSyntax::targets`](curios_surface::EntailmentSyntax::targets)).
 fn vocabulary(context: &Context, declarations: &Declarations) -> BTreeSet<Global> {
     let syntax = context.syntax();
     syntax

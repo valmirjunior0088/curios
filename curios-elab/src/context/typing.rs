@@ -4,7 +4,8 @@
 
 use {
     super::{Asking, Caches, Docket, Frames, Program, Spend, Traced},
-    curios_common::{Entropy, SyntaxRegistry},
+    curios_common::Entropy,
+    curios_surface::SyntaxRegistry,
 };
 
 /// The half of a context every judgment reads.

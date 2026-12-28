@@ -3,8 +3,8 @@
 //! Nothing here judges or reduces. Each is plain data over the terms it holds, walked by Core's walks as a shape is ([`Transient::traverse`]), and the binders a match's rows write are its bodies' own ([`Matrix`]).
 
 use {
-    crate::{Lowered, Matrix},
-    curios_common::{ConceptMethod, InfixOp, Sign},
+    crate::{ConceptMethod, Lowered, Matrix},
+    curios_common::{InfixOp, Sign},
     curios_core::{
         Bound, Extent, Global, Keys, Shaped, SortForm, Traverse, UniverseRole, Visitor, WrittenSort,
     },

@@ -2,8 +2,7 @@
 
 use {
     crate::CompileError,
-    curios_common::SyntaxRegistry,
-    curios_surface::{Entrypoint, FormScope, Lowered, SYNTAX, Spellable, Spelling},
+    curios_surface::{Entrypoint, FormScope, Lowered, SYNTAX, Spellable, Spelling, SyntaxRegistry},
     curios_unit::Predecessors,
     std::{fmt, rc::Rc},
 };

@@ -15,9 +15,9 @@ use {
         CoreFormatInput, FormatInput, TopItem, WrittenIn, between_items, parse_core_for_format,
         parse_for_format, print_core_entry, print_core_item, print_term, print_top_item,
     },
+    crate::SyntaxRegistry,
     curios_common::{
-        About, DEFECT_LINE, MAX_LINE_WIDTH, OsError, Report, Said, Source, Span, SyntaxRegistry,
-        series,
+        About, DEFECT_LINE, MAX_LINE_WIDTH, OsError, Report, Said, Source, Span, series,
     },
     curios_parse::is_blank,
     curios_print::{Original, Owed, Printer, flat, hard_line, reached, run_printer_placing},

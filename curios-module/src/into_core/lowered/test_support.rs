@@ -11,8 +11,8 @@ use {
         },
         tree_of,
     },
-    curios_common::{Mount, Qualifier, SyntaxRegistry},
-    curios_surface::{Anchors, Import, Name, TopItem, TopMod},
+    curios_common::{Mount, Qualifier},
+    curios_surface::{Anchors, Import, Name, SyntaxRegistry, TopItem, TopMod},
     std::{
         collections::{BTreeMap, BTreeSet, HashMap},
         rc::Rc,

@@ -2,7 +2,7 @@
 //!
 //! Compiled for this crate's tests and behind the `test-support` feature, so no build that ships holds it.
 
-use {super::*, curios_common::SyntaxRegistry, curios_core::Consumption};
+use {super::*, curios_core::Consumption, curios_surface::SyntaxRegistry};
 
 #[cfg(test)]
 use {

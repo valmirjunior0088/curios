@@ -4,10 +4,10 @@
 
 use {
     super::{Projection, absolute, applied, intrinsic, name, projection},
-    curios_common::{Plicity, SyntaxRegistry},
+    curios_common::Plicity,
     curios_surface::{
         DefSignature, Doc, FuncSignature, FuncSugarParam, GroupItem, Intrinsic, Module, Name,
-        Pattern, Term, TopDef, TopItem, TopMod, TopUse, UseGroup,
+        Pattern, SyntaxRegistry, Term, TopDef, TopItem, TopMod, TopUse, UseGroup,
     },
     std::convert::Infallible,
 };

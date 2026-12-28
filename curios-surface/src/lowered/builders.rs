@@ -4,11 +4,11 @@
 
 use {
     crate::{
-        Ascribed, Bang, FieldLabel, HoleKey, Lowered, LoweredInfix, LoweredNumLit, LoweredSort,
-        Matrix, Method, Node, Numeral, StructEntry, Transient, WrittenField, WrittenProj,
-        WrittenStruct, WrittenTuple,
+        Ascribed, Bang, ConceptMethod, FieldLabel, HoleKey, Lowered, LoweredInfix, LoweredNumLit,
+        LoweredSort, Matrix, Method, Node, Numeral, ProofSyntax, StringSyntax, StructEntry,
+        SyntaxName, Transient, WrittenField, WrittenProj, WrittenStruct, WrittenTuple,
     },
-    curios_common::{ConceptMethod, InfixOp, ProofSyntax, StringSyntax, SyntaxName, recurse},
+    curios_common::{InfixOp, recurse},
     curios_core::{Apply, Build, Declared, Extent, Func, Global, Intrinsic, Subterm},
     curios_num::Binary,
 };

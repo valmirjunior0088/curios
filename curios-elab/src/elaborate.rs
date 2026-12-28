@@ -49,12 +49,14 @@ use {
         Context, Error, Occurrence, check, elaborate_derive, expect_as, expect_elaborated, pending,
         reduce_with, resolved_for_display,
     },
-    curios_common::{ConceptMethod, Plicity, recurse},
+    curios_common::{Plicity, recurse},
     curios_core::{
         ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, Sort, Subterm, Term,
         Tuple, Universes, former_spelling, instantiate_universes, method_spelling,
     },
-    curios_surface::{Ascribed, Lowered, Method, Node, Transient, WrittenTuple, intrinsic_former},
+    curios_surface::{
+        Ascribed, ConceptMethod, Lowered, Method, Node, Transient, WrittenTuple, intrinsic_former,
+    },
 };
 
 /// The elaboration mode. `Infer` synthesizes a type; `Check(expected)` drives the term against a known type, hitting `expect` at each synthesizable node's turnaround and consuming `expected` directly at naturally-checked nodes (`Func`, `Tuple`, `Metavar`).

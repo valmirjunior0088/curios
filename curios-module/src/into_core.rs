@@ -74,13 +74,14 @@ use {
     curios_archive::Bytes,
     curios_common::{
         Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Records as _, Report,
-        RootKind, Said, Source, SourceName, Span, SyntaxRegistry, grown, recurse,
+        RootKind, Said, Source, SourceName, Span, grown, recurse,
     },
     curios_document::Documentation,
     curios_surface::{
         Anchors, Apply, Argument, Entrypoint, GroupItem, Import, Imports, Islands, KeyedAs, Keying,
         Label, LineNamed, LineRole, Lint, LintKind, Lowered, Minted, Module, ModuleExport, Name,
-        Paths, Spellings, Subterm, Term, TopItem, UnitPaths, UseGroup, WritablePath, spell,
+        Paths, Spellings, Subterm, SyntaxRegistry, Term, TopItem, UnitPaths, UseGroup,
+        WritablePath, spell,
     },
     curios_tracing::profile,
     std::{

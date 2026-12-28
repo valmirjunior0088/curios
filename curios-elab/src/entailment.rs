@@ -61,12 +61,12 @@ use {
         zonk_solved_term_metas,
     },
     curios_analysis::WeakHeadHost,
-    curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName, recurse},
+    curios_common::{InfixOp, Plicity, Said, recurse},
     curios_core::{
         Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Names, Probe,
         Proj, Subterm, Term, Universes,
     },
-    curios_surface::{Lowered, embed},
+    curios_surface::{EqlSyntax, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
 };
 

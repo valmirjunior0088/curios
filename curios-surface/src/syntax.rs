@@ -1,12 +1,12 @@
-//! The shape of the compiler's emitted vocabulary — every name a stage writes into a term it builds, with the values supplied by the crate that owns the source declarations.
+//! The shape of the compiler's emitted vocabulary — every name a stage writes into a term it builds, with the values supplied by the one fill, [`SYNTAX`](crate::SYNTAX).
 //!
-//! Every enumeration below opens by destructuring the struct it enumerates: a pattern naming fewer fields than the struct has does not compile, so a slot added to a group is a compile error until it is enumerated — exactly as it is a compile error at every fill site until it is filled.
+//! Every enumeration below opens by destructuring the struct it enumerates: a pattern naming fewer fields than the struct has does not compile, so a slot added to a group is a compile error until it is enumerated — exactly as it is a compile error at the fill until it is filled.
 //!
-//! The registry is *shape only*: it names slots, never spellings. `curios-surface` fills them (`registry.rs`), and the stages that emit those names — `curios-module`'s lowering, `curios-elab`'s type-directed features and `curios-pipeline`, around an entry's final term — read the filled registry rather than spelling anything themselves. Why the shape lives below both consumers, and why every enumeration destructures, are `README.md`'s decisions.
+//! The registry is *shape only*: it names slots, never spellings. `registry.rs` fills them, and the stages that emit those names — `curios-module`'s lowering, `curios-elab`'s type-directed features and `curios-pipeline`, around an entry's final term — read the filled registry rather than spelling anything themselves. Why it stands in this crate, and why every enumeration destructures, is `README.md`'s decision.
 //!
 //! What a slot may name is the language, by its kind: a syntax form's concept and its method; a concept that holds the forms' laws and a field of it, which the elaborator cites through the witness at the carrier, so no law of `Nat`'s or `Int`'s operators is a slot; a constant of the logic; and a declaration a literal, a test, a report or a derived witness is built of. No slot's type forbids a path, the logic's constants and the types a literal denotes being paths themselves: `curios-prelude`'s build holds each field slot to a field of its concept, as it holds every other slot to a declaration. The theorems named by path are the cases of `Int`'s `abs` ([`IntegerSyntax`]) and the lemmas a derived witness's body applies.
 
-use crate::{InfixOp, Qualifier};
+use curios_common::{InfixOp, Qualifier};
 
 /// One compiler-known name, stated as its module segments.
 ///
@@ -48,7 +48,7 @@ pub struct ConceptMethod {
 
 /// The compiler-known names, grouped by the surface feature that emits them, and a name more than one feature emits in a group they all read — `eql`, `string`, `proof`, `equality` and `conjunction` — so each name is one slot.
 ///
-/// The crate that owns the corresponding source declarations fills the fields as an exhaustive named struct literal: a new slot is a compile error at every fill site until it is filled, and the fill names each slot, where a positional constructor would let two like-typed slots swap silently past every check. [`SyntaxRegistry::targets`] and [`SyntaxRegistry::concept_methods`] enumerate the whole obligation, which is what lets the prelude build check every slot against the sources rather than trusting them to agree.
+/// [`SYNTAX`](crate::SYNTAX) fills the fields as an exhaustive named struct literal: a new slot is a compile error there until it is filled, and the fill names each slot, where a positional constructor would let two like-typed slots swap silently past every check. [`SyntaxRegistry::targets`] and [`SyntaxRegistry::concept_methods`] enumerate the whole obligation, which is what lets the prelude build check every slot against the sources rather than trusting them to agree.
 #[derive(Debug, Clone, Copy)]
 pub struct SyntaxRegistry {
     pub roots: RootSyntax,

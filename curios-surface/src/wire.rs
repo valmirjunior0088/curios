@@ -6,8 +6,9 @@
 mod tests;
 
 use {
+    crate::SyntaxRegistry,
     curios_abi::{ResultShape, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
-    curios_common::{Plicity, SyntaxRegistry},
+    curios_common::Plicity,
     curios_core::{
         Build, Free, Global, Intrinsic, Produced, Sort, Subterm, Telescope, Term, Universes,
     },

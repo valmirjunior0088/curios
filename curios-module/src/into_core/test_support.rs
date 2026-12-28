@@ -3,10 +3,10 @@
 use {
     super::lower_unit,
     crate::{test_support::*, *},
-    curios_common::{Mount, Qualifier, Source, SyntaxRegistry, test_support::*},
+    curios_common::{Mount, Qualifier, Source, test_support::*},
     curios_surface::{
         Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SYNTAX, SortKey,
-        SortPlace, Transient, binder_lints,
+        SortPlace, SyntaxRegistry, Transient, binder_lints,
     },
     std::{
         cell::RefCell,
