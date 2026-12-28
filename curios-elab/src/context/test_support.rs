@@ -9,8 +9,8 @@ use {
     crate::Refusal,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        ArgumentSite, Build, CalleeId, Declarations, Definition, DefinitionKind, Definitions,
-        Global, HeadKey, Intrinsic, Item, Term, UniverseContext, WitnessKey,
+        ArgumentSite, Build, CalleeId, Definition, DefinitionKind, Definitions, Global, HeadKey,
+        Intrinsic, Item, Places, Term, UniverseContext, WitnessKey,
     },
     curios_surface::{SYNTAX, embed},
     std::collections::BTreeSet,
@@ -43,7 +43,7 @@ pub fn named(path: &str) -> Global {
 
 /// The declarations of a unit that writes `names` in order, each a definition of its own.
 #[cfg(test)]
-pub fn declarations(names: &[Global]) -> Declarations {
+pub fn declarations(names: &[Global]) -> Places {
     let items = names
         .iter()
         .map(|name| {
@@ -59,7 +59,7 @@ pub fn declarations(names: &[Global]) -> Declarations {
         })
         .collect::<Vec<_>>();
 
-    Declarations::of(&Definitions {
+    Places::of(&Definitions {
         items: items.into(),
     })
 }

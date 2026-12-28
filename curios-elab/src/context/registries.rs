@@ -28,7 +28,7 @@ impl<'s> Context<'s> {
 
     /// Where `name` is written among the unit's items, where a declaration of the unit declares it.
     pub(crate) fn written_at(&self, name: &Global) -> Option<usize> {
-        self.underway.declarations.declaration(name)
+        self.underway.places.declaration(name)
     }
 
     /// Whether the attempt under way may stand so far: it has read nothing unfinished, and was not cut short.
@@ -67,7 +67,7 @@ impl<'s> Context<'s> {
 
     /// [`Needs::reads_kept`](super::Needs::reads_kept), of a name the unit declares or another.
     pub(super) fn reads_kept(&self, name: &Global) {
-        let declared = self.underway.declarations.declaration(name).is_some();
+        let declared = self.underway.places.declaration(name).is_some();
         self.underway.needs.reads_kept(name, declared);
     }
 
@@ -90,7 +90,7 @@ impl<'s> Context<'s> {
     ///
     /// **A lemma of the unit is read only where the unit's lemmas are on offer.** Before that the answer is no whatever the lemma is, so what is noted is that none was on offer and nothing of the lemma: a trace asked again then waits for no lemma its elaboration did not read.
     pub(crate) fn proof_may_apply(&self, name: &Global) -> bool {
-        if self.underway.declarations.declaration(name).is_some() {
+        if self.underway.places.declaration(name).is_some() {
             self.typing
                 .traced
                 .note(Question::Lemmas, Answered::Whether(self.underway.offering));
@@ -106,7 +106,7 @@ impl<'s> Context<'s> {
     /// Whether `name`, which no proof may apply, is a lemma the unit declares and refused: on offer, and not in scope.
     pub(crate) fn is_refused_lemma(&self, name: &Global) -> bool {
         self.underway.offering
-            && self.underway.declarations.declaration(name).is_some()
+            && self.underway.places.declaration(name).is_some()
             && self.typing.frames.declared_type(name).is_none()
     }
 

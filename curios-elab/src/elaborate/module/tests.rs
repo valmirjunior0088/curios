@@ -21,13 +21,13 @@ fn elaborate_and_zonk_definitions(
     minted: &Rc<Minted>,
 ) -> Result<Definitions, Error> {
     grown(|| {
-        let declarations = Declarations::of(definitions);
+        let places = Places::of(definitions);
         let suffix = elaborate_definitions_suffix(
             context,
             nothing(),
             None,
             (definitions, mounts),
-            &declarations,
+            &places,
             minted,
             None,
         )?;
@@ -236,7 +236,7 @@ fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_ar
             nothing(),
             None,
             (&definitions, &[]),
-            &Declarations::of(&definitions),
+            &Places::of(&definitions),
             &Rc::default(),
             None,
         )

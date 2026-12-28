@@ -33,8 +33,8 @@ use {
     },
     curios_common::{Candidates, CompilerFault, part_bytes, recurse},
     curios_core::{
-        Abroad, CalleeId, Declarations, Definitions, Global, Item, Mention, Nominal, Place, Places,
-        ReadItem, Storable, Term, Trace, WitnessOrigin,
+        Abroad, CalleeId, Definitions, Global, Item, Mention, Nominal, Place, Places, ReadItem,
+        Storable, Term, Trace, WitnessOrigin,
     },
     curios_surface::{Lowered, Minted},
     curios_tracing::{profile, sample},
@@ -143,14 +143,14 @@ impl<'a> Over<'a> {
 #[derive(Clone, Copy)]
 pub struct Publisher<'a> {
     over: Option<Over<'a>>,
-    declarations: &'a Declarations,
+    places: &'a Places,
 }
 
 impl Publisher<'_> {
     /// Publish the kept declaration of `name` and nothing its stored form names, answering the names that form reaches: `None` where the unit declares no such name, or its declaration is not kept, or is published already. The item is published with what its record concluded of each definition, consed as every declaration a declaration reads is (`Context::publish_kept`).
     fn publish_alone(&self, context: &mut Context, name: &Global) -> Option<Vec<Global>> {
         let over = self.over?;
-        self.declarations.declaration(name)?;
+        self.places.declaration(name)?;
         if !context.unpublished(name) {
             return None;
         }
@@ -249,8 +249,8 @@ pub struct Demand<'a> {
     definitions: &'a Definitions<Lowered>,
     /// The names `definitions` declares as witnesses, read off its items once for every question the walk asks of one.
     witnesses: BTreeSet<Global>,
-    /// The declarations `definitions`' items make.
-    declarations: &'a Declarations,
+    /// Where `definitions` holds each name.
+    places: &'a Places,
     /// Which of them are one recursion, by which a name is asked for.
     recursions: Recursions<'a>,
     /// Each declaration of a recursion the texts show, beside all of it ([`Recursions::shown`]): found where the first cycle closes, over a baseline among the declarations then undecided. One held later is in none, and is tied as a cycle meets it.
@@ -343,10 +343,10 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// The walk over `definitions`, whose items make `declarations`: holding every declaration where the unit is compiled whole, and none until it is told what an edit reached ([`Demand::reach`]) where it is compiled `over` a baseline.
+    /// The walk over `definitions`, which holds each name where `places` says: holding every declaration where the unit is compiled whole, and none until it is told what an edit reached ([`Demand::reach`]) where it is compiled `over` a baseline.
     pub fn new(
         definitions: &'a Definitions<Lowered>,
-        declarations: &'a Declarations,
+        places: &'a Places,
         poison: Poison,
         survivors: Survivors,
         over: Option<Over<'a>>,
@@ -364,8 +364,8 @@ impl<'a> Demand<'a> {
         Self {
             definitions,
             witnesses: definitions.witnesses().into_iter().collect(),
-            declarations,
-            recursions: Recursions::new(definitions, declarations, over),
+            places,
+            recursions: Recursions::new(definitions, places, over),
             shown: OnceCell::new(),
             holds: held.len(),
             held,
@@ -506,8 +506,7 @@ impl<'a> Demand<'a> {
                 };
                 let name = part.subject()?;
 
-                (self.declarations.declaration(name).is_none() && scope.recorded(name))
-                    .then_some(part)
+                (self.places.declaration(name).is_none() && scope.recorded(name)).then_some(part)
             })
     }
 
@@ -760,8 +759,7 @@ impl<'a> Demand<'a> {
                 .readers
                 .names()
                 .filter(|name| {
-                    self.declarations.declaration(name).is_none()
-                        && over.places.place(name).is_none()
+                    self.places.declaration(name).is_none() && over.places.place(name).is_none()
                 })
                 .copied()
                 .collect::<Vec<_>>();
@@ -820,10 +818,10 @@ impl<'a> Demand<'a> {
 
         self.vocabulary_reached = vocabulary
             .iter()
-            .filter_map(|name| self.declarations.declaration(name))
+            .filter_map(|name| self.places.declaration(name))
             .any(|declaration| self.is_marked(declaration))
             || over.traces.before().iter().any(|name| {
-                self.declarations
+                self.places
                     .declaration(name)
                     .is_none_or(|declaration| self.is_marked(declaration))
             });
@@ -1344,13 +1342,13 @@ impl<'a> Demand<'a> {
     fn declaring<'n>(&self, names: impl IntoIterator<Item = &'n Global>) -> BTreeSet<usize> {
         names
             .into_iter()
-            .filter_map(|name| self.declarations.declaration(name))
+            .filter_map(|name| self.places.declaration(name))
             .collect()
     }
 
     /// Ask for the declaration declaring `name`, where the unit declares it in another declaration than the one led by `leader`.
     fn ask(&mut self, context: &mut Context, name: &Global, leader: usize) -> Result<(), Cycle> {
-        match self.declarations.declaration(name) {
+        match self.places.declaration(name) {
             Some(declaration) => self.finished_with(context, declaration, Some(leader)),
             None => Ok(()),
         }
@@ -1486,7 +1484,7 @@ impl<'a> Demand<'a> {
     pub fn publisher(&self) -> Publisher<'a> {
         Publisher {
             over: self.over,
-            declarations: self.declarations,
+            places: self.places,
         }
     }
 
@@ -1817,7 +1815,7 @@ impl<'a> Demand<'a> {
             };
             // The declaration first needed is elaborated where it has not finished, and each that was kept is published: either way, read from the context next time.
             let first = self
-                .declarations
+                .places
                 .declaration(&needed.first)
                 .expect("an attempt needs what its unit declares");
             self.finished_with(context, first, Some(declaration))?;

@@ -195,7 +195,7 @@ pub fn elaborated_over(
                 .text()
                 .expect("the prelude is a unit a program wrote")
                 .minted(),
-            declarations: lowered.declarations(),
+            lowered_places: lowered.places(),
             relowered,
             dropped: &dropped,
             candidates: None,

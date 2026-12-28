@@ -78,15 +78,15 @@ fn form(unit: &Unit, name: &str) -> Digest {
 
 /// What the declaration `unit` lowered as `name` was made from, as a candidate is found by.
 fn input(unit: &Unit, name: &str) -> Digest {
-    let (lowered, declarations) = (
+    let (lowered, places) = (
         unit.text()
             .expect("a program's unit holds its lowering")
             .core(),
         unit.text()
             .expect("a program's unit holds its lowering")
-            .declarations(),
+            .places(),
     );
-    let declaration = declarations
+    let declaration = places
         .declaration(&named(name))
         .expect("the unit declares the name");
 

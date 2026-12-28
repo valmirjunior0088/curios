@@ -13,7 +13,7 @@
 use {
     crate::{Answered, Made, Question, Read, TraceRecord, Traces, part_digest},
     curios_common::{Blob, Digest, part_bytes},
-    curios_core::{Declarations, Declared, Definitions, Global, Item, ItemRun, Places},
+    curios_core::{Declared, Definitions, Global, Item, ItemRun, Places},
     curios_surface::{Lowered, Minted},
     curios_tracing::profile,
     std::{cell::RefCell, collections::HashMap},
@@ -37,11 +37,11 @@ pub fn lowered_digest(lowered: &Definitions<Lowered>, position: usize) -> Result
     }
 }
 
-/// A unit as its lowering handed it to elaboration: the lowered module, the declarations its items make, and what the lowering recorded of each declaration, the module it is declared in among it.
+/// A unit as its lowering handed it to elaboration: the lowered module, where it holds each name, and what the lowering recorded of each declaration, the module it is declared in among it.
 #[derive(Clone, Copy)]
 pub struct LoweredUnit<'a> {
     pub definitions: &'a Definitions<Lowered>,
-    pub declarations: &'a Declarations,
+    pub places: &'a Places,
     pub minted: &'a Minted,
 }
 
@@ -124,7 +124,7 @@ impl<'a> Candidating<'a> {
             .iter()
             .filter(|(_, declared)| *declared != Declared::Constructor)
             .map(|(name, _)| {
-                let written = self.lowered.declarations.declaration(name)?;
+                let written = self.lowered.places.declaration(name)?;
                 self.inputs.get(&written).copied()
             })
             .collect::<Option<Vec<_>>>()?;

@@ -2,6 +2,7 @@ use {
     super::*,
     crate::{test_support::*, *},
     curios_common::Qualifier,
+    std::collections::BTreeMap,
 };
 
 fn definition(name: &str) -> Definition {
@@ -253,4 +254,112 @@ fn a_witness_is_found_at_its_key_until_the_module_forgets_it() {
 
     places.forget(&shown.name);
     assert_eq!(at(&places), [shown_again.name]);
+}
+
+fn name(path: &[&str]) -> Global {
+    Global::Authored(Qualifier::from(path.iter().copied()))
+}
+
+fn written(name: &str) -> Item {
+    Item::Def(Box::new(definition(name)))
+}
+
+/// The former of `owner`, a family in the root with a case of no payload for each of `tags`.
+fn family(owner: &str, tags: &[&str]) -> Item {
+    let case = |tag: &&str| {
+        (
+            Atom::from(*tag),
+            InductParam::over::<Free>(
+                &[],
+                Telescope::build(Vec::<(Free, Term)>::new(), Vec::new()),
+            ),
+        )
+    };
+    let declaration = InductDecl::new(
+        UniverseContext::empty(),
+        Telescope::build(
+            Vec::<(Free, Term)>::new(),
+            Telescope::build(Vec::<(Free, Term)>::new(), ()),
+        ),
+        Constructors::try_from(tags.iter().map(case).collect::<Vec<_>>()).unwrap(),
+        GroundSort::Type(Level::zero()),
+        false,
+    );
+
+    Item::Nominal(Nominals::new(vec![(
+        name(&[owner]),
+        Nominal::Inductive(declaration),
+    )]))
+}
+
+/// A declaration is one item with every name it declares: a family's former and its constructors, which no item of their own holds. A name is found at its item, which is its declaration.
+#[test]
+fn a_declaration_is_its_item_with_every_name_it_declares() {
+    let places = Places::of(&definitions(vec![
+        family("Bit", &["zero", "one"]),
+        written("length"),
+    ]));
+
+    assert_eq!(places.declaration(&name(&["Bit"])), Some(0));
+    assert_eq!(places.declaration(&name(&["Bit", "zero"])), Some(0));
+    assert_eq!(places.declaration(&name(&["Bit", "one"])), Some(0));
+    assert_eq!(places.declaration(&name(&["length"])), Some(1));
+    assert_eq!(places.declaration(&name(&["absent"])), None);
+}
+
+/// Every name `places` holds, with the declaration it is found in: what two tables are compared by.
+fn read(places: &Places) -> BTreeMap<Global, Option<usize>> {
+    places
+        .names()
+        .map(|name| (*name, places.declaration(name)))
+        .collect()
+}
+
+/// Places revised by what a version of their module changed are those the version makes: a family made again with a case more declares it, and one with a case fewer no longer does; a declaration taken out takes its names with it.
+#[test]
+fn a_revised_table_is_the_one_its_version_makes() {
+    let earlier = definitions(vec![
+        family("List", &["empty", "cons"]),
+        written("length"),
+        family("Bit", &["zero", "one"]),
+        written("gone"),
+    ]);
+    let mut version = earlier.clone();
+    version.items = version.items.version();
+    let mut revised = Places::of(&version);
+    let places = version.items.places().collect::<Vec<_>>();
+
+    let mut removed = Vec::new();
+    let mut placed = Vec::new();
+    // A family made again with a case more, at its place.
+    removed.push((places[0], version.items.names(places[0])));
+    version
+        .items
+        .replace(places[0], family("List", &["empty", "cons", "snoc"]));
+    placed.push(places[0]);
+    // A family made again with a case fewer.
+    removed.push((places[2], version.items.names(places[2])));
+    version.items.replace(places[2], family("Bit", &["zero"]));
+    placed.push(places[2]);
+    // A declaration taken out.
+    removed.push((places[3], version.items.names(places[3])));
+    version.items.remove(places[3]);
+
+    for (_, names) in &removed {
+        for name in names {
+            revised.forget(name);
+        }
+    }
+    for &place in &placed {
+        revised.place_item(&version.items, place);
+    }
+    let made = Places::of(&version);
+
+    assert_eq!(read(&revised), read(&made));
+    assert_eq!(revised.declaration(&name(&["gone"])), None);
+    assert_eq!(revised.declaration(&name(&["Bit", "one"])), None);
+    assert_eq!(
+        revised.declaration(&name(&["List", "snoc"])),
+        Some(places[0])
+    );
 }

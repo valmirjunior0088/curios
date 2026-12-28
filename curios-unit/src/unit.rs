@@ -271,7 +271,7 @@ impl Produced {
         let candidating = Candidating::new(
             LoweredUnit {
                 definitions: lowered,
-                declarations: text.declarations(),
+                places: text.places(),
                 minted: text.minted(),
             },
             lowered

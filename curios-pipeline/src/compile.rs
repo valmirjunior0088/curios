@@ -1849,7 +1849,7 @@ pub fn compile_lowered(
                 .lowered_anew()
                 .expect("a unit lowered over its baseline")
                 .clone(),
-            false => lowered.declarations().names().copied().collect(),
+            false => lowered.places().names().copied().collect(),
         };
         let dropped = lowered
             .dropped()
@@ -1890,7 +1890,7 @@ pub fn compile_lowered(
                 .text()
                 .expect("a baseline is a unit a program wrote")
                 .minted(),
-            declarations: lowered.declarations(),
+            lowered_places: lowered.places(),
             relowered,
             dropped,
             candidates,

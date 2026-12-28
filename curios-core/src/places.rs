@@ -221,6 +221,16 @@ impl Places {
             })
     }
 
+    /// The place of the item that declares `name`, which is its declaration's: a declaration is one item with every name it declares, a family's constructors among them. `None` where the module declares no such name.
+    pub fn declaration(&self, name: &Global) -> Option<usize> {
+        self.place(name).map(|place| place.item())
+    }
+
+    /// Every name the module declares, in no stated order.
+    pub fn names(&self) -> impl Iterator<Item = &Global> {
+        self.places.iter().map(|(name, _)| name)
+    }
+
     /// Where the module holds `name`, where it defines it.
     pub fn place(&self, name: &Global) -> Option<Place> {
         self.places.get(name).map(|held| held.place)

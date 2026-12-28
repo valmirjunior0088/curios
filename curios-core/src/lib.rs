@@ -38,9 +38,6 @@ pub use item_run::{ArchivedItemRun, ItemRun};
 mod read_table;
 pub use read_table::{ArchivedReadTable, ReadEntry, ReadTable};
 
-mod declarations;
-pub use declarations::Declarations;
-
 mod definitions;
 pub use definitions::{
     ArchivedCertification, ArchivedCertified, ArchivedDeclared, ArchivedDefinition,

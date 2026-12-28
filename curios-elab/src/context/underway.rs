@@ -9,7 +9,7 @@ use {
     },
     crate::{Exposed, Helping, Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
-    curios_core::{ArgumentSite, Declarations, Definitions, Extent, Free, Global, Sharing},
+    curios_core::{ArgumentSite, Definitions, Extent, Free, Global, Places, Sharing},
     curios_surface::{Imports, InModule, Lint, Minted},
     std::{
         cell::Cell,
@@ -95,8 +95,8 @@ pub struct Underway<'s> {
     pub checked: CheckedTerms,
     // Where surface elaboration stands: the module whose item is being elaborated, and whether the prover is running; see [`Posture`].
     pub posture: Posture,
-    /// The declarations the unit's items make, as the lowering hands them on, by which each name the unit declares is placed among its items — every item's, the ones a recompile keeps among them: which names are the unit's own (`Context::proof_may_apply`), and where a goal's report is placed (`Context::written_at`).
-    pub declarations: Declarations,
+    /// Where the unit's lowered items hold each name it declares, as the lowering hands it on — every item's, the ones a recompile keeps among them: which names are the unit's own (`Context::proof_may_apply`), and where a goal's report is placed (`Context::written_at`).
+    pub places: Places,
     /// What starts the helpers that may finish the unit's declarations ahead of its walk, where the driver gave it any (`Context::beside`).
     pub helping: Option<Helping<'s>>,
     /// The table the unit's declarations are published through ([`Context::publish`](super::Context::publish)): what a declaration reads of another of its unit is consed in it, one node for each structure as it is spelled under no position, however the other was come by, so a shortcut taken on two reads being one allocation is taken alike in every compile of one text. Where the context reads through a scope it is the scope's own ([`Established::published`](crate::Established::published)), in which what is read of a unit in scope is consed too.
@@ -151,7 +151,7 @@ impl Default for Underway<'_> {
             elaborated: None,
             checked: CheckedTerms::default(),
             posture: Posture::default(),
-            declarations: Declarations::default(),
+            places: Places::default(),
             published: Sharing::new(),
             offering: true,
             denied: Cell::new(false),

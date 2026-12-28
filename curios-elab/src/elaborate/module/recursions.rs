@@ -12,7 +12,7 @@ use {
     super::Over,
     crate::Context,
     curios_common::{Qualifier, strongly_connected},
-    curios_core::{Build, Declarations, Definitions, Global, Item, Nominals, RecItem, Shaped},
+    curios_core::{Build, Definitions, Global, Item, Nominals, Places, RecItem, Shaped},
     curios_surface::Lowered,
     std::{
         cell::RefCell,
@@ -34,7 +34,7 @@ struct Recursion {
 /// Which of a unit's declarations are one recursion. See the module documentation.
 pub struct Recursions<'a> {
     definitions: &'a Definitions<Lowered>,
-    declarations: &'a Declarations,
+    places: &'a Places,
     over: Option<Over<'a>>,
     /// The recursion each declaration asked about stands in, `None` where it stands alone: what the walk tied or took apart, and otherwise what the baseline holds.
     standing: RefCell<HashMap<usize, Option<Rc<Recursion>>>>,
@@ -45,12 +45,12 @@ pub struct Recursions<'a> {
 impl<'a> Recursions<'a> {
     pub fn new(
         definitions: &'a Definitions<Lowered>,
-        declarations: &'a Declarations,
+        places: &'a Places,
         over: Option<Over<'a>>,
     ) -> Self {
         Self {
             definitions,
-            declarations,
+            places,
             over,
             standing: RefCell::default(),
             named: RefCell::default(),
@@ -90,7 +90,7 @@ impl<'a> Recursions<'a> {
         let members = names
             .iter()
             .map(|name| {
-                self.declarations
+                self.places
                     .declaration(name)
                     .expect("a name the baseline declares and the edit did not drop is the unit's")
             })
@@ -116,7 +116,7 @@ impl<'a> Recursions<'a> {
 
     /// What the unit's declaration of `name` is asked for by: its leader. `None` where the unit declares no such name.
     pub fn owner(&self, name: &Global) -> Option<usize> {
-        self.declarations
+        self.places
             .declaration(name)
             .map(|declaration| self.leader(declaration))
     }
@@ -172,7 +172,7 @@ impl<'a> Recursions<'a> {
         let named = self.definitions.items[declaration]
             .reaches()
             .iter()
-            .filter_map(|name| self.declarations.declaration(name))
+            .filter_map(|name| self.places.declaration(name))
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect::<Rc<[usize]>>();

@@ -619,7 +619,7 @@ impl<'a> Demand<'a> {
         firsts
             .iter()
             .map(|first| {
-                self.declarations
+                self.places
                     .declaration(first)
                     .expect("a walk and its helpers hold the same unit")
             })

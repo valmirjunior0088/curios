@@ -662,12 +662,9 @@ pub struct PreparedText {
     /// **Stored without its items.** What every unit lowered after this one reads of it is what each item declares and the registry entries its lowering wrote, so that is what a unit is restored with; an item is read by a later lowering of the same sources, and by a unit whose witness names its declaration ([`PreparedText::written`]), so each is stored on its own, beside the unit, and read by whoever asks for it ([`PreparedText::lowered_item`]).
     #[archived_with(curios_core::WithoutItems)]
     core: curios_core::Definitions<Lowered>,
-    /// Where the unit's lowered items hold each name it declares, made the first time something asks: what finds a declaration's lowered form by its name, and says what it is with nothing read.
+    /// Where the unit's lowered items hold each name it declares, made the first time something asks: what finds a declaration's lowered form by its name, for its elaboration too, and says what it is with nothing read.
     #[archived_skip]
     places: OnceCell<curios_core::Places>,
-    /// The declarations the unit's lowered items make, made the first time something asks: what its elaboration asks a declaration for by name.
-    #[archived_skip]
-    declarations: OnceCell<curios_core::Declarations>,
     /// What this unit, lowered over a baseline, holds otherwise than the baseline does ([`PreparedText::lowered_anew`], [`PreparedText::dropped`]). `None` for a unit lowered over none, and for one restored.
     #[archived_skip]
     revision: Option<Revision>,
@@ -1244,12 +1241,6 @@ impl PreparedText {
         self.core = self.core.with_items(blobs)?;
 
         Ok(self)
-    }
-
-    /// The declarations this unit's lowered module makes ([`curios_core::Declarations`]), made the first time something asks: a unit lowered in this process holds its module whole.
-    pub fn declarations(&self) -> &curios_core::Declarations {
-        self.declarations
-            .get_or_init(|| curios_core::Declarations::of(self.core()))
     }
 
     /// The names this unit declares by an item it does not hold as the baseline it was lowered over holds it: lowered again or new to the unit, or a kept witness named otherwise. What a recompile over that baseline makes again, every other declaration's item being the baseline's own under the same name, with the registry entries the baseline holds for it. `None` for a unit lowered over none.
@@ -2926,7 +2917,7 @@ fn into_core_unit_within(
             .collect::<Vec<_>>()
     };
     // Over a baseline, the unit is a version of the baseline's: its items, records, names and declarations, and what it minted, imported and anchored, the baseline's with what the walk changed.
-    let (items, records, places, declared, bodies, texts, revision, renamed) = match &baseline {
+    let (items, records, places, bodies, texts, revision, renamed) = match &baseline {
         Some(baseline) => {
             let passed = passed
                 .into_iter()
@@ -2953,7 +2944,6 @@ fn into_core_unit_within(
                 revised.items,
                 revised.records,
                 OnceCell::from(revised.places),
-                OnceCell::from(revised.declarations),
                 OnceCell::from(revised.bodies),
                 OnceCell::from(revised.texts),
                 Some(revised.revision),
@@ -2963,7 +2953,6 @@ fn into_core_unit_within(
         None => (
             made.into(),
             in_walk_order(declarations.iter().cloned()),
-            OnceCell::new(),
             OnceCell::new(),
             OnceCell::new(),
             OnceCell::new(),
@@ -3197,7 +3186,6 @@ fn into_core_unit_within(
         paths,
         lexicon,
         places,
-        declarations: declared,
         bodies,
         by_text: texts,
         revision,

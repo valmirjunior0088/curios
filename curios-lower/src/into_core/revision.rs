@@ -1,4 +1,4 @@
-//! A unit lowered over a baseline, made a version of the baseline's: its items, its records, where it holds each name and the declarations its items make are the baseline's, changed where the walk lowered a declaration again, took one away or named a kept witness otherwise ([`revise`]).
+//! A unit lowered over a baseline, made a version of the baseline's: its items, its records and where it holds each name are the baseline's, changed where the walk lowered a declaration again, took one away or named a kept witness otherwise ([`revise`]).
 //!
 //! **A declaration's items stand in the order the walk meets them.** The walk passes each declaration in the order a whole lowering writes its items. What it did not keep is taken out first, and an item lowered now is put midway between the last item the walk passed and the next it keeps, so a declaration lowered again at every keystroke stands at one place, between the same two. A kept declaration written ahead of what the walk has passed, its text moved, is moved after it. So the unit is stored as a whole lowering of its text stores it.
 //!
@@ -47,7 +47,6 @@ pub struct Revised {
     pub items: curios_core::Items<Lowered>,
     pub records: Records,
     pub places: curios_core::Places,
-    pub declarations: curios_core::Declarations,
     pub bodies: Bodies,
     pub texts: Persistent<Key, i64>,
     pub revision: Revision,
@@ -115,7 +114,7 @@ pub fn revise(
         gone,
         passed,
     };
-    let (items, records, places, declarations, bodies, texts, removed) = walk
+    let (items, records, places, bodies, texts, removed) = walk
         .over(&tables)
         .or_else(|| walk.over(&tables.respaced()))
         .expect("a version placed apart again has room for one walk's items");
@@ -130,7 +129,6 @@ pub fn revise(
         items,
         records,
         places,
-        declarations,
         bodies,
         texts,
         revision: Revision { anew, dropped },
@@ -345,7 +343,6 @@ struct Tables {
     items: curios_core::Items<Lowered>,
     records: Records,
     places: curios_core::Places,
-    declarations: curios_core::Declarations,
     bodies: Bodies,
     texts: Persistent<Key, i64>,
     /// The place of the version's item for each place of the baseline's own: `None` where the two are one.
@@ -361,7 +358,6 @@ impl Tables {
                 items: earlier.clone(),
                 records: baseline.lowerings().clone(),
                 places: baseline.places().clone(),
-                declarations: baseline.declarations().clone(),
                 bodies: baseline.bodies().clone(),
                 texts: baseline.by_text().clone(),
                 from: None,
@@ -399,7 +395,6 @@ impl Tables {
 
         Self {
             places: curios_core::Places::of(&definitions),
-            declarations: curios_core::Declarations::of(&definitions),
             items: definitions.items,
             bodies: Bodies::of(&records),
             texts: texts_of(&records),
@@ -422,7 +417,6 @@ impl Tables {
 
         Self {
             places: curios_core::Places::of(&definitions),
-            declarations: curios_core::Declarations::of(&definitions),
             items: definitions.items,
             bodies: Bodies::of(&placed),
             texts: texts_of(&placed),
@@ -454,12 +448,11 @@ struct Walk<'w> {
     passed: &'w [(usize, curios_core::Item<Lowered>)],
 }
 
-/// A version's items, records, places, declarations and bodies, with every place an item was taken out of or replaced at and the names it held there.
+/// A version's items, records, places and bodies, with every place an item was taken out of or replaced at and the names it held there.
 type Made = (
     curios_core::Items<Lowered>,
     Records,
     curios_core::Places,
-    curios_core::Declarations,
     Bodies,
     Persistent<Key, i64>,
     Vec<(usize, Vec<curios_core::Global>)>,
@@ -590,10 +583,8 @@ impl Walk<'_> {
         for &place in &placed {
             places.place_item(&items, place);
         }
-        let mut declarations = tables.declarations.clone();
-        declarations.revise(&items, &removed, &placed);
 
-        Some((items, records, places, declarations, bodies, texts, removed))
+        Some((items, records, places, bodies, texts, removed))
     }
 }
 

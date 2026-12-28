@@ -37,11 +37,11 @@ use {
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
-        Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
-        DefinitionKind, Definitions, Entry, Entrypoint, Foreign, Free, Func, FuncType, Global,
-        GroundSort, InductDecl, InductParam, Item, Items, Level, Made, MetavarId, MetavarOrigin,
-        Names, Nominal, Nominals, Order, Places, Probe, RecItem, Revised, StructDecl, Subterm,
-        Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
+        Advance, Apply, Argument, Bound, Build, Constructors, Definition, DefinitionKind,
+        Definitions, Entry, Entrypoint, Foreign, Free, Func, FuncType, Global, GroundSort,
+        InductDecl, InductParam, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names,
+        Nominal, Nominals, Order, Places, Probe, RecItem, Revised, StructDecl, Subterm, Telescope,
+        Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
         stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
@@ -1775,21 +1775,21 @@ enum Elaborated {
 }
 
 /// The prover's vocabulary, as far as the unit declares it: the names its proofs write or read ([`EntailmentSyntax::targets`](curios_surface::EntailmentSyntax::targets)).
-fn vocabulary(context: &Context, declarations: &Declarations) -> BTreeSet<Global> {
+fn vocabulary(context: &Context, places: &Places) -> BTreeSet<Global> {
     let syntax = context.syntax();
     syntax
         .entailment
         .targets(syntax.equality, syntax.conjunction, syntax.eql)
         .map(|name| Global::Authored(name.qualifier()))
-        .filter(|name| declarations.declaration(name).is_some())
+        .filter(|name| places.declaration(name).is_some())
         .collect()
 }
 
-/// Each witness declared among `items`, under the concept and the key its name states ([`WitnessId`](curios_core::WitnessId)), at the place `declarations` gives its name. The lowering read both off how the signature is spelled, over every item of the unit, so a whole compile and a recompile hold one key.
+/// Each witness declared among `items`, under the concept and the key its name states ([`WitnessId`](curios_core::WitnessId)), at the place `places` gives its name. The lowering read both off how the signature is spelled, over every item of the unit, so a whole compile and a recompile hold one key.
 fn declared_witnesses(
     context: &Context,
     items: &[&Item<Lowered>],
-    declarations: &Declarations,
+    places: &Places,
 ) -> Vec<(Global, Declared)> {
     items
         .iter()
@@ -1799,7 +1799,7 @@ fn declared_witnesses(
             let declared = Declared {
                 spelled: definition.name.witness_key(),
                 module: context.own_island(&definition.name),
-                position: declarations
+                position: places
                     .declaration(&definition.name)
                     .expect("a name an item declares is placed"),
             };
@@ -1835,7 +1835,7 @@ fn begun<'d, 's: 'd>(
     established: &'s Established<'_>,
     over: Option<Over<'d>>,
     (definitions, mounts): (&'d Definitions<Lowered>, &[Mount]),
-    declarations: &'d Declarations,
+    places: &'d Places,
     minted: &Rc<Minted>,
 ) -> Result<(Demand<'d>, BTreeSet<Global>), Error> {
     // The scope is read through, and nothing of it goes in but each unit's mounts, which a privilege question is answered out of and which the unit's own items may ask while they elaborate. `register_*` rejects a key the scope holds, and the unit declares only its own, so the two cannot collide: a baseline answers for no name before the walk keeps its declaration.
@@ -1851,14 +1851,14 @@ fn begun<'d, 's: 'd>(
     context.seed(minted);
 
     // The prover's vocabulary, as far as the unit declares it: asked for first, each member bringing in what it reads.
-    let vocabulary = vocabulary(context, declarations);
+    let vocabulary = vocabulary(context, places);
 
     // Every item, because `definitions` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline where it is read or named (`Publisher`).
     //
     // A refused item is reported, undone and poisoned, and the other items are elaborated as if it had never been written; an item that reaches a poisoned name is withheld and reports nothing of its own. What is undone, what is left and why a dependent is silent is `recovery`'s.
     let mut demand = Demand::new(
         definitions,
-        declarations,
+        places,
         Poison::seeded(context.take_broken()),
         Survivors::default(),
         over,
@@ -1883,10 +1883,10 @@ fn begun<'d, 's: 'd>(
     check_concept_registry(context)?;
 
     // Where each name of the unit is written, and which of them the walk holds: what an item reads of a declaration that has not elaborated is then a need, never an absence. Every witness among them goes in under the key its name states, which is what a question about its concept is answered by until it elaborates.
-    for (name, declared) in declared_witnesses(context, &held_items, declarations) {
+    for (name, declared) in declared_witnesses(context, &held_items, places) {
         context.declare_witness(name, declared);
     }
-    context.begin_unit(declarations.clone(), demand.held_names());
+    context.begin_unit(places.clone(), demand.held_names());
 
     Ok((demand, vocabulary))
 }
@@ -1901,13 +1901,13 @@ pub fn elaborate_ahead<'s>(
     ahead: &Ahead,
 ) {
     profile!("elaborate_ahead");
-    let declarations = Declarations::of(definitions);
+    let places = Places::of(definitions);
     if let Ok((mut demand, vocabulary)) = begun(
         context,
         established,
         None,
         (definitions, mounts),
-        &declarations,
+        &places,
         minted,
     ) {
         demand.help(context, &vocabulary, ahead);
@@ -1920,13 +1920,13 @@ pub fn elaborate_ahead<'s>(
 ///
 /// **One protocol serves both entry points**, and that is the point. `established` is [`Established::nothing`] for a from-scratch elaboration and the units in scope otherwise; every step below degenerates to the whole-module reading when it is empty, so there is no second implementation to keep in agreement by reading — the shape of a configuration-dependent defect, a rule correct in the configuration its author was looking at and wrong in the other one.
 ///
-/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `declarations` are the ones `definitions`' items make, by which the walk asks for one.
+/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `places` says where `definitions` holds each name, by which the walk asks for a declaration.
 fn elaborate_definitions_suffix<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     over: Option<Over<'_>>,
     (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
-    declarations: &Declarations,
+    places: &Places,
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
 ) -> Result<ElaboratedSuffix, Error> {
@@ -1937,7 +1937,7 @@ fn elaborate_definitions_suffix<'s>(
         established,
         over,
         (definitions, mounts),
-        declarations,
+        places,
         minted,
     )?;
     {
@@ -2396,9 +2396,9 @@ fn elaborate_and_zonk<'s>(
     profile!(ELABORATE_AND_ZONK);
     grown(|| {
         let whole;
-        let (declarations, over) = match &recompile {
+        let (places, over) = match &recompile {
             Some(recompile) => (
-                recompile.declarations,
+                recompile.lowered_places,
                 Some(Over {
                     baseline: recompile.baseline,
                     places: recompile.places,
@@ -2412,7 +2412,7 @@ fn elaborate_and_zonk<'s>(
                 }),
             ),
             None => {
-                whole = Declarations::of(definitions);
+                whole = Places::of(definitions);
                 (&whole, None)
             }
         };
@@ -2421,7 +2421,7 @@ fn elaborate_and_zonk<'s>(
             established,
             over,
             (definitions, mounts),
-            declarations,
+            places,
             minted,
             tail,
         )?;
@@ -2498,7 +2498,7 @@ struct FinishedUnit {
     recompiled: Option<Recompiled>,
 }
 
-/// What a unit compiled over a baseline hands elaboration: the baseline, as an earlier text of the unit elaborated, with the places of its names; what each of its declarations asked as it elaborated, and who asked what of those traces; and what the new text's lowering made of it: the declarations its items make, the names it lowered anew, and the names it no longer declares.
+/// What a unit compiled over a baseline hands elaboration: the baseline, as an earlier text of the unit elaborated, with the places of its names; what each of its declarations asked as it elaborated, and who asked what of those traces; and what the new text's lowering made of it: where it holds each name, the names it lowered anew, and the names it no longer declares.
 ///
 /// The scope elaboration is handed holds the baseline as its last layer ([`Established::keeping`]), which is the caller's to arrange, as it is that the baseline was compiled after the units this one is.
 pub struct Recompile<'a> {
@@ -2508,8 +2508,8 @@ pub struct Recompile<'a> {
     pub readers: &'a Readers,
     /// What the baseline's lowering recorded of each of its declarations.
     pub minted: &'a Minted,
-    /// The declarations the new text's lowered items make.
-    pub declarations: &'a Declarations,
+    /// Where the new text's lowered items hold each name.
+    pub lowered_places: &'a Places,
     /// The names whose lowered item is not the baseline's own: new to the unit, or lowered again.
     pub relowered: &'a BTreeSet<Global>,
     /// The names the baseline declares and the new text's lowering does not.

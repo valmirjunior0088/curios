@@ -105,8 +105,8 @@ use {
     curios_analysis::Graded,
     curios_common::Qualifier,
     curios_core::{
-        Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
-        MetavarSpine, Nominal, Subterm, Term, UniverseContext, Universes, WrittenBinder,
+        Bound, Build, DEFAULT_BUDGET, DefinitionKind, Extent, Free, Global, Item, MetavarSpine,
+        Nominal, Places, Subterm, Term, UniverseContext, Universes, WrittenBinder,
     },
     curios_surface::{Imports, InModule, Mints, ProofAsked, SyntaxRegistry},
     std::{
@@ -377,9 +377,9 @@ impl<'s> Context<'s> {
             .collect()
     }
 
-    /// Begin a unit's items: the declarations they make, which place each of its names, and the names of those its walk is to decide, none finished yet; every other declaration of the unit is a baseline's, and finished. No lemma of the unit is on offer until its walk says so ([`Context::offer_lemmas`]).
-    pub(crate) fn begin_unit(&mut self, declarations: Declarations, unfinished: BTreeSet<Global>) {
-        self.underway.declarations = declarations;
+    /// Begin a unit's items: where they hold each of its names, and the names of the declarations its walk is to decide, none finished yet; every other declaration of the unit is a baseline's, and finished. No lemma of the unit is on offer until its walk says so ([`Context::offer_lemmas`]).
+    pub(crate) fn begin_unit(&mut self, places: Places, unfinished: BTreeSet<Global>) {
+        self.underway.places = places;
         self.underway.needs.begin(unfinished);
         self.underway.offering = false;
     }
@@ -472,8 +472,7 @@ impl<'s> Context<'s> {
             _ => None,
         };
         if declared.is_some_and(|name| {
-            self.underway.declarations.declaration(name).is_some()
-                && !self.underway.needs.attempts(name)
+            self.underway.places.declaration(name).is_some() && !self.underway.needs.attempts(name)
         }) {
             return Error::Poisoned;
         }
