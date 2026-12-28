@@ -8,12 +8,12 @@
 //!
 //! **What stands nowhere in a statement as it is written is looked for in what each call of it computes to** ([`unfolded_where`]): `valid(p)`, whose body matches on `p.age`, says nothing of `p.age` in the call. A match on an equation looks for its side in its goal by the same question.
 //!
-//! **A rewrite that does not check is not made.** A place whose type holds the term rewritten is stated of it alone, as the type of an argument after it may be, so the function that carries the proof is checked here and the statement left as it was where it is refused.
+//! **A rewrite that does not check is not made.** A place whose type holds the term rewritten is stated of it alone, as the type of an argument after it may be, so the function that carries the proof is checked here and the statement left as it was where it is refused. A refusal of a statement that does make sense of any value is a mistake of what is written here, and is noted as one.
 
 use {
-    super::{converted, equation_of, global, stated},
+    super::{converted, equation_of, global, judged, stated, submit},
     crate::{
-        Context, Error, abstract_occurrences, children, is_prop, reduce_with, unfolded_with,
+        Context, Error, Mode, abstract_occurrences, children, is_prop, reduce_with, unfolded_with,
         zonk_solved_term_metas,
     },
     curios_analysis::another_case,
@@ -157,7 +157,7 @@ impl Stated {
             None,
         );
 
-        stated(context, &absurd)
+        submit(context, &absurd, goal)
     }
 }
 
@@ -400,17 +400,29 @@ fn carry(
         )],
         None,
     );
+    let equated = Lowered::apply(family, [embed(met), Lowered::free_var(&place)]);
     let function = Lowered::func(
         [
             (place, embed(&equation.carrier)),
-            (
-                equal,
-                Lowered::apply(family, [embed(met), Lowered::free_var(&place)]),
-            ),
+            (equal, equated.clone()),
             (held, from),
         ],
         Lowered::let_(&answer, to, matched, Lowered::free_var(&answer)),
     );
 
-    Ok(stated(context, &function)?.map(|function| zonk_solved_term_metas(context, &function)))
+    Ok(match judged(context, &function, Mode::Infer)? {
+        Ok(function) => Some(zonk_solved_term_metas(context, &function)),
+        Err(checked) => {
+            // Whether the statement says anything of a value other than `met`, and `met` anything where the function stands, is a question, and no is an answer: one that matches on a value whose own type names `met` does not, nor does a `met` met in an arm that holds a proof only that arm gives. Where both do, the function is this module's mistake.
+            let over = Lowered::func(
+                [(place, embed(&equation.carrier)), (equal, equated)],
+                embed(motive),
+            );
+            if stated(context, &over)?.is_some() {
+                context.note_unchecked(checked);
+            }
+
+            None
+        }
+    })
 }

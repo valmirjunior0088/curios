@@ -4796,6 +4796,37 @@ fn a_name_a_match_gives_a_part_is_kept_where_a_hypothesis_is_written_over_it() {
     }
 }
 
+/// A step of a proof that has no statement where it stands is a step not taken, and no mistake of the compiler's: `read(g(n), h)` says nothing of another value in the place of `g(n)`, where `h` is of a type that names `g(n)`, and a part whose type the part beside it decides is read by no function of its own. Each bound is refused as one that nothing discharged.
+#[test]
+fn a_step_that_states_nothing_is_told_as_no_mistake_of_the_compilers() {
+    for body in [
+        "match g(n) | one() => let _: Holds(read(g(n), h) < 5) = prove(); 1 | two() => 0 end",
+        "match read(g(n), h) < 9 | true => match g(n) | one() => let _: Holds(n < 5) = prove(); 1 | two() => 0 end | false => 2 end",
+        "match make(o(n)) | bag(k, u) => match k | 0 => match u | some(z) => let _: Eq()(o(n), Option/some(z)) = prove(); 1 | none() => 0 end | _ + 1 => 0 end end",
+    ] {
+        let refusal = error(&fill!(
+            r#"
+            use /std/{Nat, Bool, Option, Eq, prove}
+            use /std/Bool/{Holds}
+            induct Two: pub Type | one() | two() end
+            def at(t: Two) -> Type => match t | one() => Nat | two() => Bool end;
+            def held(k: Nat) -> Type => match k | 0 => Option(Nat) | _ + 1 => Nat end;
+            induct Bag: pub Type | bag(k: Nat, v: held(k)) end
+            def make(v: Option(Nat)) -> Bag => Bag/bag(0, v);
+            def f(g: (Nat) -> Two, o: (Nat) -> Option(Nat), n: Nat, h: at(g(n)), read: (t: Two, _: at(t)) -> Nat) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        ));
+        assert!(
+            refusal.contains("undischarged bound")
+                && !refusal.contains("did not check")
+                && !refusal.contains(DEFECT_LINE),
+            "`{body}`: {refusal}"
+        );
+    }
+}
+
 /// What an arm says of a part is read where the part's name was itself taken apart since, by a successor, at a literal, and as one part of two, and through two matches on one value whose name was. The neighbour is refused.
 #[test]
 fn a_part_is_read_where_its_name_was_taken_apart_since() {

@@ -7,12 +7,12 @@ use {
         Attempt, CheckedTerms, Credits, DeclaredWitnesses, EmbeddingSite, LoneArm, Needs, Posture,
         Sites,
     },
-    crate::{Concluded, Exposed, Helping, Resolved, SettledPlace, Traces},
+    crate::{Concluded, Exposed, Helping, Noted, Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
     curios_core::{ArgumentSite, Declarations, Extent, Free, Global, Places, Sharing},
     curios_surface::{Imports, InModule, Lint, Minted},
     std::{
-        cell::Cell,
+        cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
         fmt,
         rc::Rc,
@@ -103,8 +103,8 @@ pub struct Underway<'s> {
     pub published: Sharing,
     /// Whether the lemmas the unit being elaborated declares are on offer to the proofs the elaborator writes: not while its walk elaborates the prover's vocabulary, and from then on (`Context::offer_lemmas`). A context no unit was begun in offers whatever is in scope.
     pub offering: bool,
-    /// Whether the search for a bound under way was denied a lemma the unit declares and refused (`Context::note_denied`): each search's own, which its refusal takes ([`Refusal::denied`](crate::Refusal::denied)).
-    pub denied: Cell<bool>,
+    /// What the search for a bound under way met that its refusal says beside its conclusion (`Context::note_denied`, `Context::note_unchecked`): each search's own, which its refusal takes.
+    pub noted: RefCell<Noted>,
     /// What the unit's lowering minted, declaration by declaration: what each declaration's state starts above (`Context::begin_state`).
     pub minted: Rc<Minted>,
     /// The names whose declarations the parser could not read, handed in before elaboration so their dependents are withheld from the start. Empty until a lowering reports them.
@@ -154,7 +154,7 @@ impl Default for Underway<'_> {
             places: Places::default(),
             published: Sharing::new(),
             offering: true,
-            denied: Cell::new(false),
+            noted: RefCell::default(),
             minted: Rc::default(),
             broken: BTreeSet::new(),
             lost_witnesses: BTreeSet::new(),

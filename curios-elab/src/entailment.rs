@@ -35,8 +35,8 @@ pub use facts::Origin;
 use facts::*;
 
 mod hypotheses;
-pub use hypotheses::is_proof_of;
 use hypotheses::*;
+pub use hypotheses::is_proof_of;
 
 mod rewriting;
 use rewriting::*;
@@ -47,7 +47,9 @@ use proof::*;
 
 mod report;
 use report::*;
-pub use report::{Again, Answer, Conclusion, EqualCalls, Half, Refusal, Valued, equal_by_law};
+pub use report::{
+    Again, Answer, Conclusion, EqualCalls, Half, Noted, Refusal, Valued, equal_by_law,
+};
 
 mod search;
 pub use search::Rational;
@@ -276,9 +278,9 @@ pub fn entail_again(
     refused: Entailed,
 ) -> Result<Entailed, Error> {
     let entailment = context.open_entailment(bound);
-    let around = context.set_denied(false);
+    let around = context.set_noted(Noted::default());
     let mut entailed = asked_again(context, bound, refused);
-    leave_denied(context, around, &mut entailed);
+    leave_noted(context, around, &mut entailed);
     context.close_entailment(entailment, &mut entailed);
 
     entailed
@@ -314,7 +316,7 @@ fn proved_or_refused(
 ) -> Result<Entailed, Error> {
     profile!("entailment::entail");
     let entailment = context.open_entailment(bound);
-    let around = context.set_denied(false);
+    let around = context.set_noted(Noted::default());
     let mark = context.solution_mark();
     // Whoever reads the guards again itself asks the bound again itself.
     let asks_again = guards.reads_to_the_last();
@@ -346,18 +348,18 @@ fn proved_or_refused(
     if asks_again {
         entailed = entailed.and_then(|entailed| asked_again(context, bound, entailed));
     }
-    leave_denied(context, around, &mut entailed);
+    leave_noted(context, around, &mut entailed);
     context.close_entailment(entailment, &mut entailed);
 
     entailed
 }
 
-/// End a search that came to `entailed`: where it was refused and was denied a refused lemma, its refusal says so ([`Refusal::denied`]), and so does the search it was made inside of, `around` being what that one was denied before it. One that proved its bound was denied nothing it needed.
-fn leave_denied(context: &Context, around: bool, entailed: &mut Result<Entailed, Error>) {
-    let denied = context.set_denied(around);
-    if denied && let Ok(Entailed::Refused(refusal)) = entailed {
-        refusal.leave_denied();
-        context.note_denied();
+/// End a search that came to `entailed`: where it was refused, its refusal says what the search met ([`Noted`]), and so does the search it was made inside of, `around` being what that one had met before it. One that proved its bound needed nothing it was denied, and no proof that did not check.
+fn leave_noted(context: &Context, around: Noted, entailed: &mut Result<Entailed, Error>) {
+    let noted = context.set_noted(around);
+    if let Ok(Entailed::Refused(refusal)) = entailed {
+        refusal.leave_noted(noted);
+        context.note(refusal.noted_outside());
     }
 }
 
@@ -433,9 +435,7 @@ fn as_computed(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, 
         },
     };
 
-    Ok(check(context, &embed(&proof), bound)?
-        .ok()
-        .map(Entailed::Proved))
+    Ok(submit(context, &embed(&proof), bound)?.map(Entailed::Proved))
 }
 
 /// What proves a `bound` the search refused, asked last so that what the facts prove they prove without it: of a term equal to itself, what proves its part so, then a law of the recursion being elaborated, which may be the proof under way and is none where it goes round, and then `Eq/refl()`, of an equation whose two sides convert with nothing solved.
@@ -486,7 +486,7 @@ fn by_its_part(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
         },
     };
 
-    Ok(check(context, &embed(&proof), bound)?.ok())
+    submit(context, &embed(&proof), bound)
 }
 
 /// The search [`entail`] makes, with what it elaborated on the way left in place.
@@ -693,7 +693,7 @@ fn proved_by(
 ) -> Result<Entailed, Error> {
     Ok(match check(context, &statement.proof, bound)? {
         Ok(proof) => Entailed::Proved(proof),
-        Err(checked) => Entailed::Refused(Refusal::unchecked(context, checked)),
+        Err(checked) => Entailed::Refused(Refusal::of_unchecked(context, bound, checked)),
     })
 }
 
@@ -1495,7 +1495,7 @@ fn refusal(
         }
     }
 
-    Refusal::of(context, facts, atoms, outcome, absurd, passed).of_goal(decided)
+    Refusal::of(context, bound, facts, atoms, outcome, absurd, passed).of_goal(decided)
 }
 
 /// What the stages of a bound's search derived.
@@ -1653,14 +1653,56 @@ fn check(
     bound: &Term,
 ) -> Result<Result<Term, Said>, Error> {
     profile!("entailment::check");
+
+    judged(
+        context,
+        candidate,
+        Mode::Check(Expectation::own(bound.clone())),
+    )
+}
+
+/// [`check`] of a proof the search goes on without where its check refuses it, as another may stand: `None` there, and what the check said noted for the report of a bound nothing else proves ([`Refusal::unchecked`]).
+fn submit(context: &mut Context, candidate: &Lowered, bound: &Term) -> Result<Option<Term>, Error> {
+    match check(context, candidate, bound)? {
+        Ok(proof) => Ok(Some(proof)),
+        Err(checked) => {
+            // Whether the bound says anything where the context stands is a question, and no is an answer. Where it does, the candidate is this module's mistake.
+            if elaborates(context, &embed(bound))? {
+                context.note_unchecked(checked);
+            }
+
+            Ok(None)
+        }
+    }
+}
+
+/// [`submit`], of a function whose type is read off it.
+fn submit_function(context: &mut Context, function: &Lowered) -> Result<Option<Term>, Error> {
+    let checked = judged(context, function, Mode::Infer)?;
+
+    Ok(noting(context, checked))
+}
+
+/// The proof its check accepted, or `None` with what the check said noted.
+fn noting(context: &Context, checked: Result<Term, Said>) -> Option<Term> {
+    match checked {
+        Ok(proof) => Some(proof),
+        Err(checked) => {
+            context.note_unchecked(checked);
+
+            None
+        }
+    }
+}
+
+/// What `written` elaborates to in `mode`, as an oracle judges it, or what its refusal says, with what it solved undone.
+fn judged(
+    context: &mut Context,
+    written: &Lowered,
+    mode: Mode,
+) -> Result<Result<Term, Said>, Error> {
     let mark = context.solution_mark();
-    let checked = context.with_oracle(|context| {
-        elaborate(
-            context,
-            candidate,
-            Mode::Check(Expectation::own(bound.clone())),
-        )
-    });
+    let checked = context.with_oracle(|context| elaborate(context, written, mode));
     let verdict = match checked {
         Ok((proof, _)) => Ok(Ok(proof)),
         Err(refusal) if refusal.is_exhausted() => Err(refusal),
@@ -1749,7 +1791,7 @@ fn over_its_locals(
         .map(|(name, _)| Lowered::free_var(name))
         .chain([called(equality.refl)]);
 
-    Ok(check(context, &Lowered::apply(function, arguments), stated)?.ok())
+    submit(context, &Lowered::apply(function, arguments), stated)
 }
 
 /// The equation of `this` and `value` as a program states it, and `Eq/refl()` as its proof. `None` where either names what is not in scope, and where the two do not convert.

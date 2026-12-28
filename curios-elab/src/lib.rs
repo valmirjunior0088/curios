@@ -86,7 +86,7 @@ use linear::*;
 mod entailment;
 use entailment::*;
 pub use entailment::{
-    Again, Answer, Conclusion, EqualCalls, Half, Origin, Rational, Refusal, Valued,
+    Again, Answer, Conclusion, EqualCalls, Half, Noted, Origin, Rational, Refusal, Valued,
 };
 
 mod established;

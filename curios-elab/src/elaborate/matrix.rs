@@ -25,8 +25,8 @@ use {
         reference, refused_scrutinee,
     },
     crate::{
-        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, OpenedBy, ParkedWork,
-        Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached,
+        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, Noted, OpenedBy,
+        ParkedWork, Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached,
         WrittenLiteral, check, entail_again, entail_within, equal_in_its_arm, expect, expect_as,
         literal_carriers, overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
         undetermined_type, written_place, zonk_solved_term_metas,
@@ -1544,13 +1544,18 @@ impl<'m> Compiler<'m> {
         let (bound, reduced) = empty(context)?;
 
         let mut allowance = context.first_allowance();
+        // What proving the guards met, which no search of theirs says.
+        let mut met = Noted::default();
         let (credited, entailed, spent) = loop {
             let credited = context.credited_mark();
             let entailed = entail_within(context, &bound, &reduced, allowance)?;
             let Entailed::Refused(refusal) = &entailed else {
                 break (credited, entailed, None);
             };
-            let spent = match self.overturned(context, &mode, allowance)? {
+            let around = context.set_noted(Noted::default());
+            let overturned = self.overturned(context, &mode, allowance);
+            met.add(context.set_noted(around));
+            let spent = match overturned? {
                 Overturned::Closed(arm, type_) => return Ok((arm, type_)),
                 Overturned::Open(spent) => spent,
             };
@@ -1560,7 +1565,7 @@ impl<'m> Compiler<'m> {
                 _ => break (credited, entail_again(context, &bound, entailed)?, spent),
             }
         };
-        let refusal = match entailed {
+        let mut refusal = match entailed {
             Entailed::Proved(proof) => {
                 let at = self.term.extent();
                 context.place_credited(credited, at.map(|at| ProofAsked { at, case: true }));
@@ -1569,6 +1574,7 @@ impl<'m> Compiler<'m> {
             }
             Entailed::Refused(refusal) => refusal,
         };
+        refusal.leave_noted(met);
         let case = case(self.value(0), spent);
         let frames = context.hold_frames();
         if context.any_unsolved(frames.terms()) {

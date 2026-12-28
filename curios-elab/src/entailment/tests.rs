@@ -514,6 +514,39 @@ fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
     );
 }
 
+/// A proof the search goes on without, one that carries another, is the procedure's mistake as well where its check refuses it: the refusal the search ends in says so beside what it concluded, and so does that of the search it was made inside of. One that proves its bound all the same leaves nothing said.
+#[test]
+fn a_proof_the_search_goes_on_without_is_told_where_nothing_else_proves_the_bound() {
+    let mut context = Context::with_default_budget(SYNTAX);
+    let bound = Term::intrinsic(Intrinsic::NatType);
+    let mut searched = |outcome: Entailed| {
+        let around = context.set_noted(Noted::default());
+        let proof = submit(&mut context, &embed(&Term::type_ground()), &bound);
+        assert!(matches!(proof, Ok(None)), "a type checks as no number");
+        let mut entailed = Ok(outcome);
+        leave_noted(&context, around, &mut entailed);
+
+        (entailed, context.set_noted(Noted::default()).unchecked)
+    };
+
+    let (refused, outside) = searched(Entailed::Refused(Refusal::default()));
+    assert!(outside.is_some());
+    let Ok(Entailed::Refused(refusal)) = refused else {
+        panic!("a search that was refused is refused");
+    };
+    let report =
+        Error::undischarged_bound(unnamed_slot(), bound.clone(), None, false, Some(refusal))
+            .faithful(&SYNTAX)
+            .to_string();
+    assert!(
+        report.contains("a proof was found and did not check") && report.contains(DEFECT_LINE),
+        "{report}"
+    );
+
+    let (_, outside) = searched(Entailed::Proved(bound.clone()));
+    assert!(outside.is_none());
+}
+
 /// A fact that states a bound outright and whose proof its check refuses is the procedure's mistake, answered with what the check said as a certificate's is, and no later fact is asked in its place: a defect to report, where no two arms say something of a call of the function being defined. Here the fact states `Nat` and its proof is a type.
 #[test]
 fn a_fact_that_states_a_bound_and_does_not_check_is_answered_rejected() {

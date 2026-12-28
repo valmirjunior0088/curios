@@ -19,7 +19,7 @@ use {
         Mention, Recursion, Subterm, Term, Universes,
     },
     curios_surface::WrittenPlace,
-    std::rc::Rc,
+    std::{collections::HashSet, rc::Rc},
 };
 
 impl<'s> Context<'s> {
@@ -135,25 +135,38 @@ impl<'s> Context<'s> {
     }
 
     /// A call of a member of the group being elaborated that two equations in force say something of: the case it was itself matched at, and another in whose scrutinee it stands, as a guard on it. Told by the equations as they are written, with nothing reduced.
-    pub(crate) fn call_in_two_equations(&self) -> Option<Term> {
+    ///
+    /// Of `reached` alone, a set of locals: a call that names one, or whose own case does, as `size(t)` under `match size(t) | w + 1` is reached from `w`.
+    pub(crate) fn call_in_two_equations(&self, reached: &HashSet<Free>) -> Option<Term> {
         let equations = self
             .visible_scrutinee_entries()
             .map(|(name, entry)| {
                 let equation = (name.depth(), name.equation());
 
-                (equation, zonk_solved_term_metas(self, &entry.original))
+                (
+                    equation,
+                    zonk_solved_term_metas(self, &entry.original),
+                    zonk_solved_term_metas(self, &entry.value),
+                )
             })
             .collect::<Vec<_>>();
 
         equations
             .iter()
-            .filter(|(_, matched)| member_applied(self.group_members(), matched).is_some())
-            .find(|(own, matched)| {
+            .filter(|(_, matched, _)| member_applied(self.group_members(), matched).is_some())
+            .filter(|(_, matched, case)| {
+                [matched, case].iter().any(|side| {
+                    side.mentions()
+                        .locals()
+                        .any(|local| reached.contains(local))
+                })
+            })
+            .find(|(own, matched, _)| {
                 equations
                     .iter()
-                    .any(|(other, scrutinee)| other != own && scrutinee.mentions_term(matched))
+                    .any(|(other, scrutinee, _)| other != own && scrutinee.mentions_term(matched))
             })
-            .map(|(_, call)| call.clone())
+            .map(|(_, call, _)| call.clone())
     }
 
     /// The members of the group being elaborated, each beside the local it is named by ([`Context::within_group`]). Empty outside one.

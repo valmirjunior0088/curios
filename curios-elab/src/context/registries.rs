@@ -1,9 +1,9 @@
 //! The context's doors to the registries: the declarations, concepts and witnesses a unit registers, what is known of each definition, and what a walk needs of a declaration that has not finished.
 
 use {
-    crate::{Answered, Classified, Context, Declared, Error, Question, Vectors, Witness},
+    crate::{Answered, Classified, Context, Declared, Error, Noted, Question, Vectors, Witness},
     curios_analysis::Graded,
-    curios_common::{Mount, Qualifier},
+    curios_common::{Mount, Qualifier, Said},
     curios_core::{
         Applications, Atom, Build, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
         StructDecl, Term, Totality, UniverseContext, Variance, WitnessKey, WitnessOrigin,
@@ -112,12 +112,28 @@ impl<'s> Context<'s> {
 
     /// Note that the search under way was denied a refused lemma: the bound it leaves open may be one that lemma proves.
     pub(crate) fn note_denied(&self) {
-        self.underway.denied.set(true);
+        self.note(Noted {
+            denied: true,
+            ..Noted::default()
+        });
     }
 
-    /// Say whether the search under way was denied a refused lemma, answering what stood before: a search begins at `false`, and what stood is the one it is made inside of.
-    pub(crate) fn set_denied(&self, denied: bool) -> bool {
-        self.underway.denied.replace(denied)
+    /// Note that the search under way wrote a proof its check refused, saying `checked`: the procedure's mistake, which the bound's report says where nothing else proves it.
+    pub(crate) fn note_unchecked(&self, checked: Said) {
+        self.note(Noted {
+            unchecked: Some(checked),
+            ..Noted::default()
+        });
+    }
+
+    /// Add `noted` to what the search under way met.
+    pub(crate) fn note(&self, noted: Noted) {
+        self.underway.noted.borrow_mut().add(noted);
+    }
+
+    /// Put `noted` for what the search under way met, answering what stood before: a search begins with nothing noted, and what stood is of the one it is made inside of.
+    pub(crate) fn set_noted(&self, noted: Noted) -> Noted {
+        self.underway.noted.replace(noted)
     }
 
     /// Name the declarations a lowering could not read, and the modules one of them may have been a witness of. Their dependents are withheld from elaboration before the first item is checked, so a parse failure in one declaration reports as that declaration's and nothing else's; a goal such a witness may have answered is met as it is asked.

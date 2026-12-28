@@ -50,10 +50,29 @@ pub struct Refusal {
     flow: Option<u64>,
     /// What the report asks past what the search left, until it is made ([`Refusal::show`]): none where the bound was not searched.
     asks: Option<Box<Asks>>,
-    /// Whether its own search was denied a lemma the unit declares and refused ([`Refusal::denied`]).
-    denied: bool,
+    /// What its own search met that the report says beside the conclusion.
+    noted: Box<Noted>,
     /// Whether a stage of the search ran out of its cap, and the search went on past it.
     capped: bool,
+}
+
+/// What a search met on its way to a refusal that says nothing of the bound, and that its report has to say all the same.
+#[derive(Clone, Debug, Default)]
+pub struct Noted {
+    /// Whether it was denied a lemma the unit declares and refused ([`Refusal::denied`]).
+    pub denied: bool,
+    /// What the check said of the first proof the search wrote that it refused ([`Refusal::unchecked`]).
+    pub unchecked: Option<Said>,
+}
+
+impl Noted {
+    /// Add what `other` met, after what this one did.
+    pub fn add(&mut self, other: Noted) {
+        self.denied |= other.denied;
+        if self.unchecked.is_none() {
+            self.unchecked = other.unchecked;
+        }
+    }
 }
 
 /// What the report of a refused search asks that reading what the search left does not answer, held as [`Pending`](crate::Pending) holds any other report's: computing it where the search refuses would spend the budget the bound is judged on, for words that may never be read.
@@ -122,9 +141,38 @@ pub struct EqualCalls {
 }
 
 impl Conclusion {
-    /// What a proof written from the facts where the context stands comes to where its check refused it, saying `checked`.
-    fn of_unchecked(context: &Context, checked: Said) -> Self {
-        match context.call_in_two_equations() {
+    /// What a proof of `bound` written from `facts` where the context stands comes to where its check refused it, saying `checked`.
+    ///
+    /// Told as the limit on a call of the recursion being elaborated only where the bound leads to that call, itself or through a local a fact names beside one it does: a proof that fails beside two arms that say something of an unrelated call fails for a reason of its own.
+    fn of_unchecked(
+        context: &Context,
+        bound: &Term,
+        facts: &[(Origin, Reported)],
+        checked: Said,
+    ) -> Self {
+        let mut reached = zonk_solved_term_metas(context, bound)
+            .mentions()
+            .locals()
+            .copied()
+            .collect::<HashSet<_>>();
+        let mut unread = facts
+            .iter()
+            .map(|(_, stated)| zonk_solved_term_metas(context, stated.held()).mentions())
+            .collect::<Vec<_>>();
+        loop {
+            let before = unread.len();
+            unread.retain(|named| {
+                let leads = named.locals().any(|local| reached.contains(local));
+                if leads {
+                    reached.extend(named.locals().copied());
+                }
+                !leads
+            });
+            if unread.len() == before {
+                break;
+            }
+        }
+        match context.call_in_two_equations(&reached) {
             Some(call) => Conclusion::Recursive(call.into()),
             None => Conclusion::Rejected(checked),
         }
@@ -243,12 +291,39 @@ impl Refusal {
 
     /// Whether its own search was denied a lemma the unit declares and refused. The bound may be one that lemma proves, so what would report it restates the lemma's refusal and says nothing ([`Error::Poisoned`]).
     pub fn denied(&self) -> bool {
-        self.denied
+        self.noted.denied
     }
 
-    /// Say that its search was denied a refused lemma.
-    pub(super) fn leave_denied(&mut self) {
-        self.denied = true;
+    /// What the check said of the first proof it refused of those the search wrote on its way, one that carries a fact or the bound from one form to another, or a search made inside this one: the procedure's mistake. The search went on without it, so what it concluded stands beside this and not in its place.
+    pub fn unchecked(&self) -> Option<&Said> {
+        self.noted.unchecked.as_ref()
+    }
+
+    /// What the search this one was made inside of is told of it: what this one met, and a proof of its own that did not check.
+    pub(super) fn noted_outside(&self) -> Noted {
+        let mut noted = (*self.noted).clone();
+        if let Conclusion::Rejected(checked) = &self.conclusion {
+            noted.add(Noted {
+                unchecked: Some(checked.clone()),
+                ..Noted::default()
+            });
+        }
+
+        noted
+    }
+
+    /// Say what its search met, after what it says of itself.
+    pub fn leave_noted(&mut self, noted: Noted) {
+        self.noted.add(noted);
+    }
+
+    /// Whether a proof written from the facts was refused by its check. Where no value reaches the place the bound stands at, those facts may contradict each other, and the proof then fails for that and by no fault of the procedure's.
+    pub fn wrote_a_proof_refused(&self) -> bool {
+        self.noted.unchecked.is_some()
+            || matches!(
+                self.conclusion,
+                Conclusion::Rejected(_) | Conclusion::Recursive(_)
+            )
     }
 
     /// Say that a stage of its search ran out of its cap.
@@ -317,6 +392,7 @@ impl Refusal {
             && self.conjunct.is_none()
             && !matches!(self.again, Some(Again::RanOut(_)))
             && self.stopped.is_none()
+            && self.noted.unchecked.is_none()
     }
 
     /// This refusal, of a search whose budget ran out before every fact was read: the values found without them are told of nothing.
@@ -348,9 +424,9 @@ impl Refusal {
     }
 
     /// [`Refusal::rejected`], of a proof written from the facts where the context stands, which may be refused for what no proof there can do yet ([`Conclusion::Recursive`]).
-    pub(super) fn unchecked(context: &Context, checked: Said) -> Self {
+    pub(super) fn of_unchecked(context: &Context, bound: &Term, checked: Said) -> Self {
         Refusal {
-            conclusion: Conclusion::of_unchecked(context, checked),
+            conclusion: Conclusion::of_unchecked(context, bound, &[], checked),
             ..Refusal::default()
         }
     }
@@ -708,6 +784,7 @@ impl Refusal {
     /// The refusal of a search over `facts`, read over `atoms`, that ended in `outcome` where the context stands, `passed` being the statements the reader passed over that mention a local the bound does.
     pub(super) fn of(
         context: &mut Context,
+        bound: &Term,
         facts: &Facts,
         atoms: &Atoms,
         outcome: SearchOutcome,
@@ -721,7 +798,9 @@ impl Refusal {
             SearchOutcome::Counterexample(None) => Conclusion::Undecided,
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
             SearchOutcome::Unwritten => Conclusion::Unwritten,
-            SearchOutcome::Rejected(checked) => Conclusion::of_unchecked(context, checked),
+            SearchOutcome::Rejected(checked) => {
+                Conclusion::of_unchecked(context, bound, &considered(facts), checked)
+            }
         };
         let spelled = facts
             .spelled()

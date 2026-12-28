@@ -553,10 +553,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating("the lemmas a proof would use are not in scope here");
         }
         Conclusion::Rejected(checked) => {
-            said.stating("a proof was found and did not check");
-            // One fact: what the check said, its own facts beneath its tag.
-            said.stating(checked);
-            said.stating(DEFECT_LINE);
+            unchecked_said(said, checked);
         }
         Conclusion::Recursive(call) => {
             said.stating("two arms here test a call of a function still being defined");
@@ -596,9 +593,21 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         said.stating("the search was run again with what is tested around the bound");
         said.stating(format_args!("that one ran out of its {allowance} units"));
     }
+    if let Some(checked) = refusal.unchecked()
+        && !matches!(refusal.conclusion(), Conclusion::Rejected(_))
+    {
+        unchecked_said(said, checked);
+    }
     if let Some(stopped) = refusal.stopped() {
         stopped_stated(said, stopped, spelling);
     }
+}
+
+/// What a report says of a proof the search wrote and its check refused, `checked` being what the check said: one fact, its own facts beneath its tag.
+fn unchecked_said(said: &mut Said, checked: &Said) {
+    said.stating("a proof was found and did not check");
+    said.stating(checked);
+    said.stating(DEFECT_LINE);
 }
 
 /// What a report says beside a bound that holds: the facts in scope it follows from, under the heading a refusal that wrote a proof gives them. A bound that holds by reduction alone, with no fact in scope, says nothing beside the fit that proves it.

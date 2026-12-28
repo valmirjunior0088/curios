@@ -34,13 +34,13 @@
 //!
 //! A proof a later condition holds is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), so the condition stands by itself. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well.
 //!
-//! **It answers a proof or leaves the refusal as it was found.** So does what does not check, and what names a member of the recursion it is asked in. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
+//! **It answers a proof or leaves the refusal as it was found.** So does what names a member of the recursion it is asked in, and what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
         Again, Carried, Entailed, Equation, OneArm, Part, REWRITES, Stated, Trivial, case_of,
-        eliminate, entail, equation_of, one_arm, qed, reflexivity_of, rewritten, stated,
-        trivially_inhabited, unfoldings,
+        eliminate, entail, equation_of, one_arm, qed, reflexivity_of, rewritten, stated, submit,
+        submit_function, trivially_inhabited, unfoldings,
     },
     crate::{
         Context, Error, HeldFrames, Mode, PartAtType, children, elaborate, is_prop, reduce_with,
@@ -878,11 +878,9 @@ impl<'f> Hypotheses<'f> {
             return Ok(None);
         }
         context.truncate_checked(self.recorded);
-        let checked = context
-            .with_oracle(|context| elaborate(context, &embed(&function), Mode::Infer))
-            .probed()?;
+        let checked = submit_function(context, &embed(&function))?;
 
-        Ok(checked.map(|(function, _)| {
+        Ok(checked.map(|function| {
             Term::apply(
                 zonk_solved_term_metas(context, &function),
                 kept.into_iter().map(|parameter| parameter.argument),
@@ -1015,6 +1013,19 @@ fn read_part(
         .induct_decl(&side.name)
         .expect("a constructed value's family is declared");
     let several = decl.constructor_order().count() > 1;
+    let payload = decl
+        .constructor(&side.tag)
+        .expect("a constructed value's constructor is its family's")
+        .open(&side.params);
+    // The function that reads the part has one type for it, whatever stands beside it.
+    if payload
+        .entry_type(place)
+        .expect("a part stands at a place of its payload")
+        .reach()
+        > 0
+    {
+        return Ok(None);
+    }
     let marks = decl
         .payload_plicities(&side.tag)
         .expect("a constructed value's constructor is its family's");
@@ -1043,7 +1054,7 @@ fn read_part(
     let turned = Lowered::apply(super::global(equality.sym), [embed(&fact.proof)]);
     let congruence = Lowered::apply(super::global(equality.cong), [read, turned]);
 
-    proved_as(context, statement, congruence)
+    submit(context, &congruence, statement)
 }
 
 /// Whether `proof` is one of `statement` where the context stands, with nothing it solves kept: what a proof that stands in an arm of a term's own is asked before it is handed to a function applied outside that arm.

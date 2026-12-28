@@ -3,10 +3,10 @@ mod tests;
 
 use {
     super::{
-        BirthTelescope, Conclusion, Context, Error, GoalReport, Opened, ReaderScope, Suggestions,
-        Underivable, callee, goal_shown, is_proof_in, reached_by_name, read_through_unnamed,
-        reduce_with, reduces_to_false, settle_qualities, slot_of, states_a_told_fact,
-        suggest_candidates, written,
+        BirthTelescope, Context, Error, GoalReport, Opened, ReaderScope, Suggestions, Underivable,
+        callee, goal_shown, is_proof_in, reached_by_name, read_through_unnamed, reduce_with,
+        reduces_to_false, settle_qualities, slot_of, states_a_told_fact, suggest_candidates,
+        written,
     },
     crate::{Refusal, Reported},
     curios_common::recurse,
@@ -290,13 +290,9 @@ impl<'a> Zonk<'a> {
                 // Minted in an arm no value reaches — one its scrutinee's indices rule out, or one a guard says is never taken, which was asked where the bound was given up — the hole is one no value reaches, which the report says beside it: the arm closed before this walk.
                 let dead = entry.frames().dead_arm().or(entry.dead_arm());
                 // The guards there may contradict each other, and a proof written from them then fails its check for that and by no fault of the compiler's, which is all its refusal would say.
-                let refusal = entry.refusal().filter(|refusal| {
-                    dead.is_none()
-                        || !matches!(
-                            refusal.conclusion(),
-                            Conclusion::Rejected(_) | Conclusion::Recursive(_)
-                        )
-                });
+                let refusal = entry
+                    .refusal()
+                    .filter(|refusal| dead.is_none() || !refusal.wrote_a_proof_refused());
                 let unsolved = match entry.proposition() {
                     true => Error::undischarged_bound(
                         slot,
