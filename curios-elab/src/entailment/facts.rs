@@ -208,7 +208,7 @@ pub struct Facts {
     unread: Vec<(Origin, Term)>,
     /// What the scope states that the reader passed over: no decision, no empty proposition and no equation at a carrier. Kept whatever its sort, which is asked only of a refusal's ([`Facts::passed`]), so a proof pays nothing for it.
     passed: Vec<(Origin, Term)>,
-    /// What the scope states that is read last ([`disequalities`]).
+    /// What the scope states that is read once the facts and their products have settled nothing ([`disequalities`]).
     kept: Vec<Kept>,
     /// What the scope states of one of two decisions, read after everything else ([`disjunctions`]).
     one_of: Vec<OneOf>,

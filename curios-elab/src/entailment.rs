@@ -1201,7 +1201,7 @@ fn sought(
             }
         }
     };
-    // Last of all, the values a decision chooses, `Nat/min(a, b)` among them: a split a value, so asked of nothing the stages above prove.
+    // After every other stage over these facts, the values a decision chooses, `Nat/min(a, b)` among them: a split a value, so asked of nothing the stages above prove.
     let searched = match searched {
         Err(SearchOutcome::Counterexample(found))
             if choices(context, atoms, &mut facts, target)? =>
