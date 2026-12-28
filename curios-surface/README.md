@@ -10,6 +10,8 @@ Curios as written: where a unit's modules lie in files and the reading of each (
 
 **Rationale.** They answer different questions — what is this name, where do its bytes live — and only the first exists in every product: the browser has mounts and no directories.
 
+**Rejected.** A crate of its own for finding and reading a unit's files, which parts a source from the tree it is read into and from the few words a manifest says of its unit: how a unit's modules lie in files is a rule of the written language ([Modules](../documentation/language.md#modules)), and this crate implements the written language. Leaving it with the lowering, which makes whoever only reads files depend on a stage.
+
 ### A root's modules are beside it, a module's in its stem directory
 
 **Decision.** `mod x` declared in a namespace's header resolves to `x.crs` in that namespace's directory. A unit's root — a library's `lib.crs`, a program's entry, a file checked as a module of its own — has the directory it sits in as its namespace's, and every module below it its stem directory: `mod util` in `<dir>/main.crs` reads `<dir>/util.crs`, and `util`'s own children read from `<dir>/util/` (`RootSource::namespace_of`). Every root keeps its stem out of every name: `main` is spelling, and the qualifier is `/util`. Roots that sit in one directory share it, and a file two units' `mod` chains reach is refused before elaboration, naming both (`curios-package`'s `layout` module). No two modules of a unit keep their own modules in one directory, each directory taken as what it resolves to: the second to read from it is refused, naming both (`RootSource::kept_apart`), where a directory linked once is followed and one file may be two modules.
