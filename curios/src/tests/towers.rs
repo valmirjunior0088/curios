@@ -223,25 +223,34 @@ fn a_fold_over_a_sixty_line_doubled_list_is_refused_for_its_budget() {
     assert!(refusal.contains("budget spent"), "{refusal}");
 }
 
-/// A closed call whose value shares its parts is compiled in its size. The optimizer asks of each value that it would write out whether a description stands in it, and a tree of sixty-four levels that each hold the one below twice has 2⁶⁴ paths to ask along and sixty-four parts: built by a recursion and matched once, and written a line a level and handed to a recursion beside a value the program reads as it runs.
+/// A closed call whose value shares its parts is compiled in its size. The optimizer asks of each value that it would write out whether a description stands in it, and a tree of sixty-four levels that each hold the one below twice has 2⁶⁴ paths to ask along and sixty-four parts: built by a recursion and matched once, built so and handed to a recursion beside a value the program reads as it runs, which each stage past the optimizer then holds, and written a line a level and handed on alike.
 #[test]
 fn a_closed_value_of_shared_parts_compiles_in_its_size() {
     let tree = "use /std/{Nat, List, Io, Proc, print}
         induct Tree: pub Type | leaf() | node(left: Tree, right: Tree) end
-        let first(tree: Tree) -> Nat => match tree | leaf() => 0 | node(_, _) => 1 end;";
+        let first(tree: Tree) -> Nat => match tree | leaf() => 0 | node(_, _) => 1 end;
+        let tower(n: Nat) -> Tree =>
+            match n | 0 => Tree/leaf() | k + 1 => let below = tower(k); Tree/node(below, below) end;
+        let walk(tree: Tree, n: Nat) -> Nat =>
+            match n | 0 => first(tree) | m + 1 => walk(tree, m) end;";
 
     let built = format!(
         "{tree}
-        let tower(n: Nat) -> Tree =>
-            match n | 0 => Tree/leaf() | k + 1 => let below = tower(k); Tree/node(below, below) end;
         print(Nat/to_str(first(tower(64))))"
     );
     assert_eq!(run(&built), b"1");
 
+    let handed = format!(
+        "{tree}
+        let entry() -> Io({{}}) =>
+            let arguments = Proc/args()!;
+            print(Nat/to_str(walk(tower(64), List/length(arguments))));
+        entry()"
+    );
+    assert_eq!(run(&handed), b"1");
+
     let mut written = format!(
         "{tree}
-        let walk(tree: Tree, n: Nat) -> Nat =>
-            match n | 0 => first(tree) | m + 1 => walk(tree, m) end;
         let entry() -> Io({{}}) =>
             let arguments = Proc/args()!;
             let tree0 = Tree/leaf();\n"

@@ -1,23 +1,23 @@
 //! Materializing a runtime value back into arena statements.
 //!
-//! A leaf value interns as a [`Constant`] and needs no statement; a list, product, or constructor materializes its already-reified fields into a `Let` binding the corresponding construction right-hand side, appended to `out` in dependency order for the caller to splice ahead of the candidate. A closure result materializes as a deep copy of its function with its reified captures wired in, bound by a `Functions` statement — what makes the runtime-args `Fmt` collapse reachable.
+//! A leaf value interns as a [`Constant`] and needs no statement; a list, product, or constructor materializes its already-reified fields into a `Let` binding the corresponding construction right-hand side, appended to `out` in dependency order for the caller to splice ahead of the candidate. A part the value holds more than once is written once and named at each place that holds it, as the evaluator holds it: written once for each path to it, a value built by doubling would be as large as its tree. A closure result materializes as a deep copy of its function with its reified captures wired in, bound by a `Functions` statement — what makes the runtime-args `Fmt` collapse reachable.
 
 #[cfg(test)]
 mod tests;
 
 use {
-    super::{Bail, Closure, ReifyBudget, Value, deep_copy_function},
+    super::{Bail, Closure, Part, ReifyBudget, Value, deep_copy_function},
     crate::{
         Atom, BlockId, Constant, FunctionId, Module, Rhs, SequenceOp, Statement, StatementId,
         ValueId, control_blocks,
     },
     std::{
-        collections::{BTreeMap, BTreeSet, HashMap},
+        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         rc::Rc,
     },
 };
 
-/// Check that `value` can fully materialize — the same budget charges and closure gates as [`reify`], with no module mutation — so a failed reification never strands half-emitted statements in the arena.
+/// Check that `value` can fully materialize — the same budget charges and closure gates as [`reify`], with no module mutation — so a failed reification never strands half-emitted statements in the arena. A part met again is charged as [`reify`] charges it, one node for the operand that names it.
 pub fn reify_check(
     module: &Module,
     value: &Value,
@@ -31,7 +31,14 @@ pub fn reify_check(
         }
         return Ok(());
     }
-    match value {
+    let part = value.constructed();
+    if part
+        .as_ref()
+        .is_some_and(|part| scope.probed.contains(part))
+    {
+        return Ok(());
+    }
+    let fits: Result<(), Bail> = match value {
         Value::List(elements) => {
             budget.payload(elements.len())?;
             for element in elements.elements().iter() {
@@ -73,7 +80,11 @@ pub fn reify_check(
             Ok(())
         }
         _ => Ok(()),
-    }
+    };
+    fits?;
+    scope.probed.extend(part);
+
+    Ok(())
 }
 
 /// [`reify_check`] over a list of values.
@@ -106,7 +117,11 @@ pub fn reify(
         return Ok(Atom::Constant(module.intern_constant(constant)));
     }
 
-    match value {
+    let part = value.constructed();
+    if let Some(&written) = part.as_ref().and_then(|part| scope.written.get(part)) {
+        return Ok(written);
+    }
+    let atom = match value {
         Value::List(elements) => {
             budget.payload(elements.len())?;
             let operands = reify_all(module, &elements.elements(), budget, out, scope)?;
@@ -150,7 +165,12 @@ pub fn reify(
         | Value::Flt(_)
         | Value::Handle(_)
         | Value::Bytes(_) => unreachable!("leaf values are reified through `as_constant`"),
+    }?;
+    if let Some(part) = part {
+        scope.written.insert(part, atom);
     }
+
+    Ok(atom)
 }
 
 /// Materialize a closure: reify each captured value to an atom (nesting captured closures), then deep-copy the closure's function with those atoms substituted for its free values, introduced by a `Functions` statement. A free value the captures do not cover is a top-level identity kept verbatim.
@@ -235,11 +255,17 @@ type Specialization = (FunctionId, Vec<(ValueId, Atom)>);
 /// The first three facts are stable while a pass reifies -- it only appends, and the item list is rebuilt afterwards -- so each is computed once per pass rather than per closure, where the item-bound set would walk every item and the copy weight the whole region, each on the probe *and* again on the real run: thousands of full walks per round on a combinator-heavy module.
 ///
 /// The two memos are the exception. Reifying a closure deep-copies its whole region, and the same specialization is reached along two independent axes: within one replacement, because a combinator names a sub-parser twice (`alt(a, a)`), and across replacements, because many definitions name one shared sub-parser. Without [`ReifyScope::local`] the first axis costs `2^depth` copies where it costs one per level with it, and without [`ReifyScope::shared`] the second costs a copy per referencing definition. Only the first is unconditionally safe to reuse, which is what [`ReifyScope::reusable`] arbitrates.
+///
+/// What a construction writes is remembered beside them, for one replacement alone: by the probe as counted and by the real run as the atom that names it. A part is told by its allocation, which the value being replaced holds for as long as its replacement is made and which the next may be given anew.
 pub struct ReifyScope {
     item_bound: Option<BTreeSet<FunctionId>>,
     /// The values top-level items bind, computed on first use like [`ReifyScope::item_bound`]. See [`ReifyScope::free_values_settled`].
     item_values: Option<BTreeSet<ValueId>>,
     regions: Regions,
+    /// The parts of this replacement's values the probe has counted.
+    probed: HashSet<Part>,
+    /// The parts of this replacement's values that are written, each with the atom naming it.
+    written: HashMap<Part, Atom>,
     local: HashMap<Specialization, Atom>,
     shared: HashMap<Specialization, (Atom, usize)>,
     position: Option<usize>,
@@ -264,6 +290,8 @@ impl ReifyScope {
             item_bound: None,
             item_values: None,
             regions: Regions::default(),
+            probed: HashSet::new(),
+            written: HashMap::new(),
             local: HashMap::new(),
             shared: HashMap::new(),
             position: None,
@@ -276,7 +304,7 @@ impl ReifyScope {
         }
     }
 
-    /// Drop the previous replacement's copies before reifying the next one's value.
+    /// Drop the previous replacement's parts and copies before reifying the next one's value.
     ///
     /// The memo dropped here is one replacement's: its copies may be bound in the candidate's own block, which need not dominate the next candidate. A copy bound ahead of an item is kept past it, with where it stands ([`ReifyScope::reusable`]). The pass-stable facts above are untouched. `owner` is the block the candidate stands in, which [`ReifyScope::escapes_knot`] reads; `candidate` the function whose call it folds where its replacement holds a description, which [`ReifyScope::reaches_candidate`] reads; and `named` the functions the candidate names where its replacement holds one, which [`ReifyScope::in_scope`] reads.
     pub fn begin_replacement(
@@ -286,6 +314,8 @@ impl ReifyScope {
         candidate: Option<FunctionId>,
         named: BTreeSet<FunctionId>,
     ) {
+        self.probed.clear();
+        self.written.clear();
         self.local.clear();
         self.position = position;
         self.owner = owner;

@@ -271,7 +271,7 @@ fn apply(module: &mut Module, plans: Vec<Result<Planned, Bail>>) -> (usize, usiz
         }
         let mut spliced = Vec::new();
         let mut budget = ReifyBudget::within(reify_pool);
-        // The probe above shares nothing, so it charges at least what this run will; the memos only ever remove copies from under a gate that already fit without them.
+        // The probe above shares the parts this run shares and none of its copies, so it charges at least what this run will; the memos of copies only ever remove one from under a gate that already fit without them.
         let rhs = match plan.kind {
             Kind::Value(value) => {
                 match reify(module, &value, &mut budget, &mut spliced, &mut scope) {

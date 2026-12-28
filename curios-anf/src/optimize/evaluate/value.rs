@@ -115,7 +115,7 @@ impl ListWindow {
 
 /// What a walk over a value tells one shared part of it from another by: its allocation, and the window of it that is read, which is empty for a part read whole. The value walked holds every allocation it reaches, so an address names one part for as long as the walk runs.
 #[derive(PartialEq, Eq, Hash)]
-struct Part {
+pub struct Part {
     allocation: *const (),
     start: usize,
     len: usize,
@@ -140,6 +140,23 @@ impl Part {
 }
 
 impl Value {
+    /// The part this value is, where a construction writes it: a list, a product or a variant value, whose allocation is made with its schema and never handed to another. `None` for a leaf, which is a constant, and for a closure, which is told by what it copies ([`ReifyScope`](super::ReifyScope)).
+    pub fn constructed(&self) -> Option<Part> {
+        match self {
+            Value::List(items) => Some(Part::window(items)),
+            Value::Product(_, fields) | Value::Construct(_, fields) => Some(Part::whole(fields)),
+            Value::Unit
+            | Value::Bool(_)
+            | Value::Nat(_)
+            | Value::Byte(_)
+            | Value::Int(_)
+            | Value::Flt(_)
+            | Value::Handle(_)
+            | Value::Bytes(_)
+            | Value::Closure(_) => None,
+        }
+    }
+
     /// Whether this value holds an erased description anywhere — a closure stamped at its birth by erasure's `thunk` or `description`, directly or through captures and containers. A replacement holding one reifies a closure over nothing its candidate names as that function (`ReifyScope::in_scope`), and declines a copy that leads back to its candidate's function (`ReifyScope::reaches_candidate`): what a description runs after its performance is the program's own code, which a copy would carry into the next round.
     ///
     /// **A shared part is walked once.** The evaluator shares what it builds, so a value has as many paths through its parts as its tree has branches, where its parts are as few as the steps that built it.
