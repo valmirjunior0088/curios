@@ -1,0 +1,28 @@
+-- `Str/graphemes` beside the step to one cluster's end, `Str/At/try_next_grapheme`: two walks over one set of rules, held to one answer. What the rules say is held by the database's cases, in `curios-prelude`'s `every_conformance_case_segments_through_the_library_as_the_database_states`.
+use /std/{Str, Char, List, Bool, Test}
+
+-- The clusters of `s`, each found by a step from where the one before it ended.
+let stepped(s: Str) -> List(Str) =>
+    Str/At/forward(
+        (_: Str/At(s)) => List(Str),
+        (p, again) =>
+            match Str/At/try_next_grapheme(s, p)
+            | none() => []
+            | some(cluster) =>
+                [Str/between(s, p, cluster.past), ..again(cluster.past, cluster.progress)]
+            end,
+        Str/At/start(s));
+
+-- One character for each thing the rules tell apart: a letter, the two line breaks, a control, a mark, ZWJ, a regional indicator, a prepended sign, a spacing mark, the five Hangul classes, an emoji, and an Indic consonant and linker.
+let kinds: List(Char) =
+    ['a', '\r', '\n', '\u{1}', '\u{301}', '\u{200D}', '\u{1F1EB}', '\u{600}', '\u{903}', '\u{1100}',
+        '\u{1161}', '\u{11A8}', '\u{AC00}', '\u{AC01}', '\u{1F468}', '\u{915}', '\u{94D}'];
+
+-- Each of `texts` with each kind of character after it.
+let followed(texts: List(Str)) -> List(Str) =>
+    List/flatten(List/map(texts, (s) => List/map(kinds, (c) => Str/concat(s, Str/of_char(c)))));
+
+-- Every text of three characters, one of each kind at each place: the texts the two walks cut apart are the failure.
+test the_clusters_of_a_text_are_the_steps_through_it =>
+    let texts = followed(followed(followed([""])));
+    Test/equal(List/filter(texts, (s) => Bool/not(Str/graphemes(s) == stepped(s))), []);

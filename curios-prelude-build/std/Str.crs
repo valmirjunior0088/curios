@@ -14,6 +14,9 @@ pub use Valid/{let Valid}
 pub mod At
 pub use At/{let At}
 
+-- The rules of UAX #29 that decide where an extended grapheme cluster ends, which a step to a cluster's end and the walk through all of them read.
+mod grapheme
+
 -- The walks a search makes: a character a predicate accepts, and a needle's first occurrence, found as bytes.
 mod search
 use search/{seek, occurrence, first_occurrence, back_over}
@@ -38,6 +41,7 @@ use /std/{Char, Nat, Byte, Bytes, Bool, List, Option, Result, Eq, Show, Spell, O
     prove}
 use /std/ops/{Cmp, Ord, Eql}
 use /std/Bool/{Holds}
+use /std/Char/{GraphemeBreak}
 
 --- Text: bytes certified as UTF-8.
 pub struct Str: pub Type {
@@ -156,19 +160,56 @@ pub let after(s: Str, at: At(s)) -> Str =>
 
 --- The text from `from` to `to`, cut in O(1): what lies before `to` in the text after `from`.
 pub let between(s: Str, from: At(s), to: At(s), @ordered: Holds(from.offset <= to.offset)) -> Str =>
-    before(after(s, from), At/to_after(s, from, to, @ordered));
+    let count = to.offset - from.offset;
+    let within: Holds(from.offset + count <= Bytes/length(s.bytes)) = prove();
+    Str {
+        bytes = Bytes/slice(s.bytes, from.offset, count, @within),
+        @valid =
+            match Bytes/drop/window(s.bytes, from.offset, count, @within)
+            | refl() => before(after(s, from), At/to_after(s, from, to, @ordered)).valid
+            end };
 
+-- One walk over the characters, which carries where the cluster in hand began: walked cluster by cluster, each character that opens one would be read twice and its class asked twice, as the end of the cluster before it and as its own beginning. So this loop and `At/next_grapheme`'s stand side by side over the rules they share; one under both would hand what is left of the walk to each cluster as a function.
 --- `s` as its extended grapheme clusters, in order: what a reader sees as its characters, each a letter with its marks, an emoji sequence or a flag as one, by the boundaries of [`At/next_grapheme`].
 pub let graphemes(s: Str) -> List(Str) =>
-    At/forward(
-        (_: At(s)) => List(Str),
-        (p, again) =>
-            match At/try_next_grapheme(s, p)
-            | none() => []
-            | some(cluster) =>
-                [between(s, p, cluster.past), ..again(cluster.past, cluster.progress)]
-            end,
-        At/start(s));
+    match At/try_next(s, At/start(s))
+    | none() => []
+    | some(first) =>
+        let opening = GraphemeBreak/of(first.char);
+        At/forward(
+            (p: At(s)) =>
+                (
+                    from: At(s),
+                    before: GraphemeBreak,
+                    run: grapheme/Run,
+                    @beyond: Holds(from.offset < p.offset),
+                ) -> List(Str),
+            (p, again) =>
+                (from, before, run, @beyond) =>
+                    match At/try_next(s, p)
+                    | none() => [between(s, from, p)]
+                    | some(step) =>
+                        let class = GraphemeBreak/of(step.char);
+                        match grapheme/breaks(before, step.char, class, run)
+                        | true =>
+                            [
+                                between(s, from, p),
+                                ..again(step.past, step.progress)(
+                                    p,
+                                    class,
+                                    grapheme/opening(step.char, class))]
+                        | false =>
+                            again(step.past, step.progress)(
+                                from,
+                                class,
+                                grapheme/after(run, step.char, class))
+                        end
+                    end,
+            first.past)(
+            At/start(s),
+            opening,
+            grapheme/opening(first.char, opening))
+    end;
 
 --- The concatenation, in order.
 pub let flatten(parts: List(Str)) -> Str =>

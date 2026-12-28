@@ -5,4 +5,6 @@ mod str
 
 mod decomposition
 
+mod graphemes
+
 mod normalization
