@@ -2012,6 +2012,77 @@ fn a_guard_past_the_first_reading_still_states_its_bound() {
     }
 }
 
+/// A bound that equates a decision with what computes to a truth value is read as that decision, stated by a guard once computed, by a conjunct, or by none and proved by the search; and as it is written, where that is what the guard states. Its neighbour at the other truth value, or past what the guard says, is refused.
+#[test]
+fn a_bound_over_what_computes_to_a_truth_value_is_read_as_its_decision() {
+    let program = |guard: &str, bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq, print, prove}
+            use /std/Bool/{Holds}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let odd(n: Nat) -> Bool => match n | 0 => false | k + 1 => Bool/not(odd(k)) end;
+            let yes(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
+            let both(n: Nat, rounds: Nat) -> Bool => match slow(rounds) | 0 => n < 9 && odd(n) | _ + 1 => false end;
+            let equated(n: Nat, rounds: Nat) -> Bool => match slow(rounds) | 0 => odd(n) == yes(0) && n < 9 | _ + 1 => false end;
+            let apart(n: Nat, rounds: Nat) -> Bool => match slow(rounds) | 0 => odd(n) == yes(1) && n < 9 | _ + 1 => false end;
+            let f(n: Nat) -> Nat => match ${guard} | true => let _: ${bound} = prove(); 0 | false => 1 end;
+            print("ok")
+            "#,
+            guard,
+            bound
+        )
+    };
+
+    for (guard, bound, neighbour) in [
+        ("both(n, 3)", "Eq()(odd(n), yes(0))", "Eq()(odd(n), yes(1))"),
+        (
+            "both(n, 20000)",
+            "Eq()(odd(n), yes(0))",
+            "Eq()(odd(n), yes(1))",
+        ),
+        (
+            "n < 5 && odd(n)",
+            "Holds(odd(n) == yes(0))",
+            "Holds(odd(n) == yes(1))",
+        ),
+        ("n < 9", "Eq()(n < 10, yes(0))", "Eq()(n < 8, yes(0))"),
+        ("9 < n", "Eq()(n < 10, yes(1))", "Eq()(n < 11, yes(1))"),
+        // What the guard states is the bound whole, and neither of what it is read as.
+        (
+            "equated(n, 3)",
+            "Holds(odd(n) == yes(0))",
+            "Holds(odd(n) == yes(1))",
+        ),
+        (
+            "equated(n, 20000)",
+            "Holds(odd(n) == yes(0))",
+            "Holds(odd(n) == yes(1))",
+        ),
+        (
+            "odd(n) == yes(0) && n < 9",
+            "Holds(odd(n) == yes(0))",
+            "Holds(odd(n) == yes(1))",
+        ),
+        (
+            "apart(n, 3)",
+            "Holds(odd(n) == yes(1))",
+            "Holds(odd(n) == yes(0))",
+        ),
+    ] {
+        assert_eq!(
+            typecheck(&program(guard, bound)),
+            Ok(()),
+            "`{bound}` under `{guard}`"
+        );
+        let refusal = error(&program(guard, neighbour));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{neighbour}` under `{guard}`: {refusal}"
+        );
+    }
+}
+
 /// The search for a bound that turns on facts of two sides is on a budget of its own, and the check of what it finds is on its declaration's: a declaration that holds more such bounds than it can pay for is refused as it is elaborated.
 #[test]
 fn a_declaration_pays_for_the_check_of_every_proof_it_is_given() {
@@ -3760,6 +3831,13 @@ fn a_bound_follows_from_the_facts_of_two_arms_together() {
             "let f(@T: Type, use Eql(T), use Eql/Lawful(T), g: (Nat) -> Option(T), n: Nat, b: T, c: T, xs: List(Nat), u: {Nat, Nat}, e: Eq()(u.1, List/length(xs) + 1)) -> Nat => match e | refl() => match pick(g(n), b) | false => 0 | true => match g(n) | none() => 0 | some(a) => ASKED end end end",
             "let _: Eq()(a, b) = prove(); 1",
             "let _: Eq()(a, c) = prove(); 1",
+        ),
+        // The bound is asked again as it is written, though it is `a` once its arms are computed.
+        (
+            "use /std/{Option} let yes(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end; let held(o: Option(Bool)) -> Bool => match o | some(x) => x == yes(0) | none() => false end;",
+            "let f(g: (Nat) -> Option(Bool), n: Nat, xs: List(Nat), u: {Nat, Nat}, e: Eq()(u.1, List/length(xs) + 1)) -> Nat => match e | refl() => match held(g(n)) | false => 0 | true => match g(n) | none() => 0 | some(a) => ASKED end end end",
+            "told(a == yes(0))",
+            "told(a == yes(1))",
         ),
     ] {
         typecheck(&program(items, body, holds))

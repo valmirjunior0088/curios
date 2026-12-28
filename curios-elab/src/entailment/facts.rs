@@ -2992,15 +2992,41 @@ fn disjoins(term: &Term) -> Option<[&Term; 2]> {
 /// `reduced`, a decision's reduct, as what it states is read off it: past every call reduction kept, and where that is a match on a truth value, with each arm that opens to a value as that value ([`value_of`]). So `Bool/xor(c, true)`, whose arms are `Bool/not(true)` and `true`, is read as the negation of `c` it is.
 fn read_as(context: &mut Context, reduced: &Term) -> Result<Term, Error> {
     let unfolded = unfolded_with(context, reduced)?;
-    let Subterm::Match(match_) = &*unfolded else {
-        return Ok(unfolded);
+
+    with_arms(context, unfolded, value_of)
+}
+
+/// `reduced`, a bound's decision's reduct, with each arm that computes to a truth value as that value ([`computed_value_of`]), where that makes an operator of a match no operator is read in: `a == yes(0)`, whose arms are `yes(0)` and `Bool/not(yes(0))`, is `a && true` where `yes(0)` is `true`. `None` where it makes none, or one is read in it already.
+///
+/// **Asked of a bound and of no fact.** A bound is read where its proof is asked for and pays for its own arms, where a fact is read at every bound in its scope.
+pub fn with_arms_computed(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Error> {
+    let operates = |term: &Term| {
+        conjoins(term).is_some() || disjoins(term).is_some() || negation_of(term).is_some()
+    };
+    let read = read_as(context, reduced)?;
+    if operates(&read) {
+        return Ok(None);
+    }
+    let computed = with_arms(context, read, computed_value_of)?;
+
+    Ok(operates(&computed).then_some(computed))
+}
+
+/// `term` with each arm `value_of` answers for as the value it answers, where it is a match on a truth value.
+fn with_arms(
+    context: &mut Context,
+    term: Term,
+    value_of: fn(&mut Context, &Term) -> Result<Option<bool>, Error>,
+) -> Result<Term, Error> {
+    let Subterm::Match(match_) = &*term else {
+        return Ok(term);
     };
     let Cases::Bool {
         false_case,
         true_case,
     } = &match_.cases
     else {
-        return Ok(unfolded);
+        return Ok(term);
     };
     let read = |context: &mut Context, arm: &Term| {
         Ok::<_, Error>(match value_of(context, arm)? {
@@ -3043,6 +3069,16 @@ fn value_of(context: &mut Context, arm: &Term) -> Result<Option<bool>, Error> {
         }
     }
     Ok(None)
+}
+
+/// The truth value `arm` computes to on what a guard may spend the first time it is read, apart from the declaration's budget; `None` where it computes to none, or takes more.
+fn computed_value_of(context: &mut Context, arm: &Term) -> Result<Option<bool>, Error> {
+    let allowance = context.first_allowance();
+    match context.aside(allowance, |context| reduce_with(context, arm)) {
+        Ok(reduct) => Ok(reduct.as_bool()),
+        Err(error) if error.is_exhausted() => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// The scrutinee of a match on a truth value and its arms, at `false` and at `true`.

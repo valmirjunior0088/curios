@@ -21,6 +21,7 @@
 //! - A term equal to itself, `Holds(a == a)`, by the one `==` its own comes to, as `a.one == a.one` is where the type holds one field, where nothing above proves it ([`by_its_part`]), and then by a law of the recursion being elaborated ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give, or a part's law, is taken ahead of it.
 //! - An equation whose two sides convert with nothing solved, at any type, by `Eq/refl()`, where nothing above proves it ([`asked_last`]). One whose sides are one as written never comes here: it is the fill's.
 //! - Any of these that no fact read as its arm holds it proves, from the facts of the arms as hypotheses, the proof a function of them applied where the bound stands ([`from_hypotheses`]).
+//! - A match on a truth value that is one of the operators once its arms are computed, `a == yes(0)` where `yes(0)` is `true`, as that operator, where nothing above proves it ([`by_its_arms`]).
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]). A side that is a match saying `||` or `Bool/not` is read as the operator.
 //!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
@@ -331,7 +332,7 @@ fn entailed(
     entailed
 }
 
-/// `entailed`, what a search for `bound` came to, or where that was a refusal what asking the bound again with the facts of its arms as hypotheses makes of it ([`from_hypotheses`]): a proof, or the refusal with what the asking came to.
+/// `entailed`, what a search for `bound` came to, or where that was a refusal what asking the bound again with the facts of its arms as hypotheses makes of it ([`from_hypotheses`]), and then with its own arms computed ([`by_its_arms`]): a proof, or the refusal with what the first of the two came to.
 ///
 /// A search that ran out of its cap is refused for what it costs, and is not made again. A conjunct's refusal has been asked again as that conjunct, and its conjunction is refused with it; a decision's says nothing of the equation it was asked for, which a fact may state.
 fn asked_again(
@@ -350,8 +351,64 @@ fn asked_again(
             None => {}
         }
     }
+    // Not within an asking of its own, which has more to ask of the bound as it stands on the same allowance: what the bound is read as is asked again itself.
+    if let Entailed::Refused(refusal) = &mut entailed
+        && !context.entailing()
+        && !context.asking_again()
+    {
+        match by_its_arms(context, bound)? {
+            Some(Entailed::Proved(proof)) => return Ok(Entailed::Proved(proof)),
+            // The bound may follow all the same, so its refusal says so.
+            Some(Entailed::Refused(computed)) => {
+                if let Some(again @ Again::RanOut(_)) = computed.again() {
+                    refusal.asked_again(again);
+                }
+            }
+            None => {}
+        }
+    }
 
     Ok(entailed)
+}
+
+/// What asking for `bound`, a decision that is a conjunction, a disjunction or a negation once its arms are computed ([`with_arms_computed`]), by that one comes to: a bound of its own, asked of the fill and then of this procedure. `None` where it is none, and where its proof does not prove `bound`. Without a proof nothing solved is left behind, as a refused search leaves nothing ([`entail`]).
+///
+/// **Asked after everything else.** Read so, `odd(n) == yes(0)` is `odd(n)`, and a fact that states it whole, whose own arms nothing computes, states no `odd(n)`. So the bound is first asked as it stands in every way there is of asking it. An equation proved through its decision has ways of its own, which come after this one and are left what it did not spend.
+///
+/// Its first operand may be such a decision again, as deep as a recursion that compares its own answer unfolds, so it is asked on a stack that grows.
+fn by_its_arms(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error> {
+    let mark = context.solution_mark();
+    let entailed = recurse(|| as_computed(context, bound));
+    if !matches!(entailed, Ok(Some(Entailed::Proved(_)))) {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    entailed
+}
+
+/// [`by_its_arms`], with what it solved left in place.
+fn as_computed(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error> {
+    let reduced = reduce_with(context, bound)?;
+    let reduced = unfolded_with(context, &reduced)?;
+    let Some(decision) = decision_of(context, &reduced)? else {
+        return Ok(None);
+    };
+    let Some(computed) = with_arms_computed(context, &decision)? else {
+        return Ok(None);
+    };
+    let stated = held_as(context, &computed);
+    let proof = match trivially_inhabited(context, &stated)? {
+        Trivial::Proof(proof) => proof,
+        Trivial::Reduct(reduct) => match entail(context, &stated, &reduct)? {
+            Entailed::Proved(proof) => proof,
+            refused => return Ok(Some(refused)),
+        },
+    };
+
+    Ok(check(context, &embed(&proof), bound)?
+        .ok()
+        .map(Entailed::Proved))
 }
 
 /// What proves a `bound` the search refused, asked last so that what the facts prove they prove without it: of a term equal to itself, what proves its part so, then a law of the recursion being elaborated, which may be the proof under way and is none where it goes round, and then `Eq/refl()`, of an equation whose two sides convert with nothing solved.
