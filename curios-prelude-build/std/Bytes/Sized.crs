@@ -75,7 +75,7 @@ satisfy (@n: Nat) -> Show(Sized(n)) {
     show(a) => Show/show(a.bytes),
 }
 
---- As the call over its bytes that makes it: `Sized/of(0x[145, 145, …])`.
+--- As the call over its bytes that makes it: `Bytes/Sized/of(0x[145, 145, …])`.
 satisfy (@n: Nat) -> Spell(Sized(n)) {
-    spell(a) => Fmt/render("Sized/of(#)")(a.bytes),
+    spell(a) => Fmt/render("Bytes/Sized/of(#)")(a.bytes),
 }

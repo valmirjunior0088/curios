@@ -54,7 +54,7 @@ test containers_write_their_elements_as_the_elements_write_themselves =>
         ["some(1) success(1) failure(two) (lone,)",
             "Result/success(1) Result/failure(\"two\") (\"lone\",)",
             "{a: 1, b: 2} Map/of_list([(\"a\", 1), (\"b\", 2)])",
-            "[x, y] Sized/of([\"x\", \"y\"])"]);
+            "[x, y] List/Sized/of([\"x\", \"y\"])"]);
 
 -- Its values stand in an `Option`, a `Result`, a tuple of one and a `Map`, each of which shows them.
 induct Held: Type

@@ -41,4 +41,4 @@ test one_stands_for_its_bytes_as_a_key_and_in_a_report =>
         Test/equal(Map/try_get(held, high), Option/some("high")),
         Test/equal(Map/values(held), ["low", "high"]),
         Test/equal(Show/show(low), "0109"),
-        Test/equal(Spell/spell(low), "Sized/of(0x[1, 9])")]);
+        Test/equal(Spell/spell(low), "Bytes/Sized/of(0x[1, 9])")]);

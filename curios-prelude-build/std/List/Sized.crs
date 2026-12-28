@@ -99,5 +99,5 @@ satisfy (@T: Type, @n: Nat, use Show(T)) -> Show(Sized(T, n)) {
 }
 
 satisfy (@T: Type, @n: Nat, use Spell(T)) -> Spell(Sized(T, n)) {
-    spell(v) => Fmt/render("Sized/of(%)")(Spell/spell(v.list)),
+    spell(v) => Fmt/render("List/Sized/of(%)")(Spell/spell(v.list)),
 }
