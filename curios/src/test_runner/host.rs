@@ -5,7 +5,7 @@ mod tests;
 
 use {
     crate::{Opened, Quoted, Relayed, Taken, Wrote, relay, written_out, written_past},
-    curios_abi::{Answered, ChildHandles, Failure, Handle, HostFront, HostOps, StdioMode},
+    curios_abi::{Answered, ChildHandles, Failure, Handle, HostFront, HostOps, Later, StdioMode},
     std::sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -104,8 +104,8 @@ impl<H: HostOps> HostFront for TestHost<H> {
         stdin: StdioMode,
         stdout: StdioMode,
         stderr: StdioMode,
-    ) -> Result<ChildHandles, Failure> {
-        // A child that inherits an output writes past this host, so what it writes is not framed. Where it leaves the line is not seen, and is taken as where the test left it.
+    ) -> Later<Result<ChildHandles, Failure>> {
+        // A child that inherits an output writes past this host, so what it writes is not framed. Where it leaves the line is not seen, and is taken as where the test left it. Told as the child is asked for, since what it writes may come before its start is answered.
         if stdout == StdioMode::Inherit || stderr == StdioMode::Inherit {
             written_past(&mut self.frame.relayed());
         }

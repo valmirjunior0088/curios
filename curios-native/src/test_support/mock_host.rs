@@ -690,6 +690,15 @@ fn open_file(handle: &Handle) -> Option<Arc<MockFile>> {
     .flatten()
 }
 
+/// A fresh handle for `resource`, behind a lock of its own, recorded among the handles `minted`.
+fn minted_among(minted: &Mutex<Vec<Handle>>, resource: MockResource) -> Handle {
+    let filed: Filed = Mutex::new(Some(resource));
+    let handle = Handle::Held(Arc::new(filed));
+    minted.lock().expect(UNPOISONED).push(handle.clone());
+
+    handle
+}
+
 /// Let go of what `handle` names, answering what it was.
 fn let_go(handle: &Handle) -> Option<MockResource> {
     locked(handle, Option::take).flatten()
@@ -1035,13 +1044,9 @@ impl MockHost {
             .push(SocketEvent::Wrote(count));
     }
 
-    /// Mint a fresh handle for `resource`, behind a lock of its own, and record that it was answered.
+    /// [`minted_among`] what this host has answered.
     fn mint(&self, resource: MockResource) -> Handle {
-        let filed: Filed = Mutex::new(Some(resource));
-        let handle = Handle::Held(Arc::new(filed));
-        self.minted.lock().expect(UNPOISONED).push(handle.clone());
-
-        handle
+        minted_among(&self.minted, resource)
     }
 
     /// Whether a watch of `handle` asking to read is ready.
@@ -2008,34 +2013,44 @@ impl HostOps for MockHost {
         stdin: StdioMode,
         stdout: StdioMode,
         stderr: StdioMode,
-    ) -> Result<ChildHandles, Failure> {
-        a_program(&argv, cwd.as_deref(), &env)?;
+    ) -> Later<Result<ChildHandles, Failure>> {
+        let script = argv
+            .first()
+            .and_then(|program| self.children.get(&program[..]))
+            .cloned();
+        let minted = Arc::clone(&self.minted);
 
-        // An empty path names no directory, which the system fails as one it cannot find; any other is taken as given, a scripted child having no directory to be in.
-        if cwd.is_some_and(|directory| directory.is_empty()) {
-            return Err(Failure::NotFound);
-        }
+        // Started as its call reads the reply, as the native host starts it, so one that is cut has started nothing.
+        Looked::worked(&Told::default(), ()).map(move |()| {
+            a_program(&argv, cwd.as_deref(), &env)?;
 
-        // An unscripted program is one the host cannot find, as an unknown path is to `file_open`; the script is keyed by `argv[0]`.
-        let program = &argv[0];
-        let Some(script) = self.children.get(&program[..]).cloned() else {
-            return Err(Failure::NotFound);
-        };
+            // An empty path names no directory, which the system fails as one it cannot find; any other is taken as given, a scripted child having no directory to be in.
+            if cwd.is_some_and(|directory| directory.is_empty()) {
+                return Err(Failure::NotFound);
+            }
 
-        // Each stream is filed only where the guest asked for a pipe; the scripted child has already written everything it ever will.
-        let piped = |mode: StdioMode, bytes: Vec<u8>| {
-            (mode == StdioMode::Pipe)
-                .then(|| self.mint(MockResource::Piped(Chunked::new(vec![bytes]))))
-        };
+            // An unscripted program is one the host cannot find, as an unknown path is to `file_open`; the script is keyed by `argv[0]`.
+            let script = script.ok_or(Failure::NotFound)?;
 
-        Ok(ChildHandles {
-            stdin: (stdin == StdioMode::Pipe).then(|| self.mint(MockResource::Sink)),
-            stdout: piped(stdout, script.stdout),
-            stderr: piped(stderr, script.stderr),
-            child: self.mint(MockResource::Child(MockChild {
-                program: program.to_vec(),
-                exit: script.exit,
-            })),
+            // Each stream is filed only where the guest asked for a pipe; the scripted child has already written everything it ever will.
+            let piped = |mode: StdioMode, bytes: Vec<u8>| {
+                (mode == StdioMode::Pipe)
+                    .then(|| minted_among(&minted, MockResource::Piped(Chunked::new(vec![bytes]))))
+            };
+
+            Ok(ChildHandles {
+                stdin: (stdin == StdioMode::Pipe)
+                    .then(|| minted_among(&minted, MockResource::Sink)),
+                stdout: piped(stdout, script.stdout),
+                stderr: piped(stderr, script.stderr),
+                child: minted_among(
+                    &minted,
+                    MockResource::Child(MockChild {
+                        program: argv[0].to_vec(),
+                        exit: script.exit,
+                    }),
+                ),
+            })
         })
     }
 

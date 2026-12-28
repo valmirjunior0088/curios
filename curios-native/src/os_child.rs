@@ -6,7 +6,12 @@
 //!
 //! **A key that interrupts or quits is sent to every process of its terminal's foreground group**, so a child on the user's terminal hears it as this process does. Which keys were left to a child while the program waited for it ([`Running::leave`]) is kept beside how it ended, so the reaper reads the one against the other as it records the end ([`Known::ended_by_key`]).
 //!
+//! **What a start asks the disk for is asked for ahead of it, off the host's thread** ([`look`]). A child holds a copy of every descriptor of this process until its `exec`, and enters its directory and opens its program before that. Started off the thread, one the disk held up would keep a connection the program closed meanwhile open to its peer; so the disk is asked first, and the start is made on the host's thread, which closes nothing while it waits.
+//!
 //! Every fallible step of spawning comes before the child exists: the arguments are checked, each piped stream's pipe is made with the parent's end non-blocking, the reaper's pipe is made, and the reaper thread is started, which starts the child. Once the child exists nothing can fail, so there is no half-spawned state to unwind.
+
+#[cfg(test)]
+mod tests;
 
 use {
     super::{a_program, failure_from_error, recording_an_end},
@@ -15,11 +20,16 @@ use {
     signal_hook::{consts::SIGCHLD, flag},
     std::{
         collections::BTreeSet,
+        env,
+        ffi::{OsStr, OsString},
+        fs, io,
+        io::Read,
         num::NonZeroU32,
         os::{
             fd::OwnedFd,
-            unix::{ffi::OsStrExt, process::ExitStatusExt},
+            unix::{ffi::OsStrExt, fs::PermissionsExt, process::ExitStatusExt},
         },
+        path::{Path, PathBuf},
         sync::{Arc, Mutex, MutexGuard, OnceLock, atomic::AtomicBool, mpsc},
     },
 };
@@ -209,6 +219,73 @@ fn reap(mut child: std::process::Child, known: &Mutex<Known>) {
     });
 }
 
+/// The variable `entry` sets and what to, written `NAME=VALUE`: one without `=` is set to the empty string.
+fn variable(entry: &[u8]) -> (&OsStr, &OsStr) {
+    let (name, value) = match entry.iter().position(|&byte| byte == b'=') {
+        Some(end) => (&entry[..end], &entry[end + 1..]),
+        None => (entry, &[][..]),
+    };
+
+    (OsStr::from_bytes(name), OsStr::from_bytes(value))
+}
+
+/// How much of a program its start reads to learn what kind it is.
+const BEGINNING: u64 = 256;
+
+/// Ask the disk for what the start of `argv[0]` in `cwd` with `env` asks of it first, so that the start finds it in memory: the directory, by its path, and the program, opened and its beginning read. It waits as long as the disk does, so it is run off the host's thread.
+///
+/// **It decides nothing, and says nothing of what it meets.** The start asks the same again and answers for itself: what is not there now may be by then, and a program may be there to be run and not to be read. So a miss here only ends the look, and the refusal a program reads is always the start's own.
+pub fn look(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) {
+    let Some(program) = argv.first() else {
+        return;
+    };
+    let directory = cwd.map(|cwd| Path::new(OsStr::from_bytes(cwd)));
+    if directory.is_some_and(|directory| fs::metadata(directory).is_err()) {
+        return;
+    }
+    // The child's own search path, which is this process's where `env` says nothing of it.
+    let search = env
+        .iter()
+        .rev()
+        .map(|entry| variable(entry))
+        .find(|(name, _)| *name == "PATH")
+        .map(|(_, value)| value.to_os_string())
+        .or_else(|| env::var_os("PATH"));
+
+    for place in tried(program, directory.unwrap_or(Path::new("")), search) {
+        if is_read_ahead(&place) {
+            return;
+        }
+    }
+}
+
+/// The files a start tries for `program`, in its order: where its name holds a slash, the one it names from `directory`, and otherwise the one of that name in each directory of `search`, one with no name being the child's own. None where nothing says where to search: the system then has places of its own.
+fn tried(program: &[u8], directory: &Path, search: Option<OsString>) -> Vec<PathBuf> {
+    let name = OsStr::from_bytes(program);
+    if program.contains(&b'/') {
+        return vec![directory.join(name)];
+    }
+
+    search
+        .iter()
+        .flat_map(env::split_paths)
+        .map(|searched| directory.join(searched).join(name))
+        .collect()
+}
+
+/// Read the beginning of the program at `place`, and say whether one is there to be run, which is where a start looks no further. Anything but a regular file is passed over unopened, as a start refuses it: a FIFO would hold whoever opens it until its other end is.
+fn is_read_ahead(place: &Path) -> bool {
+    let is_program = fs::metadata(place)
+        .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0);
+
+    if is_program && let Ok(program) = fs::File::open(place) {
+        // What it holds is the start's to read: only that the disk was asked matters here.
+        let _ = io::copy(&mut program.take(BEGINNING), &mut io::sink());
+    }
+
+    is_program
+}
+
 /// Start the program `argv[0]` with the arguments after it, in `cwd` where there is one and in the parent's directory otherwise, with `env`'s `NAME=VALUE` entries laid over the inherited environment (an entry without `=` names a variable set to the empty string), and each standard stream wired as its mode says. What no program can be handed is refused before anything is made ([`a_program`]), and a directory the system cannot enter, an empty path among them, fails as the system fails it.
 pub fn spawn(
     argv: &[Box<[u8]>],
@@ -222,26 +299,15 @@ pub fn spawn(
     let (program, args) = argv
         .split_first()
         .expect("an argv that names a program is not empty");
-    let mut command = std::process::Command::new(std::ffi::OsStr::from_bytes(program));
+    let mut command = std::process::Command::new(OsStr::from_bytes(program));
 
-    command.args(args.iter().map(|arg| std::ffi::OsStr::from_bytes(arg)));
+    command.args(args.iter().map(|arg| OsStr::from_bytes(arg)));
 
     if let Some(cwd) = cwd {
-        command.current_dir(std::ffi::OsStr::from_bytes(cwd));
+        command.current_dir(OsStr::from_bytes(cwd));
     }
 
-    for entry in env {
-        let split = entry.iter().position(|&byte| byte == b'=');
-        let (name, value) = match split {
-            Some(index) => (&entry[..index], &entry[index + 1..]),
-            None => (&entry[..], &[][..]),
-        };
-
-        command.env(
-            std::ffi::OsStr::from_bytes(name),
-            std::ffi::OsStr::from_bytes(value),
-        );
-    }
+    command.envs(env.iter().map(|entry| variable(entry)));
 
     let talks_to_user = match stdin {
         StdioMode::Inherit => true,

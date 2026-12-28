@@ -436,7 +436,7 @@ fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
     );
 }
 
-// A child spawned into a scope is killed when the scope is cancelled: a timeout drops the scope while it waits on a sleep the child would outlast, and the mock records the program name when the kill does.
+// A child spawned into a scope is killed when the scope is cancelled: a timeout, which leaves the child the time to start, drops the scope while it waits on a sleep the child would outlast, and the mock records the program name when the kill does.
 #[test]
 fn a_cancelled_scope_kills_the_child_spawned_into_it() {
     let source = child_program(
@@ -446,7 +446,7 @@ fn a_cancelled_scope_kills_the_child_spawned_into_it() {
                     let _ = Proc/Child/spawn(inner, Proc/of("sleepy", []))!;
                     let _ = Io/sleep(/std/time/Duration/of_secs(60))!;
                     Io/Try/pure(()));
-            let ran = Io/timeout(/std/time/Duration/zero, Io/Try/run(body()))!;
+            let ran = Io/timeout(/std/time/Duration/of_millis(1), Io/Try/run(body()))!;
             Io/Try/pure(match ran | none() => "cancelled" | some(_) => "finished" end)
         "#,
     );

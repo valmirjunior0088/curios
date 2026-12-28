@@ -331,6 +331,27 @@ fn a_spawn_answers_exactly_the_streams_it_piped() {
     );
 }
 
+/// A spawn that is cut while it waits is over a look later, as on the native host, and has started nothing: no child is there to be let go of.
+#[test]
+fn a_spawn_that_is_cut_starts_nothing() {
+    let (host, io) = MockHost::builder().running_children(["sleepy"]).build();
+    let spawning = host.proc_spawn(
+        vec![Box::from(*b"sleepy")],
+        None,
+        vec![],
+        StdioMode::Pipe,
+        StdioMode::Pipe,
+        StdioMode::Pipe,
+    );
+    let token = host
+        .later(spawning.erased())
+        .expect_err("the reply is still to come");
+
+    assert!(matches!(host.settled(token.clone(), true), Ok(None)));
+    assert!(matches!(host.settled(token, true), Ok(Some(Ended::Cut))));
+    assert_eq!(io.held(), Vec::<&str>::new());
+}
+
 /// A spawn given an empty path for its directory fails as the native host's does, the system finding no directory there, and starts nothing; given none, or any other, the scripted child starts.
 #[test]
 fn a_spawn_in_an_empty_directory_fails_as_the_system_fails_it() {
@@ -346,6 +367,7 @@ fn a_spawn_in_an_empty_directory_fails_as_the_system_fails_it() {
             StdioMode::Null,
             StdioMode::Null,
         )
+        .come(&host)
     };
 
     assert_eq!(spawn(Some(&b""[..])).err(), Some(Failure::NotFound));
@@ -609,6 +631,7 @@ fn a_spawn_no_system_takes_is_refused_as_the_native_host_refuses_it() {
             StdioMode::Null,
             StdioMode::Null,
         )
+        .come(&host)
         .err()
     };
 

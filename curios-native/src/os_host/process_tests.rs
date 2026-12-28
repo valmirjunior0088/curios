@@ -3,6 +3,7 @@
 use {
     super::test_support::*,
     super::*,
+    curios_common::test_support::*,
     std::{
         num::NonZeroU32,
         thread,
@@ -28,6 +29,7 @@ fn a_piped_child_stream_is_filed_non_blocking() {
             StdioMode::Pipe,
             StdioMode::Null,
         )
+        .come(&host)
         .unwrap()
     else {
         panic!("the piped streams, and only they, are answered");
@@ -84,6 +86,7 @@ fn a_write_holds_what_its_pipe_has_no_room_for_until_flushes_hand_it_on() {
             StdioMode::Pipe,
             StdioMode::Null,
         )
+        .come(&host)
         .unwrap()
     else {
         panic!("the piped streams, and only they, are answered");
@@ -142,6 +145,7 @@ fn a_drain_that_fails_is_answered_once_and_drops_what_was_held() {
             StdioMode::Null,
             StdioMode::Null,
         )
+        .come(&host)
         .unwrap()
     else {
         panic!("the piped stream, and only it, is answered");
@@ -180,6 +184,7 @@ fn a_child_is_reaped_through_its_handle_and_its_piped_output_read() {
             StdioMode::Pipe,
             StdioMode::Null,
         )
+        .come(&host)
         .unwrap()
     else {
         panic!("the piped stream, and only it, is answered");
@@ -205,6 +210,7 @@ fn quiet(host: &OsHost, argv: &[&[u8]]) -> Result<Handle, Failure> {
         StdioMode::Null,
         StdioMode::Null,
     )
+    .come(host)
     .map(|spawned| spawned.child)
 }
 
@@ -269,6 +275,7 @@ fn spawning_refuses_what_no_program_can_be() {
             StdioMode::Null,
             StdioMode::Null,
         )
+        .come(&host)
     };
 
     assert_eq!(spawn(vec![], None, vec![]), Err(Failure::Other(EINVAL)));
@@ -311,6 +318,7 @@ fn a_child_starts_in_its_directory_or_fails_as_the_system_fails_it() {
             StdioMode::Pipe,
             StdioMode::Null,
         )
+        .come(&host)
     };
     let written = |spawned: ChildHandles| {
         let stdout = spawned.stdout.expect("stdout was piped");
@@ -338,4 +346,102 @@ fn a_child_starts_in_its_directory_or_fails_as_the_system_fails_it() {
         spawn(Some(&b"/no/such/directory"[..])).err(),
         Some(Failure::NotFound)
     );
+}
+
+/// `spawning` looked at, `cut` or not, until its call is over; and what is done once its reply has come and nobody has read it, where the call is not cut.
+fn over(
+    spawning: Later<Result<ChildHandles, Failure>>,
+    cut: bool,
+    come: impl FnOnce(),
+) -> Option<Result<ChildHandles, Failure>> {
+    let given_up = Instant::now() + Duration::from_secs(10);
+    let mut context = Context::from_waker(Waker::noop());
+    let mut reply = Awaited::new(spawning.erased());
+    while !cut && !reply.look(&mut context) {
+        assert!(Instant::now() < given_up, "the look ends");
+        thread::sleep(Duration::from_millis(1));
+    }
+    come();
+
+    loop {
+        match reply.ended(cut, &mut context) {
+            Ok(Ended::Settled(settled)) => {
+                return Some(*settled.downcast().expect("a reply settles as itself"));
+            }
+            Ok(Ended::Cut) => return None,
+            Err(still) => reply = still,
+        }
+        assert!(Instant::now() < given_up, "the call is over");
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// What the look ahead of a start finds decides nothing: a directory that was not there as the disk was asked, and is as the child starts, is the one it starts in.
+#[test]
+fn a_start_answers_for_itself_whatever_the_look_ahead_of_it_met() {
+    let host = OsHost::with_args(vec![]);
+    let directory = Temporary::new("os-host", "made-between");
+    let spawning = host.proc_spawn(
+        vec![
+            Box::from(*b"/bin/sh"),
+            Box::from(*b"-c"),
+            Box::from(*b"exit 3"),
+        ],
+        Some(Box::from(directory.as_os_str().as_bytes())),
+        vec![],
+        StdioMode::Null,
+        StdioMode::Null,
+        StdioMode::Null,
+    );
+
+    let child = over(spawning, false, || {
+        std::fs::create_dir(&directory).expect("a fresh temporary directory");
+    })
+    .expect("nobody cut it")
+    .expect("the child starts")
+    .child;
+    ended(&host, &child);
+    assert_eq!(host.proc_wait(child), Ok(ChildExit::Code(3)));
+}
+
+/// A start that is cut while the disk is asked is never made: the child that would write a file writes none, where one started after it has written its own.
+#[test]
+fn a_start_that_is_cut_is_never_made() {
+    let host = OsHost::with_args(vec![]);
+    let root = Temporary::new("os-host", "start-cut");
+    std::fs::create_dir(&root).expect("a fresh temporary directory");
+    let writing = |name: &str| {
+        host.proc_spawn(
+            vec![
+                Box::from(*b"/bin/sh"),
+                Box::from(*b"-c"),
+                Box::from(*b": > \"$0\""),
+                Box::from(root.join(name).as_os_str().as_bytes()),
+            ],
+            None,
+            vec![],
+            StdioMode::Null,
+            StdioMode::Null,
+            StdioMode::Null,
+        )
+    };
+
+    assert!(over(writing("cut"), true, || ()).is_none());
+
+    // Cut once the look is over, with its reply there and nobody having read it.
+    let mut context = Context::from_waker(Waker::noop());
+    let mut come = Awaited::new(writing("come").erased());
+    let given_up = Instant::now() + Duration::from_secs(10);
+    while !come.look(&mut context) {
+        assert!(Instant::now() < given_up, "the look ends");
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert!(matches!(come.ended(true, &mut context), Ok(Ended::Cut)));
+    let child = writing("made").come(&host).unwrap().child;
+    ended(&host, &child);
+    assert_eq!(host.proc_wait(child), Ok(ChildExit::Code(0)));
+
+    assert!(root.join("made").exists());
+    assert!(!root.join("cut").exists());
+    assert!(!root.join("come").exists());
 }

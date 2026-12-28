@@ -2768,29 +2768,40 @@ impl HostOps for OsHost {
         stdin: StdioMode,
         stdout: StdioMode,
         stderr: StdioMode,
-    ) -> Result<ChildHandles, Failure> {
-        let Spawned {
-            child,
-            stdin,
-            stdout,
-            stderr,
-        } = os_child::spawn(&argv, cwd.as_deref(), &env, (stdin, stdout, stderr))?;
+    ) -> Later<Result<ChildHandles, Failure>> {
+        let asked = Arc::new((argv, cwd, env));
+        let looking = Arc::clone(&asked);
 
-        let running = Arc::new(child);
-        // Each piped stream's parent end, non-blocking already.
-        let file =
-            |end: Option<OwnedFd>| end.map(|end| mint(OsResource::Descriptor(Arc::new(end))));
+        worked(move || {
+            let (argv, cwd, env) = &*looking;
+            os_child::look(argv, cwd.as_deref(), env);
+        })
+        // Started here, as its call reads the reply: on this thread, which closes nothing until the child has let go of its copies of what this process holds, and never where the call was cut. Whatever came of the look, a thread the system refused it among it, the start answers for itself.
+        .map(move |_looked| {
+            let (argv, cwd, env) = &*asked;
+            let Spawned {
+                child,
+                stdin,
+                stdout,
+                stderr,
+            } = os_child::spawn(argv, cwd.as_deref(), env, (stdin, stdout, stderr))?;
 
-        Ok(ChildHandles {
-            stdin: stdin.map(|end| {
-                mint(OsResource::Feed {
-                    end: Arc::new(end),
-                    child: Arc::downgrade(&running),
-                })
-            }),
-            stdout: file(stdout),
-            stderr: file(stderr),
-            child: mint(OsResource::Child { running }),
+            let running = Arc::new(child);
+            // Each piped stream's parent end, non-blocking already.
+            let file =
+                |end: Option<OwnedFd>| end.map(|end| mint(OsResource::Descriptor(Arc::new(end))));
+
+            Ok(ChildHandles {
+                stdin: stdin.map(|end| {
+                    mint(OsResource::Feed {
+                        end: Arc::new(end),
+                        child: Arc::downgrade(&running),
+                    })
+                }),
+                stdout: file(stdout),
+                stderr: file(stderr),
+                child: mint(OsResource::Child { running }),
+            })
         })
     }
 

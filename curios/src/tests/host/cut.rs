@@ -542,6 +542,32 @@ fn a_child_is_ended_and_its_pipes_are_closed() {
     );
 }
 
+// A child is started as its call reads that the disk has answered, and is its scope's in that same step. So one cut while it waits was never started, and has nothing to be ended; and one that had started is ended once, wherever its scope is cut.
+#[test]
+fn a_child_cut_before_it_starts_is_never_started() {
+    let compiled = compile(&raced(
+        "",
+        &opening(r#"Proc/Child/spawn(s, Proc/of("sleepy", []))"#),
+    ))
+    .expect("the program compiles");
+    let mut kills = Vec::new();
+
+    for passes in 0..PASSES {
+        let (system, io) = MockHost::builder()
+            .running_children(["sleepy"])
+            .args(cut_after(passes))
+            .build();
+        let ended = compiled.run(system, ForeignBindings::empty());
+        assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+        assert_eq!(io.held(), Vec::<&str>::new(), "cut after {passes} passes");
+        kills.push(io.kills().len());
+    }
+
+    assert_eq!(kills[0], 0);
+    assert_eq!(kills[PASSES - 1], 1);
+    assert!(kills.is_sorted(), "{kills:?}");
+}
+
 /// A wait for a child whose output is piped, beside a branch that yields a pass for each of its arguments and then answers, which drops the wait wherever it waits by then; and then the output read to its end, with what the wait had taken of it by that pass.
 const WAIT_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc, print}

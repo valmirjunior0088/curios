@@ -78,6 +78,7 @@ pub fn spawned(host: &MockHost, program: &[u8]) -> ChildHandles {
         StdioMode::Pipe,
         StdioMode::Inherit,
     )
+    .come(host)
     .unwrap()
 }
 
