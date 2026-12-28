@@ -330,6 +330,25 @@ fn a_closing_term_answers_what_it_settled_at() {
     );
 }
 
+/// A `!` answers the type of the value it gives, and the action it runs its own, whether the action is of the region's monad or lifted into it: neither answers the region's, which is the type of a call nobody wrote. A method's call a text writes answers its own type.
+#[test]
+fn a_bang_answers_the_type_of_the_value_it_gives() {
+    const RUNS: &str = "def act() -> /std/Io(/std/Nat) => /std/Io/pure(1);\ndef run() -> /std/Io(/std/Str) =>\n    let first = act()!;\n    let second = act()!;\n    /std/Io/pure(\"\");\ndef tried() -> /std/Io/Try(/std/Nat, /std/Str) =>\n    let lifted = act()!;\n    /std/Io/Try/pure(\"\");\ndef shown(n: /std/Nat) -> /std/Str => /std/Show/show(n);\n/std/print(\"\")";
+    let stands = |written, nth, within| at(RUNS, written, nth, within).map(|answer| answer.stands);
+    let term = |written: &str, type_: &str| {
+        Some(Stands::Term {
+            written: written.to_string(),
+            type_: Some(type_.to_string()),
+        })
+    };
+
+    for nth in 0..3 {
+        assert_eq!(stands("act()!", nth, 6), term("act()!", "/std/Nat"));
+        assert_eq!(stands("act()!", nth, 4), term("act()", "/std/Io(/std/Nat)"));
+    }
+    assert_eq!(stands("(n);", 0, 3), term("/std/Show/show(n)", "/std/Str"));
+}
+
 /// A form around the tails of a closing term answers the type it has as it is written: its tails', where they are one. Arms of two types have none together, and neither has a region whose rest is an action only once it is executed.
 #[test]
 fn a_form_around_a_closing_tail_answers_as_it_is_written() {

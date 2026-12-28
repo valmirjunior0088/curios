@@ -201,24 +201,25 @@ fn elaborated(
     };
 
     // Every settled node passes here with the type it settled at, which a walk over the finished term could only re-derive: what a declaration's record says each place its text wrote settled at is read off it. Taken after the restamp so the recorded term is the one that reaches the module, outside the oracle's table so a hit records too, and independent of `Mode` because `type_` is the term's type whether it was checked or inferred.
-    if !executes_a_tail(context, term) {
+    if !nobody_wrote(term) {
         context.record_checked(&rebuilt, &type_);
     }
 
     Ok((rebuilt, type_))
 }
 
-/// Whether `term` is the call of `/std/Program`'s `execute` a compile writes around a tail of a program's final term. It stands at the tail's own place, where a call a text writes covers more than its argument, and is no term of the text: the place answers the type of the tail as it is written.
-fn executes_a_tail(context: &Context, term: &Lowered) -> bool {
-    let Node::Core(Subterm::Apply(call)) = &**term else {
-        return false;
-    };
-
-    term.extent().is_some()
-        && call
-            .params()
-            .all(|argument| argument.extent() == term.extent())
-        && matches!(&*call.head, Node::Transient(Transient::Method(method)) if *method == Method::from(context.syntax().program.execute))
+/// Whether `term` is one a compile writes where the text writes another: the region a `!` opens, read as a call of `bind`, or the call of a method the compiler names ([`Lowered::registered_method`]), whose head stands nowhere, where a name a text writes stands at its own place.
+///
+/// Its place is lent to it, for a refusal to point at, and answers what is written there: the value a `!` gives, the action a `lift` is put around, the tail a program's `execute` is.
+fn nobody_wrote(term: &Lowered) -> bool {
+    match &**term {
+        Node::Transient(Transient::Bang(_)) => true,
+        Node::Core(Subterm::Apply(call)) => {
+            matches!(&*call.head, Node::Transient(Transient::Method(_)))
+                && call.head.extent().is_none()
+        }
+        _ => false,
+    }
 }
 
 /// Elaborate `term` as a type/proposition without inventing an arbitrary expected universe upper bound.

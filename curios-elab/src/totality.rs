@@ -229,14 +229,14 @@ fn file_places(
 
 /// `settled`, what each place of `closing`, the term a program closes with, settled at, with each form around its tails at the type it has as it is written.
 ///
-/// A compile executes each tail where it stands, so every form around one was elaborated at the program's own type. A block hands on its tail's type and a match its arms', where they are one, so such a form is told that. A region is told its own where its rest has it: one that ends in `()` is an action only once it is executed, and has no type as it is written, as a match whose arms are of two has none. A type that names a binder the form holds is none outside it either.
+/// A compile executes each tail where it stands, so every form around one was elaborated at the program's own type. A block hands on its tail's type and a match its arms', where they are one, so such a form is told that. What follows a `!` hands on its own where the region has it: a rest that ends in `()` is an action only once it is executed, so a form around it has no type as it is written, as a match whose arms are of two has none. A type that names a binder the form holds is none outside it either.
 pub fn closing_as_written(closing: &Lowered, settled: Vec<SettledPlace>) -> Vec<SettledPlace> {
     let types = settled
         .iter()
         .map(|place| (place.at, place.type_.clone()))
         .collect::<HashMap<_, _>>();
     let mut forms = HashMap::new();
-    type_as_written(closing, &types, &mut forms);
+    type_as_written(closing, &types, None, &mut forms);
 
     settled
         .into_iter()
@@ -250,36 +250,39 @@ pub fn closing_as_written(closing: &Lowered, settled: Vec<SettledPlace>) -> Vec<
         .collect()
 }
 
-/// The type `term`, a tail of a closing term or a form around some, has as it is written ([`closing_as_written`]), `types` being what each place settled at. That of each form is joined to `forms`.
+/// The type `term`, a tail of a closing term or a form around some, has as it is written ([`closing_as_written`]), `types` being what each place settled at and `region` what the nearest form around `term` was elaborated at, where one stands at a place. That of each form that stands at one is joined to `forms`.
 fn type_as_written(
     term: &Lowered,
     types: &HashMap<Extent, Term>,
+    region: Option<&Term>,
     forms: &mut HashMap<Extent, Option<Term>>,
 ) -> Option<Term> {
-    let own = term.extent().and_then(|at| types.get(&at)).cloned();
+    let own = term.extent().and_then(|at| types.get(&at));
+    let around = own.or(region);
     let type_ = match &**term {
         Node::Core(Subterm::Let(block)) => {
-            recurse(|| type_as_written(block.tail().body(), types, forms))
+            recurse(|| type_as_written(block.tail().body(), types, around, forms))
         }
+        // Its place is that of the value it gives, so it is told no type there.
         Node::Transient(Transient::Bang(bang)) => {
             let Node::Core(Subterm::Func(rest)) = &*bang.continuation else {
                 panic!("a continuation is lowered as a function literal");
             };
-            let rest = recurse(|| type_as_written(rest.telescope.terminal(), types, forms));
+            let rest = recurse(|| type_as_written(rest.telescope.terminal(), types, region, forms));
 
-            own.filter(|own| rest.as_ref() == Some(own))
+            return rest.filter(|rest| region == Some(rest));
         }
         Node::Transient(Transient::Matrix(matrix)) => {
             let arms = matrix
                 .rows()
                 .filter(|row| !row.is_left_by_a_guard())
-                .map(|row| recurse(|| type_as_written(row.body().body(), types, forms)))
+                .map(|row| recurse(|| type_as_written(row.body().body(), types, around, forms)))
                 .collect::<Vec<_>>();
             let one = arms.windows(2).all(|pair| pair[0] == pair[1]);
 
             arms.into_iter().next().flatten().filter(|_| one)
         }
-        _ => return own,
+        _ => return own.cloned(),
     }
     .filter(|type_| !type_.has_local_free());
     if let Some(at) = term.extent() {

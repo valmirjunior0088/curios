@@ -55,7 +55,7 @@ impl Lowered {
         }))
     }
 
-    /// The method a registry slot names, as the compiler writes a call of it: a program's `execute`, a `!`'s `bind`, an embedding's `lift`, a derived body's methods.
+    /// The method a registry slot names, as the compiler writes a call of it: a program's `execute`, a `!`'s `bind`, an embedding's `lift`, a derived body's methods. It stands nowhere, being no name a text writes, and a call of it is known by that for one nobody wrote.
     pub fn registered_method(field: ConceptMethod) -> Self {
         Self::from(Transient::Method(Method::from(field)))
     }

@@ -47,6 +47,20 @@ fn a_fields_hover_shows_it_within_its_structure() {
     assert!(tupled.starts_with("```curios\nleft\n```"), "{tupled}");
 }
 
+/// The hover of a `!` shows the type of the value it gives, and not that of the region it runs in.
+#[test]
+fn a_bangs_hover_shows_the_type_of_its_value() {
+    const PROGRAM: &str = "def act() -> /std/Io(/std/Nat) => /std/Io/pure(1);\ndef run() -> /std/Io(/std/Str) =>\n    let held = act()!;\n    /std/Io/pure(\"\");\n/std/print(\"\")\n";
+    let offset = PROGRAM.find("!;").expect("the program writes it") + 1;
+    let (answer, _) =
+        answered_at(PROGRAM, &checked_program(PROGRAM), offset).expect("a term stands there");
+
+    assert_eq!(
+        markup(&answer),
+        "```curios\nact()!\n```\n\ntype: `/std/Nat`"
+    );
+}
+
 /// A bare name's hover ends on the `use` line that brought it into scope, as it is written, a glob's as a selection's; a name the program declares ends on none.
 #[test]
 fn a_bare_names_hover_ends_on_the_line_that_brought_it() {
