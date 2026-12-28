@@ -564,9 +564,9 @@ impl Reporting for Printing<'_, '_> {
         let tree = self.printer.testing();
         match stream {
             Stream::Stdout => {
-                let relayed = relay(tree, &mut self.relayed, Quoted::Output, bytes, |run| {
+                let relayed = relay(tree, &mut self.relayed, Quoted::Output, bytes, |framed| {
                     let mut stdout = io::stdout();
-                    stdout.write_all(run).and_then(|()| stdout.flush())
+                    stdout.write_all(&framed).and_then(|()| stdout.flush())
                 });
                 if let Err(error) = relayed {
                     settle();
@@ -574,8 +574,8 @@ impl Reporting for Printing<'_, '_> {
                 }
             }
             Stream::Stderr => {
-                let _ = relay(tree, &mut self.relayed, Quoted::Error, bytes, |run| {
-                    io::stderr().write_all(run)
+                let _ = relay(tree, &mut self.relayed, Quoted::Error, bytes, |framed| {
+                    io::stderr().write_all(&framed)
                 });
             }
         }

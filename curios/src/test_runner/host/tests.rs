@@ -1,6 +1,14 @@
 //! What a test's host writes of what the test writes, and what it tells the frame of it.
 
-use {super::*, curios_native::test_support::*};
+use {
+    super::*,
+    curios_native::{OsHost, test_support::*},
+    std::{
+        fs::File,
+        io::{self, PipeReader, Read},
+        thread,
+    },
+};
 
 /// A host in front of a mock, the frame it tells, and what the mock was handed: the frame of a tree the transcript was told nothing of, which it frames as a tree's node.
 fn fronted() -> (TestHost<MockHost>, Arc<Frame>, MockIo) {
@@ -78,4 +86,71 @@ fn an_empty_line_and_a_line_written_over_keep_the_frame() {
         String::from_utf8(io.output()).unwrap(),
         "│  > one\n│  >\n│  > two\r│  > 2\r\n"
     );
+}
+
+/// A host in front of the system's, whose standard output is a pipe, and the pipe's far end.
+fn piped() -> (TestHost<OsHost>, PipeReader) {
+    let null = || File::open("/dev/null").expect("the null device opens");
+    let (reader, writer) = io::pipe().expect("a pipe");
+    let host = OsHost::with_streams(vec![], [null().into(), writer.into(), null().into()]);
+
+    (
+        TestHost::new(host, Arc::new(Frame::of(Opened::minted()))),
+        reader,
+    )
+}
+
+/// All that reached `reader` once `host`'s run is over, whose end hands on what is still held.
+fn read_once_over(host: TestHost<OsHost>, mut reader: PipeReader) -> String {
+    let read = thread::spawn(move || {
+        let mut read = String::new();
+
+        reader.read_to_string(&mut read).map(|_| read)
+    });
+    drop(host);
+
+    read.join().expect("the reader ends").expect("it is text")
+}
+
+/// A test that prints more than its reader takes at once is told that some of it is held, and every line of it reaches the reader behind its frame.
+#[test]
+fn what_a_pipe_has_no_room_for_is_held_whole() {
+    const LINES: usize = 20_000;
+    let (host, reader) = piped();
+
+    let text = "a line\n".repeat(LINES);
+    let wrote = HostOps::handle_write(&host, Handle::Stdout, text.into_bytes().into());
+    assert_eq!(wrote.now(), Some(Err(Failure::WouldBlock)));
+
+    let read = read_once_over(host, reader);
+    assert!(
+        read == "│  > a line\n".repeat(LINES),
+        "{} lines were read",
+        read.lines().count()
+    );
+}
+
+/// What a test prints as its run is asked to end is answered as held, whatever its stream takes, and is written with its line.
+#[test]
+fn what_is_printed_as_a_run_is_left_has_its_line() {
+    let (host, reader) = piped();
+
+    let _ = HostOps::proc_exit(&host, 0);
+    let wrote = HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"late\n"));
+    assert_eq!(wrote.now(), Some(Err(Failure::WouldBlock)));
+
+    assert_eq!(read_once_over(host, reader), "│  > late\n");
+}
+
+/// A stream the test closed takes nothing written on it, and the next line, on the other stream, is framed as though nothing had been.
+#[test]
+fn what_a_closed_stream_refuses_leaves_the_line_where_it_was() {
+    let (host, _, io) = fronted();
+    let _ = HostOps::handle_close(&host, Handle::Stdout);
+
+    let refused = HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"lost"));
+    assert_eq!(refused.now(), Some(Err(Failure::Closed)));
+    write(&host, Handle::Stderr, Box::from(*b"told\n"));
+
+    assert_eq!(String::from_utf8(io.output()).unwrap(), "│  > told\n");
 }

@@ -65,19 +65,20 @@ impl<H: HostOps> HostFront for TestHost<H> {
             return self.host.handle_write(h, b);
         }
 
-        // Each run the transcript frames is taken whole by the stream the test wrote on.
-        Answered::Now(relay(
+        relay(
             self.frame.tree,
             &mut self.frame.relayed(),
             quoted,
             &b,
-            |run| {
-                self.host
-                    .handle_write(h.clone(), run.into())
-                    .now()
-                    .expect("a standard stream's write is answered at once")
+            |framed| match self.host.handle_write(h, framed.into()) {
+                // Told to wait, the test has written all of it: the host holds what the stream has yet to take.
+                taken @ (Answered::Later(_) | Answered::Now(Ok(()) | Err(Failure::WouldBlock))) => {
+                    Ok(taken)
+                }
+                Answered::Now(Err(failure)) => Err(failure),
             },
-        ))
+        )
+        .unwrap_or_else(|failure| Answered::Now(Err(failure)))
     }
 
     fn proc_spawn(

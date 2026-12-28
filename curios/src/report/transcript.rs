@@ -272,17 +272,19 @@ pub fn written_past(relayed: &mut Relayed) {
     }
 }
 
-/// Relay `bytes`, which the work of `tree`'s open node wrote on the stream `quoted` names, each line behind its frame as that stream's reader sees it, through `write`, which takes a run of bytes whole for that stream or fails; `relayed` is what that work wrote before. The first failure ends the relay and is answered, so the work learns its bytes were not taken whole, and the runs before it stand relayed.
-pub fn relay<E>(
+/// Relay `bytes`, which the work of `tree`'s open node wrote on the stream `quoted` names, each line behind its frame as that stream's reader sees it, handed whole to `write`, whose answer is this one's; `relayed` is what that work wrote before.
+///
+/// **One write, whatever it holds.** A stream that takes only part of it now, and holds the rest, has every line of it all the same. One that fails is taken to have taken none of it, as a closed one has, so the next line is owed what this one was: nothing says how much of it another took.
+pub fn relay<R, E>(
     tree: Opened,
     relayed: &mut Relayed,
     quoted: Quoted,
     bytes: &[u8],
-    mut write: impl FnMut(&[u8]) -> Result<(), E>,
-) -> Result<(), E> {
+    write: impl FnOnce(Vec<u8>) -> Result<R, E>,
+) -> Result<R, E> {
     // An empty write is no write: it ends no line.
     if bytes.is_empty() {
-        return Ok(());
+        return write(Vec::new());
     }
     let style = match quoted {
         Quoted::Output => answered(),
@@ -296,45 +298,40 @@ pub fn relay<E>(
     }
     relayed.writing(&mut transcript);
 
+    let mut column = relayed.column;
+    let mut framed = Vec::with_capacity(bytes.len());
+    // Built where a run keeps its transcript alone, as one that sends pages its report does.
+    let mut plain = transcript.kept.is_some().then(Vec::new);
     let mut rest = bytes;
-    let mut relayed_whole = Ok(());
     while !rest.is_empty() {
-        let (owed, length) = framed_run(relayed.column, rest);
+        let (owed, length) = framed_run(column, rest);
         let (own, after) = rest.split_at(length);
-        let frame = transcript.drawer.frame(tree, owed, quoted, style);
-        if let Err(failure) = run(&frame, own, &mut relayed.column, &mut write) {
-            relayed_whole = Err(failure);
-            break;
+        let frames = [
+            (Some(&mut framed), style),
+            (plain.as_mut(), &Style::plain()),
+        ];
+        for (lines, style) in frames {
+            if let Some(lines) = lines {
+                let frame = transcript.drawer.frame(tree, owed, quoted, style);
+                lines.extend_from_slice(frame.as_bytes());
+                lines.extend_from_slice(own);
+            }
         }
-        let plain = transcript.drawer.frame(tree, owed, quoted, &Style::plain());
-        if let Some(kept) = transcript.kept.as_mut() {
-            kept.extend_from_slice(plain.as_bytes());
-            kept.extend_from_slice(own);
-        }
+        column = column.after(own);
         rest = after;
+    }
+
+    let wrote = write(framed);
+    if wrote.is_ok() {
+        relayed.column = column;
+        if let (Some(kept), Some(plain)) = (transcript.kept.as_mut(), plain) {
+            kept.extend(plain);
+        }
     }
     if let (Drawer::Live(live), Column::Start) = (&mut transcript.drawer, relayed.column) {
         let shown = live.tick(Instant::now(), measured());
         transcript.show(&shown);
     }
 
-    relayed_whole
-}
-
-/// Write `own`, one run of the work's bytes, behind `frame`, what its line is owed, each taken whole by `write`, leaving `column` where the stream stands.
-fn run<E>(
-    frame: &str,
-    own: &[u8],
-    column: &mut Column,
-    write: &mut impl FnMut(&[u8]) -> Result<(), E>,
-) -> Result<(), E> {
-    if !frame.is_empty() {
-        write(frame.as_bytes())?;
-        // The frame opened the line, whatever becomes of the bytes behind it.
-        *column = Column::Within;
-    }
-    write(own)?;
-    *column = column.after(own);
-
-    Ok(())
+    wrote
 }
