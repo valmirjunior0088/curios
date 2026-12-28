@@ -176,19 +176,20 @@ fn a_standard_stream_is_open_one_way() {
     let host = OsHost::with_args(vec![]);
 
     assert_eq!(
-        host.handle_read(Handle::Stdout, 8),
+        host.handle_read(Handle::Stdout, 8).come(&host),
         Err(Failure::Other(ErrnoCodes::EBADF))
     );
     assert_eq!(
-        host.handle_read(Handle::Stderr, 0),
+        host.handle_read(Handle::Stderr, 0).come(&host),
         Err(Failure::Other(ErrnoCodes::EBADF))
     );
     assert_eq!(
-        host.handle_write(Handle::Stdin, Box::from(*b"x")),
+        host.handle_write(Handle::Stdin, Box::from(*b"x"))
+            .come(&host),
         Err(Failure::Other(ErrnoCodes::EBADF))
     );
     assert_eq!(
-        host.handle_write(Handle::Stdin, Box::default()),
+        host.handle_write(Handle::Stdin, Box::default()).come(&host),
         Err(Failure::Other(ErrnoCodes::EBADF))
     );
 }
@@ -203,12 +204,22 @@ fn a_request_for_nothing_checks_the_handle_and_moves_nothing() {
         .unwrap();
     let unknown = Handle::Held(Arc::new(()));
 
-    assert_eq!(host.handle_read(null.clone(), 0), Ok(Some(Box::default())));
-    assert_eq!(host.handle_read(null.clone(), 8), Ok(None));
-    assert_eq!(host.handle_read(unknown.clone(), 0), Err(Failure::NotFound));
-    assert_eq!(host.handle_write(Handle::Stdout, Box::default()), Ok(()));
     assert_eq!(
-        host.handle_write(unknown, Box::default()),
+        host.handle_read(null.clone(), 0).come(&host),
+        Ok(Some(Box::default()))
+    );
+    assert_eq!(host.handle_read(null.clone(), 8).come(&host), Ok(None));
+    assert_eq!(
+        host.handle_read(unknown.clone(), 0).come(&host),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        host.handle_write(Handle::Stdout, Box::default())
+            .come(&host),
+        Ok(())
+    );
+    assert_eq!(
+        host.handle_write(unknown, Box::default()).come(&host),
         Err(Failure::NotFound)
     );
 
@@ -231,7 +242,8 @@ fn a_request_for_nothing_is_held_to_the_streams_direction() {
             .expect("the file is there");
         for bytes in [&b""[..], b"x"] {
             assert_eq!(
-                host.handle_write(reading.clone(), Box::from(bytes)),
+                host.handle_write(reading.clone(), Box::from(bytes))
+                    .come(&host),
                 Err(Failure::Other(ErrnoCodes::EBADF)),
                 "{bytes:?}"
             );
@@ -242,16 +254,20 @@ fn a_request_for_nothing_is_held_to_the_streams_direction() {
             .expect("the file is there");
         for count in [0, 1] {
             assert_eq!(
-                host.handle_read(writing.clone(), count),
+                host.handle_read(writing.clone(), count).come(&host),
                 Err(Failure::Other(ErrnoCodes::EBADF)),
                 "{count}"
             );
         }
         assert_eq!(
-            host.handle_read(reading.clone(), 0),
+            host.handle_read(reading.clone(), 0).come(&host),
             Ok(Some(Box::default()))
         );
-        assert_eq!(host.handle_write(writing.clone(), Box::default()), Ok(()));
+        assert_eq!(
+            host.handle_write(writing.clone(), Box::default())
+                .come(&host),
+            Ok(())
+        );
         host.handle_close(reading);
         host.handle_close(writing);
     }
@@ -270,7 +286,11 @@ fn a_read_takes_at_most_its_cap() {
         .file_open(path.into_os_string().into_vec().into(), Mode::Read)
         .come(&host)
         .unwrap();
-    let read = host.handle_read(file.clone(), u64::MAX).unwrap().unwrap();
+    let read = host
+        .handle_read(file.clone(), u64::MAX)
+        .come(&host)
+        .unwrap()
+        .unwrap();
 
     assert_eq!(read.len() as u64, READ_MAX);
     host.handle_close(file);
@@ -282,7 +302,11 @@ fn a_watch_is_ready_for_what_it_asks() {
     let host = OsHost::with_args(vec![]);
     let (listener, client, server) = loopback_pair(&host);
 
-    assert_eq!(host.handle_write(client.clone(), Box::from(*b"x")), Ok(()));
+    assert_eq!(
+        host.handle_write(client.clone(), Box::from(*b"x"))
+            .come(&host),
+        Ok(())
+    );
 
     // The byte is waited for first, since it may not have crossed the loopback yet.
     assert!(awaited(&host, &server, true, false));
@@ -296,6 +320,20 @@ fn a_watch_is_ready_for_what_it_asks() {
     host.handle_close(server);
     host.handle_close(client);
     host.handle_close(listener);
+}
+
+/// No reply is given to a run asked to end, though it is there already: the call is left to wait, which is where the run is told, and has its reply after.
+#[test]
+fn a_run_asked_to_end_waits_for_a_reply_that_is_there() {
+    let host = OsHost::with_args(vec![]);
+    let there = || Later::new(future::ready(7u64)).erased();
+    assert!(host.later(there()).is_ok());
+
+    let _ = host.proc_exit(0);
+    let token = host.later(there()).expect_err("the call has to wait");
+    host.wait(vec![token.clone()]).expect("the wait ends");
+    assert_eq!(read::<u64>(&host, &token), 7);
+    assert!(host.later(there()).is_ok());
 }
 
 /// A write takes the whole of its message, and a file, which the disk answers, has it all once the write answers.
@@ -312,7 +350,8 @@ fn a_write_takes_the_whole_of_its_message() {
         .unwrap();
 
     assert_eq!(
-        host.handle_write(file.clone(), vec![b'x'; 4096].into()),
+        host.handle_write(file.clone(), vec![b'x'; 4096].into())
+            .come(&host),
         Ok(())
     );
     assert_eq!(std::fs::read(&path).expect("the file written").len(), 4096);
@@ -391,7 +430,7 @@ fn a_fifo_opened_to_read_waits_for_a_writer() {
         .come(&host)
         .unwrap();
     assert_eq!(
-        host.handle_read(reader.clone(), 8),
+        host.handle_read(reader.clone(), 8).come(&host),
         Err(Failure::WouldBlock)
     );
     assert!(!watched(&host, &reader, true, false));
@@ -403,13 +442,13 @@ fn a_fifo_opened_to_read_waits_for_a_writer() {
     writer.write_all(b"ok").expect("the FIFO takes two bytes");
     assert!(awaited(&host, &reader, true, false));
     assert_eq!(
-        host.handle_read(reader.clone(), 8),
+        host.handle_read(reader.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"ok")))
     );
 
     drop(writer);
     assert!(awaited(&host, &reader, true, false));
-    assert_eq!(host.handle_read(reader.clone(), 8), Ok(None));
+    assert_eq!(host.handle_read(reader.clone(), 8).come(&host), Ok(None));
 
     host.handle_close(reader);
 }
@@ -442,9 +481,10 @@ fn the_null_device_reads_its_end_and_takes_every_write() {
         .come(&host)
         .unwrap();
 
-    assert_eq!(host.handle_read(reader.clone(), 8), Ok(None));
+    assert_eq!(host.handle_read(reader.clone(), 8).come(&host), Ok(None));
     assert_eq!(
-        host.handle_write(writer.clone(), Box::from(*b"gone")),
+        host.handle_write(writer.clone(), Box::from(*b"gone"))
+            .come(&host),
         Ok(())
     );
 
@@ -466,10 +506,13 @@ fn a_closed_standard_stream_names_nothing() {
         let watch = host.handle_watch(stream, true, false);
         assert_eq!(host.handle_ready(vec![watch]), [0]);
     }
-    assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::Closed));
+    assert_eq!(
+        host.handle_read(Handle::Stdin, 8).come(&host),
+        Err(Failure::Closed)
+    );
     for stream in [Handle::Stdout, Handle::Stderr] {
         assert_eq!(
-            host.handle_write(stream, Box::from(*b"x")),
+            host.handle_write(stream, Box::from(*b"x")).come(&host),
             Err(Failure::Closed)
         );
     }
@@ -491,15 +534,17 @@ fn a_host_handed_its_standard_streams_moves_bytes_through_them_alone() {
 
     feed.write_all(b"in").expect("the pipe takes the input");
     assert_eq!(
-        host.handle_read(Handle::Stdin, 8),
+        host.handle_read(Handle::Stdin, 8).come(&host),
         Ok(Some(Box::from(*b"in")))
     );
     assert_eq!(
-        host.handle_write(Handle::Stdout, Box::from(*b"out")),
+        host.handle_write(Handle::Stdout, Box::from(*b"out"))
+            .come(&host),
         Ok(())
     );
     assert_eq!(
-        host.handle_write(Handle::Stderr, Box::from(*b"err")),
+        host.handle_write(Handle::Stderr, Box::from(*b"err"))
+            .come(&host),
         Ok(())
     );
     host.handle_close(Handle::Stdout);
@@ -523,7 +568,10 @@ const FINISHED_OUTPUT: &str = "CURIOS_TEST_FINISHED_OUTPUT";
 fn a_standard_output_the_system_will_not_let_go_of_is_not_finished() {
     if env::var_os(FINISHED_OUTPUT).is_some() {
         let host = OsHost::with_args(vec![]);
-        let write = |text: &[u8]| host.handle_write(Handle::Stderr, Box::from(text));
+        let write = |text: &[u8]| {
+            host.handle_write(Handle::Stderr, Box::from(text))
+                .come(&host)
+        };
         let room = getrlimit(Resource::Nofile);
         // Every number past the three standard ones is refused.
         let full = Rlimit {
@@ -586,14 +634,22 @@ fn a_closed_handle_names_nothing() {
         .file_open(Box::from(*b"/dev/null"), Mode::ReadWrite)
         .come(&host)
         .unwrap();
-    assert_eq!(host.handle_write(null.clone(), Box::from(*b"x")), Ok(()));
+    assert_eq!(
+        host.handle_write(null.clone(), Box::from(*b"x"))
+            .come(&host),
+        Ok(())
+    );
 
     for _ in 0..2 {
         host.handle_close(null.clone());
 
-        assert_eq!(host.handle_read(null.clone(), 8), Err(Failure::Closed));
         assert_eq!(
-            host.handle_write(null.clone(), Box::from(*b"x")),
+            host.handle_read(null.clone(), 8).come(&host),
+            Err(Failure::Closed)
+        );
+        assert_eq!(
+            host.handle_write(null.clone(), Box::from(*b"x"))
+                .come(&host),
             Err(Failure::Closed)
         );
         assert_eq!(host.handle_flush(null.clone()), Err(Failure::Closed));

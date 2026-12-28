@@ -2,7 +2,7 @@
 
 use {
     crate::test_support::*,
-    curios_abi::{ChildExit, Failure, Handle, HostFront, HostOps},
+    curios_abi::{Answered, ChildExit, Failure, Handle, HostFront, HostOps},
     curios_common::fill,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
@@ -526,9 +526,9 @@ impl HostFront for Overflowing {
         &self.behind
     }
 
-    fn handle_read(&self, _io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
+    fn handle_read(&self, _io: Handle, count: u64) -> Answered<Result<Option<Box<[u8]>>, Failure>> {
         let count = usize::try_from(count).expect("a read asks for a count in memory");
-        Ok(Some(vec![b'y'; count].into_boxed_slice()))
+        Answered::Now(Ok(Some(vec![b'y'; count].into_boxed_slice())))
     }
 
     fn proc_wait(&self, child: Handle) -> Result<ChildExit, Failure> {

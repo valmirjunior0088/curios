@@ -636,7 +636,17 @@ pub enum Answered<R> {
     Later(Later<R>),
 }
 
-/// What a host's method for a row comes back with: a reply, given at once, or a [`Later`] one. Either crosses as its reply does, which is what the table reads a row's results off.
+impl<R> Answered<R> {
+    /// The reply where it is there at once, as a call that waits for nobody answers.
+    pub fn now(self) -> Option<R> {
+        match self {
+            Self::Now(reply) => Some(reply),
+            Self::Later(_) => None,
+        }
+    }
+}
+
+/// What a host's method for a row comes back with: a reply, given at once, a [`Later`] one, or whichever of the two the call turns out to be ([`Answered`]). Either crosses as its reply does, which is what the table reads a row's results off.
 pub trait RowReply {
     type Reply: WireReply;
 
@@ -648,6 +658,14 @@ impl<R: WireReply> RowReply for R {
 
     fn answered(self) -> Answered<R> {
         Answered::Now(self)
+    }
+}
+
+impl<R: WireReply> RowReply for Answered<R> {
+    type Reply = R;
+
+    fn answered(self) -> Answered<R> {
+        self
     }
 }
 

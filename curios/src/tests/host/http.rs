@@ -2,7 +2,7 @@
 
 use {
     crate::test_support::*,
-    curios_abi::{Failure, Handle, HostFront, HostOps},
+    curios_abi::{Answered, Failure, Handle, HostFront, HostOps},
     curios_common::fill,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     std::sync::atomic::{AtomicI64, Ordering},
@@ -469,13 +469,16 @@ impl HostFront for Unhurried {
         &self.behind
     }
 
-    fn handle_write(&self, h: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
-        self.behind.handle_write(h.clone(), bytes)?;
+    fn handle_write(&self, h: Handle, bytes: Box<[u8]>) -> Answered<Result<(), Failure>> {
+        match self.behind.handle_write(h.clone(), bytes) {
+            Answered::Now(Ok(())) => {}
+            other => return other,
+        }
         if matches!(h, Handle::Held(_)) {
             self.taken.store(self.now() + self.every, Ordering::Relaxed);
         }
 
-        HostFront::handle_flush(self, h)
+        Answered::Now(HostFront::handle_flush(self, h))
     }
 
     fn handle_flush(&self, h: Handle) -> Result<(), Failure> {

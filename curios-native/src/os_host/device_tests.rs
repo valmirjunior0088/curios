@@ -68,7 +68,7 @@ fn filled(host: &OsHost, far: &Handle) -> Vec<u8> {
     for piece in (b'a'..=b'z').cycle() {
         let piece = [piece; 1024];
         written.extend(piece);
-        match host.handle_write(far.clone(), Box::from(piece)) {
+        match host.handle_write(far.clone(), Box::from(piece)).come(host) {
             Ok(()) => {}
             Err(Failure::WouldBlock) => break,
             Err(failure) => panic!("the terminal takes what it has room for: {failure}"),
@@ -173,7 +173,9 @@ fn a_terminating_signal_gives_back_every_terminal_taken() {
             .unwrap();
         host.tty_take(far.clone(), Box::from(*b"\x1b[?1049l"))
             .unwrap();
-        host.handle_write(far, Box::from(*b"taken")).unwrap();
+        host.handle_write(far, Box::from(*b"taken"))
+            .come(&host)
+            .unwrap();
         std::thread::sleep(std::time::Duration::from_secs(30));
 
         return;
@@ -817,7 +819,7 @@ fn open_takes_a_listed_name_back_as_the_bytes_it_was_given() {
         .come(&host)
         .unwrap();
     assert_eq!(
-        host.handle_read(handle.clone(), 8),
+        host.handle_read(handle.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"x")))
     );
 
@@ -862,11 +864,14 @@ fn a_serial_port_opens_raw_on_a_pseudo_terminal() {
             .intersects(LocalModes::ICANON | LocalModes::ECHO)
     );
 
-    assert_eq!(host.handle_read(port.clone(), 8), Err(Failure::WouldBlock));
+    assert_eq!(
+        host.handle_read(port.clone(), 8).come(&host),
+        Err(Failure::WouldBlock)
+    );
     rustix::io::write(&near, b"ok").expect("the near end writes");
     assert!(awaited(&host, &port, true, false));
     assert_eq!(
-        host.handle_read(port.clone(), 8),
+        host.handle_read(port.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"ok")))
     );
 

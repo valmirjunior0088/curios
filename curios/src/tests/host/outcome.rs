@@ -3,7 +3,9 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_abi::{ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later, TreeFailure},
+    curios_abi::{
+        Answered, ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later, TreeFailure,
+    },
     curios_common::fill,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     std::{
@@ -431,9 +433,9 @@ impl HostFront for FailingOnce {
         &self.behind
     }
 
-    fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
+    fn handle_read(&self, io: Handle, count: u64) -> Answered<Result<Option<Box<[u8]>>, Failure>> {
         match self.reads.fetch_add(1, Ordering::Relaxed) {
-            1 => Err(Failure::PermissionDenied),
+            1 => Answered::Now(Err(Failure::PermissionDenied)),
             _ => self.behind.handle_read(io, count),
         }
     }
@@ -644,7 +646,15 @@ fn a_bytes_payload_arrives_whole() {
 /// What `program` ends with and says on standard error where the call to `row` after its first `honest` fails with `failure`.
 fn ended(program: &Compiled, row: HostOp, honest: usize, failure: Failure) -> (u8, String) {
     let (host, io) = MockHost::builder().build();
-    let lying = Lying::after(host, row, honest, Err::<(), Failure>(failure));
+    let lying = match row {
+        HostOp::HandleWrite => Lying::after(
+            host,
+            row,
+            honest,
+            Answered::Now(Err::<(), Failure>(failure)),
+        ),
+        _ => Lying::after(host, row, honest, Err::<(), Failure>(failure)),
+    };
     let code = program
         .run(lying, ForeignBindings::empty())
         .expect("the program runs to its end");

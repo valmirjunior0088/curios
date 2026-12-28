@@ -156,14 +156,13 @@ pub fn a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> R
     Ok(())
 }
 
-/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures, and so do the two errnos of too many open files, the one of an address of a family this machine does not speak and the one of too many links to follow, none of which has a stable kind; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`. A failure only its call site can name is mapped there.
+/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures, and so do the two errnos of too many open files, the one of an address of a family this machine does not speak and the one of too many links to follow, none of which has a stable kind; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`. A failure only its call site can name is mapped there. An operation that would have to wait is no failure, and a stream's row alone reads one so ([`stream_failure`]).
 pub fn failure_from_error(error: std::io::Error) -> Failure {
     match error.kind() {
         std::io::ErrorKind::NotFound => Failure::NotFound,
         std::io::ErrorKind::PermissionDenied => Failure::PermissionDenied,
         std::io::ErrorKind::AlreadyExists => Failure::AlreadyExists,
         std::io::ErrorKind::ConnectionRefused => Failure::ConnectionRefused,
-        std::io::ErrorKind::WouldBlock => Failure::WouldBlock,
         std::io::ErrorKind::DirectoryNotEmpty => Failure::NotEmpty,
         std::io::ErrorKind::IsADirectory => Failure::IsDirectory,
         std::io::ErrorKind::NotADirectory => Failure::NotDirectory,
@@ -197,6 +196,14 @@ pub fn failure_from_error(error: std::io::Error) -> Failure {
             Some(errno) => Failure::Other(errno as u32),
             None => Failure::Unnumbered,
         },
+    }
+}
+
+/// [`failure_from_error`] of a handle that never waits, whose `WouldBlock` says that it can go no further now and is to be asked again. Of anything else that error is a refusal, as of a thread or a process the system will not start: read as a wait there, a write that was never made is told as held.
+pub fn stream_failure(error: std::io::Error) -> Failure {
+    match error.kind() {
+        std::io::ErrorKind::WouldBlock => Failure::WouldBlock,
+        _ => failure_from_error(error),
     }
 }
 

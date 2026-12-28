@@ -180,7 +180,7 @@ pub mod fs
 
 --- A regular file the program opened.
 ---
---- Every operation is `Io`, and what can fail is `Io/Try` over `Io`. An open waits for the disk, and is waited for where it is cut, as an operation of `fs` is; a read and a write of a file on a disk are answered at once. A file is a stream like any other, opened into a scope that closes it however the scope ends.
+--- Every operation is `Io`, and what can fail is `Io/Try` over `Io`. An open, a read, a write and a close wait for the disk while what waits beside them runs, as an operation of `fs` does; one that is cut is waited for, a write then being whole and a read having taken nothing. A file is a stream like any other, opened into a scope that closes it however the scope ends.
 pub mod File
 pub use File/{let File}
 

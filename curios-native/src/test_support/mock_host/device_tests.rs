@@ -67,8 +67,15 @@ fn the_terminal_reads_the_scripted_keys_and_a_dropped_host_gives_it_back() {
         .build();
     let tty = terminal(&host);
 
-    assert_eq!(host.handle_read(tty.clone(), 8), Ok(Some(Box::from(*b"q"))));
-    assert_eq!(host.handle_write(tty.clone(), Box::from(*b"frame")), Ok(()));
+    assert_eq!(
+        host.handle_read(tty.clone(), 8).come(&host),
+        Ok(Some(Box::from(*b"q")))
+    );
+    assert_eq!(
+        host.handle_write(tty.clone(), Box::from(*b"frame"))
+            .come(&host),
+        Ok(())
+    );
     assert_eq!(host.tty_take(tty, Box::from(*b"/leave")), Ok(()));
     drop(host);
 
@@ -98,15 +105,21 @@ fn a_serial_discard_drops_only_what_arrived() {
         host.serial_control(port.clone(), SerialOp::DiscardInput, false),
         Ok(())
     );
-    assert_eq!(host.handle_read(port.clone(), 16), Err(Failure::WouldBlock));
+    assert_eq!(
+        host.handle_read(port.clone(), 16).come(&host),
+        Err(Failure::WouldBlock)
+    );
     assert!(watched(&host, &port, true, false));
     assert_eq!(
-        host.handle_read(port.clone(), 16),
+        host.handle_read(port.clone(), 16).come(&host),
         Ok(Some(Box::from(*b"ready")))
     );
     // A port that has said all it was scripted to is quiet, and has not ended.
     assert!(!watched(&host, &port, true, false));
-    assert_eq!(host.handle_read(port, 16), Err(Failure::WouldBlock));
+    assert_eq!(
+        host.handle_read(port, 16).come(&host),
+        Err(Failure::WouldBlock)
+    );
 }
 
 // The scripted devices are what the host has: listed in byte order, whatever order they were scripted in, and a host scripted with none lists none.
@@ -248,10 +261,10 @@ fn a_give_drops_the_keys_nobody_read() {
             .collect::<Vec<_>>();
 
         assert_eq!(host.tty_give(taken[0].clone()), Ok(()));
-        assert_eq!(host.handle_read(taken[0].clone(), 8), read);
+        assert_eq!(host.handle_read(taken[0].clone(), 8).come(&host), read);
         assert!(watched(&host, &taken[0], true, false));
         assert_eq!(
-            host.handle_read(taken[0].clone(), 8),
+            host.handle_read(taken[0].clone(), 8).come(&host),
             Ok(Some(Box::from(*b"r")))
         );
     }

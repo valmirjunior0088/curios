@@ -5,7 +5,7 @@ mod tests;
 
 use {
     crate::{Opened, Quoted, Relayed, Wrote, relay, written_past},
-    curios_abi::{ChildHandles, Failure, Handle, HostFront, HostOps, StdioMode},
+    curios_abi::{Answered, ChildHandles, Failure, Handle, HostFront, HostOps, StdioMode},
     std::sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -55,7 +55,7 @@ impl<H: HostOps> HostFront for TestHost<H> {
         &self.host
     }
 
-    fn handle_write(&self, h: Handle, b: Box<[u8]>) -> Result<(), Failure> {
+    fn handle_write(&self, h: Handle, b: Box<[u8]>) -> Answered<Result<(), Failure>> {
         let quoted = match h {
             Handle::Stdout => Quoted::Output,
             Handle::Stderr => Quoted::Error,
@@ -66,13 +66,18 @@ impl<H: HostOps> HostFront for TestHost<H> {
         }
 
         // Each run the transcript frames is taken whole by the stream the test wrote on.
-        relay(
+        Answered::Now(relay(
             self.frame.tree,
             &mut self.frame.relayed(),
             quoted,
             &b,
-            |run| self.host.handle_write(h.clone(), run.into()),
-        )
+            |run| {
+                self.host
+                    .handle_write(h.clone(), run.into())
+                    .now()
+                    .expect("a standard stream's write is answered at once")
+            },
+        ))
     }
 
     fn proc_spawn(

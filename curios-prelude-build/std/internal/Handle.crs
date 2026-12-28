@@ -135,7 +135,7 @@ let read_waiting(h: Handle, n: Nat, @positive: Holds(0 < n)) -> Io(Result(Io/Err
     let () = Io/yield()!;
     until(read_now(h, n), watching(h, Interest/readable));
 
---- The whole of `b` written to `h`: taken whole into what the host holds of `h`'s writes before anything waits, then handed on, waiting while the host still holds any; the first failure is the answer. Cancelled where it waits, the write leaves its bytes whole in what the host holds, which the next write, flush or finish of `h` hands on first. The host's reply says whether it still holds any of `h`'s writes, and the wait follows only where it does: a write the handle takes whole is one host call, after which what waits beside this runs, since a peer that takes everything never makes a write wait. One that fails is answered at once.
+--- The whole of `b` written to `h`: taken whole into what the host holds of `h`'s writes before anything waits, then handed on, waiting while the host still holds any; the first failure is the answer. Cancelled where it waits, the write leaves its bytes whole in what the host holds, which the next write, flush or finish of `h` hands on first; a file's are written, and none are held. The host's reply says whether it still holds any of `h`'s writes, and the wait follows only where it does: a write the handle takes whole is one host call, after which what waits beside this runs, since a peer that takes everything never makes a write wait. One that fails is answered at once.
 let write_waiting(h: Handle, b: Bytes) -> Io(Result(Io/Error, {})) =>
     match Status/of(handle_write(h, b)!)
     | blocked() => flush_waiting(h)

@@ -177,7 +177,11 @@ fn a_serial_drain_answers_once_the_output_has_left() {
         )
         .unwrap();
 
-    assert_eq!(host.handle_write(port.clone(), Box::from(*b"ok")), Ok(()));
+    assert_eq!(
+        host.handle_write(port.clone(), Box::from(*b"ok"))
+            .come(&host),
+        Ok(())
+    );
     assert_eq!(come(&host, host.serial_drain(port.clone())), Ok(()));
 
     let mut arrived = [0; 8];
@@ -210,7 +214,11 @@ fn a_serial_drain_answers_the_failure_of_a_port_that_can_no_longer_send() {
         )
         .unwrap();
 
-    assert_eq!(host.handle_write(port.clone(), Box::from(*b"ok")), Ok(()));
+    assert_eq!(
+        host.handle_write(port.clone(), Box::from(*b"ok"))
+            .come(&host),
+        Ok(())
+    );
     drop(near);
 
     assert_eq!(

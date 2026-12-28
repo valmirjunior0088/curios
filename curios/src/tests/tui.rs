@@ -4,7 +4,7 @@
 
 use {
     crate::test_support::*,
-    curios_abi::{Failure, HostOp, TtySize},
+    curios_abi::{Answered, Failure, HostOp, TtySize},
     curios_common::fill,
     curios_native::{ForeignBindings, test_support::*},
 };
@@ -587,7 +587,7 @@ fn a_failed_read_ends_the_run_with_its_error() {
     let failing = Lying::new(
         host,
         HostOp::HandleRead,
-        Err::<Option<Box<[u8]>>, Failure>(Failure::PermissionDenied),
+        Answered::Now(Err::<Option<Box<[u8]>>, Failure>(Failure::PermissionDenied)),
     );
     run_text(IDLE_PROGRAM, failing).expect("the run ends");
     let output = String::from_utf8_lossy(&io.output()).into_owned();
@@ -729,7 +729,7 @@ fn a_failed_draw_ends_the_run_with_its_error() {
         host,
         HostOp::HandleWrite,
         2,
-        Err::<(), Failure>(Failure::PermissionDenied),
+        Answered::Now(Err::<(), Failure>(Failure::PermissionDenied)),
     );
     run_text(IDLE_PROGRAM, failing).expect("the run ends");
     let output = String::from_utf8_lossy(&io.output()).into_owned();

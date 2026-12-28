@@ -19,16 +19,24 @@ fn use_after_close_on_a_handle_is_a_loud_miss_not_an_alias() {
         .file_open(Box::from(*b"f"), Mode::Write)
         .come(&host)
         .unwrap();
-    assert_eq!(host.handle_write(handle.clone(), Box::from(*b"x")), Ok(()));
+    assert_eq!(
+        host.handle_write(handle.clone(), Box::from(*b"x"))
+            .come(&host),
+        Ok(())
+    );
     host.handle_close(handle.clone());
 
     // Write after close is a loud `Closed`, never a silent success...
     assert_eq!(
-        host.handle_write(handle.clone(), Box::from(*b"y")),
+        host.handle_write(handle.clone(), Box::from(*b"y"))
+            .come(&host),
         Err(Failure::Closed)
     );
     // ...read after close is the same loud miss, never a quiet end-of-stream drain...
-    assert_eq!(host.handle_read(handle.clone(), 8), Err(Failure::Closed));
+    assert_eq!(
+        host.handle_read(handle.clone(), 8).come(&host),
+        Err(Failure::Closed)
+    );
     // ...and a double close is a no-op, not a panic.
     host.handle_close(handle.clone());
 
@@ -39,10 +47,13 @@ fn use_after_close_on_a_handle_is_a_loud_miss_not_an_alias() {
         .unwrap();
     assert_ne!(handle, fresh);
     assert_eq!(
-        host.handle_write(handle, Box::from(*b"z")),
+        host.handle_write(handle, Box::from(*b"z")).come(&host),
         Err(Failure::Closed)
     );
-    assert_eq!(host.handle_write(fresh, Box::from(*b"ok")), Ok(()));
+    assert_eq!(
+        host.handle_write(fresh, Box::from(*b"ok")).come(&host),
+        Ok(())
+    );
 }
 
 /// What a test reads of a run's leaks: each handle the host answered is held, by its kind and in the order it was made, from its open to its close, and a standard stream is none of them.
@@ -87,7 +98,11 @@ fn a_writing_open_under_a_missing_directory_is_refused_until_the_directory_exist
         .file_open(Box::from(*b"a/b.txt"), Mode::Write)
         .come(&host)
         .unwrap();
-    assert_eq!(host.handle_write(handle.clone(), Box::from(*b"x")), Ok(()));
+    assert_eq!(
+        host.handle_write(handle.clone(), Box::from(*b"x"))
+            .come(&host),
+        Ok(())
+    );
     host.handle_close(handle);
     assert!(matches!(
         host.file_stat(Box::from(*b"a")).come(&host),
@@ -293,7 +308,10 @@ fn waiting_on_what_is_not_a_child_leaves_it_filed() {
         .unwrap();
 
     assert_eq!(host.proc_wait(file.clone()), Err(Failure::NotFound));
-    assert_eq!(host.handle_write(file, Box::from(*b"x")), Ok(()));
+    assert_eq!(
+        host.handle_write(file, Box::from(*b"x")).come(&host),
+        Ok(())
+    );
 }
 
 /// A spawn answers the parent's end of each stream it piped and nothing for the rest, and a piped output reads back what the script wrote.
@@ -306,7 +324,8 @@ fn a_spawn_answers_exactly_the_streams_it_piped() {
 
     assert_eq!((&spawned.stdin, &spawned.stderr), (&None, &None));
     assert_eq!(
-        host.handle_read(spawned.stdout.expect("stdout was piped"), 8),
+        host.handle_read(spawned.stdout.expect("stdout was piped"), 8)
+            .come(&host),
         Ok(Some(Box::from(*b"hello")))
     );
 }
@@ -340,7 +359,7 @@ fn a_wait_sleeps_to_its_soonest_deadline_and_one_nothing_can_end_is_refused() {
     let listener = host.socket_listen(Box::from(*b"0.0.0.0:8080")).unwrap();
     let conn = host.socket_accept(listener).unwrap();
     assert_eq!(
-        host.handle_read(conn.clone(), 8),
+        host.handle_read(conn.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"ping")))
     );
 
@@ -458,7 +477,7 @@ fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
             assert_eq!(host.tls_start_server(conn.clone(), config), Ok(()));
         }
         assert_eq!(
-            host.handle_read(conn.clone(), 8),
+            host.handle_read(conn.clone(), 8).come(&host),
             Ok(Some(Box::from(*b"ping")))
         );
         let watch = host.handle_watch(conn.clone(), true, false);
@@ -515,7 +534,10 @@ fn a_directory_is_opened_to_be_read_alone() {
     let open = |path: &[u8], mode| host.file_open(Box::from(path), mode).come(&host);
 
     let held = open(b"d", Mode::Read).expect("a directory opens to be read");
-    assert_eq!(host.handle_read(held, 8), Err(Failure::IsDirectory));
+    assert_eq!(
+        host.handle_read(held, 8).come(&host),
+        Err(Failure::IsDirectory)
+    );
     for mode in [Mode::Write, Mode::Append, Mode::ReadWrite] {
         assert_eq!(open(b"d", mode), Err(Failure::IsDirectory), "{mode:?}");
     }
@@ -674,13 +696,21 @@ fn a_file_is_written_where_its_handle_stands() {
 
     let both = open(Mode::ReadWrite);
     assert_eq!(
-        host.handle_read(both.clone(), 2),
+        host.handle_read(both.clone(), 2).come(&host),
         Ok(Some(Box::from(*b"ab")))
     );
-    assert_eq!(host.handle_write(both.clone(), Box::from(*b"X")), Ok(()));
-    assert_eq!(host.handle_read(both, 8), Ok(Some(Box::from(*b"d"))));
     assert_eq!(
-        host.handle_write(open(Mode::Append), Box::from(*b"e")),
+        host.handle_write(both.clone(), Box::from(*b"X"))
+            .come(&host),
+        Ok(())
+    );
+    assert_eq!(
+        host.handle_read(both, 8).come(&host),
+        Ok(Some(Box::from(*b"d")))
+    );
+    assert_eq!(
+        host.handle_write(open(Mode::Append), Box::from(*b"e"))
+            .come(&host),
         Ok(())
     );
 

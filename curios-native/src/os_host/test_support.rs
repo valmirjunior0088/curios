@@ -25,7 +25,7 @@ pub fn come<R: Send + 'static>(host: &OsHost, later: Later<R>) -> R {
     *settled.downcast::<R>().expect("a reply settles as itself")
 }
 
-/// A reply that comes later, waited for: what a row on a path answers.
+/// A reply that comes later, waited for: what a row answers that the disk may keep waiting.
 pub trait Come<R> {
     /// [`come`], filed with `host`.
     fn come(self, host: &OsHost) -> R;
@@ -34,6 +34,15 @@ pub trait Come<R> {
 impl<R: Send + 'static> Come<R> for Later<R> {
     fn come(self, host: &OsHost) -> R {
         come(host, self)
+    }
+}
+
+impl<R: Send + 'static> Come<R> for Answered<R> {
+    fn come(self, host: &OsHost) -> R {
+        match self {
+            Answered::Now(reply) => reply,
+            Answered::Later(later) => come(host, later),
+        }
     }
 }
 

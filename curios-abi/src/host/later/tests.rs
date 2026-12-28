@@ -90,3 +90,32 @@ fn work_is_told_of_the_cut_and_may_stop_short_for_it() {
     assert!(!told.cut());
     assert!(matches!(asked_again(filed, true), Ok(Ended::Cut)));
 }
+
+/// What a reply made of another does as it is made happens once its call reads it, and never where the call is cut, however long the reply has been there.
+#[test]
+fn a_reply_that_came_and_is_not_read_is_never_made() {
+    let come = |made: &Arc<AtomicBool>| {
+        let made = Arc::clone(made);
+        let mut filed = Awaited::new(
+            Later::worked(future::ready(7u64))
+                .map(move |n| {
+                    made.store(true, Ordering::Release);
+
+                    n
+                })
+                .erased(),
+        );
+        assert!(filed.look(&mut Context::from_waker(Waker::noop())));
+
+        filed
+    };
+
+    let (read, cut) = (Arc::default(), Arc::default());
+    assert!(matches!(
+        asked_again(come(&read), false),
+        Ok(Ended::Settled(_))
+    ));
+    assert!(matches!(asked_again(come(&cut), true), Ok(Ended::Cut)));
+    assert!(read.load(Ordering::Acquire));
+    assert!(!cut.load(Ordering::Acquire));
+}

@@ -156,6 +156,88 @@ fn a_temporary_directory_is_left_nowhere() {
     leaves_nothing(r#"fs/temp_dir(s, "run-")"#);
 }
 
+/// A read of a file that is cut has taken nothing of it, wherever the cut lands: what the read answered, with what is read after it, is the whole file once.
+#[test]
+fn a_read_of_a_file_that_is_cut_takes_nothing() {
+    let compiled = compile(
+        r#"
+        use /std/{Nat, List, Bytes, Io, Proc, Path, File}
+        use /std/Bool/{Holds}
+        use /std/ops/{Monad}
+        let cutter(k: Nat) -> Io({}) =>
+            match k
+            | 0 => Io/pure(())
+            | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
+            end;
+        let next(f: File/Source, n: Nat, @positive: Holds(0 < n)) -> Io(Bytes) =>
+            let read = Io/Try/run(Io/read(f, n, @positive))!;
+            Io/pure(match read | success(bytes(b)) => b | _ => 0x[] end);
+        let program() -> Io({}) =>
+            let arguments = Proc/args()!;
+            let _ =
+                Io/Try/run(Io/Try/scope((s) =>
+                    let f = File/open(s, Path/of_str("data.txt"), File/Mode/read())!;
+                    let first =
+                        Monad/lift(Io/select([
+                            next(f, 4),
+                            Io/bind(cutter(List/length(arguments)), (()) => Io/pure(0x[]))]))!;
+                    let rest = Monad/lift(next(f, 64))!;
+                    let () = Io/write(Proc/stdout, first)!;
+                    let () = Io/write(Proc/stdout, 0x[0x7C])!;
+                    Io/write(Proc/stdout, rest)))!;
+            Io/pure(());
+        program()
+        "#,
+    )
+    .expect("the program compiles");
+    let mut outputs = Vec::new();
+
+    for passes in 0..PASSES {
+        let (system, io) = MockHost::builder()
+            .files([("data.txt", "some text")])
+            .args(cut_after(passes))
+            .build();
+        let ended = compiled.run(system, ForeignBindings::empty());
+        assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+        outputs.push(io.output());
+    }
+
+    assert_eq!(outputs[0], b"|some text");
+    assert_eq!(outputs[PASSES - 1], b"some| text");
+    for output in outputs {
+        assert!([b"|some text".as_slice(), b"some| text"].contains(&&output[..]));
+    }
+}
+
+/// A file written by `File/write_all` that is cut holds the whole of its text or none, and never a part of it.
+#[test]
+fn a_write_of_a_file_that_is_cut_is_whole_or_not_begun() {
+    let compiled = compile(&raced(
+        "use /std/{File, Path, Str}",
+        r#"File/write_all(Path/of_str("data.txt"), Str/to_bytes("the whole text"))"#,
+    ))
+    .expect("the program compiles");
+    let mut written = Vec::new();
+
+    for passes in 0..PASSES {
+        let (system, io) = MockHost::builder().args(cut_after(passes)).build();
+        let ended = compiled.run(system, ForeignBindings::empty());
+        assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+        assert_eq!(io.held(), Vec::<&str>::new(), "cut after {passes} passes");
+        written.push(io.file(b"data.txt"));
+    }
+
+    // The open had begun, so it ran through to its owner, which wrote nothing.
+    assert_eq!(written[0].as_deref(), Some(b"".as_slice()));
+    assert_eq!(
+        written[PASSES - 1].as_deref(),
+        Some(b"the whole text".as_slice())
+    );
+    for text in written.into_iter().flatten() {
+        assert!(text.is_empty() || text == b"the whole text");
+    }
+}
+
 #[test]
 fn a_terminal_is_closed() {
     swept(

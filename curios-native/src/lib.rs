@@ -39,6 +39,9 @@ pub use os_host::{
 mod os_child;
 use os_child::*;
 
+mod os_file;
+use os_file::*;
+
 mod os_serial;
 use os_serial::*;
 

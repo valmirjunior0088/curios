@@ -4,9 +4,9 @@ use {
         lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
-        Awaited, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, Ended, ErrnoCodes,
-        ExitAsked, Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow,
-        SerialOp, SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited,
+        Answered, Awaited, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, Ended,
+        ErrnoCodes, ExitAsked, Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal,
+        SerialFlow, SerialOp, SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited,
     },
     std::{
         collections::{BTreeSet, HashMap, VecDeque},
@@ -665,6 +665,14 @@ fn named(handle: &Handle, kind: impl FnOnce(&MockResource) -> bool) -> Result<()
     })
 }
 
+/// Whether `handle` names a file.
+fn is_file(handle: &Handle) -> bool {
+    locked(handle, |resource| {
+        matches!(resource, Some(MockResource::File(_)))
+    })
+    .unwrap_or(false)
+}
+
 /// Let go of what `handle` names, answering what it was.
 fn let_go(handle: &Handle) -> Option<MockResource> {
     locked(handle, Option::take).flatten()
@@ -1039,6 +1047,129 @@ impl MockHost {
         input.arm();
 
         true
+    }
+
+    /// [`HostOps::handle_read`] for every handle but a file's, or of nothing.
+    fn stream_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
+        // The direction and the kind first, as the native host checks them: a request for nothing reads nothing and never answers the end of a stream it did not look at.
+        self.stream(&io, Direction::Read)?;
+
+        if count == 0 {
+            return Ok(Some(Box::default()));
+        }
+
+        // Standard input is a scripted stream like any other: the front chunk, `WouldBlock` between chunks, the end once the script is spent. `OsHost` gates its own stdin read by a zero-timeout poll and answers `WouldBlock` when nothing is there, so a script that hands the wait back is the faithful mirror rather than a convenience.
+        if matches!(io, Handle::Stdin) {
+            return self
+                .input
+                .lock()
+                .expect(UNPOISONED)
+                .read(count)
+                .map(|read| read.map(Vec::into_boxed_slice));
+        }
+
+        found(&io, |resource| match resource {
+            // Inbound (accepted) connection: serve the scripted request.
+            Some(MockResource::Inbound(conn)) => self.ended(conn.bytes.read(count)),
+            // A serial port: serve the device's scripted chunks.
+            Some(MockResource::Serial(port)) => port.bytes.read(count),
+            // The controlling terminal: its keys are the scripted standard input.
+            Some(MockResource::Terminal) => self.input.lock().expect(UNPOISONED).read(count),
+            // Outbound connection: serve the scripted reply.
+            Some(MockResource::Outbound(stream)) => self.ended(stream.read(count)),
+            // A child's piped output: serve the scripted chunks.
+            Some(MockResource::Piped(stream)) => stream.read(count),
+            // A handle that is no stream is a fault, not an exhausted stream, as it is to a write.
+            _ => Err(Failure::NotFound),
+        })
+        .map(|read| read.map(Vec::into_boxed_slice))
+    }
+
+    /// [`HostOps::handle_write`], done as it is asked.
+    fn stream_write(&self, io: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
+        // The direction and the kind first, as the native host checks them; an empty write takes nothing.
+        self.stream(&io, Direction::Write)?;
+
+        if bytes.is_empty() {
+            return Ok(());
+        }
+
+        // The in-memory sink hands on every message whole as it takes it, so it holds nothing for a flush to hand on.
+        if matches!(io, Handle::Stdout | Handle::Stderr) {
+            self.output
+                .lock()
+                .expect(UNPOISONED)
+                .extend_from_slice(&bytes);
+
+            if matches!(io, Handle::Stderr) {
+                self.errors
+                    .lock()
+                    .expect(UNPOISONED)
+                    .extend_from_slice(&bytes);
+            }
+
+            return Ok(());
+        }
+
+        found(&io, |resource| match resource {
+            // File-backed handle: written at the end where it was opened to append, and where it stands otherwise.
+            Some(MockResource::File(open)) => {
+                match open.mode {
+                    Mode::Append => self.files.append(&open.path, &bytes),
+                    _ => self.files.write_at(&open.path, &mut open.position, &bytes),
+                }
+
+                Ok(())
+            }
+            // A connection whose sending half this side has ended takes nothing more.
+            Some(MockResource::Inbound(conn)) if conn.bytes.finished => Err(Failure::BrokenPipe),
+            // Inbound (accepted) connection: capture the response bytes so a test can inspect what the server wrote back.
+            Some(MockResource::Inbound(conn)) => {
+                self.captures.lock().expect(UNPOISONED)[conn.capture].extend_from_slice(&bytes);
+                self.wrote(bytes.len());
+
+                Ok(())
+            }
+            // Nor does one whose peer has stopped reading, as where its far end is closed.
+            Some(MockResource::Outbound(stream)) if stream.finished || stream.deaf => {
+                Err(Failure::BrokenPipe)
+            }
+            // Outbound connection: accept and discard (the in-memory test host does not capture request bytes).
+            Some(MockResource::Outbound(_)) => {
+                self.wrote(bytes.len());
+
+                Ok(())
+            }
+            // A child's piped stdin: accepted and discarded too.
+            Some(MockResource::Sink) => Ok(()),
+            // A serial port: capture the bytes under its path, so a test can see the command the program sent the device.
+            Some(MockResource::Serial(port)) => {
+                self.serial_written
+                    .lock()
+                    .expect(UNPOISONED)
+                    .entry(port.path.clone())
+                    .or_default()
+                    .extend_from_slice(&bytes);
+
+                Ok(())
+            }
+            // The controlling terminal: written where standard output writes, as the terminal behind it.
+            Some(MockResource::Terminal) => {
+                self.output
+                    .lock()
+                    .expect(UNPOISONED)
+                    .extend_from_slice(&bytes);
+
+                Ok(())
+            }
+            _ => Err(Failure::NotFound),
+        })?;
+
+        // The scripted host holds nothing of what it accepted, so a write answers that nothing is held, unless the script says a flush waits: then the write says something is, as a TLS stream's does while its records wait for the socket.
+        match *self.pending_flushes.lock().expect(UNPOISONED) {
+            0 => Ok(()),
+            _ => Err(Failure::WouldBlock),
+        }
     }
 
     /// Give back the terminal `io` names where it is still taken: its leave bytes are written where the terminal writes, the switch is recorded, and, where no other handle still holds the terminal taken, what it sent and nobody read is dropped.
@@ -1441,185 +1572,87 @@ impl HostOps for MockHost {
     }
 
     fn settled(&self, h: Handle, cut: bool) -> Result<Option<Ended>, Refusal> {
-        let ended = locked(&h, |resource| match resource.take() {
-            Some(MockResource::Later { reply, nudge }) => {
-                nudge.woken.store(false, Ordering::Release);
-
-                Some(
-                    match reply.ended(cut, &mut Context::from_waker(&nudge.waker())) {
-                        Ok(ended) => Some(ended),
-                        Err(reply) => {
-                            *resource = Some(MockResource::Later { reply, nudge });
-
-                            None
-                        }
-                    },
-                )
-            }
-            held => {
-                *resource = held;
-
-                None
-            }
+        let filed = locked(&h, |resource| {
+            resource.take_if(|resource| matches!(resource, MockResource::Later { .. }))
         })
         .flatten();
+        let Some(MockResource::Later { reply, nudge }) = filed else {
+            return match cut {
+                true => Ok(Some(Ended::Cut)),
+                false => Err(Refusal(
+                    "the call asks again with a handle that names no reply this host holds"
+                        .to_string(),
+                )),
+            };
+        };
 
-        match ended {
-            Some(ended) => Ok(ended),
-            None if cut => Ok(Some(Ended::Cut)),
-            None => Err(Refusal(
-                "the call asks again with a handle that names no reply this host holds".to_string(),
-            )),
+        // With nothing locked, since what gives the reply may reach another resource.
+        nudge.woken.store(false, Ordering::Release);
+        match reply.ended(cut, &mut Context::from_waker(&nudge.waker())) {
+            Ok(ended) => Ok(Some(ended)),
+            Err(reply) => {
+                locked(&h, |resource| {
+                    *resource = Some(MockResource::Later { reply, nudge });
+                });
+
+                Ok(None)
+            }
         }
     }
 
-    fn handle_close(&self, io: Handle) {
+    fn handle_close(&self, io: Handle) -> Answered<()> {
         if let Some(place) = standard(&io) {
             self.closed.lock().expect(UNPOISONED)[place] = true;
 
-            return;
+            return Answered::Now(());
         }
 
         // A terminal still taken is given back before its handle goes, as the native host gives it back while the descriptor still reaches it.
         self.give_back(&io);
 
-        if matches!(
-            let_go(&io),
+        match let_go(&io) {
+            Some(MockResource::File(_)) => Answered::Later(Looked::later(())),
             Some(
                 MockResource::Inbound(_)
-                    | MockResource::Outbound(_)
-                    | MockResource::Connecting { .. }
-            )
-        ) {
-            self.socket_events
-                .lock()
-                .expect(UNPOISONED)
-                .push(SocketEvent::Closed);
+                | MockResource::Outbound(_)
+                | MockResource::Connecting { .. },
+            ) => {
+                self.socket_events
+                    .lock()
+                    .expect(UNPOISONED)
+                    .push(SocketEvent::Closed);
+
+                Answered::Now(())
+            }
+            _ => Answered::Now(()),
         }
     }
 
-    fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
-        // The direction and the kind first, as the native host checks them: a request for nothing reads nothing and never answers the end of a stream it did not look at.
-        self.stream(&io, Direction::Read)?;
-
-        if count == 0 {
-            return Ok(Some(Box::default()));
+    fn handle_read(&self, io: Handle, count: u64) -> Answered<Result<Option<Box<[u8]>>, Failure>> {
+        if count == 0 || !is_file(&io) {
+            return Answered::Now(self.stream_read(io, count));
+        }
+        if let Err(failure) = self.stream(&io, Direction::Read) {
+            return Answered::Now(Err(failure));
         }
 
-        // Standard input is a scripted stream like any other: the front chunk, `WouldBlock` between chunks, the end once the script is spent. `OsHost` gates its own stdin read by a zero-timeout poll and answers `WouldBlock` when nothing is there, so a script that hands the wait back is the faithful mirror rather than a convenience.
-        if matches!(io, Handle::Stdin) {
-            return self
-                .input
-                .lock()
-                .expect(UNPOISONED)
-                .read(count)
-                .map(|read| read.map(Vec::into_boxed_slice));
-        }
-
-        found(&io, |resource| match resource {
-            // File-backed handle: serve from the in-memory filesystem.
-            Some(MockResource::File(open)) => self.files.with(&open.path, |contents| {
-                serve_from(contents, &mut open.position, count)
-            }),
-            // Inbound (accepted) connection: serve the scripted request.
-            Some(MockResource::Inbound(conn)) => self.ended(conn.bytes.read(count)),
-            // A serial port: serve the device's scripted chunks.
-            Some(MockResource::Serial(port)) => port.bytes.read(count),
-            // The controlling terminal: its keys are the scripted standard input.
-            Some(MockResource::Terminal) => self.input.lock().expect(UNPOISONED).read(count),
-            // Outbound connection: serve the scripted reply.
-            Some(MockResource::Outbound(stream)) => self.ended(stream.read(count)),
-            // A child's piped output: serve the scripted chunks.
-            Some(MockResource::Piped(stream)) => stream.read(count),
-            // A handle that is no stream is a fault, not an exhausted stream, as it is to a write.
-            _ => Err(Failure::NotFound),
-        })
-        .map(|read| read.map(Vec::into_boxed_slice))
+        // Read as its call reads the reply, so a read that is cut takes nothing, as the native host's does.
+        let files = self.files.clone();
+        Answered::Later(Looked::later(()).map(move |()| {
+            found(&io, |resource| match resource {
+                Some(MockResource::File(open)) => files.with(&open.path, |contents| {
+                    serve_from(contents, &mut open.position, count)
+                }),
+                _ => Err(Failure::NotFound),
+            })
+            .map(|read| read.map(Vec::into_boxed_slice))
+        }))
     }
 
-    fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
-        // The direction and the kind first, as the native host checks them; an empty write takes nothing.
-        self.stream(&io, Direction::Write)?;
-
-        if bytes.is_empty() {
-            return Ok(());
-        }
-
-        // The in-memory sink hands on every message whole as it takes it, so it holds nothing for a flush to hand on.
-        if matches!(io, Handle::Stdout | Handle::Stderr) {
-            self.output
-                .lock()
-                .expect(UNPOISONED)
-                .extend_from_slice(&bytes);
-
-            if matches!(io, Handle::Stderr) {
-                self.errors
-                    .lock()
-                    .expect(UNPOISONED)
-                    .extend_from_slice(&bytes);
-            }
-
-            return Ok(());
-        }
-
-        found(&io, |resource| match resource {
-            // File-backed handle: written at the end where it was opened to append, and where it stands otherwise.
-            Some(MockResource::File(open)) => {
-                match open.mode {
-                    Mode::Append => self.files.append(&open.path, &bytes),
-                    _ => self.files.write_at(&open.path, &mut open.position, &bytes),
-                }
-
-                Ok(())
-            }
-            // A connection whose sending half this side has ended takes nothing more.
-            Some(MockResource::Inbound(conn)) if conn.bytes.finished => Err(Failure::BrokenPipe),
-            // Inbound (accepted) connection: capture the response bytes so a test can inspect what the server wrote back.
-            Some(MockResource::Inbound(conn)) => {
-                self.captures.lock().expect(UNPOISONED)[conn.capture].extend_from_slice(&bytes);
-                self.wrote(bytes.len());
-
-                Ok(())
-            }
-            // Nor does one whose peer has stopped reading, as where its far end is closed.
-            Some(MockResource::Outbound(stream)) if stream.finished || stream.deaf => {
-                Err(Failure::BrokenPipe)
-            }
-            // Outbound connection: accept and discard (the in-memory test host does not capture request bytes).
-            Some(MockResource::Outbound(_)) => {
-                self.wrote(bytes.len());
-
-                Ok(())
-            }
-            // A child's piped stdin: accepted and discarded too.
-            Some(MockResource::Sink) => Ok(()),
-            // A serial port: capture the bytes under its path, so a test can see the command the program sent the device.
-            Some(MockResource::Serial(port)) => {
-                self.serial_written
-                    .lock()
-                    .expect(UNPOISONED)
-                    .entry(port.path.clone())
-                    .or_default()
-                    .extend_from_slice(&bytes);
-
-                Ok(())
-            }
-            // The controlling terminal: written where standard output writes, as the terminal behind it.
-            Some(MockResource::Terminal) => {
-                self.output
-                    .lock()
-                    .expect(UNPOISONED)
-                    .extend_from_slice(&bytes);
-
-                Ok(())
-            }
-            _ => Err(Failure::NotFound),
-        })?;
-
-        // The scripted host holds nothing of what it accepted, so a write answers that nothing is held, unless the script says a flush waits: then the write says something is, as a TLS stream's does while its records wait for the socket.
-        match *self.pending_flushes.lock().expect(UNPOISONED) {
-            0 => Ok(()),
-            _ => Err(Failure::WouldBlock),
+    fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Answered<Result<(), Failure>> {
+        match is_file(&io) && !bytes.is_empty() {
+            true => Answered::Later(Looked::later(self.stream_write(io, bytes))),
+            false => Answered::Now(self.stream_write(io, bytes)),
         }
     }
 

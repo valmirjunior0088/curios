@@ -91,8 +91,24 @@ fn an_errno_a_user_meets_is_named() {
         (Errno::INVAL, numbered(Errno::INVAL)),
         (Errno::ADDRNOTAVAIL, numbered(Errno::ADDRNOTAVAIL)),
         (Errno::NOTTY, numbered(Errno::NOTTY)),
+        (Errno::AGAIN, numbered(Errno::AGAIN)),
     ] {
         assert_eq!(failure_from_error(std::io::Error::from(errno)), failure);
+    }
+}
+
+/// `EAGAIN` is a wait where a stream answers it and a refusal everywhere else, and every other error is told alike by both.
+#[test]
+fn a_stream_alone_would_block() {
+    for (errno, failure) in [
+        (rustix::io::Errno::AGAIN, Failure::WouldBlock),
+        (rustix::io::Errno::PIPE, Failure::BrokenPipe),
+        (
+            rustix::io::Errno::NOTTY,
+            Failure::Other(rustix::io::Errno::NOTTY.raw_os_error() as u32),
+        ),
+    ] {
+        assert_eq!(stream_failure(std::io::Error::from(errno)), failure);
     }
 }
 

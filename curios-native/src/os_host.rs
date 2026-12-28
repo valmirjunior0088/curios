@@ -1,12 +1,13 @@
 use {
-    super::{Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
+    super::{DiskFile, Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
     crate::{
         CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, failure_from_error,
-        in_turns, left, lookup_address, serial_frame, serial_speed, worked, worked_until,
+        in_turns, left, lookup_address, serial_frame, serial_speed, stream_failure, worked,
+        worked_until,
     },
     curios_abi::{
-        Awaited, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked, Failure,
-        FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
+        Answered, Awaited, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked,
+        Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
         SerialParity, Settled, StdioMode, Told, TreeFailure, TtySize, Waited,
     },
     dns_lookup::{AddrInfoHints, LookupErrorKind, SockType, getaddrinfo},
@@ -205,9 +206,9 @@ fn start_client_tls(
 
 /// What a non-stdio handle of [`OsHost`]'s names, tracking the BSD lifecycle with one concrete type per state: `file_open` files a `File`; `socket_open` mints an `Unconnected` socket, `socket_connect` turns it into a `Connected` one at once or into a `Connecting` one that `socket_finish_connect` settles (`socket_accept` mints a `Connected` one directly), and `socket_listen` mints a `Listener`. `tls_start` / `tls_start_server` upgrade a `Connected` socket in place to a `ClientTls` / `ServerTls` stream; `tls_server_config` files a host-owned `TlsConfig`; `serial_open` files a `Serial` port, and `file_open` a `Fifo` or a `Descriptor` where the path names no regular file or directory. `handle_read`/`handle_write` serve `File`, `Connected`, both TLS streams, a `Descriptor`, a `Fifo` and a `Serial` port alike; `handle_close` drops any kind, releasing its descriptor.
 ///
-/// Every kind on which a peer decides — a socket in any state, an accepted stream, a pipe to a child, a FIFO or a device opened by path, a serial port — is filed non-blocking at the moment it is minted, so no row waits on a peer: a `handle_read`, `handle_write`, `socket_connect` or `socket_accept` that cannot progress answers `WouldBlock` and the host's wait between turns is the one place it sleeps. A regular file is synchronous, since the disk rather than a peer answers it.
+/// Every kind on which a peer decides — a socket in any state, an accepted stream, a pipe to a child, a FIFO or a device opened by path, a serial port — is filed non-blocking at the moment it is minted, so no row waits on a peer: a `handle_read`, `handle_write`, `socket_connect` or `socket_accept` that cannot progress answers `WouldBlock` and the host's wait between turns is the one place it sleeps. A regular file is a `File`, whose operations wait for the disk off the host's thread ([`DiskFile`]).
 enum OsResource {
-    File(Arc<std::fs::File>),
+    File(Arc<DiskFile>),
     /// A reply that comes later, filed by `later` with the [`Nudge`] that wakes it: looked at again once woken, and kept once it has come until `settled` takes it.
     Later {
         reply: Awaited,
@@ -293,7 +294,8 @@ impl Held {
     fn handed_on(&mut self) -> Result<(), Failure> {
         let held = &mut self.outbound;
         let handed = match &mut self.resource {
-            Some(OsResource::File(file)) => drained(held, |bytes| (&**file).write(bytes)),
+            // A write of a file is answered once it is written, so none of it is ever held.
+            Some(OsResource::File(_)) => Ok(()),
             Some(OsResource::Connected(socket)) => drained(held, |bytes| (&**socket).write(bytes)),
             Some(OsResource::ClientTls { conn, socket }) => tls_drained(held, &mut **conn, socket),
             Some(OsResource::ServerTls { conn, socket }) => tls_drained(held, &mut **conn, socket),
@@ -344,12 +346,23 @@ fn found<R>(
     .unwrap_or(Err(Failure::NotFound))
 }
 
-/// Let go of what `handle` names, at once, with what is held of its writes: every reference to it names nothing from here.
-fn let_go(handle: &Handle) {
+/// The regular file `handle` names, where it names one.
+fn disk_file(handle: &Handle) -> Option<Arc<DiskFile>> {
+    locked(handle, |held| match &held.resource {
+        Some(OsResource::File(file)) => Some(Arc::clone(file)),
+        _ => None,
+    })
+    .flatten()
+}
+
+/// Let go of what `handle` names, at once, with what is held of its writes, and answer what it was: every reference to it names nothing from here.
+fn let_go(handle: &Handle) -> Option<OsResource> {
     locked(handle, |held| {
-        held.resource = None;
         held.outbound = VecDeque::new();
-    });
+
+        held.resource.take()
+    })
+    .flatten()
 }
 
 /// A fresh handle for `resource`, behind a lock of its own and with nothing held of its writes.
@@ -1057,7 +1070,8 @@ impl OsHost {
                 true => &front[..front.len().min(PIPE_BUF)],
                 false => front,
             };
-            let wrote = write_once(|| rustix::io::write(fd, taken).map_err(std::io::Error::from))?;
+            let wrote = write_once(|| rustix::io::write(fd, taken).map_err(std::io::Error::from))
+                .map_err(stream_failure)?;
             held.drain(..wrote);
         }
 
@@ -1155,6 +1169,108 @@ impl OsHost {
         }
     }
 
+    /// Read up to `count` bytes of a stream that never waits, or ask nothing of one where `count` is none: every handle's but a regular file's, whose own read waits for the disk.
+    fn stream_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
+        if self.closed(&io) {
+            return Err(Failure::Closed);
+        }
+
+        // A request for nothing reads nothing: it only asks whether the handle could be read, and never answers the end of a stream it did not look at.
+        if count == 0 {
+            return self
+                .stream(&io, Direction::Read)
+                .map(|()| Some(Box::default()));
+        }
+
+        if self.releases.ending() {
+            return self
+                .stream(&io, Direction::Read)
+                .and(Err(Failure::WouldBlock));
+        }
+
+        let mut buffer = vec![0; count.min(READ_MAX) as usize];
+
+        let result = match &io {
+            // Standard input is shared with the terminal or the pipe that feeds it, the process's or its caller's, so its descriptor's flags are never touched; the read is gated by a zero-timeout poll instead, answering `WouldBlock` when nothing is there, which is how a shared descriptor keeps the rule that no row waits on a peer. On the raw descriptor, as the write below is, rather than through `std::io::Stdin`'s buffered reader: a request smaller than what arrived would leave the remainder in a buffer no watch can see, and a description waiting on fd 0 would stall with input already inside the process.
+            Handle::Stdin => {
+                let input = self.standard_stream(0).ok_or(Failure::Closed)?;
+                let fd = input.fd();
+
+                if !readable_now(fd, self.standard_fifo(0, fd)) {
+                    return Err(Failure::WouldBlock);
+                }
+
+                rustix::io::read(fd, &mut buffer[..]).map_err(std::io::Error::from)
+            }
+            // The output streams are open to write only, as a descriptor opened to write is.
+            Handle::Stdout | Handle::Stderr => return Err(bad_descriptor()),
+            Handle::Held(_) => {
+                return found(&io, |held| {
+                    let result = match &mut held.resource {
+                        Some(OsResource::Connected(socket)) => (&**socket).read(&mut buffer),
+                        // A TLS read drives whatever handshake or record exchange is pending first, so its failures are `rustls`'s as well as the socket's.
+                        Some(OsResource::ClientTls { conn, socket }) => {
+                            let result = Stream::new(&mut **conn, &mut &**socket).read(&mut buffer);
+
+                            return tls_read_outcome(result, buffer);
+                        }
+                        Some(OsResource::ServerTls { conn, socket }) => {
+                            let result = Stream::new(&mut **conn, &mut &**socket).read(&mut buffer);
+
+                            return tls_read_outcome(result, buffer);
+                        }
+                        Some(OsResource::Descriptor(fd) | OsResource::Feed { end: fd, .. }) => {
+                            rustix::io::read(&**fd, &mut buffer[..]).map_err(std::io::Error::from)
+                        }
+                        // A FIFO no writer has opened reads as its end, so it is read only once a wait finds a writer's bytes or its close there.
+                        Some(OsResource::Fifo(fd)) => {
+                            if !readable_now(fd.as_fd(), true) {
+                                return Err(Failure::WouldBlock);
+                            }
+
+                            rustix::io::read(&**fd, &mut buffer[..]).map_err(std::io::Error::from)
+                        }
+                        Some(OsResource::Serial(port)) => {
+                            rustix::io::read(&**port, &mut buffer[..]).map_err(std::io::Error::from)
+                        }
+                        // A handle that is no stream is a fault, not an exhausted stream, as it is to a write.
+                        _ => return Err(Failure::NotFound),
+                    };
+
+                    read_outcome(result, buffer).map_err(stream_failure)
+                });
+            }
+        };
+
+        read_outcome(result, buffer).map_err(stream_failure)
+    }
+
+    /// Take `bytes` for a stream that never waits and hand on what it takes now, or ask nothing of one where there are none.
+    fn stream_write(&self, io: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
+        let bytes = bytes.into_vec();
+        // A write of nothing reaches no descriptor, so what one would answer is asked of it. One of something is answered as it is handed on, a standard stream's once it is known to be open for it.
+        if bytes.is_empty() || standard(&io).is_some() {
+            self.stream(&io, Direction::Write)?;
+        }
+
+        // The message is held, so a stream that takes no more of it now has taken it all the same, and the reply says so: `WouldBlock` is what is held waiting for a flush, never a write to send again.
+        match standard(&io) {
+            // Output's place is one and error's two: a write to input was refused above.
+            Some(place) => {
+                let stream = place - 1;
+                let mut held = self.outbound(stream);
+                taken_in(&mut held, bytes)?;
+
+                self.answered(self.standard_handed_on(stream, &mut held))
+            }
+            None => self.answered(found(&io, |held| {
+                taken_in(&mut held.outbound, bytes)?;
+
+                held.handed_on()
+            })),
+        }
+    }
+
     /// Whether `handle` names a stream that moves bytes in `direction` — the answer to a request of nothing, given without I/O. The standard streams are open one way each, and using one the other way is `EBADF`, as it is for a descriptor opened one way ([`open_for`]); a stream closed is `Closed`, and anything that is not a stream at all is `NotFound`.
     fn stream(&self, handle: &Handle, direction: Direction) -> Result<(), Failure> {
         if self.closed(handle) {
@@ -1166,7 +1282,7 @@ impl OsHost {
             | (Handle::Stdout | Handle::Stderr, Direction::Write) => Ok(()),
             (Handle::Stdin | Handle::Stdout | Handle::Stderr, _) => Err(bad_descriptor()),
             (Handle::Held(_), _) => found(handle, |held| match &held.resource {
-                Some(OsResource::File(file)) => open_for(file, direction),
+                Some(OsResource::File(file)) => open_for(&**file, direction),
                 Some(
                     OsResource::Descriptor(fd)
                     | OsResource::Fifo(fd)
@@ -1345,7 +1461,7 @@ struct Releases {
 impl Releases {
     /// Whether this run is asked to end, by a signal or by itself, and has not waited since, which is where it is told.
     ///
-    /// **No handle answers meanwhile**: none is ready, no connection is there to accept, a read finds nothing, and a write and a flush hand on what they can and answer as one still held, so each caller has to wait. A driver passes over its branches again after each pass that moved one, and waits once none does, so a program whose peers always have more for it or always take more, a server under load, a copy of a long file, would otherwise be told once they are done and no sooner. What a program computes goes on.
+    /// **No handle answers meanwhile**: none is ready, no connection is there to accept, a read finds nothing, a write and a flush hand on what they can and answer as one still held, and a reply to come is filed though it may be there already ([`HostOps::later`]), so each caller has to wait. A driver passes over its branches again after each pass that moved one, and waits once none does, so a program whose peers always have more for it or always take more, a server under load, a copy of a long file, would otherwise be told once they are done and no sooner. What a program computes goes on.
     fn ending(&self) -> bool {
         self.leaving.load(Ordering::SeqCst)
             || (ASKED.get().is_some() && !self.told.load(Ordering::SeqCst))
@@ -1733,7 +1849,9 @@ fn written_by(
     deadline: std::time::Instant,
 ) -> Result<(), Failure> {
     while !bytes.is_empty() {
-        match write_once(|| rustix::io::write(fd, bytes).map_err(std::io::Error::from)) {
+        match write_once(|| rustix::io::write(fd, bytes).map_err(std::io::Error::from))
+            .map_err(stream_failure)
+        {
             Ok(taken) => bytes = &bytes[taken..],
             Err(Failure::WouldBlock) if writable_by(fd, deadline) => {}
             Err(Failure::WouldBlock) => return Err(Failure::TimedOut),
@@ -1833,7 +1951,7 @@ impl HostOps for OsHost {
                 })?;
             let kind = file.metadata().map_err(failure_from_error)?.file_type();
 
-            // A regular file or a directory is answered by the disk, which no peer decides on, so it is read and written synchronously.
+            // A regular file's reads and writes are what waits for the disk: each is handed to a thread that may, so none is made not to.
             if kind.is_file() || kind.is_dir() {
                 let flags = rustix::fs::fcntl_getfl(&file)
                     .map_err(std::io::Error::from)
@@ -1842,7 +1960,7 @@ impl HostOps for OsHost {
                     .map_err(std::io::Error::from)
                     .map_err(failure_from_error)?;
 
-                return Ok(mint(OsResource::File(Arc::new(file))));
+                return Ok(mint(OsResource::File(Arc::new(DiskFile::new(file)))));
             }
 
             Ok(mint(match kind.is_fifo() {
@@ -1994,7 +2112,7 @@ impl HostOps for OsHost {
                 return Err(Failure::NotFound);
             };
 
-            // Awaited with the handshake still to run, as `tls_start` files the client side.
+            // Filed with the handshake still to run, as `tls_start` files the client side.
             held.resource = Some(OsResource::ServerTls {
                 conn: Box::new(conn),
                 socket: Arc::clone(socket),
@@ -2046,7 +2164,7 @@ impl HostOps for OsHost {
         accepted
             .and_then(|(stream, _)| stream.set_nonblocking(true).map(|()| stream))
             .map(|stream| mint(OsResource::Connected(Arc::new(stream))))
-            .map_err(failure_from_error)
+            .map_err(stream_failure)
     }
 
     fn handle_watch(&self, h: Handle, readable: bool, writable: bool) -> Handle {
@@ -2125,7 +2243,7 @@ impl HostOps for OsHost {
         }
     }
 
-    fn handle_close(&self, io: Handle) {
+    fn handle_close(&self, io: Handle) -> Answered<()> {
         match standard(&io) {
             Some(_) if self.closed(&io) => {}
             Some(place) => {
@@ -2140,17 +2258,29 @@ impl HostOps for OsHost {
                 // A terminal still taken is given back while its descriptor still reaches it, and what is held of its writes is dropped before, as a close drops any stream's.
                 locked(&io, |held| held.outbound = VecDeque::new());
                 let _ = self.tty_give(io.clone());
-                let_go(&io);
+                if let Some(OsResource::File(file)) = let_go(&io) {
+                    return Answered::Later(file.close());
+                }
             }
         }
+
+        Answered::Now(())
     }
 
     fn later(&self, mut reply: Later<Settled>) -> Result<Settled, Handle> {
         let wake = self.wake.get_or_init(WakePipe::open);
+        // Asked to end, the call waits whatever its reply, since a wait is where the run is told: filed as woken, to be looked at once it has been.
+        let ending = self.releases.ending();
         let nudge = Arc::new(Nudge {
-            woken: AtomicBool::new(false),
+            woken: AtomicBool::new(ending),
             pipe: wake.as_ref().ok().map(|wake| Arc::clone(&wake.write)),
         });
+        if ending {
+            return Err(mint(OsResource::Later {
+                reply: Awaited::new(reply),
+                nudge,
+            }));
+        }
 
         match reply.poll(&mut Context::from_waker(&nudge.waker())) {
             Poll::Ready(settled) => Ok(settled),
@@ -2162,137 +2292,48 @@ impl HostOps for OsHost {
     }
 
     fn settled(&self, h: Handle, cut: bool) -> Result<Option<Ended>, Refusal> {
-        let ended = locked(&h, |held| match held.resource.take() {
-            // Looked at whether or not it was woken: a reply is free to be looked at early, and the call that asks again is the one place nothing else would.
-            Some(OsResource::Later { reply, nudge }) => {
-                nudge.woken.store(false, Ordering::Release);
-
-                Some(
-                    match reply.ended(cut, &mut Context::from_waker(&nudge.waker())) {
-                        Ok(ended) => Some(ended),
-                        Err(reply) => {
-                            held.resource = Some(OsResource::Later { reply, nudge });
-
-                            None
-                        }
-                    },
-                )
-            }
-            resource => {
-                held.resource = resource;
-
-                None
-            }
+        let filed = locked(&h, |held| {
+            held.resource
+                .take_if(|resource| matches!(resource, OsResource::Later { .. }))
         })
         .flatten();
-
-        match ended {
-            Some(ended) => Ok(ended),
-            None if cut => Ok(Some(Ended::Cut)),
-            None => Err(Refusal(
-                "the call asks again with a handle that names no reply this host holds".to_string(),
-            )),
-        }
-    }
-
-    fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
-        if self.closed(&io) {
-            return Err(Failure::Closed);
-        }
-
-        // A request for nothing reads nothing: it only asks whether the handle could be read, and never answers the end of a stream it did not look at.
-        if count == 0 {
-            return self
-                .stream(&io, Direction::Read)
-                .map(|()| Some(Box::default()));
-        }
-
-        if self.releases.ending() {
-            return self
-                .stream(&io, Direction::Read)
-                .and(Err(Failure::WouldBlock));
-        }
-
-        let mut buffer = vec![0; count.min(READ_MAX) as usize];
-
-        let result = match &io {
-            // Standard input is shared with the terminal or the pipe that feeds it, the process's or its caller's, so its descriptor's flags are never touched; the read is gated by a zero-timeout poll instead, answering `WouldBlock` when nothing is there, which is how a shared descriptor keeps the rule that no row waits on a peer. On the raw descriptor, as the write below is, rather than through `std::io::Stdin`'s buffered reader: a request smaller than what arrived would leave the remainder in a buffer no watch can see, and a description waiting on fd 0 would stall with input already inside the process.
-            Handle::Stdin => {
-                let input = self.standard_stream(0).ok_or(Failure::Closed)?;
-                let fd = input.fd();
-
-                if !readable_now(fd, self.standard_fifo(0, fd)) {
-                    return Err(Failure::WouldBlock);
-                }
-
-                rustix::io::read(fd, &mut buffer[..]).map_err(std::io::Error::from)
-            }
-            // The output streams are open to write only, as a descriptor opened to write is.
-            Handle::Stdout | Handle::Stderr => return Err(bad_descriptor()),
-            Handle::Held(_) => {
-                return found(&io, |held| {
-                    let result = match &mut held.resource {
-                        Some(OsResource::File(file)) => (&**file).read(&mut buffer),
-                        Some(OsResource::Connected(socket)) => (&**socket).read(&mut buffer),
-                        // A TLS read drives whatever handshake or record exchange is pending first, so its failures are `rustls`'s as well as the socket's.
-                        Some(OsResource::ClientTls { conn, socket }) => {
-                            let result = Stream::new(&mut **conn, &mut &**socket).read(&mut buffer);
-
-                            return tls_read_outcome(result, buffer);
-                        }
-                        Some(OsResource::ServerTls { conn, socket }) => {
-                            let result = Stream::new(&mut **conn, &mut &**socket).read(&mut buffer);
-
-                            return tls_read_outcome(result, buffer);
-                        }
-                        Some(OsResource::Descriptor(fd) | OsResource::Feed { end: fd, .. }) => {
-                            rustix::io::read(&**fd, &mut buffer[..]).map_err(std::io::Error::from)
-                        }
-                        // A FIFO no writer has opened reads as its end, so it is read only once a wait finds a writer's bytes or its close there.
-                        Some(OsResource::Fifo(fd)) => {
-                            if !readable_now(fd.as_fd(), true) {
-                                return Err(Failure::WouldBlock);
-                            }
-
-                            rustix::io::read(&**fd, &mut buffer[..]).map_err(std::io::Error::from)
-                        }
-                        Some(OsResource::Serial(port)) => {
-                            rustix::io::read(&**port, &mut buffer[..]).map_err(std::io::Error::from)
-                        }
-                        // A handle that is no stream is a fault, not an exhausted stream, as it is to a write.
-                        _ => return Err(Failure::NotFound),
-                    };
-
-                    read_outcome(result, buffer)
-                });
-            }
+        let Some(OsResource::Later { reply, nudge }) = filed else {
+            return match cut {
+                true => Ok(Some(Ended::Cut)),
+                false => Err(Refusal(
+                    "the call asks again with a handle that names no reply this host holds"
+                        .to_string(),
+                )),
+            };
         };
 
-        read_outcome(result, buffer)
+        // Looked at whether or not it was woken: a reply is free to be looked at early, and the call that asks again is the one place nothing else would. With nothing locked, since what gives the reply may reach another resource.
+        nudge.woken.store(false, Ordering::Release);
+        match reply.ended(cut, &mut Context::from_waker(&nudge.waker())) {
+            Ok(ended) => Ok(Some(ended)),
+            Err(reply) => {
+                locked(&h, |held| {
+                    held.resource = Some(OsResource::Later { reply, nudge });
+                });
+
+                Ok(None)
+            }
+        }
     }
 
-    fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
-        let bytes = bytes.into_vec();
-        // A write of nothing reaches no descriptor, so what one would answer is asked of it. One of something is answered as it is handed on, a standard stream's once it is known to be open for it.
-        if bytes.is_empty() || standard(&io).is_some() {
-            self.stream(&io, Direction::Write)?;
-        }
-
-        // The message is held, so a stream that takes no more of it now has taken it all the same, and the reply says so: `WouldBlock` is what is held waiting for a flush, never a write to send again.
-        match standard(&io) {
-            // Output's place is one and error's two: a write to input was refused above.
-            Some(place) => {
-                let stream = place - 1;
-                let mut held = self.outbound(stream);
-                taken_in(&mut held, bytes)?;
-
-                self.answered(self.standard_handed_on(stream, &mut held))
+    fn handle_read(&self, io: Handle, count: u64) -> Answered<Result<Option<Box<[u8]>>, Failure>> {
+        match disk_file(&io) {
+            Some(file) if count > 0 && !self.releases.ending() => {
+                file.read(count.min(READ_MAX) as usize)
             }
-            None => self.answered(found(&io, |held| {
-                taken_in(&mut held.outbound, bytes)?;
+            _ => Answered::Now(self.stream_read(io, count)),
+        }
+    }
 
-                held.handed_on()
-            })),
+    fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Answered<Result<(), Failure>> {
+        match disk_file(&io) {
+            Some(file) if !bytes.is_empty() => Answered::Later(file.write(bytes)),
+            _ => Answered::Now(self.stream_write(io, bytes)),
         }
     }
 
@@ -2972,7 +3013,7 @@ fn tls_failure(error: std::io::Error) -> Failure {
         .and_then(|inner| inner.downcast_ref::<rustls::Error>())
     {
         Some(refused) => refused_by_rustls(refused),
-        None => failure_from_error(error),
+        None => stream_failure(error),
     }
 }
 
@@ -3008,7 +3049,7 @@ fn tls_read_outcome(
     match result {
         Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Err(Failure::TlsError),
         Err(error) => Err(tls_failure(error)),
-        Ok(_) => read_outcome(result, buffer),
+        Ok(_) => read_outcome(result, buffer).map_err(stream_failure),
     }
 }
 
@@ -3038,14 +3079,14 @@ fn bad_descriptor() -> Failure {
     failure_from_error(std::io::Error::from(rustix::io::Errno::BADF))
 }
 
-/// One write attempt's reply, how many bytes it took, retried while an interruption stops it before any progress. A descriptor that takes nothing of a nonempty buffer and reports nothing is `WroteNothing`, never a success its caller would offer the same bytes again forever.
-fn write_once(mut write: impl FnMut() -> std::io::Result<usize>) -> Result<usize, Failure> {
+/// One write attempt's reply, how many bytes it took, retried while an interruption stops it before any progress. A descriptor that takes nothing of a nonempty buffer and reports nothing is an error, which is told as `WroteNothing`, never a success its caller would offer the same bytes again forever.
+pub fn write_once(mut write: impl FnMut() -> std::io::Result<usize>) -> std::io::Result<usize> {
     loop {
         match write() {
-            Ok(0) => return Err(Failure::WroteNothing),
+            Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
             Ok(accepted) => return Ok(accepted),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(failure_from_error(error)),
+            Err(error) => return Err(error),
         }
     }
 }
@@ -3073,7 +3114,7 @@ fn drained(
 ) -> Result<(), Failure> {
     while !held.is_empty() {
         let (front, _) = held.as_slices();
-        let wrote = write_once(|| write(front))?;
+        let wrote = write_once(|| write(front)).map_err(stream_failure)?;
         held.drain(..wrote);
     }
 
@@ -3254,11 +3295,11 @@ fn tls_watch<Data>(
     })
 }
 
-/// The reply of one `handle_read`: a zero count is end of stream, a positive one the prefix it filled, an error its failure. Shared by every descriptor `handle_read` serves, the raw ones included.
-fn read_outcome(
+/// The reply of one `handle_read`: a zero count is end of stream, a positive one the prefix it filled, an error its failure. Shared by every descriptor `handle_read` serves, the raw ones and a regular file's included, each of which tells the error as its own does.
+pub fn read_outcome(
     result: std::io::Result<usize>,
     mut buffer: Vec<u8>,
-) -> Result<Option<Box<[u8]>>, Failure> {
+) -> std::io::Result<Option<Box<[u8]>>> {
     match result {
         Ok(0) => Ok(None),
         Ok(n) => {
@@ -3266,7 +3307,7 @@ fn read_outcome(
 
             Ok(Some(buffer.into_boxed_slice()))
         }
-        Err(error) => Err(failure_from_error(error)),
+        Err(error) => Err(error),
     }
 }
 

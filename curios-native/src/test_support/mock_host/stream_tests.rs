@@ -19,23 +19,23 @@ fn a_chunked_endpoint_serves_one_chunk_then_would_blocks_until_watched() {
 
     // The first chunk is due from the start; spending it disarms the stream.
     assert_eq!(
-        host.handle_read(handle.clone(), 8),
+        host.handle_read(handle.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"ab")))
     );
     assert_eq!(
-        host.handle_read(handle.clone(), 8),
+        host.handle_read(handle.clone(), 8).come(&host),
         Err(Failure::WouldBlock)
     );
 
     // A look at a watch arms the next chunk and finds the handle readable, and only then does the read serve it.
     assert!(watched(&host, &handle, true, false));
     assert_eq!(
-        host.handle_read(handle.clone(), 8),
+        host.handle_read(handle.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"cd")))
     );
 
     // Past the last chunk the stream is at its end, which a watch still finds readable.
-    assert_eq!(host.handle_read(handle.clone(), 8), Ok(None));
+    assert_eq!(host.handle_read(handle.clone(), 8).come(&host), Ok(None));
     assert!(watched(&host, &handle, true, false));
 }
 
@@ -58,7 +58,10 @@ fn a_pending_connect_settles_through_a_watch_and_finish_connect() {
     );
     assert!(watched(&host, &handle, false, true));
     assert_eq!(host.socket_finish_connect(handle.clone()), Ok(()));
-    assert_eq!(host.handle_read(handle, 8), Ok(Some(Box::from(*b"pong"))));
+    assert_eq!(
+        host.handle_read(handle, 8).come(&host),
+        Ok(Some(Box::from(*b"pong")))
+    );
 
     // An unscripted endpoint: the refusal is deferred to the settle, and the handle is gone afterwards.
     let stray = host.socket_open(Box::from(*b"nowhere:1")).unwrap();
@@ -71,7 +74,7 @@ fn a_pending_connect_settles_through_a_watch_and_finish_connect() {
         host.socket_finish_connect(stray.clone()),
         Err(Failure::ConnectionRefused)
     );
-    assert_eq!(host.handle_read(stray, 8), Err(Failure::Closed));
+    assert_eq!(host.handle_read(stray, 8).come(&host), Err(Failure::Closed));
 }
 
 #[test]
@@ -84,7 +87,7 @@ fn a_chunked_endpoint_ends_readable() {
     );
 
     // A stream at its end reads as its end, and a watch still finds it readable, as an OS reports a closed peer.
-    assert_eq!(host.handle_read(handle.clone(), 8), Ok(None));
+    assert_eq!(host.handle_read(handle.clone(), 8).come(&host), Ok(None));
     assert!(watched(&host, &handle, true, false));
 }
 
@@ -96,20 +99,23 @@ fn scripted_stdin_serves_one_chunk_then_would_blocks_until_watched() {
 
     // The first chunk is due from the start, and it is the bytes the script wrote — no terminator was added to a key.
     assert_eq!(
-        host.handle_read(Handle::Stdin, 8),
+        host.handle_read(Handle::Stdin, 8).come(&host),
         Ok(Some(Box::from(*b"\x1b[A")))
     );
-    assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::WouldBlock));
+    assert_eq!(
+        host.handle_read(Handle::Stdin, 8).come(&host),
+        Err(Failure::WouldBlock)
+    );
 
     // A look at a watch arms the next chunk and finds standard input readable, and only then does the read serve it: the wait-and-resume path a keystroke arriving later takes.
     assert!(watched(&host, &Handle::Stdin, true, false));
     assert_eq!(
-        host.handle_read(Handle::Stdin, 8),
+        host.handle_read(Handle::Stdin, 8).come(&host),
         Ok(Some(Box::from(*b"q")))
     );
 
     // Past the last chunk the script is spent, which is end-of-input.
-    assert_eq!(host.handle_read(Handle::Stdin, 8), Ok(None));
+    assert_eq!(host.handle_read(Handle::Stdin, 8).come(&host), Ok(None));
 }
 
 /// What a pause held back has come once a wait has ended it, whatever the wait was on: a read is served with no watch before it, as a terminal serves what was typed while its program slept. Behind a second pause it has not come yet.
@@ -125,7 +131,7 @@ fn what_a_pause_held_back_is_there_after_a_wait_on_a_deadline_alone() {
         }
         let (host, _io) = builder.stdin_chunks(vec![b"q".as_slice()]).build();
         assert_eq!(
-            host.handle_read(Handle::Stdin, 8),
+            host.handle_read(Handle::Stdin, 8).come(&host),
             Ok(Some(Box::from(*b"a")))
         );
 
@@ -133,12 +139,15 @@ fn what_a_pause_held_back_is_there_after_a_wait_on_a_deadline_alone() {
         assert!(!watched(&host, &Handle::Stdin, true, false));
         let passed = host.clock_deadline(1, 0);
         assert_eq!(host.wait(vec![passed]), Ok(Waited::Ready));
-        assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::WouldBlock));
+        assert_eq!(
+            host.handle_read(Handle::Stdin, 8).come(&host),
+            Err(Failure::WouldBlock)
+        );
 
         // The wait after it does, though it watches for no input.
         let ahead = host.clock_deadline(2, 0);
         assert_eq!(host.wait(vec![ahead]), Ok(Waited::Ready));
-        assert_eq!(host.handle_read(Handle::Stdin, 8), read);
+        assert_eq!(host.handle_read(Handle::Stdin, 8).come(&host), read);
     }
 }
 
@@ -148,14 +157,14 @@ fn scripted_stdin_lines_are_one_chunk_that_never_waits() {
 
     // Lines are one armed chunk, so a reader crosses from one to the next without a wait between them.
     assert_eq!(
-        host.handle_read(Handle::Stdin, 4),
+        host.handle_read(Handle::Stdin, 4).come(&host),
         Ok(Some(Box::from(*b"one\n")))
     );
     assert_eq!(
-        host.handle_read(Handle::Stdin, 4),
+        host.handle_read(Handle::Stdin, 4).come(&host),
         Ok(Some(Box::from(*b"two\n")))
     );
-    assert_eq!(host.handle_read(Handle::Stdin, 4), Ok(None));
+    assert_eq!(host.handle_read(Handle::Stdin, 4).come(&host), Ok(None));
 }
 
 #[test]
@@ -167,7 +176,11 @@ fn stderr_is_readable_apart_from_the_concatenation_of_both_streams() {
         (Handle::Stderr, b"err "),
         (Handle::Stdout, b"more"),
     ] {
-        assert!(host.handle_write(stream, bytes.to_vec().into()).is_ok());
+        assert!(
+            host.handle_write(stream, bytes.to_vec().into())
+                .come(&host)
+                .is_ok()
+        );
     }
 
     assert_eq!(io.output(), b"out err more");
@@ -189,20 +202,34 @@ fn a_stream_is_open_the_ways_its_host_opened_it() {
         .come(&host)
         .unwrap();
 
-    assert_eq!(host.handle_read(Handle::Stdout, 8).map(|_| ()), EBADF);
+    assert_eq!(
+        host.handle_read(Handle::Stdout, 8).come(&host).map(|_| ()),
+        EBADF
+    );
     assert_eq!(
         host.handle_write(Handle::Stdin, Box::from(*b"x"))
+            .come(&host)
             .map(|_| ()),
         EBADF
     );
     assert_eq!(
         host.handle_write(reading.clone(), Box::from(*b"x"))
+            .come(&host)
             .map(|_| ()),
         EBADF
     );
-    assert_eq!(host.handle_read(writing.clone(), 8).map(|_| ()), EBADF);
-    assert_eq!(host.handle_read(reading, 2), Ok(Some(Box::from(*b"te"))));
-    assert_eq!(host.handle_write(writing, Box::from(*b"x")), Ok(()));
+    assert_eq!(
+        host.handle_read(writing.clone(), 8).come(&host).map(|_| ()),
+        EBADF
+    );
+    assert_eq!(
+        host.handle_read(reading, 2).come(&host),
+        Ok(Some(Box::from(*b"te")))
+    );
+    assert_eq!(
+        host.handle_write(writing, Box::from(*b"x")).come(&host),
+        Ok(())
+    );
 }
 
 /// A request for nothing checks the handle and moves nothing: a zero read of a spent stream is empty bytes rather than its end, and an empty write is a success.
@@ -210,11 +237,18 @@ fn a_stream_is_open_the_ways_its_host_opened_it() {
 fn a_request_for_nothing_moves_nothing() {
     let (host, _io) = MockHost::builder().build();
 
-    assert_eq!(host.handle_read(Handle::Stdin, 0), Ok(Some(Box::default())));
-    assert_eq!(host.handle_read(Handle::Stdin, 8), Ok(None));
-    assert_eq!(host.handle_write(Handle::Stdout, Box::default()), Ok(()));
     assert_eq!(
-        host.handle_read(Handle::Held(Arc::new(())), 0),
+        host.handle_read(Handle::Stdin, 0).come(&host),
+        Ok(Some(Box::default()))
+    );
+    assert_eq!(host.handle_read(Handle::Stdin, 8).come(&host), Ok(None));
+    assert_eq!(
+        host.handle_write(Handle::Stdout, Box::default())
+            .come(&host),
+        Ok(())
+    );
+    assert_eq!(
+        host.handle_read(Handle::Held(Arc::new(())), 0).come(&host),
         Err(Failure::NotFound)
     );
 }
@@ -234,13 +268,17 @@ fn a_scripted_flush_waits_then_drains() {
 
     assert_eq!(host.handle_flush(Handle::Stdout), Ok(()));
     assert_eq!(
-        host.handle_write(socket.clone(), Box::from(*b"held")),
+        host.handle_write(socket.clone(), Box::from(*b"held"))
+            .come(&host),
         Err(Failure::WouldBlock)
     );
     assert_eq!(host.handle_flush(socket.clone()), Err(Failure::WouldBlock));
     assert_eq!(host.handle_flush(socket.clone()), Err(Failure::WouldBlock));
     assert_eq!(host.handle_flush(socket.clone()), Ok(()));
-    assert_eq!(host.handle_write(socket, Box::from(*b"taken")), Ok(()));
+    assert_eq!(
+        host.handle_write(socket, Box::from(*b"taken")).come(&host),
+        Ok(())
+    );
     assert_eq!(
         host.handle_flush(Handle::Held(Arc::new(()))),
         Err(Failure::NotFound)
@@ -284,19 +322,26 @@ fn a_waiting_peer_closes_once_this_side_has_finished() {
     let reading = || watched(&host, &conn, true, false);
 
     assert_eq!(
-        host.handle_read(conn.clone(), 8),
+        host.handle_read(conn.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"ping")))
     );
-    assert_eq!(host.handle_read(conn.clone(), 8), Err(Failure::WouldBlock));
+    assert_eq!(
+        host.handle_read(conn.clone(), 8).come(&host),
+        Err(Failure::WouldBlock)
+    );
     assert!(!reading());
     let watch = host.handle_watch(conn.clone(), true, false);
     assert!(host.wait(vec![watch.clone()]).is_err());
     host.handle_close(watch);
 
-    assert_eq!(host.handle_write(conn.clone(), Box::from(*b"pong")), Ok(()));
+    assert_eq!(
+        host.handle_write(conn.clone(), Box::from(*b"pong"))
+            .come(&host),
+        Ok(())
+    );
     assert_eq!(host.handle_finish(conn.clone()), Ok(()));
     assert!(reading());
-    assert_eq!(host.handle_read(conn.clone(), 8), Ok(None));
+    assert_eq!(host.handle_read(conn.clone(), 8).come(&host), Ok(None));
     host.handle_close(conn);
 
     assert_eq!(
@@ -318,11 +363,14 @@ fn an_open_peer_stays_open_once_this_side_has_finished() {
     let conn = host.socket_accept(listener).unwrap();
 
     assert_eq!(
-        host.handle_read(conn.clone(), 8),
+        host.handle_read(conn.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"ping")))
     );
     assert_eq!(host.handle_finish(conn.clone()), Ok(()));
-    assert_eq!(host.handle_read(conn.clone(), 8), Err(Failure::WouldBlock));
+    assert_eq!(
+        host.handle_read(conn.clone(), 8).come(&host),
+        Err(Failure::WouldBlock)
+    );
     assert!(!watched(&host, &conn, true, false));
     host.handle_close(conn);
 
@@ -345,10 +393,13 @@ fn a_resetting_peer_answers_a_reset_after_its_chunks() {
     );
 
     assert_eq!(
-        host.handle_read(socket.clone(), 8),
+        host.handle_read(socket.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"par")))
     );
-    assert_eq!(host.handle_read(socket, 8), Err(Failure::ConnectionReset));
+    assert_eq!(
+        host.handle_read(socket, 8).come(&host),
+        Err(Failure::ConnectionReset)
+    );
 }
 
 /// A peer scripted to have stopped reading refuses every write with a broken pipe, and what it sent before is still read to its end.
@@ -364,14 +415,15 @@ fn a_deaf_peer_refuses_a_write_and_is_still_read() {
     );
 
     assert_eq!(
-        host.handle_write(socket.clone(), Box::from(*b"request")),
+        host.handle_write(socket.clone(), Box::from(*b"request"))
+            .come(&host),
         Err(Failure::BrokenPipe)
     );
     assert_eq!(
-        host.handle_read(socket.clone(), 8),
+        host.handle_read(socket.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"early")))
     );
-    assert_eq!(host.handle_read(socket, 8), Ok(None));
+    assert_eq!(host.handle_read(socket, 8).come(&host), Ok(None));
 }
 
 /// A read answers no more than it was asked for, and leaves the rest for the next.
@@ -380,11 +432,12 @@ fn a_read_answers_no_more_than_it_was_asked() {
     let (host, _io) = MockHost::builder().stdin_lines(["hello"]).build();
 
     assert_eq!(
-        host.handle_read(Handle::Stdin, 2),
+        host.handle_read(Handle::Stdin, 2).come(&host),
         Ok(Some(Box::from(*b"he")))
     );
     assert!(
         host.handle_read(Handle::Stdin, 8)
+            .come(&host)
             .unwrap()
             .is_some_and(|rest| rest.starts_with(b"llo"))
     );
@@ -396,7 +449,8 @@ fn a_write_takes_the_whole_of_its_message() {
     let (host, io) = MockHost::builder().build();
 
     assert_eq!(
-        host.handle_write(Handle::Stdout, Box::from(*b"hello")),
+        host.handle_write(Handle::Stdout, Box::from(*b"hello"))
+            .come(&host),
         Ok(())
     );
     assert_eq!(io.output(), b"hello");
@@ -440,9 +494,13 @@ fn a_closed_standard_stream_names_nothing() {
     host.handle_close(Handle::Stdin);
     host.handle_close(Handle::Stdout);
 
-    assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::Closed));
     assert_eq!(
-        host.handle_write(Handle::Stdout, Box::from(*b"lost")),
+        host.handle_read(Handle::Stdin, 8).come(&host),
+        Err(Failure::Closed)
+    );
+    assert_eq!(
+        host.handle_write(Handle::Stdout, Box::from(*b"lost"))
+            .come(&host),
         Err(Failure::Closed)
     );
     assert_eq!(host.handle_flush(Handle::Stdout), Err(Failure::Closed));
@@ -450,12 +508,14 @@ fn a_closed_standard_stream_names_nothing() {
     assert_eq!(host.handle_ready(vec![watch]), [0]);
 
     assert_eq!(
-        host.handle_write(Handle::Stderr, Box::from(*b"kept")),
+        host.handle_write(Handle::Stderr, Box::from(*b"kept"))
+            .come(&host),
         Ok(())
     );
     assert_eq!(host.handle_finish(Handle::Stderr), Ok(()));
     assert_eq!(
-        host.handle_write(Handle::Stderr, Box::from(*b"lost")),
+        host.handle_write(Handle::Stderr, Box::from(*b"lost"))
+            .come(&host),
         Err(Failure::Closed)
     );
     assert_eq!(host.handle_finish(Handle::Stderr), Err(Failure::Closed));
@@ -506,11 +566,19 @@ fn a_finished_connection_takes_no_write() {
     let listener = host.socket_listen(Box::from(*b"0.0.0.0:8080")).unwrap();
     let conn = host.socket_accept(listener).unwrap();
 
-    assert_eq!(host.handle_write(conn.clone(), Box::from(*b"pong")), Ok(()));
+    assert_eq!(
+        host.handle_write(conn.clone(), Box::from(*b"pong"))
+            .come(&host),
+        Ok(())
+    );
     assert_eq!(host.handle_finish(conn.clone()), Ok(()));
     assert_eq!(
-        host.handle_write(conn.clone(), Box::from(*b"late")),
+        host.handle_write(conn.clone(), Box::from(*b"late"))
+            .come(&host),
         Err(Failure::BrokenPipe)
     );
-    assert_eq!(host.handle_read(conn, 8), Ok(Some(Box::from(*b"ping"))));
+    assert_eq!(
+        host.handle_read(conn, 8).come(&host),
+        Ok(Some(Box::from(*b"ping")))
+    );
 }

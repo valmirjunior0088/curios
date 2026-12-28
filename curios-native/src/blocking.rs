@@ -4,19 +4,21 @@
 //!
 //! **What a cut leaves running is bounded, and apart.** A name lookup the resolver never answers and a serial port's drain on a device that takes no output are over for the program as they are cut, and their threads are not, so a program that asks again and again would pile them up. They have threads of their own, at most [`LEFT_THREADS`], past which such work waits for one to come free, and nothing else waits behind them.
 //!
+//! **Neither side sleeps at once.** Most of this work is over in microseconds, as a write the system takes into its memory is, and what a hand-over costs is then the two threads put to sleep and woken, each waiting its turn on a busy machine. So whoever asked looks for the answer for [`AWAKE`] before it waits to be woken, and a thread left without work looks for more as long, as [Go leaves a goroutine its processor](https://github.com/golang/go/blob/master/src/runtime/proc.go) for the first 20 µs of a system call.
+//!
 //! **Where the system refuses a pool its last thread, the work queued for one is refused, never run on the thread that asked.** That thread is the host's, which never waits on a peer, as the crate's `README.md` decides, and nothing else would ever take the work; so each piece answers the system's error, which its row answers in its failure lane, and an embedder's work, whose row may have none, ends the run with.
 
 use {
     curios_abi::{Later, Told},
     std::{
         collections::VecDeque,
-        io, mem,
+        hint, io, mem,
         panic::{self, AssertUnwindSafe},
         pin::Pin,
-        sync::{Arc, Condvar, Mutex, MutexGuard},
+        sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard},
         task::{Context, Poll, Waker},
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     },
 };
 
@@ -25,6 +27,12 @@ const LEFT_THREADS: usize = 64;
 
 /// Why the lock of a pool's state is never poisoned.
 const HELD: &str = "no thread panics while it holds the pool's state";
+
+/// Why the lock of a piece of work's outcome is never poisoned.
+const OUTCOME: &str = "no thread panics while it holds a piece of work's outcome";
+
+/// How long either side of a hand-over looks for the other before it sleeps. It is the longest that asking for such work holds up whoever asked.
+const AWAKE: Duration = Duration::from_micros(20);
 
 /// How long a thread waits for work before it ends.
 const KEEP_ALIVE: Duration = Duration::from_secs(10);
@@ -62,9 +70,7 @@ fn handed<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> (Job,
 
     let job: Job = Box::new(move |thread: io::Result<()>| {
         let value = thread.map(|()| panic::catch_unwind(AssertUnwindSafe(work)));
-        let mut outcome = delivered
-            .lock()
-            .expect("no thread panics while it holds a piece of work's outcome");
+        let mut outcome = delivered.lock().expect(OUTCOME);
         outcome.value = Some(value);
 
         outcome.waker.take()
@@ -86,10 +92,13 @@ impl<T> Future for Blocking<T> {
     type Output = io::Result<T>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<T>> {
-        let mut outcome = self
-            .0
-            .lock()
-            .expect("no thread panics while it holds a piece of work's outcome");
+        let mut outcome = self.0.lock().expect(OUTCOME);
+        // Looked for the first time, since it is woken for every other.
+        if outcome.value.is_none() && outcome.waker.is_none() {
+            drop(outcome);
+            awake_until(|| self.0.lock().expect(OUTCOME).value.is_some());
+            outcome = self.0.lock().expect(OUTCOME);
+        }
 
         match outcome.value.take() {
             Some(Ok(Ok(value))) => Poll::Ready(Ok(value)),
@@ -104,6 +113,19 @@ impl<T> Future for Blocking<T> {
 
                 Poll::Pending
             }
+        }
+    }
+}
+
+/// Look for [`AWAKE`] whether what another thread brings is `there`, and not at all where the machine runs one thread at a time, which would only keep the other from bringing it.
+fn awake_until(there: impl Fn() -> bool) {
+    static BESIDE_ANOTHER: LazyLock<bool> =
+        LazyLock::new(|| thread::available_parallelism().is_ok_and(|threads| threads.get() > 1));
+
+    if *BESIDE_ANOTHER {
+        let sleeps = Instant::now() + AWAKE;
+        while !there() && Instant::now() < sleeps {
+            hint::spin_loop();
         }
     }
 }
@@ -218,6 +240,7 @@ impl Pool {
                 waker.wake();
             }
 
+            awake_until(|| !self.held().queue.is_empty());
             let Some(job) = self.taken() else {
                 return;
             };

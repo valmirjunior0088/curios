@@ -34,25 +34,29 @@ fn a_piped_child_stream_is_filed_non_blocking() {
     };
 
     assert_eq!(
-        host.handle_read(stdout.clone(), 8),
+        host.handle_read(stdout.clone(), 8).come(&host),
         Err(Failure::WouldBlock)
     );
-    assert_eq!(host.handle_write(stdin.clone(), Box::from(*b"abc")), Ok(()));
+    assert_eq!(
+        host.handle_write(stdin.clone(), Box::from(*b"abc"))
+            .come(&host),
+        Ok(())
+    );
     assert!(awaited(&host, &stdout, true, false));
     assert_eq!(
-        host.handle_read(stdout.clone(), 8),
+        host.handle_read(stdout.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"abc")))
     );
 
     // `cat` ends only once it has read the end of its own input, so the end of its output may arrive a few reads late as `WouldBlock`.
     host.handle_close(stdin);
-    let mut outcome = host.handle_read(stdout.clone(), 8);
+    let mut outcome = host.handle_read(stdout.clone(), 8).come(&host);
     for _ in 0..100 {
         if outcome != Err(Failure::WouldBlock) {
             break;
         }
         thread::sleep(Duration::from_millis(10));
-        outcome = host.handle_read(stdout.clone(), 8);
+        outcome = host.handle_read(stdout.clone(), 8).come(&host);
     }
     assert_eq!(outcome, Ok(None));
 
@@ -87,7 +91,8 @@ fn a_write_holds_what_its_pipe_has_no_room_for_until_flushes_hand_it_on() {
     let message: Vec<u8> = (0..1 << 20).map(|i: u32| (i % 251) as u8).collect();
 
     assert_eq!(
-        host.handle_write(stdin.clone(), message.clone().into()),
+        host.handle_write(stdin.clone(), message.clone().into())
+            .come(&host),
         Err(Failure::WouldBlock)
     );
     assert_eq!(host.handle_flush(stdin.clone()), Err(Failure::WouldBlock));
@@ -101,7 +106,7 @@ fn a_write_holds_what_its_pipe_has_no_room_for_until_flushes_hand_it_on() {
             echoed.len()
         );
         let _ = host.handle_flush(stdin.clone());
-        match host.handle_read(stdout.clone(), 65536) {
+        match host.handle_read(stdout.clone(), 65536).come(&host) {
             Ok(Some(bytes)) => echoed.extend(bytes),
             Err(Failure::WouldBlock) => thread::sleep(Duration::from_millis(1)),
             other => panic!("the echo ended early: {other:?}"),
@@ -143,7 +148,8 @@ fn a_drain_that_fails_is_answered_once_and_drops_what_was_held() {
     };
 
     assert_eq!(
-        host.handle_write(stdin.clone(), vec![b'x'; 1 << 20].into()),
+        host.handle_write(stdin.clone(), vec![b'x'; 1 << 20].into())
+            .come(&host),
         Err(Failure::WouldBlock)
     );
     assert_eq!(host.handle_flush(stdin.clone()), Err(Failure::WouldBlock));
@@ -182,7 +188,7 @@ fn a_child_is_reaped_through_its_handle_and_its_piped_output_read() {
     assert!(awaited(&host, &child, true, false));
     assert_eq!(host.proc_wait(child), Ok(ChildExit::Code(0)));
     assert_eq!(
-        host.handle_read(stdout.clone(), 64),
+        host.handle_read(stdout.clone(), 64).come(&host),
         Ok(Some(Box::from(*b"hi\n")))
     );
 
@@ -311,7 +317,7 @@ fn a_child_starts_in_its_directory_or_fails_as_the_system_fails_it() {
 
         ended(&host, &spawned.child);
         assert_eq!(host.proc_wait(spawned.child), Ok(ChildExit::Code(0)));
-        let line = host.handle_read(stdout.clone(), 4096);
+        let line = host.handle_read(stdout.clone(), 4096).come(&host);
         host.handle_close(stdout);
 
         line

@@ -10,20 +10,28 @@ fn fronted() -> (TestHost<MockHost>, Arc<Frame>, MockIo) {
     (TestHost::new(host, Arc::clone(&frame)), frame, io)
 }
 
+/// Write `bytes` on `stream`, as a test does.
+fn write(host: &TestHost<MockHost>, stream: Handle, bytes: Box<[u8]>) {
+    HostOps::handle_write(host, stream, bytes)
+        .now()
+        .expect("a standard stream's write is answered at once")
+        .expect("the scripted host takes it");
+}
+
 #[test]
 fn a_write_on_a_standard_stream_is_framed_a_line_at_a_time() {
     let (host, frame, io) = fronted();
     assert_eq!(frame.wrote(), Wrote::Nothing);
 
     // An empty write writes nothing, so it is no write.
-    HostOps::handle_write(&host, Handle::Stdout, Box::default()).unwrap();
+    write(&host, Handle::Stdout, Box::default());
     assert_eq!(frame.wrote(), Wrote::Nothing);
 
-    HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"drawn\n")).unwrap();
+    write(&host, Handle::Stdout, Box::from(*b"drawn\n"));
     assert_eq!(frame.wrote(), Wrote::Lines);
-    HostOps::handle_write(&host, Handle::Stderr, Box::from(*b"half")).unwrap();
+    write(&host, Handle::Stderr, Box::from(*b"half"));
     assert_eq!(frame.wrote(), Wrote::Open);
-    HostOps::handle_write(&host, Handle::Stdout, Box::from(*b" a line\n")).unwrap();
+    write(&host, Handle::Stdout, Box::from(*b" a line\n"));
     assert_eq!(frame.wrote(), Wrote::Lines);
 
     // Each line reached the host behind its frame, the one the two streams share written once.
@@ -61,9 +69,9 @@ fn a_child_that_inherits_an_output_is_a_write_and_one_that_inherits_none_is_not(
 fn an_empty_line_and_a_line_written_over_keep_the_frame() {
     let (host, frame, io) = fronted();
 
-    HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"one\n\ntwo")).unwrap();
+    write(&host, Handle::Stdout, Box::from(*b"one\n\ntwo"));
     assert_eq!(frame.wrote(), Wrote::Open);
-    HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"\r2\r\n")).unwrap();
+    write(&host, Handle::Stdout, Box::from(*b"\r2\r\n"));
     assert_eq!(frame.wrote(), Wrote::Lines);
 
     assert_eq!(

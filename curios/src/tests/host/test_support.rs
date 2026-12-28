@@ -2,8 +2,8 @@
 
 use {
     curios_abi::{
-        ChildExit, ChildHandles, Failure, FileStat, Handle, HostFront, HostOp, HostOps, Later,
-        Mode, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure, TtySize,
+        Answered, ChildExit, ChildHandles, Failure, FileStat, Handle, HostFront, HostOp, HostOps,
+        Later, Mode, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure, TtySize,
     },
     curios_native::test_support::*,
     std::future,
@@ -33,6 +33,12 @@ impl<T: Send + 'static, E: From<Failure> + Send + 'static> Failed for Later<Resu
     }
 }
 
+impl<T, E: From<Failure>> Failed for Answered<Result<T, E>> {
+    fn failed(failure: Failure) -> Self {
+        Answered::Now(Err(failure.into()))
+    }
+}
+
 /// Each row a suite fails, its failure answered where it is the row failing and its arguments handed on to the host behind otherwise.
 macro_rules! failing_rows {
     ($($row:ident: fn $name:ident($($param:ident: $type_:ty),*) -> $answer:ty;)*) => {
@@ -55,8 +61,8 @@ impl HostFront for Failing {
     }
 
     failing_rows! {
-        HandleRead: fn handle_read(h: Handle, n: u64) -> Result<Option<Box<[u8]>>, Failure>;
-        HandleWrite: fn handle_write(h: Handle, b: Box<[u8]>) -> Result<(), Failure>;
+        HandleRead: fn handle_read(h: Handle, n: u64) -> Answered<Result<Option<Box<[u8]>>, Failure>>;
+        HandleWrite: fn handle_write(h: Handle, b: Box<[u8]>) -> Answered<Result<(), Failure>>;
         HandleFlush: fn handle_flush(h: Handle) -> Result<(), Failure>;
         HandleFinish: fn handle_finish(h: Handle) -> Result<(), Failure>;
         FileOpen: fn file_open(path: Box<[u8]>, mode: Mode) -> Later<Result<Handle, Failure>>;
