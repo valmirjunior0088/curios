@@ -152,7 +152,7 @@ fn a_value_one_constructor_holds_is_told_to_be_taken_out_with_a_match() {
         );
         let error = compile(&source).map(|_| ()).unwrap_err();
         let told = constructor.map(|constructor| {
-            format!("its `{constructor}(_)` holds a value of the type expected, take it out with a `match`")
+            format!("its `{constructor}(_)` holds a value of the type expected\n│  take it out with a `match`")
         });
         assert!(
             error.contains("type mismatch")
@@ -226,7 +226,7 @@ fn a_pattern_held_to_what_a_constructor_holds_is_told_to_take_it_out() {
         );
         let error = compile(&source).map(|_| ()).unwrap_err();
         let told = constructor.map(|constructor| {
-            format!("its `{constructor}(_)` holds a value of the type expected, take it out with a `match`")
+            format!("its `{constructor}(_)` holds a value of the type expected\n│  take it out with a `match`")
         });
         assert!(
             error.contains(&format!("`{type_}`"))
@@ -888,7 +888,7 @@ fn a_laws_call_leaves_the_dictionary_its_concept_is_about_to_resolution() {
     let error = compile(source).map(|_| ()).unwrap_err();
 
     assert!(
-        error.contains("Eql/Lawful/eq(n, 4, h)") && !error.contains("as the compiler holds it"),
+        error.contains("Eql/Lawful/eq(n, 4, h)") && !error.contains("in the compiler's form"),
         "{error}"
     );
 }

@@ -490,7 +490,7 @@ fn a_tuple_pattern_takes_apart_every_field_of_its_tuple() {
             let error = error(&under(pattern));
             assert!(
                 error.contains(&format!(
-                    "a tuple pattern of {fields} matches a tuple of {fields}\n│  scrutinee: `{{Nat, Nat, Nat}}`"
+                    "a tuple pattern of {fields} matches a tuple of as many\n│  scrutinee: `{{Nat, Nat, Nat}}`"
                 )),
                 "{written}: {error}"
             );
@@ -835,7 +835,7 @@ fn a_pattern_of_the_wrong_shape_is_refused_whatever_arm_reads_it() {
         ),
         (
             "A { x }, (_, _)",
-            "a tuple pattern of 2 fields matches a tuple of 2 fields",
+            "a tuple pattern of 2 fields matches a tuple of as many",
         ),
     ] {
         let error = error(&program(pattern));

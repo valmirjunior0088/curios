@@ -137,7 +137,7 @@ fn a_private_representation_refuses_the_derivation_outside_its_module() {
 
     let report = error(source);
     assert!(
-        report.contains("the representation of `Secret` is private"),
+        report.contains("only the module of `Secret` and those below may see inside it"),
         "{report}"
     );
 }
@@ -293,7 +293,7 @@ fn the_signature_refusals_fire_on_a_derived_witness_as_on_a_written_one() {
     let rendered = error(orphan);
     assert!(
         rendered.contains(
-            "a witness of `Ord` for the head `Bool` is declared in the entry module\n│  a witness is declared where its concept or a type in its head is declared"
+            "a witness of `Ord` for the head `Bool` is declared in the entry module\n│  a witness is declared where its concept is\n│  or where a type in its head is"
         ),
         "{rendered}"
     );
@@ -374,7 +374,7 @@ fn a_sealed_concept_refuses_a_derived_witness_outside_its_module() {
 
     let report = error(source);
     assert!(
-        report.contains("is private to its declaring module"),
+        report.contains("and those below may see inside it"),
         "{report}"
     );
     assert!(!report.contains("no derivation"), "{report}");

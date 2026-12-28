@@ -216,8 +216,9 @@ declaration cycle
 │  each reads another before it can be checked, so none can be first
 │  `Tree` names `Forest`
 │  `Forest` names `Tree`
-│  definitions and witnesses may need one another, and so may types of one kind
-│  a type and a definition or a witness may not, and neither may types of two kinds
+│  definitions and witnesses may need one another
+│  types may too, where all are of one kind
+│  a type and a definition or a witness may not
 │
 │  10 │ def Forest: Type = Tree;
 │     │     ^^^^^^
@@ -949,9 +950,10 @@ refused at `False`
 └─ [refused] by elaborator `NoValue` in `/spin`
 
 no value
-│  `spin` is not shown to end, and no value of what it answers, `False`, was found
+│  `spin` is not shown to end
+│  no value was found of the type it answers: `False`
 │  around the calls below no argument comes back smaller: `n` comes back at most `n`
-│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns
+│  a recursion not shown to end must answer a type that has a value
 │  an arm that answers one, resting on no guard, would show it
 │
 │  5 │     spin(n);

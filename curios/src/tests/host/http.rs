@@ -45,10 +45,7 @@ fn a_message_no_wire_carries_is_refused_where_it_is_written() {
     let built = refusal(
         r#"Request/get(Url { ..Url/of_str("http://h/"), path = "/a b\r\nX-Injected: two" })"#,
     );
-    assert!(
-        built.contains("is private to its declaring module"),
-        "{built}"
-    );
+    assert!(built.contains("and those below may"), "{built}");
 
     for refused in [
         format!(r#"Request/with_header({get}, "x-a", "one\r\nX-Injected: two")"#),

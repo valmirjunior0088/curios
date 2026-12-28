@@ -192,7 +192,7 @@ fn a_description_is_matched_only_by_its_own_module() {
         "#,
     );
     assert!(
-        report.contains("representation of `Test` is private"),
+        report.contains("only the module of `Test` and those below may see inside it"),
         "{report}"
     );
 }

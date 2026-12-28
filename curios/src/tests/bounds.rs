@@ -1969,7 +1969,7 @@ fn a_guard_too_long_to_compute_is_passed_over_and_named_where_the_bound_is_refus
     assert!(
         refused.contains("undischarged bound")
             && refused.contains("not read: a guard, `long(g(y))`, which takes too long to compute")
-            && refused.contains("more than the 2000000 units")
+            && refused.contains("the budget is 2000000 units")
             && !refused.contains("it fails at")
             && !refused.contains("budget spent"),
         "{refused}"
@@ -2410,7 +2410,7 @@ fn a_refused_bound_gives_no_values_apart_to_calls_a_law_makes_equal() {
         let equal = report(at, asked);
         assert!(
             equal.contains(&format!(
-                "the search finds no proof from the facts in scope:\n│    a hypothesis, `held`: `{at} < 10`\n│  `{asked}` and `{at}` are equal by a law of their arguments\n│  the search reads each as a number of its own, and applies no law inside a call\n│  `Eq/cong` over `prove()` proves them equal, and that proof bound above the call is a fact it reads"
+                "the search finds no proof from the facts in scope:\n│    a hypothesis, `held`: `{at} < 10`\n│  `{asked}` and `{at}` are equal by a law of their arguments\n│  the search applies no law inside a call\n│  it reads each call as a number of its own\n│  prove them equal above the call: `Eq/cong` over `prove()`\n│  the search then reads that proof as a fact"
             )) && !equal.contains(" = "),
             "{equal}"
         );
@@ -2623,8 +2623,8 @@ fn a_bound_follows_from_what_two_arms_say_of_the_functions_own_call() {
 
     for said in [
         "undischarged bound",
-        "two arms here say something of `size(t, table, u, e)`, a call of a function still being defined",
-        "a function handed `size(t, table, u, e)` can check it and match it",
+        "two arms here test a call of a function still being defined\n│  it is `size(t, table, u, e)`",
+        "hand the call to a function, and test its parameter there",
     ] {
         assert!(refused.contains(said), "{said}: {refused}");
     }
@@ -3920,7 +3920,7 @@ fn a_case_a_guard_closes_leaves_a_later_bound_its_asking() {
     let refused = typecheck_within(2_000_000, &program("10000", "7"))
         .expect_err("the facts do not prove so much");
     assert!(
-        refused.contains("undischarged bound") && !refused.contains("ran out of the"),
+        refused.contains("undischarged bound") && !refused.contains("that one ran out of its"),
         "{refused}"
     );
 }
@@ -4148,13 +4148,12 @@ fn asking_a_bound_again_says_where_its_allowance_ran_out() {
         |budget: u64| typecheck_within(budget, source).expect_err("the bound does not hold");
     let short = refused(1_000_000);
     assert!(
-        short.contains("undischarged bound")
-            && short.contains("ran out of the 100000 units a declaration has for that"),
+        short.contains("undischarged bound") && short.contains("ran out of its 100000 units"),
         "{short}"
     );
     let afforded = refused(DEFAULT_BUDGET);
     assert!(
-        afforded.contains("undischarged bound") && !afforded.contains("ran out of the"),
+        afforded.contains("undischarged bound") && !afforded.contains("that one ran out of its"),
         "{afforded}"
     );
 }
@@ -4234,8 +4233,7 @@ fn the_bounds_of_a_declaration_share_what_asking_them_again_may_spend() {
     assert_eq!(typecheck_within(2_000_000, &program(&bounds[0])), Ok(()));
     let refusal = typecheck_within(2_000_000, &program(&all)).expect_err("the allowance is one");
     assert!(
-        refusal.contains("undischarged bound")
-            && refusal.contains("ran out of the 200000 units a declaration has for that"),
+        refusal.contains("undischarged bound") && refusal.contains("ran out of its 200000 units"),
         "{refusal}"
     );
     assert_eq!(typecheck(&program(&all)), Ok(()));
@@ -4882,7 +4880,7 @@ fn the_parts_of_a_deep_value_are_each_read_once() {
     }
     let refusal = error(&program(12, 1));
     assert!(
-        refusal.contains("undischarged bound") && !refusal.contains("ran out of the"),
+        refusal.contains("undischarged bound") && !refusal.contains("that one ran out of its"),
         "{refusal}"
     );
 }

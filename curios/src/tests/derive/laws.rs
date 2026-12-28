@@ -135,22 +135,22 @@ fn laws_beside_a_written_equality_that_computes_another_are_refused_by_what_does
         (
             triple("a.other == b.other && a.last == b.last"),
             "Triple",
-            "nothing proves that two values its `Eql` holds equal have one field `one` of `Triple`",
+            "nothing proves that they have one field `one` of `Triple`",
         ),
         (
             triple("a.one == b.one && a.last == b.last"),
             "Triple",
-            "nothing proves that two values its `Eql` holds equal have one field `other` of `Triple`",
+            "nothing proves that they have one field `other` of `Triple`",
         ),
         (
             triple("a.one == b.one && a.other == b.other"),
             "Triple",
-            "nothing proves that two values its `Eql` holds equal have one field `last` of `Triple`",
+            "nothing proves that they have one field `last` of `Triple`",
         ),
         (
             triple("a.one == b.one && a.other == b.other && a.last == b.last && false"),
             "Triple",
-            "nothing proves that its `Eql` holds a value of `Triple` equal to itself",
+            "nothing proves that its `Eql` holds each `Triple` equal to itself",
         ),
         (
             hues("| red() => 0 | green() => 1 | blue() => 1"),
@@ -313,7 +313,7 @@ fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
     assert!(
         report.contains("`Eql/Lawful` cannot be derived for Sized")
             && report.contains(
-                "field `data` of `Sized` has a type that reads field `len`, which two values need not share"
+                "field `data` of `Sized` has a type that reads field `len`\n│  two values need not share that"
             ),
         "{report}"
     );
@@ -334,7 +334,7 @@ fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
     assert!(
         report.contains("`Ord/Lawful` cannot be derived for Sized")
             && report.contains(
-                "field `data` of `Sized` has a type that reads field `len`, which two values need not share"
+                "field `data` of `Sized` has a type that reads field `len`\n│  two values need not share that"
             ),
         "{report}"
     );

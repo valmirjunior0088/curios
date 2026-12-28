@@ -43,18 +43,18 @@ fn a_spent_budget_states_what_it_was_and_what_allows_more() {
 
     assert_eq!(
         told(ReduceError::exhausted(30, Cost::STEP)),
-        "budget spent\n  this takes more than the 30 units of reduction work a declaration may spend\n  `--budget` allows more"
+        "budget spent\n  this takes more reduction work than a declaration may spend\n  the budget is 30 units\n  `--budget` allows more"
     );
     assert_eq!(
         told(ReduceError::exhausted(30, Cost::big_number(6_400))),
-        "budget spent\n  this takes more than the 30 units of reduction work a declaration may spend\n  one step alone asks 104 units, for big-number limbs\n  `--budget` allows more"
+        "budget spent\n  this takes more reduction work than a declaration may spend\n  the budget is 30 units\n  one step alone asks 104 units, for big-number limbs\n  `--budget` allows more"
     );
     assert_eq!(
         told(ReduceError::exhausted(
             30,
             Cost::STEP.saturating_mul(u64::MAX)
         )),
-        "budget spent\n  this takes more than the 30 units of reduction work a declaration may spend\n  one step alone asks more units than any budget holds, for reduction steps"
+        "budget spent\n  this takes more reduction work than a declaration may spend\n  the budget is 30 units\n  one step alone asks more units than any budget holds: reduction steps"
     );
     assert_eq!(told(refused()), "budget spent");
 }

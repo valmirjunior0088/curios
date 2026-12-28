@@ -241,7 +241,7 @@ fn a_name_a_pattern_binds_is_told_of_the_value_the_pattern_matches() {
         let report = error(&program(taken, &format!("read((t) => {body})")));
         assert!(
             report.contains(
-                "undetermined type\n│  `.x` reads a field of a value whose type is not known here\n│  `a` is bound by a pattern: write the type of the value the pattern matches\n│  or supply the implicit argument `S` of `read` explicitly, `read(@...)`"
+                "undetermined type\n│  `.x` reads a field of a value whose type is not known here\n│  a pattern binds `a`: write the type of the value it matches\n│  or supply the implicit argument `S` of `read` explicitly, `read(@...)`"
             ),
             "{body}: {report}"
         );

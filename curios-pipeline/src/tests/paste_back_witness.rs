@@ -264,7 +264,7 @@ fn a_method_reached_through_the_inner_of_two_binders_is_written_as_its_call() {
     .unwrap_err();
 
     assert!(error.contains("Hash/hash(j)"), "{error}");
-    assert!(!error.contains("as the compiler holds it"), "{error}");
+    assert!(!error.contains("in the compiler's form"), "{error}");
 }
 
 #[test]

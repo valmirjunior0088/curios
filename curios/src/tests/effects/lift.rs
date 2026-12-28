@@ -331,10 +331,10 @@ fn a_missing_edge_of_a_variable_is_told_as_the_premise_to_take() {
             region
         )
     };
-    let into_io = "wanted: `Monad/Lift(M, Io)`\n│  needed to sequence an `M` action in this `Io` region\n│  an embedding of a variable is a premise, taken where the variable is bound\n│  take `use Monad/Lift(M, Io)`";
-    let from_io = "wanted: `Monad/Lift(Io, M)`\n│  needed to sequence an `Io` action in this `M` region\n│  an embedding of a variable is a premise, taken where the variable is bound\n│  take `use Monad/Lift(Io, M)`\n│  a region whose own type is `Io` sequences it";
+    let into_io = "wanted: `Monad/Lift(M, Io)`\n│  needed to sequence an `M` action in this `Io` region\n│  an embedding of a variable is a premise, taken where that is bound\n│  take `use Monad/Lift(M, Io)`";
+    let from_io = "wanted: `Monad/Lift(Io, M)`\n│  needed to sequence an `Io` action in this `M` region\n│  an embedding of a variable is a premise, taken where that is bound\n│  take `use Monad/Lift(Io, M)`\n│  a region whose own type is `Io` sequences it";
 
-    let of_two = "an embedding of a variable is a premise, taken where the variable is bound";
+    let of_two = "an embedding of a variable is a premise, taken where that is bound";
 
     for (bound, action, region, edge, told) in [
         (
@@ -387,7 +387,7 @@ fn a_missing_edge_of_a_variable_is_told_as_the_premise_to_take() {
     .expect_err("a `Crate` is no monad");
     assert!(
         refused.contains(
-            "`Crate` is not a monad\n│  no `Monad` witness exists for it, so no embedding out of it can be declared"
+            "`Crate` is not a monad\n│  it has no `Monad` witness, so no embedding out of it can exist"
         ) && !refused.contains("premise"),
         "{refused}"
     );
@@ -988,7 +988,7 @@ fn an_action_of_its_regions_own_family_is_told_the_argument_they_part_in() {
         let error = typecheck(&entry(family, "t")).expect_err("no edge joins the two");
         assert!(
             error.contains(
-                "they are apart in one argument: `Nat` in the action, `Str` in this region\n│  no embedding makes the one the other, so the action is converted first"
+                "they are apart in one argument: `Nat` in the action, `Str` in this region\n│  no embedding turns one into the other, so convert the action first"
             ),
             "{family}: {error}"
         );

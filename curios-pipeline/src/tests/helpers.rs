@@ -333,7 +333,7 @@ fn a_refusal_of_the_certifier_is_reported_alike() {
         pub def f(n: Nat) -> Nat => n;
         "#,
         None,
-        "no value of what it answers",
+        "no value was found of the type it answers",
     );
 }
 

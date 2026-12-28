@@ -93,7 +93,7 @@ fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
         let report = refused(sized, derived);
         let named = report.contains(&format!("`{concept}` cannot be derived for Sized"))
             && report.contains(
-                "│  field `data` of `Sized` has a type that reads field `len`, which two values need not share\n│  write the body"
+                "│  field `data` of `Sized` has a type that reads field `len`\n│  two values need not share that\n│  write the body"
             );
         (concept, named, report)
     });
@@ -113,7 +113,7 @@ fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
     );
     assert!(
         report.contains(
-            "payload `data` of `Packed/pack` has a type that reads payload `len`, which two values need not share"
+            "payload `data` of `Packed/pack` has a type that reads payload `len`\n│  two values need not share that"
         ),
         "{report}"
     );
@@ -126,7 +126,7 @@ fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
     );
     assert!(
         report.contains(
-            "payload `data` of `Squared/squared` has a type that reads payload `n`, which two values need not share"
+            "payload `data` of `Squared/squared` has a type that reads payload `n`\n│  two values need not share that"
         ),
         "{report}"
     );

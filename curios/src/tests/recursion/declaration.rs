@@ -86,7 +86,7 @@ fn a_binding_that_writes_its_own_name_is_refused_whatever_stands_outside_the_blo
         let report = error(&program(binding));
         assert!(
             report.contains("binding names itself")
-                && report.contains(&format!("`{name}` is written in what it is bound to")),
+                && report.contains(&format!("cannot use itself, and `{name}` does")),
             "{binding}\n{report}"
         );
     }
@@ -109,7 +109,7 @@ fn a_loop_in_a_block_over_what_an_arm_retyped_is_refused() {
     );
 
     assert!(
-        report.contains("`spin` is written in what it is bound to"),
+        report.contains("cannot use itself, and `spin` does"),
         "{report}"
     );
 }

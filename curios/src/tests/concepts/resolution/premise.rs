@@ -37,7 +37,7 @@ fn a_witness_whose_head_is_computed_is_refused_at_its_declaration() {
     let report = error(source);
     assert!(
         report.contains(
-            "this witness of `Show` is for the head `Nat`, which its signature does not spell"
+            "this witness of `Show` is for the head `Nat`\n│  its signature does not spell that head"
         ),
         "expected the refusal to name the key the signature computes:\n{report}"
     );
@@ -337,9 +337,8 @@ fn an_implicit_parameter_at_a_concept_nothing_mentions_is_refused_where_it_is_de
         "#,
     );
     assert!(
-        report.contains(
-            "an `@` parameter at a concept's type that no later type mentions is never filled"
-        ) && report.contains("found: `Show(A)`")
+        report.contains("no later type mentions this `@` parameter, so nothing fills it")
+            && report.contains("found: `Show(A)`")
             && report.contains("write `use` in place of `@`"),
         "unexpected report:\n{report}"
     );

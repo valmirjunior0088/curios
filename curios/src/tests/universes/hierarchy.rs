@@ -200,7 +200,7 @@ const HELD: &str = "here a type would have to be one of the types it ranges over
 
 /// What one through a local definition says to write, and one through a recursion's own call.
 const TO_THE_TOP: &str = "declare it at the top level, where each use has a `Type` of its own";
-const OUTSIDE: &str = "a call that needs another goes to a function declared outside the recursion";
+const OUTSIDE: &str = "a call that needs another goes to a function outside the recursion";
 
 /// The local definition the programs below hold, as it stands in each.
 const LOCAL: &str = "            let id(@A: Type, x: A) -> A => x;";
@@ -223,7 +223,7 @@ fn a_local_polymorphic_definition_applied_to_itself_is_refused_with_its_remedy()
     let message = error(source);
     assert!(message.contains(HELD), "{message}");
     assert!(
-        message.contains("each written `Type` is its own, and holds no type built from itself"),
+        message.contains("a written `Type` holds no type built from itself"),
         "{message}"
     );
     assert!(
@@ -469,7 +469,7 @@ fn a_conflict_a_schemes_bound_closes_names_the_declaration_instantiated() {
     let message = error(&source);
     assert!(message.contains(HELD), "{message}");
     assert!(
-        message.contains("asked for by how `lt` is declared, at the types it is used at here"),
+        message.contains("the declaration of `lt` asks for it, at the types used here"),
         "the message names whose bound the cycle runs through:\n{message}"
     );
     assert!(
@@ -495,7 +495,7 @@ fn a_conflict_two_uses_close_alone_stands_at_one_and_notes_the_other() {
 
     let message = error(&source);
     assert!(
-        message.contains("asked for by how `lt` is declared, at the types it is used at here"),
+        message.contains("the declaration of `lt` asks for it, at the types used here"),
         "{message}"
     );
     let first = caret_under(BAD, "lt", 0);
@@ -557,9 +557,7 @@ fn a_conflict_among_propositions_is_told_of_a_proposition() {
             && message.contains(
                 "here a proposition would have to be one of the propositions it ranges over"
             )
-            && message.contains(
-                "each written `Prop` is its own, and holds no proposition built from itself"
-            ),
+            && message.contains("a written `Prop` holds no proposition built from itself"),
         "{message}"
     );
 }

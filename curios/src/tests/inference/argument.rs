@@ -233,7 +233,7 @@ fn a_mismatch_in_an_arm_of_an_argument_names_the_parameter() {
 /// An arm refused against another arm's type, where nothing states the match's, is told so, a literal among them; where the type is stated, and where what is refused stands inside the arm, nothing is said of arms.
 #[test]
 fn an_arm_apart_from_another_is_told_that_the_arms_settle_the_type() {
-    let arms = "no type is stated for this `match`, so the one expected is another arm's";
+    let arms = "this `match` states no type, so another arm's is the one expected";
     let refused = |bound: &str| {
         error(&format!(
             "use /std/{{Nat, Str}}\ndef label(n: Nat) -> Str =>\n    let {bound};\n    said;\n/std/print(label(2))\n"

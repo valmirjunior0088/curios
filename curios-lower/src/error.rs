@@ -227,7 +227,7 @@ impl Error {
             } => {
                 f.text("prefix collision");
                 f.stating(format_args!(
-                    "{claim} collides with `{claimed}`, claimed by a unit already in scope"
+                    "{claim} collides with a prefix already in scope: `{claimed}`"
                 ));
                 f.stating("a prefix belongs to exactly one unit");
                 if *item {
@@ -259,7 +259,9 @@ impl Error {
                 f.stating(format_args!(
                     "`{referent}` is in the private module `{module}`"
                 ));
-                f.stating(format_args!("mark `{module}` `pub`, re-export `{referent}` beside `{item}`, or make `{item}` private"));
+                f.stating(format_args!("mark `{module}` `pub`"));
+                f.stating(format_args!("or re-export `{referent}` beside `{item}`"));
+                f.stating(format_args!("or make `{item}` private"));
             }
             Error::ConstructorInPublicInterface {
                 item,
@@ -271,9 +273,13 @@ impl Error {
                     "the public `{item}` names `{constructor}` in its signature"
                 ));
                 f.stating(format_args!(
-                    "the representation of `{family}` is private to its declaring module and its descendants"
+                    "only the module of `{family}` and those below may see inside it"
                 ));
-                f.stating(format_args!("build the value in a function that is seen where `{item}` is, make `{item}` private, or mark the representation of `{family}` public, `: pub Type` or `: pub Prop`"));
+                f.stating(format_args!("make `{item}` private"));
+                f.stating(format_args!(
+                    "or build the value in a function that is seen where `{item}` is"
+                ));
+                f.stating("or make the representation public: `: pub Type` or `: pub Prop`");
             }
             Error::QualifierConflict { qualifier, .. } => {
                 f.text("name conflict");
@@ -313,18 +319,20 @@ impl Error {
             Error::WitnessDictionary => {
                 f.text("misplaced dictionary");
                 f.stating("a witness's signature writes a `use` argument");
-                f.stating("a witness is declared at the dictionary resolution finds for its concept, the one at its key");
-                f.stating("delete it, or write what holds of another dictionary as a value of the concept");
+                f.stating("a witness is always declared at the dictionary resolution finds");
+                f.stating("delete the argument");
+                f.stating("or write what holds of another one as a value of the concept");
             }
             Error::SortOutsideSignature { site } => {
                 f.text("misplaced sort");
                 f.stating(format_args!("`Sort` stands in {site}"));
-                f.stating("it is left to a caller, so it is written in the signature of a `def`, an `induct` or a `struct`");
+                f.stating("a caller chooses it, so it is written only in a signature");
+                f.stating("that of a `def`, an `induct` or a `struct`, and of nothing else");
             }
             Error::MatchAlternativeNames { name } => {
                 f.text("missing binder");
                 f.stating(format_args!(
-                    "`{name}` is bound by another alternative of this arm and not by this one"
+                    "another alternative here binds `{name}`, and this one does not"
                 ));
                 f.stating("every alternative of an arm binds the same names");
             }
@@ -335,17 +343,17 @@ impl Error {
             } => {
                 f.text("binding names itself");
                 f.stating(format_args!(
-                    "`{name}` is written in what it is bound to, and a `let` in a block is named only by what follows it"
+                    "a `let` in a block cannot use itself, and `{name}` does"
                 ));
                 if *another {
-                    f.stating(format_args!(
-                        "another `{name}` is in scope: give this one a name of its own to read it"
-                    ));
+                    f.stating(format_args!("another `{name}` is in scope"));
+                    f.stating("to read that one, give this one a name of its own");
                 }
                 if *function {
-                    f.stating(format_args!(
-                        "a function that calls itself is a declaration, written `def {name}` outside every other and above a program's final term: give it what it reads of this block as parameters, facts included"
-                    ));
+                    f.stating("a function that calls itself has to be a declaration");
+                    f.stating(format_args!("write it as `def {name}`, outside this block"));
+                    f.stating("declarations stand above a program's final term");
+                    f.stating("give it what it reads here as parameters, facts included");
                 }
                 if !another && !function {
                     f.stating(format_args!("nothing else in scope is named `{name}`"));
@@ -354,9 +362,8 @@ impl Error {
             Error::GuardHoldsAction => {
                 f.text("action in a guard");
                 f.stating("a guard decides which arm is taken and holds no `!`");
-                f.stating(
-                    "bind the action inside the arm that tests it, `| p => let held = action!; match | held => … | _ => … end`",
-                );
+                f.stating("bind the action inside the arm, and test there what it answers");
+                f.stating("write `| p => let held = action!; match | held => … | _ => … end`");
             }
             Error::Module(error) => error.say(f),
             Error::Located { error, .. } => error.say(f),

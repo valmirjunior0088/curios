@@ -40,7 +40,7 @@ fn opaque_inductive_empty_elimination_is_private() {
 
     let error = error(source);
     assert!(
-        error.contains("representation of `Secret/T` is private"),
+        error.contains("only the module of `Secret/T` and those below may see inside it"),
         "unexpected error: {error}"
     );
 }
@@ -94,7 +94,7 @@ fn struct_arm_privacy_is_enforced() {
 
     let error = error(source);
     assert!(
-        error.contains("the representation of `Celsius/Celsius` is private"),
+        error.contains("only the module of `Celsius/Celsius` and those below may see inside it"),
         "unexpected error: {error}"
     );
 }

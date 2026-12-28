@@ -228,9 +228,8 @@ fn a_sort_two_terms_decide_apart_is_refused_as_decided_twice() {
         ));
 
         assert!(
-            report.contains(&format!(
-                "this decides a `Sort` its declaration leaves to a caller as `{here}`"
-            )) && report.contains(&format!("decides it as `{there}`")),
+            report.contains(&format!("this term decides it as `{here}`"))
+                && report.contains(&format!("decides it as `{there}`")),
             "{rule}: {report}"
         );
     }
@@ -307,7 +306,7 @@ fn a_sort_is_written_where_a_caller_states_it() {
     ] {
         let report = error(source);
         assert!(
-            report.contains("it is left to a caller")
+            report.contains("a caller chooses it")
                 && report.contains(&format!("`Sort` stands in {site}")),
             "{site}: {report}"
         );
@@ -370,7 +369,7 @@ fn a_value_at_a_sort_left_to_a_caller_is_known_neither_proof_nor_data() {
         "#,
     );
     assert!(
-        partial.contains("no value of what it answers, `A`, was found"),
+        partial.contains("no value was found of the type it answers: `A`"),
         "{partial}"
     );
 }

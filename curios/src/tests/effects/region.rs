@@ -468,7 +468,7 @@ fn a_region_that_is_no_monad_is_written_as_its_reader_writes_it() {
     assert!(
         report.contains("not a monad\n│  region: `Holds(s == t)`")
             && !report.contains("one whose result is")
-            && !report.contains("as the compiler holds it"),
+            && !report.contains("in the compiler's form"),
         "unexpected report:\n{report}"
     );
 }

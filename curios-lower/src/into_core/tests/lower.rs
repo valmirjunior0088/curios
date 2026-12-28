@@ -151,7 +151,7 @@ fn alternatives_that_bind_different_names_are_refused() {
     // The body reads each name the arm binds in every alternative, and one an alternative lacks would read whatever else it names there.
     let error = run_err("match m | some(x) | none() => x | _ => 0 end");
     assert!(
-        error.contains("`x` is bound by another alternative of this arm and not by this one"),
+        error.contains("another alternative here binds `x`, and this one does not"),
         "unexpected error: {error}"
     );
 }

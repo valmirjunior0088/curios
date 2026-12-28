@@ -899,7 +899,7 @@ fn a_guard_long_to_compute_rules_its_case_out_within_the_budget() {
             .expect_err("the guard is longer than the budget");
         assert!(
             report.contains(
-                "missing arm\n│  no arm matches `ask()`\n│  `urgent(x)`, matched around it, may rule this case out, but takes too long to compute\n│  this takes more than the 100000 units of reduction work a declaration may spend\n│  `--budget` allows more\n│  write an arm for the case"
+                "missing arm\n│  no arm matches `ask()`\n│  a guard may rule this case out, but it takes too long to compute\n│  the guard: `urgent(x)`\n│  this takes more reduction work than a declaration may spend\n│  the budget is 100000 units\n│  `--budget` allows more\n│  write an arm for the case"
             ) && !report.contains("budget spent")
                 && !report.contains("ran out"),
             "{rounds}: {report}"
@@ -960,7 +960,7 @@ fn a_guard_that_never_ends_keeps_none_over_other_names_from_closing_a_case() {
     assert!(
         report.contains("missing arm\n│  no arm matches `ask()`")
             && report.contains("this report ran out of its budget")
-            && !report.contains("matched around it"),
+            && !report.contains("may rule this case out"),
         "{report}"
     );
 }
@@ -1041,7 +1041,7 @@ fn a_guard_is_named_once_and_only_where_a_case_may_move_it() {
         let report = typecheck_within(2_000_000, &program(guarded))
             .expect_err("no guard rules `ask()` out within the budget");
         let told = format!(
-            "│  `{named}`, matched around it, may rule this case out, but takes too long to compute"
+            "│  a guard may rule this case out, but it takes too long to compute\n│  the guard: `{named}`"
         );
         assert!(
             report.contains(&told) && report.matches("may rule this case out").count() == 1,
@@ -1095,10 +1095,7 @@ fn a_guard_that_never_ends_keeps_none_over_the_matched_local_from_closing_its_ca
 
         let report = typecheck_within(2_000_000, &program("100000000", "true", named))
             .expect_err("no guard rules `ask()` out within the budget");
-        let told = format!(
-            "`endless(x{})`, matched around it, may rule this case out, but takes too long to compute",
-            named[1]
-        );
+        let told = format!("the guard: `endless(x{})`", named[1]);
         assert!(
             report.contains("missing arm\n│  no arm matches `ask()`")
                 && report.contains(&told)

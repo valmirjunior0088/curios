@@ -4558,7 +4558,7 @@ impl From<UniverseError> for Error {
 /// `said`, saying so as a fact where a term in it is one its reader's printer declined ([`Spelling::declined`]): it holds a form no program writes, or it is past what a report prints, and what stands there is the term as the compiler holds it. A reader who takes that print for source is told it is none.
 fn held(mut said: Said, spelling: &Spelling) -> Said {
     if spelling.declined() {
-        said.stating("a term above is shown as the compiler holds it, not as a program writes it");
+        said.stating("a term above is shown in the compiler's form, not a program's");
     }
 
     said

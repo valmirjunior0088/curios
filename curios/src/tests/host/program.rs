@@ -134,7 +134,7 @@ fn a_test_closes_no_program_and_is_told_where_one_is_declared() {
 
     assert!(
         error.contains(
-            "this one's type is `Test({})`\n│  a description of a test is declared, `test name => ...;`, and run by `curios test`"
+            "this one's type is `Test({})`\n│  a description of a test is declared: `test name => ...;`\n│  `curios test` runs it"
         ),
         "{error}"
     );
@@ -208,7 +208,7 @@ fn a_term_nothing_executes_is_refused_as_what_closes_the_program() {
 
         assert!(
             error.contains(&format!(
-                "a program closes with an action a `Program` witness runs, such as an `Io({{}})`\n│  this one's type is `{type_}`"
+                "a program ends in an action, such as an `Io({{}})`\n│  a `Program` witness is what runs it\n│  this one's type is `{type_}`"
             )),
             "{closing}: {error}"
         );

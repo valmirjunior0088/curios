@@ -25,7 +25,7 @@ fn a_budget_the_certifier_spends_is_told_as_a_spent_budget() {
 
     assert!(
         report.starts_with(
-            "budget spent\n│  certifying: the entrypoint\n│  this takes more than the 30 units of reduction work a declaration may spend\n│  `--budget` allows more\n│  each declaration is certified on a budget of its own\n"
+            "budget spent\n│  certifying: the entrypoint\n│  this takes more reduction work than a declaration may spend\n│  the budget is 30 units\n│  `--budget` allows more\n│  each declaration is certified on a budget of its own\n"
         ),
         "{report}"
     );

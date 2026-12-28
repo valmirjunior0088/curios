@@ -240,7 +240,10 @@ impl Error {
                         match called {
                             Some(called) => {
                                 said.stating(format_args!("{called} before {listed} exists"));
-                                said.stating("a value may mention itself only under a lambda that nothing calls until the value exists");
+                                said.stating("a value may mention itself only under a lambda");
+                                said.stating(
+                                    "nothing may call that lambda before the value exists",
+                                );
                             }
                             None => {
                                 said.stating("a value may mention itself only under a lambda");
@@ -255,7 +258,8 @@ impl Error {
                         match called {
                             Some(called) => {
                                 said.stating(format_args!("{called} before the values exist"));
-                                said.stating("values may mention one another only under a lambda that nothing calls until they exist");
+                                said.stating("values may mention one another only under a lambda");
+                                said.stating("nothing may call that lambda before they exist");
                             }
                             None => {
                                 said.stating("values may mention one another only under a lambda");

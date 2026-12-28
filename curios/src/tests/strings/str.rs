@@ -71,9 +71,7 @@ fn a_long_literal_is_elided_in_a_report() {
     assert!(!message.contains(&literal), "{refused}");
     // A prefix and a count are no literal a program writes, so the report says the term is shown as the compiler holds it.
     assert!(
-        message.ends_with(
-            "\n│  a term above is shown as the compiler holds it, not as a program writes it"
-        ),
+        message.ends_with("\n│  a term above is shown in the compiler's form, not a program's"),
         "{refused}"
     );
 }

@@ -678,7 +678,7 @@ fn a_loop_whose_type_lost_its_value_is_refused_over_a_baseline() {
         panic!("a loop at a type with no value was kept as the baseline held it");
     };
     assert!(
-        refused.contains("no value of what it answers, `S`, was found"),
+        refused.contains("no value was found of the type it answers: `S`"),
         "{refused}"
     );
     answers_as_the_whole_compile_does(&lost, &baseline);

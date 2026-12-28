@@ -129,7 +129,7 @@ fn a_goal_is_told_of_past_the_operation_that_waits_on_it() {
     ] {
         told(
             &program("?", side, other),
-            &["`held` holds a goal, so nothing unfolds it until the goal is filled"],
+            &["`held` holds a goal, and nothing unfolds it until that is filled"],
         );
         untold(&program("n", side, other), "type mismatch");
     }
@@ -293,7 +293,7 @@ fn a_bound_is_told_of_the_goal_it_waits_on() {
     ));
 
     assert!(
-        report.contains("`held` holds a goal, so nothing unfolds it until the goal is filled"),
+        report.contains("`held` holds a goal, and nothing unfolds it until that is filled"),
         "{report}"
     );
     assert!(!report.contains("failing at"), "{report}");

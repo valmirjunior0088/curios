@@ -524,7 +524,7 @@ fn a_mismatch_that_stops_at_a_definition_holding_a_goal_names_it() {
             pair
         )))
     };
-    let line = "`f` holds a goal, so nothing unfolds it until the goal is filled";
+    let line = "`f` holds a goal, and nothing unfolds it until that is filled";
 
     let held = told("?", "f(0), 0");
     assert!(held.contains(line), "{held}");
@@ -647,7 +647,7 @@ fn a_recursion_and_a_witness_are_asked_for_their_goals_before_they_close() {
     assert_eq!(witness.len(), 1, "{witness:?}");
     assert!(
         witness[0].contains("`Same/same(l, l)` inferred")
-            && !witness[0].contains("as the compiler holds it"),
+            && !witness[0].contains("in the compiler's form"),
         "{witness:?}"
     );
 }

@@ -371,7 +371,10 @@ fn a_law_being_proved_answers_a_term_equal_to_itself_last() {
         assert_eq!(run(&source(refl)), b"ok", "{refl}");
     }
     let report = error(&source(by_itself));
-    assert!(report.contains("no value of what it answers"), "{report}");
+    assert!(
+        report.contains("no value was found of the type it answers"),
+        "{report}"
+    );
 }
 
 /// A term equal to itself is proved by the one `==` its own comes to: a law of a type that holds one field is proved by the field's, as one of two fields is by each, and by no law still being proved of the very same value. Where the part is not equal to itself, nothing proves it.

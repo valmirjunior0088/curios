@@ -135,7 +135,7 @@ fn a_type_whose_shape_is_refused_is_stated_as_written_and_as_it_reduces() {
     "#,
     );
     for line in [
-        "applied: a term of type `Count()`, which reduces to `Nat` and takes no argument",
+        "applied: a term of type `Count()`\n│  it reduces to `Nat`\n│  a value of that type takes no argument",
         "projected from: a term of type `Count()`, which reduces to `Nat`",
         "inferred: `Names()`",
         "`List(Str)` and `/std/Bool` differ, with `Names` unfolded",
@@ -481,7 +481,7 @@ fn a_call_stands_where_what_it_comes_to_is_out_of_reach() {
                 && private.contains(
                     "the compiler holds it as `Long(/m/h(k))`, which no program writes here"
                 )
-                && !private.contains("a term above is shown as the compiler holds it"),
+                && !private.contains("a term above is shown"),
             "{private}"
         );
         let public = report("pub ");
@@ -602,7 +602,7 @@ fn a_case_the_facts_close_is_shown_by_the_call_that_closes_it() {
         assert!(
             report.contains(shown)
                 && !report.contains("linear")
-                && !report.contains("as the compiler holds it"),
+                && !report.contains("in the compiler's form"),
             "unexpected report of `{body}`: {report}"
         );
     }

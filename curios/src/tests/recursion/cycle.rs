@@ -84,7 +84,7 @@ fn a_member_of_a_recursion_reads_what_is_private_to_its_own_module() {
         let report = error(&program(own, "make(2).n"));
         assert!(
             report.contains(&format!(
-                "`n` of `/{own}/Secret` is private to its declaring module"
+                "only the module of `/{own}/Secret` and those below may read `n`"
             )),
             "expected `g` refused, and spelled for its own module:\n{report}"
         );
@@ -397,7 +397,7 @@ fn a_type_named_only_by_what_is_filled_in_is_refused_with_the_way_out() {
         assert!(
             report.contains("evaluation cycle")
                 && report.contains(
-                    "`T` is named by what the compiler filled in, not by what is written: give `T` a parameter"
+                    "the compiler filled in this mention, which is not in the text\n│  give `T` a parameter"
                 ),
             "`{declared}`:\n{report}"
         );

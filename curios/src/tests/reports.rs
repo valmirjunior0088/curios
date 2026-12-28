@@ -122,17 +122,17 @@ fn an_evaluation_cycle_through_a_call_says_that_the_call_runs_first() {
     for (source, words, shown) in [
         (
             "use /std/{Nat}\ndef apply(g: () -> Nat) -> Nat => g() + 1;\ndef looped: Nat = apply(() => looped);\n/std/print(Nat/to_str(looped))\n",
-            "evaluation cycle\n│  `looped` evaluates itself through a call to a function written in place as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda that nothing calls until the value exists\n",
+            "evaluation cycle\n│  `looped` evaluates itself through a call to a function written in place as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda\n│  nothing may call that lambda before the value exists\n",
             "│  3 │ def looped: Nat = apply(() => looped);\n│    │                         ^^^^^^^^^^^^\n│\n├─ the function is written here; 3:25\n",
         ),
         (
             "use /std/{Nat}\ndef apply(g: () -> Nat) -> Nat => g() + 1;\ndef thunk() -> Nat => looped;\ndef looped: Nat = apply(thunk);\n/std/print(Nat/to_str(looped))\n",
-            "evaluation cycle\n│  `looped` evaluates itself through a call to `thunk` as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda that nothing calls until the value exists\n",
+            "evaluation cycle\n│  `looped` evaluates itself through a call to `thunk` as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda\n│  nothing may call that lambda before the value exists\n",
             "│  4 │ def looped: Nat = apply(thunk);\n│    │                   ^^^^^^^^^^^^\n│\n└─ [error] 4:19",
         ),
         (
             "use /std/{Nat}\ndef f() -> Nat => b;\ndef g() -> Nat => a;\ndef a: Nat = f() + 1;\ndef b: Nat = g() + 1;\n/std/print(Nat/to_str(a))\n",
-            "evaluation cycle\n│  `a` and `b` evaluate each other through calls to `f` and `g` as they are initialized\n│  those calls run before the values exist\n│  values may mention one another only under a lambda that nothing calls until they exist\n",
+            "evaluation cycle\n│  `a` and `b` evaluate each other through calls to `f` and `g` as they are initialized\n│  those calls run before the values exist\n│  values may mention one another only under a lambda\n│  nothing may call that lambda before they exist\n",
             "│  4 │ def a: Nat = f() + 1;\n│    │              ^^^^^^^\n│\n└─ [error] 4:14",
         ),
     ] {
@@ -203,7 +203,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // Not a function.
         (
             "use /std/{Nat, Fmt}\nFmt/print(\"%\\n\")(1)(2)\n",
-            "not a function\n│  applied: a term of type `Fmt/format_type_with(/std/Io({}), Fmt/Fmt/lit(\"\\n\", Fmt/Fmt/nil()))`, which reduces to `/std/Io({})` and takes no argument\n",
+            "not a function\n│  applied: a term of type `Fmt/format_type_with(/std/Io({}), Fmt/Fmt/lit(\"\\n\", Fmt/Fmt/nil()))`\n│  it reduces to `/std/Io({})`\n│  a value of that type takes no argument\n",
             "│  2 │ Fmt/print(\"%\\n\")(1)(2)\n│    │ ^^^^^^^^^^^^^^^^^^^^^^",
         ),
         // Type mismatch between a premise's operator and the carrier's own function, written apart.
@@ -215,7 +215,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // No witness for a closing function.
         (
             "use /std/{Nat, Fmt}\nFmt/print(\"% and %\\n\")(1)\n",
-            "no witness\n│  wanted: `/std/Program((@A: Type, use /std/Show(A), a: A) -> /std/Io({}))`\n│  a program closes with an action a `Program` witness runs, such as an `Io({})`\n│  this one's type is `(@A: Type, use /std/Show(A), a: A) -> /std/Io({})`\n│  it is a function still to be called with what it takes\n",
+            "no witness\n│  wanted: `/std/Program((@A: Type, use /std/Show(A), a: A) -> /std/Io({}))`\n│  a program ends in an action, such as an `Io({})`\n│  a `Program` witness is what runs it\n│  this one's type is `(@A: Type, use /std/Show(A), a: A) -> /std/Io({})`\n│  it is a function still to be called with what it takes\n",
             "│  2 │ Fmt/print(\"% and %\\n\")(1)\n│    │ ^^^^^^^^^^^^^^^^^^^^^^^^^",
         ),
         // Type mismatch at a bang.
@@ -227,13 +227,13 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // Undetermined type.
         (
             "use /std/{Io, Str, Bool, Nat}\nconcept Joint(T: Type, R: Type): Type {\n    run(T) -> Io(R),\n}\nsatisfy (@A: Type, @B: Type, @C: Type) -> Joint({Io(A), Io(B), Io(C)}, {A, B, C}) {\n    run(t) =>\n        let (x, (y, z)) = Io/both(t.0, Io/both(t.1, t.2))!;\n        Io/pure((x, y, z)),\n}\ndef all_of(@T: Type, @R: Type, use Joint(T, R), actions: T) -> Io(R) =>\n    Joint/run(actions);\ndef execute() -> Io({}) =>\n    let (n, s, b) = all_of((Io/pure(7), Io/pure(\"seven\"), Io/pure(true)))!;\n    Io/pure(());\nexecute()\n",
-            "undetermined type\n│  a tuple pattern of 3 fields takes apart a value whose type is not known here\n│  write the type where the value is bound, `let x: {A, B} = ...;`, and take `x` apart\n",
+            "undetermined type\n│  a tuple pattern of 3 fields takes apart a value whose type is not known here\n│  write the type where the value is bound: `let x: {A, B} = ...;`\n│  then take `x` apart\n",
             "│  13 │     let (n, s, b) = all_of((Io/pure(7), Io/pure(\"seven\"), Io/pure(true)))!;\n│     │         ^^^^^^^^^",
         ),
         // Declaration cycle.
         (
             "induct Tree: Type | leaf() | node(Forest) end\ndef Forest: Type = Tree;\n/std/print(\"\")\n",
-            "declaration cycle\n│  `Tree` and `Forest` need one another\n│  each reads another before it can be checked, so none can be first\n│  `Tree` names `Forest`\n│  `Forest` names `Tree`\n│  definitions and witnesses may need one another, and so may types of one kind\n│  a type and a definition or a witness may not, and neither may types of two kinds\n",
+            "declaration cycle\n│  `Tree` and `Forest` need one another\n│  each reads another before it can be checked, so none can be first\n│  `Tree` names `Forest`\n│  `Forest` names `Tree`\n│  definitions and witnesses may need one another\n│  types may too, where all are of one kind\n│  a type and a definition or a witness may not\n",
             "│  2 │ def Forest: Type = Tree;\n│    │     ^^^^^^",
         ),
         // Undischarged bound under guards.
@@ -323,13 +323,13 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // Not a concept.
         (
             "use /std/{Nat}\nsatisfy Nat(Nat) { }\n/std/print(\"\")\n",
-            "not a concept\n│  `Nat(Nat)` applies a head that is no concept\n│  a `satisfy` names the concept it witnesses, `satisfy Show(Point) { ... }`\n",
+            "not a concept\n│  `Nat(Nat)` applies a head that is no concept\n│  a `satisfy` names its concept, as in `satisfy Show(Point) { ... }`\n",
             "│  2 │ satisfy Nat(Nat) { }\n│    │         ^^^^^^^^",
         ),
         // Ambiguous witness.
         (
             "use /std/{Str, Show}\nconcept Pretty(T: Type): Type { use Show(T), }\nconcept Loud(T: Type): Type { use Show(T), }\npub def say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);\n/std/print(\"\")\n",
-            "ambiguous witness\n│  wanted: `Show(T)`\n│  `use Pretty(T)` and `use Loud(T)` both hold it as a superclass, neither nearer than the other\n│  both paths reach `Show(T)`\n",
+            "ambiguous witness\n│  wanted: `Show(T)`\n│  two premises hold it as a superclass, neither nearer than the other\n│  they are `use Pretty(T)` and `use Loud(T)`\n│  both paths reach `Show(T)`\n",
             "│  4 │ pub def say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);\n│    │                                                                   ^^^^^^^^^^^^",
         ),
         // No witness for an argument.

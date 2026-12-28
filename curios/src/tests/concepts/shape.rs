@@ -36,7 +36,7 @@ fn a_labeled_goal_does_not_reach_the_positional_witness() {
         "#;
 
     assert!(error(source).contains(
-        "wanted: `Tag({x: Nat, y: Bool})`\n│  labels are part of the type\n│  the witness for `{_, _}` does not cover `{x: _, y: _}`\n│  name a struct for the labeled product, or declare the witness for this shape"
+        "wanted: `Tag({x: Nat, y: Bool})`\n│  labels are part of the type\n│  the witness for `{_, _}` does not cover `{x: _, y: _}`\n│  name a struct for the labeled product\n│  or declare the witness for this shape"
     ));
 }
 
@@ -125,9 +125,9 @@ fn a_variable_head_is_still_not_a_key() {
         /std/print("x")
         "#;
 
-    assert!(error(source).contains(
-        "a parameter's head is an inductive, a struct, an intrinsic type or a tuple type"
-    ));
+    assert!(
+        error(source).contains("the head has to be an `induct`, a `struct` or an intrinsic type")
+    );
 }
 
 /// A function type is not a key. Its useful key space is nearly one point — `(_) -> _` above all — so a concept's owner claiming a shape would claim it program-wide and forever, and the standard library has no consumer for it. Tuple shapes are unaffected: their space is large and ownership partitions naturally.

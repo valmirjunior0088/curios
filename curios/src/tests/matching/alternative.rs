@@ -103,9 +103,7 @@ fn alternatives_that_meet_are_refused_with_the_value_they_share() {
 
     let error = error(source);
     assert!(
-        error.contains(
-            "the alternatives `(true, _)` and `(_, true)` of one arm both match `(true, true)`"
-        ),
+        error.contains("`(true, _)` and `(_, true)` both match `(true, true)`, in one arm"),
         "unexpected error: {error}"
     );
 }

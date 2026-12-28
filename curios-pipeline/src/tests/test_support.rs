@@ -819,7 +819,7 @@ pub fn declined(source: &str) -> bool {
 
     reports
         .iter()
-        .all(|report| report.message().contains("as the compiler holds it"))
+        .all(|report| report.message().contains("in the compiler's form"))
 }
 
 /// What a goal report says the compiler worked out stands at the goal: the term its first line says is inferred, or, where the term is too wide for that line, the `? = …` fact with the lines it breaks onto.

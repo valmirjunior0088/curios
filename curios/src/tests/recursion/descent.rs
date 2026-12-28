@@ -284,7 +284,7 @@ fn a_circuit_through_two_members_starts_at_the_member_refused() {
 
     assert!(
         report.contains(
-            "`ping` is not shown to end, and no value of what it answers, `Found`, was found"
+            "`ping` is not shown to end\n│  no value was found of the type it answers: `Found`"
         ),
         "{report}"
     );
@@ -320,7 +320,7 @@ fn a_member_reaching_a_siblings_loop_names_the_siblings_circuit() {
 
     assert!(
         report.contains(
-            "`down` is not shown to end, and no value of what it answers, `Found`, was found"
+            "`down` is not shown to end\n│  no value was found of the type it answers: `Found`"
         ),
         "{report}"
     );

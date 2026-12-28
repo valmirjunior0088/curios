@@ -50,12 +50,11 @@ impl ReduceError {
             return;
         };
 
-        said.stating(format_args!(
-            "this takes more than the {budget} units of reduction work a declaration may spend"
-        ));
+        said.stating("this takes more reduction work than a declaration may spend");
+        said.stating(format_args!("the budget is {budget} units"));
         if *attempted == u64::MAX {
             said.stating(format_args!(
-                "one step alone asks more units than any budget holds, for {category}"
+                "one step alone asks more units than any budget holds: {category}"
             ));
             return;
         }

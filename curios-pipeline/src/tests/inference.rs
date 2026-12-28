@@ -8,7 +8,7 @@ fn an_entry_that_describes_nothing_closes_no_program() {
     let error = compile(r#""zero""#).unwrap_err();
 
     assert!(
-        error.contains("a program closes with an action a `Program` witness runs")
+        error.contains("a program ends in an action")
             && error.contains("this one's type is `/std/Str`"),
         "unexpected report: {error}"
     );

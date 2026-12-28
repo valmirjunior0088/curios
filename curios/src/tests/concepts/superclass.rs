@@ -162,7 +162,7 @@ fn an_ambiguous_superclass_names_the_premises_it_is_reached_from() {
         assert!(
             report.contains("ambiguous witness")
                 && report.contains(
-                    "`use Pretty(T)` and `use Loud(T)` both hold it as a superclass, neither nearer than the other"
+                    "two premises hold it as a superclass, neither nearer than the other\n│  they are `use Pretty(T)` and `use Loud(T)`"
                 ),
             "{report}"
         );

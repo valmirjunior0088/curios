@@ -135,9 +135,7 @@ impl Unresolved {
         if self.missing == Missing::Undeclared {
             said.stating("it is no declared dependency of this unit");
             // A unit no manifest states declares nothing and may name every root in scope, so whoever reads this has the manifest it names.
-            said.stating(
-                "a `[dependencies]` row for it in this package's `curios.toml` lets it be named",
-            );
+            said.stating("to name it, give it a `[dependencies]` row in `curios.toml`");
         }
         if !self.meant.is_empty() {
             let meant = self

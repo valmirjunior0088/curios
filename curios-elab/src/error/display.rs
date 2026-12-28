@@ -58,9 +58,12 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
             f.stating("a string was given where a character was expected");
             f.stating("write a character between single quotes, `'a'`");
         }
-        Given::Holding(constructor) => f.stating(format_args!(
-            "its `{constructor}(_)` holds a value of the type expected, take it out with a `match`"
-        )),
+        Given::Holding(constructor) => {
+            f.stating(format_args!(
+                "its `{constructor}(_)` holds a value of the type expected"
+            ));
+            f.stating("take it out with a `match`");
+        }
         Given::Computed(prove) => f.stating(format_args!(
             "`{}()` proves it, from the facts in scope",
             spelling.symbol(prove)
@@ -72,12 +75,12 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
 
 /// Whose a field of a kept representation is, as each refusal of a read of one says it.
 fn private_to(field: &str, structure: impl fmt::Display) -> String {
-    format!("`{field}` of `{structure}` is private to its declaring module and its descendants")
+    format!("only the module of `{structure}` and those below may read `{field}`")
 }
 
 /// Who the representation of `kept` is open to.
 fn kept_to(kept: impl fmt::Display) -> String {
-    format!("the representation of `{kept}` is private to its declaring module and its descendants")
+    format!("only the module of `{kept}` and those below may see inside it")
 }
 
 /// The article a sentence writes before `spelled`, a type or a monad as a report spells it. A name of one letter is read as the letter, `an M` and `a U`.
@@ -206,14 +209,16 @@ fn uncomputed_named(uncomputed: &Uncomputed, spelling: &Rc<Spelling>) -> Vec<Str
 
 /// Say onto `said` which guards around a case no arm matches were not computed, what computing one is allowed, and the ways out: more units, where any would do, and `write`, the arm that covers the case whatever they come to.
 fn uncomputed_said(said: &mut Said, uncomputed: &Uncomputed, write: &str, spelling: &Rc<Spelling>) {
-    let may = "matched around it, may rule this case out, but";
-    said.stating(match uncomputed_named(uncomputed, spelling).as_slice() {
-        [guard] => format!("{guard}, {may} takes too long to compute"),
-        guards => format!(
-            "{}, {may} at least one of them takes too long to compute",
-            series(guards, "and")
-        ),
-    });
+    match uncomputed_named(uncomputed, spelling).as_slice() {
+        [guard] => {
+            said.stating("a guard may rule this case out, but it takes too long to compute");
+            said.stating(format_args!("the guard: {guard}"));
+        }
+        guards => {
+            said.stating("guards may rule this case out, but some take too long to compute");
+            said.stating(format_args!("the guards: {}", series(guards, "and")));
+        }
+    }
     uncomputed.refusal.say_spent(said);
     said.stating(write);
 }
@@ -513,7 +518,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         said.stating(match uncomputed_named(uncomputed, spelling).as_slice() {
             [guard] => format!("not read: a guard, {guard}, which takes too long to compute"),
             guards => format!(
-                "not read: the guards {}, at least one of which takes too long to compute",
+                "not read, since one or more take too long to compute: the guards {}",
                 series(guards, "and")
             ),
         });
@@ -554,21 +559,14 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating(DEFECT_LINE);
         }
         Conclusion::Recursive(call) => {
-            let call = call.spelled(spelling).to_string();
-            said.stating(format_args!(
-                "two arms here say something of `{call}`, a call of a function still being defined"
-            ));
-            said.stating(
-                "the compiler does not put the two together for such a call, and does for a parameter",
-            );
-            said.stating(format_args!(
-                "a function handed `{call}` can check it and match it"
-            ));
+            said.stating("two arms here test a call of a function still being defined");
+            said.stating(format_args!("it is `{}`", call.spelled(spelling)));
+            said.stating("the compiler puts two such tests together only for a parameter");
+            said.stating("hand the call to a function, and test its parameter there");
         }
         Conclusion::Lawless(wanted) => {
-            said.stating(
-                "`==` proves an equation only by its laws, and no witness of them resolves here",
-            );
+            said.stating("`==` proves an equation only by its laws");
+            said.stating("no witness of those laws resolves here");
             said.stating(format_args!("wanted: `{}`", wanted.spelled(spelling)));
         }
         Conclusion::Equal(equal) => {
@@ -577,12 +575,12 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating(format_args!(
                 "`{this}` and `{that}` are equal by a law of their arguments"
             ));
-            said.stating(
-                "the search reads each as a number of its own, and applies no law inside a call",
-            );
+            said.stating("the search applies no law inside a call");
+            said.stating("it reads each call as a number of its own");
             said.stating(format_args!(
-                "`{cong}` over `{prove}()` proves them equal, and that proof bound above the call is a fact it reads"
+                "prove them equal above the call: `{cong}` over `{prove}()`"
             ));
+            said.stating("the search then reads that proof as a fact");
         }
         // A product of unknowns is an unknown of its own to the search, so it may find no proof and no values that break the bound: what it says is that it could not decide. A search that read no atom at all found nothing to say, and says nothing past the headline.
         Conclusion::Undecided if refusal.considered().is_empty() => {
@@ -595,9 +593,8 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         | Conclusion::Unvalued => {}
     }
     if let Some(Again::RanOut(allowance)) = refusal.again() {
-        said.stating(format_args!(
-            "asked again with what the arms around it matched as hypotheses, it ran out of the {allowance} units a declaration has for that"
-        ));
+        said.stating("the search was run again with what is tested around the bound");
+        said.stating(format_args!("that one ran out of its {allowance} units"));
     }
     if let Some(stopped) = refusal.stopped() {
         stopped_stated(said, stopped, spelling);
@@ -857,7 +854,7 @@ fn stopped_stated(f: &mut Said, stopped: &Stopped, spelling: &Rc<Spelling>) {
             }
         }
         Held::Goal => f.stating(format_args!(
-            "{named} holds a goal, so nothing unfolds it until the goal is filled"
+            "{named} holds a goal, and nothing unfolds it until that is filled"
         )),
     }
 }
@@ -954,7 +951,7 @@ fn call_said(call: &CircuitCall) -> String {
         }
         (Some(caller), Some(callee), Some(None)) => format!("`{caller}` calls `{callee}` here"),
         (Some(caller), Some(callee), None) => {
-            format!("`{caller}` calls `{callee}` here; the check could not read what it hands")
+            format!("the check could not read what `{caller}` hands `{callee}` here")
         }
         (_, _, Some(Some(handed))) => format!("this call hands {handed}"),
         (_, _, Some(None)) => "this call hands no argument".to_string(),
@@ -1374,18 +1371,19 @@ impl Displayed<'_> {
                 let answer = Code(answer.spelled(spelling)).to_string();
                 f.text("no value");
                 f.stating(format_args!(
-                    "{} is not shown to end, and no value of what it answers, {answer}, was found",
+                    "{} is not shown to end",
                     member.spelled(spelling)
+                ));
+                f.stating(format_args!(
+                    "no value was found of the type it answers: {answer}"
                 ));
                 if let Some(undescended) = undescended {
                     undescended_stated(f, undescended);
                 }
-                f.stating(
-                    "a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns",
-                );
+                f.stating("a recursion not shown to end must answer a type that has a value");
                 f.stating("an arm that answers one, resting on no guard, would show it");
                 if *chosen {
-                    f.stating(format_args!("a parameter at {answer} would give it one"));
+                    f.stating("so would a parameter of that type");
                 }
             }
             Error::TypeMismatch {
@@ -1408,9 +1406,7 @@ impl Displayed<'_> {
                     given_said(f, given, spelling);
                 }
                 if *among_arms {
-                    f.stating(
-                        "no type is stated for this `match`, so the one expected is another arm's",
-                    );
+                    f.stating("this `match` states no type, so another arm's is the one expected");
                 }
             }
             Error::RejectedCandidate {
@@ -1505,7 +1501,7 @@ impl Displayed<'_> {
                 }
                 if let Some(premise) = premise {
                     f.stating("nothing says which argument of the action's type is its value");
-                    f.stating("an embedding of a variable is a premise, taken where the variable is bound");
+                    f.stating("an embedding of a variable is a premise, taken where that is bound");
                     f.stating(format_args!(
                         "for the last argument, take `use {}`",
                         premise.spelled(spelling)
@@ -1528,11 +1524,11 @@ impl Displayed<'_> {
                     "here a {noun} would have to be one of the {noun}s it ranges over"
                 ));
                 f.stating(format_args!(
-                    "each written {sort} is its own, and holds no {noun} built from itself"
+                    "a written {sort} holds no {noun} built from itself"
                 ));
                 for instantiated in curios_core::instantiated_on(path) {
                     f.stating(format_args!(
-                        "asked for by how `{}` is declared, at the {noun}s it is used at here",
+                        "the declaration of `{}` asks for it, at the {noun}s used here",
                         spelling.symbol(&instantiated)
                     ));
                 }
@@ -1545,8 +1541,9 @@ impl Displayed<'_> {
                 // Each remedy where its cycle holds what it speaks of: a level a local definition holds, a call of the group's own member.
                 if curios_core::through_a_local_definition(path) {
                     f.stating(format_args!(
-                        "a local definition has one {sort} for all its uses, and shares it with what it is used beside"
+                        "a local definition has one {sort} for all its uses"
                     ));
+                    f.stating("it shares that with what it is used beside");
                     f.stating(format_args!(
                         "declare it at the top level, where each use has a {sort} of its own"
                     ));
@@ -1555,9 +1552,7 @@ impl Displayed<'_> {
                     f.stating(format_args!(
                         "a recursion has one {sort} for all its calls to itself"
                     ));
-                    f.stating(
-                        "a call that needs another goes to a function declared outside the recursion",
-                    );
+                    f.stating("a call that needs another goes to a function outside the recursion");
                 }
             }
             Error::UndeterminedType {
@@ -1586,12 +1581,15 @@ impl Displayed<'_> {
                         spelling.label(name)
                     )),
                     (Some(UntypedName::Pattern(name)), _) => f.stating(format_args!(
-                        "`{}` is bound by a pattern: write the type of the value the pattern matches",
+                        "a pattern binds `{}`: write the type of the value it matches",
                         spelling.label(name)
                     )),
-                    (None, TypedUse::Tuple(1..)) => f.stating(
-                        "write the type where the value is bound, `let x: {A, B} = ...;`, and take `x` apart",
-                    ),
+                    (None, TypedUse::Tuple(1..)) => {
+                        f.stating(
+                            "write the type where the value is bound: `let x: {A, B} = ...;`",
+                        );
+                        f.stating("then take `x` apart");
+                    }
                     (None, _) => {
                         f.stating("write the type where the value is bound, `let x: T = ...;`");
                     }
@@ -1616,10 +1614,11 @@ impl Displayed<'_> {
                 match reduced.as_deref() {
                     Some(reduced) if readable(reduced.held()) => {
                         match reduct_said(head_type, reduced, spelling) {
-                            Some(read) => f.stating(format_args!(
-                                "applied: a term of type {written}, which reduces to {} and takes no argument",
-                                Code(&read)
-                            )),
+                            Some(read) => {
+                                f.stating(format_args!("applied: a term of type {written}"));
+                                f.stating(format_args!("it reduces to {}", Code(&read)));
+                                f.stating("a value of that type takes no argument");
+                            }
                             None => f.stating(format_args!(
                                 "applied: a term of type {written}, which takes no argument"
                             )),
@@ -1671,10 +1670,12 @@ impl Displayed<'_> {
                 f.text("no such field");
                 let written = Code(head_type.spelled(spelling));
                 match reduct_said(head_type, reduced, spelling) {
-                    Some(read) => f.stating(format_args!(
-                        "`.{label}` reads a field, and a {written}, which reduces to {}, has none",
-                        Code(&read)
-                    )),
+                    Some(read) => {
+                        f.stating(format_args!(
+                            "`.{label}` reads a field, and this type has none: {written}"
+                        ));
+                        f.stating(format_args!("it reduces to {}", Code(&read)));
+                    }
                     None => f.stating(format_args!(
                         "`.{label}` reads a field, and a {written} has none"
                     )),
@@ -1812,9 +1813,8 @@ impl Displayed<'_> {
                     f.stating(format_args!("missing: {}", codes(missing)));
                 }
                 if *answers_a_function {
-                    f.stating(
-                        "a call fills one parameter list, and what this one answers is itself a function",
-                    );
+                    f.stating("a call fills one parameter list");
+                    f.stating("what this one answers is itself a function");
                     f.stating("write the rest as a call of their own, `f(a)(b)`");
                 }
             }
@@ -1949,13 +1949,10 @@ impl Displayed<'_> {
                     false => ("Type", "Prop"),
                 };
                 f.text("sort decided twice");
-                f.stating(format_args!(
-                    "this decides a `Sort` its declaration leaves to a caller as `{here}`"
-                ));
+                f.stating("the declaration leaves this `Sort` to a caller");
+                f.stating(format_args!("this term decides it as `{here}`"));
                 f.stating(format_args!("another of its terms decides it as `{there}`"));
-                f.stating(
-                    "a sort is one of the two wherever it is stated, so no `Sort` serves both terms",
-                );
+                f.stating("one `Sort` is either of the two, and cannot serve both terms");
             }
             Error::TooManySorts { stated } => {
                 f.text("too many sorts");
@@ -1971,9 +1968,7 @@ impl Displayed<'_> {
             Error::RecordOverTwoSorts => {
                 f.text("ambiguous sort");
                 f.stating("this tuple type stands over two sorts each left to a caller");
-                f.stating(
-                    "it is a proposition where both are `Prop` and a type otherwise, so it has no one sort",
-                );
+                f.stating("it is a proposition where both are `Prop`, and a type otherwise");
                 f.stating("state one of the two as `Type` or `Prop`");
             }
             Error::LargeElimOfProp { name } => {
@@ -1982,7 +1977,7 @@ impl Displayed<'_> {
                     "the proposition `{}` is matched, and the match answers data",
                     spelling.symbol(name)
                 ));
-                f.stating("a proposition is matched into data only where no constructor applies");
+                f.stating("that is allowed only where no constructor applies");
                 f.stating("or where it declares one whose every payload its indices determine");
             }
             Error::InformativePropStruct {
@@ -2019,12 +2014,17 @@ impl Displayed<'_> {
                 f.text("not strictly positive");
                 f.stating(format_args!("`{name}` occurs in itself {polarity}"));
                 f.stating(format_args!("through {through}"));
-                f.stating(match part {
+                match part {
                     DeclaredPart::Target { .. } => {
-                        "an index a constructor targets names its own family nowhere, an inferred argument included"
+                        f.stating("the index a constructor targets never names its own family");
+                        f.stating("an argument the compiler inferred counts too");
                     }
-                    _ => "a recursive occurrence is a plain payload, never left of an arrow",
-                });
+                    _ => {
+                        f.stating(
+                            "a recursive occurrence is a plain payload, never left of an arrow",
+                        );
+                    }
+                }
             }
             Error::HoldsItself {
                 name,
@@ -2035,10 +2035,12 @@ impl Displayed<'_> {
                 let through = declared_part(part, &site_type.spelled(spelling).to_string());
                 f.text("holds itself");
                 f.stating(format_args!(
-                    "`{name}` reaches itself through record fields and function results alone"
+                    "only record fields and function results lead back to `{name}`"
                 ));
                 f.stating(format_args!("through {through}"));
-                f.stating("a record held so has no finite value, or no end to comparing two of it: hold it through a family, as `Option` holds one, or declare it as an `induct`");
+                f.stating("such a record has no finite value, or comparing two never ends");
+                f.stating("hold it through a family, such as `Option`");
+                f.stating("or declare it as an `induct`");
             }
             Error::NotAStructType { found } => {
                 f.text("not a struct");
@@ -2132,15 +2134,18 @@ impl Displayed<'_> {
                 let noun = member_noun(*keyword);
                 let name = spelling.symbol(name);
                 f.text(format_args!("unnamed {noun}"));
-                f.stating(match (mark, available.is_empty()) {
-                    (_, true) => format!("`{name}` has no {noun}s"),
-                    (Plicity::Explicit, false) => {
-                        format!("a {noun} of `{name}` is written by its name, `label = ...`")
+                match (mark, available.is_empty()) {
+                    (_, true) => f.stating(format_args!("`{name}` has no {noun}s")),
+                    (Plicity::Explicit, false) => f.stating(format_args!(
+                        "a {noun} of `{name}` is written by its name, `label = ...`"
+                    )),
+                    (_, false) => {
+                        f.stating(format_args!(
+                            "a hidden {noun} of `{name}` is written as `@label = ...`"
+                        ));
+                        f.stating("or it is left out");
                     }
-                    (_, false) => format!(
-                        "a hidden {noun} of `{name}` is written by its name, `@label = ...`, or left out"
-                    ),
-                });
+                }
                 if !available.is_empty() {
                     f.stating(format_args!("{noun}s in order: {}", codes(available)));
                 }
@@ -2217,7 +2222,7 @@ impl Displayed<'_> {
                 // A witness has no name to be kept private: who asks for it sees its concept and what its head names.
                 let hidden = match by {
                     Global::Witness(_) => {
-                        "keep its concept or a type its head names private".to_string()
+                        "make its concept private, or a type its head names".to_string()
                     }
                     Global::Authored(_) => {
                         let seen = seen.as_deref().unwrap_or(by);
@@ -2248,20 +2253,16 @@ impl Displayed<'_> {
                         )
                     }
                 };
-                match stands {
-                    true => f.stating(format_args!(
-                        "what {by} states {does}, and {seen}, which stands for {by}, is seen outside them"
-                    )),
-                    false => f.stating(format_args!(
-                        "what {by} states {does}, and {by} is seen outside them"
-                    )),
-                }
-                match representation {
-                    true => f.stating(format_args!("keep the representation of {by}, or {hidden}")),
-                    false => f.stating(format_args!(
-                        "{instead} a function that is seen where {seen} is, or {hidden}"
-                    )),
-                }
+                f.stating(format_args!("what {by} states {does}"));
+                f.stating(match stands {
+                    true => format!("{seen} stands for it, and is seen outside those modules"),
+                    false => format!("{by} is seen outside those modules"),
+                });
+                f.stating(match representation {
+                    true => format!("keep the representation of {by} private"),
+                    false => format!("{instead} a function that is seen where {seen} is"),
+                });
+                f.stating(format_args!("or {hidden}"));
             }
             Error::PrivateRepresentation { name } => {
                 f.text("private representation");
@@ -2295,9 +2296,7 @@ impl Displayed<'_> {
                 let advice = match reason {
                     Underivable::NotDeclared => {
                         f.stating(format_args!("{key} is no declared `induct` or `struct`"));
-                        f.stating(
-                            "a derivation writes out a declaration's constructors and nothing else",
-                        );
+                        f.stating("a derivation only writes out the constructors of a declaration");
                         None
                     }
                     Underivable::Concept => {
@@ -2319,24 +2318,30 @@ impl Displayed<'_> {
                         read,
                     } => {
                         f.stating(format_args!(
-                            "{payload} of `{constructor}` has a type that reads {read}, which two values need not share"
+                            "{payload} of `{constructor}` has a type that reads {read}"
                         ));
+                        f.stating("two values need not share that");
                         None
                     }
                     Underivable::Unproved { law, part } => {
                         let of = spelling.symbol(&law.of);
                         match (&law.asked, part) {
-                            (LawAsked::Parts { of: owner, .. }, Some(part)) => f.stating(format_args!(
-                                "nothing proves that two values its `{of}` holds equal have one {part} of `{owner}`"
-                            )),
-                            (LawAsked::Parts { of: owner, .. }, None) => f.stating(format_args!(
-                                "nothing proves that two values of `{owner}` its `{of}` holds equal are one"
-                            )),
+                            (LawAsked::Parts { of: owner, .. }, part) => {
+                                f.stating(format_args!("its `{of}` may hold two values equal"));
+                                f.stating(match part {
+                                    Some(part) => format!(
+                                        "nothing proves that they have one {part} of `{owner}`"
+                                    ),
+                                    None => format!(
+                                        "nothing proves that they are one value of `{owner}`"
+                                    ),
+                                });
+                            }
                             (LawAsked::Apart { one, other }, _) => f.stating(format_args!(
                                 "nothing proves that its `{of}` holds `{one}` and `{other}` apart"
                             )),
                             (LawAsked::Itself { of: owner }, _) => f.stating(format_args!(
-                                "nothing proves that its `{of}` holds a value of `{owner}` equal to itself"
+                                "nothing proves that its `{of}` holds each `{owner}` equal to itself"
                             )),
                         }
                         Some(format!(
@@ -2346,8 +2351,9 @@ impl Displayed<'_> {
                     Underivable::Departs { concept: departing } => {
                         let departing = spelling.symbol(departing);
                         f.stating(format_args!(
-                            "its `{departing}` is not the one a derivation writes, which the derived law is proved of"
+                            "its `{departing}` is not the one a derivation writes"
                         ));
+                        f.stating("the derived law is proved only of that one");
                         Some(format!(
                             "derive its `{departing}` with `{{ .. }}`, or write the body"
                         ))
@@ -2387,11 +2393,11 @@ impl Displayed<'_> {
             } => {
                 f.text("a default named as a constructor");
                 f.stating(format_args!(
-                    "`{binder}` is a constructor of what the arms before it take apart, and binds every value they leave"
+                    "`{binder}` is only a name here, and binds every value left"
                 ));
-                f.stating(format_args!(
-                    "write `{constructor}` to match the case, or another name to bind the rest"
-                ));
+                f.stating("a constructor of what the arms above take apart has that name");
+                f.stating(format_args!("to match its case, write `{constructor}`"));
+                f.stating("to bind the rest, write another name");
             }
             Error::MatrixDuplicateRow { covered } => {
                 f.text("unreachable arm");
@@ -2412,7 +2418,8 @@ impl Displayed<'_> {
                 f.stating(format_args!(
                     "`{pattern}` matches every value of the type it stands at"
                 ));
-                f.stating("bind it in the arm's body, after `=>`, or ahead of the match where a guard after it reads it");
+                f.stating("bind it in the arm's body, after `=>`");
+                f.stating("or ahead of the match, where a later guard reads it");
             }
             // A case the facts in scope would have closed had they refuted it: what they were is said beneath the value, and nothing where none was read.
             Error::MatrixUncovered {
@@ -2501,7 +2508,7 @@ impl Displayed<'_> {
                     }
                     false => {
                         f.stating(format_args!(
-                            "the alternatives `{first}` and `{second}` of one arm both match `{value}`"
+                            "`{first}` and `{second}` both match `{value}`, in one arm"
                         ));
                         f.stating("an arm's alternatives match no value in common");
                         f.stating(format_args!("write one of them to leave `{value}` out"));
@@ -2539,7 +2546,7 @@ impl Displayed<'_> {
                     _ if !tuple => f.stating("a tuple pattern matches a tuple"),
                     1 => f.stating("a tuple pattern of 1 field matches a tuple of 1 field"),
                     _ => f.stating(format_args!(
-                        "a tuple pattern of {written} fields matches a tuple of {written} fields"
+                        "a tuple pattern of {written} fields matches a tuple of as many"
                     )),
                 }
                 f.stating(format_args!(
@@ -2601,7 +2608,7 @@ impl Displayed<'_> {
                 ));
                 match instead {
                     Some(instead) => f.stating(format_args!(
-                        "an `Int` is taken apart by keys written with their sign: write `{instead}`"
+                        "a pattern on an `Int` is written with its sign: `{instead}`"
                     )),
                     None => f.stating("match a natural the value gives, or test it in a guard"),
                 }
@@ -2609,7 +2616,7 @@ impl Displayed<'_> {
             Error::MatrixByteSuccessor { successor } => {
                 f.text("no successor pattern");
                 f.stating(format_args!(
-                    "`{successor}` peels a successor, and a `Byte` is taken apart by its value"
+                    "`{successor}` peels a successor, and a `Byte` has none to peel"
                 ));
                 f.stating("write the byte's literals beside `_`");
             }
@@ -2702,7 +2709,8 @@ impl Displayed<'_> {
             }
             Error::BangOutsideAFunction => {
                 f.text("`!` outside a function");
-                f.stating("`!` sequences in a function's body, a test's body and a program's final term included");
+                f.stating("`!` runs in the body of a function or of a test");
+                f.stating("it runs in a program's final term too");
                 f.stating("a top-level value and a witness's value hold none");
                 f.stating("write the value as a function, `def name() -> T => …;`, and call it");
             }
@@ -2914,8 +2922,8 @@ impl Displayed<'_> {
                 };
                 f.text("undetermined type");
                 f.stating(format_args!("the type of {parameter} was never determined"));
-                f.stating("it comes from its annotation, its body or its position's expected type");
-                f.stating("none supplied one");
+                f.stating("its annotation, its body or the type expected there would say it");
+                f.stating("none of them does");
                 f.stating(format_args!(
                     "annotate the parameter, `({written}: T) => ...`"
                 ));
@@ -2925,9 +2933,7 @@ impl Displayed<'_> {
                 f.stating("this lambda writes `use _` and nothing states the member");
                 f.stating("a `use` member holds a place, typed by the expected function type");
                 f.stating("this lambda has none");
-                f.stating(
-                    "write the function as a `let` with a telescope, `let f(use C(A), ...) -> ... => ...`",
-                );
+                f.stating("write it with its types: `let f(use C(A), ...) -> ... => ...`");
             }
             Error::HiddenMemberOutOfOrder {
                 written,
@@ -2990,10 +2996,9 @@ impl Displayed<'_> {
                 for need in needs {
                     f.stating(need.said(spelling));
                 }
-                f.stating(
-                    "definitions and witnesses may need one another, and so may types of one kind",
-                );
-                f.stating("a type and a definition or a witness may not, and neither may types of two kinds");
+                f.stating("definitions and witnesses may need one another");
+                f.stating("types may too, where all are of one kind");
+                f.stating("a type and a definition or a witness may not");
             }
             // Erasure's words for the same cycle (`curios-erase`'s `EvaluationCycle`), so the rule reads alike whichever stage meets it first.
             Error::EvaluationCycle { members, filled } => {
@@ -3021,9 +3026,8 @@ impl Displayed<'_> {
                 }
                 if let Some(named) = filled {
                     let named = spelling.symbol(named);
-                    f.stating(format_args!(
-                        "`{named}` is named by what the compiler filled in, not by what is written: give `{named}` a parameter"
-                    ));
+                    f.stating("the compiler filled in this mention, which is not in the text");
+                    f.stating(format_args!("give `{named}` a parameter"));
                 }
             }
             Error::IndexedByItsGroup { name, member } => {
@@ -3033,7 +3037,7 @@ impl Displayed<'_> {
                     spelling.symbol(name),
                     spelling.symbol(member)
                 ));
-                f.stating("a family's parameters and indices, and a record's parameters, name only declarations outside their recursion");
+                f.stating("a type's parameters and indices name nothing of its own recursion");
             }
             Error::TypeNeedsItsRecursion { member, witness } => {
                 f.text("declaration cycle");
@@ -3133,10 +3137,10 @@ impl Displayed<'_> {
                         Code(bare),
                         Code(wanted)
                     ));
-                    f.stating(match declarable {
-                        true => "name a struct for the labeled product, or declare the witness for this shape",
-                        false => "name a struct for the labeled product",
-                    });
+                    f.stating("name a struct for the labeled product");
+                    if *declarable {
+                        f.stating("or declare the witness for this shape");
+                    }
                 }
                 match need {
                     None => f.stating(needed),
@@ -3152,7 +3156,8 @@ impl Displayed<'_> {
                         ));
                     }
                     Some(Need::Closing(type_)) => {
-                        f.stating("a program closes with an action a `Program` witness runs, such as an `Io({})`");
+                        f.stating("a program ends in an action, such as an `Io({})`");
+                        f.stating("a `Program` witness is what runs it");
                         f.stating(format_args!(
                             "this one's type is {}",
                             Code(type_.spelled(spelling))
@@ -3163,12 +3168,14 @@ impl Displayed<'_> {
                         }
                     }
                     Some(Need::Testing(type_)) => {
-                        f.stating("a program closes with an action a `Program` witness runs, such as an `Io({})`");
+                        f.stating("a program ends in an action, such as an `Io({})`");
+                        f.stating("a `Program` witness is what runs it");
                         f.stating(format_args!(
                             "this one's type is {}",
                             Code(type_.spelled(spelling))
                         ));
-                        f.stating("a description of a test is declared, `test name => ...;`, and run by `curios test`");
+                        f.stating("a description of a test is declared: `test name => ...;`");
+                        f.stating("`curios test` runs it");
                     }
                     Some(Need::Embedding(diagnosis)) => {
                         let source = diagnosis.source.spelled(spelling).to_string();
@@ -3196,14 +3203,14 @@ impl Displayed<'_> {
                             }
                         };
                         if let Some(premise) = &diagnosis.premise {
-                            f.stating("an embedding of a variable is a premise, taken where the variable is bound");
+                            f.stating("an embedding of a variable is a premise, taken where that is bound");
                             f.stating(format_args!("take `use {}`", premise.spelled(spelling)));
                         }
                         match diagnosis.offer.as_deref() {
                             None => {}
                             Some(Offer::Nowhere) => {
                                 f.stating(format_args!("{} is not a monad", Code(&source)));
-                                f.stating("no `Monad` witness exists for it, so no embedding out of it can be declared");
+                                f.stating("it has no `Monad` witness, so no embedding out of it can exist");
                             }
                             Some(Offer::Elsewhere { family, passages }) => {
                                 taken(f, passages);
@@ -3222,7 +3229,7 @@ impl Displayed<'_> {
                                     Code(action.spelled(spelling)),
                                     Code(region.spelled(spelling))
                                 ));
-                                f.stating("no embedding makes the one the other, so the action is converted first");
+                                f.stating("no embedding turns one into the other, so convert the action first");
                                 taken(f, passages);
                             }
                         }
@@ -3256,8 +3263,9 @@ impl Displayed<'_> {
                                 }
                                 f.stating("embeddings never chain automatically");
                                 f.stating(format_args!(
-                                    "declare the composite `Lift({source}, {target})` edge beside one of the two monads"
+                                    "declare one that goes all the way: `Lift({source}, {target})`"
                                 ));
+                                f.stating("it is declared beside either of the two monads");
                             }
                         }
                     }
@@ -3345,9 +3353,8 @@ impl Displayed<'_> {
                     key.spelled(spelling),
                     declaring_module(witness)
                 ));
-                f.stating(format_args!(
-                    "a witness is declared where its concept or a type in its {noun} is declared"
-                ));
+                f.stating("a witness is declared where its concept is");
+                f.stating(format_args!("or where a type in its {noun} is"));
             }
             Error::AmbiguousWitness {
                 goal,
@@ -3358,15 +3365,22 @@ impl Displayed<'_> {
                 f.text("ambiguous witness");
                 f.stating(format_args!("wanted: {}", Code(goal.spelled(spelling))));
                 match second {
-                    Some(second) => f.stating(format_args!(
-                        "`use {}` and `use {}` both hold it as a superclass, neither nearer than the other",
-                        first.spelled(spelling),
-                        second.spelled(spelling)
-                    )),
-                    None => f.stating(format_args!(
-                        "`use {}` holds it as a superclass by two paths, neither nearer than the other",
-                        first.spelled(spelling)
-                    )),
+                    Some(second) => {
+                        f.stating(
+                            "two premises hold it as a superclass, neither nearer than the other",
+                        );
+                        f.stating(format_args!(
+                            "they are `use {}` and `use {}`",
+                            first.spelled(spelling),
+                            second.spelled(spelling)
+                        ));
+                    }
+                    None => {
+                        f.stating(
+                            "one premise holds it by two paths, neither nearer than the other",
+                        );
+                        f.stating(format_args!("it is `use {}`", first.spelled(spelling)));
+                    }
                 }
                 let [one, another] = reached
                     .each_ref()
@@ -3429,7 +3443,8 @@ impl Displayed<'_> {
                     position + 1,
                     Code(head.spelled(spelling))
                 ));
-                f.stating("a parameter's head is an inductive, a struct, an intrinsic type or a tuple type");
+                f.stating("the head has to be an `induct`, a `struct` or an intrinsic type");
+                f.stating("a tuple type will do too");
             }
             Error::WitnessKeyNotSpelled {
                 concept,
@@ -3440,12 +3455,14 @@ impl Displayed<'_> {
                 let key = key.spelled(spelling);
                 f.text("key not spelled");
                 f.stating(format_args!(
-                    "this witness of `{}` is for the {noun} `{key}`, which its signature does not spell",
+                    "this witness of `{}` is for the {noun} `{key}`",
                     spelling.symbol(concept)
                 ));
+                f.stating(format_args!("its signature does not spell that {noun}"));
                 f.stating("a witness is known by its key before any declaration is checked");
                 f.stating("so each parameter of its concept is written as the type it is");
-                f.stating("a declared type, applied or not, a name for one, a tuple type, or a function to an applied type");
+                f.stating("a declared type will do, applied or not, and so will a name for one");
+                f.stating("so will a tuple type, or a function to an applied type");
                 if let Some(spelled) = spelled {
                     f.stating(format_args!(
                         "as it is written, it would be keyed at `{}`",
@@ -3476,9 +3493,7 @@ impl Displayed<'_> {
                     "{} applies a head that is no concept",
                     Code(written.spelled(spelling))
                 ));
-                f.stating(
-                    "a `satisfy` names the concept it witnesses, `satisfy Show(Point) { ... }`",
-                );
+                f.stating("a `satisfy` names its concept, as in `satisfy Show(Point) { ... }`");
             }
             Error::UseParameterNotAConcept { found, proposition } => {
                 f.text("not a concept");
@@ -3491,27 +3506,25 @@ impl Displayed<'_> {
             }
             Error::ImplicitConceptMemberUnfillable { found } => {
                 f.text("unfillable parameter");
-                f.stating("an `@` parameter at a concept's type that no later type mentions is never filled");
+                f.stating("no later type mentions this `@` parameter, so nothing fills it");
                 f.stating(format_args!("found: {}", Code(found.spelled(spelling))));
                 f.stating("an `@` parameter is inferred from the types after it");
                 f.stating("resolution fills only `use` parameters");
-                f.stating(
-                    "write `use` in place of `@` to have it resolved, or no mark to have it passed",
-                );
+                f.stating("to have it resolved, write `use` in place of `@`");
+                f.stating("to have it passed, write no mark");
             }
             Error::NonRegularWitnessPremise { premise } => {
                 f.text("non-regular premise");
                 f.stating(format_args!("premise: {}", Code(premise.spelled(spelling))));
-                f.stating(
-                    "every `use` premise is smaller than the witness's own concept application",
-                );
-                f.stating("its variables are bound by the witness's parameters, none used more often than there");
-                f.stating("and it has fewer nodes in all");
+                f.stating("a premise has to be smaller than the concept its witness is of");
+                f.stating("it uses only the witness's parameters, and none more often");
+                f.stating("it has fewer nodes in all");
             }
             Error::UnweighedWitnessPremise { premise } => {
                 f.text("unweighed premise");
                 f.stating(format_args!("premise: {}", Code(premise.spelled(spelling))));
-                f.stating("a call, a match, a field read or an operation stands in it over the witness's own parameter");
+                f.stating("a call, a `match`, a field read or an operation stands in it");
+                f.stating("that computes over the witness's own parameter");
                 f.stating("a premise is weighed where the witness is declared");
                 f.stating("what that comes to is known only where the witness is used");
             }
@@ -3606,9 +3619,10 @@ impl Displayed<'_> {
             Error::BeingDeclared { member, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
                 f.stating(format_args!(
-                    "`{}` is being declared here, and its cases and fields are read once it is declared",
+                    "`{}` is still being declared here",
                     spelling.label(member)
                 ));
+                f.stating("its cases and fields are read once it is declared");
             }
             // A batch is a report each, as a batch of goals is.
             Error::Batch(errors) => {

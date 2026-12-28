@@ -750,7 +750,7 @@ fn a_circle_is_told_with_the_calls_that_go_round() {
 
     assert!(
         report.contains(
-            "`law` is not shown to end, and no value of what it answers, `Eq(@Tree)(a, b)`, was found"
+            "`law` is not shown to end\n│  no value was found of the type it answers: `Eq(@Tree)(a, b)`"
         ) && report.contains("├─ this call hands the 1st parameter at most `a`; ")
             && report.contains("├─ this call hands `a` at most the 1st parameter; "),
         "{report}"

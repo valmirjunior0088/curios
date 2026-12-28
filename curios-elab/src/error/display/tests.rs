@@ -100,7 +100,7 @@ fn a_spent_budget_is_reported_under_what_was_compared() {
     assert!(shown.starts_with("budget spent\n  comparing: "), "{shown}");
     assert!(
         shown.ends_with(
-            "\n  this takes more than the 5 units of reduction work a declaration may spend\n  one step alone asks 8 units, for term reconstruction\n  `--budget` allows more"
+            "\n  this takes more reduction work than a declaration may spend\n  the budget is 5 units\n  one step alone asks 8 units, for term reconstruction\n  `--budget` allows more"
         ),
         "{shown}"
     );

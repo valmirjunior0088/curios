@@ -63,7 +63,9 @@ fn a_program_declares_no_witness_of_number() {
         print("no")
         "#;
 
-    assert!(error(source).contains("the representation of `Number` is private"));
+    assert!(
+        error(source).contains("only the module of `Number` and those below may see inside it")
+    );
 }
 
 // A report writes the call back as the numeral its reader wrote.

@@ -106,7 +106,7 @@ fn a_local_binding_that_writes_its_own_name_is_refused_where_it_stands() {
         let report = run_err(source);
         assert!(
             report.contains("binding names itself")
-                && report.contains(&format!("`{name}` is written in what it is bound to")),
+                && report.contains(&format!("cannot use itself, and `{name}` does")),
             "{source}\n{report}"
         );
     }
@@ -150,9 +150,7 @@ fn a_local_binding_that_writes_its_own_name_is_told_what_was_there_to_mean() {
         assert_eq!(
             [
                 report.contains(&format!("another `{name}` is in scope")),
-                report.contains(&format!(
-                    "a function that calls itself is a declaration, written `def {name}` outside every other"
-                )),
+                report.contains(&format!("write it as `def {name}`, outside this block")),
                 report.contains(&format!("nothing else in scope is named `{name}`")),
             ],
             [another, function, !another && !function],

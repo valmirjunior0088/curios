@@ -76,7 +76,9 @@ fn a_structure_pattern_outside_its_subtree_is_refused_as_a_familys_pattern_is() 
         let refused = refused_outside(arm);
 
         assert!(
-            refused.contains(&format!("the representation of `{closed}` is private")),
+            refused.contains(&format!(
+                "only the module of `{closed}` and those below may see inside it"
+            )),
             "`{arm}`: {refused}"
         );
     }
@@ -121,8 +123,9 @@ fn pub_signature_exposing_private_child_module_is_rejected() {
     let error = error(source);
     assert!(
         error.contains("names `T` in its signature\n│  `T` is in the private module `/M/Inner`")
-            && error
-                .contains("mark `/M/Inner` `pub`, re-export `T` beside `g`, or make `g` private"),
+            && error.contains(
+                "mark `/M/Inner` `pub`\n│  or re-export `T` beside `g`\n│  or make `g` private"
+            ),
         "unexpected error: {error}"
     );
 }
@@ -338,7 +341,7 @@ fn async_future_plumbing_is_not_reachable_from_user_code() {
 
     let error = error(source);
     assert!(
-        error.contains("`0` of") && error.contains("private"),
+        error.contains("private field") && error.contains("may read `0`"),
         "unexpected error: {error}"
     );
 }
@@ -453,7 +456,7 @@ fn a_public_signature_reads_no_field_its_callers_may_not() {
             "{written}: {refused}"
         );
         assert!(
-            refused.contains(&format!("`{field}` of")),
+            refused.contains(&format!("may read `{field}`")),
             "{written}: {refused}"
         );
         // An open representation may be kept, a type's parameters are seen however it is, and what is seen through an alias is told of by the alias.
@@ -588,7 +591,7 @@ fn a_witness_states_no_private_field_to_who_resolves_it() {
         for part in [
             "private field exposed",
             "what the witness of",
-            "keep its concept or a type its head names private",
+            "or make its concept private, or a type its head names",
         ] {
             assert!(refused.contains(part), "{refused}");
         }
