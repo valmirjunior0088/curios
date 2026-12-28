@@ -18,7 +18,7 @@ use {
         Atom, CallAnalysis, Callee, Continuation, ContinuationId, Demand, Edge, FunctionId,
         Intrinsic, IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
         PARAM_SPLIT_GROWTH_LIMIT, RowId, Transfer, ValueExpr, ValueId, WindowFamily, atoms,
-        demand_of, rewire_node, visit_atoms_mut,
+        demand_of, visit_atoms_mut,
     },
     curios_common::recurse,
     std::collections::{BTreeMap, BTreeSet},
@@ -545,7 +545,9 @@ pub fn split_workers(module: &mut Module) -> bool {
 
 // -- prepared windows --------------------------------------------------------
 //
-// The rope analogue of the product split, sharing the record rather than growing a second coordination discipline. A window is `(base, end, length)`, the last `length` elements before `end`: any rope is its own whole window as `(r, len r, len r)`, a virtual slice is monus arithmetic behind a `WindowExtent` guard that keeps the eager bounds trap at the original evaluation point, and a read reaches the base directly at `end ∸ (length ∸ index)`. Counting down to an end rather than up from an offset is what bounds a window: every field is a length or what a monus of one leaves, so the representation analysis puts each below `2³²` and holds it in a word read unsigned, where an offset grown by a sum round a loop is bounded by nothing it can see. Deferring a slice is safe: the read helper already forces and memoizes an uncached node on first contact, so deferring the physical slice's force changes no observable value. Unlike products there is no cheap head rebuild, so the rewrite is region-atomic: a region is admitted only when every use of every member — the parameters and the slice results flowing between them — is a length, a read, a further slice, or a transfer into the region, and a region with any other use is declined whole, the conservative limit the value-lifetime decision states. Opening a rope reads its length above the jump that enters the region, so a region is admitted only where each rope brought into it is one by what flows into it, what made it or every edge that binds it ([`rope_of`]), or by what its binder states ([`stated`]), or every path from the continuation it enters reads it before any call ([`awaited`]).
+// The rope analogue of the product split, sharing the record rather than growing a second coordination discipline. A window is `(base, end, length)`, the last `length` elements before `end`: any rope is its own whole window as `(r, len r, len r)`, a virtual slice is monus arithmetic behind a `WindowExtent` guard that keeps the eager bounds trap at the original evaluation point, and a read reaches the base directly at `end ∸ (length ∸ index)`. Counting down to an end rather than up from an offset is what bounds a window: every field is a length or what a monus of one leaves, so the representation analysis puts each below `2³²` and holds it in a word read unsigned, where an offset grown by a sum round a loop is bounded by nothing it can see. Leaving a slice out is safe: a cut flattens the rope it is made of and changes none of its elements, so no value moves. What moves is when a joined rope is flattened, which the cut did before the first read: a loop's read of one never flattened is a call of the read helper until the site has read an eighth of its length there, and flattens it then. Unlike products there is no cheap head rebuild, so the rewrite is region-atomic: a region is admitted only when every use of every member — the parameters and the slice results flowing between them — is a length, a read, a further slice, or a transfer into the region, and a region with any other use is declined whole, the conservative limit the value-lifetime decision states. Opening a rope reads its length above the jump that enters the region, so a region is admitted only where each rope brought into it is one by what flows into it, what made it or every edge that binds it ([`rope_of`]), or by what its binder states ([`stated`]), or every path from the continuation it enters reads it before any call ([`awaited`]).
+//
+// A region starts at a parameter, or at a slice of a rope no region holds ([`Seed`]): a function that is handed a text and looks at a part of it, `/std/Str/At/next` for one, cuts nothing where the part is read and never kept, whether or not a loop stands around the look. The slice reads its rope where it stands, so opening the rope there runs no read ahead of a test.
 
 impl WindowFamily {
     fn of(op: Intrinsic) -> Option<(Self, WindowRead)> {
@@ -657,13 +659,129 @@ fn window_uses(module: &Module) -> BTreeMap<ValueId, Vec<WindowUse>> {
     uses
 }
 
+/// What a region is grown from.
+#[derive(Debug, Clone, Copy)]
+enum Seed {
+    /// A parameter of a continuation: each rope brought to it is opened on the edge that hands it.
+    Param(ContinuationId, usize, ValueId),
+    /// A slice, with its result, of a rope no region holds: the rope is opened where the slice stands, which reads it there.
+    Cut(NodeId, ValueId),
+}
+
 /// One admitted window region: the continuation parameters it spans, the slice nodes it consumes, and the row every read agrees on.
 struct WindowRegion {
     row: WindowFamily,
+    /// The slice the region starts at, where it was grown from one ([`Seed::Cut`]).
+    cut: Option<NodeId>,
     params: Vec<(ContinuationId, usize, ValueId)>,
     /// Each slice, with the member it slices.
     slices: Vec<(NodeId, ValueId)>,
     members: BTreeSet<ValueId>,
+}
+
+impl WindowRegion {
+    /// How many slices it consumes, the one it starts at among them.
+    fn consumed(&self) -> usize {
+        self.slices.len() + usize::from(self.cut.is_some())
+    }
+}
+
+/// The parameter at `position` of `target`, where a window may take its place: no call's result is handed there, no recorded split holds it, and its list has the room.
+fn splittable(
+    module: &Module,
+    resumes: &BTreeSet<ContinuationId>,
+    target: ContinuationId,
+    position: usize,
+) -> Option<ValueId> {
+    if resumes.contains(&target) || grouped(module, target, position) {
+        return None;
+    }
+    let params = &module.continuation(target)?.params;
+    let param = params.get(position).copied()?;
+
+    (params.len() - 1 + 3 <= PARAM_SPLIT_GROWTH_LIMIT).then_some(param)
+}
+
+/// The values no region holds for what their uses are: one read whole somewhere, one handed where no window may stand ([`splittable`]), and one a slice of which, or a parameter it is handed to, is such a value. Read in one walk back from the uses, so a chain of slices is walked once and not from each of its links.
+fn held_whole(
+    module: &Module,
+    uses: &BTreeMap<ValueId, Vec<WindowUse>>,
+    resumes: &BTreeSet<ContinuationId>,
+) -> BTreeSet<ValueId> {
+    let mut sources = BTreeMap::<ValueId, Vec<ValueId>>::new();
+    let mut whole = BTreeSet::new();
+    let mut work = Vec::new();
+    for (&value, uses) in uses {
+        for this in uses {
+            let onward = match this {
+                WindowUse::Len(_) | WindowUse::Get(_) => continue,
+                WindowUse::Slice(node) => module.intrinsic_binding(*node).map(|slice| slice.result),
+                WindowUse::Transfer(target, position) => {
+                    splittable(module, resumes, *target, *position)
+                }
+                WindowUse::Hostile => None,
+            };
+            match onward {
+                Some(onward) => sources.entry(onward).or_default().push(value),
+                None => {
+                    if whole.insert(value) {
+                        work.push(value);
+                    }
+                }
+            }
+        }
+    }
+    while let Some(value) = work.pop() {
+        for &source in sources.get(&value).map_or(&[][..], Vec::as_slice) {
+            if whole.insert(source) {
+                work.push(source);
+            }
+        }
+    }
+
+    whole
+}
+
+/// The slices a region is grown from, in node order: each whose result some region may hold and whose rope none does, a function's parameter, a call's result or a rope something reads whole. A slice of a rope a region may hold is that region's to consume, and seeds none.
+fn cuts(
+    module: &Module,
+    uses: &BTreeMap<ValueId, Vec<WindowUse>>,
+    resumes: &BTreeSet<ContinuationId>,
+) -> Vec<Seed> {
+    let whole = held_whole(module, uses, resumes);
+    let slices = module
+        .live_nodes()
+        .filter_map(|(id, node)| match node {
+            Node::LetIntrinsic {
+                op, args, result, ..
+            } if matches!(
+                WindowFamily::of(*op),
+                Some((_, WindowRead::Slice | WindowRead::Rest))
+            ) =>
+            {
+                Some((id, args.first(), *result))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let mut held = slices
+        .iter()
+        .map(|&(.., result)| result)
+        .collect::<BTreeSet<_>>();
+    for (continuation, definition) in module.live_continuations() {
+        held.extend(
+            (0..definition.params.len())
+                .filter_map(|position| splittable(module, resumes, continuation, position)),
+        );
+    }
+    held.retain(|value| !whole.contains(value));
+
+    slices
+        .into_iter()
+        .filter(|(.., result)| held.contains(result))
+        .filter(|(_, rope, _)| !matches!(rope, Some(Atom::Value(rope)) if held.contains(rope)))
+        .map(|(id, _, result)| Seed::Cut(id, result))
+        .collect()
 }
 
 /// The row of the rope `atom` is by what flows into it ([`Origin::rope`]), a byte string written out being one.
@@ -793,20 +911,18 @@ fn enterable(
     })
 }
 
-/// Grow a region from `seed` or refuse it: every member's every use must be a window read or a transfer into a splittable parameter, the region must consume at least one slice — a rope that is only read is not paying the cost this rewrite removes — and every rope brought into it must be one its entry may open ([`enterable`]).
+/// Grow a region from `seed` or refuse it: every member's every use must be a window read or a transfer into a parameter a window may stand at ([`splittable`]), the region must consume at least one slice — a rope that is only read is not paying the cost this rewrite removes — and every rope brought into it must be one its entry may open ([`enterable`]).
 fn grow_window_region(
     module: &Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
     origins: &BTreeMap<ValueId, Origin>,
     resumes: &BTreeSet<ContinuationId>,
-    seed: (ContinuationId, usize, ValueId),
+    seed: Seed,
 ) -> Option<WindowRegion> {
     let mut row = None;
-    let mut params = vec![seed];
+    let mut params = Vec::new();
     let mut slices = Vec::new();
-    let mut members = BTreeSet::from([seed.2]);
-    let mut work = vec![seed.2];
 
     let unify = |row: &mut Option<WindowFamily>, op: Intrinsic| {
         let (this, _) = WindowFamily::of(op)?;
@@ -818,6 +934,19 @@ fn grow_window_region(
             Some(existing) => (*existing == this).then_some(()),
         }
     };
+
+    let (first, cut) = match seed {
+        Seed::Param(continuation, position, param) => {
+            params.push((continuation, position, param));
+            (param, None)
+        }
+        Seed::Cut(node, result) => {
+            unify(&mut row, module.intrinsic_binding(node)?.op)?;
+            (result, Some(node))
+        }
+    };
+    let mut members = BTreeSet::from([first]);
+    let mut work = vec![first];
 
     while let Some(value) = work.pop() {
         for this in uses.get(&value).map_or(&[][..], Vec::as_slice) {
@@ -839,16 +968,7 @@ fn grow_window_region(
                     }
                 }
                 WindowUse::Transfer(target, position) => {
-                    if resumes.contains(target) {
-                        return None;
-                    }
-                    let definition = module.continuation(*target)?;
-                    if grouped(module, *target, *position)
-                        || definition.params.len() - 1 + 3 > PARAM_SPLIT_GROWTH_LIMIT
-                    {
-                        return None;
-                    }
-                    let param = *definition.params.get(*position)?;
+                    let param = splittable(module, resumes, *target, *position)?;
                     if members.insert(param) {
                         params.push((*target, *position, param));
                         work.push(param);
@@ -859,7 +979,7 @@ fn grow_window_region(
         }
     }
 
-    if slices.is_empty() {
+    if slices.is_empty() && cut.is_none() {
         return None;
     }
     // The ceiling is a fact of each continuation's whole list after the split, so a region spanning two of one continuation's parameters is measured with both splits applied: the per-parameter check above admitted each one alone, and let a pair land two past the limit.
@@ -878,6 +998,7 @@ fn grow_window_region(
     }
     Some(WindowRegion {
         row,
+        cut,
         params,
         slices,
         members,
@@ -896,25 +1017,68 @@ fn grouped(module: &Module, continuation: ContinuationId, position: usize) -> bo
         })
 }
 
-/// Insert `nodes` above `carrier`, in order, and return nothing: references to the carrier are repointed at the head of the chain before any link is defined, so the chain's own tail reference survives.
-fn insert_above(module: &mut Module, carrier: NodeId, nodes: Vec<Node>) {
+/// Put `nodes` ahead of `carrier`, in order, and answer the node that holds what `carrier` held: the first of them takes `carrier`'s place, so whatever goes on to `carrier` goes through them, and nothing that names it is looked for.
+fn insert_above(module: &mut Module, carrier: NodeId, nodes: Vec<Node>) -> NodeId {
     if nodes.is_empty() {
-        return;
+        return carrier;
     }
-    let ids: Vec<NodeId> = nodes.iter().map(|_| module.reserve_node()).collect();
-    rewire_node(module, carrier, ids[0]);
-    for (index, node) in nodes.into_iter().enumerate() {
-        let mut node = node;
-        if let Node::LetIntrinsic { next, .. } | Node::LetValue { next, .. } = &mut node {
-            *next = ids.get(index + 1).copied().unwrap_or(carrier);
+    let held = module[carrier].clone();
+    let moved = module.add_node(held);
+    let first = nodes.into_iter().rev().fold(None, |after, mut node| {
+        if let Some(next) = node.successor_mut() {
+            *next = after.map_or(moved, |after| module.add_node(after));
         }
-        module.define_node(ids[index], node);
+        Some(node)
+    });
+    if let Some(first) = first {
+        module.set_node(carrier, first);
+    }
+
+    moved
+}
+
+/// What the splits of one plan leave to one walk of the module, and where a switch went that one of them moved. A split puts what it adds in the place of the node it adds it to ([`insert_above`]), so each binding a region was planned over stands where the plan found it, and goes on to what it went on to, whatever was split before it.
+#[derive(Default)]
+struct WindowEdits {
+    /// Each length read a window's own length answers, with the node after it.
+    skipped: BTreeMap<NodeId, NodeId>,
+    /// The result of each, with the length that answers it.
+    aliased: BTreeMap<ValueId, Atom>,
+    /// Each switch held under the landings of its edges ([`land`]), with the node that holds it now: another region of the plan may have an edge of its own there.
+    moved: BTreeMap<NodeId, NodeId>,
+}
+
+impl WindowEdits {
+    fn finish(self, module: &mut Module) {
+        for &read in self.skipped.keys() {
+            module.remove_node(read);
+        }
+        let onward = |next: &mut NodeId| {
+            while let Some(&after) = self.skipped.get(next) {
+                *next = after;
+            }
+        };
+        for (_, function) in module.live_functions_mut() {
+            onward(&mut function.body);
+        }
+        for (_, continuation) in module.live_continuations_mut() {
+            onward(&mut continuation.body);
+        }
+        for (_, node) in module.live_nodes_mut() {
+            if let Some(next) = node.successor_mut() {
+                onward(next);
+            }
+        }
+        module.replace_values(&self.aliased);
+        for &value in self.aliased.keys() {
+            module.remove_value(value);
+        }
     }
 }
 
 /// Virtualize every window region the module admits, the widest first, each as [`split_window`] virtualizes one.
 ///
-/// One region a call would leave the rest to the optimizer's own fixpoint, at a round of every pass for each region and another for the fold its split exposes, which is what [`split_parameters`] sweeps to avoid. The regions are planned off one read of the module, widest first ([`admitted_regions`]), and split in that order while each stands apart from those split before it, as [a pass applies the independent plans its snapshot admits](../../README.md#a-pass-applies-the-independent-plans-its-snapshot-admits). A region sharing a member with one split is passed over: grown again after the split, it would reach a parameter the split grouped and be declined. A region sharing only a continuation with one split ends the plan, its positions and that continuation's ceiling having moved, and the module is read again, as it is where the plan runs out: so each split is the one a read after every split would make, and the module is read once a run of regions that stand apart rather than once a region. Termination is each split's own: it records a group over a parameter that had none, under the growth ceiling.
+/// One region a call would leave the rest to the optimizer's own fixpoint, at a round of every pass for each region and another for the fold its split exposes, which is what [`split_parameters`] sweeps to avoid. The regions are planned off one read of the module, widest first ([`admitted_regions`]), and split in that order while each stands apart from those split before it, as [a pass applies the independent plans its snapshot admits](../../README.md#a-pass-applies-the-independent-plans-its-snapshot-admits). A region sharing a member with one split is passed over: grown again after the split, it would reach a parameter the split grouped and be declined. A region sharing only a continuation with one ahead of it waits, its positions and that continuation's ceiling having moved, and holds back whatever shares with it in turn; the module is read again for those. So each split is the one a read after every split would make, and the module is read as often as regions stand in each other's way rather than once a region. Termination is each split's own: it records a group over a parameter that had none, under the growth ceiling.
 pub fn split_windows(module: &mut Module) -> bool {
     let mut split = false;
     loop {
@@ -928,28 +1092,23 @@ pub fn split_windows(module: &mut Module) -> bool {
         }
         let mut members = BTreeSet::new();
         let mut continuations = BTreeSet::new();
-        let mut progressed = false;
+        let mut edits = WindowEdits::default();
         for region in regions {
             if !region.members.is_disjoint(&members) {
                 continue;
             }
-            if region
+            let apart = region
                 .params
                 .iter()
-                .any(|(continuation, ..)| continuations.contains(continuation))
-            {
-                break;
-            }
+                .all(|(continuation, ..)| !continuations.contains(continuation));
             members.extend(region.members.iter().copied());
             continuations.extend(region.params.iter().map(|(continuation, ..)| *continuation));
-            if split_window(module, &uses, &carriers, &origins, region).is_some() {
-                split = true;
-                progressed = true;
+            if apart {
+                split_window(module, &uses, &carriers, &origins, &mut edits, region);
             }
         }
-        if !progressed {
-            return split;
-        }
+        edits.finish(module);
+        split = true;
     }
 }
 
@@ -963,27 +1122,21 @@ fn admitted_regions(
     origins: &BTreeMap<ValueId, Origin>,
     resumes: &BTreeSet<ContinuationId>,
 ) -> Vec<WindowRegion> {
-    let mut regions = Vec::new();
-    for (continuation, definition) in module.live_continuations() {
-        if resumes.contains(&continuation) {
-            continue;
-        }
-        for (position, &param) in definition.params.iter().enumerate() {
-            if grouped(module, continuation, position)
-                || definition.params.len() - 1 + 3 > PARAM_SPLIT_GROWTH_LIMIT
-            {
-                continue;
-            }
-            let seed = (continuation, position, param);
-            if let Some(region) = grow_window_region(module, uses, carriers, origins, resumes, seed)
-            {
-                regions.push(region);
-            }
-        }
-    }
+    let params = module
+        .live_continuations()
+        .flat_map(|(continuation, definition)| {
+            (0..definition.params.len()).filter_map(move |position| {
+                splittable(module, resumes, continuation, position)
+                    .map(|param| Seed::Param(continuation, position, param))
+            })
+        });
+    let mut regions = params
+        .chain(cuts(module, uses, resumes))
+        .filter_map(|seed| grow_window_region(module, uses, carriers, origins, resumes, seed))
+        .collect::<Vec<_>>();
     // Stable, so seed order breaks ties.
     regions.sort_by(|left, right| {
-        (right.slices.len(), right.members.len()).cmp(&(left.slices.len(), left.members.len()))
+        (right.consumed(), right.members.len()).cmp(&(left.consumed(), left.members.len()))
     });
     regions
 }
@@ -1002,20 +1155,117 @@ fn carriers_of(module: &Module) -> BTreeMap<ContinuationId, Vec<NodeId>> {
     carriers
 }
 
-/// Virtualize one whole window region: every parameter becomes `(base, end, length)` under a recorded group, every slice becomes a guarded extent and the end it leaves, every read reaches the base directly, and every entry edge opens its rope as a whole window. The physical views and the helper calls that built them are simply never emitted — nothing here deletes them, they are unread. `None`, with nothing written, where a binding the region was planned on is one no more.
+/// Put a guard in place of the slice `binding`, of a rope that stands as the window `[base, end, length]`, and answer the window it leaves.
+fn virtual_slice(
+    module: &mut Module,
+    binding: &IntrinsicBinding,
+    [base, end, length]: [Atom; 3],
+) -> [Atom; 3] {
+    let IntrinsicBinding {
+        id: slice,
+        result: _,
+        op,
+        ref args,
+        next,
+    } = *binding;
+    let extent = module.add_value(Some(format!("window/{}/extent", slice.index())));
+
+    // A *suffix* names no count, so one is computed here from the member's own `length` — the same fact the emitted rope would have read off itself, derived in this pass because the physical rope is what it is removing — and keeps its end. The guard is the same either way: `WindowExtent` refuses a start past the end, which is exactly what the underflowing difference would ask it for.
+    let left = match matches!(WindowFamily::of(op), Some((_, WindowRead::Rest))) {
+        true => {
+            let remaining = module.add_value(Some(format!("window/{}/rest", slice.index())));
+            let guard = module.reserve_node();
+            module.set_node(
+                slice,
+                Node::LetIntrinsic {
+                    result: remaining,
+                    op: Intrinsic::NatSub,
+                    args: vec![length.clone(), args[1].clone()],
+                    next: guard,
+                },
+            );
+            module.define_node(
+                guard,
+                Node::LetIntrinsic {
+                    result: extent,
+                    op: Intrinsic::WindowExtent,
+                    args: vec![args[1].clone(), Atom::Value(remaining), length.clone()],
+                    next,
+                },
+            );
+            end
+        }
+        // A slice past the guard ends where its window did, less what lies after it: `end ∸ (length ∸ start ∸ count)`.
+        false => {
+            let after_start =
+                module.add_value(Some(format!("window/{}/after_start", slice.index())));
+            let after = module.add_value(Some(format!("window/{}/after", slice.index())));
+            let ends = module.add_value(Some(format!("window/{}/end", slice.index())));
+            let [past_start, past, ending] = [(); 3].map(|()| module.reserve_node());
+            module.set_node(
+                slice,
+                Node::LetIntrinsic {
+                    result: extent,
+                    op: Intrinsic::WindowExtent,
+                    args: vec![args[1].clone(), args[2].clone(), length.clone()],
+                    next: past_start,
+                },
+            );
+            module.define_node(
+                past_start,
+                Node::LetIntrinsic {
+                    result: after_start,
+                    op: Intrinsic::NatSub,
+                    args: vec![length, args[1].clone()],
+                    next: past,
+                },
+            );
+            module.define_node(
+                past,
+                Node::LetIntrinsic {
+                    result: after,
+                    op: Intrinsic::NatSub,
+                    args: vec![Atom::Value(after_start), Atom::Value(extent)],
+                    next: ending,
+                },
+            );
+            module.define_node(
+                ending,
+                Node::LetIntrinsic {
+                    result: ends,
+                    op: Intrinsic::NatSub,
+                    args: vec![end, Atom::Value(after)],
+                    next,
+                },
+            );
+            Atom::Value(ends)
+        }
+    };
+
+    [base, left, Atom::Value(extent)]
+}
+
+/// Virtualize one whole window region: every parameter becomes `(base, end, length)` under a recorded group, every slice becomes a guarded extent and the end it leaves, every read reaches the base directly, and every entry edge, and the slice the region starts at, opens its rope as a whole window. The physical views and the helper calls that built them are simply never emitted — nothing here deletes them, they are unread. What a walk of the module is needed for is left to `edits`.
 fn split_window(
     module: &mut Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
     origins: &BTreeMap<ValueId, Origin>,
+    edits: &mut WindowEdits,
     region: WindowRegion,
-) -> Option<()> {
-    // A region split before this one in the same plan may have moved what one of its bindings reads or where it goes on, so each is read again as it stands, and a region whose reads are no longer what its plan found waits for fresh facts.
+) {
+    // No split of the plan moves a binding another region was planned over ([`WindowEdits`]), so each is there to be read, and goes on where it says for as long as this split runs.
+    let planned = |module: &Module, node: NodeId| {
+        module
+            .intrinsic_binding(node)
+            .expect("a region is planned over bindings no split of its plan moves")
+    };
     let slices = region
         .slices
         .iter()
-        .map(|&(slice, source)| Some((module.intrinsic_binding(slice)?, source)))
-        .collect::<Option<Vec<_>>>()?;
+        .map(|&(slice, source)| (planned(module, slice), source))
+        .collect::<Vec<_>>();
+    let cut = region.cut.map(|cut| planned(module, cut));
     /// A read of a member's length or of an element of it, as it stands.
     enum Read {
         Len(IntrinsicBinding),
@@ -1025,10 +1275,10 @@ fn split_window(
     for &member in &region.members {
         for this in uses.get(&member).map_or(&[][..], Vec::as_slice) {
             let read = match this {
-                WindowUse::Len(node) => Read::Len(module.intrinsic_binding(*node)?),
-                WindowUse::Get(node) => Read::Get(module.intrinsic_binding(*node)?),
+                WindowUse::Len(node) => Read::Len(planned(module, *node)),
+                WindowUse::Get(node) => Read::Get(planned(module, *node)),
                 WindowUse::Slice(_) | WindowUse::Transfer(_, _) => continue,
-                WindowUse::Hostile => return None,
+                WindowUse::Hostile => unreachable!("a region holds no value read whole"),
             };
             reads.push((member, read));
         }
@@ -1053,152 +1303,85 @@ fn split_window(
         );
     }
 
-    // 2. Turn each slice into its guard and the end it leaves, in dependency order: a slice of a slice waits until its source's fields exist.
+    // 2. Turn each slice into its guard and the end it leaves, in dependency order: a slice of a slice waits until its source's fields exist. The slice a region starts at comes first, its rope opened as its own whole window right above it, where the slice read it.
+    if let Some(binding) = cut {
+        let result = binding.result;
+        let rope = binding.args[0].clone();
+        let length = module.add_value(Some(format!("window/{}/open", binding.id.index())));
+        let id = insert_above(
+            module,
+            binding.id,
+            vec![Node::LetIntrinsic {
+                result: length,
+                op: region.row.len_op(),
+                args: vec![rope.clone()],
+                next: binding.id,
+            }],
+        );
+        let whole = [rope, Atom::Value(length), Atom::Value(length)];
+        let window = virtual_slice(module, &IntrinsicBinding { id, ..binding }, whole);
+        fields.insert(result, window);
+    }
     let mut pending = slices;
     while !pending.is_empty() {
         let before = pending.len();
         pending.retain(|(binding, source)| {
-            let Some([base, end, length]) = fields.get(source).cloned() else {
+            let Some(window) = fields.get(source).cloned() else {
                 return true;
             };
-            let IntrinsicBinding {
-                id: slice,
-                result,
-                op,
-                ref args,
-                next,
-            } = *binding;
-            let extent = module.add_value(Some(format!("window/{}/extent", slice.index())));
-
-            // A *suffix* names no count, so one is computed here from the member's own `length` — the same fact the emitted rope would have read off itself, derived in this pass because the physical rope is what it is removing — and keeps its end. The guard is the same either way: `WindowExtent` refuses a start past the end, which is exactly what the underflowing difference would ask it for.
-            let left = match matches!(WindowFamily::of(op), Some((_, WindowRead::Rest))) {
-                true => {
-                    let remaining =
-                        module.add_value(Some(format!("window/{}/rest", slice.index())));
-                    let guard = module.reserve_node();
-                    module.set_node(
-                        slice,
-                        Node::LetIntrinsic {
-                            result: remaining,
-                            op: Intrinsic::NatSub,
-                            args: vec![length.clone(), args[1].clone()],
-                            next: guard,
-                        },
-                    );
-                    module.define_node(
-                        guard,
-                        Node::LetIntrinsic {
-                            result: extent,
-                            op: Intrinsic::WindowExtent,
-                            args: vec![args[1].clone(), Atom::Value(remaining), length.clone()],
-                            next,
-                        },
-                    );
-                    end
-                }
-                // A slice past the guard ends where its window did, less what lies after it: `end ∸ (length ∸ start ∸ count)`.
-                false => {
-                    let after_start =
-                        module.add_value(Some(format!("window/{}/after_start", slice.index())));
-                    let after = module.add_value(Some(format!("window/{}/after", slice.index())));
-                    let ends = module.add_value(Some(format!("window/{}/end", slice.index())));
-                    let [past_start, past, ending] = [(); 3].map(|()| module.reserve_node());
-                    module.set_node(
-                        slice,
-                        Node::LetIntrinsic {
-                            result: extent,
-                            op: Intrinsic::WindowExtent,
-                            args: vec![args[1].clone(), args[2].clone(), length.clone()],
-                            next: past_start,
-                        },
-                    );
-                    module.define_node(
-                        past_start,
-                        Node::LetIntrinsic {
-                            result: after_start,
-                            op: Intrinsic::NatSub,
-                            args: vec![length, args[1].clone()],
-                            next: past,
-                        },
-                    );
-                    module.define_node(
-                        past,
-                        Node::LetIntrinsic {
-                            result: after,
-                            op: Intrinsic::NatSub,
-                            args: vec![Atom::Value(after_start), Atom::Value(extent)],
-                            next: ending,
-                        },
-                    );
-                    module.define_node(
-                        ending,
-                        Node::LetIntrinsic {
-                            result: ends,
-                            op: Intrinsic::NatSub,
-                            args: vec![end, Atom::Value(after)],
-                            next,
-                        },
-                    );
-                    Atom::Value(ends)
-                }
-            };
-            fields.insert(result, [base, left, Atom::Value(extent)]);
+            let window = virtual_slice(module, binding, window);
+            fields.insert(binding.result, window);
             false
         });
         assert!(
             pending.len() < before,
-            "window slices form a dependency dag rooted at the region's parameters"
+            "window slices form a dependency dag rooted at what the region starts from"
         );
     }
 
-    // 3. Rewrite the reads. A length is an alias of the length field, replaced in one walk once every read is rewritten; a read reaches the base at `end ∸ (length ∸ index)`, which is `end - length + index` for every index the read's evidence admits.
-    // A read goes on to what follows it as it now stands: removing a length read before it repoints a read that followed that one.
-    let successor = |module: &Module, node: NodeId| {
-        module
-            .node(node)
-            .and_then(Node::successor)
-            .expect("a window read binds what follows it")
-    };
-    let mut aliased = BTreeMap::<ValueId, Atom>::new();
+    // 3. Rewrite the reads. A length is an alias of the length field; a read reaches the base at `end ∸ (length ∸ index)`, which is `end - length + index` for every index the read's evidence admits.
     for (member, read) in reads {
+        let [base, end, length] = fields[&member].clone();
         match read {
-            Read::Len(IntrinsicBinding { id, result, .. }) => {
-                let next = successor(module, id);
-                rewire_node(module, id, next);
-                module.remove_node(id);
-                aliased.insert(result, fields[&member][2].clone());
-                module.remove_value(result);
+            Read::Len(IntrinsicBinding {
+                id, result, next, ..
+            }) => {
+                edits.skipped.insert(id, next);
+                edits.aliased.insert(result, length);
             }
             Read::Get(IntrinsicBinding {
-                id, result, args, ..
+                id,
+                result,
+                args,
+                next,
+                ..
             }) => {
                 let ahead = module.add_value(Some(format!("window/{}/ahead", id.index())));
                 let at = module.add_value(Some(format!("window/{}/at", id.index())));
-                insert_above(
+                let read = insert_above(
                     module,
                     id,
                     vec![
                         Node::LetIntrinsic {
                             result: ahead,
                             op: Intrinsic::NatSub,
-                            args: vec![fields[&member][2].clone(), args[1].clone()],
+                            args: vec![length, args[1].clone()],
                             next: id,
                         },
                         Node::LetIntrinsic {
                             result: at,
                             op: Intrinsic::NatSub,
-                            args: vec![fields[&member][1].clone(), Atom::Value(ahead)],
+                            args: vec![end, Atom::Value(ahead)],
                             next: id,
                         },
                     ],
                 );
-                let next = successor(module, id);
                 module.set_node(
-                    id,
+                    read,
                     Node::LetIntrinsic {
                         result,
                         op: region.row.get_op(),
-                        args: vec![fields[&member][0].clone(), Atom::Value(at)],
+                        args: vec![base, Atom::Value(at)],
                         next,
                     },
                 );
@@ -1206,14 +1389,13 @@ fn split_window(
         }
     }
 
-    module.replace_values(&aliased);
-
     // 4. Rewrite every edge into a split continuation, highest position first: a member argument travels as its fields, any other rope opens as its own whole window with one length read on the way into the target, which the region's admission licensed: above a jump, and on a switch's edge in a landing that edge alone enters.
     let carriers = splits
         .iter()
         .flat_map(|(continuation, ..)| carriers.get(continuation).into_iter().flatten().copied())
         .collect::<BTreeSet<_>>();
-    for carrier in carriers {
+    for planned in carriers {
+        let mut carrier = edits.moved.get(&planned).copied().unwrap_or(planned);
         let mut node = module[carrier].clone();
         let branches = matches!(node, Node::Switch { .. });
         let mut landings = Vec::new();
@@ -1257,20 +1439,17 @@ fn split_window(
                     .into_iter()
                     .map(|read| read.into_node(carrier))
                     .collect();
-                insert_above(module, carrier, openings);
+                carrier = insert_above(module, carrier, openings);
             }
         }
         module.set_node(carrier, node);
         if !landings.is_empty() {
-            let held = module.reserve_node();
-            rewire_node(module, carrier, held);
-            module.define_node(
-                held,
-                Node::LetCont {
-                    continuations: landings,
-                    body: carrier,
-                },
-            );
+            let landed = Node::LetCont {
+                continuations: landings,
+                body: carrier,
+            };
+            let switch = insert_above(module, carrier, vec![landed]);
+            edits.moved.insert(planned, switch);
         }
     }
 
@@ -1278,7 +1457,6 @@ fn split_window(
     for member in &region.members {
         module.remove_value(*member);
     }
-    Some(())
 }
 
 /// Give a switch's `edge` a landing of its own, which makes `reads` in order and goes on where the edge went, and answer it for the switch to be held under. A run that takes another arm makes none of them.

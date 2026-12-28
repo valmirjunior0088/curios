@@ -5,6 +5,10 @@ use {
     std::collections::{BTreeMap, BTreeSet},
 };
 
+fn nat(n: u32) -> Atom {
+    Atom::Literal(Literal::Nat(Natural::from(n)))
+}
+
 /// The canonical loop-carried product: a seed pair enters a header, one arm projects field 0 and jumps back with a fresh pair, the other hands the parameter to an exit that projects field 0 and nothing else. The accumulator of `/std/Str/fold`, in miniature.
 fn loop_module() -> (Module, FunctionId, ContinuationId, ValueId) {
     let mut module = Module::default();
@@ -1094,6 +1098,176 @@ fn a_suffix_walk_virtualizes_its_windows() {
     );
 }
 
+/// A look at a part of a text with no loop around it: `main` cuts `count` bytes past the first, cuts the first of those off, and leaves with a byte of what is left, or with what is left itself where it is `kept`.
+fn glance_module(kept: bool) -> Module {
+    let mut module = Module::default();
+    let [text, count, part, rest, byte] =
+        ["text", "count", "part", "rest", "byte"].map(|name| module.add_value(Some(name.into())));
+    let function = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+
+    let left = match kept {
+        true => rest,
+        false => byte,
+    };
+    let leave = module.add_node(Node::ApplyCont(Edge {
+        target: return_cont,
+        args: vec![Atom::Value(left)],
+    }));
+    let read = module.add_node(Node::LetIntrinsic {
+        result: byte,
+        op: Intrinsic::BytesGet,
+        args: vec![Atom::Value(rest), nat(0)],
+        next: leave,
+    });
+    let onward = module.add_node(Node::LetIntrinsic {
+        result: rest,
+        op: Intrinsic::BytesRest,
+        args: vec![Atom::Value(part), nat(1)],
+        next: read,
+    });
+    let body = module.add_node(Node::LetIntrinsic {
+        result: part,
+        op: Intrinsic::BytesSlice,
+        args: vec![Atom::Value(text), nat(1), Atom::Value(count)],
+        next: onward,
+    });
+    module.define_function(
+        function,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![text, count],
+            return_cont,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(function);
+
+    module
+}
+
+/// A part of a text that is read and never kept is a window with no loop around it: no view is made, and each slice leaves its guard. One that leaves the function is cut, and so is what it is cut from.
+#[test]
+fn a_part_that_is_only_read_is_never_cut() {
+    for (kept, slices, extents) in [(false, 0, 2), (true, 2, 0)] {
+        let mut module = glance_module(kept);
+        module.verify().expect("the fixture is well-formed");
+
+        assert_eq!(super::split_windows(&mut module), !kept, "{module}");
+        module
+            .verify()
+            .expect("the window split preserves well-formedness");
+        let counted = |counted: fn(Intrinsic) -> bool| {
+            module
+                .live_nodes()
+                .filter(|(_, node)| matches!(node, Node::LetIntrinsic { op, .. } if counted(*op)))
+                .count()
+        };
+        assert_eq!(
+            counted(|op| matches!(op, Intrinsic::BytesSlice | Intrinsic::BytesRest)),
+            slices,
+            "{module}"
+        );
+        assert_eq!(
+            counted(|op| op == Intrinsic::WindowExtent),
+            extents,
+            "{module}"
+        );
+    }
+}
+
+/// A walk that cuts its next text from the whole one, right after it cut a part of the text in hand.
+fn recut_module() -> Module {
+    let mut module = Module::default();
+    let [text, count, left, rest, part, byte] = ["text", "count", "left", "rest", "part", "byte"]
+        .map(|name| module.add_value(Some(name.into())));
+    let function = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+    let walk = module.reserve_continuation();
+
+    let turn = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(count),
+        cases: [(
+            0,
+            Edge {
+                target: return_cont,
+                args: vec![Atom::Value(byte)],
+            },
+        )]
+        .into_iter()
+        .collect(),
+        default: Some(Edge {
+            target: walk,
+            args: vec![Atom::Value(part)],
+        }),
+    });
+    let read = module.add_node(Node::LetIntrinsic {
+        result: byte,
+        op: Intrinsic::BytesGet,
+        args: vec![Atom::Value(rest), nat(0)],
+        next: turn,
+    });
+    let cut = module.add_node(Node::LetIntrinsic {
+        result: part,
+        op: Intrinsic::BytesSlice,
+        args: vec![Atom::Value(text), nat(1), Atom::Value(count)],
+        next: read,
+    });
+    let onward = module.add_node(Node::LetIntrinsic {
+        result: rest,
+        op: Intrinsic::BytesRest,
+        args: vec![Atom::Value(left), nat(1)],
+        next: cut,
+    });
+    module.define_continuation(
+        walk,
+        Continuation {
+            lineage: None,
+            debug_name: Some("walk".into()),
+            params: vec![left],
+            body: onward,
+            terminates: false,
+        },
+    );
+    let enter = module.add_node(Node::ApplyCont(Edge {
+        target: walk,
+        args: vec![Atom::Value(text)],
+    }));
+    let body = module.add_node(Node::LetCont {
+        continuations: vec![walk],
+        body: enter,
+    });
+    module.define_function(
+        function,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![text, count],
+            return_cont,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(function);
+
+    module
+}
+
+/// A slice that stands right before the cut its region starts at goes on to the length read put ahead of that cut: a walk that cuts its next text from the whole one keeps every read it makes on a path.
+#[test]
+fn a_walk_that_cuts_its_next_text_from_the_whole_one_keeps_every_read() {
+    let mut module = recut_module();
+    module.verify().expect("the fixture is well-formed");
+    assert!(super::split_windows(&mut module), "{module}");
+    module
+        .verify()
+        .expect("the window split preserves well-formedness");
+}
+
 /// One invocation virtualizes every region the module admits: each of two walks carries its three fields under a recorded group, no physical view is left for either, and a second invocation finds nothing to do.
 #[test]
 fn one_call_virtualizes_every_region_it_admits() {
@@ -1699,8 +1873,8 @@ fn a_window_is_opened_only_where_every_path_reads_it_before_a_call() {
     }
 }
 
-/// [`tagged_walk_module`]'s walk, entered from a switch on its tag whose other arm returns without the rope: the module, its `main`, the switch and the loop's header.
-fn walk_entered_from_a_switch() -> (Module, FunctionId, NodeId, ContinuationId) {
+/// [`tagged_walk_module`]'s walk, entered from a switch on its tag whose other arm returns without the rope: the module, its `main` and the loop's header.
+fn walk_entered_from_a_switch() -> (Module, FunctionId, ContinuationId) {
     let mut module = tagged_walk_module(OtherArm::ReadsItsLength, None);
     let main = module.entry().expect("the fixture has an entry");
     let entry = module.function(main).expect("the entry is live");
@@ -1727,13 +1901,13 @@ fn walk_entered_from_a_switch() -> (Module, FunctionId, NodeId, ContinuationId) 
             default: Some(walked),
         },
     );
-    (module, main, enter, header)
+    (module, main, header)
 }
 
 /// A read every path of the loop makes stops no run that enters the loop, and says nothing of a run that takes the switch's other arm, where the rope's slot may hold what another constructor put there. So the window of a loop a switch's edge enters is opened on that edge, and nothing is read above the switch.
 #[test]
 fn a_window_a_switch_enters_is_opened_on_its_edge_alone() {
-    let (mut module, main, enter, header) = walk_entered_from_a_switch();
+    let (mut module, main, header) = walk_entered_from_a_switch();
     module.verify().expect("the fixture is well-formed");
     let entry = module.function(main).expect("the entry is live");
     let (rope, mut above) = (entry.params[0], entry.body);
@@ -1743,20 +1917,20 @@ fn a_window_a_switch_enters_is_opened_on_its_edge_alone() {
         .verify()
         .expect("the window split preserves well-formedness");
 
-    while above != enter {
+    let edge = loop {
         let node = &module[above];
         assert!(
             !matches!(node, Node::LetIntrinsic { .. }),
             "a read stands above the switch:\n{module}"
         );
+        if let Node::Switch {
+            default: Some(edge),
+            ..
+        } = node
+        {
+            break edge;
+        }
         above = node.successor().expect("the switch ends its chain");
-    }
-    let Node::Switch {
-        default: Some(edge),
-        ..
-    } = &module[enter]
-    else {
-        panic!("the loop is entered from the switch:\n{module}");
     };
     let Node::LetIntrinsic {
         op: Intrinsic::BytesLen,
@@ -1807,7 +1981,7 @@ fn a_window_is_opened_over_a_text_an_operation_made_whatever_its_loop_tests_firs
         })
         .expect("the fixture enters its loop with the rope");
     let made = module.add_value(Some("made".into()));
-    super::insert_above(
+    let enter = super::insert_above(
         &mut module,
         enter,
         vec![Node::LetIntrinsic {

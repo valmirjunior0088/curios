@@ -294,6 +294,37 @@ fn a_text_out_of_the_arguments_travels_as_its_window() {
     assert_eq!(run_with(&raw, &[]), b"0");
 }
 
+/// A step of a walk over a text cuts nothing where the program steps from two places and the step stays a call: it reads the text where it stands, as it does read in place in the walk's own loop.
+#[test]
+fn a_text_stepped_from_two_places_is_cut_at_neither() {
+    let source = r#"
+        use /std/{Nat, Str, Char, Show, print}
+        use /std/Str/{At}
+        let twice(s: Str, n: Nat) -> Str => match n | 0 => s | m + 1 => twice(Str/concat(s, s), m) end;
+        let size(s: Str) -> Nat =>
+            At/forward(
+                (_: At(s)) => Nat,
+                (p, again) =>
+                    match At/try_next(s, p)
+                    | none() => 0
+                    | some(a) =>
+                        match At/try_next(s, a.past)
+                        | none() => 0
+                        | some(b) => Char/to_nat(b.char)
+                        end + again(a.past, a.progress)
+                    end,
+                At/start(s));
+        print(Show/show(size(twice("abcdefghijklmnopqrstuvwxyz", 14))))
+        "#;
+
+    let module = cps_optm_module(source);
+    let cuts = cps_operations(&module)
+        .into_iter()
+        .filter(|operation| operation == "BytesSlice" || operation == "BytesRest")
+        .count();
+    assert_eq!(cuts, 0, "{module}");
+}
+
 /// `/std/Str/At/floor` counts down before it looks at a byte, and its text is a parameter's, which the parameter's type states: the loop `Str/trim` reaches travels its text as its window.
 #[test]
 fn a_count_down_before_a_byte_travels_as_its_window() {
