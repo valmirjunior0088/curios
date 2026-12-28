@@ -408,15 +408,52 @@ fn given_by_an_annotation(
         if let Subterm::Metavar(metavar) = &*expected {
             given.insert(metavar.id);
         } else if let Some(pairs) = opposite(context, &written, &expected) {
-            pending.extend(pairs);
-        } else if !written.has_metavar() {
+            pending.extend(
+                pairs
+                    .into_iter()
+                    .filter_map(|(written, part)| Some((written?, part))),
+            );
+        } else if !holds_a_hole(context, &written) {
             standing_in(&expected, given);
         }
     }
 }
 
-/// Each argument of `written`, a call of the former `expected` is an instance of, beside the part of `expected` it stands opposite, one the call leaves out standing opposite nothing: `None` where `written` is no such call, applied in full.
-fn opposite(context: &Context, written: &Lowered, expected: &Term) -> Option<Vec<(Lowered, Term)>> {
+/// Whether `annotation` leaves out a part of `expected`, the type its parameter is expected at, that what the term awaiting the lambda has yet to read may give ([`Context::may_be_given`]): the element of `Run()` opposite `Run(@?A)`. The two are read side by side as [`given_by_an_annotation`] reads them. An annotation spelled another way leaves out all that stands open in `expected` where it holds a hole, and nothing where it holds none.
+fn left_by_an_annotation(context: &Context, annotation: &Lowered, expected: &Term) -> bool {
+    let expected = zonk_solved_term_metas(context, expected);
+    let mut pending = vec![(Some(annotation.clone()), expected)];
+    while let Some((written, expected)) = pending.pop() {
+        if !context.may_be_given(&expected) {
+            continue;
+        }
+        let Some(written) = written.filter(states_a_type) else {
+            return true;
+        };
+        match opposite(context, &written, &expected) {
+            Some(pairs) => pending.extend(pairs),
+            None if holds_a_hole(context, &written) => return true,
+            None => {}
+        }
+    }
+
+    false
+}
+
+/// Whether `written` holds a hole, or leaves out an argument of the call it is, which elaboration fills with one: `Run()`, for `Run(@_)`.
+fn holds_a_hole(context: &Context, written: &Lowered) -> bool {
+    written.has_metavar()
+        || matches!(written.head_name(), Some(Mention::Declaration(name))
+            if arguments_of(context, written, &name)
+                .is_some_and(|arguments| arguments.iter().any(Option::is_none)))
+}
+
+/// Each argument of `written`, a call of the former `expected` is an instance of, beside the part of `expected` it stands opposite, and `None` beside a part opposite an argument the call leaves out: `None` whole where `written` is no such call, applied in full.
+fn opposite(
+    context: &Context,
+    written: &Lowered,
+    expected: &Term,
+) -> Option<Vec<(Option<Lowered>, Term)>> {
     let (name, parts) = match &**expected {
         // Two that are not one former are refused as soon as they are compared, whatever either gives.
         Subterm::Intrinsic(former) => {
@@ -424,7 +461,7 @@ fn opposite(context: &Context, written: &Lowered, expected: &Term) -> Option<Vec
             let Node::Core(Subterm::Intrinsic(said)) = &*node else {
                 return None;
             };
-            let said = said.operands().into_iter().cloned();
+            let said = said.operands().into_iter().cloned().map(Some);
 
             return Some(said.zip(former.operands().into_iter().cloned()).collect());
         }
@@ -438,6 +475,17 @@ fn opposite(context: &Context, written: &Lowered, expected: &Term) -> Option<Vec
     if written.head_name() != Some(Mention::Declaration(name)) {
         return None;
     }
+    let arguments = arguments_of(context, written, &name)?;
+
+    (arguments.len() == parts.len()).then(|| arguments.into_iter().zip(parts).collect())
+}
+
+/// The argument `written`, a call of the declaration `name`, gives each of its slots, and `None` for one it leaves out: `None` whole where the call is not applied in full, or `name` takes none.
+fn arguments_of(
+    context: &Context,
+    written: &Lowered,
+    name: &Global,
+) -> Option<Vec<Option<Lowered>>> {
     let mut calls = Vec::new();
     let mut head = written;
     while let Node::Core(Subterm::Apply(call)) = &**head {
@@ -449,16 +497,15 @@ fn opposite(context: &Context, written: &Lowered, expected: &Term) -> Option<Vec
         .iter()
         .map(|argument| argument.plicity)
         .collect::<Vec<_>>();
-    let slots = former_marks(context.written_assumption(&name)?)?;
+    let slots = former_marks(context.written_assumption(name)?)?;
     let fills = align(&slots, &marks).ok()?;
 
-    (fills.len() == parts.len()).then(|| {
+    Some(
         fills
             .into_iter()
-            .zip(parts)
-            .filter_map(|(fill, part)| Some((arguments[fill.member()?].term.clone(), part)))
-            .collect()
-    })
+            .map(|fill| Some(arguments[fill.member()?].term.clone()))
+            .collect(),
+    )
 }
 
 /// Add to `given` the metavariables that stand in `expected` as a type or an index of their own, `expected` itself or a part beneath type formers alone. One that a `match`, a projection or a call holds decides what a type comes to, and one that is applied has no one answer, so the comparison waits for either.
@@ -487,7 +534,7 @@ fn standing_in(expected: &Term, given: &mut BTreeSet<MetavarId>) {
 pub enum Wait {
     /// What it cannot be read without: its type, a parameter's, or the type a premise it is handed is of.
     Whole,
-    /// A part alone of an unannotated parameter's type, which the parts beside it may give, and its own body where they do not.
+    /// A part alone of a parameter's type, which no annotation gives: the parts beside it may, and its own body where they do not.
     Part,
 }
 
@@ -501,7 +548,7 @@ pub fn blocked_on_metavar(
     Ok(waits_for(context, arg, ty, pinned)?.is_some())
 }
 
-/// What `arg` waits for, where it is a form that cannot be elaborated yet because the type structure it needs is an unsolved metavariable: a tuple literal, a numeral or a `!` whose whole expected type is stuck on one, or a lambda whose whole expected type is or that leaves unannotated a parameter whose expected type is, or holds a part the term awaiting it may still give, or that is handed a premise whose concept is applied to one no annotation of its gives, or a bare variable whose type leads with a hidden binder at an expected type stuck on one under an elimination, or a match that splits into cases at a goal holding one still to be given. (A lambda only needs the types of its parameters: the body, which may project any, can't be checked while one is unknown, and reads an annotated one at its annotation; its codomain may stay a metavariable.) Synthesizable forms wait for nothing: they have a turnaround of their own and must run eagerly so their solutions feed the result unification. A list literal is one of them: it is a list whatever it holds, and each element waits by itself.
+/// What `arg` waits for, where it is a form that cannot be elaborated yet because the type structure it needs is an unsolved metavariable: a tuple literal, a numeral or a `!` whose whole expected type is stuck on one, or a lambda whose whole expected type is or that leaves unannotated a parameter whose expected type is, or holds a part the term awaiting it may still give, or that annotates one with a type that leaves such a part out, or that is handed a premise whose concept is applied to one no annotation of its gives, or a bare variable whose type leads with a hidden binder at an expected type stuck on one under an elimination, or a match that splits into cases at a goal holding one still to be given. (A lambda only needs the types of its parameters: the body, which may project any, can't be checked while one is unknown, and reads an annotated one at its annotation; its codomain may stay a metavariable.) Synthesizable forms wait for nothing: they have a turnaround of their own and must run eagerly so their solutions feed the result unification. A list literal is one of them: it is a list whatever it holds, and each element waits by itself.
 ///
 /// Every form that parks itself as a checking problem is answered here by the predicate it parked under, since a retry asks this before it elaborates ([`retry_checking`]): a form this did not know would be elaborated, park itself again under a fresh placeholder and fill the one it had, which a drain reads as a solution landed, without end.
 pub fn waits_for(
@@ -536,7 +583,7 @@ pub fn waits_for(
     }
     Ok(match &*reduced {
         Subterm::FuncType(expected) if is_lambda => {
-            // A lambda that leaves unannotated a parameter whose expected type is stuck: its body may need that type's structure (to project the parameter), so postpone it until a sibling argument (e.g. `p : Parse(Bytes, A)`, or the fold's initial accumulator) gives it. An annotated one waits for nothing, its body reading it at the annotation, and neither does an implicit slot the lambda leaves out, which its body cannot name. A premise's concept says by what it is applied to which goals of the body it answers, so while that is open the lambda waits as well, but for what an annotation gives before the body is read ([`given_by_an_annotation`]). Every binder it writes is looked at, at the slot it fills — `(t, (acc, i)) => …` projects its second parameter — each slot opened under a fresh variable so a later domain's dependency on an earlier binder is a stuck reduction rather than a bound index.
+            // A lambda that leaves unannotated a parameter whose expected type is stuck: its body may need that type's structure (to project the parameter), so postpone it until a sibling argument (e.g. `p : Parse(Bytes, A)`, or the fold's initial accumulator) gives it. An annotated one waits for nothing but a part its annotation leaves out ([`left_by_an_annotation`]), its body reading it at the annotation, and neither does an implicit slot the lambda leaves out, which its body cannot name. A premise's concept says by what it is applied to which goals of the body it answers, so while that is open the lambda waits as well, but for what an annotation gives before the body is read ([`given_by_an_annotation`]). Every binder it writes is looked at, at the slot it fills — `(t, (acc, i)) => …` projects its second parameter — each slot opened under a fresh variable so a later domain's dependency on an earlier binder is a stuck reduction rather than a bound index.
             let mut domain_blocked = false;
             let mut open_in_part = false;
             if let Node::Core(Subterm::Func(func)) = &**arg
@@ -552,6 +599,8 @@ pub fn waits_for(
                     let reduced_domain = reduce_with(context, &domain)?;
                     match fill.member().map(|member| &written[member]) {
                         Some(annotation) if states_a_type(annotation) => {
+                            open_in_part |= mark != Plicity::Witness
+                                && left_by_an_annotation(context, annotation, &reduced_domain);
                             stated.push((annotation, reduced_domain));
                         }
                         Some(_) if stuck_on_metavar(context, &reduced_domain) => {
@@ -654,12 +703,17 @@ impl Context<'_> {
         }
     }
 
-    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: a match whose goal nothing has completed, which is no choice but an argument still to be read, then what two calls of one head agree on in the conversions parked apart, then a lambda whose parameters' types are open in a part alone, which needs no choice either, then a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then whatever else the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. What two calls agree on is what the term's own arguments spell, and each choice after it may read it; a dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what is imitated is one function among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
+    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: a `use` slot's goal that waited for what the term's parts say outright of its type and for nothing more, answered as where it stands ([`ask_witness_goal`](crate::ask_witness_goal)), then a match whose goal nothing has completed, which is no choice but an argument still to be read, then what two calls of one head agree on in the conversions parked apart, then a lambda whose parameters' types are open in a part alone, which needs no choice either, then a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then whatever else the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. What two calls agree on is what the term's own arguments spell, and each choice after it may read it; a dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what is imitated is one function among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
     fn take_choice(
         &mut self,
         term: Option<AwaitId>,
         taken: &mut BTreeSet<MetavarId>,
     ) -> Result<bool, Error> {
+        // The parts are read, so what they say outright of a goal's type is said. What answers the goal comes ahead of what would only be chosen for want of it: a lambda is read at the type a premise gives its parameter, and no arm, no two calls that agree and no default gives another in its place.
+        if self.answer_witnesses(term, self.witnesses_ahead(term))? {
+            return Ok(true);
+        }
+
         let (choices, links) = self.choices_awaited_by(term);
         // A match ahead of every choice: it is an argument the term has yet to read, and what its arms say of the part of its goal left open is what the program wrote.
         if let Some(choice) = choices
@@ -699,7 +753,7 @@ impl Context<'_> {
         }
 
         // A `use` slot first: a dictionary decides what a method's type reduces to, and so what a literal beside it is read at.
-        if self.answer_witnesses(term)? {
+        if self.answer_witnesses(term, self.witnesses_awaited_by(term))? {
             return Ok(true);
         }
 
@@ -1114,16 +1168,21 @@ impl Context<'_> {
         self.complete(None)
     }
 
-    /// Answer each `use` slot among those `term` awaits whose goal resolution can decide ([`answer_witness`]), in one pass and before anything they woke is retried: two slots a parked conversion holds together are each resolution's to name, at an instance of its own, where a retry between them would hand the second the first's answer, and which of the two resolution named would follow the order they were parked in. Every goal is asked again each time, since one whose key was flex may have come to a head with a choice taken since. Answers whether a slot was solved.
-    fn answer_witnesses(&mut self, term: Option<AwaitId>) -> Result<bool, Error> {
+    /// Answer each of `slots`, `use` slots `term` awaits, whose goal resolution can decide ([`answer_witness`]), in one pass and before anything they woke is retried: two slots a parked conversion holds together are each resolution's to name, at an instance of its own, where a retry between them would hand the second the first's answer, and which of the two resolution named would follow the order they were parked in. Every goal is asked again each time, since one whose key was flex may have come to a head with a choice taken since. Answers whether a slot was solved.
+    fn answer_witnesses(
+        &mut self,
+        term: Option<AwaitId>,
+        slots: Vec<MetavarId>,
+    ) -> Result<bool, Error> {
         let mut answered = false;
-        for slot in self.witnesses_awaited_by(term) {
+        for slot in slots {
             let Some(ParkedProblem {
                 work:
                     ParkedWork::Witness {
                         slot,
                         goal,
                         provenance,
+                        ..
                     },
                 origin,
                 frames,
@@ -1162,6 +1221,7 @@ impl Context<'_> {
                         slot,
                         goal,
                         provenance,
+                        ahead,
                     },
                 origin,
                 frames,
@@ -1180,6 +1240,7 @@ impl Context<'_> {
                     slot,
                     goal,
                     provenance,
+                    ahead,
                 },
                 origin,
                 frames,
@@ -2112,8 +2173,9 @@ fn retry_work(
             slot,
             goal,
             provenance,
+            ahead,
         } => {
-            retry_witness(context, slot, goal, provenance, origin, frames);
+            retry_witness(context, slot, goal, provenance, ahead, origin, frames);
             return Ok(());
         }
         ParkedWork::Discharge { slot, bound, at } => {

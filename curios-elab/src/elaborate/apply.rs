@@ -2,11 +2,11 @@ use {
     super::{Fill, Misaligned, align, check_part, method_call},
     crate::{
         BoundAt, Context, DEAD_ARM_ALLOWANCE, DeadArm, Entailed, Error, Expectation, FunctionTyped,
-        HeldFrames, Mode, ParkedWork, Trivial, TypedUse, UnsortedSlot, attempt_witness_goal,
-        callee, check_is_sort, contradicted_guard, elaborate, entail, entail_law,
-        expect_elaborated, is_prop, overruled_guard, pending, quality_of, reduce_with,
-        refuted_guard, resolve_witness_goal, resolved_for_display, stuck_on_metavar,
-        transitively_ground, trivially_inhabited, undetermined_type, zonk_solved_term_metas,
+        HeldFrames, Mode, ParkedWork, Trivial, TypedUse, UnsortedSlot, ask_witness_goal,
+        attempt_witness_goal, callee, check_is_sort, contradicted_guard, elaborate, entail,
+        entail_law, expect_elaborated, is_prop, overruled_guard, pending, quality_of, reduce_with,
+        refuted_guard, resolved_for_display, stuck_on_metavar, transitively_ground,
+        trivially_inhabited, undetermined_type, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -255,7 +255,7 @@ pub fn insert_implicit_argument(
     Ok(hole)
 }
 
-/// Fill an omitted `use` slot: a fresh metavariable and its resolution goal. `named` says whether what follows the slot in its telescope mentions its binder — a later parameter's type or the result type — and so whether unification can give the slot a dictionary. One it can waits for its term ([`attempt_witness_goal`]), so that a part read later names the dictionary whichever of the two the walk reaches first; one it cannot has resolution as its one source, and is resolved where it stands ([`resolve_witness_goal`]). `served` is the written argument the premise lets the call take, where one does ([`served_slot`]): the goal is anchored there rather than at `origin`, the call, and named by it.
+/// Fill an omitted `use` slot: a fresh metavariable and its resolution goal. `named` says whether what follows the slot in its telescope mentions its binder — a later parameter's type or the result type — and so whether unification can give the slot a dictionary. One it can waits for its term ([`attempt_witness_goal`]), so that a part read later names the dictionary whichever of the two the walk reaches first; one it cannot has resolution as its one source, and is asked of it ([`ask_witness_goal`]). `served` is the written argument the premise lets the call take, where one does ([`served_slot`]): the goal is anchored there rather than at `origin`, the call, and named by it.
 pub fn insert_witness_argument(
     context: &mut Context,
     type_: &Term,
@@ -278,7 +278,7 @@ pub fn insert_witness_argument(
         context.fresh_witness_metavar(type_.clone(), origin.extent(), provenance.clone());
     match named {
         true => attempt_witness_goal(context, id, type_, provenance, origin)?,
-        false => resolve_witness_goal(context, id, type_, provenance, origin)?,
+        false => ask_witness_goal(context, id, type_, provenance, origin)?,
     }
 
     Ok(metavar)

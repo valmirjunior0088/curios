@@ -3,7 +3,7 @@
 //! 1. **Local scope, direct** — the `use` binders in Γ, innermost-first; first match wins (shadowing, like names). One that disagrees with what a function the goal leaves open beneath a binder is given is no match, here or in step 2 ([`FamiliesGiven`]).
 //! 2. **Local scope, superclass projection** — projections of local `use` binders through the (acyclic) superclass graph, breadth-first by depth; two matches at the same minimal depth are ambiguous.
 //! 3. **Global table** — pure lookup by `(concept, tuple of the rigid heads of every parameter)`; a hit instantiates the witness's telescope (fresh metavariables for `@` binders, recursive goals for `use` premises) and unifies its result type against the goal. No projections here.
-//! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves. A function open so beneath its binder, `(A) => ?F(Bool, A)`, spells no key until what gives `?F` is read, and parks it too. The source of an embedding that no part of the item names is its target ([`OpenEmbedding`]), asked once the item is read whole.
+//! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves. A function open so beneath its binder, `(A) => ?F(Bool, A)`, spells no key until what gives `?F` is read, and parks it too. One open in a part alone, `List(?T)`, has a key, and a call asks for it once its arguments are read ([`ask_witness_goal`]), so what a premise gives of it is what they do not say outright. The source of an embedding that no part of the item names is its target ([`OpenEmbedding`]), asked once the item is read whole.
 //!
 //! **A premise that cannot be decided yet parks the goal where it is asked.** Its type may wait on a metavariable though the goal's does not, `Key(Pick(?b))` against `Key(Nat)`, and may come to be the goal's once that solves. What stands after it answers only where it does not, so an answer taken meanwhile would move with the order a call's arguments are written in.
 //!
@@ -982,6 +982,17 @@ pub enum Probe {
     Undecided,
 }
 
+impl Probe {
+    /// What two questions held together come to: apart where one is, and undecided where one is and neither is apart.
+    fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::No, _) | (_, Self::No) => Self::No,
+            (Self::Yes, Self::Yes) => Self::Yes,
+            _ => Self::Undecided,
+        }
+    }
+}
+
 /// Whether `candidate` converts with `goal`, *without* committing: solutions the comparison lands are rolled back regardless of the verdict. Used to test every same-depth superclass projection before committing the unique match.
 fn probe_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<Probe, Error> {
     // Hand-paired rather than bracketed by a closure: this sits on the witness-resolution recursion, where a closure body costs a stack frame per nested premise.
@@ -1035,6 +1046,32 @@ fn commit_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<
     Ok(probe)
 }
 
+/// Whether an argument of a concept's application is open at its head, or stuck on what is: it has nothing to be keyed by yet, and a premise matched with it would give the whole of it.
+fn open_at_a_head(context: &mut Context, params: &[Term]) -> Result<bool, Error> {
+    for param in params {
+        let head = reduce_with(context, param)?;
+        if flex_head(context, &head).is_some() || stuck_on_metavar(context, &head) {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+/// Whether `goal` has every head it is keyed by and holds beneath them what a standing term has yet to settle, the `T` of `Named(List(T))`: what answers it would give that.
+fn open_beneath_its_heads(context: &mut Context, goal: &Term) -> Result<bool, Error> {
+    let spelled = zonk_solved_term_metas(context, goal);
+    if !context.awaits_any(&spelled) {
+        return Ok(false);
+    }
+    let reduced = reduce_with(context, &spelled)?;
+    let Some((_, _, params)) = as_concept_app(context, &reduced) else {
+        return Ok(false);
+    };
+
+    Ok(!open_at_a_head(context, &params)?)
+}
+
 /// Run the resolution algorithm for `goal`, the goal of the slot `why` names where a slot asks. `origin` anchors extents and parked premise goals. Solutions committed by a successful match stay in force.
 pub fn resolve_witness(
     context: &mut Context,
@@ -1052,13 +1089,10 @@ pub fn resolve_witness(
     let concept_app = as_concept_app(context, &goal_whnf);
 
     // Step 4 gates steps 1–3 for concept goals: a flex parameter must park rather than match eagerly, or an in-scope binder of the same concept would overcommit the hole (`Show(?T)` grabbing a local `Show(Nat)` while `?T` was headed for `Bytes`). Every parameter gates — a first-param-only gate would let `Into(Nat, ?B)` reach the table with an incomplete key and wrongly defer. A parameter stuck on a metavariable gates as one headed by it does: `Key(Pick(?b))`, over a `Pick` that matches on `?b`, has no head to key by until the argument that gives `b` is read, and going on to the table would refuse the goal one argument early.
-    if let Some((_, _, params)) = &concept_app {
-        for param in params {
-            let head = reduce_with(context, param)?;
-            if flex_head(context, &head).is_some() || stuck_on_metavar(context, &head) {
-                return Ok(Resolution::Flex);
-            }
-        }
+    if let Some((_, _, params)) = &concept_app
+        && open_at_a_head(context, params)?
+    {
+        return Ok(Resolution::Flex);
     }
 
     // A non-concept goal still carrying holes is likewise premature.
@@ -1628,7 +1662,7 @@ fn instantiate(
     Ok(Resolution::Solved(term))
 }
 
-/// Pose a freshly minted witness goal. Where a term awaits its slot, the goal parks for that term: what resolution finds is the slot's own answer, taken where the term has read its parts and nothing solved the slot ([`answer_witness`]), so an argument whose type holds a dictionary names it whichever of the two the walk reaches first. Where no term awaits the slot, the goal is resolved where it stands ([`resolve_witness_goal`]). It is posed here only for a slot a later part of its term can name: one nothing can has resolution as its one source, and its caller resolves it where it stands. A slot unification has already solved is left as it stands.
+/// Pose a freshly minted witness goal. Where a term awaits its slot, the goal parks for that term: what resolution finds is the slot's own answer, taken where the term has read its parts and nothing solved the slot ([`answer_witness`]), so an argument whose type holds a dictionary names it whichever of the two the walk reaches first. Where no term awaits the slot, the goal is resolved where it stands ([`resolve_witness_goal`]). It is posed here only for a slot a later part of its term can name: one nothing can has resolution as its one source, and is asked of it ([`ask_witness_goal`]). A slot unification has already solved is left as it stands.
 pub fn attempt_witness_goal(
     context: &mut Context,
     slot: MetavarId,
@@ -1645,6 +1679,7 @@ pub fn attempt_witness_goal(
                 slot,
                 goal: goal.clone(),
                 provenance,
+                ahead: false,
             },
             origin.clone(),
         );
@@ -1654,7 +1689,33 @@ pub fn attempt_witness_goal(
     resolve_witness_goal(context, slot, goal, provenance, origin)
 }
 
-/// Resolve a freshly minted witness goal where it stands: solved, or parked on a flex key. It is what a slot nothing after it names asks — a call's whose binder no later parameter's type and no result type mentions, an operator's, a scheme's premise — since resolution is the one source such a slot has, and what a dictionary's superclass field asks, whatever term awaits it: a superclass is the table's entry at its key, and no other field's type names another (`documentation/design/surface/concepts-resolve-with-global-coherence.md`), so the goal waits for nothing the literal has yet to read. A definite failure is an error at `origin`'s extent, and a key a witness that has not elaborated is spelled at is [`Error::Unfinished`], which voids the attempt. A slot unification has already solved is left as it stands.
+/// Ask a freshly minted witness goal whose slot nothing later can name. Resolution is the one source the slot has, so the goal is resolved where it stands ([`resolve_witness_goal`]), but where its type holds, beneath the heads it is keyed by, what a standing term has yet to settle: what answers it would give that, and a part of the term still to be read may say it. Such a goal parks for the term, which asks it once its parts are read and ahead of every choice it takes ([`Context::complete`]).
+///
+/// **What a part says outright comes first, then the nearest premise that agrees with it, or the table, then what is chosen for want of either.** `told(ns)` under a premise at `List(A)` runs at what `ns` holds, whichever stands first in `told`'s telescope. A lambda's body, a match's arms, two calls that agree and a number's default come after the answer, as they do where the goal is resolved where it stands. A goal open at a head has nothing to be keyed by and waits for its turn.
+pub fn ask_witness_goal(
+    context: &mut Context,
+    slot: MetavarId,
+    goal: &Term,
+    provenance: WitnessOrigin,
+    origin: &Lowered,
+) -> Result<(), Error> {
+    if open_beneath_its_heads(context, goal)? {
+        context.park(
+            ParkedWork::Witness {
+                slot,
+                goal: goal.clone(),
+                provenance,
+                ahead: true,
+            },
+            origin.clone(),
+        );
+        return Ok(());
+    }
+
+    resolve_witness_goal(context, slot, goal, provenance, origin)
+}
+
+/// Resolve a freshly minted witness goal where it stands: solved, or parked on a flex key. It is what a slot asks that nothing after it can say more of — a call's whose binder no later parameter's type and no result type mentions, at a type its call leaves nothing open in, an operator's, a scheme's premise — since resolution is the one source such a slot has, and what a dictionary's superclass field asks, whatever term awaits it: a superclass is the table's entry at its key, and no other field's type names another (`documentation/design/surface/concepts-resolve-with-global-coherence.md`), so the goal waits for nothing the literal has yet to read. A definite failure is an error at `origin`'s extent, and a key a witness that has not elaborated is spelled at is [`Error::Unfinished`], which voids the attempt. A slot unification has already solved is left as it stands.
 pub fn resolve_witness_goal(
     context: &mut Context,
     slot: MetavarId,
@@ -1696,6 +1757,7 @@ pub fn resolve_witness_goal_or(
                     slot,
                     goal: goal.clone(),
                     provenance,
+                    ahead: false,
                 },
                 origin.clone(),
             );
@@ -1712,6 +1774,7 @@ pub fn retry_witness(
     slot: MetavarId,
     goal: Term,
     provenance: WitnessOrigin,
+    ahead: bool,
     origin: Lowered,
     frames: HeldFrames,
 ) {
@@ -1724,6 +1787,7 @@ pub fn retry_witness(
             slot,
             goal,
             provenance,
+            ahead,
         },
         origin,
         frames,
@@ -1758,6 +1822,7 @@ pub fn answer_witness(
                     slot,
                     goal,
                     provenance,
+                    ahead: false,
                 },
                 origin,
                 frames,

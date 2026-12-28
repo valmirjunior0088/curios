@@ -278,6 +278,7 @@ fn a_witness_goal_is_awaited_as_its_slot_is() {
                 slot: MetavarId(slot),
                 goal: Term::type_ground(),
                 provenance: premise(),
+                ahead: false,
             },
             embed(&Term::type_ground()),
         );

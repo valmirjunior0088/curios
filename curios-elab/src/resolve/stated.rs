@@ -8,7 +8,7 @@ use {
         flex_head, key_beneath, keyed, open_witness, read_witness_signature,
         superclass_projections, withheld_at,
     },
-    crate::{Context, Error, reduce_with, stuck_on_metavar, zonk_solved_term_metas},
+    crate::{Context, Error, HeldFrames, reduce_with, stuck_on_metavar, zonk_solved_term_metas},
     curios_common::Plicity,
     curios_core::{
         Apply, Build, Free, Global, HeadKey, InductType, Intrinsic, MetavarId, StructType, Subterm,
@@ -203,20 +203,22 @@ struct Asking {
 
 /// A type a hole for a function over types is given by a conversion that waits: `List(Nat)`, for the `G` of `G(Nat)`.
 struct Given {
-    /// The hole as it stands applied there, `?G(Nat)`.
-    hole: Term,
     applied: Applied,
     /// What the hole stands applied to there.
     arguments: Vec<(Plicity, Term)>,
+    /// The conversion's two sides, as it waits.
+    sides: (Term, Term),
+    /// The frames it waits on.
+    frames: HeldFrames,
 }
 
 impl Given {
     /// Each type `metavar` is given, in the order the conversions that wait on it were parked.
     fn all(context: &mut Context, metavar: MetavarId) -> Result<Vec<Self>, Error> {
         let mut given = Vec::new();
-        for (this, that) in context.conversions_on(metavar) {
-            let this = reduce_with(context, &this)?;
-            let that = reduce_with(context, &that)?;
+        for (one, other, frames) in context.conversions_on(metavar) {
+            let this = reduce_with(context, &one)?;
+            let that = reduce_with(context, &other)?;
             for (hole, type_) in [(&this, &that), (&that, &this)] {
                 let Subterm::Apply(apply) = &**hole else {
                     continue;
@@ -232,15 +234,23 @@ impl Given {
                         .collect();
 
                     Self {
-                        hole: hole.clone(),
                         applied,
                         arguments,
+                        sides: (one.clone(), other.clone()),
+                        frames: frames.clone(),
                     }
                 }));
             }
         }
 
         Ok(given)
+    }
+
+    /// Whether the conversion holds as what is solved so far has it, asked where it waits: `H(Nat)` is a `List(Nat)` in an arm that solves `H` to `List`, and is none outside it.
+    fn hold(&self, context: &mut Context) -> Result<Probe, Error> {
+        let (one, other) = &self.sides;
+
+        context.standing_on(&self.frames, |context| commit_match(context, one, other))
     }
 
     /// Each type each of `families` is given.
@@ -263,7 +273,8 @@ impl FamiliesGiven {
     pub fn beneath(context: &mut Context, params: &[Term]) -> Result<Self, Error> {
         let mut families = BTreeSet::new();
         for param in params {
-            families.extend(context.unsolved_among(param.metavars()));
+            let spelled = zonk_solved_term_metas(context, param);
+            families.extend(context.unsolved_among(spelled.metavars()));
         }
 
         Given::each(context, families).map(Self)
@@ -526,11 +537,7 @@ impl FunctionAsked {
         let params = goal.params.clone();
         let asked = Term::struct_type_at(self.concept, goal.universes.clone(), params);
 
-        Ok(match (own, held_whole(context, type_, &asked, within)?) {
-            (Probe::No, _) | (_, Probe::No) => Probe::No,
-            (Probe::Yes, Probe::Yes) => Probe::Yes,
-            _ => Probe::Undecided,
-        })
+        Ok(own.and(held_whole(context, type_, &asked, within)?))
     }
 
     /// What the witness declared at the goal's key says of it, the key read over `applied` and over the type each hole beside it is given.
@@ -621,22 +628,24 @@ fn held_whole(
     goal: &Term,
     within: &[Given],
 ) -> Result<Probe, Error> {
-    let given = |a_variables: bool| {
-        within
-            .iter()
-            .filter(move |given| given.applied.is_a_variables() == a_variables)
-            .map(|given| (given.hole.clone(), given.applied.type_.clone()))
-    };
-    let formers = given(false).collect::<Vec<_>>();
-    if matches!(all_convert(context, &formers)?, Probe::No) {
-        return Ok(Probe::No);
+    let (variables, formers) = within
+        .iter()
+        .partition::<Vec<_>, _>(|given| given.applied.is_a_variables());
+    for given in &formers {
+        if matches!(given.hold(context)?, Probe::No) {
+            return Ok(Probe::No);
+        }
     }
 
-    let mut pairs = vec![(type_.clone(), goal.clone())];
-    pairs.extend(formers);
-    pairs.extend(given(true));
+    let mut held = commit_match(context, type_, goal)?;
+    for given in formers.into_iter().chain(variables) {
+        if matches!(held, Probe::No) {
+            break;
+        }
+        held = held.and(given.hold(context)?);
+    }
 
-    all_convert(context, &pairs)
+    Ok(held)
 }
 
 /// Whether each of `pairs` converts, held together: what one solves the next is asked under. Undecided where one is and none is apart.

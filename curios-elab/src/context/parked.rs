@@ -225,6 +225,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.witnesses_awaited_by(term)
     }
 
+    /// [`Solutions::witnesses_ahead`](super::Solutions::witnesses_ahead).
+    pub(crate) fn witnesses_ahead(&self, term: Option<AwaitId>) -> Vec<MetavarId> {
+        self.underway.attempt.solutions.witnesses_ahead(term)
+    }
+
     /// [`Solutions::take_witness`](super::Solutions::take_witness).
     pub(crate) fn take_witness(&mut self, slot: MetavarId) -> Option<ParkedProblem> {
         self.underway.attempt.solutions.take_witness(slot)
@@ -402,7 +407,7 @@ impl<'s> Context<'s> {
     }
 
     /// [`Solutions::conversions_on`](super::Solutions::conversions_on).
-    pub(crate) fn conversions_on(&self, id: MetavarId) -> Vec<(Term, Term)> {
+    pub(crate) fn conversions_on(&self, id: MetavarId) -> Vec<(Term, Term, HeldFrames)> {
         self.underway.attempt.solutions.conversions_on(id)
     }
 

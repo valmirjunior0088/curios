@@ -1086,7 +1086,7 @@ pub fn elaborate_infix(
         ));
     };
 
-    // The witness goal is resolved where it stands, as an omitted `use` argument nothing after it names is: it resolves, parks on a flex operand type, or defers to a later witness registration, and a definite miss reports `no witness of Add(Point)` — the single operator error vocabulary. Both operands are read by now, and no part of an operator names a dictionary, so resolution is the one source the slot has and nothing is left for it to wait on.
+    // The witness goal is resolved where it stands, as an omitted `use` argument is that nothing after it can say more of: it resolves, parks on a flex operand type, or defers to a later witness registration, and a definite miss reports `no witness of Add(Point)` — the single operator error vocabulary. Both operands are read by now, and no part of an operator names a dictionary, so resolution is the one source the slot has and nothing is left for it to wait on.
     resolve_witness_goal(
         context,
         method.slot,

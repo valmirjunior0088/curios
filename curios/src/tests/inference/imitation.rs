@@ -755,7 +755,7 @@ fn a_premise_is_held_to_what_each_function_of_its_goal_is_given() {
     }
 }
 
-// The goal is answered by the premise its call agrees with, which is the one that states the call's other function. Two premises that say one thing of `F` are told apart by what `G` is given alone, beneath a binder as it stands, in either order, whichever argument is written first, and where each is a superclass of what is in scope. The one that disagrees answers nothing alone.
+// The goal is answered by the premise its call agrees with, which is the one that states the call's other function. Two premises that say one thing of `F` are told apart by what `G` is given alone, beneath a binder as it stands, in either order, whichever argument is written first, with the call's other function read off an argument or written out, and where each is a superclass of what is in scope. The one that disagrees answers nothing alone.
 #[test]
 fn a_goal_is_answered_by_the_premise_its_call_agrees_with_in_either_order() {
     let source = |premises: &str, given: &str| {
@@ -782,7 +782,8 @@ fn a_goal_is_answered_by_the_premise_its_call_agrees_with_in_either_order() {
                 f: F(A),
             ) -> F(A) => f;
             def under(@H: (Type, Type) -> Type, ${premises}, h: H(Bool, Nat)) -> Nat =>
-                ahead(back(), ${given}).0 + behind(${given}, back()).0;
+                ahead(back(), ${given}).0 + behind(${given}, back()).0
+                    + ahead(@((A: Type) => Back(A, Bool)), back(), ${given}).0;
             print("ok")
             "#,
             premises,

@@ -430,6 +430,155 @@ fn a_goal_waits_for_a_premise_in_scope_that_a_later_argument_decides() {
     }
 }
 
+// What a call's goal leaves open is its arguments' to say before it is a premise's to give: `told`'s `T` is what its list holds, `Nat` under a premise at the list of the caller's own type, though the premise stands first and matches. A list of the caller's own runs under the premise, and so does a call nothing but the premise says a type for.
+#[test]
+fn a_call_takes_what_its_arguments_say_before_what_a_premise_in_scope_would_give() {
+    let source = |call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, print}
+            concept Named(A: Type): pub Type { name: Nat }
+            satisfy Named(Nat) { name = 1 }
+            satisfy Named(Bool) { name = 2 }
+            satisfy (@A: Type, use Named(A)) -> Named(List(A)) { name = Named/name(@A) * 10 }
+            def told(@T: Type, use Named(List(T)), _xs: List(T)) -> Nat => Named/name(@List(T));
+            def alone(@T: Type, use Named(List(T))) -> Nat => Named/name(@List(T));
+            def under(@A: Type, use Named(List(A)), ns: List(Nat), own: List(A)) -> Nat => ${call};
+            def other: Named(List(Bool)) = Named { name = 70 };
+            print(Nat/to_str(under(@_, use other, [3], [true])))
+            "#,
+            call
+        )
+    };
+
+    for (call, name) in [
+        ("told(ns)", b"10"),
+        ("told(own)", b"70"),
+        ("alone()", b"70"),
+    ] {
+        assert_eq!(run(&source(call)), name, "{call}");
+    }
+
+    // An argument ahead of the premise says some of the type, and one after it the rest.
+    let parted = |call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, print}
+            concept Named(A: Type): pub Type { name: Nat }
+            satisfy (@A: Type) -> Named(List(A)) { name = 1 }
+            def told(@T: Type, _one: T, use Named(List(T)), _two: T) -> Nat => Named/name(@List(T));
+            def under(@A: Type, use Named(List(List(A))), ns: List(Nat)) -> Nat => ${call};
+            def other: Named(List(List(Bool))) = Named { name = 7 };
+            print(Nat/to_str(under(@_, use other, [3])))
+            "#,
+            call
+        )
+    };
+    for call in ["told([], ns)", "told(ns, [])"] {
+        assert_eq!(run(&parted(call)), b"1", "{call}");
+    }
+}
+
+// What a call would only choose comes after what a premise in scope answers, so each call here runs under the premise it is handed: a lambda is read at the type the premise gives its parameter, one it annotates with a type that leaves an argument out among them, by its former or by an alias; the numbers in a match's arms are the `Int`s of the premise's list and take no default; `n` is the premise's `2`, though `small(n)` against `small(3)` would have it `3`; and of two slots, the one the result's type names waits for its turn, behind the one nothing names.
+#[test]
+fn a_premise_answers_ahead_of_what_a_call_would_only_choose() {
+    for program in [
+        r#"
+        def first(@T: Type, use Named(List(T)), _read: (List(T)) -> Nat) -> Nat => Named/name(@List(T));
+        def under(use Named(List({Bool, Nat}))) -> Nat =>
+            first((xs) => match xs | [] => 0 | [p, .._] => p.1 end);
+        def other: Named(List({Bool, Nat})) = Named { name = 2 };
+        print(Nat/to_str(under(use other)))
+        "#,
+        r#"
+        struct Run(@A: Type): pub Type { items: List(A) }
+        def first(@T: Type, use Named(List(T)), _read: (Run(@T)) -> Nat) -> Nat => Named/name(@List(T));
+        def under(use Named(List({Bool, Nat}))) -> Nat =>
+            first((xs: Run()) => match xs.items | [] => 0 | [p, .._] => p.1 end);
+        def other: Named(List({Bool, Nat})) = Named { name = 2 };
+        print(Nat/to_str(under(use other)))
+        "#,
+        r#"
+        struct Run(@A: Type): pub Type { items: List(A) }
+        def Kept(@A: Type) -> Type => Run(@A);
+        def first(@T: Type, use Named(List(T)), _read: (Run(@T)) -> Nat) -> Nat => Named/name(@List(T));
+        def under(use Named(List({Bool, Nat}))) -> Nat =>
+            first((xs: Kept()) => match xs.items | [] => 0 | [p, .._] => p.1 end);
+        def other: Named(List({Bool, Nat})) = Named { name = 2 };
+        print(Nat/to_str(under(use other)))
+        "#,
+        r#"
+        def told(@T: Type, use Named(List(T)), _xs: List(T)) -> Nat => Named/name(@List(T));
+        def under(use Named(List(Int)), b: Bool) -> Nat =>
+            told(match b | true => [1] | false => [2] end);
+        def other: Named(List(Int)) = Named { name = 2 };
+        print(Nat/to_str(under(use other, true)))
+        "#,
+        r#"
+        struct Vec(n: Nat): pub Type { size: Nat }
+        struct Box(b: Bool): pub Type { size: Nat }
+        satisfy (@n: Nat) -> Named(Vec(n)) { name = 1 }
+        def small(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
+        def told(@n: Nat, use Named(Vec(n)), _b: Box(small(n))) -> Nat => Named/name(@Vec(n));
+        def under(use Named(Vec(2)), b: Box(small(3))) -> Nat => told(b);
+        def other: Named(Vec(2)) = Named { name = 2 };
+        print(Nat/to_str(under(use other, Box { size = 0 })))
+        "#,
+        r#"
+        concept Kept(A: Type): pub Type { kept: Nat }
+        satisfy (@A: Type) -> Kept(List(A)) { kept = 1 }
+        struct Slot(K: Type, use Kept(K)): pub Type { n: Nat }
+        def both(@T: Type, use Kept(List(T)), use Named(List(T))) -> Slot(List(T)) =>
+            Slot { n = Named/name(@List(T)) };
+        def under(@A: Type, @B: Type, use Kept(List(A)), use Named(List(B))) -> Nat => both().n;
+        def kept: Kept(List(Nat)) = Kept { kept = 3 };
+        def other: Named(List(Bool)) = Named { name = 2 };
+        print(Nat/to_str(under(@_, @_, use kept, use other)))
+        "#,
+    ] {
+        let source = format!(
+            r#"
+        use /std/{{Nat, Int, Bool, List, print}}
+        concept Named(A: Type): pub Type {{ name: Nat }}
+        satisfy (@A: Type) -> Named(List(A)) {{ name = 1 }}
+        {program}"#
+        );
+        assert_eq!(run(&source), b"2", "{program}");
+    }
+}
+
+// What a call gives a function it leaves open is read where the argument that gives it stands: in the arm, `H` is `List` and `make(H)` a `List(Nat)`, so the premise at `List` agrees with it, whether the slot stands before that argument or after.
+#[test]
+fn a_premise_is_held_to_what_an_arm_gives_where_the_arm_stands() {
+    let source = |call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, List, Option, print}
+            concept Mon(F: (Type) -> Type): pub Type { name: Nat }
+            def before(@G: (Type) -> Type, @B: Type, use Mon((X: Type) => Option(G(X))), _g: G(B)) -> Nat => 0;
+            def after(@G: (Type) -> Type, @B: Type, _g: G(B), use Mon((X: Type) => Option(G(X)))) -> Nat => 0;
+            def _under(
+                @H: (Type) -> Type,
+                e: Eq(@((Type) -> Type))(H, (X: Type) => List(X)),
+                use Mon((X: Type) => Option(List(X))),
+                make: (F: (Type) -> Type) -> F(Nat),
+            ) -> Nat => ${call};
+            print("ok")
+            "#,
+            call
+        )
+    };
+
+    for call in [
+        "before(match e | refl() => make(H) end)",
+        "after(match e | refl() => make(H) end)",
+        "before(make((X: Type) => List(X)))",
+        "after(make((X: Type) => List(X)))",
+    ] {
+        assert_eq!(run(&source(call)), b"ok", "{call}");
+    }
+}
+
 // A lambda handed a premise is read once the arguments beside it have said what its concept is applied to, though it is written first: a type a call of its body reads, a numeral's type, and an implicit its body would otherwise settle by itself. What an annotation of its gives needs no waiting for, the parameter's type being the unknown or holding it beneath type formers alone, so a literal beside it is read at that; what an annotation only follows from, or leaves out, `Run()` as `Run(@_)`, is waited for still, and what is written beside a hole is given all the same.
 #[test]
 fn a_lambda_handed_a_premise_waits_for_what_its_concept_is_applied_to() {

@@ -229,10 +229,13 @@ pub enum ParkedWork {
         placeholder: MetavarId,
     },
     /// A witness-resolution goal whose key type is not yet rigid: `slot` is the metavariable standing in the omitted `use`-argument's place, `goal` its (concept application) type. Woken when a watched metavariable solves; resolution then retries standing on the frames the goal holds.
+    ///
+    /// `ahead` is whether it is asked ahead of every choice its term takes ([`Context::complete`](super::Context::complete)): a goal not asked yet, which waits only for what the term's parts say outright of its type ([`ask_witness_goal`](crate::ask_witness_goal)). Asked once and not answered, it takes its turn as any other does.
     Witness {
         slot: MetavarId,
         goal: Term,
         provenance: WitnessOrigin,
+        ahead: bool,
     },
     /// A decided bound nothing discharged when it was inserted, because its subject still waited on a metavariable — one a later argument or the expectation pins — or because the procedure that proves a bound refused it under a scope that still held one. `slot` is the hole standing in the bound's place, `bound` its type, and `at` whose bound it is. Woken when a watched metavariable solves; the bound is reduced again and the hole filled if it came to truth.
     Discharge {
@@ -878,10 +881,25 @@ impl Solutions {
 
     /// The `use` slots nothing has solved whose goals `term` awaits, in the order the goals were parked. `None` asks for what no standing term awaits, which is the item's.
     pub fn witnesses_awaited_by(&self, term: Option<AwaitId>) -> Vec<MetavarId> {
+        self.witnesses_where(term, |_| true)
+    }
+
+    /// Those of [`Self::witnesses_awaited_by`] whose goals are asked ahead of every choice the term takes ([`ParkedWork::Witness`]).
+    pub fn witnesses_ahead(&self, term: Option<AwaitId>) -> Vec<MetavarId> {
+        self.witnesses_where(term, |ahead| ahead)
+    }
+
+    fn witnesses_where(
+        &self,
+        term: Option<AwaitId>,
+        taken: impl Fn(bool) -> bool,
+    ) -> Vec<MetavarId> {
         self.parked
             .since(self.own_from())
             .filter_map(|(_, parked)| match &parked.work {
-                ParkedWork::Witness { slot, .. } if self.solution(*slot).is_none() => {
+                ParkedWork::Witness { slot, ahead, .. }
+                    if taken(*ahead) && self.solution(*slot).is_none() =>
+                {
                     let unsolved = parked
                         .watching
                         .iter()
@@ -903,6 +921,7 @@ impl Solutions {
                     slot,
                     goal,
                     provenance,
+                    ..
                 } if self.solution(*slot).is_none()
                     && self
                         .unsolved_among(parked.watching.iter().copied())
@@ -918,7 +937,9 @@ impl Solutions {
     /// The two sides of each conversion that waits on `id` and may give it a type, in the order they were parked: what a hole for a function over types is given where it is applied ([`FunctionAsked`](crate::FunctionAsked)).
     ///
     /// **A pair open at both heads gives neither side a type, and is left out unreduced.** Each value lifted beside the one that gives their monad leaves such a pair on that monad's hole, `?M(Nat)` against `?N(Nat)`, and each asks what the hole is given: handed over, every pair would be reduced for every lift.
-    pub fn conversions_on(&self, id: MetavarId) -> Vec<(Term, Term)> {
+    ///
+    /// Each comes with the frames it waits on, since an arm may have solved what a side names.
+    pub fn conversions_on(&self, id: MetavarId) -> Vec<(Term, Term, HeldFrames)> {
         self.parked
             .problems()
             .filter_map(|parked| match &parked.work {
@@ -929,7 +950,11 @@ impl Solutions {
                             .unsolved_among(parked.watching.iter().copied())
                             .contains(&id) =>
                 {
-                    Some((problem.this.clone(), problem.that.clone()))
+                    Some((
+                        problem.this.clone(),
+                        problem.that.clone(),
+                        parked.frames.clone(),
+                    ))
                 }
                 _ => None,
             })
