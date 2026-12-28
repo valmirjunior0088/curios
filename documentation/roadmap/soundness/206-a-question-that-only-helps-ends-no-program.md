@@ -19,7 +19,17 @@ The error keeps the two apart: a spent budget is no refusal (`Exhaustion`, `curi
 
 - **Every other way of proving a bound is asked so too**, by reading: what the bound computes to, whether two parts of the facts are one (`asked`, `linear/classes.rs`), its decision (`equated`), a part, a law and `Eq/refl()` (`asked_last`), its arms computed (`by_its_arms`), and whether a proof found checks. A proof that does not check ends the search, whatever is left to ask (`ended_in_values`).
 
-- **Beside the budget, nothing counts.** By reading, a guard and the truth value of an arm (`computed_value_of`) each take up to 100,000 units charged to nothing, and one asked inside another takes as much again (`Spend::aside`). A guard goes on to ten times more, up to a whole budget each. The truth value runs out as one that is not known, and no report says so.
+- **Beside the budget, nothing counts.** By reading, a guard and the truth value of an arm (`computed_value_of`) each take up to 100,000 units charged to nothing, and one asked inside another takes as much again (`Spend::aside`). A guard goes on to ten times more, up to a whole budget each. The truth value runs out as one that is not known, and no report says so. So does each half of a fact opened to an `&&` or an `||`, which is then read as one that stands (`Context::within_first_allowance`).
+
+- **A recursion is not shown to end, for a value a little long to compute.** Its matches are written otherwise where that shows it to end, and what each is on is computed for it on 100,000 units, once (`comes_to_soon`, `curios-elab/src/elaborate/match_.rs`). One that takes more leaves the match as it was, and `--budget` does not move that figure. A recursion refused so is told only that its report ran out, and one accepted so is told nothing. Shown on 2026-12-28 by `check`, with the compiler built from `adbca2c390`:
+
+  ```text
+  let down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
+  let far(k: Nat) -> Option(Nat) => match down(1000, 0) | 0 => Option/none() | _ + 1 => Option/some(k) end;
+  let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match far(k) | none() => 0 | some(j) => g(j) + 1 end end;
+  ```
+
+  `Eq()(g(0), 0)` is refused by `Eq/refl()`, "`g` is not shown to end, so nothing unfolds it", at 1,000 rounds, and at 10,000 under `--budget 300000000`. Controls: accepted at 3 rounds, and at 10,000 with `none() => 0` left out.
 
 ## How peers answer it
 
@@ -30,7 +40,7 @@ The error keeps the two apart: a spent budget is no refusal (`Exhaustion`, `curi
 
 ## Settled
 
-A question **only helps** where the judgment has another way and its answer solves nothing. Every way of proving a bound is such, and every fact read for one: two proofs of one proposition are one. Solving an implicit, finding a witness and writing a match as a function are not, since there the first answer decides what the program means.
+A question **only helps** where the judgment has another way and its answer solves nothing. Every way of proving a bound is such, and every fact read for one: two proofs of one proposition are one. So is what a match of a recursion not shown to end is on, computed to write the match otherwise: the recursion answers the same either way. Solving an implicit, finding a witness and writing a match as a function are not, since there the first answer decides what the program means.
 
 1. **What must be answered is paid by the declaration's budget**, and running out of it refuses the declaration, as today.
 2. **What only helps is paid by the declaration's allowance**, always: as large as its budget, and restored with it. It is the tenth that asking a bound again has today (`Spend::again`), made whole. A question asked inside another draws on the same allowance, and is counted apart from it.
@@ -48,13 +58,13 @@ A declaration whose proofs fit the allowance and not the certifier's budget is r
 
 ## Stages
 
-1. **The door and the allowance**, with what is read as a fact and rule 4: hypotheses, their fields, guards, the truth value of an arm, asking a bound again, and the check of a proof. `Spend::aside` stays for reports and lints. The name of the door's type is settled there against its claimants: `Asked`, `Answered`, `RanOut`, `Within` and `Outcome` are taken. Check:
+1. **The door and the allowance**, with what is read as a fact and rule 4: hypotheses, their fields, guards, each half of a fact opened to two, the truth value of an arm, asking a bound again, and the check of a proof. `Spend::aside` stays for reports and lints. The name of the door's type is settled there against its claimants: `Asked`, `Answered`, `RanOut`, `Within` and `Outcome` are taken. Check:
    - `row` over `slow` accepted in either order, for `x < y` and for `x <= y`, and `row` over `down` within a second;
    - `row` over `down` for `Holds(y <= x)` refused under `--budget 1000000`, naming `p`;
    - a guard too long to compute around a bound that only a later way proves, and around one whose scope still waits as it is first asked, both accepted: `a_bound_asked_again_does_without_a_guard_too_long_to_compute` (`curios/src/tests/bounds.rs`) as it is, and a test for the second;
    - a bound whose first proof does not check and whose second does, accepted;
    - the tests that state the tenth restated at the allowance, and every other test on a guard long to compute as it is.
-2. **Every way of proving a bound, through the door**, each asked in every round, and the two fixes below. Check: for each way, a bound that it cannot settle in the first round and a later way proves, accepted, and refused with its name once the later way is taken out; `size`, below, accepted; a bound over 200 decisions, each long to compute, ended within twice its budget under `--budget 1000000`; a match with an arm missing at a value too long to compute told as missing that arm.
+2. **Every way of proving a bound, through the door**, each asked in every round, and the two fixes below. Check: for each way, a bound that it cannot settle in the first round and a later way proves, accepted, and refused with its name once the later way is taken out; `size`, below, accepted; a bound over 200 decisions, each long to compute, ended within twice its budget under `--budget 1000000`; a match with an arm missing at a value too long to compute told as missing that arm; a recursion on what a match on `far(k)` hands it, `far` taking more than 100,000 units to answer `Option/some(k)`, shown to end with its `none()` arm written as with it left out, and, at more than the allowance, refused or folded with `far(k)` named.
 3. **What must be answered is named where it spends the budget**: solving by a call's steps, a witness's premises, a match written as a function, and whether a refused arm is ever taken, where the arm's own refusal is told and the run out beside it. It accepts nothing more. Check: one program a kind, whose report says what was being asked.
 
 What a refused program takes in memory on its way through the allowance is [A reduction's budget bounds the memory it takes](202-a-reductions-budget-bounds-the-memory-it-takes.md)'s.
