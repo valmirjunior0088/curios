@@ -2,7 +2,7 @@
 
 The first stage of the compiler lowers what an author wrote to Curios/Core, and its crate is called `curios-module`, after the module system it once was. Some 12,600 of its 14,000 lines are the lowering. The rest gathered there because the crate stood first: the reading of files, the names the compiler knows, and what the documentation is made from. Named and cut for what it does, it is found by whoever looks for the lowering, and `curios-package` no longer links the whole of it to find a file.
 
-**Its next step is a delivery**, stage 1. It is taken once `loops-owe-a-value` and the housekeeping line are on `main`, since it moves files the two of them change.
+**Its next step is a delivery**, stage 1.
 
 ## What is wrong today
 
