@@ -63,7 +63,7 @@ fn a_speed_a_device_makes_is_the_one_asked_and_another_is_not() {
     }
 }
 
-/// What a program's user meets is named whichever number this system gives it. A quota is no full disk, and the number of a missing terminal is one other opens answer, so each stays a number here, as `EINVAL` does, which a system says of much, and as `EADDRNOTAVAIL` does, which a connect answers for want of a port as for want of an address.
+/// What a program's user meets is named whichever number this system gives it. A quota is no full disk, and the number of a missing terminal is one other opens answer, so each stays a number here, as `EINVAL` does, which a system says of much.
 #[test]
 fn an_errno_a_user_meets_is_named() {
     use rustix::io::Errno;
@@ -86,10 +86,10 @@ fn an_errno_a_user_meets_is_named() {
         (Errno::XDEV, Failure::OnAnotherDisk),
         (Errno::NAMETOOLONG, Failure::NameTooLong),
         (Errno::LOOP, Failure::LinksInACircle),
+        (Errno::ADDRNOTAVAIL, Failure::NoAddressFree),
         (Errno::DQUOT, numbered(Errno::DQUOT)),
         (Errno::NXIO, numbered(Errno::NXIO)),
         (Errno::INVAL, numbered(Errno::INVAL)),
-        (Errno::ADDRNOTAVAIL, numbered(Errno::ADDRNOTAVAIL)),
         (Errno::NOTTY, numbered(Errno::NOTTY)),
         (Errno::AGAIN, numbered(Errno::AGAIN)),
     ] {

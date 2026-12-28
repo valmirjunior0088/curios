@@ -171,6 +171,7 @@ pub fn failure_from_error(error: std::io::Error) -> Failure {
         std::io::ErrorKind::WriteZero => Failure::WroteNothing,
         std::io::ErrorKind::StorageFull => Failure::DiskFull,
         std::io::ErrorKind::AddrInUse => Failure::AddressInUse,
+        std::io::ErrorKind::AddrNotAvailable => Failure::NoAddressFree,
         std::io::ErrorKind::TimedOut => Failure::TimedOut,
         std::io::ErrorKind::NetworkDown
         | std::io::ErrorKind::NetworkUnreachable

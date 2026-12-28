@@ -102,6 +102,7 @@ fn read_all_of_a_missing_path_is_not_found() {
                 | on_another_disk() => /std/print("on another disk")
                 | name_too_long() => /std/print("name too long")
                 | links_in_a_circle() => /std/print("links in a circle")
+                | no_address_free() => /std/print("no address free")
                 | too_long() => /std/print("too long")
                 | not_text(_) => /std/print("not text")
                 | invalid_reply() => /std/print("invalid reply")

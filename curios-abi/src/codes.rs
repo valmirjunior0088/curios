@@ -147,8 +147,10 @@ code_sets! {
         NAME_TOO_LONG = 35 => name_too_long, NameTooLong;
         /// A path through more symbolic links than the system follows, as where one leads back to itself (`ELOOP`, whose kind is not stable).
         LINKS_IN_A_CIRCLE = 36 => links_in_a_circle, LinksInACircle;
+        /// Nothing of this machine's is free to connect from (`ErrorKind::AddrNotAvailable`): each port is taken by a connection to that address already, or the machine has no address of its family.
+        NO_ADDRESS_FREE = 37 => no_address_free, NoAddressFree;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::LINKS_IN_A_CIRCLE + 1 => other_base;
+        OTHER_BASE = Self::NO_ADDRESS_FREE + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }

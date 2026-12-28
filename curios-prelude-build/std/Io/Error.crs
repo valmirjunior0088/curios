@@ -73,6 +73,8 @@ pub induct Reason: pub Type
 | name_too_long()
 --- The path goes through more symbolic links than the system follows, as where one leads back to itself.
 | links_in_a_circle()
+--- This machine has nothing free to connect from: every port it has for that is taken by a connection to the same address, or it has no address of the kind, as where IPv6 is turned off. In the first case one comes free as connections are closed, some a minute after.
+| no_address_free()
 --- What was read is past the bound its reader states.
 | too_long()
 --- What was read is not text: the length of its longest prefix that is.
@@ -124,6 +126,7 @@ satisfy Show(Reason) {
         | on_another_disk() => "it is on another disk"
         | name_too_long() => "the name is longer than the disk takes"
         | links_in_a_circle() => "its links lead back to themselves"
+        | no_address_free() => "this machine has no address and port free to connect from"
         | too_long() => "it is longer than the limit"
         | not_text(valid) => Fmt/render("it is not text from byte offset %")(valid)
         | invalid_reply() => "the answer was one the system cannot give"
