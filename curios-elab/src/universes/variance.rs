@@ -23,7 +23,7 @@ use {
     },
 };
 
-/// The registries as conversion's level alignment reads them: a family's vector is the one its entry holds while the unit elaborates, empty for a family still inside its own group, so every level of it is compared there, and a definition's is the one it finished with.
+/// The registries as conversion's level alignment reads them: a family's vector is the one its entry holds while the unit elaborates, empty for a family still inside its own group, so every level of it is compared there, and a definition's is the one it finished with. Two sorts are handed back beside the levels, so a caller reads those too: two sides whose levels agree may be apart in a sort alone.
 impl Families for Context<'_> {
     fn induct(&self, name: &Global) -> Option<&InductDecl> {
         self.induct_decl(name)
@@ -44,6 +44,10 @@ impl Families for Context<'_> {
     fn parameter_field(&self, name: &Global) -> Option<(ParameterField, usize)> {
         Context::parameter_field(self, name)
     }
+
+    fn pairs_sorts(&self) -> bool {
+        true
+    }
 }
 
 /// The registries as the structural arms read them, where no type is at hand for eta to apply two curried heads at: the families' vectors, no definition's, and a head short of its full application compared level by level, which is the certifier's rule for two instances that reduction leaves standing.
@@ -60,6 +64,10 @@ impl Families for Structural<'_> {
 
     fn sets_curried_apart(&self) -> bool {
         false
+    }
+
+    fn pairs_sorts(&self) -> bool {
+        true
     }
 }
 

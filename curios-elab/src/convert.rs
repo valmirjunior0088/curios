@@ -1907,7 +1907,7 @@ impl Convert {
         Ok(outcome)
     }
 
-    /// Two applications of one global definition decided by their spines, on the raw spellings before either side is reduced. Two calls whose arguments are equal are equal, and reduction, which unfolds a `let`-defined head into its body on both sides, may leave the two where no rule sees it: the calls may run longer than the budget, or the body may put an argument where no type reaches it. A recursive member's application survives reduction as a folded neutral and reaches [`Self::compare_same_rec_apply`], which compares spines before it unfolds and solves nothing by them until its term holds them; this is the same rule for a head that may not survive, so what a program's conversion accepts cannot depend on whether a definition happened to name itself (a fold through `; ih` names nothing, and `/std/Bytes/to_nat` is one). Congruence is sufficient and never necessary: agreeing spines decide the problem, and a spine that mismatches or blocks decides nothing — the problem falls through to the reduced comparison, where a genuinely different argument may still produce the same value.
+    /// Two applications of one global definition decided by their spines, on the spellings before either side is reduced, each read as solved: a side a solved metavariable stands for is the call it was solved to, so the verdict does not follow whether an implicit was stated or inferred. Two calls whose arguments are equal are equal, and reduction, which unfolds a `let`-defined head into its body on both sides, may leave the two where no rule sees it: the calls may run longer than the budget, or the body may put an argument where no type reaches it. A recursive member's application survives reduction as a folded neutral and reaches [`Self::compare_same_rec_apply`], which compares spines before it unfolds and solves nothing by them until its term holds them; this is the same rule for a head that may not survive, so what a program's conversion accepts cannot depend on whether a definition happened to name itself (a fold through `; ih` names nothing, and `/std/Bytes/to_nat` is one). Congruence is sufficient and never necessary: agreeing spines decide the problem, and a spine that mismatches or blocks decides nothing — the problem falls through to the reduced comparison, where a genuinely different argument may still produce the same value.
     ///
     /// **The spines decide a pair only where they agree with no metavariable solved.** `trim(?t)` against `trim(X)` holds at `?t := X`, and wherever else `trim` takes that value: one answer among those a function that is not injective has, so a choice, and a choice is the pair's term's to take where it has read its parts. Taken where the pair is first met, of two pairs that give one implicit two answers the first would decide the call. So a pair whose spines hold a metavariable and do not agree as they stand answers [`Spun::Open`]: what it reduces to is decided as a run of its own, which solves what it forces — a definition that unfolds to a type former gives its arguments back — and where that is undecided the pair parks whole, under its raw spelling. The term that awaits it asks it again with spines held ([`hold_spines`], [`Context::holding_spines`]), and the two calls are then the first step of their own unfolding, whose arguments may agree by what they solve, under an instance head as under a monomorphic one ([`Convert::agree_at_a_step`]).
     ///
@@ -1921,15 +1921,6 @@ impl Convert {
         this_term: &Term,
         that_term: &Term,
     ) -> Result<Spun, ReduceError> {
-        // Each side as the solutions already committed spell it. A side a solved metavariable stands for is the call it was solved to, and read as written this rule would not see it: the verdict would follow whether an implicit was stated or inferred. Only a side that is such a metavariable is read through; an argument one spells is resolved by the comparison it is handed to.
-        let through = |term: &Term| match &**term {
-            Subterm::Metavar(_) => Some(zonk_solved_term_metas(context, term)),
-            _ => None,
-        };
-        let (this_solved, that_solved) = (through(this_term), through(that_term));
-        let this_term = this_solved.as_ref().unwrap_or(this_term);
-        let that_term = that_solved.as_ref().unwrap_or(that_term);
-
         let (Subterm::Apply(this), Subterm::Apply(that)) = (&**this_term, &**that_term) else {
             return Ok(Spun::Apart);
         };
@@ -3931,16 +3922,23 @@ impl Convert {
             Some(false) | None => {}
         }
 
+        // **Two sides one as solved are one with neither computed**, whatever relation they are asked at: a type written twice mints its implicit arguments, its operators' witnesses, its levels and its sorts anew at each writing, and once they are solved alike it is one type. Nothing is committed, so it is asked ahead of a subsumption's rules, which reduce both sides.
+        let holds_solutions = [&this, &that]
+            .into_iter()
+            .any(|side| side.has_metavar() || side.has_universe_meta());
+        let solved_this = zonk_solved_term_metas(context, &this);
+        let solved_that = zonk_solved_term_metas(context, &that);
+        if holds_solutions && at_one_instance(context, &solved_this, &solved_that)? {
+            return Ok(true);
+        }
+
         // A subsumption is its own rules first; what they do not decide is the equation below, and waits as the subsumption it was asked as.
         if relation == Relation::Below && self.decide_below(context, &this, &that)? {
             return Ok(true);
         }
 
         // Sides differing only in universe levels are decided by identifying the levels, never by erasing them — see `identify_universe_levels` for the rule, its license, and the refuted premise of a projection comparison. Sound at every problem type, universes included: `Type a ~ Type b` gets the same equality constraint the structural arm below would emit, without the descent. A curried head apart in a level its value does not hold is declined, since what it is follows the type this problem goes on to read.
-        if this.has_universe_data() || that.has_universe_data() {
-            // Each side is read as solved. The type a binder was declared at spells its implicit arguments and its operators' witnesses as the metavariables elaboration solved, and the type it is checked against spells them substituted: left as they stand, the two are apart in a spelling, and the question here is whether they are apart in levels alone.
-            let solved_this = zonk_solved_term_metas(context, &this);
-            let solved_that = zonk_solved_term_metas(context, &that);
+        if solved_this.has_universe_data() || solved_that.has_universe_data() {
             match identify_universe_levels(context, &solved_this, &solved_that, Curried::Declined)?
             {
                 Identification::Identified => return Ok(true),
@@ -3976,13 +3974,13 @@ impl Convert {
         let this_raw = this.clone();
         let that_raw = that.clone();
 
-        // Two applications of one global definition are decided by their spines first, on these raw spellings — see `compare_same_global_apply` for why this must precede the reduction below.
+        // Two applications of one global definition are decided by their spines first, as they are written but for what is solved — see `compare_same_global_apply` for why this must precede the reduction below.
         let open = match Self::compare_same_global_apply(
             context,
             &posed,
             &posed_pairs,
-            &this_raw,
-            &that_raw,
+            &solved_this,
+            &solved_that,
         )? {
             Spun::Agreed => return Ok(true),
             Spun::Solvable => Some(true),

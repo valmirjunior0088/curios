@@ -10,9 +10,9 @@ use {
     curios_analysis::{held_pairs, member_named},
     curios_common::{Keyed, recurse},
     curios_core::{
-        Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
-        ReduceError, Shaped, Sort, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,
-        instantiate_universes,
+        Argument, Families, Field, Free, FuncType, Instance, Level, LevelDifferences, Match, Proj,
+        Quality, ReduceError, Shaped, Sort, StructType, Subterm, Term, TupleType,
+        UniverseConstraintOrigin, instantiate_universes,
     },
     curios_tracing::{profile, sample},
     std::{collections::HashMap, rc::Rc},
@@ -38,21 +38,21 @@ pub fn identify_universe_levels(
         (Some(_), Some(_)) if this != that => held_pairs(context, this, that),
         _ => None,
     };
-    let alignment = match curried {
-        Curried::Declined => {
-            align_universe_levels(context, this, that, &*context, held.as_deref())?
-        }
-        Curried::Compared => {
-            align_universe_levels(context, this, that, &Structural(context), held.as_deref())?
-        }
+    let differences = match curried {
+        Curried::Declined => universe_differences(context, this, that, &*context),
+        Curried::Compared => universe_differences(context, this, that, &Structural(context)),
     };
-    let (compared, irrelevant) = match alignment {
+    // Two sides apart in a sort are apart in more than their levels.
+    let Some(differences) = differences.filter(|differences| differences.sorts.is_empty()) else {
+        return Ok(Identification::Distinct);
+    };
+    let (compared, irrelevant) = match align_universe_levels(context, differences, held.as_deref())?
+    {
         Alignment::Pending {
             compared,
             irrelevant,
             ..
         } => (compared, irrelevant),
-        Alignment::Distinct => return Ok(Identification::Distinct),
         Alignment::GroundUnequal => return Ok(Identification::GroundUnequal),
         Alignment::Curried(apart) => {
             sample!("identify::curried", apart.len());
@@ -103,8 +103,10 @@ pub fn hold_at_one_instance(
     this: &Term,
     that: &Term,
 ) -> Result<bool, ReduceError> {
-    let (compared, sorts) = match align_universe_levels(context, this, that, &EveryPosition, None)?
-    {
+    let Some(differences) = universe_differences(context, this, that, &EveryPosition) else {
+        return Ok(false);
+    };
+    let (compared, sorts) = match align_universe_levels(context, differences, None)? {
         Alignment::Pending {
             compared, sorts, ..
         } => (compared, sorts),
@@ -112,7 +114,6 @@ pub fn hold_at_one_instance(
             context.note_question();
             return Ok(false);
         }
-        Alignment::Distinct => return Ok(false),
     };
     if compared.is_empty() && sorts.is_empty() {
         // Two apart as written are one here by what the solver holds, which a rollback may withdraw.
@@ -161,9 +162,12 @@ pub fn at_one_instance(context: &Context, this: &Term, that: &Term) -> Result<bo
     if this.hash_up_to_universes() != that.hash_up_to_universes() {
         return Ok(false);
     }
-    let Alignment::Pending {
-        compared, sorts, ..
-    } = align_universe_levels(context, this, that, &EveryPosition, None)?
+    let Some(differences) = universe_differences(context, this, that, &EveryPosition)
+        .filter(|differences| differences.sorts.is_empty())
+    else {
+        return Ok(false);
+    };
+    let Alignment::Pending { compared, .. } = align_universe_levels(context, differences, None)?
     else {
         return Ok(false);
     };
@@ -177,9 +181,7 @@ pub fn at_one_instance(context: &Context, this: &Term, that: &Term) -> Result<bo
         }
     }
 
-    Ok(sorts
-        .into_iter()
-        .all(|(this_sort, that_sort)| universes.quality(this_sort) == universes.quality(that_sort)))
+    Ok(true)
 }
 
 /// Whether two spellings could be held at one universe instance: apart in nothing but their levels and sorts, and in no pair of ground levels. It commits nothing and answers yes wherever [`hold_at_one_instance`] might: a pair of sorts, or two levels that what is required so far keeps apart, may still decline the hit. The question of a key a frame set aside, which a probe meets at instances of its own (`reduce`'s `refined_written`).
@@ -188,34 +190,50 @@ pub fn may_be_at_one_instance(
     this: &Term,
     that: &Term,
 ) -> Result<bool, ReduceError> {
+    let Some(differences) = universe_differences(context, this, that, &EveryPosition) else {
+        return Ok(false);
+    };
+
     Ok(matches!(
-        align_universe_levels(context, this, that, &EveryPosition, None)?,
+        align_universe_levels(context, differences, None)?,
         Alignment::Pending { .. }
     ))
 }
 
-/// Align two spellings' levels positionally and classify the first pair that decides the question, committing nothing.
+/// Where two spellings differ in nothing but their universes, what they differ in there, each sort read as far as it is solved: every written instance is minted a sort of its own, so two of one type spell two that are solved to one. `None` where they differ in anything else.
 ///
 /// One walk over the pair, shared with the certifier: [`Term::level_differences`] answers whether the sides differ in nothing but levels and which level pairs they differ in, a ground `Type 0` counted as a level, and it walks the graph rather than the tree, so identifying two spellings costs what the spellings are and not what they unfold to.
 ///
+/// `families` is the caller's reading of the vectors: conversion's, under which the pair at an irrelevant position is set apart, the structural arms', under which a curried head keeps every level, or [`EveryPosition`], under which every level is compared.
+fn universe_differences(
+    context: &Context,
+    this: &Term,
+    that: &Term,
+    families: &impl Families,
+) -> Option<LevelDifferences> {
+    let universes = context.universes();
+    let mut differences = this.level_differences(that, |_| false, families)?;
+    differences.sorts.retain(|(this_sort, that_sort)| {
+        universes.quality(*this_sort) != universes.quality(*that_sort)
+    });
+
+    Some(differences)
+}
+
+/// Read the level pairs two spellings differ in ([`universe_differences`]) and classify the first that decides the question, committing nothing.
+///
 /// Every pair is checked before any verdict that would insert, because a decline that had already inserted would not be a fall-through — which is why the commitment lives in [`identify_universe_levels`] and the walk here hands back what it *would* commit.
 ///
-/// `families` is the caller's reading of the vectors: conversion's, under which the pair at an irrelevant position is set apart, the structural arms', under which a curried head keeps every level, or `()`, under which every level is compared. Every pair the walk hands back is the ambient declaration's to decide, a group binding no universe for a level to be read under.
+/// Every pair is the ambient declaration's to decide, a group binding no universe for a level to be read under.
 ///
 /// A curried pair that still differs once zonked outranks a pending commitment, never a refusal: nothing can be committed for a pair whose question is still open, while two unequal ground levels at a compared position decide against the fast path whatever a curried head turns out to be.
 ///
 /// `held`, where the caller has it, is the pairs two instances of one member of a recursion are told apart at ([`held_pairs`]): a compared pair outside it is set apart with the irrelevant ones, two instances apart there alone being one.
 fn align_universe_levels(
     context: &Context,
-    this: &Term,
-    that: &Term,
-    families: &impl Families,
+    differences: LevelDifferences,
     held: Option<&[(Level, Level)]>,
 ) -> Result<Alignment, ReduceError> {
-    let Some(differences) = this.level_differences(that, |_| false, families) else {
-        return Ok(Alignment::Distinct);
-    };
-
     let mut irrelevant = differences.irrelevant;
     let mut compared = Vec::new();
     for (this_level, that_level) in differences.compared {
@@ -275,7 +293,6 @@ fn align_universe_levels(
 
 /// What [`align_universe_levels`] found, before anybody decides what to do about it.
 enum Alignment {
-    Distinct,
     GroundUnequal,
     /// A head short of its full application is apart in levels that only its type can call a difference or none: the zonked pairs.
     Curried(Vec<(Level, Level)>),

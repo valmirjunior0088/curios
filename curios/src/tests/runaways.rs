@@ -496,3 +496,40 @@ fn a_declarations_verdict_does_not_follow_a_warm_neighbour() {
         assert_eq!(typecheck_within(240_000, source), Ok(()));
     }
 }
+
+/// A type written twice is one type with nothing in it computed, however its operator's dictionary is found, a carrier's own, one built from another or one a method's call names, and at whatever sort its families are. A proof of another type is refused by what differs.
+#[test]
+fn a_type_written_twice_is_one_with_nothing_computed() {
+    let program = |stated: &str, asked: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Nat, Option, Eq}
+            use /std/ops/{Eql}
+            use /std/Bool/{Holds}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let hand(n: Nat, o: Option(Nat), p: ${stated}) -> ${asked} => p;
+            /std/print("")
+            "#,
+            stated,
+            asked
+        )
+    };
+
+    for type_ in [
+        "Holds(slow(100000000) == n)",
+        "Holds(slow(100000000) < n)",
+        "Holds(Eql/eql(slow(100000000), n))",
+        "Holds(Option/some(slow(100000000)) == o)",
+        "Eq()(slow(100000000) == n, true)",
+    ] {
+        typecheck_within(200_000, &program(type_, type_))
+            .unwrap_or_else(|error| panic!("{type_}: {error}"));
+    }
+
+    let refused = typecheck_within(
+        200_000,
+        &program("Holds(slow(3) == n)", "Holds(slow(3) < n)"),
+    )
+    .expect_err("an equality is no order");
+    assert!(refused.contains("type mismatch"), "{refused}");
+}

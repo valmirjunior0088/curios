@@ -57,7 +57,7 @@ pub trait Families {
         true
     }
 
-    /// Whether the walk pairs two nodes' sorts as it pairs their levels, handing back the pairs they differ in ([`LevelDifferences::sorts`](crate::LevelDifferences::sorts)). A reading that does not keeps two nodes apart in a sort apart, which is what conversion asks, two instances apart in a sort being apart in more than a level; one that does is for a caller that carries one spelling to the other rather than identifying the two.
+    /// Whether the walk pairs two nodes' sorts as it pairs their levels, handing back the pairs they differ in ([`LevelDifferences::sorts`](crate::LevelDifferences::sorts)). A reading that does not keeps two nodes apart in a sort apart, which is what the certifier asks, its sorts being closed and two instances apart in one being apart in more than a level; one that does is for a caller that reads what an open sort was solved to, or carries one spelling to the other.
     fn pairs_sorts(&self) -> bool {
         false
     }
