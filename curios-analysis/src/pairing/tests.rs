@@ -54,6 +54,19 @@ fn one_operation_at_two_literals_is_two_terms() {
     assert!(may_be_one(&eql(floored, nat(1)), &eql(nat(3), nat(1))));
 }
 
+// Two literals are two as they are written. One beside itself is one, and one beside what may come to it says nothing.
+#[test]
+fn two_literals_are_two_where_they_differ() {
+    let truth = |value| Term::intrinsic(Intrinsic::Bool(value));
+
+    assert!(two_literals(&truth(true), &truth(false)));
+    assert!(two_literals(&nat(0), &nat(1)));
+    for other in [nat(1), local(0), defined("f")] {
+        assert!(!two_literals(&nat(1), &other), "{other:?}");
+        assert!(!two_literals(&other, &nat(1)), "{other:?}");
+    }
+}
+
 // A product of a successor is the sum it steps to, the one pair of two operations conversion holds one, so an equation over either is asked of the other.
 #[test]
 fn a_product_and_a_sum_of_naturals_may_be_one() {

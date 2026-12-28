@@ -545,6 +545,52 @@ fn two_calls_met_again_as_they_were_spelled_are_not_asked_again() {
     }
 }
 
+/// [`nested_premise`] where each call takes an implicit of its own, `@a0` and those after it, which the term at the foot names as well: what is solved around a call then says what the calls inside it are spelled with.
+fn nested_premise_of_its_own_implicits(size: usize) -> String {
+    let [lemma, used] = [
+        ("a", "through(f, e)", "false"),
+        ("c", "through(g, c)", "true"),
+    ]
+    .map(|(name, foot, last)| {
+        let foot = (0..size).rev().fold(foot.to_string(), |inner, at| {
+            format!("both({name}{at}, {inner})")
+        });
+
+        (0..size).rev().fold(foot, |inner, at| {
+            format!("drops({name}{at}, {inner}, {last})")
+        })
+    });
+    let implicits = (0..size)
+        .map(|at| format!("@a{at}: Bool, "))
+        .collect::<String>();
+    let given = (0..size)
+        .map(|at| format!("c{at}: Bool, "))
+        .collect::<String>();
+    fill!(
+        r#"
+        use /std/{Bool, print}
+        use /std/Bool/{Holds}
+        let through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
+        let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
+        let answers(b: Bool) -> Bool => b;
+        let drops(_a: Bool, b: Bool, _d: Bool) -> Bool => answers(b);
+        let lemma(@f: (Bool) -> Bool, @e: Bool, ${implicits}p: Holds(${lemma})) -> Bool => f(e);
+        let used(g: (Bool) -> Bool, c: Bool, ${given}p: Holds(${used})) -> Bool => lemma(p);
+        print("ok")
+        "#,
+        implicits,
+        lemma,
+        given,
+        used,
+    )
+}
+
+/// Two calls that hold two literals in one place are two before any argument beside them is asked, so a premise of twelve calls, each with an implicit of its own beside the nest, gives a lemma its implicits within the budget. Asked after the nest, the literals are refused again for each way the nest is solved.
+#[test]
+fn two_calls_two_literals_tell_apart_do_not_ask_the_open_ones() {
+    assert_eq!(elaborates(&nested_premise_of_its_own_implicits(12)), Ok(()));
+}
+
 /// A guard's operators put nothing to the guards above it: a classifier of a hundred and sixty ranges, whose arms claim nothing, elaborates within a hundred thousand units. Each `<=` and `&&` resolves its witness at a goal that names no local once its metavariable is read, which no guard's equation says anything of.
 #[test]
 fn a_guards_operators_put_nothing_to_the_guards_above_it() {

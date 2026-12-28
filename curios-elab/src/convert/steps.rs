@@ -10,7 +10,9 @@ use {
         argument_converts, asked_once,
     },
     crate::{Context, Conversion, Met, applied_head, reduce_forced, stepped},
-    curios_analysis::{By, Obligation, WeakHeadHost, member_named, step_let, written_congruence},
+    curios_analysis::{
+        By, Obligation, WeakHeadHost, member_named, step_let, two_literals, written_congruence,
+    },
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Cost, Instance, Inward, Match, MetavarOrigin, Proj, ReduceError, Reducer, Subterm,
@@ -69,6 +71,8 @@ impl Parts {
     }
 
     /// Whether every pair converts, by whatever that solves. One that waits is asked again once those beside it have solved something, so the order they are written in decides nothing: `?f(?a)` says nothing of `?f`, and holds once `through(?f, ?a)` beside it has said what both are. A round that solves nothing ends it: what waits then waits on something the two calls do not say.
+    ///
+    /// **Two literals end the asking before it begins** ([`two_literals`]). They are refused whatever the rest solve, so asked in their place they would be refused again for each way a call beside them is solved, and at each call that one holds. Read as they are written, they cost nothing. Any other pair with nothing left to solve keeps its place: what tells it apart may be long to compute, where one beside it is refused at once.
     fn agree(
         self,
         context: &mut Context,
@@ -76,6 +80,12 @@ impl Parts {
         pairs: &Pairs,
     ) -> Result<Arguments, ReduceError> {
         let mut paired = self.paired;
+        if paired
+            .iter()
+            .any(|(_, this, that)| two_literals(this, that))
+        {
+            return Ok(Arguments::Differ);
+        }
         loop {
             let committed = context.solutions_committed();
             let mut waiting = Vec::new();

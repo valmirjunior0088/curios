@@ -65,7 +65,12 @@ pub fn may_be_one(this: &Term, that: &Term) -> bool {
     !operands(this)
         .iter()
         .zip(&operands(that))
-        .any(|(this, that)| literal(this) && literal(that) && this != that)
+        .any(|(this, that)| two_literals(this, that))
+}
+
+/// Whether `this` and `that` are two different literals, as they are written: two values of one type, which no reduction makes one and no solution beside them changes. A literal is no proof, so irrelevance holds no two of them one.
+pub fn two_literals(this: &Term, that: &Term) -> bool {
+    literal(this) && literal(that) && this != that
 }
 
 /// Whether `term` is a numeral, a byte or a truth value.
