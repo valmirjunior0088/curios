@@ -16,7 +16,7 @@ use {
 };
 
 /// What allocating a value commits a pass to. A value whose identity is not observable (a tuple, a variant, a slice view, a list) commits it to nothing, and may be discarded or duplicated; a mutable allocation (a cell, a box) may not. Ordered by severity so [`join`](Allocation::join) is `max`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]
 pub enum Allocation {
     #[default]
     None,
@@ -36,7 +36,7 @@ impl Allocation {
 }
 
 /// The language-observable events a computation may cause. Every dimension is independent — a three-valued purity label would lose distinctions a sound pass needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct ObservableBehavior {
     /// May raise a runtime trap (an access out of bounds, a float conversion out of range, a decode of the wrong length, an `Unreachable` terminator).
     pub may_trap: bool,
@@ -94,7 +94,7 @@ impl ObservableBehavior {
 }
 
 /// The operational actions a computation performs that are not themselves observable events: what it allocates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct OperationalBehavior {
     pub allocation: Allocation,
 }
@@ -108,7 +108,7 @@ impl OperationalBehavior {
 }
 
 /// The full behavior of a computation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct LocalBehavior {
     pub observable: ObservableBehavior,
     pub operational: OperationalBehavior,

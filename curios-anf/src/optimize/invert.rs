@@ -62,7 +62,7 @@ fn builds(statement: &Statement) -> bool {
 /// Invert every recognized recursion into a loop, module-wide.
 pub fn invert_structural_recursion(module: &mut Module) {
     profile!("invert_structural_recursion");
-    // Targets: functions bound alone by a `Functions` statement, anywhere. An inversion rewrites its own function's body and nothing else, so one snapshot serves every target: what it still says of a function already inverted, that it recurses, only makes a later target's reading more cautious.
+    // Targets: functions bound alone by a `Functions` statement, anywhere. An inversion rewrites its own function's body and nothing else: the function keeps its identity, its parameters and what it does, to what it hands the values it applies, and the worker it adds is called from inside it alone. So one snapshot serves every target: what it still says of a function already inverted, that it recurses, only makes a later target's reading more cautious.
     let targets: Vec<FunctionId> = module
         .statements()
         .iter()

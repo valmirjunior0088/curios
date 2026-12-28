@@ -430,6 +430,44 @@ fn an_unread_fold_handed_a_pure_stepper_is_dropped() {
     );
 }
 
+/// An unread walk written with `/std/Nat/descend` is dropped as the recursion that names itself is: its step applies the recursion it is handed, which does what the step does and nothing else. The sums keep each too heavy to be copied into its calls, where a dead loop would be dropped by its body.
+#[test]
+fn an_unread_walk_by_a_measure_is_dropped() {
+    const WALKS: &str = r#"
+        use /std/{Nat, Proc, List, prove}
+        let mixed(r: Nat, m: Nat) -> Nat =>
+            (r * 7 + m) % 1009 + (r * 11 + m * m) % 1013 + (r * 13 + m * 5) % 1019
+                + (r * 17 + m * 3) % 1021;
+        let by_measure(n: Nat) -> Nat =>
+            Nat/descend(
+                (m: Nat) => m,
+                (_) => Nat,
+                (m, again) =>
+                    match m | 0 => 30011 | k + 1 => mixed(again(k, prove()), m) end,
+                n);
+        let by_name(n: Nat) -> Nat =>
+            match n | 0 => 30013 | k + 1 => mixed(by_name(k), n) end;
+        let entry() -> /std/Io({}) =>
+            let n = List/length(Proc/args()!);
+            let unread_1 = by_measure(n);
+            let unread_2 = by_measure(n + 1);
+            let unread_3 = by_name(n);
+            let unread_4 = by_name(n + 1);
+            /std/print(Nat/to_str(n));
+        entry()
+        "#;
+
+    let module = cps_optm_module(WALKS);
+    assert!(
+        !reads_nat(&module, 30013),
+        "the recursion that names itself is dropped:\n{module}"
+    );
+    assert!(
+        !reads_nat(&module, 30011),
+        "and the one by a measure:\n{module}"
+    );
+}
+
 /// A fold the program calls once is moved into its call, its stepper put in place of its parameter, and the loop it defines, droppable given that parameter, is then droppable given the stepper: the caller reads nothing of it, so the call to the loop goes ([`curios_cps::Droppable::mapped`]).
 #[test]
 fn an_unread_fold_inlined_into_its_one_caller_is_dropped() {

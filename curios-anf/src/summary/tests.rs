@@ -3,12 +3,40 @@
 use {
     crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
-    std::{collections::BTreeSet, sync::Arc},
+    std::{collections::BTreeSet, rc::Rc, sync::Arc},
 };
 
 /// `fn loop(n) = loop(n)` — a self-call, so its component is recursive whatever it does. With `effectful`, a host call sits in the body beside it.
 fn a_self_recursive_function(total: bool) -> Module {
     a_self_recursive_function_that(total, false)
+}
+
+/// Call the host in the innermost open block.
+fn call_the_host(builder: &mut Builder) {
+    let row = Arc::new(ForeignFunction {
+        name: "/beep".into(),
+        signature: WireSignature {
+            params: vec![],
+            returns: WireReturn::Answers(WireResults::single(WireType::Nat)),
+        },
+    });
+    let foreign = builder.foreign(row);
+    // A first call's lane: no token, and not dropped (`curios_abi::LANE_IN`).
+    let none = builder.let_value(
+        None,
+        Rhs::Sequence {
+            operation: SequenceOp::ListBuild,
+            operands: vec![],
+        },
+    );
+    let asking = builder.constant(Constant::Bool(false));
+    builder.let_value(
+        None,
+        Rhs::Foreign {
+            foreign,
+            operands: vec![Atom::Value(none), Atom::Constant(asking)],
+        },
+    );
 }
 
 fn a_self_recursive_function_that(total: bool, effectful: bool) -> Module {
@@ -17,30 +45,7 @@ fn a_self_recursive_function_that(total: bool, effectful: bool) -> Module {
     let param = builder.value(Some("n".into()));
     builder.open_block();
     if effectful {
-        let row = Arc::new(ForeignFunction {
-            name: "/beep".into(),
-            signature: WireSignature {
-                params: vec![],
-                returns: WireReturn::Answers(WireResults::single(WireType::Nat)),
-            },
-        });
-        let foreign = builder.foreign(row);
-        // A first call's lane: no token, and not dropped (`curios_abi::LANE_IN`).
-        let none = builder.let_value(
-            None,
-            Rhs::Sequence {
-                operation: SequenceOp::ListBuild,
-                operands: vec![],
-            },
-        );
-        let asking = builder.constant(Constant::Bool(false));
-        builder.let_value(
-            None,
-            Rhs::Foreign {
-                foreign,
-                operands: vec![Atom::Value(none), Atom::Constant(asking)],
-            },
-        );
+        call_the_host(&mut builder);
     }
     let call = builder.let_value(
         None,
@@ -265,4 +270,280 @@ fn a_function_applying_its_parameter_is_droppable_given_it() {
         "droppable given the function it applies"
     );
     assert_eq!(droppable[&pick], None, "a computed callee is an unknown");
+}
+
+/// What is claimed of `asked`, one of the `functions` of a module `builder` ends with them, every function of it proved total.
+fn claimed_of(
+    mut builder: Builder,
+    asked: FunctionId,
+    functions: Vec<FunctionId>,
+) -> Option<BTreeSet<ValueId>> {
+    builder.open_block();
+    builder.let_functions(functions);
+    let entry = builder.seal_block(Terminator::Return(Atom::Function(asked)));
+    builder.set_entry(entry);
+    let mut module = builder.finalize().expect("the fixture verifies");
+    for id in module.function_ids().collect::<Vec<_>>() {
+        module.mark_total(id);
+    }
+    droppable_functions(&module)
+        .remove(&asked)
+        .expect("the function asked of is live")
+}
+
+/// What a walk hands its step to go on by.
+#[derive(Debug, Clone, Copy)]
+enum Onward {
+    /// A closure that walks on with the same step.
+    Walk,
+    /// A closure that calls the host.
+    Host,
+    /// A value the walk computed.
+    Computed,
+}
+
+/// `descend(step, s)`, which applies `step` to `s` and to each of `onward` in turn, `walk(n) = through(step, n)` and `through(step, s) = descend(step, s)`, every one proved total: the shape of `/std/Nat/descend`. The step applies what it goes on by where it `recurs`. Answers what is claimed of `walk`.
+fn claimed_of_a_walk(onward: &[Onward], recurs: bool) -> Option<BTreeSet<ValueId>> {
+    let mut builder = Builder::new();
+    let descend = builder.reserve_function();
+    let [step, s] = ["step", "s"].map(|name| builder.value(Some(name.into())));
+    let mut answer = Atom::Value(s);
+    builder.open_block();
+    for on in onward {
+        let walked = |state| Rhs::Apply {
+            callee: Atom::Function(descend),
+            arguments: vec![Atom::Value(step), Atom::Value(state)],
+        };
+        let handed = match on {
+            Onward::Walk | Onward::Host => {
+                let again = builder.reserve_function();
+                let state = builder.value(Some("t".into()));
+                builder.open_block();
+                let answer = match on {
+                    Onward::Host => {
+                        call_the_host(&mut builder);
+                        state
+                    }
+                    _ => builder.let_value(None, walked(state)),
+                };
+                let body = builder.seal_block(Terminator::Return(Atom::Value(answer)));
+                builder.define_function(again, Some("again".into()), vec![state], body);
+                builder.let_functions(vec![again]);
+                Atom::Function(again)
+            }
+            Onward::Computed => Atom::Value(builder.let_value(None, walked(s))),
+        };
+        answer = Atom::Value(builder.let_value(
+            None,
+            Rhs::Apply {
+                callee: Atom::Value(step),
+                arguments: vec![Atom::Value(s), handed],
+            },
+        ));
+    }
+    let body = builder.seal_block(Terminator::Return(answer));
+    builder.define_function(descend, Some("descend".into()), vec![step, s], body);
+
+    let through = builder.reserve_function();
+    let [handed, start] = ["handed", "start"].map(|name| builder.value(Some(name.into())));
+    builder.open_block();
+    let walked = builder.let_value(
+        None,
+        Rhs::Apply {
+            callee: Atom::Function(descend),
+            arguments: vec![Atom::Value(handed), Atom::Value(start)],
+        },
+    );
+    let body = builder.seal_block(Terminator::Return(Atom::Value(walked)));
+    builder.define_function(through, Some("through".into()), vec![handed, start], body);
+
+    let stepping = builder.reserve_function();
+    let [m, again] = ["m", "again"].map(|name| builder.value(Some(name.into())));
+    builder.open_block();
+    let stepped = match recurs {
+        true => builder.let_value(
+            None,
+            Rhs::Apply {
+                callee: Atom::Value(again),
+                arguments: vec![Atom::Value(m)],
+            },
+        ),
+        false => m,
+    };
+    let body = builder.seal_block(Terminator::Return(Atom::Value(stepped)));
+    builder.define_function(stepping, Some("stepping".into()), vec![m, again], body);
+
+    let walk = builder.reserve_function();
+    let n = builder.value(Some("n".into()));
+    builder.open_block();
+    let walked = builder.let_value(
+        None,
+        Rhs::Apply {
+            callee: Atom::Function(through),
+            arguments: vec![Atom::Function(stepping), Atom::Value(n)],
+        },
+    );
+    let body = builder.seal_block(Terminator::Return(Atom::Value(walked)));
+    builder.define_function(walk, Some("walk".into()), vec![n], body);
+
+    claimed_of(builder, walk, vec![descend, through, stepping, walk])
+}
+
+/// A step that goes on by what its walk hands it does what that does: a walk handing it the walk itself is droppable, however many functions hand the step on, and one place handing it more, or something the walk computed, keeps every call.
+#[test]
+fn a_walk_is_droppable_where_what_it_hands_its_step_is() {
+    for (onward, recurs, expected) in [
+        (vec![Onward::Walk], true, true),
+        (vec![Onward::Walk, Onward::Walk], true, true),
+        (vec![Onward::Host], true, false),
+        (vec![Onward::Walk, Onward::Host], true, false),
+        (vec![Onward::Host, Onward::Walk], true, false),
+        (vec![Onward::Computed], true, false),
+        (vec![Onward::Host], false, true),
+    ] {
+        let claimed = claimed_of_a_walk(&onward, recurs);
+        let always = claimed.as_ref().is_some_and(BTreeSet::is_empty);
+        assert_eq!(
+            always, expected,
+            "{onward:?}, recurs: {recurs}, {claimed:?}"
+        );
+    }
+}
+
+/// A function of `parameters` that answers what `body` builds of its own identity.
+fn defined(
+    builder: &mut Builder,
+    name: &str,
+    parameters: Vec<ValueId>,
+    body: impl FnOnce(&mut Builder, FunctionId) -> Atom,
+) -> FunctionId {
+    let id = builder.reserve_function();
+    builder.open_block();
+    let answer = body(builder, id);
+    let body = builder.seal_block(Terminator::Return(answer));
+    builder.define_function(id, Some(name.into()), parameters, body);
+    id
+}
+
+/// What `callee` answers `arguments`, computed in the innermost open block.
+fn applied(builder: &mut Builder, callee: Atom, arguments: Vec<Atom>) -> Atom {
+    Atom::Value(builder.let_value(None, Rhs::Apply { callee, arguments }))
+}
+
+/// `acting(y) = y`, which calls the host first where it `acts`.
+fn acting(builder: &mut Builder, acts: bool) -> FunctionId {
+    let y = builder.value(Some("y".into()));
+    defined(builder, "acting", vec![y], |builder, _| {
+        if acts {
+            call_the_host(builder);
+        }
+        Atom::Value(y)
+    })
+}
+
+/// `taking(h)`, which applies `h` where it `applies` what it is handed, and answers it otherwise.
+fn taking(builder: &mut Builder, applies: bool) -> FunctionId {
+    let h = builder.value(Some("h".into()));
+    defined(builder, "taking", vec![h], |builder, _| match applies {
+        true => applied(builder, Atom::Value(h), vec![Atom::Value(h)]),
+        false => Atom::Value(h),
+    })
+}
+
+/// A closure handed to two values, and to one of them beside another that does the same, is one node at every place that holds it: what is found of it is found once, however many values are handed it.
+#[test]
+fn what_an_argument_does_is_held_once_however_many_values_are_handed_it() {
+    let mut builder = Builder::new();
+    let [p, q, r, x, y, n] =
+        ["p", "q", "r", "x", "y", "n"].map(|name| builder.value(Some(name.into())));
+    let handing = defined(&mut builder, "handing", vec![p, q, r, n], |builder, _| {
+        let [one, other] = [x, y].map(|parameter| {
+            defined(builder, "applying", vec![parameter], |builder, _| {
+                applied(builder, Atom::Value(r), vec![Atom::Value(parameter)])
+            })
+        });
+        builder.let_functions(vec![one, other]);
+        applied(builder, Atom::Value(p), vec![Atom::Function(one)]);
+        let both = vec![Atom::Function(one), Atom::Function(other)];
+        applied(builder, Atom::Value(q), both)
+    });
+    builder.open_block();
+    builder.let_functions(vec![handing]);
+    let entry = builder.seal_block(Terminator::Return(Atom::Function(handing)));
+    builder.set_entry(entry);
+    let module = builder.finalize().expect("the fixture verifies");
+
+    let summary = Summary::analyze(&module, &Analysis::analyze(&module));
+    let found = &summary.functions[&handing].handing;
+    let nodes = [&found[&p][0], &found[&q][0], &found[&q][1]];
+    assert_eq!(nodes[0].applied, BTreeSet::from([r]), "each applies `r`");
+    for node in nodes {
+        assert!(Rc::ptr_eq(node, nodes[0]), "one node, not three alike");
+    }
+}
+
+/// `carrying(p, q) = p((x) => q(x))` applies `q` by handing `p` a closure that does, so a call of it does what `q` does where `p` applies what it is handed, and only there.
+#[test]
+fn a_function_a_handed_closure_applies_counts_where_the_closure_is_applied() {
+    for (applies, acts, expected) in [
+        (true, true, false),
+        (false, true, true),
+        (true, false, true),
+    ] {
+        let mut builder = Builder::new();
+        let acting = acting(&mut builder, acts);
+        let taking = taking(&mut builder, applies);
+        let [p, q, x, n] = ["p", "q", "x", "n"].map(|name| builder.value(Some(name.into())));
+        let carrying = defined(&mut builder, "carrying", vec![p, q], |builder, _| {
+            let carried = defined(builder, "carried", vec![x], |builder, _| {
+                applied(builder, Atom::Value(q), vec![Atom::Value(x)])
+            });
+            builder.let_functions(vec![carried]);
+            applied(builder, Atom::Value(p), vec![Atom::Function(carried)])
+        });
+        let calling = defined(&mut builder, "calling", vec![n], |builder, _| {
+            let arguments = vec![Atom::Function(taking), Atom::Function(acting)];
+            applied(builder, Atom::Function(carrying), arguments)
+        });
+
+        let claimed = claimed_of(builder, calling, vec![acting, taking, carrying, calling]);
+        let always = claimed.as_ref().is_some_and(BTreeSet::is_empty);
+        assert_eq!(always, expected, "applies: {applies}, acts: {acts}");
+    }
+}
+
+/// `circling(p)` applies `p` to a closure that does nothing and calls itself with `(x) => p(acting)`. The `p` that closure captured and the `p` the call binds to the closure are one name for two values, and what `acting` does reaches the outer one through the closure alone.
+#[test]
+fn a_capture_of_a_handed_closure_is_not_the_parameter_it_stands_for() {
+    for (acts, expected) in [(true, false), (false, true)] {
+        let mut builder = Builder::new();
+        let acting = acting(&mut builder, acts);
+        let taking = taking(&mut builder, true);
+        let [p, x, z, n] = ["p", "x", "z", "n"].map(|name| builder.value(Some(name.into())));
+        let calm = defined(&mut builder, "calm", vec![z], |_, _| Atom::Value(z));
+        let circling = defined(&mut builder, "circling", vec![p], |builder, circling| {
+            applied(builder, Atom::Value(p), vec![Atom::Function(calm)]);
+            let around = defined(builder, "around", vec![x], |builder, _| {
+                applied(builder, Atom::Value(p), vec![Atom::Function(acting)])
+            });
+            builder.let_functions(vec![around]);
+            applied(
+                builder,
+                Atom::Function(circling),
+                vec![Atom::Function(around)],
+            )
+        });
+        let calling = defined(&mut builder, "calling", vec![n], |builder, _| {
+            applied(
+                builder,
+                Atom::Function(circling),
+                vec![Atom::Function(taking)],
+            )
+        });
+
+        let functions = vec![acting, taking, calm, circling, calling];
+        let claimed = claimed_of(builder, calling, functions);
+        let always = claimed.as_ref().is_some_and(BTreeSet::is_empty);
+        assert_eq!(always, expected, "acts: {acts}");
+    }
 }

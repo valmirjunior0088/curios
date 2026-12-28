@@ -4,14 +4,19 @@
 //!
 //! **A function's summary names what it applies of what it was handed.** A function applying a parameter or a value it captures does what that value does, which its body cannot tell; so its summary is what its body does apart from those applications, beside the values it applies, and a call of it composes the summary with what the call hands: the argument where a parameter is applied, and the captured value, in scope at the call, where one is. A fold handed a pure stepper is then pure at its call, though the fold alone applies an unknown.
 //!
-//! Composition is conservative: an unknown callee or callback contributes the lattice top, and a function in a recursive component may diverge unless its definition was proved total above Core, which [`Function::total`](super::Function::total) carries down — this phase proves no termination of its own and re-derives none. Dormancy is structural: constructing a function contributes nothing — its summary is composed only where a call or callback invokes it. Every traversal is iterative and identity-ordered, so a deep region cannot overflow the native stack and the result never depends on hash order.
+//! **And what it applies each to.** A function handed on may apply what it is handed in turn, as a step of `/std/Nat/descend` applies the recursion. Only the function applying it knows what that is, so its summary says so: of each value it applies, what applying each argument does ([`Doing`]), joined over every place that applies it. A closure handed to many values does one thing at each, so what an argument does is one node however many hold it ([`Doings`]), and is found, handed on and joined once.
+//!
+//! Composition is conservative: an unknown callee or callback contributes the lattice top, and a function in a recursive component may diverge unless its definition was proved total above Core, which [`Function::total`](super::Function::total) carries down — this phase proves no termination of its own and re-derives none. Dormancy is structural: constructing a function contributes nothing — its summary is composed only where a call or callback invokes it. The walk of a region is iterative, so a deep one cannot overflow the native stack; what a call hands is followed once a value applied, so no deeper than its callee and what it hands are wide. Both are ordered by identity, so the result never depends on hash order.
 
 use {
     super::{
         Allocation, Analysis, Atom, BlockId, FunctionId, Intrinsic, LocalBehavior, Module,
         ObservableBehavior, Rebindings, Rhs, Semantics, Statement, ValueId,
     },
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
+        rc::Rc,
+    },
 };
 
 /// A per-function effect summary snapshot over one module state.
@@ -20,13 +25,98 @@ pub struct Summary {
     functions: BTreeMap<FunctionId, Applying>,
     /// The computation-free rebindings between a callee spelled as a value and the function it names, so a call through one is judged as that function rather than as an unknown — see [`Rebindings::resolve`].
     rebindings: Rebindings,
+    parameters: Parameters,
 }
 
-/// What evaluating a function's body does apart from applying what it was handed, and which of its parameters and captured values it applies.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Applying {
+/// The function each parameter is of, and its position there.
+type Parameters = BTreeMap<ValueId, (FunctionId, usize)>;
+
+/// What evaluating something does: its behavior apart from applying the values the function it stands in was handed, beside those of them it applies.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+struct Doing {
     behavior: LocalBehavior,
     applied: BTreeSet<ValueId>,
+}
+
+impl Doing {
+    /// What applies nothing it was handed and behaves as `behavior`.
+    fn only(behavior: LocalBehavior) -> Self {
+        Self {
+            behavior,
+            applied: BTreeSet::new(),
+        }
+    }
+
+    fn unknown() -> Self {
+        Self::only(LocalBehavior::unknown())
+    }
+
+    /// Do `other` as well.
+    fn join(&mut self, other: &Self) {
+        self.behavior = self.behavior.join(other.behavior);
+        self.applied.extend(&other.applied);
+    }
+}
+
+/// What applying each argument does, of each value applied, whatever the argument is itself applied to. An argument past the last is unknown.
+type Handing = BTreeMap<ValueId, Vec<Rc<Doing>>>;
+
+/// What every argument met in an analysis does, two that do the same being one node: so a node stands for what it holds wherever it is asked for by its address, which this keeps for as long as anything asks, and `joined` compares them by address, so none may leave it.
+#[derive(Debug, Default)]
+struct Doings {
+    held: HashSet<Rc<Doing>>,
+    joined: HashMap<[*const Doing; 2], Rc<Doing>>,
+}
+
+impl Doings {
+    /// The one node that does what `doing` does.
+    fn shared(&mut self, doing: Doing) -> Rc<Doing> {
+        if let Some(held) = self.held.get(&doing) {
+            return Rc::clone(held);
+        }
+        let held = Rc::new(doing);
+        self.held.insert(Rc::clone(&held));
+        held
+    }
+
+    /// The node that does what `one` and `other` both do.
+    fn join(&mut self, one: &Rc<Doing>, other: &Rc<Doing>) -> Rc<Doing> {
+        if Rc::ptr_eq(one, other) {
+            return Rc::clone(one);
+        }
+        let pair = [Rc::as_ptr(one), Rc::as_ptr(other)];
+        if let Some(joined) = self.joined.get(&pair) {
+            return Rc::clone(joined);
+        }
+        let mut both = Doing::clone(one);
+        both.join(other);
+        let joined = self.shared(both);
+        self.joined.insert(pair, Rc::clone(&joined));
+        joined
+    }
+
+    /// Record in `handing` that `value` is applied to `arguments` as well: what each may be is joined over the places applying the value, and one some place says nothing of is unknown.
+    fn hand(&mut self, handing: &mut Handing, value: ValueId, arguments: Vec<Rc<Doing>>) {
+        match handing.entry(value) {
+            Entry::Vacant(entry) => {
+                entry.insert(arguments);
+            }
+            Entry::Occupied(mut entry) => {
+                let held = entry.get_mut();
+                held.truncate(arguments.len());
+                for (one, other) in held.iter_mut().zip(&arguments) {
+                    *one = self.join(one, other);
+                }
+            }
+        }
+    }
+}
+
+/// A function's summary: what evaluating its body does, and what it hands the values it was handed, those a function it hands on applies among them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Applying {
+    body: Doing,
+    handing: Handing,
 }
 
 impl Summary {
@@ -36,6 +126,7 @@ impl Summary {
         // Seed: a recursive component's members may diverge *unless the definition they erased from was proved total*; everything else starts pure. The seed persists because updates join the previous summary in (the lattice only grows).
         let mut current = BTreeMap::<FunctionId, Applying>::new();
         let mut handed = BTreeMap::<FunctionId, BTreeSet<ValueId>>::new();
+        let mut parameters = Parameters::new();
         for id in module.function_ids() {
             let function = module.function(id).expect("live function");
             // Recursion is why this stage cannot tell termination on its own, and the verdict is why it does not have to: it is the certifier's, decided above Core and carried down (see `Function::total`). Reading it here is what keeps a total recursive definition from being called divergent by everything that consults a summary.
@@ -54,8 +145,8 @@ impl Summary {
             current.insert(
                 id,
                 Applying {
-                    behavior: seed,
-                    applied: BTreeSet::new(),
+                    body: Doing::only(seed),
+                    handing: Handing::new(),
                 },
             );
             handed.insert(
@@ -67,56 +158,56 @@ impl Summary {
                     .copied()
                     .collect(),
             );
+            let positions = function.params.iter().enumerate();
+            parameters.extend(positions.map(|(position, &value)| (value, (id, position))));
         }
 
-        // Monotone fixed point over a finite lattice: behaviors join, and the applied sets only grow within what each function was handed.
+        // Monotone fixed point over a finite lattice: behaviors join, the applied sets only grow within what each function was handed, and what is known of an argument only joins or is lost.
+        let mut doings = Doings::default();
         loop {
-            let mut changed = false;
-            let mut next = current.clone();
+            let mut updates = Vec::new();
             for id in module.function_ids() {
                 let function = module.function(id).expect("live function");
-                let mut context = Context::Within {
-                    handed: &handed[&id],
-                    applied: BTreeSet::new(),
-                };
-                let composed = Composer {
+                let mut scope = Scope::of(Some(&handed[&id]), &mut doings);
+                let body = Composer {
                     module,
                     summaries: &current,
                     rebindings: &rebindings,
+                    parameters: &parameters,
                 }
-                .region(vec![function.body], &mut context);
-                let Context::Within { applied, .. } = context else {
-                    unreachable!("a function's body is composed within it");
-                };
+                .region(vec![function.body], &mut scope);
+                let handing = scope.handing;
                 let previous = &current[&id];
-                let updated = Applying {
-                    behavior: previous.behavior.join(composed),
-                    applied: previous.applied.union(&applied).copied().collect(),
-                };
+                let mut updated = previous.clone();
+                updated.body.join(&body);
+                for (value, arguments) in handing {
+                    doings.hand(&mut updated.handing, value, arguments);
+                }
                 if updated != *previous {
-                    changed = true;
-                    next.insert(id, updated);
+                    updates.push((id, updated));
                 }
             }
-            current = next;
-            if !changed {
+            if updates.is_empty() {
                 break;
             }
+            current.extend(updates);
         }
 
         Self {
             functions: current,
             rebindings,
+            parameters,
         }
     }
 
     /// The total behavior of evaluating a right-hand side: its own operation, its callee or callback with what the call hands it, and every sub-block it evaluates. A value applied that names no function is an unknown, since nothing here says what was handed for it.
     pub fn rhs_behavior(&self, module: &Module, rhs: &Rhs) -> LocalBehavior {
         let composer = self.composer(module);
-        let mut context = Context::Unknown;
+        let mut doings = Doings::default();
+        let mut scope = Scope::of(None, &mut doings);
         Semantics::local_behavior(rhs)
-            .join(composer.call(rhs, &mut context))
-            .join(composer.region(rhs.sub_blocks(), &mut context))
+            .join(composer.call(rhs, &mut scope).behavior)
+            .join(composer.region(rhs.sub_blocks(), &mut scope).behavior)
     }
 
     /// The total behavior of executing a statement: a `Let` evaluates its right-hand side; binding functions performs nothing (dormancy), and so does binding a recursive group, whose computed members are forced by need — an initializer runs when something reads its member, and performs no effect in any arm a run takes, which typing gives, so what it can contribute then is a trap or divergence the language does not owe a program that never forces it.
@@ -132,30 +223,72 @@ impl Summary {
             module,
             summaries: &self.functions,
             rebindings: &self.rebindings,
+            parameters: &self.parameters,
         }
     }
 }
 
 /// Where an application of a value is judged: inside a function, where one it was handed is recorded as applied, or with nothing known of what any value holds.
-enum Context<'a> {
-    Within {
-        handed: &'a BTreeSet<ValueId>,
-        applied: BTreeSet<ValueId>,
-    },
-    Unknown,
+struct Scope<'a> {
+    /// What the function was handed, its parameters and its captures; `None` outside every function.
+    handed: Option<&'a BTreeSet<ValueId>>,
+    /// What the values handed to it were found applied to.
+    handing: Handing,
+    /// What each argument handed to a value here does, found once however many are handed it.
+    described: HashMap<Atom, Rc<Doing>>,
+    doings: &'a mut Doings,
 }
 
-impl Context<'_> {
-    /// An application of `value`, which names no function: recorded where it was handed, and the top otherwise.
-    fn apply(&mut self, value: ValueId) -> LocalBehavior {
-        match self {
-            Self::Within { handed, applied } if handed.contains(&value) => {
-                applied.insert(value);
-                LocalBehavior::pure()
-            }
-            Self::Within { .. } | Self::Unknown => LocalBehavior::unknown(),
+impl<'a> Scope<'a> {
+    fn of(handed: Option<&'a BTreeSet<ValueId>>, doings: &'a mut Doings) -> Self {
+        Self {
+            handed,
+            handing: Handing::new(),
+            described: HashMap::new(),
+            doings,
         }
     }
+
+    fn holds(&self, value: ValueId) -> bool {
+        self.handed.is_some_and(|handed| handed.contains(&value))
+    }
+
+    /// An application to `arguments` of `value`, one the function was handed.
+    fn apply(&mut self, value: ValueId, arguments: Vec<Rc<Doing>>) -> Doing {
+        self.doings.hand(&mut self.handing, value, arguments);
+        Doing {
+            behavior: LocalBehavior::pure(),
+            applied: BTreeSet::from([value]),
+        }
+    }
+}
+
+/// A call of a known function, with the arguments where they are known.
+struct Call<'a> {
+    callee: FunctionId,
+    arguments: Option<&'a [Atom]>,
+}
+
+/// A value applied on the way through a call: one its callee applies, or one that a function the callee applies does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Place {
+    /// The callee's value that function stands for, where it is one.
+    under: Option<ValueId>,
+    value: ValueId,
+}
+
+/// What one answer has joined already: the places it met, and the arguments of the callee's values, by their nodes.
+#[derive(Default)]
+struct Met {
+    places: BTreeSet<Place>,
+    arguments: BTreeSet<*const Doing>,
+}
+
+/// What a walk through one call has recorded: the places whose arguments it handed on, and what each argument does where the call stands, by the function standing over it and its node.
+#[derive(Default)]
+struct HandedOn {
+    places: BTreeSet<Place>,
+    arguments: BTreeMap<(Option<ValueId>, *const Doing), Rc<Doing>>,
 }
 
 /// The walk composing behaviors over one snapshot of the per-function summaries.
@@ -163,12 +296,13 @@ struct Composer<'a> {
     module: &'a Module,
     summaries: &'a BTreeMap<FunctionId, Applying>,
     rebindings: &'a Rebindings,
+    parameters: &'a Parameters,
 }
 
 impl Composer<'_> {
-    /// The joined behavior of every block reachable from `seeds` through control flow — never through a nested function body, whose behavior is composed only at its calls, nor a nested group's initializers, which are forced by need.
-    fn region(&self, seeds: Vec<BlockId>, context: &mut Context<'_>) -> LocalBehavior {
-        let mut behavior = LocalBehavior::pure();
+    /// What every block reachable from `seeds` through control flow does, joined — never through a nested function body, whose behavior is composed only at its calls, nor a nested group's initializers, which are forced by need.
+    fn region(&self, seeds: Vec<BlockId>, scope: &mut Scope<'_>) -> Doing {
+        let mut doing = Doing::default();
         let mut seen = BTreeSet::new();
         let mut work = seeds;
         while let Some(id) = work.pop() {
@@ -181,83 +315,211 @@ impl Composer<'_> {
             for &statement in &block.statements {
                 match self.module.statement(statement) {
                     Some(Statement::Let { rhs, .. }) => {
-                        behavior = behavior
-                            .join(Semantics::local_behavior(rhs))
-                            .join(self.call(rhs, context));
+                        doing.join(&Doing::only(Semantics::local_behavior(rhs)));
+                        doing.join(&self.call(rhs, scope));
                         work.extend(rhs.sub_blocks());
                     }
                     Some(Statement::Rec { .. } | Statement::Functions { .. }) | None => {}
                 }
             }
-            behavior.observable = behavior
+            doing.behavior.observable = doing
+                .behavior
                 .observable
                 .join(Semantics::terminator(&block.terminator));
         }
-        behavior
+        doing
     }
 
     /// What a right-hand side inherits from the function it calls or the callback it runs.
-    fn call(&self, rhs: &Rhs, context: &mut Context<'_>) -> LocalBehavior {
+    fn call(&self, rhs: &Rhs, scope: &mut Scope<'_>) -> Doing {
         match rhs {
-            Rhs::Apply { callee, arguments } => {
-                self.apply(*callee, Some(arguments), context, &mut BTreeSet::new())
-            }
+            Rhs::Apply { callee, arguments } => self.apply(*callee, Some(arguments), scope),
             Rhs::Intrinsic {
                 intrinsic: Intrinsic::ListMap,
                 operands,
             } => operands
                 .get(1)
-                .map_or_else(LocalBehavior::unknown, |&mapper| {
-                    self.apply(mapper, None, context, &mut BTreeSet::new())
-                }),
-            _ => LocalBehavior::pure(),
+                .map_or_else(Doing::unknown, |&mapper| self.apply(mapper, None, scope)),
+            _ => Doing::default(),
         }
     }
 
-    /// Applying `atom` to `arguments`, or to what nothing here knows where they are `None`: a known function contributes its summary and what applying each value it applies does — the argument handed for a parameter, the captured value itself, in scope here, for a capture. A function already being applied in this chain contributes nothing more, its behavior being joined already.
-    fn apply(
-        &self,
-        atom: Atom,
-        arguments: Option<&[Atom]>,
-        context: &mut Context<'_>,
-        chain: &mut BTreeSet<FunctionId>,
-    ) -> LocalBehavior {
+    /// Applying `atom` to `arguments`, or to what nothing here knows where they are `None`: a known function contributes its summary and what applying each value it applies does ([`Composer::through`]), and a value handed to the function around is recorded with what each argument does.
+    fn apply(&self, atom: Atom, arguments: Option<&[Atom]>, scope: &mut Scope<'_>) -> Doing {
         match self.rebindings.resolve(atom) {
-            Atom::Function(function) => {
-                // The seed covers every live function and a verified module references only live functions, so a miss is a broken snapshot discipline, never a program property.
-                let summary = self
-                    .summaries
-                    .get(&function)
-                    .expect("a live callee has a summary");
-                if arguments.is_none() && !chain.insert(function) {
-                    return LocalBehavior::pure();
-                }
-                let params = &self
-                    .module
-                    .function(function)
-                    .expect("a live callee is defined")
-                    .params;
-                summary
+            Atom::Function(callee) => {
+                let call = Call { callee, arguments };
+                let body = &self.summary(callee).body;
+                let places = body
                     .applied
                     .iter()
-                    .fold(summary.behavior, |behavior, &value| {
-                        let handed = match params.iter().position(|&param| param == value) {
-                            Some(position) => match arguments {
-                                Some(arguments) => arguments
-                                    .get(position)
-                                    .map_or_else(LocalBehavior::unknown, |&argument| {
-                                        self.apply(argument, None, context, chain)
-                                    }),
-                                None => LocalBehavior::unknown(),
-                            },
-                            None => self.apply(Atom::Value(value), None, context, chain),
-                        };
-                        behavior.join(handed)
-                    })
+                    .map(|&value| Place { under: None, value });
+                self.joined(
+                    body.behavior,
+                    places,
+                    &call,
+                    &mut Met::default(),
+                    &mut HandedOn::default(),
+                    scope,
+                )
             }
-            Atom::Value(value) => context.apply(value),
-            Atom::Constant(_) => LocalBehavior::unknown(),
+            Atom::Value(value) if scope.holds(value) => {
+                // With no argument known the list is empty, and each past its end is unknown.
+                let handed = arguments
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|&argument| self.described(argument, scope))
+                    .collect();
+                scope.apply(value, handed)
+            }
+            Atom::Value(_) | Atom::Constant(_) => Doing::unknown(),
         }
+    }
+
+    /// What applying `argument` does, whatever it is applied to.
+    fn described(&self, argument: Atom, scope: &mut Scope<'_>) -> Rc<Doing> {
+        if let Some(described) = scope.described.get(&argument) {
+            return Rc::clone(described);
+        }
+        let doing = self.apply(argument, None, scope);
+        let described = scope.doings.shared(doing);
+        scope.described.insert(argument, Rc::clone(&described));
+        described
+    }
+
+    /// `behavior`, with what applying each of `places` does through `call`.
+    fn joined(
+        &self,
+        behavior: LocalBehavior,
+        places: impl Iterator<Item = Place>,
+        call: &Call<'_>,
+        met: &mut Met,
+        handed_on: &mut HandedOn,
+        scope: &mut Scope<'_>,
+    ) -> Doing {
+        let mut doing = Doing::only(behavior);
+        for place in places {
+            // One already met is joined already.
+            if met.places.insert(place) {
+                doing.join(&self.through(place, call, met, handed_on, scope));
+            }
+        }
+        doing
+    }
+
+    /// What applying the value at `place` does, through `call`: the argument the call hands, for a parameter of the callee, judged with what the callee applies it to; what the callee applies it to, for a parameter of that argument; and the captured value itself, in scope at the call, for a capture of either.
+    ///
+    /// `met` holds what is joined into one answer, and `handed_on` what is recorded already, so a recursion through what a call hands is followed once, and an argument handed to many values is read once.
+    fn through(
+        &self,
+        place: Place,
+        call: &Call<'_>,
+        met: &mut Met,
+        handed_on: &mut HandedOn,
+        scope: &mut Scope<'_>,
+    ) -> Doing {
+        let Place { under, value } = place;
+        let value = match under {
+            None => match self.stands_for(value, call) {
+                Some(Atom::Function(function)) => {
+                    let body = &self.summary(function).body;
+                    let places = body.applied.iter().map(|&applied| Place {
+                        under: Some(value),
+                        value: applied,
+                    });
+                    return self.joined(body.behavior, places, call, met, handed_on, scope);
+                }
+                Some(Atom::Value(value)) => value,
+                Some(Atom::Constant(_)) | None => return Doing::unknown(),
+            },
+            Some(applied) => match self.parameter(self.applied_as(applied, call), value) {
+                Some(position) => {
+                    let handed = self.summary(call.callee).handing[&applied].get(position);
+                    let Some(handed) = handed else {
+                        return Doing::unknown();
+                    };
+                    if !met.arguments.insert(Rc::as_ptr(handed)) {
+                        return Doing::default();
+                    }
+                    let places = handed
+                        .applied
+                        .iter()
+                        .map(|&value| Place { under: None, value });
+                    return self.joined(handed.behavior, places, call, met, handed_on, scope);
+                }
+                None => value,
+            },
+        };
+        if !scope.holds(value) {
+            return Doing::unknown();
+        }
+
+        // Read once however many answers name it, each argument an answer of its own.
+        if handed_on.places.insert(place) {
+            let applier = under.map_or(call.callee, |applied| self.applied_as(applied, call));
+            let mut arguments = Vec::new();
+            for argument in &self.summary(applier).handing[&place.value] {
+                let asked = (under, Rc::as_ptr(argument));
+                let read = match handed_on.arguments.get(&asked) {
+                    Some(read) => Rc::clone(read),
+                    None => {
+                        let places = argument.applied.iter().map(|&value| Place { under, value });
+                        let doing = self.joined(
+                            argument.behavior,
+                            places,
+                            call,
+                            &mut Met::default(),
+                            handed_on,
+                            scope,
+                        );
+                        let read = scope.doings.shared(doing);
+                        handed_on.arguments.insert(asked, Rc::clone(&read));
+                        read
+                    }
+                };
+                arguments.push(read);
+            }
+            return scope.apply(value, arguments);
+        }
+        Doing {
+            behavior: LocalBehavior::pure(),
+            applied: BTreeSet::from([value]),
+        }
+    }
+
+    /// What `value`, one the callee was handed, is at `call`: the argument for a parameter, and itself for a capture, or `None` where the call says nothing of it.
+    fn stands_for(&self, value: ValueId, call: &Call<'_>) -> Option<Atom> {
+        let atom = match self.parameter(call.callee, value) {
+            Some(position) => *call.arguments?.get(position)?,
+            None => Atom::Value(value),
+        };
+
+        Some(self.rebindings.resolve(atom))
+    }
+
+    /// The function `call` hands for `value`, which the callee was found to apply as one.
+    fn applied_as(&self, value: ValueId, call: &Call<'_>) -> FunctionId {
+        match self.stands_for(value, call) {
+            Some(Atom::Function(function)) => function,
+            Some(Atom::Value(_) | Atom::Constant(_)) | None => {
+                unreachable!("a place stands under a function the call hands")
+            }
+        }
+    }
+
+    /// The position of `value` among the parameters of `function`, or `None` for a capture.
+    fn parameter(&self, function: FunctionId, value: ValueId) -> Option<usize> {
+        self.parameters
+            .get(&value)
+            .filter(|(of, _)| *of == function)
+            .map(|&(_, position)| position)
+    }
+
+    /// The seed covers every live function and a verified module references only live functions, so a miss is a broken snapshot discipline, never a program property.
+    fn summary(&self, function: FunctionId) -> &Applying {
+        self.summaries
+            .get(&function)
+            .expect("a live callee has a summary")
     }
 }
 
@@ -274,7 +536,8 @@ pub fn droppable_functions(source: &Module) -> BTreeMap<FunctionId, Option<BTree
     summary
         .functions
         .iter()
-        .map(|(&id, Applying { behavior, applied })| {
+        .map(|(&id, Applying { body, .. })| {
+            let Doing { behavior, applied } = body;
             let observable = behavior.observable;
             let droppable = source.function(id).is_some_and(|function| function.total)
                 && !observable.host_effect
