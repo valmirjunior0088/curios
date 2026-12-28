@@ -10,24 +10,60 @@ use {
     curios_wonder::SETTLE,
     std::{
         fs,
-        io::{BufRead, BufReader, Read, Write},
+        io::{BufRead, BufReader, Write},
         os::unix::fs::symlink,
         path::Path,
-        process::{Child, ChildStdout, Command, Output, Stdio},
+        process::{Child, Command, Output, Stdio},
+        sync::mpsc,
         thread,
         time::Duration,
     },
 };
 
-/// Long enough that two notifications sent around one of these reach the analyst as two checks rather than one coalesced pair — which is what a test telling a save's answer from the edit behind it needs, since a coalesced pair is answered once.
+/// Long enough that the analyst, which gives a document [`SETTLE`] to arrive before it warms, has begun the warming check.
 ///
 /// Derived from the analyst's own settle rather than restated, so raising that figure cannot leave this one quietly too short. The multiple is slack for a loaded machine, not a second opinion about the cadence.
 const QUIET: Duration = SETTLE.saturating_mul(4);
 
-/// One side of the wire: frame a JSON-RPC message, and read one back.
+/// How long a message is waited for before the test gives up on it: past any check here, a compiler's first among them.
+const PATIENCE: Duration = Duration::from_secs(120);
+
+/// The notification that ends a session.
+const EXIT: &str = r#"{"jsonrpc":"2.0","method":"exit","params":null}"#;
+
+/// One side of the wire: frame a JSON-RPC message, and read one back. What the server sends is read on a thread of its own, so a message that never comes is waited for no longer than [`PATIENCE`].
 struct Editor {
     child: Child,
-    reader: BufReader<ChildStdout>,
+    messages: mpsc::Receiver<String>,
+}
+
+/// The next message on `stream`, or `None` where it has ended.
+fn framed(stream: &mut impl BufRead) -> Option<String> {
+    let mut length = None;
+    loop {
+        let mut line = String::new();
+        if stream.read_line(&mut line).expect("the stream is read") == 0 {
+            assert_eq!(length, None, "the stream ended inside a message");
+
+            return None;
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        if let Some(value) = line.strip_prefix("Content-Length:") {
+            length = Some(
+                value
+                    .trim()
+                    .parse::<usize>()
+                    .expect("the length is a number"),
+            );
+        }
+    }
+    let mut body = vec![0; length.expect("a Content-Length header")];
+    stream.read_exact(&mut body).expect("the stream is read");
+
+    Some(String::from_utf8(body).expect("the text is UTF-8"))
 }
 
 /// What a server that ended left: what it wrote after the last message read, and how it ended.
@@ -47,48 +83,46 @@ impl Editor {
             .stderr(Stdio::piped())
             .spawn()
             .expect("launch the server");
-        let reader = BufReader::new(child.stdout.take().expect("the command's stream is piped"));
+        let mut stream =
+            BufReader::new(child.stdout.take().expect("the command's stream is piped"));
+        let (sent, messages) = mpsc::channel();
+        thread::spawn(move || {
+            while let Some(message) = framed(&mut stream) {
+                // The test has ended.
+                if sent.send(message).is_err() {
+                    break;
+                }
+            }
+        });
 
-        Self { child, reader }
+        Self { child, messages }
     }
 
     fn send(&mut self, body: &str) {
+        self.send_at_once(&[body]);
+    }
+
+    /// Send `bodies` in one write, so that what comes between them is the server's doing and not the test's.
+    fn send_at_once(&mut self, bodies: &[&str]) {
+        let framed = bodies
+            .iter()
+            .map(|body| format!("Content-Length: {}\r\n\r\n{body}", body.len()))
+            .collect::<String>();
         let stdin = self
             .child
             .stdin
             .as_mut()
             .expect("the command's input is piped");
-        write!(stdin, "Content-Length: {}\r\n\r\n{body}", body.len())
+        stdin
+            .write_all(framed.as_bytes())
             .expect("the stream is written");
         stdin.flush().expect("the stream is flushed");
     }
 
     fn receive(&mut self) -> String {
-        let mut length = None;
-        loop {
-            let mut line = String::new();
-            self.reader
-                .read_line(&mut line)
-                .expect("the stream is read");
-            let line = line.trim_end();
-            if line.is_empty() {
-                break;
-            }
-            if let Some(value) = line.strip_prefix("Content-Length:") {
-                length = Some(
-                    value
-                        .trim()
-                        .parse::<usize>()
-                        .expect("the length is a number"),
-                );
-            }
-        }
-        let mut body = vec![0; length.expect("a Content-Length header")];
-        self.reader
-            .read_exact(&mut body)
-            .expect("the stream is read");
-
-        String::from_utf8(body).expect("the text is UTF-8")
+        self.messages
+            .recv_timeout(PATIENCE)
+            .expect("the server sends another message")
     }
 
     /// The response to the request `id`, whatever the server sent ahead of it.
@@ -113,23 +147,20 @@ impl Editor {
         }
     }
 
-    /// The answer to `method` asked of `params`, asked again while it is nothing: what a document's check leaves for a place to be answered from is left once its diagnostics are published, so a request sent on the publish may find nothing held yet.
+    /// The answer to `method` asked of `params`, which a check has left something to answer from: what it leaves is there once the [`REFRESH`] that closes its batch has come, and not as soon as its diagnostics are published.
     fn asked(&mut self, method: &str, params: &str) -> String {
-        for id in 100..300 {
-            self.send(&fill!(
-                r#"{"jsonrpc":"2.0","id":${id},"method":"${method}","params":${params}}"#,
-                id,
-                method,
-                params
-            ));
-            let answer = self.response(id);
-            if !answer.contains(r#""result":null"#) && !answer.contains(r#""result":[]"#) {
-                return answer;
-            }
-            thread::sleep(Duration::from_millis(25));
-        }
+        self.send(&fill!(
+            r#"{"jsonrpc":"2.0","id":100,"method":"${method}","params":${params}}"#,
+            method,
+            params
+        ));
+        let answer = self.response(100);
+        assert!(
+            !answer.contains(r#""result":null"#) && !answer.contains(r#""result":[]"#),
+            "{method} is answered from the check: {answer}"
+        );
 
-        panic!("{method} was never answered from a check")
+        answer
     }
 
     fn finish(mut self) -> Output {
@@ -142,10 +173,15 @@ impl Editor {
 
     /// Send `exit`, and read on to the server's end.
     fn exit(mut self) -> Left {
-        self.send(r#"{"jsonrpc":"2.0","method":"exit","params":null}"#);
+        self.send(EXIT);
+
+        self.left()
+    }
+
+    /// Read on to the server's end.
+    fn left(self) -> Left {
         // Read to the end rather than closing the pipe under the writer. A publish arriving after the read end is gone is a broken pipe, which the server reports as the session having failed — so dropping the reader here would make every test that left one in flight fail on the way out, for a reason that is the test's and not the server's.
-        let mut after = String::new();
-        self.reader.read_to_string(&mut after).ok();
+        let after = self.messages.iter().collect();
         let output = self
             .child
             .wait_with_output()
@@ -239,7 +275,7 @@ fn the_server_publishes_from_the_buffer_and_clears() {
     );
 }
 
-/// A save is answered from the disk as it stands, which may have moved under a file no editor holds since the last check read it: `helper.crs` is rewritten to a declaration that does not check while `scratch.crs`, which reads it, stays as it was, and the save that follows publishes the refusal. What proves it is what arrives ahead of the edit behind the save, which reads no helper: the refusal, where a save answered from the check before the disk moved leaves the edit's answer to arrive first.
+/// A save is answered from the disk as it stands, which may have moved under a file no editor holds since the last check read it: `helper.crs` is rewritten to a declaration that does not check while `scratch.crs`, which reads it, stays as it was, and the save that follows publishes the refusal.
 #[test]
 fn a_save_after_the_disk_moved_under_a_closed_file_is_answered_again() {
     let root = temporary("moved-under");
@@ -252,25 +288,22 @@ fn a_save_after_the_disk_moved_under_a_closed_file_is_answered_again() {
     let uri = format!("file://{}", root.join("scratch.crs").display());
 
     let mut editor = Editor::launch(&root);
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.send(REFRESHED);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper\n\n/std/print(/helper/word)\n"}}}"#, uri));
-    let opened = editor.receive();
+    let opened = editor.ahead_of(REFRESH).concat();
     assert!(opened.contains(r#""diagnostics":[]"#), "{opened}");
 
     write(&root, "helper.crs", "pub let word : /std/Str = 1;\n");
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didSave","params":{"textDocument":{"uri":"${uri}"}}}"#, uri));
-    thread::sleep(QUIET);
-
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"let m : /std/Nat = ?;\n/std/print(\"\")\n"}]}}"#, uri));
-    let ahead = editor.ahead_of("` expected");
+    let answered = editor.ahead_of(REFRESH);
     assert!(
-        ahead.iter().any(
+        answered.iter().any(
             |published| published.contains("helper.crs") && published.contains("type mismatch")
         ),
-        "the save was answered from the check before the disk moved: {ahead:?}"
+        "the save was answered from the check before the disk moved: {answered:?}"
     );
 
     let output = editor.finish();
@@ -281,7 +314,7 @@ fn a_save_after_the_disk_moved_under_a_closed_file_is_answered_again() {
     );
 }
 
-/// A client that watches files on request is asked to watch every module and manifest, and a change it reports is answered as a save is: `helper.crs` is rewritten to a declaration that does not check, with no save, and the watched change publishes the refusal. What proves it is what arrives ahead of the edit behind the change, which reads no helper: the refusal, where a change left unanswered leaves the edit's answer to arrive first. A client that states no such capability is asked for nothing, which every other test here holds, reading a publish where a registration would arrive.
+/// A client that watches files on request is asked to watch every module and manifest, and a change it reports is answered as a save is: `helper.crs` is rewritten to a declaration that does not check, with no save, and the watched change publishes the refusal. A client that states no such capability is asked for nothing, which every other test here holds, reading a publish where a registration would arrive.
 #[test]
 fn a_change_the_client_watched_on_disk_is_answered_as_a_save() {
     let root = temporary("watched");
@@ -295,7 +328,7 @@ fn a_change_the_client_watched_on_disk_is_answered_as_a_save() {
     let uri = format!("file://{}", root.join("scratch.crs").display());
 
     let mut editor = Editor::launch(&root);
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}}}"#);
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true},"semanticTokens":{"refreshSupport":true}}}}}"#);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
@@ -316,20 +349,17 @@ fn a_change_the_client_watched_on_disk_is_answered_as_a_save() {
     editor.send(&fill!(r#"{"jsonrpc":"2.0","id":${id},"result":null}"#, id));
 
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper\n\n/std/print(/helper/word)\n"}}}"#, uri));
-    let opened = editor.receive();
+    let opened = editor.ahead_of(REFRESH).concat();
     assert!(opened.contains(r#""diagnostics":[]"#), "{opened}");
 
     write(&root, "helper.crs", "pub let word : /std/Str = 1;\n");
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"uri":"${helper}","type":2}]}}"#, helper));
-    thread::sleep(QUIET);
-
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"let m : /std/Nat = ?;\n/std/print(\"\")\n"}]}}"#, uri));
-    let ahead = editor.ahead_of("` expected");
+    let answered = editor.ahead_of(REFRESH);
     assert!(
-        ahead.iter().any(
+        answered.iter().any(
             |published| published.contains("helper.crs") && published.contains("type mismatch")
         ),
-        "the watched change was left unanswered: {ahead:?}"
+        "the watched change was left unanswered: {answered:?}"
     );
 
     let output = editor.finish();
@@ -340,7 +370,7 @@ fn a_change_the_client_watched_on_disk_is_answered_as_a_save() {
     );
 }
 
-/// A refusal the last check published on a file no editor holds is cleared by the save after the file is fixed on disk, though the open document reads as it did — the case a skip asking whether the last check's reads still stand would miss, since a refused unit leaves no record of what it read. What proves it is what arrives ahead of the edit behind the save, which still reads the helper: the save clearing `helper.crs` and then answering for `scratch.crs`, where a save left unanswered leaves the edit to clear `helper.crs` alone.
+/// A refusal the last check published on a file no editor holds is cleared by the save after the file is fixed on disk, though the open document reads as it did — the case a skip asking whether the last check's reads still stand would miss, since a refused unit leaves no record of what it read.
 #[test]
 fn a_refusal_on_a_closed_file_fixed_on_disk_is_cleared_by_a_save() {
     let root = temporary("fixed-under");
@@ -353,12 +383,12 @@ fn a_refusal_on_a_closed_file_fixed_on_disk_is_cleared_by_a_save() {
     let uri = format!("file://{}", root.join("scratch.crs").display());
 
     let mut editor = Editor::launch(&root);
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.send(REFRESHED);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper\n\n/std/print(/helper/word)\n"}}}"#, uri));
-    let opened = editor.ahead_of(&uri);
+    let opened = editor.ahead_of(REFRESH);
     assert!(
         opened.iter().any(
             |published| published.contains("helper.crs") && published.contains("type mismatch")
@@ -368,17 +398,12 @@ fn a_refusal_on_a_closed_file_fixed_on_disk_is_cleared_by_a_save() {
 
     write(&root, "helper.crs", "pub let word : /std/Str = \"fine\";\n");
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didSave","params":{"textDocument":{"uri":"${uri}"}}}"#, uri));
-    thread::sleep(QUIET);
-
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"mod helper\n\nlet m : /std/Nat = ?;\n/std/print(/helper/word)\n"}]}}"#, uri));
-    let ahead = editor.ahead_of("` expected");
-    let cleared = ahead.iter().position(|published| {
-        published.contains("helper.crs") && published.contains(r#""diagnostics":[]"#)
-    });
-    let answered = ahead.iter().position(|published| published.contains(&uri));
+    let answered = editor.ahead_of(REFRESH);
     assert!(
-        matches!((cleared, answered), (Some(cleared), Some(answered)) if cleared < answered),
-        "the save left the refusal standing on a file fixed on disk: {ahead:?}"
+        answered.iter().any(|published| {
+            published.contains("helper.crs") && published.contains(r#""diagnostics":[]"#)
+        }),
+        "the save left the refusal standing on a file fixed on disk: {answered:?}"
     );
 
     let output = editor.finish();
@@ -389,7 +414,7 @@ fn a_refusal_on_a_closed_file_fixed_on_disk_is_cleared_by_a_save() {
     );
 }
 
-/// A save asks about every document the editor holds, not only the one saved: an edit to the library's `util.crs` takes away the name the open `app.crs` reads, which a check of `util.crs` alone does not say, and the save of `util.crs` publishes the refusal on `app.crs`. What proves it is what arrives ahead of the edit behind the save: the refusal, where a save that asked about `util.crs` alone leaves the edit's answer to arrive first.
+/// A save asks about every document the editor holds, not only the one saved: an edit to the library's `util.crs` takes away the name the open `app.crs` reads, which a check of `util.crs` alone does not say, and the save of `util.crs` publishes the refusal on `app.crs`.
 #[test]
 fn a_save_asks_about_every_open_document() {
     let root = project("every-open");
@@ -397,19 +422,19 @@ fn a_save_asks_about_every_open_document() {
     let util = format!("file://{}", root.join("util.crs").display());
 
     let mut editor = Editor::launch(&root);
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.send(REFRESHED);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${app}","languageId":"curios","version":1,"text":"/std/print(/app/util/word)\n"}}}"#, app));
-    let opened = editor.receive();
+    let opened = editor.ahead_of(REFRESH).concat();
     assert!(opened.contains(r#""diagnostics":[]"#), "{opened}");
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${util}","languageId":"curios","version":1,"text":"pub let word : /std/Str = \"placed\";\n"}}}"#, util));
-    let opened = editor.receive();
+    let opened = editor.ahead_of(REFRESH).concat();
     assert!(opened.contains(r#""diagnostics":[]"#), "{opened}");
 
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${util}","version":2},"contentChanges":[{"text":"pub let other : /std/Str = \"placed\";\n"}]}}"#, util));
-    let edited = editor.receive();
+    let edited = editor.ahead_of(REFRESH).concat();
     assert!(
         edited.contains(&util) && edited.contains(r#""diagnostics":[]"#),
         "{edited}"
@@ -421,15 +446,12 @@ fn a_save_asks_about_every_open_document() {
         "pub let other : /std/Str = \"placed\";\n",
     );
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didSave","params":{"textDocument":{"uri":"${util}"}}}"#, util));
-    thread::sleep(QUIET);
-
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${util}","version":3},"contentChanges":[{"text":"pub let other : /std/Str = ?;\n"}]}}"#, util));
-    let ahead = editor.ahead_of("` expected");
+    let answered = editor.ahead_of(REFRESH);
     assert!(
-        ahead
+        answered
             .iter()
             .any(|published| published.contains(&app) && published.contains("has no `word`")),
-        "the save left the open program answered from before its library moved: {ahead:?}"
+        "the save left the open program answered from before its library moved: {answered:?}"
     );
 
     let output = editor.finish();
@@ -440,59 +462,54 @@ fn a_save_asks_about_every_open_document() {
     );
 }
 
-/// A close is answered from the disk: what the editor showed of the text it discards goes, and a document that read that text is checked against the file. `util.crs` is closed once holding a type error and once holding another name for what `app.crs` reads, neither saved. What proves it is what arrives ahead of the edit behind each close, an empty list last for the document it asks about.
+/// A close is answered from the disk: what the editor showed of the text it discards goes, and a document that read that text is checked against the file. `util.crs` is closed once holding a type error and once holding another name for what `app.crs` reads, neither saved.
 #[test]
 fn a_close_is_answered_from_the_disk() {
     let root = project("closed");
     let app = format!("file://{}", root.join("app.crs").display());
     let util = format!("file://{}", root.join("util.crs").display());
     let program = "/std/print(/app/util/word)\n";
-    let goal = "let m : /std/Nat = ?;\n/std/print(/app/util/word)\n";
-    let cleared = |ahead: &[String], uri: &str| {
-        ahead
+    let cleared = |answered: &[String], uri: &str| {
+        answered
             .iter()
             .rfind(|published| published.contains(uri))
             .is_some_and(|published| published.contains(r#""diagnostics":[]"#))
     };
 
     let mut editor = Editor::launch(&root);
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.send(REFRESHED);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
     editor.send(&opened(&app, program));
-    let accepted = editor.receive();
+    let accepted = editor.ahead_of(REFRESH).concat();
     assert!(accepted.contains(r#""diagnostics":[]"#), "{accepted}");
 
     editor.send(&opened(&util, "pub let word : /std/Str = 1;\n"));
-    let refused = editor.receive();
+    let refused = editor.ahead_of(REFRESH).concat();
     assert!(
         refused.contains(&util) && refused.contains("type mismatch"),
         "{refused}"
     );
     editor.send(&closed(&util));
-    thread::sleep(QUIET);
-    editor.send(&edited(&app, goal));
-    let ahead = editor.ahead_of("` expected");
+    let answered = editor.ahead_of(REFRESH);
     assert!(
-        cleared(&ahead, &util),
-        "the close left the discarded text's refusal standing: {ahead:?}"
+        cleared(&answered, &util),
+        "the close left the discarded text's refusal standing: {answered:?}"
     );
 
     editor.send(&opened(&util, "pub let other : /std/Str = \"placed\";\n"));
-    editor.receive();
+    editor.ahead_of(REFRESH);
     editor.send(&edited(&app, program));
-    let unnamed = editor.receive();
+    let unnamed = editor.ahead_of(REFRESH).concat();
     assert!(
         unnamed.contains(&app) && unnamed.contains("has no `word`"),
         "{unnamed}"
     );
     editor.send(&closed(&util));
-    thread::sleep(QUIET);
-    editor.send(&edited(&app, goal));
-    let ahead = editor.ahead_of("` expected");
+    let answered = editor.ahead_of(REFRESH);
     assert!(
-        cleared(&ahead, &app),
-        "the close left the program answered from the discarded text: {ahead:?}"
+        cleared(&answered, &app),
+        "the close left the program answered from the discarded text: {answered:?}"
     );
 
     let output = editor.finish();
@@ -564,12 +581,12 @@ fn a_project_opened_through_a_link_is_answered_at_the_links_address() {
     let util = format!("{folder}/util.crs");
 
     let mut editor = Editor::launch(&root);
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":"${folder}","name":"app"}]}}"#, folder));
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"workspace":{"semanticTokens":{"refreshSupport":true}}},"workspaceFolders":[{"uri":"${folder}","name":"app"}]}}"#, folder));
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
     editor.send(&opened(&app, "/std/print(/app/util/word)\n"));
-    let published = editor.receive();
+    let published = editor.ahead_of(REFRESH).concat();
     assert!(
         published.contains(&app) && published.contains(r#""diagnostics":[]"#),
         "{published}"
@@ -755,12 +772,13 @@ fn a_reopened_document_is_published_again() {
     );
 
     let mut editor = Editor::launch(&root);
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.send(REFRESHED);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
     editor.send(&opening);
-    assert!(editor.receive().contains(r#""severity":3"#));
+    let published = editor.ahead_of(REFRESH).concat();
+    assert!(published.contains(r#""severity":3"#), "{published}");
 
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"${uri}"}}}"#, uri));
     // Nothing open is of the closed file's subject, so what was said of it is taken back.
@@ -768,22 +786,10 @@ fn a_reopened_document_is_published_again() {
     assert!(closed.contains(r#""diagnostics":[]"#), "{closed}");
 
     editor.send(&opening);
-    thread::sleep(QUIET);
-
-    // An edit behind the reopen, so a reopen that was wrongly skipped is this edit's answer arriving first rather than silence — a test whose failure is nothing published is one that hangs instead of failing.
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"let mm : /std/Nat = ?;\n/std/print(\"\")\n"}]}}"#, uri));
-
-    let republished = editor.receive();
+    let republished = editor.ahead_of(REFRESH).concat();
     assert!(
         republished.contains(r#""start":{"character":19,"line":0}"#),
         "{republished}"
-    );
-
-    // And the edit behind it is answered in its turn, which is what says the reopen's publish was the reopen's.
-    let edited = editor.receive();
-    assert!(
-        edited.contains(r#""start":{"character":20,"line":0}"#),
-        "{edited}"
     );
 
     let output = editor.finish();
@@ -1144,7 +1150,7 @@ fn the_server_answers_where_a_name_is_declared_and_what_a_document_declares() {
         r#"let one: /std/Str = /app/util/word;\nlet two: /std/Str = one;\n/std/print(two)\n"#;
 
     let mut editor = Editor::launch(&root);
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.send(REFRESHED);
     let capabilities = editor.receive();
     assert!(
         capabilities.contains(r#""definitionProvider":true"#)
@@ -1154,6 +1160,7 @@ fn the_server_answers_where_a_name_is_declared_and_what_a_document_declares() {
     );
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"${text}"}}}"#, uri, text));
+    editor.ahead_of(REFRESH);
 
     // `one`, used on the second line: declared on the first, in this document.
     let own = editor.asked(
@@ -1250,22 +1257,18 @@ fn a_place_is_answered_while_a_check_is_running() {
     let edited = r#"let zero: /std/Nat = ?;\n\nlet one: /std/Nat = 1;\nlet two: /std/Nat = one;\n/std/print(\"\")\n"#;
 
     let mut editor = Editor::launch(&root);
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.send(REFRESHED);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"${opened}"}}}"#, uri, opened));
-    // Asked until the open's check has left something, which also reads past its publish.
-    editor.asked(
-        "textDocument/definition",
-        &fill!(
-            r#"{"textDocument":{"uri":"${uri}"},"position":{"line":1,"character":21}}"#,
-            uri
-        ),
-    );
+    // The open's check has left what a place is answered from.
+    editor.ahead_of(REFRESH);
 
-    // The edit starts a check, two lines above what is asked about; the request follows it immediately.
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"${edited}"}]}}"#, uri, edited));
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"${uri}"},"position":{"line":3,"character":21}}}"#, uri));
+    // The edit starts a check, two lines above what is asked about; the request follows it in the same write.
+    editor.send_at_once(&[
+        &fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"${edited}"}]}}"#, uri, edited),
+        &fill!(r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"${uri}"},"position":{"line":3,"character":21}}}"#, uri),
+    ]);
 
     let first = editor.receive();
     let second = editor.receive();
@@ -1302,9 +1305,11 @@ fn formatting_is_answered_while_a_check_is_running() {
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
-    // The edit starts a check; the request follows it immediately.
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"let   m : /std/Nat = ?;\n/std/print(\"\")\n"}}}"#, uri));
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/formatting","params":{"textDocument":{"uri":"${uri}"},"options":{"tabSize":4,"insertSpaces":true}}}"#, uri));
+    // The edit starts a check; the request follows it in the same write.
+    editor.send_at_once(&[
+        &fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"let   m : /std/Nat = ?;\n/std/print(\"\")\n"}}}"#, uri),
+        &fill!(r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/formatting","params":{"textDocument":{"uri":"${uri}"},"options":{"tabSize":4,"insertSpaces":true}}}"#, uri),
+    ]);
 
     let first = editor.receive();
     let second = editor.receive();
@@ -1568,9 +1573,12 @@ fn an_exit_leaves_the_check_in_hand() {
     editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
-    editor.send(&opened(&uri, &text));
-    editor.send(r#"{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}"#);
-    let left = editor.exit();
+    editor.send_at_once(&[
+        &opened(&uri, &text),
+        r#"{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}"#,
+        EXIT,
+    ]);
+    let left = editor.left();
 
     assert_eq!(left.output.status.code(), Some(0));
     assert!(left.after.contains(r#""id":2"#), "{}", left.after);
@@ -1591,11 +1599,7 @@ fn a_closed_stream_is_answered_to_its_end() {
     editor.send(&opened(&uri, "let m: /std/Str = 1;\n/std/print(\"\")\n"));
     drop(editor.child.stdin.take());
 
-    let mut told = String::new();
-    editor
-        .reader
-        .read_to_string(&mut told)
-        .expect("the stream is read");
+    let told = editor.messages.iter().collect::<String>();
     let output = editor
         .child
         .wait_with_output()

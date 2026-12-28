@@ -11,10 +11,10 @@ use {
         io::{BufRead, BufReader, Read, Write},
         os::unix::{self, ffi::OsStrExt},
         path::Path,
-        process::{Child, Command, Stdio},
+        process::{Child, Command, ExitStatus, Stdio},
         sync::mpsc,
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     },
 };
 
@@ -431,6 +431,19 @@ let entry() -> Io({}) =>
 entry()
 "#;
 
+/// How `child` ended, `key` pressed on `near` again every tenth of a second until it has: two presses are one signal to a process that has had no processor between them.
+fn pressed_until_ended(near: &mut fs::File, child: &mut Child, key: &[u8]) -> ExitStatus {
+    for _ in 0..100 {
+        thread::sleep(Duration::from_millis(100));
+        if let Some(status) = child.try_wait().expect("the child is waited on") {
+            return status;
+        }
+        near.write_all(key).expect("the terminal sends it");
+    }
+
+    ended_within(child, Duration::ZERO)
+}
+
 // The key that interrupts ends a program that took its terminal as it ends any, and the terminal is given back: a program that waits for keys at once, though a paste whose end was lost has it read every key as text; and one that computes, which holds the terminal to release and never waits, by the second. The key that quits ends one at once.
 #[test]
 fn a_key_that_interrupts_ends_a_program_that_took_its_terminal() {
@@ -469,7 +482,10 @@ fn a_key_that_interrupts_ends_a_program_that_took_its_terminal() {
                 }
                 near.write_all(piece).expect("the terminal sends it");
             }
-            let status = ended_within(&mut child, Duration::from_secs(10));
+            let status = match program == COMPUTES {
+                true => pressed_until_ended(&mut near, &mut child, b"\x03"),
+                false => ended_within(&mut child, Duration::from_secs(10)),
+            };
             assert_eq!(
                 unix::process::ExitStatusExt::signal(&status),
                 Some(signal),
@@ -570,6 +586,34 @@ let entry() -> Io({}) =>
 entry()
 "#;
 
+/// Wait until `program` has come to wait for a child that talks to its user, whose the keys are from then on. The host catches the key that quits once it has listed the child, and nothing else in these programs does.
+///
+/// Linux says in `/proc` which signals another process catches. macOS has no `/proc`, so there the program is given a tenth of a second.
+fn waits_for_its_child(program: &Child) {
+    if !cfg!(target_os = "linux") {
+        thread::sleep(Duration::from_millis(100));
+
+        return;
+    }
+
+    let quits = 1u64 << (3 - 1);
+    let catches = || {
+        let told = fs::read_to_string(format!("/proc/{}/status", program.id()))
+            .expect("the system tells of the program");
+        let caught = told
+            .lines()
+            .find_map(|line| line.strip_prefix("SigCgt:"))
+            .expect("the system says what the program catches");
+
+        u64::from_str_radix(caught.trim(), 16).expect("a bit for each signal") & quits != 0
+    };
+    let given_up = Instant::now() + Duration::from_secs(10);
+    while !catches() {
+        assert!(Instant::now() < given_up, "the program waits for no child");
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
 // While a program waits for a child that talks to its user, or writes to one, the keys that interrupt and quit are the child's: one that answers a key, by going on or by exiting, has the program go on, and one that a key ends ends the program by the same signal, its releases run and nothing after. They are the program's where it runs a child beside what it does, where it only reads the child's output, where the child takes nothing from the user, and where it holds the terminal itself.
 #[test]
 fn a_key_pressed_while_a_program_waits_for_a_child_is_the_childs() {
@@ -578,18 +622,20 @@ fn a_key_pressed_while_a_program_waits_for_a_child_is_the_childs() {
     }
 
     const GOES_ON: &str = "ready,goes on|released|over|";
-    let answers = "trap 'printf heard,' INT; printf ready,; sleep 60; printf done,";
+    // A key may reach the shell ahead of what it waits by, so it is waited for until the trap has run.
+    let answers = "trap 'printf heard,; heard=1' INT; printf ready,; until [ $heard ]; do sleep 1; done; printf done,";
     // A shell that waits for nothing runs its trap at once, so its end follows the key as closely as a child's can.
     let exits = "trap 'exit 0' INT; printf ready,; while :; do :; done";
-    let ends = "printf ready,; exec sleep 60";
+    // It says so itself: a shell that said it could lose a key ahead of what it runs next, which Bash does the one that quits.
+    let ends = "exec cat ready -";
     let ignores = "trap '' INT; printf ready,; exec sleep 60";
     // What the child writes to the terminal reaches it where its output is the program's.
     let logs = "trap '' INT; printf ready, > /dev/tty; exec sleep 60";
     // It ends by the key a while after it, so its output ends with nothing else to wake the program.
     let late = "trap 'sleep 0.2; trap - INT; kill -INT $$' INT; printf ready, > /dev/tty; while :; do sleep 1; done";
     // A pager is handed its text through a pipe, and while it has not read it all the program waits on that pipe.
-    let read = "cat > /dev/null; trap 'printf heard,' INT; printf ready,; sleep 60; printf done,";
-    let unread = "trap 'printf heard,' INT; printf ready,; sleep 60; cat > /dev/null; printf done,";
+    let read = "cat > /dev/null; trap 'printf heard,; heard=1' INT; printf ready,; until [ $heard ]; do sleep 1; done; printf done,";
+    let unread = "trap 'printf heard,; heard=1' INT; printf ready,; until [ $heard ]; do sleep 1; done; cat > /dev/null; printf done,";
     for (runs, child, key, times, signal, written) in [
         (
             "waited",
@@ -634,14 +680,19 @@ fn a_key_pressed_while_a_program_waits_for_a_child_is_the_childs() {
             &root,
             &RUNS_A_CHILD.replace("CHILD", child).replace("RUNS", runs),
         );
+        fs::write(root.join("ready"), "ready,").expect("the child's text is written");
         for _ in 0..times {
             let (mut near, _held, mut started) = started_on_a_terminal(
                 "run::a_key_pressed_while_a_program_waits_for_a_child_is_the_childs",
                 &root,
             );
             let mut shown = read_until(&near, b"ready,");
-            // The program has the child to wait for once it has started it, and the child writes at once.
-            thread::sleep(Duration::from_millis(100));
+            match ["waited", "fed", "busy"].contains(&runs) {
+                // One that feeds its child waits for it first on the pipe, and may still have the wait for its end to come.
+                true => waits_for_its_child(&started),
+                // The key is the program's wherever it finds it.
+                false => thread::sleep(Duration::from_millis(100)),
+            }
             near.write_all(key).expect("the terminal sends it");
             let status = ended_within(&mut started, Duration::from_secs(10));
             let last = written.rfind(['|']).map_or(0, |end| {

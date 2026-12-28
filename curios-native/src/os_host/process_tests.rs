@@ -50,17 +50,10 @@ fn a_piped_child_stream_is_filed_non_blocking() {
         Ok(Some(Box::from(*b"abc")))
     );
 
-    // `cat` ends only once it has read the end of its own input, so the end of its output may arrive a few reads late as `WouldBlock`.
+    // `cat` ends only once it has read the end of its own input, so the end of its output is waited for.
     host.handle_close(stdin);
-    let mut outcome = host.handle_read(stdout.clone(), 8).come(&host);
-    for _ in 0..100 {
-        if outcome != Err(Failure::WouldBlock) {
-            break;
-        }
-        thread::sleep(Duration::from_millis(10));
-        outcome = host.handle_read(stdout.clone(), 8).come(&host);
-    }
-    assert_eq!(outcome, Ok(None));
+    assert!(awaited(&host, &stdout, true, false));
+    assert_eq!(host.handle_read(stdout.clone(), 8).come(&host), Ok(None));
 
     assert!(awaited(&host, &child, true, false));
     assert_eq!(host.proc_wait(child), Ok(ChildExit::Code(0)));
@@ -138,7 +131,7 @@ fn a_drain_that_fails_is_answered_once_and_drops_what_was_held() {
         stderr: None,
     } = host
         .proc_spawn(
-            vec![Box::from(*b"/bin/sleep"), Box::from(*b"0.2")],
+            vec![Box::from(*b"/bin/sleep"), Box::from(*b"60")],
             None,
             vec![],
             StdioMode::Pipe,
@@ -157,8 +150,12 @@ fn a_drain_that_fails_is_answered_once_and_drops_what_was_held() {
         Err(Failure::WouldBlock)
     );
     assert_eq!(host.handle_flush(stdin.clone()), Err(Failure::WouldBlock));
+    assert_eq!(host.proc_kill(child.clone()), Ok(()));
     assert!(awaited(&host, &child, true, false));
-    assert_eq!(host.proc_wait(child), Ok(ChildExit::Code(0)));
+    assert_eq!(
+        host.proc_wait(child),
+        Ok(ChildExit::Signal(NonZeroU32::new(9).unwrap()))
+    );
 
     assert_eq!(host.handle_flush(stdin.clone()), Err(Failure::BrokenPipe));
     assert_eq!(host.handle_flush(stdin.clone()), Ok(()));
