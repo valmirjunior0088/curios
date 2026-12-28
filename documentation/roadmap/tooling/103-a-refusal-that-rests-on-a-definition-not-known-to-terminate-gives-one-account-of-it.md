@@ -1,19 +1,14 @@
 # A refusal that rests on a definition not known to terminate gives one account of it
 
-**A bug.** A recursion not shown to end stands for itself in every judgment, so a refusal that comes to a stop at one is about that recursion, and what the program is told of it depends on which refusal met it. A bound is told a value it fails at, and a match an arm to write, and neither names the recursion. A mismatch names it, and says why it is not shown to end only inside the recursion's own declaration. The same holds of a definition a goal is written in, which nothing unfolds either.
+**A bug.** A recursion not shown to end stands for itself in every judgment, so a refusal that comes to a stop at one is about that recursion, and says so in one account. Why the recursion is not shown to end it says inside the recursion's own declaration alone, and a refusal in a later one leaves its author to find the call that keeps it from being shown.
 
-**Its next step is a delivery**, stages 4 and 5, in the elaborator. No verdict moves. Stage 1 was of the steps to a loop from the proof or the type that reached it, which no refusal lists any longer: a proof or a type may name a loop ([A recursion not shown to end answers a type that has a value](../../design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md)).
+**Its next step is a delivery**, stage 5, in the elaborator. No verdict moves. Stage 1 was of the steps to a loop from the proof or the type that reached it, which no refusal lists any longer: a proof or a type may name a loop ([A recursion not shown to end answers a type that has a value](../../design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md)).
 
 ## What is wrong today
 
 Seen on 2026-12-28 by `check`, with the compiler built from `9ca62c6072`, over `let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;`, which is not shown to end, `let past(n: Nat) -> Nat => g(n) + 1;`, `let need(n: Nat, @_: Holds(n < 3)) -> Nat => n;`, and `Vect` indexed by its length.
 
-- **A bound names a value, and not the recursion.** `need(g(0))` is refused with "the search finds it failing at `g(0) = 3`", where `g(0)` reads as `0` to whoever wrote it, and so are `need(past(0))` and `prove()` at `Holds(g(0) < 3)`. Inside the recursion's own declaration it is told as sure: with `let h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], g(0)) end;` and `let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end;`, "it fails at `g(0) = 3`", in either order of the two, since `confirmed` (`curios-elab/src/entailment/report.rs`) reads the local a member stands under as a variable a program may give any value.
 - **A mismatch in a later declaration does not say why.** It says that `g` "is not shown to end, so nothing unfolds it", and not which call keeps it from being shown, which is what its author changes.
-- **A missing arm does not name it.** `match v | nil() => 0 end` at `v: Vect(g(0))` is refused as "its indices are not provably impossible at the scrutinee's", with the advice to write the arm.
-- **A witness wanted at a type that stands for itself does not name it.** `x == x` at `x: T(0)`, over `let T(n: Nat) -> Type => T(n);`, is refused with "no witness", wanted `Eql(T(0))`, and nothing of why `T(0)` is no type a witness is declared at.
-- **A bound does not name a definition holding a goal.** With `let held(n: Nat) -> Nat => ?;`, `need(held(a))` is told "the search finds it failing at `held(a) = 3`". Control: a mismatch over `held(a)` names `held`.
-- **The advice of a bound may be one already taken.** `match g(0) < 3 | true => need(g(0)) | false => 0 end` is refused with the advice to guard the call with `g(0) < 3`: an arm on a term that names no local records nothing. Controls: over `g(x)` for a parameter it is accepted, and so is `checked(g(0))`, `checked` a function of a number that makes the test. That the arm records nothing is a finding of soundness; that the report advises it is this specification's.
 
 ## How peers answer it
 
@@ -40,7 +35,6 @@ Seen on 2026-12-28 by `check`, with the compiler built from `9ca62c6072`, over `
 
 ## Stages
 
-4. **A bound, a missing arm and a missing witness say what they stopped at.** Check: `need(g(0))`, `need(past(0))`, `prove()` and the bound inside the declaration name `g` and no value; `need(x + g(0))` names both; a bound over a parameter still names the value it fails at, and as sure; the bound under its own guard is advised the function that works, and that program is accepted; with `let k = g(0);`, the bound on `k` names `g` too; `Vect(g(0))` names `g`, and `Vect(n)` nothing; `Eql(T(0))` names `T`, and `Eql` at a type with no witness nothing.
 5. **A later declaration says why.** Check: each mismatch and bound over `g` in a later declaration shows the call that goes round; the same report from a compile over a baseline that keeps `g`, from a record a cabinet held and from a whole compile; a loop of another unit is named with no reason.
 
 ## Verification and retirement

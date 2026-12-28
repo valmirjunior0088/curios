@@ -19,8 +19,8 @@ pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments
 use {
     super::{
         ArgumentSlot, BoundAt, Callee, Context, Derivable, EmbeddingDiagnosis, Error, HeldFrames,
-        Joining, LiftEdges, Mode, Need, Occurrence, Offer, OpenKey, Outcome, ParkedWork, Passage,
-        Reported, Reporting, ShapeDiagnosis, Witness, attempt_discharge, called_at,
+        Joining, LiftEdges, Look, Mode, Need, Occurrence, Offer, OpenKey, Outcome, ParkedWork,
+        Passage, Reported, Reporting, ShapeDiagnosis, Stop, Witness, attempt_discharge, called_at,
         convert_outcome, declared, derives, differ, elaborate, normalize, normalize_whole, pending,
         reduce_with, resolved_for_display, zonk_solved_term_metas,
     },
@@ -143,7 +143,17 @@ pub fn no_witness_error(
                 (None, keyed) => (wanted, keyed),
             };
             let derivable = diagnose_derivation(reporting, &goal, module.as_ref());
-            Error::no_witness(wanted, keyed, callee, role, need, shape, open).derivable(derivable)
+            let stop = stop_of_key(reporting, &goal);
+            let stopped = stop.map(|stop| Box::new(stop.told(reporting, &[&wanted])));
+            let report = Error::no_witness(wanted, keyed, callee, role, need, shape, open)
+                .derivable(derivable);
+            match stopped {
+                Some(stopped) => Error::Stopped {
+                    stopped,
+                    error: Box::new(report),
+                },
+                None => report,
+            }
         },
     )
 }
@@ -281,6 +291,19 @@ fn keyed_goal(context: &mut Reporting, goal: &Term) -> Option<Term> {
     }
 
     Some(Term::struct_type_at(concept, universes, read))
+}
+
+/// What a parameter `goal`'s key reads comes to a stop at, where one does: no witness is declared at a type that stands for itself.
+fn stop_of_key(context: &mut Context, goal: &Term) -> Option<Stop> {
+    let goal = reduce_with(context, goal).ok()?;
+    let (concept, _, params) = as_concept_app(context, &goal)?;
+    let read = keyed(context, &concept, &params)
+        .into_iter()
+        .map(|(_, param)| param.clone())
+        .collect::<Vec<_>>();
+    let mut look = Look::new(context);
+
+    read.iter().find_map(|param| look.of(param))
 }
 
 /// When `goal`'s key holds an argument nothing inferred and a witness of its concept agrees with the key at every argument that is known, the half of its report that names the argument: the reader owes the argument, which would key the witness, and not a witness, which stands already. A key no witness agrees with misses for the ordinary reason. Error-path only; a diagnosis that cannot be computed is simply absent.

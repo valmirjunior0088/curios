@@ -298,6 +298,31 @@ fn a_missing_arm_is_told_of_the_recursion_its_index_waits_on() {
     untold(&program("n"), "missing arm");
 }
 
+/// A witness wanted at a type that stands for itself is told of the type's recursion, and one wanted at a type that merely has none is not.
+#[test]
+fn a_missing_witness_is_told_of_the_recursion_its_type_waits_on() {
+    let program = |type_: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            let T(n: Nat) -> Type => T(n);
+            let used(x: ${type_}) -> Bool => x == x;
+            /std/print("unreachable")
+            "#,
+            type_,
+        )
+    };
+
+    told(
+        &program("T(0)"),
+        &[
+            "no witness",
+            "`T` is not shown to end, so nothing unfolds it",
+        ],
+    );
+    untold(&program("(Nat) -> Nat"), "no witness");
+}
+
 /// What comes off both sides of a refused comparison stopped neither, two sums that add the call alike or two lists that open or close with it, and what the constructors of a side answer for did not: a successor is no nought and an element no end, whatever the call is worth, and two lists whose first elements are apart are apart whatever follows. None is told of a recursion. Two calls at other arguments, or one an operation reads and does not add, may be one at some value, and are.
 #[test]
 fn a_call_both_sides_add_alike_is_not_told_of() {
