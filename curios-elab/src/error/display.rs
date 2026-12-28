@@ -2925,7 +2925,7 @@ impl Displayed<'_> {
                 f.stating("a type and a definition or a witness may not, and neither may types of two kinds");
             }
             // Erasure's words for the same cycle (`curios-erase`'s `EvaluationCycle`), so the rule reads alike whichever stage meets it first.
-            Error::EvaluationCycle { members } => {
+            Error::EvaluationCycle { members, filled } => {
                 f.text("evaluation cycle");
                 let quoted = members
                     .iter()
@@ -2947,6 +2947,12 @@ impl Displayed<'_> {
                         f.stating("values may mention one another only under a lambda");
                         f.stating("there each is computed the first time it is read");
                     }
+                }
+                if let Some(named) = filled {
+                    let named = spelling.symbol(named);
+                    f.stating(format_args!(
+                        "`{named}` is named by what the compiler filled in, not by what is written: give `{named}` a parameter"
+                    ));
                 }
             }
             Error::IndexedByItsGroup { name, member } => {

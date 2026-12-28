@@ -373,6 +373,55 @@ fn a_type_or_a_proof_that_evaluates_itself_is_refused_by_elaboration() {
     }
 }
 
+/// A type that only what the compiler filled in names is refused with what names it and the way out: by an argument left out, by the annotation of a `let`, and as one of two types. With a parameter it is accepted. Where the text holds the cycle, whatever is filled in beside it, the report says nothing of either.
+#[test]
+fn a_type_named_only_by_what_is_filled_in_is_refused_with_the_way_out() {
+    let program = |declared: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List}
+            let hold(@A: Type, _x: A) -> Type => Nat;
+            ${declared}
+            /std/print("held")
+            "#,
+            declared
+        )
+    };
+
+    for declared in [
+        "let T: Type = hold(val); let val(a: T) -> T => val(a);",
+        "let T: Type = let _f = (x: T) => x; Nat;",
+        "let T: Type = hold(val); let U: Type = T; let val(a: U) -> U => val(a);",
+    ] {
+        let report = error(&program(declared));
+        assert!(
+            report.contains("evaluation cycle")
+                && report.contains(
+                    "`T` is named by what the compiler filled in, not by what is written: give `T` a parameter"
+                ),
+            "`{declared}`:\n{report}"
+        );
+    }
+    for declared in [
+        "let T: Type = T;",
+        "let T: Type = hold(@List(T), []);",
+        "let T: Type = {hold(val), T}; let val(a: T) -> T => val(a);",
+    ] {
+        let report = error(&program(declared));
+        assert!(
+            report.contains("`T` evaluates itself") && !report.contains("filled in"),
+            "`{declared}`:\n{report}"
+        );
+    }
+
+    for parameter in [
+        "let T(_n: Nat) -> Type => hold(val); let val(a: T(0)) -> T(0) => val(a);",
+        "let T(_n: Nat) -> Type => hold(val); let U: Type = T(0); let val(a: U) -> U => val(a);",
+    ] {
+        assert_eq!(run(&program(parameter)), b"held", "`{parameter}`");
+    }
+}
+
 // The function that applies its argument is one, called twice, and only one of the calls hands it a lambda that reads the value: each call is read at its own argument, whichever is written first.
 #[test]
 fn a_value_read_through_either_call_of_one_function_is_refused() {

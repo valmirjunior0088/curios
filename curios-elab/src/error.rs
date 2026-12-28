@@ -1784,7 +1784,10 @@ macro_rules! parts {
                 binder: _,
             }
             | Self::HiddenMemberWithoutSlot { written: _ }
-            | Self::EvaluationCycle { members: _ }
+            | Self::EvaluationCycle {
+                members: _,
+                filled: _,
+            }
             | Self::IndexedByItsGroup { name: _, member: _ }
             | Self::TypeNeedsItsRecursion {
                 member: _,
@@ -2374,6 +2377,8 @@ pub enum Error {
     /// Members of a recursion that evaluate one another as they are initialized, each read outside a lambda, a type or a proof among them (`Settling`). It is the evaluation cycle erasure refuses of the values it computes (`curios-erase`'s `EvaluationCycle`), so the refusal says that, in erasure's words and at the read, rather than that a member is not shown to end.
     EvaluationCycle {
         members: Vec<Global>,
+        /// The member that only what elaboration filled in names, as the type of an argument left out does, where the text by itself holds no cycle: a reader finds it named nowhere, so the refusal says what names it, and that a parameter on it is the way out.
+        filled: Option<Global>,
     },
     /// A family's parameter or index, or a record's or a concept's parameter, that names `member`, declared in the same group as `name`. Positivity walks no index binder type, which is sound only because nothing a declaration's own group declares stands there, and a family indexed by a family it is declared with is induction-induction, which no decision admits.
     IndexedByItsGroup {
@@ -4195,7 +4200,7 @@ impl Error {
             .into_iter()
             .collect(),
             // Of several, the words name each and the place is the first one's, as erasure tells them.
-            Self::EvaluationCycle { members } => match members.as_slice() {
+            Self::EvaluationCycle { members, .. } => match members.as_slice() {
                 [name] => note(
                     Anchors::label(anchors, name),
                     format!("`{}` is declared here", spelling.symbol(name)),

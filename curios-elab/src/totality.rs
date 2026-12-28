@@ -13,11 +13,12 @@ use {
         zonk_solved_term_metas,
     },
     curios_analysis::{Graded, codomain, graded},
-    curios_common::strongly_connected,
+    curios_common::{recurse, strongly_connected},
     curios_core::{
-        Bound, Definition, Enter, Extent, Free, Global, Item, MetavarId, RecGroup, RecMember,
-        Subterm, Term, Totality,
+        Bound, Definition, Enter, Extent, Free, Global, Instance, Item, MetavarId, RecGroup,
+        RecMember, Subterm, Term, Totality,
     },
+    curios_surface::{Lowered, Node, Transient},
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };
@@ -186,6 +187,8 @@ pub struct Settling {
     /// Each member's signature over the names.
     pub types: Vec<Term>,
     pub slots: Vec<MetavarId>,
+    /// Each member's body as it is written, which tells a member the text names from one that only what elaboration filled in does ([`Settling::filled_in`]).
+    pub written: Vec<Lowered>,
 }
 
 impl Settling {
@@ -285,6 +288,7 @@ impl Settling {
                 let members = component.iter().map(|member| self.declared[*member]);
                 return Err(Error::EvaluationCycle {
                     members: members.collect(),
+                    filled: self.filled_in(context, &component, &reads),
                 }
                 .at_opt(at));
             }
@@ -317,6 +321,72 @@ impl Settling {
         );
 
         reads
+    }
+
+    /// Of the members of `component`, which `reads` has evaluate one another, the first named where no text names it: what a parameter takes out of the cycle, a member that takes one being a function, whose body is read by nothing here. `None` where the text holds a cycle of its own, which is then what is to be mended, and of a witness, which takes no parameter for the asking.
+    fn filled_in(
+        &self,
+        context: &Context,
+        component: &[usize],
+        reads: &[BTreeMap<usize, Option<Extent>>],
+    ) -> Option<Global> {
+        let written = component
+            .iter()
+            .map(|&member| {
+                let mut named = BTreeSet::new();
+                self.name_at_once(&self.written[member], &mut HashSet::new(), &mut named);
+                named.retain(|named| component.contains(named));
+
+                (member, named)
+            })
+            .collect::<BTreeMap<_, _>>();
+        let cycles = strongly_connected(component.iter().copied(), |member| {
+            written[&member].iter().copied()
+        });
+        if cycles
+            .iter()
+            .any(|cycle| cycle.len() > 1 || written[&cycle[0]].contains(&cycle[0]))
+        {
+            return None;
+        }
+
+        component
+            .iter()
+            .flat_map(|member| {
+                let named = &written[member];
+                reads[*member]
+                    .keys()
+                    .filter(move |read| !named.contains(*read))
+            })
+            .filter(|read| component.contains(read))
+            .map(|read| self.declared[*read])
+            .find(|name| !context.is_witness_declaration(name))
+    }
+
+    /// Keep in `named` the members `body`, a member's as it is written, names outside a lambda: [`Self::read_at_once`] of the text. A node `walked` holds is read once.
+    fn name_at_once(
+        &self,
+        body: &Lowered,
+        walked: &mut HashSet<usize>,
+        named: &mut BTreeSet<usize>,
+    ) {
+        if !walked.insert(body.identity()) {
+            return;
+        }
+        match &**body {
+            Node::Core(Subterm::Func(_)) => return,
+            Node::Core(Subterm::Instance(Instance { name, .. }))
+            | Node::Transient(Transient::Name(name)) => {
+                named.extend(self.declared.iter().position(|declared| declared == name));
+            }
+            _ => {}
+        }
+        recurse(|| {
+            body.any_child_term(&mut |child| {
+                self.name_at_once(child, walked, named);
+                false
+            })
+        });
     }
 
     /// The group the members close to over `bodies`, each as it stands now.

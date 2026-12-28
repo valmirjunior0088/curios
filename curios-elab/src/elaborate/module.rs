@@ -567,6 +567,7 @@ fn elaborate_module_let(
                 names: vec![own],
                 types: vec![type_.clone()],
                 slots: vec![slot],
+                written: vec![def.body.clone()],
             };
             context.within_group(vec![(def.name, own)], |context| {
                 let body = check(context, &def.body, type_.clone())?;
@@ -1517,6 +1518,7 @@ fn elaborate_members(
         names: locals.to_vec(),
         types: types.clone(),
         slots,
+        written: defs.iter().map(|def| def.body.clone()).collect(),
     };
 
     let mut bodies = Vec::with_capacity(defs.len());
