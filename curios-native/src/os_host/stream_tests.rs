@@ -465,6 +465,35 @@ fn a_run_asked_to_end_waits_for_a_reply_that_is_there() {
     assert!(host.later(there()).is_ok());
 }
 
+/// A wait interrupted, or that the system had nothing to give for, is asked again until it is answered, past its deadline too, and a refusal of any other kind is the wait's own.
+#[test]
+fn a_wait_the_system_could_not_make_at_that_moment_is_asked_again() {
+    use rustix::io::Errno;
+
+    for deadline in [None, Some(std::time::Instant::now())] {
+        let asked = |answers: &[Result<(), Errno>]| {
+            let mut left = answers.iter().copied();
+            let outcome = retried(deadline, |_| left.next().expect("it is answered by then"));
+
+            (outcome, left.count())
+        };
+
+        assert_eq!(
+            asked(&[
+                Err(Errno::AGAIN),
+                Err(Errno::INTR),
+                Err(Errno::AGAIN),
+                Ok(())
+            ]),
+            (Ok(()), 0)
+        );
+        assert_eq!(
+            asked(&[Err(Errno::AGAIN), Err(Errno::INVAL), Ok(())]),
+            (Err(Errno::INVAL), 1)
+        );
+    }
+}
+
 /// A write takes the whole of its message, and a file, which the disk answers, has it all once the write answers.
 #[test]
 fn a_write_takes_the_whole_of_its_message() {

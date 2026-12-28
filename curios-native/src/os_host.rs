@@ -660,7 +660,10 @@ fn polled_all(
         .any(|poll| poll.revents().contains(PollFlags::NVAL)))
 }
 
-/// Run `wait` for what is left until `deadline`, and again after each interruption.
+/// How long a wait the system had nothing to give is put off before it is asked again.
+const SHORT: std::time::Duration = std::time::Duration::from_millis(1);
+
+/// Run `wait` for what is left until `deadline`, and again after each interruption, and a moment after each time the system had nothing to give for it, as macOS answers where it is short of memory: neither says anything of what is waited for, so a wait past its deadline is asked again too.
 fn retried(
     deadline: Option<std::time::Instant>,
     mut wait: impl FnMut(Option<&Timespec>) -> Result<(), rustix::io::Errno>,
@@ -677,6 +680,7 @@ fn retried(
 
         match wait(timeout.as_ref()) {
             Err(rustix::io::Errno::INTR) => {}
+            Err(rustix::io::Errno::AGAIN) => std::thread::sleep(SHORT),
             outcome => return outcome,
         }
     }
