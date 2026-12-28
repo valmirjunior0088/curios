@@ -49,10 +49,7 @@ fn bang_in_let_binding() {
         Subterm::Let(Let {
             bindings: vec![LetBinding {
                 binder: Pattern::Binder("x".into()),
-                signature: LetSignature::Name {
-                    type_: None,
-                    body: Subterm::Bang(name("e")).into(),
-                },
+                signature: LetSignature::Value(Subterm::Bang(name("e")).into()),
             }],
             tail: name("x"),
         })

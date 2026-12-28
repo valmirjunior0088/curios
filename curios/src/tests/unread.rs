@@ -47,7 +47,7 @@ fn a_declaration_skipped_with_a_broken_one_is_not_told_missing() {
     told_beside("`y` is not in scope", &below("", "y"));
 }
 
-/// A `let` with two words where its name stands may declare either, so a use of the second is no mistake of its own.
+/// A definition with two words where its name stands may declare either, so a use of the second is no mistake of its own.
 #[test]
 fn a_name_written_past_another_is_not_told_missing() {
     let named = |signature: &str| {
@@ -57,6 +57,27 @@ fn a_name_written_past_another_is_not_told_missing() {
     told_alone(1, &named("mut b: Nat = 1"));
     told_alone(1, &named("b Nat = 1"));
     told_beside("`b` is not in scope", &named("a[n: Nat] -> Nat => n"));
+}
+
+/// A `let` where an item is due is told once, and a use of the name it binds is no mistake of its own, whichever of its words that is.
+#[test]
+fn a_name_a_let_binds_where_an_item_is_due_is_not_told_missing() {
+    let module = |written: &str, named: &str| {
+        format!("mod m {{\n    {written}\n    def c: /std/Nat = {named};\n}}\n\n/std/print(\"\")\n")
+    };
+
+    for written in [
+        "let b: /std/Nat = 1;",
+        "pub let b: /std/Nat = 1;",
+        "let b = 1;",
+        "let b(n: /std/Nat) -> /std/Nat => n;",
+        "let mut b: /std/Nat = 1;",
+        "let b /std/Nat = 1;",
+        "let (a, b) = p;",
+    ] {
+        told_alone(1, &module(written, "b"));
+    }
+    told_beside("`d` is not in scope", &module("let b: /std/Nat = 1;", "d"));
 }
 
 /// The namespace of a family or a concept the parser could not read holds what nothing says, by a path, by a `use` and by a pattern.
@@ -212,13 +233,13 @@ fn a_name_an_unread_item_may_have_declared_conflicts_with_none() {
     );
 }
 
-/// A `let` that is its name alone commits to nothing, so the reading passes over it on its own line in the text of a broken item before it: what it declares is withheld as that item's is, and as it is where it is a broken item itself, which the one mistake the two hold is told of once.
+/// A definition is an item at its word, so one broken after another whose value was left out is a mistake of its own, told where it stands, and what it declares is withheld. A `let` of a body declares nothing, so a name one binds is told where nothing else does.
 #[test]
-fn a_let_passed_over_at_the_margin_is_not_told_missing() {
-    for passed in ["def b", "def b: /std/Nat", "def b: /std/Nat = (1, 2;"] {
+fn a_definition_broken_after_a_value_left_out_is_not_told_missing() {
+    for broken in ["def b", "def b: /std/Nat", "def b: /std/Nat = (1, 2;"] {
         told_alone(
-            1,
-            &format!("def a: /std/Nat =\n{passed}\ndef c: /std/Nat = b;\n\n/std/print(\"\")\n"),
+            2,
+            &format!("def a: /std/Nat =\n{broken}\ndef c: /std/Nat = b;\n\n/std/print(\"\")\n"),
         );
     }
     told_beside(

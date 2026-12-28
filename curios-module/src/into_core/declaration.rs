@@ -9,7 +9,7 @@ use {
     curios_common::{Plicity, Span},
     curios_core::Build,
     curios_surface::{
-        FuncSignature, LetSignature, Lowered, Slot, StructLit, StructLitEntry, Subterm, Term,
+        DefSignature, FuncSignature, Lowered, Slot, StructLit, StructLitEntry, Subterm, Term,
         TopItem, TupleField, func_sugar_type_params,
     },
     std::collections::BTreeSet,
@@ -44,7 +44,7 @@ pub(super) fn lower_declaration(
         TopItem::Broken(_) | TopItem::Mod(_) | TopItem::Use(_) => {
             unreachable!("a head stands where its item does")
         }
-        // Which declarations need one another is what elaboration finds. A `let` that names itself lowers to a `rec` item of one — read off the lowered terms, so a definition's own name is in scope of its type and body without anything said in the source — and any other to a plain `let` item. The certifier needs the distinction and the programmer does not: a `Rec` binds its member's name, a `Let` does not, so a self-reference lowered as a `Let` would reach the trusted base as a definition that has not been declared.
+        // Which declarations need one another is what elaboration finds. A `def` that names itself lowers to a `rec` item of one — read off the lowered terms, so a definition's own name is in scope of its type and body without anything said in the source — and any other to a plain `Def`. The certifier needs the distinction and the programmer does not: a `Rec` binds its member's name, a `Def` does not, so a self-reference lowered as a `Def` would reach the trusted base as a definition that has not been declared.
         TopItem::Def(def_item) => {
             let name = curios_core::Global::Authored(context.prefixed(&def_item.label));
             context.record_import_scope(Some(&name));
@@ -533,12 +533,12 @@ pub(super) fn lower_declaration(
             // Kept across the move into the signature: under a telescope the declared type is a `FuncType` built here, and a refusal about the *witness* — duplicate, orphan, unkeyable, irregular premise — belongs on the concept application it wraps rather than nowhere.
             let declared = concept_app.span().cloned();
             let signature = if witness.params.is_empty() {
-                LetSignature::Name {
-                    type_: Some(concept_app),
+                DefSignature::Name {
+                    type_: concept_app,
                     body,
                 }
             } else {
-                LetSignature::Func(FuncSignature {
+                DefSignature::Func(FuncSignature {
                     params: witness.params.clone(),
                     output: concept_app,
                     body,

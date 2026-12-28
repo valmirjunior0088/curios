@@ -1,18 +1,18 @@
 use {
     super::{
         A_TERM_HOLDS_NO_EQUALS, AN_ARGUMENT_HAS_NO_NAME, DEFINITION_NAMES_ITS_MEMBERS, Grammar,
-        PARAMETERS_SHARE_ONE_LIST, Read, member_ends, members, omissible, parse_caller_sort,
-        parse_func, parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword,
-        parse_label, parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match,
-        parse_name, parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
+        PARAMETERS_SHARE_ONE_LIST, Read, member_ends, members, parse_caller_sort, parse_func,
+        parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword, parse_label,
+        parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match, parse_name,
+        parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
         parse_written_word_raw, refuse_braced_parameter, refuse_equals, refuse_word, refused,
         reserved_keyword, sugar,
     },
     crate::{
-        Apply, Argument, Dialect, Field, FuncParam, FuncSignature, FuncSugarParam, Infix,
-        LambdaSignature, Let, LetBinding, LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple,
+        Apply, Argument, DefSignature, Dialect, Field, Func, FuncSignature, FuncSugarParam, Infix,
+        Let, LetBinding, LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple,
         parse_identifier_raw, parse_whitespace,
     },
     curios_common::{
@@ -26,11 +26,13 @@ use {
     },
 };
 
-/// What refuses a definition with parameters and no result.
-const DEFINITION_STATES_ITS_RESULT: &[&str] = &[
-    "a definition with parameters states its result before its body",
-    "write `let double(n: Nat) -> Nat => …`",
-];
+/// What refuses a definition with parameters and no result, written under `word`.
+fn states_its_result(word: Keyword) -> Vec<String> {
+    vec![
+        "a definition with parameters states its result before its body".to_string(),
+        format!("write `{} double(n: Nat) -> Nat => …`", word.spelling()),
+    ]
+}
 
 // One `let` statement: `let pattern (: T)? = e;`.
 fn parse_let_binding<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetBinding<D>> {
@@ -81,191 +83,120 @@ pub fn parse_func_sugar_param<'a, D: Grammar>(
         .parse(state)
 }
 
-// The function-definition sugar `(p : T, ...) -> R => body`. Shared by both the type-required and the local (type-optional) signature parsers.
-pub fn parse_func_let_signature<'a, D: Grammar>(
-    owns_body: bool,
-) -> impl Parser<'a, LetSignature<D>> {
+// The function-definition sugar `(p : T, ...) -> R => body`, written under `word`: a declaration's `def`, or a local `let`.
+fn parse_func_signature<'a, D: Grammar>(word: Keyword) -> impl Parser<'a, DefSignature<D>> {
     move |state: ParserState<'a>| {
         sugar::<D, _>(
             parse_literal("(")
                 .and_keep(sep_by0_trailing(parse_func_sugar_param, || {
                     parse_literal(",")
                 }))
-                // Committed, a member of every other reading having been read above up to where the list goes on: what is left open is the declaration's own list.
-                .and_drop(commit(parse_literal(")")))
-                .and_drop(parse_literal("->").map_err(DEFINITION_STATES_ITS_RESULT))
+                .and_drop(parse_literal(")"))
+                .and_drop(parse_literal("->").map_err(states_its_result(word)))
                 // Past the arrow this is the definition sugar, so a member it refuses is its own to report.
                 .flat_map(members)
-                .and(commit(parse_result_type::<D>.and_drop(parse_literal("=>"))))
-                .and(body(owns_body))
+                .and(parse_result_type::<D>.and_drop(parse_literal("=>")))
+                .and(parse_body::<D>)
                 .map(|((params, output), body)| FuncSignature {
                     params,
                     output,
                     body,
                 }),
         )
-        .map(LetSignature::Func)
+        .map(DefSignature::Func)
         .parse(state)
     }
 }
 
-// What stands before a local function's body where it is read as a lambda: its parameters, its result where it states one, and the `=>`.
-fn parse_local_lambda_head<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LambdaHead<D>> {
-    parse_literal("(")
-        .and_keep(sep_by0_trailing(parse_func_pattern_param, || {
-            parse_literal(",")
-        }))
-        .and_drop(parse_literal(")"))
-        .and(
-            parse_literal("->")
-                .and_keep(parse_result_type::<D>)
-                .map(Some)
-                .or(pure(None)),
-        )
-        .and_drop(parse_literal("=>"))
-        .parse(state)
-}
-
-/// The parameters of a local function read as a lambda, each as it was read, and the result it states.
-type LambdaHead<D> = (Vec<Read<FuncParam<D>>>, Option<Term<D>>);
-
-// A local function read as a lambda reads, `(n) => body` or `(n: T) -> R => body`: a parameter's type and the result each optional. One stating every type has already been read as the definition sugar, so this one leaves some type to its body or its uses, as a lambda does.
-fn parse_local_lambda_signature<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, LetSignature<D>> {
-    sugar::<D, _>(
-        parse_local_lambda_head::<D>
-            // Past the arrow this is the lambda reading, so a member it refuses is its own to report. Before it the text may yet be a definition's, whose members this one refuses.
-            .flat_map(|(params, output)| {
-                members(params).map(move |params| (params, output.clone()))
-            })
+/// What a declaration states past its name, its type among it: the function sugar, or `: T = body`.
+///
+/// `= body` with no type is refused by the rule rather than by the token: both forms fail at the `=` without consuming it, so the report would be the sugar's, which expects a `(`: it names one of the two tokens that would have served and reads as a demand for a parameter list. The `=` is consumed before the failure so this arm is the furthest and wins [`Parser::or`]'s tie-break, and read raw so the caret underlines the `=` alone.
+pub fn parse_def_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, DefSignature<D>> {
+    parse_func_signature(Keyword::Def)
+        .or(parse_literal(":")
+            .and_keep(parse_term::<D>)
+            .and_drop(parse_literal("="))
             .and(parse_body::<D>)
-            .map(|((params, output), body)| LambdaSignature {
-                params,
-                output,
-                body,
-            }),
-    )
-    .map(LetSignature::Lambda)
-    .parse(state)
-}
-
-// The plain `: T = value` form with a mandatory type.
-fn parse_required_name_signature<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, LetSignature<D>> {
-    // Past `let name :` a declaration is written, or a chain's `let` that is the same text and fails the same way, so the item owns every mistake after it.
-    parse_literal(":")
-        .and_keep(commit(
-            parse_term::<D>
-                .and_drop(parse_literal("="))
-                .and(parse_body::<D>),
-        ))
-        .map(|(type_, body)| LetSignature::Name {
-            type_: D::stated(type_),
-            body,
-        })
-        .parse(state)
-}
-
-/// A function definition's body, committed when the signature before it could have been nothing but a declaration's: past `let name(params) -> T =>` the local reading is the same text failing the same way, so a mistake in the body is the item's own diagnosis rather than a reason to try the tail — which is what lets the item loop recover past it. A local `let` keeps its body recoverable, since the term grammar around it decides its diagnoses.
-fn body<'a, D: Grammar>(owned: bool) -> impl Parser<'a, Term<D>> {
-    move |state: ParserState<'a>| {
-        (match owned {
-            true => commit(parse_body::<D>).boxed(),
-            false => parse_body::<D>.boxed(),
-        })
-        .parse(state)
-    }
-}
-
-// The plain `(: T)? = body` form: the type may be omitted (inferred from `body`).
-pub fn parse_optional_name_signature<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, LetSignature<D>> {
-    parse_optional_name_head::<D>
-        .and(parse_term::<D>)
-        .map(|(type_, body)| LetSignature::Name { type_, body })
-        .parse(state)
-}
-
-// What stands before its value: `(: T)? =`.
-fn parse_optional_name_head<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, D::Stated<Term<D>>> {
-    omissible::<D, _>(parse_literal(":").and_keep(parse_term::<D>))
-        .and_drop(parse_literal("="))
-        .parse(state)
-}
-
-/// What a local `let` opens with, its word included: what [`parse_let_member`] reads before the value. A function that states every type opens as a definition does, so it is no other reading of one that failed to.
-pub fn parse_let_opening<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    parse_keyword(Keyword::Let)
-        .and_keep(
-            parse_slot::<D>
-                .and(parse_local_lambda_head::<D>)
-                .map(|_| ())
-                .or(parse_let_binder::<D>
-                    .and(parse_optional_name_head::<D>)
-                    .map(|_| ())),
-        )
-        .parse(state)
-}
-
-// Parses the part of a `let` binding after its name where a type is **required**: the function sugar, or the `: T = body` form. Used for a top-level `let`, whose type is never inferred.
-//
-// The local spelling, `= body` with no type, is refused by the rule rather than by the token: both forms above fail at the `=` without consuming it, so the report would be the sugar's, which expects a `(`: it names one of the two tokens that would have served and reads as a demand for a parameter list. The `=` is consumed before the failure so this arm is the furthest and wins [`Parser::or`]'s tie-break, as `refuse_declaration_head` does, and read raw so the caret underlines the `=` alone.
-pub fn parse_let_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
-    parse_func_let_signature(true)
-        .or(parse_required_name_signature)
+            .map(|(type_, body)| DefSignature::Name { type_, body }))
         .or(mark().and_drop(take_exact("=")).flat_map(|start| {
             fail_from(
                 &start,
                 &[
                     "this definition states no type",
-                    "a top-level `let` states its own, `: T = …` or `(params) -> T => …`",
-                    "only a local `let` may leave its type out",
+                    "a `def` states its own, `: T = …` or `(params) -> T => …`",
+                    "only a `let` may leave its type out",
                 ],
             )
         }))
         .parse(state)
 }
 
-/// A `let` whose name is followed by none of what may follow one, refused at the token that stands there, under the name that was read: a word read for the name, as `mut` is in `let mut b = 1;`, is then seen to be it. Tried at the name once no reading of the `let` goes on, and told over them, each of which wants one token of the three. A bracket that opens parameters elsewhere is refused by where they stand here.
+// A local function read as a lambda reads, `(n) => body` or `(n: T) => body`: a parameter's type optional. One stating every type has already been read as the definition sugar, so this one leaves some type to its body or its uses, as a lambda does.
+fn parse_local_lambda<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
+    sugar::<D, _>(
+        parse_literal("(")
+            .and_keep(sep_by0_trailing(parse_func_pattern_param, || {
+                parse_literal(",")
+            }))
+            .and_drop(parse_literal(")"))
+            .and_drop(parse_literal("=>"))
+            // Past the arrow this is the lambda reading, so a member it refuses is its own to report. Before it the text may yet be a definition's, whose members this one refuses.
+            .flat_map(members)
+            .and(parse_body::<D>)
+            .map(|(params, body)| Func { params, body }),
+    )
+    .map(LetSignature::Lambda)
+    .parse(state)
+}
+
+// A local value past its pattern: `: T = value`, or `= value` with its type left out.
+fn parse_value_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
+    parse_literal(":")
+        .and_keep(parse_term::<D>)
+        .and_drop(parse_literal("="))
+        .and(parse_term::<D>)
+        .map(|(type_, body)| LetSignature::Stated(DefSignature::Name { type_, body }))
+        .or(sugar::<D, _>(parse_literal("=").and_keep(parse_term::<D>)).map(LetSignature::Value))
+        .parse(state)
+}
+
+/// A definition or a local binding whose name is followed by none of what may follow one, refused at the token that stands there, under the name that was read: a word read for the name, as `mut` is in `let mut b = 1;`, is then seen to be it. Tried at the name once no reading goes on, and told over them, each of which wants one token of those due. A bracket that opens parameters elsewhere is refused by where they stand here.
 ///
 /// It declines what may follow the name, whose own reader says what broke past it, and a `/`, which goes on with a path.
 ///
-/// **What the `let` declares is said only where a bracket follows**, which opens the parameters of the name before it. Past anything else the name read may be the wrong word, as `mut` is, and what a broken item is known to declare is all it is taken to: a use of `b` would be told as a second mistake.
-pub fn refuse_past_a_name<'a, T: 'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, T> {
-    parse_leave::<D>
-        .and_keep(parse_label)
-        .and(ahead())
-        .flat_map(|(name, rest)| {
-            let token = standing(rest);
-            if token.starts_with(['(', ':', '=', '/']) || name.as_str() == "_" {
-                return fail("expected: a token no name goes on with").boxed();
-            }
+/// **What it declares is said only where a bracket follows**, which opens the parameters of the name before it. Past anything else the name read may be the wrong word, as `mut` is, and what a broken item is known to declare is all it is taken to: a use of `b` would be told as a second mistake.
+///
+/// `due` is what may follow the name there, as the refusal words it.
+pub fn refuse_past_a_name<'a, T: 'a, D: Grammar>(due: &'static str) -> impl Parser<'a, T> {
+    move |state: ParserState<'a>| {
+        parse_leave::<D>
+            .and_keep(parse_label)
+            .and(ahead())
+            .flat_map(|(name, rest)| {
+                let token = standing(rest);
+                if token.starts_with(['(', ':', '=', '/']) || name.as_str() == "_" {
+                    return fail("expected: a token no name goes on with").boxed();
+                }
 
-            let owed = vec![
-                format!("obtained: {}", obtained(rest)),
-                format!(
-                    "expected: `:` and a type, `(` and parameters, or `=` and a value, after the name `{name}`"
-                ),
-                "only a local `let` may leave its type out".to_string(),
-            ];
-            let declares = matches!(token, "{" | "[" | "<");
-            let refused = spanned(take_n(token.chars().count())).flat_map(|(at, token)| match token {
-                "{" => parse_whitespace
-                    .and_keep(refuse_braced_parameter::<D>)
-                    .and_keep(fail_at(&at, owed))
-                    .boxed(),
-                "[" | "<" => fail_at(&at, PARAMETERS_SHARE_ONE_LIST).boxed(),
-                _ => fail_at(&at, owed).boxed(),
-            });
+                let owed = vec![
+                    format!("obtained: {}", obtained(rest)),
+                    format!("expected: {due}, after the name `{name}`"),
+                ];
+                let declares = matches!(token, "{" | "[" | "<");
+                let refused =
+                    spanned(take_n(token.chars().count())).flat_map(|(at, token)| match token {
+                        "{" => parse_whitespace
+                            .and_keep(refuse_braced_parameter::<D>)
+                            .and_keep(fail_at(&at, owed))
+                            .boxed(),
+                        "[" | "<" => fail_at(&at, PARAMETERS_SHARE_ONE_LIST).boxed(),
+                        _ => fail_at(&at, owed).boxed(),
+                    });
 
-            tagging(declares.then(|| name.to_string()), refused).boxed()
-        })
-        .parse(state)
+                tagging(declares.then(|| name.to_string()), refused).boxed()
+            })
+            .parse(state)
+    }
 }
 
 // A local `let`'s first member: a name and a function, or a pattern and the plain form, whose type may be omitted. The two share the prefix `name(…)`, a function's parameters or a constructor's payloads, and are told apart at the `=>` a function's body follows, which never follows a pattern: `let f() -> Nat => …` and `let f(n) => …` define `f`, and `let refl() = p;` holds `p` to the case `refl`.
@@ -274,9 +205,15 @@ fn parse_let_member<'a, D: Grammar>(
 ) -> Parsed<'a, (Pattern<D>, LetSignature<D>)> {
     parse_slot::<D>
         .map(Pattern::from)
-        .and(parse_func_let_signature(false).or(parse_local_lambda_signature))
-        .or(parse_let_binder::<D>.and(parse_optional_name_signature))
-        .or(refuse_past_a_name::<_, D>)
+        .and(
+            parse_func_signature(Keyword::Let)
+                .map(LetSignature::Stated)
+                .or(parse_local_lambda),
+        )
+        .or(parse_let_binder::<D>.and(parse_value_signature))
+        .or(refuse_past_a_name::<_, D>(
+            "`:` and a type, `(` and parameters, or `=` and a value",
+        ))
         .parse(state)
 }
 
@@ -788,7 +725,7 @@ pub const DECLARATION_HEADS: [Keyword; 7] = [
     Keyword::Foreign,
 ];
 
-// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above, which would say that a term was expected and not why an item is refused there: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — is the mistake. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one. The word is declined where it stands and not read, so a list or a bracket it was written before the end of says that it is not closed.
+// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above, which would say that a term was expected and not why an item is refused there: a declaration written after the program's tail — after the `let` that opened it, above all — is the mistake. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one. The word is declined where it stands and not read, so a list or a bracket it was written before the end of says that it is not closed.
 fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     look_ahead(spanned(take_while(is_identifier_char)))
         .flat_map(|(at, head)| match Keyword::read(head) {
@@ -796,8 +733,8 @@ fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
                 &at,
                 vec![
                     format!("`{head}` begins a declaration, not a term"),
-                    "every declaration precedes the program's final term".to_string(),
-                    "a top-level `let` with no annotation, or on `_`, opens that term".to_string(),
+                    "what stands above it still owes a term: a body and a program's final term end in one, never in a `let`".to_string(),
+                    "a `let` outside a declaration opens the program's final term: a declaration is written `def`".to_string(),
                 ],
             )
             .boxed(),

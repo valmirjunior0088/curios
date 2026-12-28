@@ -5,8 +5,8 @@
 use {
     super::{LabelRead, ReadError, Reader, core_read, stated_proofs, tree},
     crate::{
-        CoreText, DecoratorField, Frame, Label, LetBinding, LetSignature, Pattern, Printable,
-        Rendered, Slot, label_terms, sub,
+        CoreText, DecoratorField, DefSignature, Frame, Label, LetBinding, LetSignature, Pattern,
+        Printable, Rendered, Slot, label_terms, sub,
     },
     curios_common::recurse,
     curios_core::{Free, Let, Many, Scope, Subterm, Term},
@@ -21,10 +21,7 @@ fn binding<D: Rendered>(
 ) -> LetBinding<D> {
     LetBinding {
         binder: Slot::of(core, word.map(Label::from)).into(),
-        signature: LetSignature::Name {
-            type_: D::stated(type_),
-            body,
-        },
+        signature: LetSignature::Stated(DefSignature::Name { type_, body }),
     }
 }
 
@@ -103,8 +100,10 @@ fn binding_parts<'t>(
         Pattern::Tuple(never) | Pattern::Struct(never) | Pattern::Variant(never) => match *never {},
     };
     match &binding.signature {
-        LetSignature::Name { type_, body } => Ok((label, type_, body)),
-        LetSignature::Func(never) | LetSignature::Lambda(never) => match *never {},
+        LetSignature::Stated(DefSignature::Name { type_, body }) => Ok((label, type_, body)),
+        LetSignature::Stated(DefSignature::Func(never))
+        | LetSignature::Value(never)
+        | LetSignature::Lambda(never) => match *never {},
     }
 }
 

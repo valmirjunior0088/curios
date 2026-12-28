@@ -80,7 +80,7 @@ pub const METHOD_HAS_A_NAME: &[&str] = &["`_` is no method's name"];
 /// What refuses `_` where a declaration is named.
 pub const DECLARATION_HAS_A_NAME: &[&str] = &["`_` is no declaration's name"];
 
-/// What refuses `_` where a top-level `let` is named, which may have been written for what it checks alone.
+/// What refuses `_` where a definition is named, which may have been written for what it checks alone.
 pub const DEFINITION_HAS_A_NAME: &[&str] = &[
     "`_` is no definition's name",
     "a claim to check takes a name, or is a `test`",
@@ -90,7 +90,7 @@ pub const DEFINITION_HAS_A_NAME: &[&str] = &[
 pub const BINDER_STATES_NO_USE_TYPE: &[&str] = &[
     "a `use` member is written `use _` here",
     "its type is the expected function type's to state",
-    "a function that must state one is a `let` with a telescope",
+    "a function that must state one is a `def`, or a `let` with a telescope",
 ];
 
 /// What refuses a term where a lambda's or a field sugar's parameter binds.

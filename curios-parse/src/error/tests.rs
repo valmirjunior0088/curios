@@ -84,44 +84,6 @@ fn what_only_looked_at_its_text_fails_where_it_began() {
     }
 }
 
-/// Text two readings may open: where the other opens, the first's failure backtracks and a later alternative has its turn; where neither does, the further failure is the diagnosis, whichever of the two it is, and says that which was meant is not known. A failure the first committed to is its own.
-#[test]
-fn text_neither_of_two_readings_opens_is_told_by_the_further_failure() {
-    let source = Source::inline("ab!?");
-
-    let read = run_parser(&source, |state| {
-        contested(owed, take_exact("ab!"))
-            .or(take_exact("ab!?"))
-            .parse(state)
-    });
-    assert!(read.is_ok(), "{read:?}");
-
-    for error in [
-        run_parser(&source, |state| {
-            contested(owed, owed_further)
-                .or(take_exact("ab!?"))
-                .parse(state)
-        }),
-        run_parser(&source, |state| {
-            contested(owed_further, owed)
-                .or(take_exact("ab!?"))
-                .parse(state)
-        }),
-    ]
-    .map(Result::unwrap_err)
-    {
-        assert!(error.is_contested(), "{}", error.format());
-        assert_eq!(error.start(), 3, "{}", error.format());
-    }
-
-    let own = run_parser(&source, |state| {
-        contested(commit(owed), owed_further).parse(state)
-    })
-    .unwrap_err();
-    assert!(!own.is_contested(), "{}", own.format());
-    assert_eq!(own.start(), 2, "{}", own.format());
-}
-
 #[test]
 fn a_production_none_of_whose_alternatives_began_is_told_by_its_name() {
     let (text, start, report) = told("end", |state| {

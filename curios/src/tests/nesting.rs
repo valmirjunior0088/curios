@@ -13,9 +13,9 @@ use {
     curios_package::Cabinet,
     curios_pipeline::{Cache, Earlier, Fold, Judging, Took},
     curios_surface::{
-        Alternative, Apply, Argument, BytesSegment, CasePayloadParam, ConceptField, Elements,
-        Entrypoint, Format, Formatted, Func, FuncParam, FuncSignature, FuncSugarParam, FuncType,
-        FuncTypeParam, Guard, HeadlessArm, HeadlessMatch, Infix, LambdaSignature, Let, LetBinding,
+        Alternative, Apply, Argument, BytesSegment, CasePayloadParam, ConceptField, DefSignature,
+        Elements, Entrypoint, Format, Formatted, Func, FuncParam, FuncSignature, FuncSugarParam,
+        FuncType, FuncTypeParam, Guard, HeadlessArm, HeadlessMatch, Infix, Let, LetBinding,
         LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField, MatrixArm,
         Nested, Pattern, PatternField, Proj, StructField, StructLit, StructLitEntry,
         StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept, TopDef, TopInduct,
@@ -324,7 +324,7 @@ fn term_held(term: &Term) -> Vec<(Place, Node<'_>)> {
                         Place::Grown(Growth::TuplePatterns, Reach::Holds),
                         Node::Pattern(binder),
                     )];
-                    held.extend(signature_held(signature, Local));
+                    held.extend(let_held(signature));
                     held
                 })
                 .collect::<Vec<_>>();
@@ -348,7 +348,7 @@ fn term_held(term: &Term) -> Vec<(Place, Node<'_>)> {
     }
 }
 
-/// Where a `let`'s signature stands: in a term, where a `let` may stand beneath its own value again, or at the top level, where none does.
+/// Where a definition's signature stands: in a term, where a `let` may stand beneath its own value again, or at the top level, where none does.
 #[derive(Clone, Copy)]
 enum Scope {
     Local,
@@ -356,29 +356,31 @@ enum Scope {
 }
 use Scope::*;
 
-fn signature_held(signature: &LetSignature, scope: Scope) -> Vec<(Place, Node<'_>)> {
-    let (types, value, body) = match scope {
-        Local => (
-            Place::Grown(Growth::Tuples, Reach::Holds),
-            Place::Grown(Growth::LetValues, Reach::Nests),
-            Place::Grown(Growth::LocalFunctions, Reach::Nests),
-        ),
-        TopLevel => (
-            Place::Grown(Growth::TupleTypes, Reach::Holds),
-            Place::Grown(Growth::Arrow, Reach::Holds),
-            Place::Grown(Growth::Calls, Reach::Holds),
-        ),
-    };
-    match signature {
-        LetSignature::Name { type_, body: named } => {
-            let mut held = type_
-                .iter()
-                .map(|type_| (types, Node::Term(type_)))
-                .collect::<Vec<_>>();
-            held.push((value, Node::Term(named)));
-            held
+impl Scope {
+    /// How a type, a value and a function's body each nest there.
+    fn places(self) -> (Place, Place, Place) {
+        match self {
+            Local => (
+                Place::Grown(Growth::Tuples, Reach::Holds),
+                Place::Grown(Growth::LetValues, Reach::Nests),
+                Place::Grown(Growth::LocalFunctions, Reach::Nests),
+            ),
+            TopLevel => (
+                Place::Grown(Growth::TupleTypes, Reach::Holds),
+                Place::Grown(Growth::Arrow, Reach::Holds),
+                Place::Grown(Growth::Calls, Reach::Holds),
+            ),
         }
-        LetSignature::Func(FuncSignature {
+    }
+}
+
+fn signature_held(signature: &DefSignature, scope: Scope) -> Vec<(Place, Node<'_>)> {
+    let (types, value, body) = scope.places();
+    match signature {
+        DefSignature::Name { type_, body: named } => {
+            vec![(types, Node::Term(type_)), (value, Node::Term(named))]
+        }
+        DefSignature::Func(FuncSignature {
             params,
             output,
             body: defined,
@@ -391,20 +393,26 @@ fn signature_held(signature: &LetSignature, scope: Scope) -> Vec<(Place, Node<'_
             held.push((body, Node::Term(defined)));
             held
         }
-        LetSignature::Lambda(LambdaSignature {
+    }
+}
+
+fn let_held(signature: &LetSignature) -> Vec<(Place, Node<'_>)> {
+    let (_, value, body) = Local.places();
+    match signature {
+        LetSignature::Stated(signature) => signature_held(signature, Local),
+        LetSignature::Value(named) => vec![(value, Node::Term(named))],
+        LetSignature::Lambda(Func {
             params,
-            output,
             body: defined,
         }) => {
             let mut held = func_params(params);
-            held.extend(output.iter().map(|output| (types, Node::Term(output))));
             held.push((body, Node::Term(defined)));
             held
         }
     }
 }
 
-/// A parameter of a `let`'s or a `satisfy`'s signature: a premise, or a binder and its type.
+/// A parameter of a definition's or a `satisfy`'s signature: a premise, or a binder and its type.
 fn sugar_param(param: &FuncSugarParam, types: Place) -> Vec<(Place, Node<'_>)> {
     match param {
         FuncSugarParam::Premise(premise) => vec![(types, Node::Term(premise))],

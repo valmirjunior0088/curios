@@ -4,16 +4,13 @@ use {crate::*, curios_common::Plicity};
 
 #[test]
 fn local_let_without_type() {
-    // A local `let x = e` omits the type; it parses to `Name { type_: None }`, and the core elaborator infers the body's type.
+    // A local `let x = e` omits the type, which the core elaborator infers from the value.
     assert_eq!(
         "let x = Type; x".parse::<Term>().unwrap(),
         Subterm::Let(Let {
             bindings: vec![LetBinding {
                 binder: Pattern::Binder("x".into()),
-                signature: LetSignature::Name {
-                    type_: None,
-                    body: Subterm::Type.into(),
-                },
+                signature: LetSignature::Value(Subterm::Type.into()),
             }],
             tail: Subterm::Name(Name::from(["x".to_string()])).into(),
         })
@@ -28,10 +25,10 @@ fn local_let_with_type_still_works() {
         Subterm::Let(Let {
             bindings: vec![LetBinding {
                 binder: Pattern::Binder("x".into()),
-                signature: LetSignature::Name {
-                    type_: Some(Subterm::Type.into()),
+                signature: LetSignature::Stated(DefSignature::Name {
+                    type_: Subterm::Type.into(),
                     body: Subterm::Type.into(),
-                },
+                }),
             }],
             tail: Subterm::Name(Name::from(["x".to_string()])).into(),
         })

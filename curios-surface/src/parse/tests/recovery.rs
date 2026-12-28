@@ -148,7 +148,7 @@ fn a_broken_item_costs_itself_alone() {
     }
 }
 
-/// An item written on a broken one's line, past the `;` that ends it, is read where its head is a word no term begins with: the broken item costs itself alone there too. A `let` past the `;` is a body's own, and is lost with the item as before, and so is what a bracket of the line, a string or a comment holds, and a `pub and`, which goes on with a group.
+/// An item written on a broken one's line, past the `;` that ends it, is read where its head is a word no term begins with: the broken item costs itself alone there too. A word a body may go on with, as `test` is, is lost with the item, and so is what a bracket of the line, a string or a comment holds, and a `pub and`, which goes on with a group.
 #[test]
 fn an_item_on_a_broken_ones_line_is_read_where_its_head_begins_no_term() {
     for (text, read) in [
@@ -249,9 +249,9 @@ fn a_broken_item_names_what_its_head_declared() {
     assert!(broken(&by_nothing[0]).declares.is_none());
 }
 
-/// A word past the name a `let` was read by leaves in doubt which of the two it declares, so it says neither; a bracket there opens parameters, and the name before one is the item's.
+/// A word past the name a definition was read by leaves in doubt which of the two it declares, so it says neither; a bracket there opens parameters, and the name before one is the item's.
 #[test]
-fn a_let_with_two_words_for_a_name_says_neither() {
+fn a_definition_with_two_words_for_a_name_says_neither() {
     for (source, declares) in [
         ("pub def mut b: Nat = 1;\n", None),
         ("pub def b Nat = 1;\n", None),
@@ -566,9 +566,9 @@ fn a_final_term_that_does_not_read_is_told_after_each_broken_item() {
     );
 }
 
-/// A private `let` read to the end of its first member's body is a declaration and nothing else, so the `;` it owes is its own to report, as an operand is that an operator before it wants, and the items around it are still read.
+/// The `;` a private definition owes is its own to report, as an operand is that an operator before it wants, and the items around it are still read.
 #[test]
-fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
+fn a_private_definition_that_fails_at_its_semicolon_costs_one_item() {
     for (failing, wanted) in [
         ("def b(n : Nat) -> Nat => n\n", "expected: `;`"),
         ("def b : Nat = 1\n", "expected: `;`"),
@@ -614,7 +614,7 @@ fn quoted(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// A private item of a program is a declaration once it states a type, its own, a parameter's, a premise's or a result's, so a slip in one costs that item alone and the mistake after it is told too. The control is the same `let` under `pub`, which no final term begins with and no witness takes.
+/// A private item of a program is a declaration at its `def`, and a witness once a parameter or a premise of its states a type, so a slip in one costs that item alone and the mistake after it is told too. The control is the same definition under `pub`, which no witness takes.
 #[test]
 fn a_private_item_broken_in_its_signature_costs_one_item() {
     for (failing, slip) in [
@@ -656,25 +656,25 @@ fn told_from(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// An item of a program no final term opens as, a `let` broken before its value or a head misspelt, costs that item alone, though it committed to nothing, and the mistake after it is told too.
+/// A definition broken before its value, or a head misspelt, costs that item alone, and the mistake after it is told too.
 #[test]
-fn text_neither_an_item_nor_the_final_term_opens_with_costs_one_item() {
+fn a_definition_broken_before_its_value_or_a_head_misspelt_costs_one_item() {
     for (failing, slip) in [
-        ("let b Nat = 1;", "Nat = 1;"),
-        ("let b(n) Nat => n;", "Nat => n;"),
-        ("let b(n: Nat) Nat => n;", "Nat => n;"),
-        ("let b(n: Nat) = n;", "= n;"),
-        ("let b[n: Nat] -> Nat => n;", "[n: Nat] -> Nat => n;"),
+        ("def b Nat = 1;", "Nat = 1;"),
+        ("def b(n) Nat => n;", "Nat => n;"),
+        ("def b(n: Nat) Nat => n;", "Nat => n;"),
+        ("def b(n: Nat) = n;", "= n;"),
+        ("def b[n: Nat] -> Nat => n;", "[n: Nat] -> Nat => n;"),
         (
-            "let b{A: Type}(a: A) -> A => a;",
+            "def b{A: Type}(a: A) -> A => a;",
             "A: Type}(a: A) -> A => a;",
         ),
-        ("let my-b: Nat = 1;", "-b: Nat = 1;"),
-        ("let mut b = 1;", "b = 1;"),
-        ("let b <- read();", "<- read();"),
-        ("lett b: Nat = 1;", "b: Nat = 1;"),
+        ("def my-b: Nat = 1;", "-b: Nat = 1;"),
+        ("def mut b = 1;", "b = 1;"),
+        ("def b <- read();", "<- read();"),
+        ("deff b: Nat = 1;", "b: Nat = 1;"),
         ("fun b(n: Nat) -> Nat => n;", "b(n: Nat) -> Nat => n;"),
-        ("pubb let b: Nat = 1;", "pubb let b: Nat = 1;"),
+        ("pubb def b: Nat = 1;", "pubb def b: Nat = 1;"),
     ] {
         assert_eq!(
             told_from(&format!("def a: Nat = 1;\n{failing}\ndef c: Nat = );\n1")),
@@ -684,46 +684,36 @@ fn text_neither_an_item_nor_the_final_term_opens_with_costs_one_item() {
     }
 }
 
-/// Such an item may have been the final term's first statement, so whatever follows it, its one mistake is told alone and the program is refused with it: what a chain's statements say, read as definitions, is judged of none of them. The control is the same `let` under `pub`, which no term begins with.
+/// A program with a misspelt head is read past it as past any broken item: the mistake is told once, and the items after it and a final term that opens on a `let` are read.
 #[test]
-fn an_item_that_may_have_been_the_final_terms_refuses_its_program_alone() {
-    for following in [
-        "",
-        "b",
-        "let c = b; c",
-        "def c: Nat = b!;\nc",
-        "def c: Nat = 1;\ndef c: Str = \"a\";\nc",
-        "pub def c: Nat = 1;\nc",
+fn a_misspelt_head_costs_its_program_that_item_alone() {
+    for failing in [
+        "deff b: Nat = 1;",
+        "fun b() -> Nat => 1;",
+        "def b <- read();",
     ] {
-        for failing in ["let b <- read();", "let b Nat = 1;", "lett b: Nat = 1;"] {
+        for following in [
+            "let c = b; c",
+            "let c: Nat = b; c",
+            "def c: Nat = b;\nc",
+            "pub def c: Nat = 1;\nc",
+        ] {
             let text = format!("def a: Nat = 1;\n{failing}\n{following}");
-            let source = Source::inline(&text);
+            let program = Entrypoint::parse(&Source::inline(&text)).expect(&text);
 
-            let unread = Entrypoint::parse(&source).expect_err(&text);
-            assert_eq!(unread.reports().len(), 1, "{text}");
-            assert_eq!(
-                Form::of(&source, WrittenIn::Program),
-                Form::Program,
-                "{text}"
-            );
+            assert_eq!(program.module.unread().len(), 1, "{text}");
         }
     }
-
-    let own = "def a: Nat = 1;\npub def b Nat = 1;\ndef c: Nat = b!;\nc";
-    let program = Entrypoint::parse(&Source::inline(own)).expect("its final term is known");
-    assert_eq!(program.module.unread().len(), 1);
 }
 
-/// A `let` neither reading opens is a broken item's text where that item, its value left out, was read on into it: the one mistake is told once, and what follows is read. Past where the item broke it is another mistake, and may be the final term's.
+/// A value left out ends at the `def` after it, which begins no term: the definition with none is told of it, and the one after it is read, or told of its own mistake.
 #[test]
-fn a_let_a_broken_item_was_read_into_contests_nothing() {
-    let into = "def a: Nat =\nlet b\ndef c: Nat = b;\nc";
-    let program = Entrypoint::parse(&Source::inline(into)).expect("its final term is known");
-    assert_eq!(program.module.unread().len(), 1);
+fn a_value_left_out_costs_its_definition_alone() {
+    let one = "def a: Nat =\ndef b: Nat = 1;\ndef c: Nat = b;\nc";
+    assert_eq!(told_from(one), ["def b: Nat = 1;"]);
 
-    let past = "def a: Nat = 1 1;\nlet b <- read();\ndef c: Nat = b!;\nc";
-    let unread = Entrypoint::parse(&Source::inline(past)).expect_err("`b` may be the term's");
-    assert_eq!(unread.reports().len(), 2);
+    let two = "def a: Nat =\ndef b\ndef c: Nat = b;\nc";
+    assert_eq!(quoted(two), ["def", "def"]);
 }
 
 /// A program is read once however many of its items break so, and a chain is read once where a mistake stands past all of its statements: read again from each, either would not end.
@@ -731,14 +721,14 @@ fn a_let_a_broken_item_was_read_into_contests_nothing() {
 fn a_program_of_broken_items_and_a_long_chain_are_each_read_once() {
     const LINES: usize = 20_000;
 
-    let broken = "let b Nat = 1;\n".repeat(LINES);
+    let broken = "def b Nat = 1;\n".repeat(LINES);
     assert_eq!(quoted(&broken), vec!["Nat"; LINES]);
 
     let chain = format!("{}(1, 2;\n", "let b = 1;\n".repeat(LINES));
     assert_eq!(quoted(&chain), [";"]);
 }
 
-/// A value left out is read on into the item after it, so one mistake breaks both, and is told once, whether or not the program has its final term.
+/// A value left out is read on into a witness after it, whose word may be a name's, so one mistake breaks both, and is told once, whether or not the program has its final term.
 #[test]
 fn a_mistake_two_items_are_broken_by_is_told_once() {
     for (text, slip) in [
@@ -749,7 +739,7 @@ fn a_mistake_two_items_are_broken_by_is_told_once() {
     }
 }
 
-/// What opens as such an item does and states no type is still a program's final term.
+/// What opens as a private item may and goes on as a term does is still a program's final term.
 #[test]
 fn a_tail_that_opens_as_a_private_item_does_is_still_a_tail() {
     for tail in [
@@ -757,6 +747,7 @@ fn a_tail_that_opens_as_a_private_item_does_is_still_a_tail() {
         "satisfy(1)",
         "satisfy(1 + 2, use shown + 1, @_)",
         "let x = 1; x",
+        "let x: Nat = 1; x",
     ] {
         let program = format!("def a: Nat = 1;\n{tail}")
             .parse::<Entrypoint>()

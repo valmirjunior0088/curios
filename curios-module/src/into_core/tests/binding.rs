@@ -150,7 +150,9 @@ fn a_local_binding_that_writes_its_own_name_is_told_what_was_there_to_mean() {
         assert_eq!(
             [
                 report.contains(&format!("another `{name}` is in scope")),
-                report.contains("a function that calls itself is a declaration"),
+                report.contains(&format!(
+                    "a function that calls itself is a declaration, written `def {name}` outside every other"
+                )),
                 report.contains(&format!("nothing else in scope is named `{name}`")),
             ],
             [another, function, !another && !function],

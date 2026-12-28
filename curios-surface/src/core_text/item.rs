@@ -11,7 +11,7 @@ use {
         value_global, value_list, value_span, value_term, value_variant,
     },
     crate::{
-        CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, FormScope, LetSignature,
+        CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, DefSignature, FormScope,
         Spellable, Spelling, TopConcept, TopDef, TopTest, concept_supers_read_off,
     },
     curios_common::{Span, SyntaxRegistry},
@@ -401,8 +401,8 @@ fn definition_read(
         .map(|value| sort_read(value, reader))
         .transpose()?;
     let (type_, body) = match &written.signature {
-        LetSignature::Name { type_, body } => (type_, body),
-        LetSignature::Func(never) | LetSignature::Lambda(never) => match *never {},
+        DefSignature::Name { type_, body } => (type_, body),
+        DefSignature::Func(never) => match *never {},
     };
     let definition = Definition {
         name: written.core.name,

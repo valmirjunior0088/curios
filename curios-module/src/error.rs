@@ -360,7 +360,7 @@ impl Error {
                 }
                 if *function {
                     f.stating(format_args!(
-                        "a function that calls itself is a declaration: write `{name}` beside the one it stands in, and give it what it reads of this block as parameters, facts included"
+                        "a function that calls itself is a declaration, written `def {name}` outside every other and above a program's final term: give it what it reads of this block as parameters, facts included"
                     ));
                 }
                 if !another && !function {

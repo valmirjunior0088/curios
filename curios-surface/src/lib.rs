@@ -27,9 +27,9 @@ pub use dialect::{
 mod term;
 use term::*;
 pub use term::{
-    Alternative, Apply, Argument, Binder, Blank, CharLit, Child, Elements, Field, FltLit, Func,
-    FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, Guard, HeadlessArm,
-    HeadlessMatch, Infix, LambdaSignature, Let, LetBinding, LetSignature, Match, MatchPattern,
+    Alternative, Apply, Argument, Binder, Blank, CharLit, Child, DefSignature, Elements, Field,
+    FltLit, Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, Guard,
+    HeadlessArm, HeadlessMatch, Infix, Let, LetBinding, LetSignature, Match, MatchPattern,
     MatchPatternField, MatrixArm, Nested, Nests, NumLit, Pattern, PatternField, Proj, ProofLiteral,
     Slot, StrLit, StructLit, StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term,
     Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, VariantPattern, WordAt, Written,

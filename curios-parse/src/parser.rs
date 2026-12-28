@@ -260,24 +260,6 @@ pub fn uncommit<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, 
     }
 }
 
-/// `parser`, over text that may be another reading's instead, which opens as `rival` does. Where `rival` reads, the text may yet be the other's, so `parser`'s failure backtracks as any does. Where it does not either, no reading takes the text: the further of the two failures is the diagnosis, committed, and [`ParserError::is_contested`] says of it that which of the two was meant is not known. A failure `parser` committed to is its own, and `rival` is not asked.
-pub fn contested<'a, T, U, M, N>(
-    parser: impl IntoParser<'a, T, M>,
-    rival: impl IntoParser<'a, U, N>,
-) -> impl Parser<'a, T> {
-    move |state: ParserState<'a>| {
-        let error = match parser.into_parser().parse(state) {
-            Err(error) if !error.is_committed() => error,
-            read => return read,
-        };
-
-        match rival.into_parser().parse(state) {
-            Ok(_) => Err(error),
-            Err(other) => Err(error.further(other).contest()),
-        }
-    }
-}
-
 /// Names what `parser`'s failure is about — the declaration whose head an alternative had read, or `None` to say it is about nothing nameable — for a caller that recovers past the failure and needs to say what was there. The outermost name wins, since each wrapper restates it on the way out: a body's own local binding is not what a top-level item declared.
 pub fn tagging<'a, T, M>(
     tag: Option<String>,

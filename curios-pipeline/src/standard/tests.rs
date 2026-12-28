@@ -17,7 +17,7 @@ use {
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{
-        Label, LetSignature, ReaderPosition, Spellable, Spelling, TopDef, TopItem, TopMod,
+        DefSignature, Label, ReaderPosition, Spellable, Spelling, TopDef, TopItem, TopMod,
         build_rename, display_names, spell,
     },
     curios_unit::{Predecessors, Unit},
@@ -885,10 +885,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             core: (),
                             vis_pub: false,
                             label: Label::from(label),
-                            signature: LetSignature::Name {
-                                type_: Some(type_),
-                                body,
-                            },
+                            signature: DefSignature::Name { type_, body },
                         };
 
                         vec![declared(printed, type_, body), declared(same, stated, by)]

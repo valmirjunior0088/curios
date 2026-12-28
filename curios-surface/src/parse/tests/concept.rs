@@ -164,7 +164,7 @@ fn use_parameter_forms() {
     else {
         panic!("expected a let");
     };
-    let LetSignature::Func(FuncSignature { params, .. }) = &definition.signature else {
+    let DefSignature::Func(FuncSignature { params, .. }) = &definition.signature else {
         panic!("expected function sugar");
     };
     assert_eq!(params.len(), 4);

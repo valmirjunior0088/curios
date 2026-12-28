@@ -24,7 +24,7 @@ pub fn places_in_module(broken: Breakage<'_>) -> impl Iterator<Item = usize> {
 
 /// Where the first item shares its line with what stands before it, no line can be told to stand where it does: there is no margin, and no line is a place.
 ///
-/// **On the broken item's own line a place needs no margin.** Past a `;` that stands in none of that line's brackets, a word that begins a declaration and never a term ([`DECLARATION_HEADS`]) begins an item, since no body goes on with one: `pub let x : Nat = ; pub let y : Nat = 2;` loses `x` alone. A `let` there is a body's own and is no place. The brackets are counted from the broken item's head to the first newline outside a string or comment, so a block string carries the count to the line it ends on and no further; a closer that closes nothing the count opened ends it, where a depth would be made up.
+/// **On the broken item's own line a place needs no margin.** Past a `;` that stands in none of that line's brackets, a word that begins a declaration and never a term ([`DECLARATION_HEADS`]) begins an item, since no body goes on with one: `pub def x : Nat = ; pub def y : Nat = 2;` loses `x` alone. The brackets are counted from the broken item's head to the first newline outside a string or comment, so a block string carries the count to the line it ends on and no further; a closer that closes nothing the count opened ends it, where a depth would be made up.
 fn places(
     Breakage { text, first, began }: Breakage<'_>,
     inline: bool,
@@ -199,12 +199,14 @@ impl Lost {
 
     /// What the broken item at `broken`, whose reading failed with `error`, may have declared beside the name it is known to declare: what its own head's word does, where its name was not read, and what each further head that may stand in its text does. `first` is where its module's first item stands.
     ///
-    /// **A head is one by where it stands, as a place to resume at is** ([`places_past`]), and what is no place because a body may go on with the word is one here: a `let` past a `;` on the line may be the next item or the body's own. It stands past a `;`, a `}` or an `end` on its line, where the reading failed, at the start of a line no deeper than its module's first item, which is a place the reading passed over where what began there committed to nothing, at the start of any where the module has no margin to tell its items by, and, for a word that is never a body's ([`DECLARATION_HEADS`]), at the start of any. No bracket is counted, since a broken item is often broken by one left open. What this leaves is a `let`, a `concept`, a `satisfy` or a `test` that begins a line deeper than its module's first item, which stands as a body's own does.
+    /// **A head is one by where it stands, as a place to resume at is** ([`places_past`]), and what is no place because a body may go on with the word is one here: a `satisfy` past a `;` on the line may be the next item or a call the body makes. It stands past a `;`, a `}` or an `end` on its line, where the reading failed, at the start of a line no deeper than its module's first item, which is a place the reading passed over where what began there committed to nothing, at the start of any where the module has no margin to tell its items by, and, for a word that is never a body's ([`DECLARATION_HEADS`]), at the start of any. No bracket is counted, since a broken item is often broken by one left open. What this leaves is a `concept`, a `satisfy` or a `test` that begins a line deeper than its module's first item, which stands as a body's own does.
     pub(crate) fn beside(error: &ParserError, broken: &Span, first: usize) -> Self {
         let text = &broken.source.text()[..broken.end];
         let margin = indentation(text, first);
         let began = past_comments(text, broken.start);
-        let head = heading(&text[began..]);
+        // A `let` declares nothing, and one where an item was due was written for what does: a name.
+        let head = leading(&text[began..])
+            .filter(|(word, _)| *word == Keyword::Let || ITEM_HEADS.contains(word));
         let mut lost = match error.tagged() {
             Some(_) => Self {
                 names: false,
@@ -261,18 +263,21 @@ impl Lost {
 
 /// The word that says what the item `text` opens with declares, past a `pub`, and what follows it: `None` where `text` opens with no item's head.
 fn heading(text: &str) -> Option<(Keyword, &str)> {
-    let (word, rest) = match keyword(text)? {
-        (Keyword::Pub, rest) => keyword(rest)?,
-        read => read,
-    };
-
-    ITEM_HEADS.contains(&word).then_some((word, rest))
+    leading(text).filter(|(word, _)| ITEM_HEADS.contains(word))
 }
 
-/// Whether `text` opens with an item's head: `pub` or a declaring word, and a blank after it.
+/// The keyword `text` opens with, past a `pub`, and what follows it.
+fn leading(text: &str) -> Option<(Keyword, &str)> {
+    match keyword(text)? {
+        (Keyword::Pub, rest) => keyword(rest),
+        read => Some(read),
+    }
+}
+
+/// Whether `text` opens with what ends a broken item's text: an item's head, `pub` or a declaring word, or a `let`, which opens a program's final term, and a blank after it.
 fn begins_item(text: &str) -> bool {
     match keyword(text) {
-        Some((Keyword::Pub, _)) => true,
+        Some((Keyword::Pub | Keyword::Let, _)) => true,
         Some((word, _)) => ITEM_HEADS.contains(&word),
         None => false,
     }

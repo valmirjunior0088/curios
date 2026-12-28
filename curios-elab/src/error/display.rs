@@ -1466,9 +1466,6 @@ impl Displayed<'_> {
                 ));
                 f.stating(format_args!("the region here has type {region}"));
                 f.stating("`!` sequences within the nearest enclosing value body");
-                f.stating(
-                    "a `let` with a type annotation is a declaration, and its body is its own region",
-                );
             }
             Error::UnembeddedAction {
                 action,

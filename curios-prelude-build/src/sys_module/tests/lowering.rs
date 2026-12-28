@@ -3,7 +3,7 @@
 use {
     super::*,
     curios_module::SYNTAX,
-    curios_surface::{FuncSignature, Intrinsic, LetSignature, Subterm, Term, TopItem},
+    curios_surface::{DefSignature, FuncSignature, Intrinsic, Subterm, Term, TopItem},
 };
 
 // `sys` is the trusted intrinsic substrate, reachable only from the standard library. A user entrypoint that names it — through a `use` or a bare term reference — is rejected at resolution; the `/std` wrappers are the door.
@@ -202,7 +202,7 @@ fn the_sys_io_roster_offers_no_eliminator() {
     }
 
     /// Every `let` in the module tree, flattened — a nested module is walked rather than skipped, so a later `/sys` submodule cannot host an eliminator out of view.
-    fn defs<'a>(items: &'a [TopItem], out: &mut Vec<(&'a str, &'a LetSignature)>) {
+    fn defs<'a>(items: &'a [TopItem], out: &mut Vec<(&'a str, &'a DefSignature)>) {
         for item in items {
             match item {
                 TopItem::Def(definition) => {
@@ -243,7 +243,7 @@ fn the_sys_io_roster_offers_no_eliminator() {
     let mut all = Vec::new();
     defs(&sys.items, &mut all);
     for (label, signature) in all {
-        let LetSignature::Func(FuncSignature { params, output, .. }) = signature else {
+        let DefSignature::Func(FuncSignature { params, output, .. }) = signature else {
             continue;
         };
 

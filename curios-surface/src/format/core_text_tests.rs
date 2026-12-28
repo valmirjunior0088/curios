@@ -58,6 +58,17 @@ def /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
     );
 }
 
+/// An entry that is a block opens on its own `let`, with no parentheses about it: no declaration begins so, which one written past a `def` shows.
+#[test]
+fn an_entry_that_opens_on_a_let_is_laid_out_as_the_block_it_is() {
+    for declared in ["", "def /f: #NatType =\n    1;\n\n"] {
+        assert_eq!(
+            core_formatted(&format!("{declared}(let x: #NatType = 2; #NatAdd(x, 1))\n")),
+            format!("{declared}let x: #NatType = 2;\n#NatAdd(x, 1)\n")
+        );
+    }
+}
+
 /// `_` under a decorator stands where a field or a concept's edge has no label and its binder states something, and formats as it was written: the tree holds the wildcard, and the printer writes what the tree holds.
 #[test]
 fn a_wildcard_under_a_decorator_is_written_back() {

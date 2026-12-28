@@ -98,9 +98,6 @@ pub trait Dialect: Clone + fmt::Debug + PartialEq + 'static {
     /// Nothing, where a program leaves the value out.
     fn omitted<T: Clone + fmt::Debug + PartialEq>(leave: Self::Leave) -> Self::Stated<T>;
 
-    /// What `stated` states, where it states anything.
-    fn statement<T: Clone + fmt::Debug + PartialEq>(stated: &Self::Stated<T>) -> Option<&T>;
-
     /// What `stated` states, taken out of it, where it states anything.
     fn into_statement<T: Clone + fmt::Debug + PartialEq>(stated: Self::Stated<T>) -> Option<T>;
 }
@@ -153,10 +150,6 @@ impl Dialect for Program {
         None
     }
 
-    fn statement<T: Clone + fmt::Debug + PartialEq>(stated: &Option<T>) -> Option<&T> {
-        stated.as_ref()
-    }
-
     fn into_statement<T: Clone + fmt::Debug + PartialEq>(stated: Option<T>) -> Option<T> {
         stated
     }
@@ -198,10 +191,6 @@ impl Dialect for CoreText {
 
     fn omitted<T: Clone + fmt::Debug + PartialEq>(leave: Unwritable) -> T {
         match leave {}
-    }
-
-    fn statement<T: Clone + fmt::Debug + PartialEq>(stated: &T) -> Option<&T> {
-        Some(stated)
     }
 
     fn into_statement<T: Clone + fmt::Debug + PartialEq>(stated: T) -> Option<T> {
@@ -247,10 +236,6 @@ impl Dialect for Shown {
 
     fn omitted<T: Clone + fmt::Debug + PartialEq>((): ()) -> Option<T> {
         None
-    }
-
-    fn statement<T: Clone + fmt::Debug + PartialEq>(stated: &Option<T>) -> Option<&T> {
-        stated.as_ref()
     }
 
     fn into_statement<T: Clone + fmt::Debug + PartialEq>(stated: Option<T>) -> Option<T> {

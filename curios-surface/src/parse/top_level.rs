@@ -3,12 +3,12 @@ use {
         CONCEPT_FIELD_TAKES_NO_IMPLICIT, DECLARATION_HEADS, DEFINITION_HAS_A_NAME, Grammar,
         HIDDEN_FIELD_IS_NAMED, INDEX_TAKES_NO_MARK, METHOD_HAS_A_NAME, PAYLOAD_TAKES_NO_USE,
         STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments, parse_apply_argument,
-        parse_declared_member, parse_field_equals, parse_field_member, parse_func_pattern_param,
-        parse_func_sugar_param, parse_func_type_param, parse_identifier, parse_keyword,
-        parse_label, parse_let_signature, parse_literal, parse_mark, parse_name,
-        parse_named_member, parse_named_premise, parse_prop, parse_segments, parse_terminator,
-        parse_type, parse_word_raw, raised, refuse_juxtaposed_term, refuse_past_a_name,
-        refuse_unnameable, sugar,
+        parse_declared_member, parse_def_signature, parse_field_equals, parse_field_member,
+        parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
+        parse_keyword, parse_label, parse_literal, parse_mark, parse_name, parse_named_member,
+        parse_named_premise, parse_prop, parse_segments, parse_terminator, parse_type,
+        parse_word_raw, raised, refuse_juxtaposed_term, refuse_past_a_name, refuse_unnameable,
+        sugar,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
@@ -24,7 +24,7 @@ use {
         Boxed, Mark, Parsed, Parser, ParserError, ParserState, Recovered, Stated, ahead, commit,
         ended, fail, fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise,
         recover_until, refusal, sep_by0_trailing, sep_by1_trailing, spanned, standing, tagging,
-        take_eof, take_exact,
+        take_eof, take_exact, uncommit,
     },
 };
 
@@ -102,13 +102,13 @@ pub fn parse_test_member<'a, D: Grammar>(fields: D::Fields) -> impl Parser<'a, T
     }
 }
 
-/// A `let` past its word: its name and its signature.
+/// A `def` past its word: its name and its signature.
 pub fn parse_def_member<'a, D: Grammar>(
     doc: Option<Doc>,
     fields: D::Fields,
     vis_pub: bool,
 ) -> impl Parser<'a, TopDef<D>> {
-    D::declaring(fields, parse_let_signature::<D>).map(move |((core, label), signature)| TopDef {
+    D::declaring(fields, parse_def_signature::<D>).map(move |((core, label), signature)| TopDef {
         doc: doc.clone(),
         core,
         vis_pub,
@@ -117,7 +117,7 @@ pub fn parse_def_member<'a, D: Grammar>(
     })
 }
 
-// `_` where a top-level `let` is named. A program's final term may open with such a `let`, as with one that states no type ([`parse_let_signature`]), so it is refused uncommitted for that term to read, and [`parse_top_item`] commits it where a `pub` or a documentation comment rules a term out. A module holds no term, and is told of it in these words.
+// `_` where a definition is named, which may have been written for what it checks alone.
 fn refuse_nameless_definition<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     look_ahead(spanned(parse_word_raw))
         .map(Some)
@@ -129,21 +129,19 @@ fn refuse_nameless_definition<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
         .parse(state)
 }
 
-// A top-level `let` item, closed by its `;`.
+// A `def`, closed by its `;`.
 pub fn parse_top_def<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
         refuse_nameless_definition
-            .and_keep(
-                parse_def_member::<Program>(doc.clone(), (), vis_pub)
-                    .or(refuse_past_a_name::<_, Program>),
-            )
+            .and_keep(parse_def_member::<Program>(doc.clone(), (), vis_pub).or(
+                refuse_past_a_name::<_, Program>("`:` and a type, or `(` and parameters"),
+            ))
             .flat_map(|item| {
                 // The item declares what its head declared, so the `;` it owes is named for that.
                 let tag = item.label.to_string();
                 tagging(
                     Some(tag),
-                    // Committed for the body's reason: a definition read to the end of its body is a declaration and nothing else, the local reading being the same text failing the same way, so the `;` it owes is the item's own to report and the loop recovers past it.
-                    commit(parse_terminator("a `def`").and_drop(parse_whitespace)),
+                    parse_terminator("a `def`").and_drop(parse_whitespace),
                 )
                 .map(move |()| item.clone())
             })
@@ -501,10 +499,27 @@ pub fn parse_group_item<'a>(state: ParserState<'a>) -> Parsed<'a, GroupItem> {
         .and_keep(parse_declared_label)
         .map(GroupItem::Mod)
         .or(parse_keyword(Keyword::Def)
-            .or(parse_keyword(Keyword::Let))
             .and_keep(parse_declared_label)
             .map(GroupItem::Def))
+        .or(refuse_let_import)
         .or(parse_declared_label.map(GroupItem::Both))
+        .parse(state)
+}
+
+/// A `let` in a group, refused by name at the word: what it would import is a value, which a `def` declares.
+fn refuse_let_import<'a>(state: ParserState<'a>) -> Parsed<'a, GroupItem> {
+    look_ahead(parse_keyword(Keyword::Let))
+        .and_keep(mark())
+        .and_drop(take_exact(Keyword::Let.spelling()))
+        .flat_map(|start| {
+            commit(fail_from(
+                &start,
+                &[
+                    "a `let` binds in a block or a guard, and imports nothing",
+                    "a value is imported by the word that declares it, as in `def List`",
+                ],
+            ))
+        })
         .parse(state)
 }
 
@@ -1027,7 +1042,7 @@ fn parse_witness<'a>(doc: Option<Doc>) -> impl Parser<'a, TopWitness> {
             .and_keep(sep_by1_trailing(parse_func_sugar_param, || {
                 parse_literal(",")
             }))
-            // Committed, as a `let`'s is: each argument of a call `satisfy(…)`, which may end a program, has been read above as a member.
+            // Committed: each argument of a call `satisfy(…)`, which may end a program, has been read above as a member.
             .and_drop(commit(parse_literal(")")))
             .and_drop(parse_literal("->"))
             // Past the separator this is a witness's telescope, so a member it refuses is its own to report.
@@ -1107,14 +1122,13 @@ pub fn parse_top_witness<'a>(
 }
 
 /// The words that head a top-level item, in the order a refusal lists them, a `pub` standing before any of them.
-pub const ITEM_HEADS: [Keyword; 10] = [
+pub const ITEM_HEADS: [Keyword; 9] = [
     Keyword::Mod,
     Keyword::Use,
     Keyword::Concept,
     Keyword::Satisfy,
     Keyword::Test,
     Keyword::Def,
-    Keyword::Let,
     Keyword::Induct,
     Keyword::Struct,
     Keyword::Foreign,
@@ -1126,6 +1140,31 @@ fn not_a_top_level_item() -> Vec<String> {
     vec!["expected: a top-level item".to_string(), one_of(heads)]
 }
 
+/// What a `let` reports where an item is due: which words head one, and what each of the two words is for.
+fn let_declares_nothing() -> Vec<String> {
+    let mut said = not_a_top_level_item();
+    said.extend([
+        "a declaration is written `def`".to_string(),
+        "a `let` binds a pattern, in a block or in a guard".to_string(),
+    ]);
+
+    said
+}
+
+/// A `let` where an item is due, from `start`: refused at the word, as the item it would have been, so that a use of the name it binds is no second mistake. The word after it is that name where what follows is what follows one; past anything else it may be the wrong word, as `mut` is, and what the item lost says the rest ([`Lost`](crate::Lost)).
+fn refuse_let<'a>(start: Mark) -> impl Parser<'a, TopItem> {
+    look_ahead(uncommit(
+        parse_whitespace.and_keep(parse_label).and(ahead()),
+    ))
+    .map(|(name, rest)| {
+        let named = standing(rest).starts_with([':', '(', '=']) && name.as_str() != "_";
+
+        named.then(|| name.to_string())
+    })
+    .or(pure(None))
+    .flat_map(move |name| tagging(name, fail_from(&start, let_declares_nothing())))
+}
+
 /// A word that heads no item, as a program's final term may open with one: refused where a second word stands beside it on its line, since no term goes on so. One that only a declaration opens with says that the first was written for a head; any other stands there as a second term does.
 pub fn parse_opening_word<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     mark()
@@ -1135,7 +1174,7 @@ pub fn parse_opening_word<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
             let beside = standing(rest.trim_start_matches([' ', '\t']));
 
             match Keyword::read(beside) {
-                Some(word) if word == Keyword::Let || DECLARATION_HEADS.contains(&word) => {
+                Some(word) if DECLARATION_HEADS.contains(&word) => {
                     fail_from(&start, not_a_top_level_item()).boxed()
                 }
                 _ if beside.starts_with(is_identifier_char) => parse_whitespace
@@ -1151,9 +1190,9 @@ pub fn parse_opening_word<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 ///
 /// **A dispatch rather than nine ordered alternatives, because the heads are disjoint.** Every item is led by one word, so a choice chain would re-read the same optional `pub` and identifier once per arm and then report the first of them, since each misses its keyword at one place: every unrecognized head would blame `mod`. Reading the head once and switching on it makes the arm that owns the diagnosis the arm that produced it.
 ///
-/// **A head commits when it is reserved and cannot begin a term**, which is exactly `mod`, `use`, `induct`, `struct` and `foreign`. Nothing else may be written in their place, so once one is read its arm owns the error and [`commit`] stops an enclosing choice from backtracking into a vaguer one.
+/// **A head commits when it is reserved and cannot begin a term**, which is exactly `mod`, `use`, `def`, `induct`, `struct` and `foreign`. Nothing else may be written in their place, so once one is read its arm owns the error and [`commit`] stops an enclosing choice from backtracking into a vaguer one.
 ///
-/// **The other four fall through, and the language decides which.** A failure inside one of these arms backtracks like any other, which is what lets the item loop end and a program's tail begin where an item does not. `concept`, `satisfy` and `test` are contextual words — `documentation/language.md` keeps them ordinary identifiers outside a declaration position, so one of them here may really be a program's tail calling a function of that name. `let` is reserved but shared with the term grammar: a top-level `let` requires an annotation, and `let x = 1; tail` has to fall through to a local `let`. It falls through only as far as the `=`: past `let name : T =` the local reading is the same text failing the same way, so the body commits and a broken body is the item's own diagnosis, which is what lets the item loop recover past it. An unrecognized head is recoverable for the same reason — it is how the item loop terminates before a program's tail begins.
+/// **The other three fall through, and the language decides which.** A failure inside one of these arms backtracks like any other, which is what lets the item loop end and a program's tail begin where an item does not. `concept`, `satisfy` and `test` are contextual words — `documentation/language.md` keeps them ordinary identifiers outside a declaration position, so one of them here may really be a program's tail calling a function of that name. An unrecognized head is recoverable for the same reason — it is how the item loop terminates before a program's tail begins — and so is a `let`, which opens a tail and heads no item.
 ///
 /// **How far the fall-through reaches is the arm's to say, and `test` says: as far as the label.** The rest of the grammar catches the prefix that discriminates an alternative and lets the tail commit — `parse_func` catches `(…) =>` and reports a broken body itself. `test` may be a program's tail, but `test name` is two names in a row and so no term at all, so [`parse_top_test`] lets its own refusal backtrack no further than the label and this arm hands it the item uncaught: past the label, a mistake inside a test is the diagnosis. `concept` and `satisfy` end theirs inside themselves for the same reason. Neither can end it at the keyword — `satisfy (…) -> …` and a call `satisfy(…)` share their next token — so each commits at the first point its own grammar could be nothing else: `satisfy` at the concept's name, since `satisfy Name` is two names in a row and a `(` is no name, and `concept` at its label, since `concept Name` is two names in a row too.
 ///
@@ -1211,7 +1250,9 @@ fn parse_item_within<'a>(within: usize, state: ParserState<'a>) -> Parsed<'a, To
                         }
                         .boxed(),
                         Some(Keyword::Def) => commit(parse_top_def(doc, vis_pub)).boxed(),
-                        Some(Keyword::Let) => fallible(parse_top_def(doc, vis_pub).boxed()),
+                        Some(Keyword::Let) => {
+                            return fallible(refuse_let(start).boxed());
+                        }
                         _ => {
                             return fallible(
                                 fail_from(

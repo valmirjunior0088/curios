@@ -52,7 +52,7 @@ pub struct Breakage<'a> {
     pub began: usize,
 }
 
-/// [`many0`] that resumes past a committed failure instead of aborting on it. The failure is kept as [`Recovered::Broken`] with the span from where the item began to where parsing resumed, and `places` says where an item could next begin: offsets past where the broken one did, in the order they stand. Each is tried, never trusted. One at or past the failure is resumed at whatever stands there, and one short of it, which the broken item read over, only where an item reads or breaks: text there that neither of two readings opens ([`contested`](crate::contested)) is part of the broken item; with none left the broken item takes the rest of the input, and the loop ends. An uncommitted failure ends the loop exactly as [`many0`]'s does, so a caller's tail grammar still gets its turn and the item-or-tail ambiguity gains no heuristic. What was read at the place resumed at is what the loop goes on from, so no item is read twice.
+/// [`many0`] that resumes past a committed failure instead of aborting on it. The failure is kept as [`Recovered::Broken`] with the span from where the item began to where parsing resumed, and `places` says where an item could next begin: offsets past where the broken one did, in the order they stand. Each is tried, never trusted. One at or past the failure is resumed at whatever stands there, and one short of it, which the broken item read over, only where an item reads or breaks; with none left the broken item takes the rest of the input, and the loop ends. An uncommitted failure ends the loop exactly as [`many0`]'s does, so a caller's tail grammar still gets its turn and the item-or-tail ambiguity gains no heuristic. What was read at the place resumed at is what the loop goes on from, so no item is read twice.
 pub fn recover<'a, T, M, P>(
     mut each: impl Repeated<'a, T, M>,
     places: impl Fn(Breakage<'a>) -> P,
@@ -142,9 +142,7 @@ where
                         let found = find(place);
                         let stands = match &found {
                             Found::Item(..) | Found::End(_) => true,
-                            Found::Broken(refusal) => {
-                                refusal.is_committed() && !refusal.is_contested()
-                            }
+                            Found::Broken(refusal) => refusal.is_committed(),
                             Found::Nothing(_) => false,
                         };
 

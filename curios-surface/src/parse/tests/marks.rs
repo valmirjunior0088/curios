@@ -62,7 +62,7 @@ fn a_definitions_member_is_a_premise_or_has_a_binder() {
     else {
         panic!("expected a let");
     };
-    let LetSignature::Func(FuncSignature { params, .. }) = &definition.signature else {
+    let DefSignature::Func(FuncSignature { params, .. }) = &definition.signature else {
         panic!("expected function sugar");
     };
 

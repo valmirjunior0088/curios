@@ -3,7 +3,7 @@
 use {
     crate::{
         CoreEntry, CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, Decoration,
-        DecoratorField, FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable,
+        DecoratorField, DefSignature, FlatMatch, Frame, Islands, Lowered, Node, Printable,
         ProofLiteral, Rendered, Shown, ShownOptions, Spellings, StrLit, TopDef, TopTest, WordAt,
         bracketed, core_written, decoration_fields, escaped, family_declared, from_core,
         level_spelled, named, nested, print_core_entry, print_core_item, print_core_term,
@@ -2402,8 +2402,8 @@ impl<T: Printable> Member<'_, T> {
             },
             vis_pub: false,
             label: declared_label(&definition.name),
-            signature: LetSignature::Name {
-                type_: D::stated(written(&definition.type_)),
+            signature: DefSignature::Name {
+                type_: written(&definition.type_),
                 body: written(&definition.body),
             },
         }

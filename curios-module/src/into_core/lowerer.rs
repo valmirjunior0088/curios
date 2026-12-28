@@ -9,12 +9,13 @@ use {
     curios_core::{Build, Shaped},
     curios_num::Binary,
     curios_surface::{
-        Apply, Arm, Blank, BytesSegment, EntryLabel, Field, FieldLabel, FuncParam, FuncSignature,
-        FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetSignature, ListEntry, Literal,
-        Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern, PatternField,
-        ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern, Subpattern,
-        Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt, WrittenPlace, embed,
-        foreign_declared, func_sugar_params, func_sugar_type_params, str_literal,
+        Apply, Arm, Blank, BytesSegment, DefSignature, EntryLabel, Field, FieldLabel, FuncParam,
+        FuncSignature, FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetSignature,
+        ListEntry, Literal, Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern,
+        PatternField, ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern,
+        Subpattern, Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt,
+        WrittenPlace, embed, foreign_declared, func_sugar_params, func_sugar_type_params,
+        str_literal,
     },
     std::{
         cell::{Cell, RefCell},
@@ -291,11 +292,11 @@ struct LetCandidate {
     cases: Vec<Option<Span>>,
 }
 
-/// A `let`-like signature as the lowering holds it: what was written, and the binders of its parameters when it is the function-definition sugar `f(params) -> output => body`.
+/// A definition's signature as the lowering holds it, a declaration's or a local `let`'s that states all one does: what was written, and the binders of its parameters when it is the function-definition sugar `f(params) -> output => body`.
 ///
 /// The sugar's telescope becomes both a Π-type's binders and the body lambda's, and the leaves are minted once, here, so a parameter is one identity in both. A mention in the result type is then a use of the binder the body binds, with nothing to pair afterwards, and the Π's binder carries the written place the lambda's does, so a proof the elaborator writes in the type credits the same binder.
 pub struct Signature<'s> {
-    written: &'s LetSignature,
+    written: &'s DefSignature,
     leaves: Vec<Binder>,
 }
 
@@ -319,14 +320,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// `written` with its parameters minted, when it is the function-definition sugar: what [`Self::signature_type`] and [`Self::signature_value`] lower, in whichever order the site needs.
-    pub fn signature<'s>(&self, written: &'s LetSignature) -> Signature<'s> {
+    pub fn signature<'s>(&self, written: &'s DefSignature) -> Signature<'s> {
         let leaves = match written {
-            LetSignature::Func(FuncSignature { params, .. }) => self.mint_written(
+            DefSignature::Func(FuncSignature { params, .. }) => self.mint_written(
                 param_labels(&func_sugar_params(params)),
                 curios_core::Binds::Parameter,
             ),
-            // A local function read as a lambda binds its parameters where its lambda is lowered, as any lambda does.
-            LetSignature::Name { .. } | LetSignature::Lambda { .. } => Vec::new(),
+            DefSignature::Name { .. } => Vec::new(),
         };
         Signature { written, leaves }
     }
@@ -337,8 +337,9 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         signature: &Signature,
         declared: Option<&Span>,
     ) -> Result<Lowered, Error> {
-        let LetSignature::Func(FuncSignature { params, output, .. }) = signature.written else {
-            return self.term(&signature.written.type_());
+        let (params, output) = match signature.written {
+            DefSignature::Name { type_, .. } => return self.term(type_),
+            DefSignature::Func(FuncSignature { params, output, .. }) => (params, output),
         };
         // Read off the lambda the sugar's body is, whose patterns are the ones `signature` minted its leaves from: a member with no binder is that lambda's `_`, one leaf nothing can name.
         let mut seen = 0;
@@ -374,11 +375,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         lower_value: impl FnOnce(&Term) -> Result<Lowered, Error>,
     ) -> Result<Lowered, Error> {
         match signature.written {
-            LetSignature::Func(FuncSignature { params, body, .. }) => {
+            DefSignature::Func(FuncSignature { params, body, .. }) => {
                 self.abstract_value(&func_sugar_params(params), &signature.leaves, body)
             }
-            LetSignature::Name { body, .. } => lower_value(body),
-            LetSignature::Lambda { .. } => lower_value(&signature.written.body()),
+            DefSignature::Name { body, .. } => lower_value(body),
         }
     }
 
@@ -1135,25 +1135,36 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         lower_value: impl Fn(&Term, &mut Vec<RegionFrame>) -> Result<Lowered, Error>,
     ) -> Result<LoweredBinding, Error> {
         let binders = self.mint_written(pattern_labels(&binding.binder), curios_core::Binds::Local);
-        if let (
-            Pattern::Binder(_) | Pattern::Wildcard(_),
-            LetSignature::Name { type_: None, .. },
-            [(_, binder)],
-        ) = (&binding.binder, &binding.signature, binders.as_slice())
+        if let (Pattern::Binder(_) | Pattern::Wildcard(_), LetSignature::Value(_), [(_, binder)]) =
+            (&binding.binder, &binding.signature, binders.as_slice())
         {
             self.unstated(*binder);
         }
         let function = match &binding.signature {
-            LetSignature::Name { body, .. } => matches!(&**body, Subterm::Func(_)),
-            LetSignature::Func(_) | LetSignature::Lambda(_) => true,
+            LetSignature::Stated(DefSignature::Name { body, .. }) | LetSignature::Value(body) => {
+                matches!(&**body, Subterm::Func(_))
+            }
+            LetSignature::Stated(DefSignature::Func(_)) | LetSignature::Lambda(_) => true,
         };
         let mut frames = Vec::new();
         let (type_, value) = self.context.with_sorts(SortSite::Local, || {
-            self.binding(&binders, function, || {
-                let signature = self.signature(&binding.signature);
-                let value =
-                    self.signature_value(&signature, |body| lower_value(body, &mut frames))?;
-                Ok((self.signature_type(&signature, None)?, value))
+            self.binding(&binders, function, || match &binding.signature {
+                LetSignature::Stated(written) => {
+                    let signature = self.signature(written);
+                    let value =
+                        self.signature_value(&signature, |body| lower_value(body, &mut frames))?;
+                    Ok((self.signature_type(&signature, None)?, value))
+                }
+                // A type left out is its value's to give, a hole the elaborator fills.
+                LetSignature::Value(body) => {
+                    let value = lower_value(body, &mut frames)?;
+                    Ok((self.context.hole(), value))
+                }
+                LetSignature::Lambda(function) => {
+                    let lambda = Subterm::Func(function.clone()).into();
+                    let value = lower_value(&lambda, &mut frames)?;
+                    Ok((self.context.hole(), value))
+                }
             })
         })?;
         // A value that hoists a `!` runs an action where the `let` stands, which a `_` keeps; one that hoists none only binds.

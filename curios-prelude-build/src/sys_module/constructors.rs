@@ -6,7 +6,7 @@ use {
     super::{Projection, absolute, applied, intrinsic, name, projection},
     curios_common::{Plicity, SyntaxRegistry},
     curios_surface::{
-        Doc, FuncSignature, FuncSugarParam, GroupItem, Intrinsic, LetSignature, Module, Name,
+        DefSignature, Doc, FuncSignature, FuncSugarParam, GroupItem, Intrinsic, Module, Name,
         Pattern, Term, TopDef, TopItem, TopMod, TopUse, UseGroup,
     },
     std::convert::Infallible,
@@ -41,13 +41,13 @@ pub struct Decl {
 
 impl Decl {
     /// The signature an output and a body make of a declaration of `kind`: a constant's, or a function's over its parameters, whatever their number.
-    fn signature(kind: Kind, output: Term, body: Term) -> LetSignature {
+    fn signature(kind: Kind, output: Term, body: Term) -> DefSignature {
         match kind {
-            Kind::Constant => LetSignature::Name {
-                type_: Some(output),
+            Kind::Constant => DefSignature::Name {
+                type_: output,
                 body,
             },
-            Kind::Function(parameters) => LetSignature::Func(FuncSignature {
+            Kind::Function(parameters) => DefSignature::Func(FuncSignature {
                 params: parameters
                     .into_iter()
                     .map(|parameter| match parameter.plicity {

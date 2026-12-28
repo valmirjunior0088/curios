@@ -7,7 +7,7 @@ use {
     curios_common::Plicity,
     curios_module::SYNTAX,
     curios_surface::{
-        FuncSignature, FuncSugarParam, LetSignature, Match, MatchPattern, MatrixArm, Name, Pattern,
+        DefSignature, FuncSignature, FuncSugarParam, Match, MatchPattern, MatrixArm, Name, Pattern,
         Subterm,
     },
 };
@@ -29,11 +29,11 @@ fn a_declaration_is_a_constant_or_a_function_by_what_states_it() {
         .signature;
 
     assert!(
-        matches!(constant, LetSignature::Name { .. }),
+        matches!(constant, DefSignature::Name { .. }),
         "a constant lowered to {constant:?}"
     );
     assert!(
-        matches!(&function, LetSignature::Func(FuncSignature { params, .. }) if params.is_empty()),
+        matches!(&function, DefSignature::Func(FuncSignature { params, .. }) if params.is_empty()),
         "a function of no parameters lowered to {function:?}"
     );
 }
@@ -49,11 +49,11 @@ fn an_operation_of_no_parameters_is_a_function_and_a_value_row_a_constant() {
         .signature;
 
     assert!(
-        matches!(&performed, LetSignature::Func(FuncSignature { params, .. }) if params.is_empty()),
+        matches!(&performed, DefSignature::Func(FuncSignature { params, .. }) if params.is_empty()),
         "an operation of no parameters lowered to {performed:?}"
     );
     assert!(
-        matches!(named, LetSignature::Name { .. }),
+        matches!(named, DefSignature::Name { .. }),
         "a value row lowered to {named:?}"
     );
 }
@@ -70,7 +70,7 @@ fn a_telescope_lowers_to_the_function_sugar_carrying_every_plicity_mark() {
         name("a"),
     );
 
-    let LetSignature::Func(FuncSignature { params, .. }) = declaration.into_def().signature else {
+    let DefSignature::Func(FuncSignature { params, .. }) = declaration.into_def().signature else {
         panic!("a telescope lowered to a constant");
     };
 

@@ -14,15 +14,15 @@ use {
         Spelling, intrinsic_form, intrinsic_global, is_literal_one,
     },
     crate::{
-        Alternative, Apply, Argument, Arm, Blank, BytesSegment, Dialect, Elements, EntryLabel,
-        Field, FieldLabel, Func, FuncParam, FuncType, FuncTypeParam, Guard, HeadlessMatch, Infix,
-        Label, Let, LetBinding, LetSignature, ListEntry, Literal, Lowered, LoweredElements,
-        LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern, LoweredSlot, Match,
-        MatchPattern, MatchPatternField, Matrix, MatrixArm, Method, Name, NatLiteral, Nested, Node,
-        NumLit, Numeral, Pattern, Printable, Program, Proj, ProofLiteral, Radix, Row, Slot, StrLit,
-        StructEntry, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term, Transient,
-        Tuple, TupleField, TupleType, TupleTypeParam, WrittenField, WrittenPlace, WrittenProj,
-        WrittenStruct, WrittenTuple, member_binder,
+        Alternative, Apply, Argument, Arm, Blank, BytesSegment, DefSignature, Dialect, Elements,
+        EntryLabel, Field, FieldLabel, Func, FuncParam, FuncType, FuncTypeParam, Guard,
+        HeadlessMatch, Infix, Label, Let, LetBinding, LetSignature, ListEntry, Literal, Lowered,
+        LoweredElements, LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern, LoweredSlot,
+        Match, MatchPattern, MatchPatternField, Matrix, MatrixArm, Method, Name, NatLiteral,
+        Nested, Node, NumLit, Numeral, Pattern, Printable, Program, Proj, ProofLiteral, Radix, Row,
+        Slot, StrLit, StructEntry, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term,
+        Transient, Tuple, TupleField, TupleType, TupleTypeParam, WrittenField, WrittenPlace,
+        WrittenProj, WrittenStruct, WrittenTuple, member_binder,
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse, slot_position},
     curios_core::{Bound, Build, Shaped},
@@ -527,10 +527,10 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
                 let value = binding.value().instantiate(&refs[..index]);
                 written.push(LetBinding {
                     binder: Pattern::Binder(Label::from(frame.word(&labels[index])).into()),
-                    signature: LetSignature::Name {
-                        type_: Some(sub(type_, frame)?),
+                    signature: LetSignature::Stated(DefSignature::Name {
+                        type_: sub(type_, frame)?,
                         body: sub(value, frame)?,
-                    },
+                    }),
                 });
             }
 

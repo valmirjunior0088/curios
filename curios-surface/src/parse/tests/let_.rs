@@ -1,4 +1,4 @@
-//! `let` and `test` declarations, and the span each declaration's label takes.
+//! `def` and `test` declarations, the span each declaration's label takes, and what a `let` binds in a block.
 
 use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
 
@@ -11,8 +11,8 @@ fn def_without_pub() {
             doc: None,
             vis_pub: false,
             label: "x".into(),
-            signature: LetSignature::Name {
-                type_: Some(Subterm::Type.into()),
+            signature: DefSignature::Name {
+                type_: Subterm::Type.into(),
                 body: Subterm::Type.into(),
             },
         })]
@@ -28,34 +28,34 @@ fn def_with_pub() {
             doc: None,
             vis_pub: true,
             label: "x".into(),
-            signature: LetSignature::Name {
-                type_: Some(Subterm::Type.into()),
+            signature: DefSignature::Name {
+                type_: Subterm::Type.into(),
                 body: Subterm::Type.into(),
             },
         })]
     );
 }
 
-/// The optional-type form is local-only: a module-level `let` without a type is refused by the rule, with the caret on the `=`, rather than by the sugar's `expected: `(``, which named one of the two tokens that would have served.
+/// Only a `let` may leave its type out: a definition without one is refused by the rule, with the caret on the `=`, rather than by the sugar's `expected: `(``, which named one of the two tokens that would have served.
 #[test]
-fn let_requires_a_type() {
-    let report = "let x = Type;".parse::<Module>().unwrap_err().format();
+fn a_definition_states_its_type() {
+    let report = "def x = Type;".parse::<Module>().unwrap_err().format();
     assert!(
         report.contains("this definition states no type")
-            && report.contains("only a local `let` may leave its type out"),
+            && report.contains("only a `let` may leave its type out"),
         "reported {report}"
     );
     assert!(
-        report.contains("│  1 │ let x = Type;\n│    │       ^\n"),
+        report.contains("│  1 │ def x = Type;\n│    │       ^\n"),
         "reported {report}"
     );
     assert!(!report.contains("expected: `(`"), "reported {report}");
 }
 
-/// What the text of each `let` of `signature` is refused at, and why: a private definition, a public one and a function's own.
+/// What the text of `signature` is refused at, and why: in a private definition, in a public one, and in a `let` of a function's body.
 fn refusals(signature: &str) -> [(String, String); 3] {
     [
-        format!("let {signature};"),
+        format!("def {signature};"),
         format!("pub def {signature};"),
         format!("pub def f() -> Nat =>\n    let {signature};\n    1;"),
     ]
@@ -70,9 +70,9 @@ fn refusals(signature: &str) -> [(String, String); 3] {
     })
 }
 
-/// A name followed by none of what may follow one is told all three, under the name that was read, wherever its `let` stands: a type left without its colon, and a word, a part of a word or an arrow another language writes there, are each told what is true of them.
+/// A name followed by none of what may follow one is told each thing that may, under the name that was read, a definition's type among them and a `let`'s value besides: a type left without its colon, and a word, a part of a word or an arrow another language writes there, are each told what is true of them.
 #[test]
-fn a_let_is_told_what_may_follow_the_name_it_was_read_by() {
+fn a_binding_is_told_what_may_follow_the_name_it_was_read_by() {
     for (signature, at, name) in [
         ("b Nat = 1", "Nat", "b"),
         ("mut b = 1", "b", "mut"),
@@ -80,12 +80,15 @@ fn a_let_is_told_what_may_follow_the_name_it_was_read_by() {
         ("b <- read()", "<-", "b"),
         ("add x y = x", "x", "add"),
     ] {
-        for (refused, said) in refusals(signature) {
+        let defined = "`:` and a type, or `(` and parameters";
+        let bound = "`:` and a type, `(` and parameters, or `=` and a value";
+        for ((refused, said), due) in refusals(signature)
+            .into_iter()
+            .zip([defined, defined, bound])
+        {
             assert_eq!(refused, at, "{signature}: {said}");
             assert!(
-                said.contains(&format!(
-                    "expected: `:` and a type, `(` and parameters, or `=` and a value, after the name `{name}`"
-                )),
+                said.contains(&format!("expected: {due}, after the name `{name}`")),
                 "{signature}: {said}"
             );
         }
@@ -132,7 +135,7 @@ fn a_test_declaration_parses_and_round_trips() {
 
 #[test]
 fn a_test_takes_no_parameters() {
-    // A name and a description, with nothing between them. A telescope would say the claim holds of every instantiation, which nothing but a proof decides — that is a `let` whose type states the claim — so parentheses are not part of this form, empty ones included.
+    // A name and a description, with nothing between them. A telescope would say the claim holds of every instantiation, which nothing but a proof decides — that is a `def` whose type states the claim — so parentheses are not part of this form, empty ones included.
     for source in [
         "test add_commutes(n: Nat, m: Nat) => Test/assert(true);",
         "test empty() => Test/assert(true);",
@@ -270,10 +273,7 @@ fn a_let_tells_a_constructor_pattern_from_a_local_function_at_its_arrow() {
         args.iter().map(|(mark, _)| *mark).collect::<Vec<_>>(),
         [Plicity::Explicit, Plicity::Implicit, Plicity::Explicit]
     );
-    assert!(matches!(
-        held.signature,
-        LetSignature::Name { type_: None, .. }
-    ));
+    assert!(matches!(held.signature, LetSignature::Value(_)));
     assert!(matches!(
         first("let refl() = p; u").binder,
         Pattern::Variant { .. }
@@ -281,17 +281,22 @@ fn a_let_tells_a_constructor_pattern_from_a_local_function_at_its_arrow() {
 
     let defined = first("let one() -> Nat => 1; one()");
     assert!(matches!(defined.binder, Pattern::Binder(_)));
-    assert!(matches!(defined.signature, LetSignature::Func { .. }));
+    assert!(matches!(
+        defined.signature,
+        LetSignature::Stated(DefSignature::Func(_))
+    ));
 
     let untyped = first("let increment(n) => n + 1; increment(1)");
     assert!(matches!(untyped.binder, Pattern::Binder(_)));
     assert!(matches!(
         &untyped.signature,
-        LetSignature::Lambda(LambdaSignature { params, output: None, .. }) if params.len() == 1
+        LetSignature::Lambda(Func { params, .. }) if params.len() == 1
     ));
 
     let parenthesized = first("let wrap(n: Nat) -> (Nat) => n; wrap(1)");
-    let LetSignature::Func(FuncSignature { output, body, .. }) = &parenthesized.signature else {
+    let LetSignature::Stated(DefSignature::Func(FuncSignature { output, body, .. })) =
+        &parenthesized.signature
+    else {
         panic!("expected a function, got {:?}", parenthesized.signature);
     };
     assert!(

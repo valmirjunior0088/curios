@@ -14,10 +14,10 @@ use {
     super::{
         Alternative, Apply, Argument, Binder, Blank, BytesSegment, CasePayloadParam, CharLit,
         ConceptField, CoreEntry, CoreForeign, CoreForm, CoreHead, CoreIntrinsic, CoreItem,
-        CoreText, CoreValue, Decorated, DecoratorField, Dialect, Doc, Elements, Field, FltLit,
-        Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard,
-        HeadlessArm, HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, IntrinsicOperand,
-        Label, LambdaSignature, Let, LetSignature, ListEntry, Literal, Match, MatchPattern,
+        CoreText, CoreValue, Decorated, DecoratorField, DefSignature, Dialect, Doc, Elements,
+        Field, FltLit, Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam,
+        GroupItem, Guard, HeadlessArm, HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm,
+        IntrinsicOperand, Label, Let, LetSignature, ListEntry, Literal, Match, MatchPattern,
         MatchPatternField, MatrixArm, Name, NatLiteral, Nested, NumLit, Operand, Pattern,
         PatternField, Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit,
         StructField, StructLit, StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term,
@@ -1532,7 +1532,7 @@ impl<D: Layout> TreePrinter<D> {
                         flat([
                             lead(&[Keyword::Let]),
                             self.pattern(binder),
-                            self.let_signature(signature, false),
+                            self.let_signature(signature),
                             pure(";"),
                             hard_line(),
                         ])
@@ -1567,62 +1567,49 @@ impl<D: Layout> TreePrinter<D> {
         flat([body, suffix])
     }
 
-    /// A `let` signature and body. `top` selects the corpus's top-level shape — the body *always* on the next line after `=` — while a local binding's body rides the `=` inline when it fits.
-    fn let_signature(self, signature: LetSignature<D>, top: bool) -> Printer {
-        // A top-level definition's body is a body, and so is a function's; a local value is a term.
-        let bound = |body: Term<D>, function: bool| match (top, function) {
-            (true, true) => flat([pure(" =>"), hard_line(), indent(self.body(body))]),
-            (true, false) => flat([pure(" ="), hard_line(), indent(self.body(body))]),
-            (false, true) => self.attached_body(" =>", body),
-            (false, false) => self.attached_value(" =", body),
-        };
+    /// What a definition states before its value or its body: its type alone, or its parameters and its result.
+    ///
+    /// The parameter list and the `-> output` share **one** group, so what is measured is the whole signature rather than the parameters alone. Measured apart, parameters that fit on their own stay flat and leave the return type to break — which puts the `{` of a tuple type at the end of a long line and its `}` alone with the `=`. Together, the parameters break first and the return type, now starting a fresh line, fits beside the arrow. Should it still not fit, its own group breaks then, which is the right order of concessions.
+    fn stated(self, signature: &DefSignature<D>) -> Printer {
         match signature {
-            LetSignature::Name { type_, body } => flat([
-                match D::into_statement(type_) {
-                    Some(type_) => flat([pure(": "), self.term(type_)]),
-                    None => pure(""),
-                },
-                bound(body, false),
-            ]),
-            // The parameter list and the `-> output` share **one** group, so what is measured is the whole signature rather than the parameters alone. Measured apart, parameters that fit on their own stay flat and leave the return type to break — which puts the `{` of a tuple type at the end of a long line and its `}` alone with the `=`. Together, the parameters break first and the return type, now starting a fresh line, fits beside the arrow. Should it still not fit, its own group breaks then, which is the right order of concessions.
-            LetSignature::Func(function) => {
-                let FuncSignature {
-                    params,
-                    output,
-                    body,
-                } = D::into_sugared(function);
-                let signature = self.signature(params, output);
-                flat([signature, bound(body, true)])
-            }
-            LetSignature::Lambda(lambda) => {
-                let LambdaSignature {
-                    params,
-                    output,
-                    body,
-                } = D::into_sugared(lambda);
-                let signature = self.lambda_signature(params, output);
-                flat([signature, bound(body, true)])
+            DefSignature::Name { type_, .. } => flat([pure(": "), self.term(type_.clone())]),
+            DefSignature::Func(function) => {
+                let FuncSignature { params, output, .. } = D::sugared(function);
+                self.signature(params.clone(), output.clone())
             }
         }
     }
 
-    /// A local function's parameters as a lambda writes them, and the `-> output` where it states one, in the one group [`TreePrinter::signature`] measures a stated function's in.
-    fn lambda_signature(self, params: Vec<FuncParam<D>>, output: Option<Term<D>>) -> Printer {
-        let items = params
-            .into_iter()
-            .map(|param| self.func_pattern_param(param))
-            .collect::<Vec<_>>();
-        let output = match output {
-            Some(output) => flat([pure(" -> "), self.term(output)]),
-            None => flat([]),
-        };
-        match items.is_empty() {
-            true => flat([pure("()"), output]),
-            false => group(flat([telescope(items), output])),
+    /// What a local `let` states past its pattern, its value or its body riding the line where it fits. A local value is a term, where a function's body is a body.
+    fn let_signature(self, signature: LetSignature<D>) -> Printer {
+        match signature {
+            LetSignature::Stated(signature) => {
+                let stated = self.stated(&signature);
+                let bound = match signature {
+                    DefSignature::Name { body, .. } => self.attached_value(" =", body),
+                    DefSignature::Func(function) => {
+                        self.attached_body(" =>", D::into_sugared(function).body)
+                    }
+                };
+                flat([stated, bound])
+            }
+            LetSignature::Value(value) => self.attached_value(" =", D::into_sugared(value)),
+            LetSignature::Lambda(function) => {
+                let Func { params, body } = D::into_sugared(function);
+                let params = params
+                    .into_iter()
+                    .map(|param| self.func_pattern_param(param))
+                    .collect::<Vec<_>>();
+                let params = match params.is_empty() {
+                    true => pure("()"),
+                    false => group(telescope(params)),
+                };
+                flat([params, self.attached_body(" =>", body)])
+            }
         }
     }
 
-    /// A definition's parameters and the `-> output` after them, in the one group [`TreePrinter::let_signature`] measures them in.
+    /// A definition's parameters and the `-> output` after them, in the one group [`TreePrinter::stated`] measures them in.
     fn signature(self, params: Vec<FuncSugarParam<D>>, output: Term<D>) -> Printer {
         let items = params
             .into_iter()
@@ -1651,6 +1638,12 @@ impl<D: Layout> TreePrinter<D> {
 
     /// A `def` without the `;` it owes.
     fn def_member(self, item: TopDef<D>) -> Printer {
+        let stated = self.stated(&item.signature);
+        // The body always stands on the next line, a local binding's riding its own where it fits.
+        let (sign, body) = match item.signature {
+            DefSignature::Name { body, .. } => (" =", body),
+            DefSignature::Func(function) => (" =>", D::into_sugared(function).body),
+        };
         flat([
             print_doc(item.doc),
             D::headed(
@@ -1660,7 +1653,10 @@ impl<D: Layout> TreePrinter<D> {
                     print_pub(item.vis_pub),
                     lead(&[Keyword::Def]),
                     D::declared(&item.core, item.label),
-                    self.let_signature(item.signature, true),
+                    stated,
+                    pure(sign),
+                    hard_line(),
+                    indent(self.body(body)),
                 ]),
             ),
         ])
@@ -2619,24 +2615,11 @@ pub fn print_top_item(item: &TopItem, flat_match: FlatMatch, sys: &'static str) 
 
 /// The head of a `def`: its visibility, name and signature, without the body.
 pub fn print_def_head(item: &TopDef, sys: &'static str) -> Printer {
-    let printer = program(FlatMatch::DEFAULT, sys);
-    let signature = match &item.signature {
-        LetSignature::Name {
-            type_: Some(type_), ..
-        } => flat([pure(": "), printer.term(type_.clone())]),
-        LetSignature::Name { type_: None, .. } => pure(""),
-        LetSignature::Func(FuncSignature { params, output, .. }) => {
-            printer.signature(params.clone(), output.clone())
-        }
-        LetSignature::Lambda(LambdaSignature { params, output, .. }) => {
-            printer.lambda_signature(params.clone(), output.clone())
-        }
-    };
     flat([
         print_pub(item.vis_pub),
         lead(&[Keyword::Def]),
         pure(item.label.to_string()),
-        signature,
+        program(FlatMatch::DEFAULT, sys).stated(&item.signature),
     ])
 }
 

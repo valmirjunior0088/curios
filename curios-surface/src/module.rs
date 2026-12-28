@@ -1,15 +1,15 @@
 use {
     super::{
-        Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, ITEM_HEADS,
-        Intrinsic, Label, LetSignature, Lost, Name, PARSE, Program, Slot, Subterm, Term, Tuple,
+        Argument, CoreFile, DefSignature, Dialect, FuncParam, FuncSugarParam, FuncTypeParam,
+        ITEM_HEADS, Intrinsic, Label, Lost, Name, PARSE, Program, Slot, Subterm, Term, Tuple,
         TupleType, TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head,
-        parse_let_opening, parse_opening_word, parse_optional_term, parse_program_end,
-        parse_top_item, places_past, signature_type,
+        parse_opening_word, parse_optional_term, parse_program_end, parse_top_item, places_past,
+        signature_type,
     },
     curios_abi::WireSignature,
     curios_common::{Keyword, Plicity, Report, Source, Span, is_identifier_char, recurse},
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, Ran, Recovered, ahead, contested, fail, pure,
+        Parsed, Parser, ParserError, ParserState, Ran, Recovered, ahead, commit, fail, pure,
         recover, recover_until, run_parser, settled, standing, take_eof,
     },
     curios_tracing::profile,
@@ -119,7 +119,7 @@ pub struct TopDef<D: Dialect = Program> {
     pub core: D::Head,
     pub vis_pub: bool,
     pub label: Label,
-    pub signature: LetSignature<D>,
+    pub signature: DefSignature<D>,
 }
 
 /// A `foreign` declaration: a function with no body, answered where the program is linked rather than by a Curios definition. It is written as one, `foreign frobnicate(Nat, Bytes) -> Nat;`, its operands and its result read by the wire's own grammar — a closed vocabulary, not ordinary Curios types — so there is no name resolution to do. No colon stands between the name and the list: what follows a colon is a name's type, and a row's signature is not its type, whose result is an `Io`.
@@ -341,7 +341,7 @@ impl TopBroken {
 
 /// An item of a program, where its final term may stand too: a word that heads no item is declined for that term to read, where a module's reading refuses it by name. What wanted an item there would otherwise be told over the term, which is what the program still owes.
 ///
-/// Text neither reading opens is broken where it stands, and the items after it are read ([`contested`]): a `let` that opens as no definition and as no local `let` does ([`parse_let_opening`]), and a word that heads no item with a second beside it ([`parse_opening_word`]). A `let` that opens as a local one is the final term's, whatever breaks past its opening.
+/// A `let` opens that term, whatever breaks in it. A word that heads no item with a second beside it opens neither ([`parse_opening_word`]), so it is broken where it stands, as any other mistake is, and the items after it are read.
 fn parse_program_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {
     const DECLINED: &str = "expected: a top-level item";
 
@@ -349,11 +349,13 @@ fn parse_program_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {
     let token = standing(rest);
 
     match Keyword::read(token) {
-        Some(Keyword::Let) => contested(parse_top_item, parse_let_opening::<Program>).parse(state),
         Some(word) if word == Keyword::Pub || ITEM_HEADS.contains(&word) => parse_top_item(state),
         _ if !token.starts_with(is_identifier_char) => parse_top_item(state),
         Some(_) => fail(DECLINED).parse(state),
-        None => contested(fail(DECLINED), parse_opening_word).parse(state),
+        // Declined at the word: what stands there is told as the term it is no form of.
+        None => commit(parse_opening_word)
+            .parse(state)
+            .and_then(|_| fail(DECLINED).parse(state)),
     }
 }
 
@@ -611,7 +613,7 @@ fn closing_whole<'a>(items: Vec<Recovered<TopItem>>) -> impl Parser<'a, Entrypoi
         })
 }
 
-/// Why a program's text was not read as one: each failure that kept it from being one, in the order they stand, of which there is at least one. The reading's own refusal stands alone. Where items were broken and nothing after them reads as the program's final term, the failures are those items' errors, every one, and then the term's own where text was left for one: a broken item's skipped text may hold the term, so where none was left its absence is theirs and no failure of its own. An item that may have been the final term's own ([`ParserError::is_contested`]) keeps the text from being a program whatever follows it: that may be the same term's statements, which read as definitions, and judged as such a right one is refused.
+/// Why a program's text was not read as one: each failure that kept it from being one, in the order they stand, of which there is at least one. The reading's own refusal stands alone. Where items were broken and nothing after them reads as the program's final term, the failures are those items' errors, every one, and then the term's own where text was left for one: a broken item's skipped text may hold the term, so where none was left its absence is theirs and no failure of its own.
 #[derive(Debug, Clone)]
 pub struct Unread {
     first: ParserError,
@@ -645,16 +647,13 @@ enum Closed {
     Unread(Unread),
 }
 
-/// [`closing`] of items some of which broke, with those items' errors, `first` and the `rest`: no term after them fails the program with each of those, and then with the term's own failure where text was left for one; and one of them that may have been the term's own fails it with each of those whatever follows ([`Unread`]).
+/// [`closing`] of items some of which broke, with those items' errors, `first` and the `rest`: no term after them fails the program with each of those, and then with the term's own failure where text was left for one.
 fn closing_broken<'a>(
     items: Vec<Recovered<TopItem>>,
     first: ParserError,
     mut rest: Vec<ParserError>,
 ) -> impl Parser<'a, Closed> {
-    let contested = first.is_contested() || rest.iter().any(ParserError::is_contested);
-
     move |state: ParserState<'a>| match closing(items).parse(state) {
-        Ok((_, state)) if contested => Ok((Closed::Unread(Unread { first, rest }), state)),
         Ok((program, state)) => Ok((Closed::Program(program), state)),
         Err(error) => {
             if take_eof().parse(state).is_err() {
@@ -714,7 +713,7 @@ impl Entrypoint {
     }
 }
 
-/// The formatter's parse product, one grammar for both file kinds: top-level items followed by an *optional* tail expression — a program has one, a prelude-style module file does not. The item/tail interlock is the entrypoint grammar's own: a top-level `let` requires its annotation, so an unannotated binding falls through to the tail as a local `let` term.
+/// The formatter's parse product, one grammar for both file kinds: top-level items followed by an *optional* tail expression — a program has one, a prelude-style module file does not. The item/tail interlock is the entrypoint grammar's own: a `let` heads no item, so it opens the tail.
 pub struct FormatInput {
     pub module: Module,
     /// Each item's span, parallel to `module.items` — the items themselves carry none.
@@ -753,7 +752,7 @@ pub enum Form {
 }
 
 impl Form {
-    /// The form `source`, written in `written`, takes. A Curios text is read as its compilation reads it, past each broken item ([`Module::parse`]): it is a module where its items end the text and no broken one reaches that end, an inline module's included, and a program otherwise — where a term follows them, where what follows is none, which a program's own reading says, and where the text ends in a broken item, whose skipped text may hold the final term, or holds one that may have been that term's own ([`Unread`]). Curios/Core has no reading that recovers, so a text of it is read whole or not at all: declarations alone are a module, and anything else is a program, a text that does not parse included.
+    /// The form `source`, written in `written`, takes. A Curios text is read as its compilation reads it, past each broken item ([`Module::parse`]): it is a module where its items end the text and no broken one reaches that end, an inline module's included, and a program otherwise — where a term follows them, where what follows is none, which a program's own reading says, and where the text ends in a broken item, whose skipped text may hold the final term. Curios/Core has no reading that recovers, so a text of it is read whole or not at all: declarations alone are a module, and anything else is a program, a text that does not parse included.
     pub fn of(source: &Arc<Source>, written: WrittenIn) -> Self {
         let module = match written {
             WrittenIn::Program => run_parser(source, |state| {
@@ -762,10 +761,7 @@ impl Form {
                     .and_drop(take_eof())
                     .parse(state)
             })
-            .is_ok_and(|ran| {
-                !broken(&ran.value).iter().any(ParserError::is_contested)
-                    && !ends_broken(&into_module(ran.value))
-            }),
+            .is_ok_and(|ran| !ends_broken(&into_module(ran.value))),
             WrittenIn::CoreText => CoreFile::parse(source).is_ok_and(|file| file.entry.is_none()),
         };
 

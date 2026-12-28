@@ -143,12 +143,17 @@ fn a_broken_item_may_have_declared_what_its_first_word_does_where_its_name_was_n
         ("satisfy Show(One) { show(x) => }\n", A_WITNESS),
         ("satisfy Show( { show(x) => x }\n", A_WITNESS),
         ("pub mod = area;\n", ANYTHING),
-        ("let : Nat = 1;\n", A_NAME),
+        ("def : Nat = 1;\n", A_NAME),
         ("pub struct : pub Type { a: Nat }\n", A_NAME),
         ("foreign : Nat;\n", A_NAME),
         ("induct : Type | a() end\n", A_NAME),
         ("concept (A: Type): Type { a: A }\n", A_NAME),
         ("test => 1;\n", NOTHING),
+        // A `let` was written for a declaration, whose name is not known where no name is read, or where another word may be it.
+        ("let (a, b) = p;\n", A_NAME),
+        ("let mut b : Nat = 1;\n", A_NAME),
+        ("pub let mut b : Nat = 1;\n", A_NAME),
+        ("let _ = 1;\n", A_NAME),
         ("lte y : Nat = 1;\n", ANYTHING),
         ("pub lte y : Nat = 1;\n", ANYTHING),
     ] {
@@ -162,7 +167,9 @@ fn a_broken_item_whose_name_was_read_lost_the_members_of_its_namespace_and_nothi
         ("pub def x : Nat = 1 1;\n", NOTHING),
         ("pub struct T: pub Type { a: Nat, b: }\n", NOTHING),
         ("test adds => 1 1;\n", NOTHING),
-        // A private `let` is an item once it states its type, so the one before it, its value left out, passes over neither.
+        ("let b : Nat = 1;\n", NOTHING),
+        ("let b(n : Nat) -> Nat => n;\n", NOTHING),
+        // A definition is an item at its word, so the one before it, its value left out, passes over neither.
         ("def x : Nat =\ndef y : Nat\n", NOTHING),
         (
             "pub induct Tree: pub Type | leaf() | node(Nat end\n",
@@ -205,14 +212,14 @@ fn a_head_that_may_stand_in_the_text_of_a_broken_item_adds_what_its_word_declare
         // A `mod` written after it, which says that a file is the unit's.
         ("def x : Nat = 1 mod area\n", ANYTHING),
         // Within a bracket nothing closes.
-        ("def x : Nat = f(1; let y : Nat = 2;\n", A_NAME),
+        ("def x : Nat = f(1; def y : Nat = 2;\n", A_NAME),
         // Where the reading failed, a `;` left out.
-        ("def x : Nat = 1 let y : Nat = 2;\n", A_NAME),
+        ("def x : Nat = 1 def y : Nat = 2;\n", A_NAME),
         // At the start of a line, where the module's first item shares its own and tells none by its margin.
         ("mod m { def x : Nat = 1 1;\ndef y : Nat = 2; }\n", A_NAME),
-        // At the margin, where the reading passes over a `let` that commits to nothing.
-        ("def x : Nat =\nlet y\n", A_NAME),
-        ("  def x : Nat =\nlet y\n  ", A_NAME),
+        // At the margin, where the reading passes over a word that commits to nothing.
+        ("def x : Nat =\nsatisfy (a)\n", A_WITNESS),
+        ("  def x : Nat =\nsatisfy (a)\n  ", A_WITNESS),
         // And deeper than the first item, where the word is never a body's.
         ("def x : Nat = 1 1;\n  pub def y : Nat = 2;\n", A_NAME),
         ("def x : Nat = 1 1;\n  use /std/{Nat};\n", A_NAME),

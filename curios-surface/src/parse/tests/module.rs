@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_common::{Qualifier, Span},
+    curios_common::{Qualifier, Source, Span},
     curios_module::SYNTAX,
 };
 
@@ -81,8 +81,8 @@ fn parse_nested_module() {
                 doc: None,
                 vis_pub: true,
                 label: "x".into(),
-                signature: LetSignature::Name {
-                    type_: Some(Subterm::Type.into()),
+                signature: DefSignature::Name {
+                    type_: Subterm::Type.into(),
                     body: Subterm::Type.into(),
                 },
             })])),
@@ -339,15 +339,75 @@ fn a_contextual_head_still_begins_a_program_tail() {
     }
 }
 
-/// `let` is reserved but shared with the term grammar, so a top-level `let` that states no type falls through to the tail as a local binding rather than failing as a declaration.
+/// A `let` heads no item, so one outside a declaration opens the program's final term, whether or not it states its type.
 #[test]
-fn a_top_level_let_without_a_type_falls_through_to_the_tail() {
-    assert!("let x = 1;\nx".parse::<Entrypoint>().is_ok());
-    assert!(
-        "let (a, b) : Type = (a, b);\na"
+fn a_let_opens_a_programs_final_term_whatever_it_states() {
+    for tail in [
+        "let x = 1;\nx",
+        "let x : Nat = 1;\nx",
+        "let f(n : Nat) -> Nat => n;\nf(1)",
+        "let (a, b) : Type = p;\na",
+    ] {
+        let program = format!("def p : Nat = 1;\n{tail}")
             .parse::<Entrypoint>()
-            .is_ok()
+            .unwrap_or_else(|error| panic!("{tail}\n{}", error.format()));
+
+        assert_eq!(program.module.items.len(), 1, "{tail}");
+        assert!(
+            matches!(program.tail.as_subterm(), Subterm::Let(_)),
+            "{tail}"
+        );
+    }
+}
+
+/// A `let` where only an item may stand is refused with the word that declares: in a module, in an inline one, and under a `pub` or a documentation comment, which no term begins with. What follows it is read.
+#[test]
+fn a_let_where_an_item_is_due_is_told_the_word_that_declares() {
+    for text in [
+        "let x : Nat = 1;\ndef y : Nat = 2;",
+        "let x = 1;\ndef y : Nat = 2;",
+        "pub let x : Nat = 1;\ndef y : Nat = 2;",
+        "--- What it is.\nlet x : Nat = 1;\ndef y : Nat = 2;",
+        "mod m {\n    let x : Nat = 1;\n    def y : Nat = 2;\n}",
+    ] {
+        let module = Module::parse(&Source::inline(text)).expect("a module is read past it");
+        let reports = module.unread();
+        let [report] = reports.as_slice() else {
+            panic!("{text}: one report, got {reports:?}");
+        };
+        let said = report.render().to_string();
+
+        assert!(
+            said.contains("expected: a top-level item"),
+            "{text}\n{said}"
+        );
+        assert!(
+            said.contains("a declaration is written `def`"),
+            "{text}\n{said}"
+        );
+    }
+
+    let program = "pub let x : Nat = 1;\nx"
+        .parse::<Entrypoint>()
+        .unwrap_err()
+        .format();
+    assert!(
+        program.contains("a declaration is written `def`"),
+        "{program}"
     );
+}
+
+/// A group imports a value by the word that declares it, and a `let` there is told so at itself.
+#[test]
+fn a_let_in_a_group_is_told_the_word_that_imports() {
+    assert!("use List/{def List}".parse::<Module>().is_ok());
+
+    let report = "use List/{let List}"
+        .parse::<Module>()
+        .unwrap_err()
+        .format();
+    assert!(report.contains("by the word that declares it"), "{report}");
+    assert!(report.contains("│    │           ^^^\n"), "{report}");
 }
 
 /// A `pub` removes the fall-through, so the item's own diagnosis reaches the reader in a program as it does in a module.
@@ -376,7 +436,7 @@ fn a_malformed_pub_item_is_reported_in_a_program_too() {
     }
 }
 
-/// The unannotated `let` opens the program's tail by design, so a declaration written below it stands where only a term may — and the term grammar says so, rather than the local `let` alternative reporting the keyword it failed to read.
+/// A `let` opens the program's tail, so a declaration written below it stands where only a term may — and the term grammar says so, rather than the local `let` alternative reporting the keyword it failed to read.
 ///
 /// Every term alternative fails at the item head, so what a term's place says there is that a term was expected: five heads, one message, none saying why an item is refused below the tail. The `pub` row is the report `a_malformed_pub_item_is_reported_in_a_program_too` removed from the item loop, returning once the loop had ended.
 #[test]
@@ -388,12 +448,18 @@ fn a_declaration_below_the_tail_is_refused_as_one() {
         "induct Shape : Type | none() end",
         "struct P : Type { /std/Nat }",
         "foreign f() -> /std/Nat;",
+        "def y : /std/Nat = 2;",
     ] {
         let source = format!("let x = 1;\n{head}\nx");
         let report = source.parse::<Entrypoint>().unwrap_err().format();
         let word = head.split([' ', '\n']).next().unwrap();
         assert!(
             report.contains(&format!("`{word}` begins a declaration, not a term")),
+            "{source:?} reported {report}"
+        );
+        assert!(
+            report.contains("what stands above it still owes a term")
+                && report.contains("a declaration is written `def`"),
             "{source:?} reported {report}"
         );
         assert!(!report.contains("obtained"), "{source:?} reported {report}");

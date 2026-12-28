@@ -16,18 +16,16 @@ fn let_func_and_apply() {
         Subterm::Let(Let {
             bindings: vec![LetBinding {
                 binder: Pattern::Binder("id".into()),
-                signature: LetSignature::Name {
-                    type_: Some(
-                        Subterm::FuncType(FuncType {
-                            params: vec![FuncTypeParam {
-                                plicity: Plicity::Explicit,
-                                binder: Some(Slot::of((), Some("x".into()))),
-                                type_: Subterm::Type.into(),
-                            }],
-                            output: Subterm::Type.into(),
-                        })
-                        .into(),
-                    ),
+                signature: LetSignature::Stated(DefSignature::Name {
+                    type_: Subterm::FuncType(FuncType {
+                        params: vec![FuncTypeParam {
+                            plicity: Plicity::Explicit,
+                            binder: Some(Slot::of((), Some("x".into()))),
+                            type_: Subterm::Type.into(),
+                        }],
+                        output: Subterm::Type.into(),
+                    })
+                    .into(),
                     body: Subterm::Func(Func {
                         params: vec![FuncParam {
                             plicity: Plicity::Explicit,
@@ -37,7 +35,7 @@ fn let_func_and_apply() {
                         body: Subterm::Name(Name::from(["x".to_string()])).into(),
                     })
                     .into(),
-                },
+                }),
             }],
             tail: Subterm::Apply(Apply {
                 head: Subterm::Name(Name::from(["id".to_string()])).into(),
@@ -222,7 +220,7 @@ fn implicit_marks_on_binders_and_arguments() {
 }
 
 #[test]
-fn implicit_marks_on_let_shorthand_and_inductive_params() {
+fn implicit_marks_on_def_shorthand_and_inductive_params() {
     let m = "def foo(@T : Type, x : T) -> T => x;"
         .parse::<Module>()
         .unwrap();
@@ -230,16 +228,16 @@ fn implicit_marks_on_let_shorthand_and_inductive_params() {
         TopItem::Def(definition) => {
             let TopDef {
                 doc: None,
-                signature: LetSignature::Func(FuncSignature { params, .. }),
+                signature: DefSignature::Func(FuncSignature { params, .. }),
                 ..
             } = definition
             else {
-                panic!("expected a func let, got {definition:?}");
+                panic!("expected a function, got {definition:?}");
             };
             assert_eq!(params[0].plicity(), Plicity::Implicit);
             assert_eq!(params[1].plicity(), Plicity::Explicit);
         }
-        other => panic!("expected a func let, got {other:?}"),
+        other => panic!("expected a function, got {other:?}"),
     }
 
     // An inductive parameter may carry `@`, making it implicit at the type constructor (it is implicit at the value constructors either way).
@@ -356,7 +354,7 @@ fn a_binder_spans_its_word_alone() {
     // Consecutive statements are the bindings of one `Let`, so the second is the next binding rather than a nested node.
     let LetBinding {
         binder: Pattern::Binder(f),
-        signature: LetSignature::Func(FuncSignature { params, .. }),
+        signature: LetSignature::Stated(DefSignature::Func(FuncSignature { params, .. })),
         ..
     } = &outer.bindings[1]
     else {

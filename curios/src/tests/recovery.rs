@@ -363,6 +363,77 @@ ${rest}
     assert!(absent.contains("`g` is not in scope"), "{absent}");
 }
 
+/// A definition whose type was left out is refused where its value begins, and what stands below it is still declarations: `sum` calls itself, and a mistake after it is told.
+#[test]
+fn a_definition_with_no_type_leaves_what_is_below_it_declared() {
+    let report = supplied_error(
+        "use /std/{Nat, print}\ndef limit = 10;\ndef sum(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => n + sum(k) end;\ndef _wrong: Nat = true;\nprint(Nat/to_str(sum(limit)))\n",
+    );
+
+    assert!(
+        report.contains("this definition states no type"),
+        "{report}"
+    );
+    assert!(report.contains("│  2 │ def limit = 10;"), "{report}");
+    assert!(report.contains("def _wrong: Nat = true;"), "{report}");
+    assert_eq!(report.matches("└─ [error]").count(), 2, "{report}");
+
+    assert_eq!(
+        run(
+            "use /std/{Nat, print}\ndef limit: Nat = 10;\ndef sum(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => n + sum(k) end;\nprint(Nat/to_str(sum(limit)))\n"
+        ),
+        b"55"
+    );
+}
+
+/// A `let` is the final term's whether or not it states its type: it holds a `!`, and the later of two of one name stands.
+#[test]
+fn a_let_that_states_its_type_is_a_step_of_the_final_term() {
+    assert_eq!(
+        run(
+            "use /std/{Bytes, List, Nat, Proc, print}\nlet args: List(Bytes) = Proc/args()!;\nlet n: Nat = 1;\nlet n: Nat = List/length(args) + 2;\nprint(Nat/to_str(n))\n"
+        ),
+        b"2"
+    );
+
+    let declared =
+        error("use /std/{Nat, print}\ndef n: Nat = 1;\ndef n: Nat = 2;\nprint(Nat/to_str(n))\n");
+    assert!(declared.contains("duplicate declaration"), "{declared}");
+}
+
+/// A head misspelt is told once: what it may have declared is told missing nowhere, and the statements after it are the final term's, whether or not they state their types.
+#[test]
+fn a_misspelt_head_is_the_one_mistake_told() {
+    for (item, reads) in [
+        ("deff b: Nat = 1;", "Nat/to_str(b)"),
+        ("fun b(n: Nat) -> Nat => n;", "Nat/to_str(b(1))"),
+        ("record P: pub Type { x: Nat }", "Nat/to_str(P { x = 1 }.x)"),
+        (
+            "data T: pub Type | t() end",
+            "match T/t() | t() => \"t\" end",
+        ),
+        ("module M { pub def x: /std/Nat = 1; }", "Nat/to_str(M/x)"),
+    ] {
+        for step in [
+            "let n = 2;",
+            "let n: Nat = 2;",
+            "let a: /std/List(/std/Bytes) = /std/Proc/args()!;",
+            "def n: Nat = 2;\nlet m: Nat = n;",
+        ] {
+            let report = supplied_error(&format!(
+                "use /std/{{Nat, print}}\n{item}\n{step}\nprint({reads})\n"
+            ));
+
+            assert!(report.contains("syntax error"), "{report}");
+            assert_eq!(
+                report.matches("[error]").count(),
+                1,
+                "{item} {step}\n{report}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_broken_declaration_is_reported_beside_a_refusal_after_it() {
     let report = supplied_error(

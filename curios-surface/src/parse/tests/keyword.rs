@@ -49,9 +49,9 @@ fn a_reserved_keyword_cannot_name_an_induct_a_struct_or_a_module() {
 #[test]
 fn a_word_that_begins_with_a_digit_cannot_name_a_declaration() {
     for (source, word) in [
-        ("let 5 = 3;", "5"),
+        ("def 5 : Nat = 3;", "5"),
         ("def 2x : Nat = 4;", "2x"),
-        ("let 0x10 = 1;", "0x10"),
+        ("def 0x10 : Nat = 1;", "0x10"),
         ("induct 3d : Type\nend", "3d"),
         ("struct 1st : Type { n : Type }", "1st"),
         ("mod 2d\nend", "2d"),
@@ -162,7 +162,7 @@ fn an_underscore_still_stands_where_nothing_is_bound() {
     }
 }
 
-// A program's final term may open with a `let` that binds nothing, one that states its type among them, so there `_` ends the items, where a module, which holds no term, refuses it.
+// A program's final term may open with a `let` that binds nothing, whether or not it states its type, where no definition is written on `_`.
 #[test]
 fn a_let_on_an_underscore_opens_a_programs_final_term() {
     for source in [

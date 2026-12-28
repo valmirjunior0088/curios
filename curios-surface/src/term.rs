@@ -788,7 +788,7 @@ pub struct MatchPatternField<D: Dialect = Program> {
     pub value: Child<MatchPattern<D>>,
 }
 
-/// One parameter of the function-definition sugar `let f(x : T, …) -> R => body`. A plain-name (`Pattern::Binder`) binder flows into both the Π-type binder and the lambda parameter. A compound (tuple/struct) pattern has no single name to give the Π-type binder, so it lowers to an *anonymous* Π-binder (see `LetSignature::type_`) — its destructured leaves are visible only in the function's value body, never in a later parameter's type or the output type.
+/// One parameter of the function-definition sugar `def f(x : T, …) -> R => body`. A plain-name (`Pattern::Binder`) binder flows into both the Π-type binder and the lambda parameter. A compound (tuple/struct) pattern has no single name to give the Π-type binder, so it lowers to an *anonymous* Π-binder (see [`func_sugar_type_params`]) — its destructured leaves are visible only in the function's value body, never in a later parameter's type or the output type.
 ///
 /// A member is one of two things, and the tree holds no third: a premise has no binder, and a plain or `@` member always has one, `_` where the body never names it — `let f(n: Nat, @_: Holds(0 < n))`.
 #[derive(Debug, Clone, PartialEq)]
@@ -823,18 +823,26 @@ impl<D: Dialect> FuncSugarParam<D> {
     }
 }
 
-/// The right-hand side shared by every `let`-like binding site (local [`Let`], top-level [`TopDef`](crate::TopDef)): a plain annotated body, or the function-definition sugar `f(x : T, …) -> R => body`, kept verbatim so the printer round-trips it. Lowering undoes the sugar — the type becomes a Π-type, the body a lambda binding every parameter — over one set of binders, so a parameter is the same binder in both; the `type_()`/`body()` accessors spell the two halves as surface terms for a site that lowers them apart.
+/// What a declaration ([`TopDef`](crate::TopDef)) states past its name: its type and its value, or the function-definition sugar `f(x : T, …) -> R => body`, kept verbatim so the printer round-trips it. A declaration states its type, so no form here leaves it out. Lowering undoes the sugar — the type becomes a Π-type, the body a lambda binding every parameter — over one set of binders, so a parameter is the same binder in both.
 #[derive(Debug, Clone, PartialEq)]
-pub enum LetSignature<D: Dialect = Program> {
+pub enum DefSignature<D: Dialect = Program> {
     Name {
-        /// Left out only for a local `let x = body` (a top-level `let` states its own). It lowers to a hole so the core elaborator infers the body's type. Curios/Core states every type.
-        type_: D::Stated<Term<D>>,
+        type_: Term<D>,
         body: Term<D>,
     },
     /// The function-definition sugar, a program's.
     Func(D::Sugar<FuncSignature<D>>),
-    /// A local function read as a lambda reads, `let increment(n) => n + 1`: each parameter's type and the result optional, as a lambda's are. One that states every type is a [`LetSignature::Func`], so this one states its type only in part and binds its lambda as a local value does.
-    Lambda(D::Sugar<LambdaSignature<D>>),
+}
+
+/// What a local `let` states past its pattern: all that a declaration does, or less of its type, which the elaborator infers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LetSignature<D: Dialect = Program> {
+    /// Its type and its value, as a declaration states them.
+    Stated(DefSignature<D>),
+    /// `let x = value`, its type left out. Curios/Core states every type.
+    Value(D::Sugar<Term<D>>),
+    /// A local function read as a lambda reads, `let increment(n) => n + 1`: each parameter's type optional, as a lambda's is. One that states every type and its result is a [`LetSignature::Stated`], so this one states its type at most in part and binds its lambda as a local value does.
+    Lambda(D::Sugar<Func<D>>),
 }
 
 /// The function-definition sugar `f(x : T, …) -> R => body`, kept verbatim: its parameters, its result and its body.
@@ -842,14 +850,6 @@ pub enum LetSignature<D: Dialect = Program> {
 pub struct FuncSignature<D: Dialect = Program> {
     pub params: Vec<FuncSugarParam<D>>,
     pub output: Term<D>,
-    pub body: Term<D>,
-}
-
-/// A local function read as a lambda reads ([`LetSignature::Lambda`]): its parameters, its result where one is written, and its body.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LambdaSignature<D: Dialect = Program> {
-    pub params: Vec<FuncParam<D>>,
-    pub output: Option<Term<D>>,
     pub body: Term<D>,
 }
 
@@ -862,7 +862,7 @@ fn pattern_slot(pattern: &Pattern) -> Option<Slot> {
     }
 }
 
-/// The function-definition sugar's telescope as the parameters of the Π-type it declares. A plain-name parameter names its Π-binder, so a later domain or the output may depend on it, and `_` holds the place of its name there as here. A compound pattern has no single name to give the binder and a premise has none at all, so each is its type alone — already a fully legal Π-binder shape (e.g. an unlabeled `(T) -> R` parameter). Shared by a `let`'s signature and a `test`'s, which is the same sugar with its output fixed.
+/// The function-definition sugar's telescope as the parameters of the Π-type it declares. A plain-name parameter names its Π-binder, so a later domain or the output may depend on it, and `_` holds the place of its name there as here. A compound pattern has no single name to give the binder and a premise has none at all, so each is its type alone — already a fully legal Π-binder shape (e.g. an unlabeled `(T) -> R` parameter). Shared by a definition's signature and a `test`'s, which is the same sugar with its output fixed.
 pub fn func_sugar_type_params(params: &[FuncSugarParam]) -> Vec<FuncTypeParam> {
     params
         .iter()
@@ -877,16 +877,7 @@ pub fn func_sugar_type_params(params: &[FuncSugarParam]) -> Vec<FuncTypeParam> {
         .collect()
 }
 
-/// The function-definition sugar's body as the lambda binding every parameter. Each binder copies its plicity: the generated function value carries the same marks its signature does, so a written `@`/`use` in the sugar is checked against the slot it claims rather than silently dropped.
-pub fn func_sugar_lambda(params: &[FuncSugarParam], body: &Term) -> Term {
-    Subterm::Func(Func {
-        params: func_sugar_params(params),
-        body: body.clone(),
-    })
-    .into()
-}
-
-/// The function-definition sugar's telescope as the parameters of the lambda its body is, each annotated with its written type. A premise takes the wildcard, which holds its slot and binds nothing.
+/// The function-definition sugar's telescope as the parameters of the lambda its body is, each annotated with its written type. A premise takes the wildcard, which holds its slot and binds nothing. Each binder copies its plicity: the generated function value carries the marks its signature does, so a written `@`/`use` in the sugar is checked against the slot it claims rather than silently dropped.
 pub fn func_sugar_params(params: &[FuncSugarParam]) -> Vec<FuncParam> {
     params
         .iter()
@@ -901,62 +892,6 @@ pub fn func_sugar_params(params: &[FuncSugarParam]) -> Vec<FuncParam> {
         .collect()
 }
 
-impl LetSignature {
-    /// The type the signature declares, its sugar undone.
-    pub fn type_(&self) -> Term {
-        match self {
-            LetSignature::Name {
-                type_: Some(type_), ..
-            } => type_.clone(),
-            // An omitted (local-only) annotation lowers to a hole, so the core elaborator infers the body's type.
-            LetSignature::Name { type_: None, .. } => Subterm::Hole(()).into(),
-            LetSignature::Func(FuncSignature { params, output, .. }) => {
-                Subterm::FuncType(FuncType {
-                    params: func_sugar_type_params(params),
-                    output: output.clone(),
-                })
-                .into()
-            }
-            // With no result, the type is the lambda's to infer, as `let f = (n) => …` leaves it; with one, a parameter with no type is a hole in the Π-type it states.
-            LetSignature::Lambda(LambdaSignature { output: None, .. }) => Subterm::Hole(()).into(),
-            LetSignature::Lambda(LambdaSignature {
-                params,
-                output: Some(output),
-                ..
-            }) => Subterm::FuncType(FuncType {
-                params: params
-                    .iter()
-                    .map(|param| FuncTypeParam {
-                        plicity: param.plicity,
-                        binder: pattern_slot(&param.pattern),
-                        type_: param
-                            .annotation
-                            .clone()
-                            .unwrap_or_else(|| Subterm::Hole(()).into()),
-                    })
-                    .collect(),
-                output: output.clone(),
-            })
-            .into(),
-        }
-    }
-
-    /// The body the signature binds, its sugar undone.
-    pub fn body(&self) -> Term {
-        match self {
-            LetSignature::Name { body, .. } => body.clone(),
-            LetSignature::Func(FuncSignature { params, body, .. }) => {
-                func_sugar_lambda(params, body)
-            }
-            LetSignature::Lambda(LambdaSignature { params, body, .. }) => Subterm::Func(Func {
-                params: params.clone(),
-                body: body.clone(),
-            })
-            .into(),
-        }
-    }
-}
-
 /// One binding of a [`Let`] block: a bound pattern and its signature.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LetBinding<D: Dialect = Program> {
@@ -965,7 +900,7 @@ pub struct LetBinding<D: Dialect = Program> {
     pub signature: LetSignature<D>,
 }
 
-/// A local `let` block: a straight-line run of `bindings`, each in scope for the bindings after it and for `tail`. A statement may leave its type out (`LetSignature::Name` with `type_: None`, or a `LetSignature::Lambda`), where a top-level `let` states its own. A whole run is one node, not a nest, so cloning/lowering it is a loop over `groups` rather than one native stack frame per binding.
+/// A local `let` block: a straight-line run of `bindings`, each in scope for the bindings after it and for `tail`. A statement may leave its type out ([`LetSignature::Value`], [`LetSignature::Lambda`]), where a declaration states its own. A whole run is one node, not a nest, so cloning/lowering it is a loop over `groups` rather than one native stack frame per binding.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Let<D: Dialect = Program> {
     pub bindings: Vec<LetBinding<D>>,
