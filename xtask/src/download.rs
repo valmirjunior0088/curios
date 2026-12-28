@@ -2,7 +2,7 @@
 //!
 //! Whatever the repository takes from the network it takes through here, each tool a step runs and the data its steps and the builds read, so how a pinned file is obtained, checked and kept, and what a run with no network is told, is written once, in the one crate that reaches the network ([`README.md`](../README.md)).
 //!
-//! **Whole or not at all.** Whatever is kept is written beside its place under a name of this process's own and renamed onto it, so a run that stops midway leaves nothing another reads as the whole, and two runs keeping one thing at once each finish with it whole.
+//! **Whole or not at all.** Whatever is kept is written beside its place under a name of this process's own and renamed onto it, so a run that stops midway leaves nothing another reads as the whole, and two runs keeping one thing at once each finish with it whole. The disk is asked for its bytes before the rename ([`write_through`], [`flushed`]), so neither does a machine that stops: a rename may reach a disk ahead of what it names, and what is kept is trusted by its presence from then on. A disk that refuses the asking ends the run, naming the file.
 
 use {
     flate2::read::GzDecoder,
@@ -10,7 +10,7 @@ use {
     sha2::{Digest, Sha256},
     std::{
         fmt::{self, Write},
-        fs,
+        fs::{self, File},
         io::{self, ErrorKind, Read},
         os::unix,
         path::{Path, PathBuf},
@@ -192,7 +192,7 @@ impl Gathered<'_> {
                 if let Some(parent) = at.parent() {
                     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
                 }
-                fs::write(&at, bytes).map_err(|error| error.to_string())?;
+                write_through(&at, &bytes, 0o644).map_err(|error| error.to_string())?;
             }
 
             Ok(Unchecked {
@@ -311,12 +311,53 @@ fn cleared(partial: &Path) -> Result<(), String> {
     }
 }
 
-/// Rename the directory `whole` onto `place`. Where another run kept one there first, its copy stands.
+/// Rename the directory `whole` onto `place`, once the disk has what stands in it ([`flushed`]). Where another run kept one there first, its copy stands.
 fn rename_whole(whole: &Path, place: &Path) -> io::Result<()> {
+    flushed(whole)?;
+
     match fs::rename(whole, place) {
         Err(_) if place.is_dir() => Ok(()),
         renamed => renamed,
     }
+}
+
+/// Write `bytes` at `at` with the permissions `mode`, and wait until the disk has them: asked on the file as it was written, which hears as well what a disk tells only as a file is closed, and Rust's `File` drops.
+fn write_through(at: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    let mut file = File::create(at)?;
+    io::Write::write_all(&mut file, bytes)?;
+    file.set_permissions(unix::fs::PermissionsExt::from_mode(mode))?;
+
+    file.sync_all().map_err(|error| refused_flush(at, &error))
+}
+
+/// Wait until the disk has what stands under `directory`: each file, then the directory that names it.
+fn flushed(directory: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            flushed(&entry.path())?;
+        } else if kind.is_file() {
+            flush(&entry.path())?;
+        }
+    }
+
+    flush(directory)
+}
+
+/// Wait until the disk has the file or the directory at `path`.
+fn flush(path: &Path) -> io::Result<()> {
+    File::open(path)?
+        .sync_all()
+        .map_err(|error| refused_flush(path, &error))
+}
+
+/// `error`, what a disk answered that was asked for what is at `path`, saying so.
+fn refused_flush(path: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(
+        error.kind(),
+        format!("ask the disk for {}: {error}", path.display()),
+    )
 }
 
 /// The SHA-256 of the files under `directory`, in lowercase hexadecimal: of the lines `<sha256>  <path>` of every file, its path from `directory` with `/` between its parts, sorted by path, each line ending in a newline — what `find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum` prints there, as Go's `h1:` hash is defined over a module's files.
@@ -370,8 +411,7 @@ pub fn gunzipped(compressed: &[u8]) -> io::Result<Vec<u8>> {
 /// Keep `bytes` at `at` as an executable, whole or not at all.
 pub fn keep_executable(bytes: &[u8], at: &Path) -> io::Result<()> {
     let partial = partial(at);
-    fs::write(&partial, bytes)?;
-    fs::set_permissions(&partial, unix::fs::PermissionsExt::from_mode(0o755))?;
+    write_through(&partial, bytes, 0o755)?;
 
     fs::rename(&partial, at)
 }
