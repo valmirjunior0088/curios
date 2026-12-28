@@ -865,7 +865,13 @@ fn stopped_stated(f: &mut Said, stopped: &Stopped, spelling: &Rc<Spelling>) {
 /// What a refusal says of a recursion that does not descend, the calls it names standing in its notes ([`undescended_notes`]).
 fn undescended_stated(f: &mut Said, undescended: &Undescended) {
     match undescended {
-        Undescended::Circuit(circuit) => f.stating(round_said(circuit)),
+        Undescended::Circuit(circuit) => {
+            f.stating(round_said(circuit));
+            if loses_a_proof(circuit) {
+                f.stating("a proof is smaller only as a case hands it out");
+                f.stating("the constructor must write its type as a declared proposition");
+            }
+        }
         Undescended::Outgrown => {
             f.stating("its calls compose to more call paths than the check follows");
         }
@@ -873,6 +879,20 @@ fn undescended_stated(f: &mut Said, undescended: &Undescended) {
             f.stating("the check could not read what the calls below hand on");
         }
     }
+}
+
+/// Whether going round `circuit` hands back, with no known size, a proof a recursion may descend on.
+fn loses_a_proof(circuit: &Circuit) -> bool {
+    let params = circuit
+        .calls
+        .first()
+        .map(|call| call.caller.params.as_slice())
+        .unwrap_or_default();
+
+    written_columns(circuit.round.columns(), params).any(|column| {
+        params.get(column).is_some_and(|param| param.proof)
+            && circuit.round.claimed().all(|(_, at, _)| at != column)
+    })
 }
 
 /// What going round `circuit` once hands each parameter of the part it starts at back.

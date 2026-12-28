@@ -196,6 +196,39 @@ fn a_loop_is_named_by_what_each_call_hands_on() {
     }
 }
 
+/// A recursion on a proof that comes round with no known size is told what a proof's size is: `Eq/subst` hands back a proof no case handed out. One that has no proof to descend on is told nothing of proofs, an equation being none.
+#[test]
+fn a_proof_that_comes_round_with_no_size_is_told_what_is_smaller() {
+    let line = "a proof is smaller only as a case hands it out\n│  the constructor must write its type as a declared proposition";
+    for (written, told) in [
+        (
+            "pub def fall(k: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, h: Deep(n)) -> False => match Eq/subst((P: Prop) => P, k(n), h) | succ(p) => fall(k, n, p) end;",
+            true,
+        ),
+        (
+            "pub def turn(n: Nat, e: Eq()(n, n)) -> False => turn(n + 1, Eq/refl());",
+            false,
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Eq, Nat}
+            use /std/Bool/{False}
+            induct Deep: (Nat) -> pub Prop | zero(): (0) | succ(@n: Nat, p: Deep(n)): (n + 1) end
+            ${written}
+            /std/print("unreachable")
+            "#,
+            written,
+        ));
+
+        assert!(
+            report.contains("around the calls below no argument comes back smaller: "),
+            "{report}"
+        );
+        assert_eq!(report.contains(line), told, "{report}");
+    }
+}
+
 /// A call that is itself a parameter or an index of a type is noted where it is written, as one an operation or a function takes is: `loops` calls `back` first in the type of what a function takes, an index, a record's parameter, a side of an equation, or beneath a function's call, the control.
 #[test]
 fn a_call_that_is_an_argument_of_a_type_is_noted_where_it_is_written() {

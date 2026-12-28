@@ -385,7 +385,7 @@ fn a_datum_out_of_a_proof_does_not_cross_a_call_that_is_handed_the_proof() {
     }
 }
 
-/// A function applied where it stands takes its argument at the type its parameter is written at, which an equation in its body may move: `h` proves `Deep(n)`, and `q: X` is taken apart as a proof of `Deep(n + 1)`. So `q` has no size, however it comes to stand for `h`: in one list of parameters or in two, at a type held in a pair, by a `let`, and as a function that answers the proof. Nor has the proof carried by `Eq/subst`, or read out of a pair with its proposition.
+/// A function applied where it stands takes its argument at the type its parameter is written at, which an equation in its body may move: `h` proves `Deep(n)`, and `q: X` is taken apart as a proof of `Deep(n + 1)`. So `q` has no size, however it comes to stand for `h`: in one list of parameters or in two, at a type held in a pair, by a `let`, out of a datum taken apart where it is built, through a function a structure holds, and as a function that answers the proof. Nor has the proof carried by `Eq/subst`, or read out of a pair with its proposition.
 #[test]
 fn a_proof_handed_to_a_function_applied_on_the_spot_is_no_smaller_at_a_variable() {
     let deep =
@@ -393,6 +393,14 @@ fn a_proof_handed_to_a_function_applied_on_the_spot_is_no_smaller_at_a_variable(
     let stepped = "k: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, h: Deep(n)";
     let branching =
         "induct Br: (Nat) -> pub Prop | tip(): (0) | br(@n: Nat, f: (Nat) -> Br(n)): (n + 1) end";
+    let packed = format!(
+        "{deep} induct Pack: pub Type | pack(n: Nat, X: Prop, q: X, e: Eq()(X, Deep(n + 1))) end"
+    );
+    let stored = format!(
+        "{deep}
+        struct Step: pub Type {{ go: (k: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, X: Prop, q: X, e: Eq()(X, Deep(n + 1)), no: False) -> False }}
+        def steps: Step = Step {{ go = (k, n, X, q, e, no) => match e | refl() => match q | succ(p) => no end end }};"
+    );
     for (declared, parameters, body, handed) in [
         (
             deep,
@@ -434,6 +442,18 @@ fn a_proof_handed_to_a_function_applied_on_the_spot_is_no_smaller_at_a_variable(
             deep,
             stepped,
             "((r: {A: Prop, a: A}, e: Eq()(r.0, Deep(n + 1))) => match e | refl() => match r.1 | succ(p) => no end end)((Deep(n), h), k(n))",
+            "fall(k, n, p, no)",
+        ),
+        (
+            packed.as_str(),
+            stepped,
+            "match Pack/pack(n, Deep(n), h, k(n)) | pack(m, X, q, e) => match e | refl() => match q | succ(p) => no end end end",
+            "fall(k, m, p, no)",
+        ),
+        (
+            stored.as_str(),
+            stepped,
+            "steps.go(k, n, Deep(n), h, k(n), no)",
             "fall(k, n, p, no)",
         ),
     ] {

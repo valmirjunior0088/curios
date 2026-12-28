@@ -44,6 +44,7 @@ fn named(member: &str, params: &[&str]) -> CircuitPart {
             .map(|param| CircuitParam {
                 name: Some(param.to_string()),
                 hidden: false,
+                proof: false,
             })
             .collect(),
     }

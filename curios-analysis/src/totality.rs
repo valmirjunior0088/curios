@@ -83,9 +83,8 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
         .collect::<Vec<_>>();
     let arities = shapes.iter().map(|shape| shape.arity).collect();
     let named = Names::new(opened.members.iter().copied());
-    let measures = Measures::of(driver, &opened.parts)?;
-
     let mut found = Found {
+        measures: Measures::of(driver, &opened.parts)?,
         calls: Vec::new(),
         places: Vec::new(),
     };
@@ -100,7 +99,7 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
             caller: index,
             params: &part.params,
             types: &part.types,
-            measures: measures.within(index, &part.params),
+            measures: found.measures.within(index, &part.params),
             arguments: HashMap::new(),
             context: SizeContext::default(),
             walked: HashMap::new(),
@@ -116,8 +115,9 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
     Ok(found)
 }
 
-/// A group's calls as its walk found them ([`walk_group`]), each beside where it was read.
+/// A group's calls as its walk found them ([`walk_group`]), each beside where it was read, and what its parts' parameters are measured by.
 struct Found {
+    measures: Measures,
     calls: Vec<Call>,
     places: Vec<Option<Extent>>,
 }

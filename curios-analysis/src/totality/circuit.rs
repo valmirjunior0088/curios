@@ -52,12 +52,13 @@ pub struct CircuitPart {
     pub params: Vec<CircuitParam>,
 }
 
-/// A parameter of a part a circuit names: the name its binder was written with, where one was, and whether it is hidden, a call filling it where its reader writes nothing.
+/// A parameter of a part a circuit names: the name its binder was written with, where one was, whether it is hidden, a call filling it where its reader writes nothing, and whether it is a proof a recursion may descend on, some case of its family handing a proof out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct CircuitParam {
     pub name: Option<String>,
     pub hidden: bool,
+    pub proof: bool,
 }
 
 /// A group graded: every call its members' parts make, as one walk found and graded them, with what a report names each by. Its verdict is read off it ([`Graded::totality`]), and so is why it does not descend ([`Graded::undescended`]), which asks nothing of the checker and so never runs out. So a declaration keeps one with what its elaboration concluded, and a circuit is made of it where a report names one: making one closes every call path of the group, which nothing pays where nothing is refused.
@@ -82,7 +83,11 @@ struct GradedPart {
 pub fn graded<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Graded, D::Error> {
     profile!("graded");
     let opened = open_parts(driver, group);
-    let Found { calls, places } = walk_group(driver, &opened)?;
+    let Found {
+        measures,
+        calls,
+        places,
+    } = walk_group(driver, &opened)?;
     let named = |index: usize| {
         group
             .iter()
@@ -90,26 +95,25 @@ pub fn graded<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Graded, D::
             .and_then(|scopes| scopes.body.hint(index))
             .map(str::to_string)
     };
-    let parts = opened
-        .parts
-        .iter()
-        .map(|part| GradedPart {
+    let mut parts = Vec::with_capacity(opened.parts.len());
+    for (index, part) in opened.parts.iter().enumerate() {
+        let mut params = Vec::with_capacity(part.params.len());
+        for (position, (param, mark)) in part.params.iter().zip(&part.marks).enumerate() {
+            params.push(CircuitParam {
+                name: param.hint().map(str::to_string),
+                hidden: *mark != Plicity::Explicit,
+                proof: measures.may_descend(driver, index, position)?,
+            });
+        }
+        parts.push(GradedPart {
             member: part.shape.member,
             named: CircuitPart {
                 member: named(part.shape.member),
                 path: part.shape.path.clone(),
-                params: part
-                    .params
-                    .iter()
-                    .zip(&part.marks)
-                    .map(|(param, mark)| CircuitParam {
-                        name: param.hint().map(str::to_string),
-                        hidden: *mark != Plicity::Explicit,
-                    })
-                    .collect(),
+                params,
             },
-        })
-        .collect();
+        });
+    }
 
     Ok(Graded {
         parts,

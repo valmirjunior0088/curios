@@ -63,6 +63,33 @@ impl Measures {
         within
     }
 
+    /// Whether the parameter of `part` at `position` is a proof that some case of its family hands a proof out of, which a recursion may descend on. An equation is none, its one case handing out what it equates.
+    pub(super) fn may_descend<D: Driver>(
+        &self,
+        driver: &mut D,
+        part: usize,
+        position: usize,
+    ) -> Result<bool, D::Error> {
+        let Measure::Proof(family) = &self.parts[part][position] else {
+            return Ok(false);
+        };
+        let tags = driver
+            .induct_decl(family)
+            .map(|declaration| declaration.constructor_order().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
+        for tag in &tags {
+            let payloads = payload_measures(driver, family, tag)?;
+            if payloads
+                .iter()
+                .any(|payload| matches!(payload, Measure::Proof(_) | Measure::Proofs(_)))
+            {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     /// `name` stands for the parameter of `part` at `position`.
     pub fn bind(&mut self, part: usize, position: usize, name: Free) {
         if let Some(measure) = self.parts[part].get(position).cloned() {
