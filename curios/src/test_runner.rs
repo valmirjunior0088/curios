@@ -14,21 +14,23 @@ use {
     crate::{
         Access, Failure, How, Opened, Piece, Quoted, Relayed, Reporting, Run, Served, Steps,
         Subject, Taken, Then, Tree, Wrote, alone, apart, bound, keep, kept, port_of, program_tree,
-        reader, relay, said, serve_run, settle, total, troubled, url,
+        reader, relay, said, serve_run, settle, total, troubled, unwritable_output, url,
     },
     curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
     curios_common::{Code, DEFECT_LINE, Qualifier, Report},
-    curios_native::{OsHost, Stop, TestEnd, end_as_signalled, standard_streams},
+    curios_native::{
+        OsHost, StandardOutput, Stop, TestEnd, end_as_signalled, standard_streams,
+        write_standard_error,
+    },
     curios_package::{Refused, Selection},
     curios_pipeline::{CompileError, Judging, ScheduledTest, TestModule},
     curios_verdict::Verdicts,
-    curios_wonder::unwritable_output,
     std::{
         cell::RefCell,
         cmp::Reverse,
         collections::VecDeque,
-        io::{self, Write},
+        io::Write,
         iter,
         sync::Arc,
         time::{Duration, Instant},
@@ -586,11 +588,7 @@ impl Reporting for Printing<'_, '_> {
         match stream {
             Stream::Stdout => {
                 let relayed = relay(tree, &mut self.relayed, Quoted::Output, bytes, |framed| {
-                    let mut stdout = io::stdout();
-                    stdout
-                        .write_all(&framed)
-                        .and_then(|()| stdout.flush())
-                        .map(|()| WHOLE)
+                    StandardOutput.write_all(&framed).map(|()| WHOLE)
                 });
                 if let Err(error) = relayed {
                     settle();
@@ -599,7 +597,7 @@ impl Reporting for Printing<'_, '_> {
             }
             Stream::Stderr => {
                 let _ = relay(tree, &mut self.relayed, Quoted::Error, bytes, |framed| {
-                    io::stderr().write_all(&framed).map(|()| WHOLE)
+                    write_standard_error(&framed).map(|()| WHOLE)
                 });
             }
         }

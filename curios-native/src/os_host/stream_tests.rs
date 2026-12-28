@@ -26,6 +26,34 @@ fn readable_now_follows_a_pipe_end_as_its_writer_fills_and_closes_it() {
     assert!(readable_now(reader.as_fd(), true));
 }
 
+/// What the command writes into a descriptor somebody made non-blocking is written whole, however late its reader comes; the control, a write of `std`'s own, stops at what fits.
+#[test]
+fn a_text_is_written_whole_into_what_somebody_made_non_blocking() {
+    let text = vec![b'x'; 1 << 22];
+    let pair = || {
+        let (near, far) = std::os::unix::net::UnixStream::pair().expect("a pair of sockets");
+        near.set_nonblocking(true).expect("one never waits");
+
+        (near, far)
+    };
+
+    let (mut near, _far) = pair();
+    let refused = near.write_all(&text).expect_err("nobody reads");
+    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock);
+
+    let (near, mut far) = pair();
+    let reading = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let mut read = Vec::new();
+        far.read_to_end(&mut read).expect("the text ends");
+
+        read
+    });
+    written_whole(near.as_fd(), &text).expect("all of it is taken");
+    drop(near);
+    assert!(reading.join().expect("the reader ends") == text);
+}
+
 /// The gates tell a descriptor of every kind ready as it is, the null device included, which macOS's poll cannot watch, so its gates wait on it with `select`: the null device reads its end and takes a write at once, so it is ready both ways.
 #[test]
 fn the_null_device_is_ready_to_read_and_to_write() {

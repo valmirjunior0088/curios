@@ -406,12 +406,6 @@ impl Telling for Reporting<'_> {
     fn ended(&mut self, _: Ended) {
         self.end();
     }
-
-    fn answering(&mut self) {}
-
-    fn reader(&self) -> Style {
-        Style::plain()
-    }
 }
 
 // A check the compiler panics in unwinds past `ended`, so the progress it began is ended as its narration is dropped: no editor is left showing a check that nothing runs.

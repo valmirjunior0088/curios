@@ -86,7 +86,7 @@ impl ValueEnum for DrawingValue {
 /// When what a command reports is painted, as `--color` takes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Color {
-    /// Where standard error is a terminal and `NO_COLOR` is not set.
+    /// Where standard error is a terminal, `TERM` is not `dumb` and `NO_COLOR` is not set.
     Auto,
     Always,
     Never,
@@ -755,7 +755,7 @@ struct ParsedCli {
         hide_default_value = true,
         hide_possible_values = true,
         global = true,
-        help = "Paint what the command reports on standard error: `auto` where standard error is a terminal and `NO_COLOR` is not set, `always` or `never` (default: `auto`)"
+        help = "Paint what the command reports on standard error: `auto` where standard error is a terminal, `TERM` is not `dumb` and `NO_COLOR` is not set, `always` or `never` (default: `auto`)"
     )]
     pub color: Color,
 

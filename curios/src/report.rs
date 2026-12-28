@@ -47,13 +47,17 @@ use tree::*;
 pub use tree::{Quoted, Wrote};
 
 use {
-    curios_common::{CompilerFault, Kind, Qualifier, STDIN_NAME, Style, drawn},
-    curios_package::Named,
+    curios_common::{CompilerFault, Kind, OsError, Qualifier, STDIN_NAME, Style, drawn},
+    curios_native::{StandardOutput, write_standard_error},
+    curios_package::{Named, Refused},
     std::{
-        env, fmt,
-        io::{self, Write},
+        env,
+        ffi::OsStr,
+        fmt,
+        io::{self, BufWriter, Write},
         panic,
         path::{Path, PathBuf},
+        process,
         sync::OnceLock,
         time::{Duration, Instant},
     },
@@ -70,6 +74,11 @@ static READER: OnceLock<Style> = OnceLock::new();
 
 /// Whoever reads standard output, decided beside [`READER`].
 static ANSWERED: OnceLock<Style> = OnceLock::new();
+
+/// Whether a stream shows what an escape asks of it, colour or a status drawn again: it is a `terminal`, and its `term` is not `dumb`, the name a terminal that shows an escape as text goes by, a shell's inside an editor among them.
+pub fn takes_escapes(terminal: bool, term: Option<&OsStr>) -> bool {
+    terminal && term.is_none_or(|term| term != "dumb")
+}
 
 /// Write for `reader` on standard error and for `answered` on standard output from here on: where each stands, which a path is spelled from, and whether each sees colour. Decided once, as the command starts, from what was asked and where each stream goes.
 pub fn paint(reader: Style, answered: Style) {
@@ -90,8 +99,35 @@ pub fn report_faults() {
             Some(frames) => format!("{told}\n{frames}\n"),
             None => format!("{told}\n"),
         };
-        let _ = io::stderr().write_all(told.as_bytes());
+        let _ = write_standard_error(told.as_bytes());
     }));
+}
+
+/// The code a command ends with where the reader of its answer has gone, which is the one a program whose reader has gone ends with (`/std`'s `print`): what a shell reports of a process a broken pipe ended.
+const READER_GONE: i32 = 141;
+
+/// Write `text`, part of an answer, on standard output, or end the command where it takes no more ([`unwritable_output`]).
+pub fn answer(text: fmt::Arguments<'_>) {
+    let mut output = BufWriter::new(StandardOutput);
+    if let Err(error) = output.write_fmt(text).and_then(|()| output.flush()) {
+        unwritable_output(&error);
+    }
+}
+
+/// End the command where standard output takes no more of what the command writes there, `error` being why.
+///
+/// **A reader that has gone ends the command, with nothing said.** An answer is written for whoever reads it, and `curios wonder --stage wasm | head` is a reader that leaves early: once it has, no line more has anyone to read it, a sentence about the pipe least of all, so the command ends there as a filter does. Any other failure to write is said, and fails the command.
+pub fn unwritable_output(error: &io::Error) -> ! {
+    if error.kind() == io::ErrorKind::BrokenPipe {
+        process::exit(READER_GONE);
+    }
+    let refused = Refused::of("unwritable output")
+        .stating("standard output could not be written")
+        .stating(OsError(error))
+        .about_named("<stdout>")
+        .render();
+    let _ = write_standard_error(format!("{refused}\n").as_bytes());
+    process::exit(1)
 }
 
 /// Whoever reads standard error: what the transcript, and a report beside it, is written for.

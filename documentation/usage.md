@@ -200,7 +200,7 @@ A refusal's tag is the same wherever it is met: `unknown …` for what was named
 
 A program that stops while it runs is not reported this way: the line it stops on is its own ([`run`](#run)). The rule and what it rejected are [A command narrates on one transcript and reports in blocks](design/tooling/a-command-narrates-on-one-transcript-and-reports-in-blocks.md)'s.
 
-Colour is a layer over those bytes and changes none of them: a subject bold, the tree and the times dim, and what went wrong — `refused`, `failed`, `trapped`, `exited N`, a count of failures that is not zero — red. `--color <WHEN>` decides it once: `always`, `never`, or `auto`, the default, which paints where standard error is a terminal and the environment's `NO_COLOR` is unset or empty.
+Colour is a layer over those bytes and changes none of them: a subject bold, the tree and the times dim, and what went wrong — `refused`, `failed`, `trapped`, `exited N`, a count of failures that is not zero — red. `--color <WHEN>` decides it once: `always`, `never`, or `auto`, the default, which paints where standard error is a terminal, the environment's `TERM` is not `dumb` and its `NO_COLOR` is unset or empty; no other variable is read for it. Help and the version take no `--color`: they are painted as `auto` would paint standard output.
 
 ## `run`
 

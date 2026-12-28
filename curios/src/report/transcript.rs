@@ -7,7 +7,9 @@
 //! **A run that sends pages its report keeps the transcript** ([`keep`]): every byte written from then on is, plain, what a page is sent, so the page shows what the terminal showed.
 
 use {
-    super::{Column, Event, Frame, Lines, Live, Opened, Owed, Trees, frame_of, framed_run},
+    super::{
+        Column, Event, Frame, Lines, Live, Opened, Owed, Trees, frame_of, framed_run, takes_escapes,
+    },
     crate::{Piece, Quoted, Wrote, answered, reader},
     curios_common::{CompilerFault, Style},
     curios_native::{standard_error_farewell, standard_error_leaving, standard_error_size},
@@ -58,7 +60,7 @@ impl Drawing {
                 .find(|drawing| named == drawing.spelled())
                 .ok_or_else(|| named.to_string_lossy().into_owned())
         });
-        let smart = terminal && term.is_none_or(|term| term != "dumb") && !ci;
+        let smart = takes_escapes(terminal, term) && !ci;
 
         match (asked, named) {
             (Some(asked), _) => Ok(asked),

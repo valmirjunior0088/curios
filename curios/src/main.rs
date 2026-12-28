@@ -32,8 +32,8 @@ use {
     curios_document::write_documentation,
     curios_module::SYNTAX,
     curios_native::{
-        Bundle, Compiled, GuestMap, LastWrites, OsHost, Stop, end_as_signalled, module_exports,
-        start_engine,
+        Bundle, Compiled, GuestMap, LastWrites, OsHost, StandardOutput, Stop, end_as_signalled,
+        module_exports, start_engine,
     },
     curios_package::{
         Address, Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate,
@@ -43,7 +43,7 @@ use {
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
     curios_surface::Formatted,
     curios_wonder::{
-        Checked, Diagnosis, answer, check, serve, std_documentation, wonder_at, wonder_classes,
+        Checked, Diagnosis, check, serve, std_documentation, wonder_at, wonder_classes,
         wonder_false, wonder_footprint, wonder_name, wonder_named_part, wonder_named_stage,
         wonder_stage, wonder_tests, wonder_unit_stage, wonder_witnesses,
     },
@@ -51,7 +51,7 @@ use {
         collections::BTreeSet,
         env,
         ffi::OsString,
-        io::{self, IsTerminal},
+        io::{self, BufWriter, IsTerminal},
         iter,
         path::{Path, PathBuf},
         process::ExitCode,
@@ -236,6 +236,12 @@ fn asked(row: Pinned) -> (curios_package::Subject, String, Repoint, bool) {
     }
 }
 
+/// Whether a stream nobody chose colour for is painted: it is a terminal that takes escapes ([`takes_escapes`]), and its reader has not said `NO_COLOR`, which a value that is not empty says.
+fn painted(terminal: bool) -> bool {
+    takes_escapes(terminal, env::var_os("TERM").as_deref())
+        && env::var_os("NO_COLOR").is_none_or(|unpainted| unpainted.is_empty())
+}
+
 fn dispatch() -> Result<(), Failure> {
     let cli = match Cli::parse() {
         Ok(cli) => cli,
@@ -244,7 +250,11 @@ fn dispatch() -> Result<(), Failure> {
             return match error.use_stderr() {
                 true => Err(refused(&error, &env::args_os().collect::<Vec<_>>()).into()),
                 false => {
-                    let _ = error.print();
+                    let told = error.render();
+                    match painted(io::stdout().is_terminal()) {
+                        true => answer(format_args!("{}", told.ansi())),
+                        false => answer(format_args!("{told}")),
+                    }
 
                     Ok(())
                 }
@@ -289,13 +299,11 @@ fn dispatch() -> Result<(), Failure> {
     // The first start of the process, so none is refused; the engine itself is built where a command first runs or compiles a module.
     start_engine(map).expect("the engine is started once, here, before any use");
 
-    // Decided once, before anything is written: asked for or refused outright, and otherwise on where standard error goes and whether the reader has said `NO_COLOR`, which a value that is not empty says.
+    // Decided once, before anything is written: asked for or refused outright, and otherwise as a stream nobody chose colour for is ([`painted`]).
     let seen = |terminal: bool| match cli.color {
         Color::Always => true,
         Color::Never => false,
-        Color::Auto => {
-            terminal && env::var_os("NO_COLOR").is_none_or(|unpainted| unpainted.is_empty())
-        }
+        Color::Auto => painted(terminal),
     };
     let stood = env::current_dir().and_then(|here| here.canonicalize()).ok();
     // Each stream has a reader of its own: an answer redirected to a file is written no colour while the narration beside it, on a terminal, is.
@@ -930,7 +938,7 @@ fn dispatch() -> Result<(), Failure> {
                             }
                             (false, Formatted::Changed(text) | Formatted::Unchanged(text)) => {
                                 settle();
-                                answer(text);
+                                answer(format_args!("{text}"));
                             }
                         }
                     }
@@ -1069,7 +1077,7 @@ fn dispatch() -> Result<(), Failure> {
                     manifest,
                     cabinet,
                     io::stdin(),
-                    io::stdout(),
+                    BufWriter::new(StandardOutput),
                 )
                 .map_err(|words| {
                     Refused::of("server failure")

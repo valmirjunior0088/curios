@@ -6,7 +6,7 @@
 mod tests;
 
 use {
-    crate::{Asked, Diagnosed, Severity, Telling, answer},
+    crate::{Answering, Asked, Diagnosed, Severity},
     curios_common::{Kind, Qualifier, Report},
     curios_module::Overlay,
     curios_package::{Selection, standing_in},
@@ -27,7 +27,7 @@ pub struct Checked {
 pub fn check(
     judging: &Judging,
     selections: Vec<Selection>,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Checked, Box<Report>> {
     let overlay = Overlay::default();
     let mut seen = Renderings::default();
@@ -85,7 +85,7 @@ pub fn check(
     }
 
     if !seen.rendered.is_empty() {
-        telling.answering();
+        let answer = telling.answering();
         answer(format_args!("{}\n", seen.rendered.join("\n\n")));
     }
     Ok(checked)

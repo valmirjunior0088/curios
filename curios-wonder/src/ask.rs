@@ -1,6 +1,6 @@
 //! The one-shot transport: ask about what the command line admitted, and render the answer for a reader.
 //!
-//! **The answer goes to stdout, and nothing else does** ([`answer`]). A query executes no program, so stdout is free to be the answer — which is what lets `curios wonder --stage wasm app > app.wat` mean what it says. Status lines stay on stderr as everywhere else, told to whoever narrates the question ([`Telling`]): that the cabinet took nothing of what it compiled, handed to the caller, which has the terminal to say it on.
+//! **The answer goes to stdout, and nothing else does** ([`Answering::answering`]). A query executes no program, so stdout is free to be the answer — which is what lets `curios wonder --stage wasm app > app.wat` mean what it says. Status lines stay on stderr as everywhere else, told to whoever narrates the question ([`Telling`]): that the cabinet took nothing of what it compiled, handed to the caller, which has the terminal to say it on.
 //!
 //! **Exit 0 means the question was answered.** A question that could not be asked is exit 1: no such subject, no such stage, a scope that cannot be assembled. One that a program stops before its answer exits as a build does, 2 when written goals alone stopped it and 1 when anything was refused: what stopped it goes to stderr, and stdout stays empty rather than holding text nothing downstream expected. How far a program must come is each question's: `--classes` needs its lowering alone, and `--false` answers a refusal of the checkers, which is what it asks for.
 
@@ -13,7 +13,7 @@ use {
         footprint, named_part, named_unit_stage, placed, referent, stage, unit_stage,
     },
     curios_common::{
-        About, Kind, MAX_LINE_WIDTH, OsError, Qualifier, Report, STDIN_NAME, Said, Source, Style,
+        About, Kind, MAX_LINE_WIDTH, Qualifier, Report, STDIN_NAME, Said, Source, Style,
     },
     curios_core::{Global, Unresolved},
     curios_module::{Brought, LoadError, Overlay, ScopedUnit},
@@ -22,46 +22,15 @@ use {
     curios_surface::WrittenIn,
     curios_verdict::{Session, Verdicts},
     std::{
-        fmt::Display,
-        fs,
-        io::{self, Write},
-        mem,
+        cell::RefCell,
+        fmt, fs, io, mem,
         path::{Path, PathBuf},
-        process,
         str::FromStr,
         sync::Arc,
     },
 };
 
-/// The code a command ends with where the reader of its answer has gone, which is the one a program whose reader has gone ends with (`/std`'s `print`): what a shell reports of a process a broken pipe ended.
-const READER_GONE: i32 = 141;
-
-/// Write `text`, part of an answer, on standard output, or end the command where it takes no more ([`unwritable_output`]).
-pub fn answer(text: impl Display) {
-    if let Err(error) = write!(io::stdout(), "{text}") {
-        unwritable_output(&error);
-    }
-}
-
-/// End the command where standard output takes no more of what the command writes there, `error` being why.
-///
-/// **A reader that has gone ends the command, with nothing said.** An answer is written for whoever reads it, and `curios wonder --stage wasm | head` is a reader that leaves early: once it has, no line more has anyone to read it, a sentence about the pipe least of all, so the command ends there as a filter does. Any other failure to write is said, and fails the command.
-pub fn unwritable_output(error: &io::Error) -> ! {
-    if error.kind() == io::ErrorKind::BrokenPipe {
-        process::exit(READER_GONE);
-    }
-    eprintln!(
-        "{}",
-        Refused::of("unwritable output")
-            .stating("standard output could not be written")
-            .stating(OsError(error))
-            .about_named("<stdout>")
-            .render()
-    );
-    process::exit(1)
-}
-
-/// Whoever a question tells of its work as it goes, beside the answer it writes on standard output: each subject as it is taken on, each step of the subject's compile, how that compile ended, that an answer is about to be written, and why the cabinet took nothing where it could not. The command line narrates with it; the language server asks in silence (`Silent`).
+/// Whoever a question tells of its work as it goes, beside any answer: each subject as it is taken on, each step of the subject's compile, how that compile ended, and why the cabinet took nothing where it could not. The command line narrates with it; the language server asks in silence (`Silent`).
 pub trait Telling {
     /// A subject is about to be compiled: what a report names it, and the manifest that declares it where one does.
     fn asked(&mut self, named: &curios_package::Named, manifest: Option<&Path>);
@@ -71,9 +40,12 @@ pub trait Telling {
 
     /// The compile in hand is over.
     fn ended(&mut self, ended: Ended);
+}
 
-    /// An answer is about to be written on standard output.
-    fn answering(&mut self);
+/// Whoever a question that answers on standard output tells of its work, and has the answer written by: the command line.
+pub trait Answering: Telling {
+    /// An answer is about to be written on standard output: what writes a part of it there, whole, or ends the command where standard output takes no more. Whoever writes there has said so, since nothing else hands the writer over.
+    fn answering(&mut self) -> fn(fmt::Arguments<'_>);
 
     /// Whoever reads the answer on standard output: where they stand and whether they see colour, which is what a diagnostic of the answer is written for.
     fn reader(&self) -> Style;
@@ -88,12 +60,6 @@ impl Telling for Silent {
     fn step(&mut self, _: Progress<'_>, _: Option<&Verdicts>) {}
 
     fn ended(&mut self, _: Ended) {}
-
-    fn answering(&mut self) {}
-
-    fn reader(&self) -> Style {
-        Style::plain()
-    }
 }
 
 /// How the compile of a question's subject ended, read off what it reported: a lint stops nothing, so a subject that reported only lints ended as one that reported nothing did.
@@ -313,25 +279,29 @@ impl Asked {
         declared
     }
 
-    /// The subject's rung `rung`, handed to `shown` where the driver emits it.
+    /// The subject's rung `rung`, written on standard output where the driver emits it.
     pub fn staged(
         self,
         judging: &Judging,
         overlay: &Overlay,
         rung: Rung,
-        shown: impl FnMut(&str),
-        telling: &mut dyn Telling,
+        telling: &mut dyn Answering,
     ) -> Result<Rendering, Refusal> {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
+        // The rung is the answer and goes to stdout, where the driver emits it: once every unit the program stands on is compiled, and before anything downstream of the rung is, so it is written between two steps of the compile `telling` is told of.
+        let told = RefCell::new(&mut *telling);
         let reached = stage(
             judging,
             subject,
             overlay,
             cache,
             rung,
-            shown,
-            &mut |progress| telling.step(progress, cache),
+            |text| {
+                let answer = told.borrow_mut().answering();
+                answer(format_args!("{text}\n"));
+            },
+            &mut |progress| told.borrow_mut().step(progress, cache),
         );
         telling.ended(match &reached {
             Ok(rendering) => Ended::of(&rendering.diagnostics),
@@ -543,7 +513,7 @@ impl Asked {
 pub fn wonder_tests(
     judging: &Judging,
     selection: Selection,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<(), CompileError> {
     let overlay = Overlay::default();
 
@@ -553,11 +523,11 @@ pub fn wonder_tests(
         match records {
             Ok(records) => {
                 if !records.is_empty() {
-                    telling.answering();
+                    let answer = telling.answering();
+                    records
+                        .iter()
+                        .for_each(|record| answer(format_args!("{}\n", record.path)));
                 }
-                records
-                    .iter()
-                    .for_each(|record| answer(format_args!("{}\n", record.path)));
             }
             Err(error) => {
                 listed = Err(error);
@@ -600,7 +570,7 @@ pub fn wonder_unit_stage(
     judging: &Judging,
     rung: UnitRung,
     staged: Staged,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     let overlay = Overlay::default();
 
@@ -618,14 +588,12 @@ pub fn wonder_stage(
     judging: &Judging,
     rung: Rung,
     program: Program,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     let refusal = not_a_program(program.entry());
     let asked = Asked::about_program(program)?;
 
-    // The rung is the answer and goes to stdout, where the driver emits it: once every unit the program stands on is compiled, and before anything downstream of the rung is.
-    let shown = |text: &str| answer(format_args!("{text}\n"));
-    match asked.staged(judging, &Overlay::default(), rung, shown, telling) {
+    match asked.staged(judging, &Overlay::default(), rung, telling) {
         Ok(rendering) => Ok(rendering.diagnostics),
         Err(Refusal::Unit) => Err(refusal.into()),
         Err(Refusal::Unanswered(unanswered)) => Err(unanswered_rung(rung, unanswered)),
@@ -659,7 +627,7 @@ pub fn wonder_named_stage(
     scope: Scope,
     path: &Global,
     rung: UnitRung,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     viewed(path)?;
     let reader = telling.reader();
@@ -670,7 +638,7 @@ pub fn wonder_named_stage(
 
     match staged {
         Ok(Some((described, part))) => {
-            telling.answering();
+            let answer = telling.answering();
             answer(format_args!(
                 "{}\n",
                 block(&described, None).rendered(Kind::Declaration, &reader)
@@ -709,7 +677,7 @@ pub fn wonder_named_part(
     program: Program,
     path: &Global,
     rung: PartRung,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<(), CompileError> {
     viewed(path)?;
     let reader = telling.reader();
@@ -724,7 +692,7 @@ pub fn wonder_named_part(
 
     match staged {
         Ok(Some((described, part))) => {
-            telling.answering();
+            let answer = telling.answering();
             answer(format_args!(
                 "{}\n",
                 block(&described, None).rendered(Kind::Declaration, &reader)
@@ -752,7 +720,7 @@ fn library_stage(
     rung: UnitRung,
     library: Library,
     overlay: &Overlay,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     let file = asked_through(&library)?;
     let verdicts = Verdicts::at(library.cabinet.clone());
@@ -777,7 +745,7 @@ fn module_stage(
     rung: UnitRung,
     module: LooseModule,
     overlay: &Overlay,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     let through = origin_of(module.entry(), Some(module.read()));
 
@@ -809,7 +777,7 @@ fn module_stage(
 fn answered_rung(
     rung: UnitRung,
     reached: Result<UnitRendering, Unanswered>,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     telling.ended(match &reached {
         Ok(rendering) => Ended::of(&rendering.diagnostics),
@@ -819,7 +787,7 @@ fn answered_rung(
 
     let UnitRendering { text, diagnostics } =
         reached.map_err(|unanswered| unanswered_rung(Rung::Unit(rung), unanswered))?;
-    telling.answering();
+    let answer = telling.answering();
     answer(format_args!("{text}\n"));
 
     Ok(diagnostics)
@@ -882,7 +850,7 @@ pub fn wonder_at(
     judging: &Judging,
     staged: Staged,
     place: &Place,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     let overlay = Overlay::default();
     let reader = telling.reader();
@@ -890,13 +858,11 @@ pub fn wonder_at(
 
     let placed = asked.placed(judging, &overlay, &file, place, telling);
     let answered = match placed {
-        Ok(Some(answered)) => {
-            telling.answering();
-            answered
-        }
+        Ok(Some(answered)) => answered,
         Ok(None) => return Err(nothing_at(place)),
         Err(diagnostics) => return Err(stopped(diagnostics)),
     };
+    let answer = telling.answering();
     // A declaration and a module are answered whole; anything else is a place with what is known of it.
     let (about, said, kind) = match &answered.stands {
         Stands::Declaration {
@@ -962,19 +928,17 @@ pub fn wonder_at(
 pub fn wonder_classes(
     judging: &Judging,
     staged: Staged,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<(), CompileError> {
     let overlay = Overlay::default();
     let reader = telling.reader();
     let (asked, file) = asked_about(staged)?;
 
     let classed = match asked.classed(judging, &overlay, &file, telling) {
-        Ok(classed) => {
-            telling.answering();
-            classed
-        }
+        Ok(classed) => classed,
         Err(diagnostics) => return Err(stopped(diagnostics)),
     };
+    let answer = telling.answering();
     for Classed {
         span,
         class,
@@ -1011,7 +975,7 @@ pub fn wonder_name(
     scope: Scope,
     path: &Global,
     subject: Option<&str>,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     let reader = telling.reader();
     let named = scope
@@ -1021,13 +985,11 @@ pub fn wonder_name(
         declaration,
         module,
     } = match named {
-        Ok(Ok(named)) => {
-            telling.answering();
-            named
-        }
+        Ok(Ok(named)) => named,
         Ok(Err(unnamed)) => return Err(unknown_declaration(path, unnamed)),
         Err(diagnostics) => return Err(stopped(diagnostics)),
     };
+    let answer = telling.answering();
 
     if let Some(described) = &declaration {
         answer(format_args!(
@@ -1046,7 +1008,7 @@ pub fn wonder_name(
     if let (Some(module), Some(path)) = (&module, path.qualifier()) {
         // A facade's path names both, and the module stands after the declaration, a blank line between.
         if declaration.is_some() {
-            answer("\n");
+            answer(format_args!("\n"));
         }
         answer(format_args!(
             "{}\n",
@@ -1066,7 +1028,7 @@ pub fn wonder_witnesses(
     judging: &Judging,
     scope: Scope,
     path: &Global,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     viewed(path)?;
     let reader = telling.reader();
@@ -1085,6 +1047,7 @@ pub fn wonder_witnesses(
             format!("{}: {}; {place}", witnessed.name, witnessed.head())
         })
         .collect::<Vec<_>>();
+    let answer = telling.answering();
     answer(format_args!(
         "{}\n",
         block(&described, None).listing(Kind::Declaration, &reader, &entries)
@@ -1132,7 +1095,7 @@ fn short_of(described: &Described) -> Vec<Diagnosis> {
     errors(described.unread.to_vec())
 }
 
-/// The declaration `path` names in `scope` ([`described`]), an answer about to be written; refused where the path names nothing in scope, and where the subject stops before the answer, as a build stops.
+/// The declaration `path` names in `scope` ([`described`]); refused where the path names nothing in scope, and where the subject stops before the answer, as a build stops.
 fn declaration(
     judging: &Judging,
     scope: Scope,
@@ -1143,10 +1106,7 @@ fn declaration(
 
     let described = scope.asked()?.described(judging, &overlay, path, telling);
     match described {
-        Ok(Some(described)) => {
-            telling.answering();
-            Ok(described)
-        }
+        Ok(Some(described)) => Ok(described),
         Ok(None) => Err(unknown_declaration(path, None)),
         Err(diagnostics) => Err(stopped(diagnostics)),
     }
@@ -1339,7 +1299,7 @@ pub fn wonder_footprint(
     judging: &Judging,
     program: Program,
     path: &Global,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<(), CompileError> {
     viewed(path)?;
     let reader = telling.reader();
@@ -1348,7 +1308,7 @@ pub fn wonder_footprint(
 
     match asked.footprinted(judging, &Overlay::default(), path, telling) {
         Ok(Some((described, rows))) => {
-            telling.answering();
+            let answer = telling.answering();
             answer(format_args!(
                 "{}\n\n",
                 block(&described, None).rendered(Kind::Declaration, &reader)
@@ -1396,7 +1356,7 @@ pub fn wonder_footprint(
 pub fn wonder_false(
     judging: &Judging,
     program: Program,
-    telling: &mut dyn Telling,
+    telling: &mut dyn Answering,
 ) -> Result<(), CompileError> {
     let reader = telling.reader();
     let refusal = not_a_program(program.entry());
@@ -1404,8 +1364,8 @@ pub fn wonder_false(
 
     match asked.falsified(judging, &Overlay::default(), telling) {
         Ok(put) => {
-            telling.answering();
-            answer(put.rendered(&reader));
+            let answer = telling.answering();
+            answer(format_args!("{}", put.rendered(&reader)));
             Ok(())
         }
         Err(Unput::Unit) => Err(refusal.into()),

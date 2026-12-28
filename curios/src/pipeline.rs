@@ -3,7 +3,7 @@
 //! **The payload, not the wasm module, is what this hands back**, and that is what lets one stored artifact serve `run` and `compile` alike: `run` executes it in-process exactly as it executes a fresh one, and `compile` appends it to the embedded launcher or writes it beside a page. Optimization and precompilation therefore happen here rather than in `main`, which is left dispatching.
 
 use {
-    crate::{Piece, Step, Subject, Tree, apart, planned, settle, settled},
+    crate::{Piece, Step, Subject, Tree, answer, apart, planned, settle, settled},
     curios::{engine, optimize, to_cwasm},
     curios_abi::ForeignStore,
     curios_common::{OsError, Qualifier, Report, STDIN_NAME, Style},
@@ -14,11 +14,11 @@ use {
     curios_surface::Entrypoint,
     curios_verdict::Verdicts,
     curios_wasm::Module,
-    curios_wonder::{Ended, Telling},
+    curios_wonder::{Answering, Ended, Telling},
     std::{
         cell::RefCell,
         collections::BTreeSet,
-        io, mem,
+        fmt, io, mem,
         path::{Path, PathBuf},
         sync::Mutex,
     },
@@ -607,9 +607,13 @@ impl Telling for Asking {
             });
         }
     }
+}
 
-    fn answering(&mut self) {
+impl Answering for Asking {
+    fn answering(&mut self) -> fn(fmt::Arguments<'_>) {
         self.parted();
+
+        answer
     }
 
     fn reader(&self) -> Style {

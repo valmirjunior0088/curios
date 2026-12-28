@@ -6,10 +6,12 @@ use {
     curios_surface::MIN_LINE_WIDTH,
     std::{
         fs,
-        io::Write,
-        os::{unix, unix::fs::PermissionsExt},
+        io::{Read, Write},
+        os::{fd::OwnedFd, unix, unix::fs::PermissionsExt},
         path::Path,
         process::{Command, Output, Stdio},
+        thread,
+        time::Duration,
     },
 };
 
@@ -76,6 +78,35 @@ fn a_rewrite_that_fails_leaves_the_source_whole() {
     );
     assert_eq!(fs::read_to_string(root.join("long.crs")).unwrap(), source);
     assert_eq!(fs::read_dir(&*root).unwrap().count(), 1);
+}
+
+/// An answer is written whole into a stream somebody else made non-blocking, as a build tool hands over an end of its own event loop's, though its reader comes late: what a pipe is answered.
+#[test]
+fn an_answer_is_written_whole_into_what_somebody_made_non_blocking() {
+    let root = temporary("non-blocking");
+    fs::create_dir_all(&*root).unwrap();
+    // More than either stream holds.
+    let source = format!("{}{UNFORMATTED}", "-- A line of its own.\n".repeat(1 << 16));
+    let (near, mut far) = unix::net::UnixStream::pair().unwrap();
+    near.set_nonblocking(true).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .current_dir(&*root)
+        .args(["format", "-"])
+        .stdin(Stdio::piped())
+        .stdout(OwnedFd::from(near))
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(source.as_bytes()).unwrap();
+    drop(stdin);
+    thread::sleep(Duration::from_millis(500));
+    let mut read = Vec::new();
+    far.read_to_end(&mut read).unwrap();
+
+    assert!(child.wait().unwrap().success());
+    assert!(read == curios(&root, &["format", "-"], &source).stdout);
 }
 
 /// A source reached by a symbolic link is rewritten where the link points: the link stays a link, and the file keeps its permissions.

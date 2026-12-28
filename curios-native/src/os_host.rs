@@ -1744,6 +1744,13 @@ pub fn standard_error_farewell() {
     let _ = written_whole(stderr(), &mem::take(&mut *left));
 }
 
+/// Write the whole of `bytes` on standard error, waiting for its reader (`written_whole`), and leave the farewell as it stands.
+pub fn write_standard_error(bytes: &[u8]) -> std::io::Result<()> {
+    let _left = FAREWELL.lock().unwrap_or_else(PoisonError::into_inner);
+
+    written_whole(stderr(), bytes)
+}
+
 /// Write the farewell, within [`LEAVE_WAIT`] in all: what is being written on standard error is waited for that long, and so is a reader that takes nothing, a terminal stopped by a key or a pipe nobody reads. Past it the process ends with none.
 ///
 /// **What it holds is handed back, to be held until the process is gone**: let go sooner, whoever waits to write on standard error writes behind the farewell, a panic the farewell itself once more. `None` where the wait for it ran out.
@@ -1776,6 +1783,19 @@ fn say_farewell() -> Option<MutexGuard<'static, Vec<u8>>> {
     }
 
     Some(left)
+}
+
+/// Standard output as the command itself writes there, its own words and no program's: nothing is buffered, and a write waits for its reader (`written_some`).
+pub struct StandardOutput;
+
+impl Write for StandardOutput {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        written_some(stdout(), bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Write what `fd` takes of `bytes`, waiting until it takes some.

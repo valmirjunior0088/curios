@@ -33,8 +33,8 @@ use blocking::*;
 mod os_host;
 use os_host::*;
 pub use os_host::{
-    OsHost, end_as_signalled, standard_error_farewell, standard_error_leaving, standard_error_size,
-    standard_streams,
+    OsHost, StandardOutput, end_as_signalled, standard_error_farewell, standard_error_leaving,
+    standard_error_size, standard_streams, write_standard_error,
 };
 
 mod os_child;

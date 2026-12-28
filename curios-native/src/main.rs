@@ -6,14 +6,13 @@ use {
     curios_native::{
         Bundle, Compiled, DeclaredModule, GuestMap, MachineCode, OsHost, Stop, end_as_signalled,
         extract_bundle, fault_line, plugin_bindings, shared_engine, start_engine,
+        write_standard_error,
     },
     std::{
         backtrace::{Backtrace, BacktraceStatus},
         env,
         ffi::OsString,
-        fs,
-        io::{self, Write},
-        panic,
+        fs, panic,
         process::ExitCode,
     },
 };
@@ -27,7 +26,7 @@ fn report_faults() {
             true => format!("{line}\n{frames}\n"),
             false => format!("{line}\n"),
         };
-        let _ = io::stderr().write_all(told.as_bytes());
+        let _ = write_standard_error(told.as_bytes());
     }));
 }
 
@@ -103,7 +102,7 @@ fn main() -> ExitCode {
         Ok(code) => ExitCode::from(code),
         Err(stop) => {
             last_writes.errors_written();
-            eprintln!("{stop}");
+            let _ = write_standard_error(format!("{stop}\n").as_bytes());
 
             ExitCode::FAILURE
         }
