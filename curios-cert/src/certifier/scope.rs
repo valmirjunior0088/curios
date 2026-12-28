@@ -69,6 +69,8 @@ pub struct Withheld {
     limit: usize,
     /// One equation before the limit, alone: the one whose spelling is settled again with the others in view.
     masked: Option<usize>,
+    /// Whether the equations that speak of a loop are withheld besides ([`Scope::withhold_loops`]).
+    loops: bool,
 }
 
 /// Whether an equation's reduced spelling has been asked for yet.
@@ -698,6 +700,7 @@ impl Scope {
         self.hidden.replace(Withheld {
             limit: index,
             masked: None,
+            loops: false,
         })
     }
 
@@ -708,10 +711,24 @@ impl Scope {
         self.hidden.replace(Withheld {
             limit: height,
             masked: Some(index),
+            loops: false,
         })
     }
 
-    /// Put back what [`Scope::hide_refinements_from`] or [`Scope::mask_refinement`] withheld.
+    /// Withhold the equations that speak of a loop besides what the view in force withholds, until the view ends: the view a question is asked in again ([`ByValue::asked_scrutinee`](super::ByValue::asked_scrutinee)).
+    pub fn withhold_loops(&mut self) {
+        self.hidden
+            .as_mut()
+            .expect("a view is in force, whose end puts the equations back")
+            .loops = true;
+    }
+
+    /// Whether the view in force withholds the equations that speak of a loop.
+    pub fn withholds_loops(&self) -> bool {
+        self.hidden.is_some_and(|withheld| withheld.loops)
+    }
+
+    /// Put back what [`Scope::hide_refinements_from`], [`Scope::mask_refinement`] or [`Scope::withhold_loops`] withheld.
     pub fn show_refinements(&mut self, previous: Option<Withheld>) {
         self.hidden = previous;
     }
@@ -836,10 +853,13 @@ impl Scope {
     /// The equations in force that answer, each beside its position, innermost first — the order every probe reads them in. One an arm has restated answers through its restatement, and one withheld alone answers nothing.
     fn in_force_innermost_first(&self) -> impl Iterator<Item = (usize, &Refinement)> {
         let masked = self.masked();
+        let loops = self.withholds_loops();
         self.refinements[..self.in_force()]
             .iter()
             .enumerate()
             .rev()
-            .filter(move |(index, entry)| !entry.aside && Some(*index) != masked)
+            .filter(move |(index, entry)| {
+                !entry.aside && Some(*index) != masked && !(loops && entry.of_a_loop)
+            })
     }
 }

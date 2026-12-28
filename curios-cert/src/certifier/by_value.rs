@@ -336,6 +336,19 @@ impl ByValue<'_, '_> {
         outcome
     }
 
+    /// Run `read` in the view [`ByValue::settling`] gives, the equations that speak of a loop withheld besides (`Scope::withhold_loops`).
+    pub(crate) fn settling_without_loops<T>(
+        &mut self,
+        index: usize,
+        height: usize,
+        read: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        self.settling(index, height, |certifier| {
+            certifier.certifier.scope.withhold_loops();
+            read(certifier)
+        })
+    }
+
     /// The height the view in force reads a reduced spelling at (`Scope::height`).
     pub(crate) fn refinement_height(&self) -> usize {
         self.certifier.scope.height()

@@ -2,7 +2,7 @@
 //!
 //! The programs are written so that an answer read in an arm and kept past it would show: a guard asked again inside another, after an arm that knew it, and in the other arm.
 
-use {super::test_support::*, curios_common::fill, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 /// `steps`, a recursion not shown to end, and `found`, which calls it; `one` and `two`, which ask that a claim compute to `true` and to `false`; and `need` and `three`, which ask it as a bound.
 const HEAD: &str = r#"
@@ -220,4 +220,47 @@ fn an_arm_knows_its_case_of_a_loop_as_of_a_stuck_call_that_names_a_parameter() {
 fn an_arm_knows_its_case_of_a_loop_by_its_call_as_of_a_parameter() {
     judged("p: Nat, ", "p");
     judged("", "steps(6, 0)");
+}
+
+// **A call written two ways is one call in an arm that knows its value.** The guard names `steps(6, 0)` and the claim `steps(2 * 3, 0)`, or `found`. In an arm that takes the call for `0`, a question reduction asks meets that by its spelling alone, so one side was a call on `0` and the other a call on a call. `part` holds beside it a call only a fact makes `0`, so that no single set of facts reads both arguments: the question is asked with the facts of a loop, and again without them. The refusal is the claim of another call.
+#[test]
+fn a_guard_answers_every_spelling_of_a_loops_call_in_an_arm_that_knows_its_value() {
+    let program = |call: &str, spelled: &str| {
+        fill!(
+            r#"${HEAD}
+        let inside(f: (Nat) -> Bool) -> Nat =>
+            match f(${call}) | true => match ${call} | 0 => one(f(${spelled}), Eq/refl()) | _ + 1 => one(f(${spelled}), Eq/refl()) end | false => 0 end;
+        let around(f: (Nat) -> Bool) -> Nat =>
+            match ${call} | 0 => match f(${call}) | true => one(f(${spelled}), Eq/refl()) | false => 0 end | _ + 1 => 0 end;
+        let part(h: (Nat, Nat) -> Bool, p: (Nat) -> Nat, n: Nat) -> Nat =>
+            match p(n)
+            | 0 => match h(${call}, p(n)) | true => match ${call} | 0 => one(h(${spelled}, 0), Eq/refl()) | _ + 1 => 0 end | false => 0 end
+            | _ + 1 => 0
+            end;
+        /std/print("ok")"#,
+            HEAD,
+            call,
+            spelled
+        )
+    };
+
+    for (call, spelled) in [
+        ("steps(6, 0)", "steps(2 * 3, 0)"),
+        ("steps(2 * 3, 0)", "steps(6, 0)"),
+        ("found", "steps(2 * 3, 0)"),
+        ("steps(2 * 3, 0)", "found"),
+    ] {
+        assert_eq!(
+            run(&program(call, spelled)),
+            b"ok",
+            "`{spelled}` for `{call}`"
+        );
+    }
+
+    control(&program("found", "steps(2 * 3, 0)"), b"ok")
+        .refused(&[(
+            "one(h(steps(2 * 3, 0), 0), Eq/refl())",
+            "one(h(steps(7, 0), 0), Eq/refl())",
+        )])
+        .by_elaborator_in("/part", |error| matches!(error, Error::TypeMismatch { .. }));
 }

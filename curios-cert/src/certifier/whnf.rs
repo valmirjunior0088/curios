@@ -315,9 +315,14 @@ pub const WHNF_REFINED_REDUCT: &str = "whnf::refined_reduct";
 ///
 /// **A settled spelling answers what this checker's conversion holds equal to it.** Each is put to `curios_analysis::answers` with the probe where its turn comes, the one that is the probe's own answering there: the rule the elaborator's reducer asks at the same point, so a guard respelled as conversion reads through — a definition unfolded in an operand, a sum stepped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here.
 ///
+/// **None is asked in a view without the loops' equations** (`Scope::withhold_loops`): the spellings a scan reads were settled with those in view.
+///
 /// **The reduced spellings meet in operand-canonical form.** A settled reduct is the key's weak-head form with each operand weak-head reduced, and the value probed against it is brought to the same form here, so that two sides differ by no fold the escalation exists to see through. An operator of `Bool` is no such form: `x && h(7)` under a `match x && g(7)` is stuck at the match on `x` its definition is, as the key is, and conversion holds the two one arm by arm. It is computed only on a miss under a live equation and only for a tagged intrinsic — a `head_key` — which is the gate the elaborator's `reduct_spelling` canonicalizes behind, and what keeps the two checkers reaching the same occurrences.
 fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, ReduceError> {
-    if !certifier.has_refinements() || !certifier.of_the_scope(value) {
+    if !certifier.has_refinements()
+        || certifier.scope.withholds_loops()
+        || !certifier.of_the_scope(value)
+    {
         return Ok(None);
     }
 

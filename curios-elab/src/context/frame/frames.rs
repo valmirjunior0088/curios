@@ -61,6 +61,8 @@ pub struct Frames<'s> {
     masked: Option<(usize, usize)>,
     /// Whether the view in force withholds every equation, and no variable an arm refines ([`Frames::withhold_every_equation`]).
     equations_withheld: bool,
+    /// Whether the equations that speak of a loop are withheld ([`Frames::withhold_loops`]).
+    loops_withheld: bool,
     /// How many frames have been entered: the number the next one takes ([`Frame::number`]).
     entered: u64,
     /// The deepest frame each settlement under way has read, the innermost settlement last ([`Frames::begin_reads`]).
@@ -138,6 +140,7 @@ impl<'s> Frames<'s> {
             upto: None,
             masked: None,
             equations_withheld: false,
+            loops_withheld: false,
             entered: 0,
             reads: RefCell::new(Vec::new()),
             probing: Vec::new(),
@@ -1076,6 +1079,7 @@ impl<'s> Frames<'s> {
     ) -> impl Iterator<Item = (i64, &'a ScrutineeEntry)> {
         frame.refinement_scrutinees.iter().filter(|(_, entry)| {
             !entry.withheld
+                && !(self.loops_withheld && entry.of_a_loop)
                 && !self.withholds(frame.depth, entry)
                 && !self.withheld_inside(frame.depth, &entry.key)
         })
@@ -1305,6 +1309,7 @@ impl<'s> Frames<'s> {
             upto: mem::replace(&mut self.upto, upto),
             masked: mem::replace(&mut self.masked, masked),
             equations_withheld: mem::replace(&mut self.equations_withheld, false),
+            loops_withheld: mem::replace(&mut self.loops_withheld, false),
         }
     }
 
@@ -1317,7 +1322,24 @@ impl<'s> Frames<'s> {
             upto: self.upto,
             masked: self.masked,
             equations_withheld: mem::replace(&mut self.equations_withheld, true),
+            loops_withheld: self.loops_withheld,
         }
+    }
+
+    /// Begin withholding the equations that speak of a loop besides what the view in force withholds, returning what was withheld before: the view a question is asked in again (`Context::settling_without_loops`).
+    pub fn withhold_loops(&mut self) -> Withheld {
+        Withheld {
+            from: self.withhold_refinements_from,
+            upto: self.upto,
+            masked: self.masked,
+            equations_withheld: self.equations_withheld,
+            loops_withheld: mem::replace(&mut self.loops_withheld, true),
+        }
+    }
+
+    /// Whether the view in force withholds the equations that speak of a loop.
+    pub fn withholds_loops(&self) -> bool {
+        self.loops_withheld
     }
 
     /// Restore what [`withhold_refinements_from`](Self::withhold_refinements_from), [`withhold_from_equation`](Self::withhold_from_equation), [`withhold_equation`](Self::withhold_equation) or [`withhold_every_equation`](Self::withhold_every_equation) replaced.
@@ -1326,6 +1348,7 @@ impl<'s> Frames<'s> {
         self.upto = previous.upto;
         self.masked = previous.masked;
         self.equations_withheld = previous.equations_withheld;
+        self.loops_withheld = previous.loops_withheld;
     }
 
     /// The height the view in force reads a reduced spelling at ([`Height`]): past every equation it shows. With one equation withheld alone, whose spelling is being settled again or asked about, it is read one equation short: the others answer as they did before the innermost of them was registered.
@@ -1520,6 +1543,8 @@ pub struct Withheld {
     upto: Option<(usize, usize)>,
     masked: Option<(usize, usize)>,
     equations_withheld: bool,
+    /// Whether the equations that speak of a loop are withheld ([`Frames::withhold_loops`]).
+    loops_withheld: bool,
 }
 
 /// A height: how much of the equations in force a view shows, as the certifier counts its equations, ordered frame first. It shows every frame before `frame` whole and, past them, the equations `frame` registers numbered below `below` ([`ScrutineeEntry::equation`]) and none of its refinements of variables; at `below` zero it shows nothing of `frame`.

@@ -1163,6 +1163,23 @@ impl<'s> Context<'s> {
             self.with_refinements_withheld_from(frame, f)
         }
     }
+
+    /// Run `f` in the view [`Context::settling`] gives, the equations that speak of a loop withheld besides ([`Frames::withhold_loops`](super::Frames::withhold_loops)). What is remembered there is of that view alone, and goes with it.
+    pub(crate) fn settling_without_loops<R>(
+        &mut self,
+        entry: &EntryName,
+        height: Height,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.settling(entry, height, |context| {
+            context.in_unkept_view(Frames::withhold_loops, f)
+        })
+    }
+
+    /// Whether the view in force withholds the equations that speak of a loop.
+    pub(crate) fn withholds_loops(&self) -> bool {
+        self.typing.frames.withholds_loops()
+    }
 }
 
 /// The member among `members`, a group's each beside the local it is named by, that `term` is or applies: the one whose local stands at the head of its calls.

@@ -1622,6 +1622,8 @@ impl ByValue<'_, '_> {
     /// **The two are compared whole**, at the levels they closed at: where the elaborator found two calls one once their open levels were joined, it committed the join.
     ///
     /// **The key is read as it was settled where that is what reducing it gives** ([`reads_as_settled`]): filed as its own reduct in the question's view, and gone with it.
+    ///
+    /// **Answered no with an equation of a loop in view, it is asked again with those withheld**, of the scrutinee as it was recorded. Plain reduction meets an equation by its spelling alone, so in an arm that knows what `steps(6, 0)` is, `f(steps(6, 0))` and `f(steps(2 * 3, 0))` are a call on that value and a call on a call, though the two are one where nothing is known of either. A yes holds of the arm: what converts with fewer equations in force converts with them.
     pub(crate) fn asked_scrutinee(
         &mut self,
         index: usize,
@@ -1631,13 +1633,22 @@ impl ByValue<'_, '_> {
         profile!("certifier::asked_scrutinee");
         let height = self.refinement_height();
         self.plainly(|certifier| {
-            certifier.settling(index, height, |certifier| {
+            let (held, of_a_loop) = certifier.settling(index, height, |certifier| {
                 let refined = certifier.scope.refined();
                 if reads_as_settled(key, refined.iter().map(|(_, value)| value)) {
                     certifier.whnf_store(key.clone(), false, key.clone());
                 }
 
                 held_one(certifier, term, key)
+                    .map(|held| (held, certifier.scope.speaks_of_a_loop()))
+            })?;
+            if held || !of_a_loop {
+                return Ok(held);
+            }
+            let recorded = certifier.scope.equation(index).0.clone();
+
+            certifier.settling_without_loops(index, height, |certifier| {
+                held_one(certifier, term, &recorded)
             })
         })
     }

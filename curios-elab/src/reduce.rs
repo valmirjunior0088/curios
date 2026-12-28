@@ -840,9 +840,14 @@ pub const REDUCE_REFINED_REDUCT: &str = "reduce::refined_reduct";
 ///
 /// **A local inside a metavariable's spine is none the probe bears, solved or not.** The spine names every local in scope where the metavariable was born, so the filter would admit a form that names a local only there for every entry over those locals, and each would be settled for a form the certifier never probes: the metavariable is the unifier's to solve and no reduct of any key, and a form holding it, as `Option(?A)` is compared while a catch-all's `Option/none()` waits for its type argument, is one the certifier is handed only with the solution in its place. So the form is read as the certifier is handed it, its solved metavariables spelled as their solutions — a filled recursive slot as its member's name — and is probed only where it names a local outside an unsolved one's occurrence (`locals_outside_spines`); where a solution lands, its spelling is reduced again, and probed. A form whose locals all stand in the spines of solved ones names none so read, whether or not a metavariable is left in it: `Le(?T)`, which an operator's witness is resolved at, is `Le(Nat)` once its operands have solved `?T`, and is reduced again at every operator under every arm around it.
 ///
+/// **No reduced spelling is asked in a view without the loops' equations** ([`Context::withholds_loops`]), as the certifier asks none: those a scan reads were settled with them in view.
+///
 /// **A settlement that records what it asks records the form** whichever entries are in view (`Frames::begin_probes`): one height up the equation that height adds may be in view where none was, and the form is one the reduction asks it of there. A form whose locals stand only in a metavariable's spine is recorded as asked about, where reduction stopped at it ([`refined_written`]), and put to no reduced spelling at any height.
 fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, ReduceError> {
-    if !context.has_scrutinee_refinements() || !context.of_the_scope(value) {
+    if !context.has_scrutinee_refinements()
+        || context.withholds_loops()
+        || !context.of_the_scope(value)
+    {
         return Ok(None);
     }
     let recording = context.records_probes();
@@ -990,7 +995,7 @@ fn answered(
         Answered::Key => Ok(true),
         Answered::Silent => Ok(false),
         Answered::Asked if context.plain() => Ok(false),
-        Answered::Asked => asked_scrutinee(context, &entry.name, probe, &settled.reduct, kept),
+        Answered::Asked => asked_scrutinee(context, entry, probe, &settled.reduct, kept),
     }
 }
 
@@ -1159,9 +1164,11 @@ fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, Reduce
 /// **The two are put to conversion whole**, as the certifier compares them, and once their open levels are joined ([`one_once_joined`]). The join is `kept` where the answer is taken, as a key's hit commits its two ([`hold_at_one_instance`]), so the certifier compares them at the levels they close at; and left where the question is only whether the entry may answer ([`answers_a_probe`]).
 ///
 /// **The key is read as it was settled where that is what reducing it gives** ([`reads_as_settled`]): filed as its own reduct in the question's view, as the certifier files it.
+///
+/// **Answered no with an equation of a loop in view, it is asked again with those withheld** ([`Context::settling_without_loops`]), of the scrutinee as it was recorded and for the certifier's reason: plain reduction meets an equation by its spelling alone, so one of two spellings of a call an arm knows is its value there and the other the call still.
 fn asked_scrutinee(
     context: &mut Context,
-    entry: &EntryName,
+    entry: &InView,
     term: &Term,
     key: &Term,
     kept: bool,
@@ -1170,9 +1177,9 @@ fn asked_scrutinee(
     context.note_question();
     let height = context.scrutinee_height();
     // Filed as its own reduct, a spelling a solution could move would answer past that solution, in a table kept across one.
-    let moves = context.settled_key_moves(entry);
+    let moves = context.settled_key_moves(&entry.name);
     context.plainly(|context| {
-        context.settling(entry, height, |context| {
+        let (held, of_a_loop) = context.settling(&entry.name, height, |context| {
             if !moves
                 && reads_as_settled(
                     key,
@@ -1184,7 +1191,17 @@ fn asked_scrutinee(
                 context.reduce(key.clone(), key);
             }
 
-            Ok(one_once_joined(context, term, key, kept)
+            let held = one_once_joined(context, term, key, kept)
+                .probed()?
+                .unwrap_or(false);
+            Ok((held, context.speaks_of_a_loop()))
+        })?;
+        if held || !of_a_loop {
+            return Ok(held);
+        }
+
+        context.settling_without_loops(&entry.name, height, |context| {
+            Ok(one_once_joined(context, term, &entry.key, kept)
                 .probed()?
                 .unwrap_or(false))
         })
