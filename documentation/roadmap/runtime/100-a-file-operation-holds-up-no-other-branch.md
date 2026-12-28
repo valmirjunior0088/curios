@@ -1,32 +1,25 @@
 # A file operation holds up no other branch
 
-**What breaks today.** While a program lists, opens, renames, removes, reads or writes a file, nothing else in it runs: no other branch moves, `Io/timeout` cuts nothing, and Ctrl-C is not heard. On a small local file nobody notices. On a large folder it is seconds, and on a disk another machine serves it is as long as that machine takes.
+**What breaks today.** While a program reads or writes a file, nothing else in it runs: no other branch moves, `Io/timeout` cuts nothing, and Ctrl-C is not heard. On a local file nobody notices. On a disk another machine serves it is as long as that machine takes, and on one that never answers it is for good. Opening, looking at, listing, renaming and removing files held it up too, and no longer do.
 
-**Its next step is a delivery**, stage 1. It waits on nothing.
+**Its next step is a delivery**, stage 3. It waits on nothing.
 
 ## What is wrong today
 
-Shown on 2026-12-27 on Linux, by `run` with the compiler built from `c11935ee4f`:
+Shown on 2026-12-27 on Linux, by `run` at `c58303464a`, over a disk that answers for a file's name and its open and never for a read:
 
 | Program | What happened |
 | --- | --- |
-| `Io/timeout` of 20 ms around `fs/remove_all` of 100,000 files | Answered after 4.8 s, and a branch beating every 10 ms was silent as long |
-| A branch that beats every 100 ms beside `fs/walk` of 300,300 entries | Silent for 0.5 to 0.6 s |
-| `Io/timeout` of 100 ms around the same walk | Answered after 0.2 s, with the whole walk |
-| `Io/timeout` of 10 ms around `fs/stat` on a disk that never answers | Never answered |
-| Control: the same on a healthy path | Answered at once |
+| `Io/timeout` of 200 ms around `File/read_all`, beside a branch that beats every 100 ms | No beat, and no answer until the disk was let go |
+| Control: the same over a disk that never answers the open | Every beat kept |
 
-**Cause.** Each of these rows runs on the host's one thread (`curios-native/src/os_host.rs`), under the premise that a regular file "is answered by the disk, which no peer decides on". It fails for work that is long of itself, for a disk another machine serves, for a file the kernel's NFS server has delegated to a client, whose `rename(2)` and `unlink(2)` wait until the client gives it up, and for a file under a lease, whose open is made not to wait and answers `EAGAIN`, which a program reads as "the answer was one the system cannot give".
-
-**Beneath it, a cut is told and never answers.** A call that is cut is dropped through its lane (`came`, `curios-native/src/linking.rs`), and the program goes on. That ends a wait, and a future. It does not end work on a thread, which then runs with no owner, where a scope owns everything else a program opens. Two rows have the hole today, a name lookup and a serial port's drain: 64 of them left behind stop every later one, and `Serial`'s `flush` tells its reader to close a port rather than flush it again. An embedder has it, `blocking` answering a future whose drop leaves its thread. A page has it: a hook's signal is fired and its promise forgotten.
+**Cause.** A regular file is read, written and closed on the host's one thread (`handle_read`, `handle_write`, `handle_close`, `curios-native/src/os_host.rs`), under the premise that it "is answered by the disk, which no peer decides on". It fails for a disk another machine serves. An open is off that thread but is made not to wait, so one of a file under a lease answers `EAGAIN`, which a program reads as "the answer was one the system cannot give".
 
 ## The design
 
-- **A cut asks, and the call answers once it has ended.** The host answers a dropped call with its own token while what it asked for goes on, and the call suspends on it as on any other, which the code already generated for a call does. A wait on a stream and a future end as they are dropped; work on a thread ends when it returns; a hook's promise when it settles, its signal fired, as the DOM standard has whatever can be aborted reject.
-- **So work on a thread has no limit.** A branch waits for its own, so there are never more threads than branches that wait, and how many branches there are is the program's to bound, as `http/Server` bounds its connections. A limit would only choose who is denied.
-- **What can be told to stop is.** A walk and a removal of a tree stop between two entries, and a write between two pieces, what is left of it held by the stream as a cut write's is.
-- **What names a path always goes to a thread, and a read asks memory first.** Nothing says ahead of an open, or of a look at what a path names, whether it will wait. A read can ask: `preadv2` with `RWF_NOWAIT` answers on the host's thread what is in memory, and a file system that cannot promise that refuses it, so only a read that needs the disk goes to a thread. An end of file told that way is believed only where the file's size bears it out, since Linux 5.9 and 5.10 answer it wrongly, for which [Tokio withdrew the same step](https://github.com/tokio-rs/tokio/issues/3803).
-- **An open that has begun runs through to its owner**, as a release that has begun runs to its end: the file's scope holds it before a cut of the open is over, so a file made by `File/temp` is never left with nobody to remove it.
+- **A cut is over once what it cut has ended**, and work on a thread has no limit, as [the native host decides](../../../curios-native/README.md#a-reply-that-comes-later-is-a-handle-the-host-files) for every reply that comes later.
+- **What can be told to stop is**: a write stops between two pieces, what is left of it held by the stream as a cut write's is.
+- **A read asks memory first.** Nothing says ahead of an open whether it will wait, so what names a path always goes to a thread. A read can ask: `preadv2` with `RWF_NOWAIT` answers on the host's thread what is in memory, and a file system that cannot promise that refuses it, so only a read that needs the disk goes to a thread. An end of file told that way is believed only where the file's size bears it out, since Linux 5.9 and 5.10 answer it wrongly, for which [Tokio withdrew the same step](https://github.com/tokio-rs/tokio/issues/3803).
 - **A file's place moves when its bytes are answered.** The host reads at the place it keeps for the handle, so a read that is cut has taken nothing.
 
 **What it does not give.** A timeout around an operation on a disk that never answers waits with it, the rest of the program running meanwhile. Nothing ends such a call, and a network disk mounted as `nfs(5)` mounts one by default is asked to wait "indefinitely". A program that wants to hear by a deadline spawns the operation and times its join, which leaves it to its scope: shown on the prototype, answered at 100 ms on a disk that never does.
@@ -43,8 +36,6 @@ Shown on 2026-12-27 on Linux, by `run` with the compiler built from `c11935ee4f`
 
 ## Stages
 
-1. **A cut is answered.** The lane's contract in `curios-abi`, the native host, the scripted host and the browser's harness; an embedder's work on a thread through a door of its own, and `blocking` handed out no longer. Lookups and the drain stay as they are, left running when cut, under the limit of 64, which is then theirs alone. Check: an embedder's work on a thread, cut, is waited for and its branch's neighbour runs meanwhile; a hook that rejects as its signal fires ends its cut, and one that settles later ends it then; a cut lookup answers at once.
-2. **The rows on a path**: open, stat, list, create, rename, remove, the walk and the removal of a whole tree, and an open through to its owner. Check: the table above, every beat kept and each cut answered once its operation has ended; an open, a look and a rename on a disk that never answers, each beside a branch that beats, and the rename timed by its join; `File/temp` and `fs/temp_dir` cut as they create leave nothing once their scope ends; and the cost of creating ten thousand small files and of reading them, on a quiet machine.
 3. **Reads, writes and the close of a regular file.** A file that took a write is closed on a thread, since a network disk writes back what is unwritten as it closes. Check: a copy of a large file beside a branch that ticks; two branches writing one file, each write whole; a read cut and made again answers the bytes the first would have; an end of file told wrongly from memory is not believed; a read of what is in memory hands nothing over.
 4. **An open under a lease waits for it.** An open refused so is asked again on a thread, this time waiting. Check: `File/write_all` of a file another process holds a read lease on succeeds once it is given up.
 
