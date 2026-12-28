@@ -469,7 +469,7 @@ fn parse_step<'a>(state: ParserState<'a>) -> Parsed<'a, NatLiteral> {
         .parse(state)
 }
 
-// What a successor pattern's step is written in: a numeral's digits, its radix prefix and its separators.
+// What a successor pattern's step is written in: a numeral's digits, its radix prefix and an underscore, which no numeral holds.
 fn is_step_char(char: char) -> bool {
     char.is_ascii_alphanumeric() || char == '_'
 }

@@ -463,7 +463,7 @@ fn character_value(context: &Context, character: char) -> Lowered {
     )
 }
 
-/// The shape default numerals that wait on one type take together, a type each of them realizes at: `Int` where one is signed, since a written sign rules out `Nat`; `Nat` where one is an unsigned number; and the certified `/std/Char` only where every one is a character, a character realizing at `Nat` and `Int` as its code point. A numeral alone is the case of one. Refused only where `Char` is to be named and is not in hand ([`Context::named_structure`]).
+/// The shape default numerals that wait on one type take together, a type each of them realizes at: `Int` where one is signed, since a signed numeral alone is an `Int`; `Nat` where one is an unsigned number; and the certified `/std/Char` only where every one is a character, a character realizing at `Nat` and `Int` as its code point. A numeral alone is the case of one. Refused only where `Char` is to be named and is not in hand ([`Context::named_structure`]).
 pub fn numeral_default<'a>(
     context: &Context,
     literals: impl IntoIterator<Item = &'a LoweredNumLit>,
