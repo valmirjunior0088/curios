@@ -37,10 +37,21 @@ trap 'exit 143' TERM
 mapped="-ffile-prefix-map=\"$source\"=binaryen -ffile-prefix-map=\"$build\"=binaryen"
 # A section for each function and each datum, so the compiler that links the library keeps the ones it reaches and no others.
 flags="$mapped -ffunction-sections -fdata-sections"
+# Binaryen runs on the thread that calls it, always: a header put before each of its C++ files answers its one question of how many threads to start, and asks the system every other. Why is `curios-binaryen/README.md`'s decision, "It runs on one thread".
+cat > "$build/one_thread.h" <<'END'
+#include <cstdlib>
+#include <cstring>
+
+inline char* curios_environment(const char* name) {
+    static char one[] = "1";
+    return std::strcmp(name, "BINARYEN_CORES") == 0 ? one : std::getenv(name);
+}
+#define getenv(name) curios_environment(name)
+END
 "$cmake" -S "$source" -B "$build" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_FLAGS="$flags" \
-    -DCMAKE_CXX_FLAGS="$flags" \
+    -DCMAKE_CXX_FLAGS="$flags -include \"$build/one_thread.h\"" \
     -DBUILD_SHARED_LIBS=OFF \
     -DBUILD_TOOLS=OFF \
     -DBUILD_TESTS=OFF \

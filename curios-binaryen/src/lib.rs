@@ -26,6 +26,8 @@ pub enum NameSection {
 
 /// Run Binaryen's whole-module optimizer over serialized module bytes (optimize level 2, shrink level 1, closed world, `constraint-analysis` left out) and return the re-encoded binary. The feature set is pinned to the part of what Wasmtime's engine enables that `curios-wasm` models, so the optimizer can never introduce a proposal the runtime rejects. Safe to call concurrently — Binaryen's settings are process-global and its optimizer is not thread-safe, so calls serialize behind an internal lock — but `bytes` must be a well-formed module: Binaryen aborts the process on malformed input instead of returning an error, which is acceptable only because the input always comes from `curios_wasm::to_bytes`.
 ///
+/// It runs on the calling thread and starts none, as `README.md` decides, so a deeply nested module is walked on the caller's stack.
+///
 /// What becomes of the module's names is `names`, its caller's to say: the caller wrote `bytes`, and decided there which names they carry (`curios_wasm::Names`).
 pub fn optimize(mut bytes: Vec<u8>, names: NameSection) -> Vec<u8> {
     profile!(BINARYEN_OPTIMIZE);

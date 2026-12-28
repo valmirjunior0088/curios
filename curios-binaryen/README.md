@@ -20,7 +20,19 @@ WebAssembly-level optimization for the Curios native product via a statically li
 
 It came with version 133, whose shrink level 1 runs it; nothing here had asked for it. It comes back where a release no longer copies what it knows at each block, or where a program is found that loses by it.
 
-**Rejected.** Shrink level 0, which leaves out `ssa-nomerge`, `local-cse` and `code-folding` with it and weighs size less in what is left: four changes made for one. A fork or a patch of Binaryen, whose upkeep is worth no pass. Leaving it in for programs of small functions and out for the rest: two optimizers for one language, told apart by a number.
+**Rejected.** Shrink level 0, which leaves out `ssa-nomerge`, `local-cse` and `code-folding` with it and weighs size less in what is left: four changes made for one. A fork or a patch of Binaryen, whose upkeep is worth no pass: what is lost by the pass is time, where [the one change made to its build](#it-runs-on-one-thread) is for a compile that ends. Leaving it in for programs of small functions and out for the rest: two optimizers for one language, told apart by a number.
+
+### It runs on one thread
+
+**Decision.** Binaryen runs its passes on the thread that calls it and starts none of its own, on every machine. It asks the environment how many threads to start, by `BINARYEN_CORES`, and the script that builds it puts a header before each of its C++ files, which answers that name `1` and asks the system every other. The release's source stays as it was published, and the change is in effect a patch all the same, made by the preprocessor. Its passes walk the module on the caller's stack, so `curios` hands it a stage's.
+
+It is let go of at a release that holds both the mend of a worker's wake for no reason ([#9554](https://github.com/WebAssembly/binaryen/pull/9554)) and one of `ThreadPool::initialize`: then the header, the stack and `optimizing_starts_no_thread`, in `curios`'s codegen tests, go together, and what the threads save is weighed again.
+
+**Rationale.** Its pool is wrong in two places, and in neither does it say so. Where the system refuses it a thread after it was given some, `ThreadPool::initialize` waits for those it has while it holds the lock they wait for, so a compile in a container held to fewer threads never ends. And a worker that wakes for no reason, as a system may wake any, tells the optimizer that its work is done while another still writes the module, which no limit is needed to meet. The module is the same bytes on one thread as on many, so what is given up is time, on large programs alone.
+
+The header is asked by the variable's name, so a release that renames it would start its threads again in silence: the test counts the process's threads around a run.
+
+**Rejected.** `BINARYEN_CORES` set by the compiler, which is `unsafe` where another thread may read the environment, and is inherited by every program it starts. The first use of it made on a thread held to one processor, which Binaryen reads the number from on Linux alone, and which a system may refuse. Looking first at how many threads can be had: another process may take the room in between, and nothing is said of the wake. A copy of its source kept with the mends in it, which is carried to every release.
 
 ### The last stage, over bytes
 

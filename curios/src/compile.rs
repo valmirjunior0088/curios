@@ -6,7 +6,7 @@
 
 use {
     curios_binaryen::NameSection,
-    curios_common::{Fingerprint, Report, Said},
+    curios_common::{Fingerprint, Report, Said, grown},
     curios_native::Stop,
     std::sync::LazyLock,
 };
@@ -60,7 +60,8 @@ pub fn optimize(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
         .map_err(|exceeded| exceeded.report())?;
     validate(&raw)?;
 
-    Ok(curios_binaryen::optimize(raw, NameSection::Kept))
+    // Binaryen walks the module on this thread, so it is given a stage's stack.
+    Ok(grown(|| curios_binaryen::optimize(raw, NameSection::Kept)))
 }
 
 /// Optimize (Binaryen) and AOT-compile (Cranelift) a module to the `.cwasm` payload a bundled executable carries and a cabinet files, which leaves this process and is read back by [`Compiled::deserialize`](curios_native::Compiled::deserialize). Uses `curios-native`'s shared engine so the precompiled artifact matches the configuration it is deserialized against.

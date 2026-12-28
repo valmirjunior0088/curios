@@ -1,10 +1,16 @@
 use {
     curios_binaryen::{NameSection, optimize},
+    curios_common::grown,
     curios_module::RootSource,
+    curios_native::{GuestMap, start_engine},
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Module, Names, to_bytes},
+    std::thread,
 };
+
+#[cfg(target_os = "linux")]
+use std::fs;
 
 #[test]
 fn optimizes_to_a_smaller_valid_module() {
@@ -104,6 +110,73 @@ fn a_test_an_earlier_one_decides_is_left_in() {
     assert!(
         optimized.windows(3).any(|window| window == [0x41, 3, 0x4a]),
         "a pass answered the second test off the first"
+    );
+}
+
+/// A thread Binaryen started would be one of its pool's, which waits for ever where the system refuses it another. Counted on Linux, where the system lists a process's threads as files, with no compile before it, whose helpers may still be ending.
+#[cfg(target_os = "linux")]
+#[test]
+fn optimizing_starts_no_thread() {
+    let threads = || {
+        fs::read_dir("/proc/self/task")
+            .expect("the system lists this process's threads")
+            .count()
+    };
+    let source = r#"
+        (module $summed
+            (type $f (func (param i32) (result i32)))
+            (func $a (type $f)
+                (param $x i32) (result i32)
+                local.get $x
+                i32.const 10
+                i32.add)
+            (export "a" (func $a)))
+"#;
+    let module = source.parse::<Module>().expect("expected a module");
+    let bytes = to_bytes(&module, Names::Omitted).expect("the module keeps to its engines' limits");
+    let before = threads();
+
+    optimize(bytes, NameSection::Dropped);
+
+    assert_eq!(threads(), before, "Binaryen started threads of its own");
+}
+
+/// Binaryen walks a function as deep as its blocks nest, on the thread that calls it, and a test's has two mebibytes: what gives it more is `optimize` of `curios`'s own. Each level stands after a call, since a block that comes first in another is walked by a loop.
+#[test]
+fn a_function_nested_ten_thousand_deep_is_optimized_on_a_test_thread() {
+    const DEPTH: usize = 10_000;
+
+    let opened = (0..DEPTH)
+        .map(|level| format!("local.get $x call $a drop local.get $x if $l{level} (result i32)\n"))
+        .collect::<String>();
+    let closed = "else i32.const 9 end\n".repeat(DEPTH);
+    let source = format!(
+        r#"
+        (module $deep
+            (type $f (func (param i32) (result i32)))
+            (func $a (type $f)
+                (param $x i32) (result i32)
+                {opened} i32.const 7 {closed})
+            (export "a" (func $a)))
+"#
+    );
+    // The text and the module nest as deep as the function does. What reads the one, which the test alone calls, and what frees the other are given room of their own, so that the depth is the optimizer's alone.
+    let module = thread::Builder::new()
+        .stack_size(256 * 1024 * 1024)
+        .spawn(move || source.parse::<Module>())
+        .expect("a thread for the reader")
+        .join()
+        .expect("the reader ends")
+        .expect("expected a module");
+    start_engine(GuestMap::Unwritten).expect("the engine starts");
+
+    let optimized = crate::compile::optimize(&module);
+    grown(move || drop(module));
+
+    assert!(
+        optimized
+            .expect("the module keeps to its engines' limits")
+            .starts_with(b"\0asm")
     );
 }
 

@@ -418,7 +418,7 @@ fn counted_loops(root: &Path) {
 /// - **`print_loop`:** 200,000 lines printed, requiring the output they make and no stderr: a host call each, read apart by the call's span and its three parts — the operands read out of the guest, the host's answer and the reply written back — so the crossing inside the engine's closure is the call less its parts, and Wasmtime's entry and trampoline what the run takes beyond `pure_loop`'s and the calls'.
 /// - **`pure_loop`:** the same loop with an `Io/pure` where each print was, requiring no output: the guest's own share of `print_loop`.
 ///
-/// A sample's compile and its run are two phases under the recorder: the compile includes parsing, all compiler stages, Binaryen and Cranelift precompilation, and the run deserialization, instantiation and execution. Host setup and output assertions are outside them. A phase is charged its own thread's allocations, and none of Wasmtime's, Binaryen's or Cranelift's threads'.
+/// A sample's compile and its run are two phases under the recorder: the compile includes parsing, all compiler stages, Binaryen and Cranelift precompilation, and the run deserialization, instantiation and execution. Host setup and output assertions are outside them. A phase is charged its own thread's allocations, and none of the threads' Wasmtime compiles on.
 ///
 /// These are wall-clock timings under the recorder, with its overhead included.
 ///
