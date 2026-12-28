@@ -1932,14 +1932,24 @@ impl HostOps for OsHost {
                 Mode::CreatePrivate => options.write(true).create_new(true).mode(0o600),
             };
 
-            // Opened without blocking, so the open waits on no peer: a FIFO's other end, a device's carrier. Never as the controlling terminal, which a terminal a process leading its session opens would otherwise become, its hangup then ending the process. What the path turns out to name decides how it is filed.
-            let file = options
-                .custom_flags(
-                    (rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::NOCTTY)
-                        .bits()
-                        .cast_signed(),
-                )
-                .open(path)
+            // Never as the controlling terminal, which a terminal a process leading its session opens would otherwise become, its hangup then ending the process.
+            let mut open = |waiting: rustix::fs::OFlags| {
+                let flags = waiting | rustix::fs::OFlags::NOCTTY;
+
+                options.custom_flags(flags.bits().cast_signed()).open(path)
+            };
+            // Opened without blocking, so the open waits on no peer: a FIFO's other end, a device's carrier. What the path turns out to name decides how it is filed.
+            let file = open(rustix::fs::OFlags::NONBLOCK)
+                .or_else(|error| {
+                    // A file somebody holds a lease on, as a file server does of one a client keeps, is refused where the open may not wait, its holder told to give it up. So it is asked again, and waits: until the holder has, or the system has taken the lease back, which it does in time.
+                    let leased = error.kind() == std::io::ErrorKind::WouldBlock
+                        && std::fs::metadata(path).is_ok_and(|named| named.is_file());
+
+                    match leased {
+                        true => open(rustix::fs::OFlags::empty()),
+                        false => Err(error),
+                    }
+                })
                 .map_err(|error| {
                     // Only this path's `ENXIO` says that the process has no terminal: a FIFO nobody reads answers it too.
                     match path.as_bytes() == CONTROLLING_TERMINAL
