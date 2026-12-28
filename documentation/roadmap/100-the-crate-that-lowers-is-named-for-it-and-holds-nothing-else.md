@@ -1,6 +1,6 @@
 # The crate that lowers is named for it and holds nothing else
 
-The first stage of the compiler lowers what an author wrote to Curios/Core, and its crate is called `curios-module`, after the module system it once was. Some 12,600 of its 14,000 lines are the lowering. The rest gathered there because the crate stood first: the reading of files, the names the compiler knows, and what the documentation is made from. Named and cut for what it does, it is found by whoever looks for the lowering, and `curios-package` no longer links the whole of it to find a file.
+This work, which the project has adopted, lets the compiler's first stage be found by its name, as every other stage is, and lets a crate that only reads files link no more than that. The first stage of the compiler lowers what an author wrote to Curios/Core, and its crate is called `curios-module`, after the module system it once was. Some 12,600 of its 14,000 lines are the lowering. The rest gathered there because the crate stood first: the reading of files, the names the compiler knows, and what the documentation is made from.
 
 **Its next step is a delivery**, stage 1.
 
