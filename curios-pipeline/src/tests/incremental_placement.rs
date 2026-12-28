@@ -243,3 +243,37 @@ fn a_declaration_whose_text_changed_is_elaborated_again_and_placed_in_its_new_te
     assert_definitions_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
+
+/// What a kept declaration read through another comes to stand on it: `k` read `x` through `y`, and `Held` read `Near` through `Far`, until the edit turns each around. Neither text changes, and each is now stored ahead of what its record names.
+#[test]
+fn a_kept_declaration_stored_ahead_of_what_it_read_is_erased_as_the_whole_compile_does() {
+    let base = "use /std/{Nat, Bool}
+
+pub let x: Nat = 1;
+
+pub let y: Nat = x + 1;
+
+pub let k: Nat = y + 1;
+
+pub let Near: Type = Nat;
+
+pub let Far: Type = Near;
+
+pub struct Held: pub Type { at: Far, n: Nat }
+
+pub let n_of(h: Held) -> Nat => h.n;
+";
+    let turned = base
+        .replace("x: Nat = 1", "x: Nat = k + 1")
+        .replace("y: Nat = x + 1", "y: Nat = 5")
+        .replace("Near: Type = Nat", "Near: Type = Held")
+        .replace("Far: Type = Near", "Far: Type = Bool");
+
+    for (then, now) in [(base, turned.as_str()), (turned.as_str(), base)] {
+        let incremental = recompile_over(now, &unit_of(then)).unwrap();
+
+        assert_placed(&incremental);
+        assert_definitions_agree(unit_of(now).core(), incremental.core());
+        assert_stored_alike(&unit_of(now), &incremental);
+    }
+}

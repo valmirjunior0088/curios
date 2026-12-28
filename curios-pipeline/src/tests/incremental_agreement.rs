@@ -798,3 +798,48 @@ mod Box {
         assert_eq!(over, whole, "{stood}");
     }
 }
+
+/// `shape` recurs through the callback it hands `relay`, so whether it descends is `relay`'s to say, and `Held` reads a field's type through it.
+const SHAPED: &str = "use /std/{Nat}
+
+pub let relay(f: (Nat) -> Type, below: Nat, same: Nat) -> Type => f(${applied});
+
+pub let shape(n: Nat) -> Type => match n | 0 => Nat | k + 1 => relay((j) => shape(j), k, n) end;
+
+pub struct Held: pub Type { first: shape(0), second: Nat }
+
+pub let second(h: Held) -> Nat => h.second;
+";
+
+/// A recursion an edit elsewhere shows to end, or no longer does, is read by what erases over it as a whole compile reads it, its own text standing.
+#[test]
+fn a_recursion_whose_verdict_an_edit_elsewhere_moves_is_erased_over_as_the_whole_compile_does() {
+    let ends = fill!(SHAPED, applied = "below");
+    let loops = fill!(SHAPED, applied = "same");
+
+    for (base, edited) in [(&loops, &ends), (&ends, &loops)] {
+        answers_as_the_whole_compile_does(edited, &unit_of(base));
+    }
+}
+
+const ROWS: &str = "use /std/{Nat}
+use /std/Bool/{Holds}
+
+pub struct Row: pub Type { kept: Nat, other: Nat }
+
+pub let first(r: Row) -> Nat => r.kept;
+
+pub let through(r: Row) -> Nat => first(r) + 1;
+";
+
+/// A structure laid out another way beneath readers whose text stands: a field turned a proof, which leaves the row its one other field, and two fields exchanged.
+#[test]
+fn a_row_laid_out_another_way_is_erased_over_as_the_whole_compile_does() {
+    let baseline = unit_of(ROWS);
+
+    for fields in ["kept: Nat, other: Holds(0 < 1)", "other: Nat, kept: Nat"] {
+        let edited = ROWS.replace("kept: Nat, other: Nat", fields);
+        assert!(recompile_over(&edited, &baseline).is_ok());
+        answers_as_the_whole_compile_does(&edited, &baseline);
+    }
+}
