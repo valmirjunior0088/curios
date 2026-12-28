@@ -2706,26 +2706,9 @@ impl Displayed<'_> {
                     .as_ref()
                     .and_then(|refusal| refusal.goal())
                     .map(|goal| goal.spelled(spelling).to_string());
-                // An arm on a decision that names no local is told nothing of it, so the way out is a parameter. What was written may name one that stands for a value there.
-                let untaught = refusal
-                    .as_ref()
-                    .and_then(|refusal| refusal.untaught())
-                    .map(|decision| decision.spelled(spelling).to_string());
-                let guard = |before: &str| match (&decision, &untaught) {
-                    (Some(decision), Some(untaught)) => {
-                        let since = match untaught == decision {
-                            true => format!("`{decision}` names no variable"),
-                            false => format!(
-                                "`{decision}` is `{untaught}` here, which names no variable"
-                            ),
-                        };
-
-                        format!(
-                            "a guard here teaches nothing, since {since}: hand the value to a function that guards it"
-                        )
-                    }
-                    (Some(decision), None) => format!("guard the {before} with `{decision}`"),
-                    (None, _) => format!("decide the bound with a guard before the {before}"),
+                let guard = |before: &str| match &decision {
+                    Some(decision) => format!("guard the {before} with `{decision}`"),
+                    None => format!("decide the bound with a guard before the {before}"),
                 };
                 let guarded = |f: &mut Said, before: &str| {
                     if searched {
