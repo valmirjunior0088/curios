@@ -414,6 +414,10 @@ const ROWS: &[Row] = &[
         "List/get(xs, i)",
     ),
     // A proof field of a value a local's name stands for, of one a hypothesis is read out of, and of one a field names, two and three levels down.
+    claim(
+        "o: {inner: {a: Nat, b: Nat, ok: Holds(a == b)}}",
+        "Eq()(o.inner.a, o.inner.b)",
+    ),
     body(
         "s: {name: Str, port: {number: Nat, ok: Holds(number < 10)}}",
         "{}",
@@ -1250,6 +1254,10 @@ const CONTROLS: &[Row] = &[
     claim(
         "v: {inner: {flag: Bool, ok: Holds(flag)}}",
         "Holds(v.inner.flag)",
+    ),
+    claim(
+        "o: {inner: {a: Str, b: Str, ok: Holds(a == b)}}",
+        "Eq()(o.inner.a, o.inner.b)",
     ),
     // No fact in scope.
     claim("i: Nat, n: Nat", "Holds(i < n)"),

@@ -46,6 +46,21 @@ fn explicit_use_argument_overrides() {
     assert_eq!(run(source), b"(7)");
 }
 
+// A body asks its premises ahead of the registered witnesses, the last written first: `said` shows a number by the dictionary it is handed and, handed none, by the registered one, and `near` by the second of its two.
+#[test]
+fn a_premise_answers_ahead_of_the_registered_witness_and_the_last_written_first() {
+    let source = r#"
+        use /std/{Nat, Show, Str}
+        def loud: Show(Nat) = Show { show(n) => Str/concat(Nat/to_str(n), "!") };
+        def quiet: Show(Nat) = Show { show(_) => "q" };
+        def said(use Show(Nat), n: Nat) -> Str => Show/show(n);
+        def near(use Show(Nat), use Show(Nat), n: Nat) -> Str => Show/show(n);
+        /std/print(Str/join([said(use loud, 3), said(3), near(use loud, use quiet, 3), near(use quiet, use loud, 3)], " "))
+        "#;
+
+    assert_eq!(run(source), b"3! 3 q 3!");
+}
+
 // The prelude-provided `Show` concept and its witnesses resolve, proving the cached-prelude replay path registers concepts and witnesses.
 #[test]
 fn prelude_show_resolves() {

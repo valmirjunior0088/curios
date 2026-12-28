@@ -59,6 +59,52 @@ fn a_proof_splitting_an_applied_lambdas_binder_descends_on_what_it_stands_for() 
     .loops("/twice", &[("twice(j)", "twice(k + 1)")]);
 }
 
+/// Two arguments that fall by turns, each rising as the other falls, end nothing, though every call hands one on smaller: `zig(1, 0)` calls `zig(0, 1)`, which calls it again. With the second handed on as it is, the first falls until the second does.
+#[test]
+fn a_recursion_whose_arguments_rise_and_fall_by_turns_does_not_descend() {
+    control(
+        r#"
+        use /std/{Nat}
+        def zig(x: Nat, y: Nat) -> Nat =>
+            match x
+            | k + 1 => zig(k, y)
+            | 0 => match y | 0 => 0 | j + 1 => zig(1, j) end
+            end;
+        /std/print(Nat/to_str(zig(2, 3)))
+        "#,
+        b"0",
+    )
+    .loops("/zig", &[("zig(k, y)", "zig(k, y + 1)")]);
+}
+
+/// A number less a literal is below it wherever the number is not zero, however far below it the literal reaches: the guard says only that `n` is not `0`, and `1` less `2` is `0`.
+#[test]
+fn a_number_not_zero_is_above_itself_less_any_literal() {
+    control(
+        r#"
+        use /std/{Nat}
+        def by_twos(n: Nat) -> Nat => match n == 0 | true => 0 | false => by_twos(n - 2) end;
+        /std/print(Nat/to_str(by_twos(5)))
+        "#,
+        b"0",
+    )
+    .loops("/by_twos", &[("by_twos(n - 2)", "by_twos(n - 0)")]);
+}
+
+/// The size order reads naturals. No integer is below another, so a recursion that counts one down is not shown to end, whatever guard stands around the call.
+#[test]
+fn a_recursion_that_counts_an_integer_down_does_not_descend() {
+    control(
+        r#"
+        use /std/{Int, Nat}
+        def down(n: Nat) -> Nat => match 0 < n | true => down(n - 1) | false => 0 end;
+        /std/print(Nat/to_str(down(3)))
+        "#,
+        b"0",
+    )
+    .loops("/down", &[("(n: Nat)", "(n: Int)")]);
+}
+
 /// A call on what an arm scrutinizes descends inside the arm as it does outside it: where `n` is not zero `n - 1` is below it, and an arm on `n - 1` says which case that is and nothing of its size. Both checkers hold it, the arm's equation answering neither where it reads the call.
 #[test]
 fn a_descent_is_read_past_an_arm_on_the_argument_it_is_made_at() {
