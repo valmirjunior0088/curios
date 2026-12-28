@@ -2,12 +2,12 @@ use {
     super::{Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
     crate::{
         CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, failure_from_error,
-        in_turns, left, lookup_address, serial_frame, serial_speed,
+        in_turns, left, lookup_address, serial_frame, serial_speed, worked, worked_until,
     },
     curios_abi::{
         Awaited, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked, Failure,
         FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
-        SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited,
+        SerialParity, Settled, StdioMode, Told, TreeFailure, TtySize, Waited,
     },
     dns_lookup::{AddrInfoHints, LookupErrorKind, SockType, getaddrinfo},
     rustix::{
@@ -1756,56 +1756,100 @@ fn writable_by(fd: BorrowedFd<'_>, deadline: std::time::Instant) -> bool {
     ready(&watched, Some(deadline)).is_ok_and(|ready| !ready.is_empty())
 }
 
+/// `work`, which names a path and so waits for the disk or for whoever serves it, run off the host's thread. Nothing says ahead of it whether it will wait, so it always is.
+fn on_a_path<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Failure> + Send + 'static,
+) -> Later<Result<T, Failure>> {
+    worked(work).map(|worked| worked.map_err(failure_from_error).flatten())
+}
+
+/// [`on_a_path`] for work over what a directory holds, which stops short where its call is cut and answers nothing then.
+fn over_a_tree<T: Send + 'static>(
+    work: impl FnOnce(&Told) -> Option<Result<T, TreeFailure>> + Send + 'static,
+) -> Later<Result<T, TreeFailure>> {
+    worked_until(work).map(|worked| {
+        worked
+            .map_err(|error| failure_from_error(error).into())
+            .flatten()
+    })
+}
+
+/// The names in the directory at `path`, sorted: its own order is whatever the filesystem keeps, and so two listings of one directory agree and a test can pin one.
+fn names_in(path: &[u8]) -> Result<Vec<Box<[u8]>>, TreeFailure> {
+    let entries = std::fs::read_dir(path_of(path)?).map_err(failure_from_error)?;
+    let mut names = entries
+        .map(|entry| {
+            Ok(entry
+                .map_err(failure_from_error)?
+                .file_name()
+                .into_vec()
+                .into_boxed_slice())
+        })
+        .collect::<Result<Vec<_>, Failure>>()?;
+    names.sort();
+
+    Ok(names)
+}
+
+/// Remove the directory at `path`, which holds nothing.
+fn remove_empty(path: &[u8]) -> Result<(), TreeFailure> {
+    a_removal(path)?;
+
+    Ok(std::fs::remove_dir(path_of(path)?).map_err(failure_from_error)?)
+}
+
 impl HostOps for OsHost {
-    fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Result<Handle, Failure> {
-        let path = path_of(&path)?;
+    fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Later<Result<Handle, Failure>> {
+        on_a_path(move || {
+            let path = path_of(&path)?;
 
-        let mut options = std::fs::OpenOptions::new();
+            let mut options = std::fs::OpenOptions::new();
 
-        match mode {
-            Mode::Read => options.read(true),
-            Mode::Write => options.write(true).create(true).truncate(true),
-            Mode::Append => options.append(true).create(true),
-            Mode::ReadWrite => options.read(true).write(true),
-            Mode::Create => options.write(true).create_new(true),
-            Mode::CreatePrivate => options.write(true).create_new(true).mode(0o600),
-        };
+            match mode {
+                Mode::Read => options.read(true),
+                Mode::Write => options.write(true).create(true).truncate(true),
+                Mode::Append => options.append(true).create(true),
+                Mode::ReadWrite => options.read(true).write(true),
+                Mode::Create => options.write(true).create_new(true),
+                Mode::CreatePrivate => options.write(true).create_new(true).mode(0o600),
+            };
 
-        // Opened without blocking, so the open waits on no peer: a FIFO's other end, a device's carrier. Never as the controlling terminal, which a terminal a process leading its session opens would otherwise become, its hangup then ending the process. What the path turns out to name decides how it is filed.
-        let file = options
-            .custom_flags(
-                (rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::NOCTTY)
-                    .bits()
-                    .cast_signed(),
-            )
-            .open(path)
-            .map_err(|error| {
-                // Only this path's `ENXIO` says that the process has no terminal: a FIFO nobody reads answers it too.
-                match path.as_bytes() == CONTROLLING_TERMINAL
-                    && is_errno(&error, rustix::io::Errno::NXIO)
-                {
-                    true => Failure::NoTerminal,
-                    false => failure_from_error(error),
-                }
-            })?;
-        let kind = file.metadata().map_err(failure_from_error)?.file_type();
+            // Opened without blocking, so the open waits on no peer: a FIFO's other end, a device's carrier. Never as the controlling terminal, which a terminal a process leading its session opens would otherwise become, its hangup then ending the process. What the path turns out to name decides how it is filed.
+            let file = options
+                .custom_flags(
+                    (rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::NOCTTY)
+                        .bits()
+                        .cast_signed(),
+                )
+                .open(path)
+                .map_err(|error| {
+                    // Only this path's `ENXIO` says that the process has no terminal: a FIFO nobody reads answers it too.
+                    match path.as_bytes() == CONTROLLING_TERMINAL
+                        && is_errno(&error, rustix::io::Errno::NXIO)
+                    {
+                        true => Failure::NoTerminal,
+                        false => failure_from_error(error),
+                    }
+                })?;
+            let kind = file.metadata().map_err(failure_from_error)?.file_type();
 
-        // A regular file or a directory is answered by the disk, which no peer decides on, so it is read and written synchronously.
-        if kind.is_file() || kind.is_dir() {
-            let flags = rustix::fs::fcntl_getfl(&file)
-                .map_err(std::io::Error::from)
-                .map_err(failure_from_error)?;
-            rustix::fs::fcntl_setfl(&file, flags - rustix::fs::OFlags::NONBLOCK)
-                .map_err(std::io::Error::from)
-                .map_err(failure_from_error)?;
+            // A regular file or a directory is answered by the disk, which no peer decides on, so it is read and written synchronously.
+            if kind.is_file() || kind.is_dir() {
+                let flags = rustix::fs::fcntl_getfl(&file)
+                    .map_err(std::io::Error::from)
+                    .map_err(failure_from_error)?;
+                rustix::fs::fcntl_setfl(&file, flags - rustix::fs::OFlags::NONBLOCK)
+                    .map_err(std::io::Error::from)
+                    .map_err(failure_from_error)?;
 
-            return Ok(mint(OsResource::File(Arc::new(file))));
-        }
+                return Ok(mint(OsResource::File(Arc::new(file))));
+            }
 
-        Ok(mint(match kind.is_fifo() {
-            true => OsResource::Fifo(Arc::new(OwnedFd::from(file))),
-            false => OsResource::Descriptor(Arc::new(OwnedFd::from(file))),
-        }))
+            Ok(mint(match kind.is_fifo() {
+                true => OsResource::Fifo(Arc::new(OwnedFd::from(file))),
+                false => OsResource::Descriptor(Arc::new(OwnedFd::from(file))),
+            }))
+        })
     }
 
     fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
@@ -2495,81 +2539,79 @@ impl HostOps for OsHost {
             .map_err(failure_from_error)
     }
 
-    fn file_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
-        let path = path_of(&path)?;
+    fn file_stat(&self, path: Box<[u8]>) -> Later<Result<FileStat, Failure>> {
+        on_a_path(move || {
+            let path = path_of(&path)?;
 
-        let metadata = match std::fs::metadata(path) {
-            Ok(metadata) => metadata,
-            // Following the link found nothing, or led through a file. `symlink_metadata` tells a dangling link from a path with nothing at all, and it is the one case the `symlink` kind is reported.
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-                ) =>
-            {
-                return match std::fs::symlink_metadata(path) {
-                    Ok(link) if link.file_type().is_symlink() => stat(FileKind::Symlink, &link),
-                    _ => Err(failure_from_error(error)),
-                };
-            }
-            Err(error) => return Err(failure_from_error(error)),
-        };
+            let metadata = match std::fs::metadata(path) {
+                Ok(metadata) => metadata,
+                // Following the link found nothing, or led through a file. `symlink_metadata` tells a dangling link from a path with nothing at all, and it is the one case the `symlink` kind is reported.
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                    ) =>
+                {
+                    return match std::fs::symlink_metadata(path) {
+                        Ok(link) if link.file_type().is_symlink() => stat(FileKind::Symlink, &link),
+                        _ => Err(failure_from_error(error)),
+                    };
+                }
+                Err(error) => return Err(failure_from_error(error)),
+            };
 
-        stat(kind_of(metadata.file_type()), &metadata)
+            stat(kind_of(metadata.file_type()), &metadata)
+        })
     }
 
-    fn file_link_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
-        let metadata = std::fs::symlink_metadata(path_of(&path)?).map_err(failure_from_error)?;
+    fn file_link_stat(&self, path: Box<[u8]>) -> Later<Result<FileStat, Failure>> {
+        on_a_path(move || {
+            let metadata =
+                std::fs::symlink_metadata(path_of(&path)?).map_err(failure_from_error)?;
 
-        stat(kind_of(metadata.file_type()), &metadata)
+            stat(kind_of(metadata.file_type()), &metadata)
+        })
     }
 
-    fn file_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
-        std::fs::remove_file(path_of(&path)?).map_err(failure_from_error)
+    fn file_remove(&self, path: Box<[u8]>) -> Later<Result<(), Failure>> {
+        on_a_path(move || std::fs::remove_file(path_of(&path)?).map_err(failure_from_error))
     }
 
-    fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Result<(), Failure> {
-        std::fs::rename(path_of(&from)?, path_of(&to)?).map_err(failure_from_error)
+    fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Later<Result<(), Failure>> {
+        on_a_path(move || {
+            std::fs::rename(path_of(&from)?, path_of(&to)?).map_err(failure_from_error)
+        })
     }
 
-    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, TreeFailure> {
-        let path = path_of(&path)?;
-        if whole {
-            return tree_names(path);
-        }
-        let entries = std::fs::read_dir(path).map_err(failure_from_error)?;
-
-        let mut names = Vec::new();
-
-        for entry in entries {
-            names.push(entry.map_err(failure_from_error)?.file_name().into_vec());
-        }
-
-        // The directory's own order is whatever the filesystem keeps; sorted, two listings of one directory agree and a test can pin one.
-        names.sort();
-
-        Ok(names.into_iter().map(Vec::into_boxed_slice).collect())
+    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> {
+        over_a_tree(move |told| match whole {
+            true => path_of(&path)
+                .map_err(TreeFailure::from)
+                .and_then(|path| tree_names(path, told))
+                .transpose(),
+            false => Some(names_in(&path)),
+        })
     }
 
-    fn dir_create(&self, path: Box<[u8]>, private: bool) -> Result<(), Failure> {
-        // A private directory is its owner's alone, as a file a private create makes is; the umask narrows either further.
-        let permissions = match private {
-            true => 0o700,
-            false => 0o777,
-        };
-        std::fs::DirBuilder::new()
-            .mode(permissions)
-            .create(path_of(&path)?)
-            .map_err(failure_from_error)
+    fn dir_create(&self, path: Box<[u8]>, private: bool) -> Later<Result<(), Failure>> {
+        on_a_path(move || {
+            // A private directory is its owner's alone, as a file a private create makes is; the umask narrows either further.
+            let permissions = match private {
+                true => 0o700,
+                false => 0o777,
+            };
+            std::fs::DirBuilder::new()
+                .mode(permissions)
+                .create(path_of(&path)?)
+                .map_err(failure_from_error)
+        })
     }
 
-    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), TreeFailure> {
-        a_removal(&path)?;
-
-        match whole {
-            true => remove_tree(&path),
-            false => Ok(std::fs::remove_dir(path_of(&path)?).map_err(failure_from_error)?),
-        }
+    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Later<Result<(), TreeFailure>> {
+        over_a_tree(move |told| match whole {
+            true => remove_tree(&path, told).transpose(),
+            false => Some(remove_empty(&path)),
+        })
     }
 
     fn proc_cwd(&self) -> Result<Box<[u8]>, Failure> {
@@ -2714,15 +2756,16 @@ fn entered(
     }
 }
 
-/// Walk everything beneath a directory opened with its entries, each directory's sorted: `meet` is run at each entry with the directory it stands in and its path beneath the root, and answers whether the walk goes into it where it is a directory, and `leave` at each directory the walk went into, once all it held has been met, with the directory it stands in and its name there. A failure, either's or the walk's own, ends the walk and is answered with the path it was met at; where `passes_gone`, an entry that is there no longer is none, and is passed over.
+/// Walk everything beneath a directory opened with its entries, each directory's sorted: `meet` is run at each entry with the directory it stands in and its path beneath the root, and answers whether the walk goes into it where it is a directory, and `leave` at each directory the walk went into, once all it held has been met, with the directory it stands in and its name there. A failure, either's or the walk's own, ends the walk and is answered with the path it was met at; where `passes_gone`, an entry that is there no longer is none, and is passed over. It answers nothing where `told` says the walk's call was cut, which it asks ahead of each entry.
 ///
 /// Each directory is opened from the one it was found in and never through a symbolic link, and both are handed the one an entry was found in, so a name another process exchanges for a link while the walk runs leads to nothing outside the tree. A loop over the directories the walk stands in, one descriptor open for each, so the depth of a tree is its count of open descriptors and never of native frames.
 fn walk_tree(
     (directory, pending): (rustix::fs::Dir, Vec<Pending>),
     passes_gone: bool,
+    told: &Told,
     mut meet: impl FnMut(BorrowedFd<'_>, &Pending, &[u8]) -> rustix::io::Result<bool>,
     mut leave: impl FnMut(BorrowedFd<'_>, &[u8]) -> rustix::io::Result<()>,
-) -> Result<(), TreeFailure> {
+) -> Result<Option<()>, TreeFailure> {
     /// What came of the entry at `path`: `None` where it is gone and is passed over.
     fn came_of<T>(
         came: rustix::io::Result<T>,
@@ -2747,6 +2790,10 @@ fn walk_tree(
     }];
 
     while let Some(within) = walked.last_mut() {
+        if told.cut() {
+            return Ok(None);
+        }
+
         let Some(entry) = within.pending.pop() else {
             let left = walked
                 .pop()
@@ -2782,7 +2829,7 @@ fn walk_tree(
         }
     }
 
-    Ok(())
+    Ok(Some(()))
 }
 
 /// A failure of the path a tree is named by, which is no entry of it.
@@ -2791,15 +2838,16 @@ fn at_the_root(errno: rustix::io::Errno) -> TreeFailure {
 }
 
 /// Every path beneath the directory at `path`, relative to it: a directory before what it holds, and each directory's names sorted.
-fn tree_names(path: &std::ffi::OsStr) -> Result<Vec<Box<[u8]>>, TreeFailure> {
+fn tree_names(path: &std::ffi::OsStr, told: &Told) -> Result<Option<Vec<Box<[u8]>>>, TreeFailure> {
     let root = rustix::fs::openat(rustix::fs::CWD, path, DIRECTORY, rustix::fs::Mode::empty())
         .and_then(pending_entries)
         .map_err(at_the_root)?;
     let mut names = Vec::new();
 
-    walk_tree(
+    let walked = walk_tree(
         root,
         false,
+        told,
         |_, _, path| {
             names.push(path.into());
 
@@ -2808,7 +2856,7 @@ fn tree_names(path: &std::ffi::OsStr) -> Result<Vec<Box<[u8]>>, TreeFailure> {
         |_, _| Ok(()),
     )?;
 
-    Ok(names)
+    Ok(walked.map(|()| names))
 }
 
 /// Remove what `name` names in `directory` where that takes no walk, and say whether it is gone: a directory that holds nothing, and what is no directory, a symbolic link among it, as itself.
@@ -2830,7 +2878,9 @@ fn removed(directory: impl AsFd, name: &[u8]) -> rustix::io::Result<bool> {
 /// Remove what is at `path`, a directory with everything it holds. Each entry is removed from the directory it was found in, where a removal by names would ask a name twice and another process could exchange it for a link in between. The standard library's `remove_dir_all` walks alike, and says nothing of the entry that stopped it.
 ///
 /// **No link is followed, however it is written.** The system takes a link with a slash behind it for the directory it leads to, and opens that even where it is told to follow none: a walk would empty it, and Linux then refuse to remove the link by that name. So what is at `path` is asked for without the slash, which says only that a directory is meant, and is refused where none is there.
-fn remove_tree(path: &[u8]) -> Result<(), TreeFailure> {
+fn remove_tree(path: &[u8], told: &Told) -> Result<Option<()>, TreeFailure> {
+    a_removal(path)?;
+
     let named = path
         .iter()
         .rposition(|&byte| byte != b'/')
@@ -2848,15 +2898,16 @@ fn remove_tree(path: &[u8]) -> Result<(), TreeFailure> {
         }
     }
     if removed(rustix::fs::CWD, named).map_err(at_the_root)? {
-        return Ok(());
+        return Ok(Some(()));
     }
     let Some(root) = entered(rustix::fs::CWD, named).map_err(at_the_root)? else {
         return Err(Failure::NotDirectory.into());
     };
 
-    walk_tree(
+    let walked = walk_tree(
         root,
         true,
+        told,
         |directory, entry, _| match entry.leaf {
             true => rustix::fs::unlinkat(directory, &entry.name[..], rustix::fs::AtFlags::empty())
                 .map(|()| false),
@@ -2864,9 +2915,12 @@ fn remove_tree(path: &[u8]) -> Result<(), TreeFailure> {
         },
         |directory, name| rustix::fs::unlinkat(directory, name, rustix::fs::AtFlags::REMOVEDIR),
     )?;
+    if walked.is_none() {
+        return Ok(None);
+    }
 
     match rustix::fs::unlinkat(rustix::fs::CWD, named, rustix::fs::AtFlags::REMOVEDIR) {
-        Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(()),
+        Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(Some(())),
         Err(errno) => Err(at_the_root(errno)),
     }
 }

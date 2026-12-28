@@ -25,6 +25,18 @@ pub fn come<R: Send + 'static>(host: &OsHost, later: Later<R>) -> R {
     *settled.downcast::<R>().expect("a reply settles as itself")
 }
 
+/// A reply that comes later, waited for: what a row on a path answers.
+pub trait Come<R> {
+    /// [`come`], filed with `host`.
+    fn come(self, host: &OsHost) -> R;
+}
+
+impl<R: Send + 'static> Come<R> for Later<R> {
+    fn come(self, host: &OsHost) -> R {
+        come(host, self)
+    }
+}
+
 /// The reply filed with `host` under `token`, which has come and is the call's.
 pub fn read<R: 'static>(host: &OsHost, token: &Handle) -> R {
     let Ok(Some(Ended::Settled(settled))) = host.settled(token.clone(), false) else {

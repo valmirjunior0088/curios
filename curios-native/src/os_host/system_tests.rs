@@ -1,7 +1,7 @@
 //! What the system answers: randomness, an environment variable, a path that holds a NUL, the clock, a file's modification time, an open that creates, what a private file or directory may be read by, and a symbolic link read as itself.
 
 use {
-    super::*,
+    super::{test_support::*, *},
     curios_common::test_support::*,
     std::os::unix::{self, fs::PermissionsExt},
 };
@@ -55,19 +55,25 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
     let refused = Err(Failure::ZeroByte);
 
     for mode in [Mode::Read, Mode::Write] {
-        assert_eq!(host.file_open(nul(), mode).map(drop), refused);
+        assert_eq!(host.file_open(nul(), mode).come(&host).map(drop), refused);
     }
-    assert_eq!(host.file_stat(nul()).map(drop), refused);
-    assert_eq!(host.file_link_stat(nul()).map(drop), refused);
-    assert_eq!(host.file_remove(nul()), refused);
-    assert_eq!(host.file_rename(nul(), Box::from(*b"b")), refused);
-    assert_eq!(host.file_rename(Box::from(*b"b"), nul()), refused);
+    assert_eq!(host.file_stat(nul()).come(&host).map(drop), refused);
+    assert_eq!(host.file_link_stat(nul()).come(&host).map(drop), refused);
+    assert_eq!(host.file_remove(nul()).come(&host), refused);
+    assert_eq!(
+        host.file_rename(nul(), Box::from(*b"b")).come(&host),
+        refused
+    );
+    assert_eq!(
+        host.file_rename(Box::from(*b"b"), nul()).come(&host),
+        refused
+    );
     for whole in [false, true] {
         let refused = Err(Failure::ZeroByte.into());
-        assert_eq!(host.dir_list(nul(), whole).map(drop), refused);
-        assert_eq!(host.dir_remove(nul(), whole), refused);
+        assert_eq!(host.dir_list(nul(), whole).come(&host).map(drop), refused);
+        assert_eq!(host.dir_remove(nul(), whole).come(&host), refused);
     }
-    assert_eq!(host.dir_create(nul(), false), refused);
+    assert_eq!(host.dir_create(nul(), false).come(&host), refused);
     assert_eq!(
         host.serial_open(nul(), 9600, 8, SerialParity::None, 1, SerialFlow::None)
             .map(drop),
@@ -98,6 +104,7 @@ fn a_modification_time_before_the_epoch_crosses_as_itself() {
 
     let stat = host
         .file_stat(path.into_os_string().into_vec().into())
+        .come(&host)
         .unwrap();
 
     assert_eq!((stat.mtime_secs, stat.mtime_nanos), (-2, 500_000_000));
@@ -111,9 +118,13 @@ fn an_open_to_create_is_refused_where_the_file_exists() {
     std::fs::create_dir(&dir).expect("a fresh temporary directory");
     let path = dir.join("lock").into_os_string().into_vec();
 
-    assert!(host.file_open(path.clone().into(), Mode::Create).is_ok());
+    assert!(
+        host.file_open(path.clone().into(), Mode::Create)
+            .come(&host)
+            .is_ok()
+    );
     assert!(matches!(
-        host.file_open(path.into(), Mode::Create),
+        host.file_open(path.into(), Mode::Create).come(&host),
         Err(Failure::AlreadyExists)
     ));
 }
@@ -136,17 +147,22 @@ fn a_private_file_and_directory_are_their_owners_alone() {
     let was = rustix::process::umask(rustix::fs::Mode::empty());
     let created = (
         host.file_open(bytes("private").into(), Mode::CreatePrivate)
+            .come(&host)
             .is_ok(),
-        host.file_open(bytes("plain").into(), Mode::Create).is_ok(),
-        host.dir_create(bytes("held").into(), true),
-        host.dir_create(bytes("shared").into(), false),
+        host.file_open(bytes("plain").into(), Mode::Create)
+            .come(&host)
+            .is_ok(),
+        host.dir_create(bytes("held").into(), true).come(&host),
+        host.dir_create(bytes("shared").into(), false).come(&host),
     );
     // A process whose mask takes its own write away keeps it from what is made, and not from a mode set once it is there.
     rustix::process::umask(rustix::fs::Mode::WUSR);
     let masked = (
         host.file_open(bytes("masked").into(), Mode::CreatePrivate)
+            .come(&host)
             .is_ok(),
-        host.dir_create(bytes("masked-held").into(), true),
+        host.dir_create(bytes("masked-held").into(), true)
+            .come(&host),
     );
     rustix::process::umask(was);
 
@@ -179,6 +195,7 @@ fn a_link_that_leads_to_nothing_is_a_link() {
     unix::fs::symlink(dir.join("file/x"), dir.join("through")).expect("a link");
     let kind = |name: &str| {
         host.file_stat(dir.join(name).into_os_string().into_vec().into())
+            .come(&host)
             .map(|stat| stat.kind)
     };
 
@@ -197,6 +214,7 @@ fn a_name_too_long_and_links_in_a_circle_are_named() {
     unix::fs::symlink(dir.join("circle"), dir.join("circle")).expect("a link");
     let stat = |name: &str| {
         host.file_stat(dir.join(name).into_os_string().into_vec().into())
+            .come(&host)
             .map(|stat| stat.kind)
     };
 
@@ -215,15 +233,32 @@ fn a_link_is_read_as_itself_where_stat_follows_it() {
     let kind = |stat: Result<FileStat, Failure>| stat.map(|stat| stat.kind);
 
     assert_eq!(
-        kind(host.file_stat(bytes("link").into())),
+        kind(host.file_stat(bytes("link").into()).come(&host)),
         Ok(FileKind::Directory)
     );
     assert_eq!(
-        kind(host.file_link_stat(bytes("link").into())),
+        kind(host.file_link_stat(bytes("link").into()).come(&host)),
         Ok(FileKind::Symlink)
     );
     assert_eq!(
-        kind(host.file_link_stat(bytes("target").into())),
+        kind(host.file_link_stat(bytes("target").into()).come(&host)),
         Ok(FileKind::Directory)
     );
+}
+
+/// A removal and a walk of a tree told that their call was cut go no further: what they had not come to is where it was, and they answer nothing.
+#[test]
+fn a_walk_and_a_removal_stop_where_their_call_is_cut() {
+    let root = curios_common::test_support::Temporary::new("host", "cut-tree");
+    std::fs::create_dir_all(root.join("a/b")).expect("a tree of its own");
+    std::fs::write(root.join("a/f"), b"x").expect("a file in it");
+    let told = Told::default();
+    let cut = Awaited::new(Later::<()>::told(told.clone(), future::pending()).erased())
+        .ended(true, &mut Context::from_waker(Waker::noop()));
+    assert!(cut.is_err());
+
+    assert_eq!(tree_names(root.as_os_str(), &told), Ok(None));
+    assert_eq!(remove_tree(root.as_os_str().as_bytes(), &told), Ok(None));
+    assert!(root.join("a/b").is_dir());
+    assert!(root.join("a/f").is_file());
 }

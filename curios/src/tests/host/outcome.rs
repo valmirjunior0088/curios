@@ -214,12 +214,16 @@ impl HostFront for Stopping {
         &self.behind
     }
 
-    fn dir_list(&self, _path: Box<[u8]>, _whole: bool) -> Result<Vec<Box<[u8]>>, TreeFailure> {
-        Err(self.stopped())
+    fn dir_list(
+        &self,
+        _path: Box<[u8]>,
+        _whole: bool,
+    ) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> {
+        Later::new(future::ready(Err(self.stopped())))
     }
 
-    fn dir_remove(&self, _path: Box<[u8]>, _whole: bool) -> Result<(), TreeFailure> {
-        Err(self.stopped())
+    fn dir_remove(&self, _path: Box<[u8]>, _whole: bool) -> Later<Result<(), TreeFailure>> {
+        Later::new(future::ready(Err(self.stopped())))
     }
 }
 

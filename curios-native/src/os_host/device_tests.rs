@@ -14,6 +14,7 @@ fn the_tty_rows_on_a_descriptor_that_is_not_a_terminal_say_there_is_none() {
     let host = OsHost::with_args(vec![]);
     let handle = host
         .file_open(Box::from(*b"/dev/null"), Mode::Read)
+        .come(&host)
         .unwrap();
 
     assert_eq!(
@@ -39,7 +40,10 @@ fn cooked(fd: BorrowedFd<'_>) -> bool {
 fn a_taken_terminal_is_given_back_with_its_leave_bytes_and_its_settings() {
     let (near, name) = pseudo_terminal();
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
     let is_cooked = |host: &OsHost| host.with_fd(&far, cooked).expect("a filed descriptor");
 
     assert!(is_cooked(&host));
@@ -79,7 +83,10 @@ fn filled(host: &OsHost, far: &Handle) -> Vec<u8> {
 fn a_terminal_is_given_back_after_what_was_still_held_of_its_writes() {
     let (near, name) = pseudo_terminal();
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
     assert_eq!(
         host.tty_take(far.clone(), Box::from(*b"\x1b[?1049l")),
         Ok(())
@@ -104,7 +111,10 @@ fn a_terminal_is_given_back_after_what_was_still_held_of_its_writes() {
 fn a_terminal_that_does_not_take_its_leave_bytes_is_said_not_to_have() {
     let (_near, name) = pseudo_terminal();
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
     assert_eq!(
         host.tty_take(far.clone(), Box::from(*b"\x1b[?1049l")),
         Ok(())
@@ -129,7 +139,10 @@ fn a_taken_terminal_leaves_the_interrupt_and_the_quit_to_the_system() {
     let held = far_end(&name);
     let found = tcgetattr(&held).expect("its settings");
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
     assert_eq!(host.tty_take(far, Box::default()), Ok(()));
     let taken = tcgetattr(&held).expect("its settings");
 
@@ -156,6 +169,7 @@ fn a_terminating_signal_gives_back_every_terminal_taken() {
         let host = OsHost::with_args(vec![]);
         let far = host
             .file_open(name.into_vec().into(), Mode::ReadWrite)
+            .come(&host)
             .unwrap();
         host.tty_take(far.clone(), Box::from(*b"\x1b[?1049l"))
             .unwrap();
@@ -346,6 +360,7 @@ fn a_dropped_host_gives_back_the_last_take_first() {
     for leave in ["screen", "question"] {
         let far = host
             .file_open(name.clone().into(), Mode::ReadWrite)
+            .come(&host)
             .unwrap();
         assert_eq!(host.tty_take(far, leave.as_bytes().into()), Ok(()));
     }
@@ -366,6 +381,7 @@ fn a_terminal_taken_twice_is_given_back_by_the_last_give() {
         let mut handles = ["screen", "question"].map(|leave| {
             let far = host
                 .file_open(name.clone().into(), Mode::ReadWrite)
+                .come(&host)
                 .expect("the terminal opens");
             assert_eq!(
                 host.tty_take(far.clone(), leave.as_bytes().into()),
@@ -394,6 +410,7 @@ fn a_give_that_is_not_the_last_drops_nothing_typed() {
     let [_screen, question] = ["screen", "question"].map(|leave| {
         let far = host
             .file_open(name.clone().into(), Mode::ReadWrite)
+            .come(&host)
             .expect("the terminal opens");
         assert_eq!(host.tty_take(far.clone(), leave.as_bytes().into()), Ok(()));
 
@@ -419,7 +436,10 @@ fn a_terminal_is_given_back_as_the_run_first_found_it() {
     let (_near, name) = pseudo_terminal();
     let held = far_end(&name);
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
 
     assert_eq!(host.tty_take(far.clone(), Box::default()), Ok(()));
     assert_eq!(host.tty_give(far.clone()), Ok(()));
@@ -439,7 +459,10 @@ fn a_terminal_is_given_back_as_the_run_first_found_it() {
 fn a_take_keeps_its_terminal_to_itself() {
     let (_near, name) = pseudo_terminal();
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
     assert_eq!(host.tty_take(far, Box::default()), Ok(()));
 
     let terminals = terminals(&host.terminals);
@@ -460,7 +483,10 @@ fn a_dropped_host_gives_back_every_terminal_still_taken() {
     let (near, name) = pseudo_terminal();
     let held = far_end(&name);
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
 
     assert_eq!(host.tty_take(far, Box::from(*b"\x1b[?25h")), Ok(()));
     drop(host);
@@ -479,11 +505,13 @@ fn a_terminal_a_session_leader_opens_is_not_its_controlling_terminal() {
         rustix::process::setsid().expect("a session of its own");
         let host = OsHost::with_args(vec![]);
         assert_eq!(
-            host.file_open(CONTROLLING_TERMINAL.into(), Mode::ReadWrite),
+            host.file_open(CONTROLLING_TERMINAL.into(), Mode::ReadWrite)
+                .come(&host),
             Err(Failure::NoTerminal)
         );
         let far = host
             .file_open(name.into_vec().into(), Mode::ReadWrite)
+            .come(&host)
             .unwrap();
         let session = host
             .with_fd(&far, |fd| rustix::termios::tcgetsid(fd))
@@ -523,6 +551,7 @@ fn a_tree_is_listed_whole_with_a_link_in_it_as_itself() {
 
     let names = host
         .dir_list(dir.join("tree").as_os_str().as_bytes().into(), true)
+        .come(&host)
         .unwrap();
     let expected: Vec<Box<[u8]>> = [&b"f"[..], b"link", b"sub", b"sub/g"]
         .into_iter()
@@ -559,20 +588,23 @@ fn a_tree_that_stops_a_walk_says_at_which_entry() {
     };
 
     allow(0o000);
-    assert_eq!(host.dir_list(tree(), true), Err(refused(LOCKED)));
+    assert_eq!(
+        host.dir_list(tree(), true).come(&host),
+        Err(refused(LOCKED))
+    );
     allow(0o555);
     assert_eq!(
-        host.dir_remove(tree(), true),
+        host.dir_remove(tree(), true).come(&host),
         Err(refused(&[LOCKED, b"/kept"].concat()))
     );
     assert!(!dir.join("tree/first").exists());
     allow(0o755);
-    assert_eq!(host.dir_remove(tree(), true), Ok(()));
+    assert_eq!(host.dir_remove(tree(), true).come(&host), Ok(()));
     assert!(!dir.join("tree").exists());
 
     let gone = Failure::NotFound;
-    assert_eq!(host.dir_list(tree(), true), Err(gone.into()));
-    assert_eq!(host.dir_remove(tree(), true), Err(gone.into()));
+    assert_eq!(host.dir_list(tree(), true).come(&host), Err(gone.into()));
+    assert_eq!(host.dir_remove(tree(), true).come(&host), Err(gone.into()));
 }
 
 /// A directory its owner may read and not search is listed, and an empty one nobody may read is removed, as itself and with its tree: a listing asks leave to read alone, and a removal of what holds nothing asks none of it.
@@ -590,16 +622,19 @@ fn an_empty_directory_is_listed_and_removed_with_no_leave_to_search_it() {
 
     allow(0o400);
     assert_eq!(
-        host.dir_list(named("tree"), true),
+        host.dir_list(named("tree"), true).come(&host),
         Ok(vec![Box::from(*b"empty")])
     );
     allow(0o000);
-    assert_eq!(host.dir_remove(named("tree"), true), Ok(()));
+    assert_eq!(host.dir_remove(named("tree"), true).come(&host), Ok(()));
     assert!(!dir.join("tree").exists());
 
     std::fs::create_dir_all(&empty).expect("the same again");
     allow(0o000);
-    assert_eq!(host.dir_remove(named("tree/empty"), true), Ok(()));
+    assert_eq!(
+        host.dir_remove(named("tree/empty"), true).come(&host),
+        Ok(())
+    );
     assert!(!empty.exists());
 }
 
@@ -621,8 +656,8 @@ fn a_directory_that_cannot_go_keeps_what_it_holds() {
     let named = |name: &str| Box::from(dir.join(name).as_os_str().as_bytes());
 
     allow(0o555);
-    let alone = host.dir_remove(named("tree/shut/full"), true);
-    let beneath = host.dir_remove(named("tree"), true);
+    let alone = host.dir_remove(named("tree/shut/full"), true).come(&host);
+    let beneath = host.dir_remove(named("tree"), true).come(&host);
     let kept = shut.join("full/kept").exists();
     allow(0o755);
 
@@ -635,7 +670,7 @@ fn a_directory_that_cannot_go_keeps_what_it_holds() {
         })
     );
     assert!(kept);
-    assert_eq!(host.dir_remove(named("tree"), true), Ok(()));
+    assert_eq!(host.dir_remove(named("tree"), true).come(&host), Ok(()));
 }
 
 /// A removal refused for any reason but a full directory's is told that reason, and nothing is walked: a path through two links that lead to each other names no tree, and is not said to be no directory.
@@ -649,7 +684,8 @@ fn a_removal_refused_for_another_reason_says_which() {
     }
 
     assert_eq!(
-        host.dir_remove(Box::from(dir.join("one/tree").as_os_str().as_bytes()), true),
+        host.dir_remove(Box::from(dir.join("one/tree").as_os_str().as_bytes()), true)
+            .come(&host),
         Err(Failure::LinksInACircle.into())
     );
 }
@@ -665,7 +701,8 @@ fn a_directory_named_by_dots_is_not_removed() {
     for name in ["tree/.", "tree/./", "tree/empty/.", "tree/empty/.."] {
         for whole in [false, true] {
             assert_eq!(
-                host.dir_remove(Box::from(dir.join(name).as_os_str().as_bytes()), whole),
+                host.dir_remove(Box::from(dir.join(name).as_os_str().as_bytes()), whole)
+                    .come(&host),
                 Err(Failure::UnnamedDirectory.into()),
                 "{name}"
             );
@@ -700,6 +737,7 @@ fn an_entry_gone_meanwhile_stops_a_listing_and_no_removal() {
         let walked = walk_tree(
             root,
             passes_gone,
+            &Told::default(),
             |_, entry, _| {
                 if entry.name == b"a" {
                     std::fs::remove_dir(dir.join("b")).expect("removed by another");
@@ -711,7 +749,11 @@ fn an_entry_gone_meanwhile_stops_a_listing_and_no_removal() {
             |_, _| Ok(()),
         );
 
-        assert_eq!(walked, answered, "passes over what is gone: {passes_gone}");
+        assert_eq!(
+            walked,
+            answered.map(Some),
+            "passes over what is gone: {passes_gone}"
+        );
         let expected: &[&[u8]] = match passes_gone {
             true => &[b"a", b"b", b"c"],
             false => &[b"a", b"b"],
@@ -730,7 +772,7 @@ fn a_removal_handed_a_link_removes_the_link_and_follows_it_by_no_spelling() {
     unix::fs::symlink("outside", dir.join("link")).expect("a link to it");
     let remove = |name: &str| {
         let path = [dir.as_os_str().as_bytes(), b"/", name.as_bytes()].concat();
-        host.dir_remove(path.into(), true)
+        host.dir_remove(path.into(), true).come(&host)
     };
     let refused = || Err(Failure::NotDirectory.into());
 
@@ -765,12 +807,14 @@ fn open_takes_a_listed_name_back_as_the_bytes_it_was_given() {
 
     let names = host
         .dir_list(dir.as_os_str().as_bytes().into(), false)
+        .come(&host)
         .unwrap();
     assert_eq!(names, vec![Box::<[u8]>::from(name)]);
 
     let path = dir.join(std::ffi::OsStr::from_bytes(&names[0]));
     let handle = host
         .file_open(path.into_os_string().into_vec().into(), Mode::Read)
+        .come(&host)
         .unwrap();
     assert_eq!(
         host.handle_read(handle.clone(), 8),
@@ -923,6 +967,7 @@ fn a_control_on_a_handle_that_is_not_a_port_is_not_found() {
     let host = OsHost::with_args(vec![]);
     let file = host
         .file_open(Box::from(*b"/dev/null"), Mode::Read)
+        .come(&host)
         .unwrap();
 
     for handle in [file, Handle::Stdin] {
@@ -940,7 +985,10 @@ fn a_control_on_a_handle_that_is_not_a_port_is_not_found() {
 fn a_taken_terminal_is_kept_until_it_is_given_back() {
     let (_near, name) = pseudo_terminal();
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    let far = host
+        .file_open(name.into(), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
     let Handle::Held(resource) = &far else {
         panic!("an open answers a resource");
     };

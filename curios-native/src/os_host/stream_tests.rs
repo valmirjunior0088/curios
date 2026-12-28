@@ -199,6 +199,7 @@ fn a_request_for_nothing_checks_the_handle_and_moves_nothing() {
     let host = OsHost::with_args(vec![]);
     let null = host
         .file_open(Box::from(*b"/dev/null"), Mode::Read)
+        .come(&host)
         .unwrap();
     let unknown = Handle::Held(Arc::new(()));
 
@@ -226,6 +227,7 @@ fn a_request_for_nothing_is_held_to_the_streams_direction() {
     for path in [path, b"/dev/null".to_vec()] {
         let reading = host
             .file_open(path.clone().into(), Mode::Read)
+            .come(&host)
             .expect("the file is there");
         for bytes in [&b""[..], b"x"] {
             assert_eq!(
@@ -236,6 +238,7 @@ fn a_request_for_nothing_is_held_to_the_streams_direction() {
         }
         let writing = host
             .file_open(path.into(), Mode::Write)
+            .come(&host)
             .expect("the file is there");
         for count in [0, 1] {
             assert_eq!(
@@ -265,6 +268,7 @@ fn a_read_takes_at_most_its_cap() {
 
     let file = host
         .file_open(path.into_os_string().into_vec().into(), Mode::Read)
+        .come(&host)
         .unwrap();
     let read = host.handle_read(file.clone(), u64::MAX).unwrap().unwrap();
 
@@ -304,6 +308,7 @@ fn a_write_takes_the_whole_of_its_message() {
 
     let file = host
         .file_open(path.clone().into_os_string().into_vec().into(), Mode::Write)
+        .come(&host)
         .unwrap();
 
     assert_eq!(
@@ -381,7 +386,10 @@ fn a_fifo_opened_to_read_waits_for_a_writer() {
     std::fs::create_dir(&dir).expect("a fresh temporary directory");
     let path = fifo(&dir);
 
-    let reader = host.file_open(path.clone().into(), Mode::Read).unwrap();
+    let reader = host
+        .file_open(path.clone().into(), Mode::Read)
+        .come(&host)
+        .unwrap();
     assert_eq!(
         host.handle_read(reader.clone(), 8),
         Err(Failure::WouldBlock)
@@ -416,7 +424,7 @@ fn a_fifo_opened_to_write_with_no_reader_is_refused() {
     std::fs::create_dir(&dir).expect("a fresh temporary directory");
 
     assert_eq!(
-        host.file_open(fifo(&dir).into(), Mode::Write),
+        host.file_open(fifo(&dir).into(), Mode::Write).come(&host),
         Err(Failure::Other(ENXIO))
     );
 }
@@ -427,9 +435,11 @@ fn the_null_device_reads_its_end_and_takes_every_write() {
     let host = OsHost::with_args(vec![]);
     let reader = host
         .file_open(Box::from(*b"/dev/null"), Mode::Read)
+        .come(&host)
         .unwrap();
     let writer = host
         .file_open(Box::from(*b"/dev/null"), Mode::Write)
+        .come(&host)
         .unwrap();
 
     assert_eq!(host.handle_read(reader.clone(), 8), Ok(None));
@@ -574,6 +584,7 @@ fn a_closed_handle_names_nothing() {
     let host = OsHost::with_args(vec![]);
     let null = host
         .file_open(Box::from(*b"/dev/null"), Mode::ReadWrite)
+        .come(&host)
         .unwrap();
     assert_eq!(host.handle_write(null.clone(), Box::from(*b"x")), Ok(()));
 

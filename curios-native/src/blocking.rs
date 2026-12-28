@@ -7,13 +7,13 @@
 //! **Where the system refuses a pool its last thread, the work queued for one is refused, never run on the thread that asked.** That thread is the host's, which never waits on a peer, as the crate's `README.md` decides, and nothing else would ever take the work; so each piece answers the system's error, which its row answers in its failure lane, and an embedder's work, whose row may have none, ends the run with.
 
 use {
-    curios_abi::Later,
+    curios_abi::{Later, Told},
     std::{
         collections::VecDeque,
         io, mem,
         panic::{self, AssertUnwindSafe},
         pin::Pin,
-        sync::{Arc, Condvar, Mutex},
+        sync::{Arc, Condvar, Mutex, MutexGuard},
         task::{Context, Poll, Waker},
         thread,
         time::Duration,
@@ -23,6 +23,9 @@ use {
 /// The most threads that run at once what a cut leaves running: past it, such work waits for a thread to come free.
 const LEFT_THREADS: usize = 64;
 
+/// Why the lock of a pool's state is never poisoned.
+const HELD: &str = "no thread panics while it holds the pool's state";
+
 /// How long a thread waits for work before it ends.
 const KEEP_ALIVE: Duration = Duration::from_secs(10);
 
@@ -31,6 +34,17 @@ pub fn worked<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Later<io::Result<T>> {
     Later::worked(WORKED.start(work))
+}
+
+/// [`worked`] for work that asks whether its call was cut, and comes to nothing where it stops short for that.
+pub fn worked_until<T: Send + 'static>(
+    work: impl FnOnce(&Told) -> Option<T> + Send + 'static,
+) -> Later<io::Result<T>> {
+    let told = Told::default();
+    let asked = told.clone();
+    let answer = WORKED.start(move || work(&asked));
+
+    Later::told(told, async move { answer.await.transpose() })
 }
 
 /// [`worked`] for work that may never return, whose cut leaves it running, its answer unread: one of at most [`LEFT_THREADS`] at once.
@@ -48,17 +62,12 @@ fn handed<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> (Job,
 
     let job: Job = Box::new(move |thread: io::Result<()>| {
         let value = thread.map(|()| panic::catch_unwind(AssertUnwindSafe(work)));
-        let waker = {
-            let mut outcome = delivered
-                .lock()
-                .expect("no thread panics while it holds a piece of work's outcome");
-            outcome.value = Some(value);
-            outcome.waker.take()
-        };
+        let mut outcome = delivered
+            .lock()
+            .expect("no thread panics while it holds a piece of work's outcome");
+        outcome.value = Some(value);
 
-        if let Some(waker) = waker {
-            waker.wake();
-        }
+        outcome.waker.take()
     });
 
     (job, Blocking(outcome))
@@ -99,8 +108,8 @@ impl<T> Future for Blocking<T> {
     }
 }
 
-/// One piece of work a thread of the pool runs, handed `Ok` by the thread that runs it, or the error that left the pool no thread to run it on.
-type Job = Box<dyn FnOnce(io::Result<()>) + Send>;
+/// One piece of work a thread of the pool runs, handed `Ok` by the thread that runs it, or the error that left the pool no thread to run it on. It answers the waker of whoever waits for it, for whoever ran it to wake.
+type Job = Box<dyn FnOnce(io::Result<()>) -> Option<Waker> + Send>;
 
 /// Threads, and the work waiting for one.
 struct Pool {
@@ -164,10 +173,7 @@ impl Pool {
 
     /// Queue `job`, and answer whether a thread is to be started for it, counted among the pool's already: none where an idle one takes it or the pool is at its bound.
     fn queued(&self, job: Job) -> bool {
-        let mut state = self
-            .state
-            .lock()
-            .expect("no thread panics while it holds the pool's state");
+        let mut state = self.held();
         state.queue.push_back(job);
 
         if state.queue.len() <= state.idle {
@@ -186,10 +192,7 @@ impl Pool {
     /// Give up the thread [`queued`](Self::queued) counted, which the system refused with `error`, and where the pool has no other, refuse every job queued with that error: no thread would ever take them, and the thread that asked never waits on one.
     fn refused(&self, error: &io::Error) {
         let stranded = {
-            let mut state = self
-                .state
-                .lock()
-                .expect("no thread panics while it holds the pool's state");
+            let mut state = self.held();
             state.threads -= 1;
 
             if state.threads > 0 {
@@ -199,41 +202,55 @@ impl Pool {
         };
 
         for job in stranded {
-            job(Err(again(error)));
+            if let Some(waker) = job(Err(again(error))) {
+                waker.wake();
+            }
         }
     }
 
-    /// A thread's life: run the work it is handed until it has waited [`KEEP_ALIVE`] for none.
+    /// A thread's life: run the work it is handed until it has waited [`KEEP_ALIVE`] for none. It is idle again before it wakes whoever waited for its work, so work asked for on hearing of it finds this thread, and none is started beside it.
     fn serve(&self) {
+        let mut waiting: Option<Waker> = None;
+
         loop {
-            let job = {
-                let mut state = self
-                    .state
-                    .lock()
-                    .expect("no thread panics while it holds the pool's state");
+            self.held().idle += 1;
+            if let Some(waker) = waiting.take() {
+                waker.wake();
+            }
 
-                loop {
-                    if let Some(job) = state.queue.pop_front() {
-                        break job;
-                    }
-
-                    state.idle += 1;
-                    let (waited, timeout) = self
-                        .arrived
-                        .wait_timeout(state, KEEP_ALIVE)
-                        .expect("no thread panics while it holds the pool's state");
-                    state = waited;
-                    state.idle -= 1;
-
-                    if timeout.timed_out() && state.queue.is_empty() {
-                        state.threads -= 1;
-                        return;
-                    }
-                }
+            let Some(job) = self.taken() else {
+                return;
             };
-
-            job(Ok(()));
+            waiting = job(Ok(()));
         }
+    }
+
+    /// The next piece of work for a thread that is idle, idle no longer, or none where it has waited [`KEEP_ALIVE`] for one, the thread then counted among the pool's no more.
+    fn taken(&self) -> Option<Job> {
+        let mut state = self.held();
+
+        loop {
+            if let Some(job) = state.queue.pop_front() {
+                state.idle -= 1;
+
+                return Some(job);
+            }
+
+            let (waited, timeout) = self.arrived.wait_timeout(state, KEEP_ALIVE).expect(HELD);
+            state = waited;
+
+            if timeout.timed_out() && state.queue.is_empty() {
+                state.idle -= 1;
+                state.threads -= 1;
+
+                return None;
+            }
+        }
+    }
+
+    /// The pool's state, locked.
+    fn held(&self) -> MutexGuard<'_, State> {
+        self.state.lock().expect(HELD)
     }
 }
 

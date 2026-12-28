@@ -13,9 +13,8 @@ pub struct Tty: Type {
 
 --- The controlling terminal, opened to read and write into `s`, which closes it when it ends: the terminal whatever the standard streams are, so a program reading data from standard input and writing its answer to standard output still meets its user. A process outside any session has none, and is refused with `no_terminal`.
 pub let open(s: Io/Scope) -> Io/Try(Io/Error, Tty) =>
-    let h = Handle/open(Str/to_bytes("/dev/tty"), File/Mode/read_write())!;
-    let closing = Io/defer(s, Io/close(h))!;
-    Io/Try/pure(Tty { handle = h, closing = closing });
+    let opened = Handle/open(s, Str/to_bytes("/dev/tty"), File/Mode/read_write())!;
+    Io/Try/pure(Tty { handle = opened.handle, closing = opened.closing });
 
 --- Close `t` before its scope ends: the release its scope holds for it, run now.
 satisfy Io/Close(Tty) {

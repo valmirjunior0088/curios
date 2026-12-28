@@ -180,8 +180,14 @@ fn a_stream_is_open_the_ways_its_host_opened_it() {
     const EBADF: Result<(), Failure> = Err(Failure::Other(9));
 
     let (host, _io) = MockHost::builder().files([("r", "text")]).build();
-    let reading = host.file_open(Box::from(*b"r"), Mode::Read).unwrap();
-    let writing = host.file_open(Box::from(*b"w"), Mode::Write).unwrap();
+    let reading = host
+        .file_open(Box::from(*b"r"), Mode::Read)
+        .come(&host)
+        .unwrap();
+    let writing = host
+        .file_open(Box::from(*b"w"), Mode::Write)
+        .come(&host)
+        .unwrap();
 
     assert_eq!(host.handle_read(Handle::Stdout, 8).map(|_| ()), EBADF);
     assert_eq!(

@@ -8,6 +8,7 @@ use {
 /// The controlling terminal a scripted host answers at `/dev/tty`.
 fn terminal(host: &MockHost) -> Handle {
     host.file_open(CONTROLLING_TERMINAL.to_vec().into(), Mode::ReadWrite)
+        .come(host)
         .expect("a scripted terminal")
 }
 
@@ -45,7 +46,8 @@ fn a_fixed_terminal_size_repeats_and_an_empty_script_has_no_terminal() {
 
     let (host, io) = MockHost::builder().tty_size(20, 5).tty_sizes([]).build();
     assert_eq!(
-        host.file_open(CONTROLLING_TERMINAL.to_vec().into(), Mode::ReadWrite),
+        host.file_open(CONTROLLING_TERMINAL.to_vec().into(), Mode::ReadWrite)
+            .come(&host),
         Err(Failure::NoTerminal)
     );
     assert_eq!(host.tty_size(Handle::Stdin), Err(Failure::NoTerminal));
@@ -172,7 +174,10 @@ fn a_serial_drain_is_over_once_looked_at() {
     assert_eq!(come(&host, host.serial_drain(port)), Ok(()));
     assert_eq!(io.serial_drains(), [b"/dev/ttyUSB0".to_vec()]);
 
-    let file = host.file_open(Box::from(*b"f"), Mode::Write).unwrap();
+    let file = host
+        .file_open(Box::from(*b"f"), Mode::Write)
+        .come(&host)
+        .unwrap();
     assert_eq!(come(&host, host.serial_drain(file)), Err(Failure::NotFound));
     assert_eq!(
         come(&host, host.serial_drain(Handle::Stdin)),
@@ -184,7 +189,10 @@ fn a_serial_drain_is_over_once_looked_at() {
 #[test]
 fn a_control_on_a_handle_that_is_not_a_port_is_not_found() {
     let (host, io) = MockHost::builder().build();
-    let file = host.file_open(Box::from(*b"f"), Mode::Write).unwrap();
+    let file = host
+        .file_open(Box::from(*b"f"), Mode::Write)
+        .come(&host)
+        .unwrap();
 
     for handle in [file, Handle::Stdin] {
         assert_eq!(
@@ -202,6 +210,7 @@ fn giving_back_what_was_never_taken_succeeds() {
     let (host, io) = MockHost::builder().files([("f", "x")]).build();
     let file = host
         .file_open(Box::from(*b"f"), Mode::Read)
+        .come(&host)
         .expect("a seeded file opens");
 
     assert_eq!(host.tty_give(Handle::Stdin), Ok(()));

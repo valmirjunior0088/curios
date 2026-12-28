@@ -1,5 +1,5 @@
 use /std/{Bytes, Bool, Str, Path, Io, fs}
-use /std/internal/{Handle, naming, read_to_end, temporary_path}
+use /std/internal/{Handle, naming, read_to_end, temporary_path, uncut}
 use /std/Bool/{Holds}
 
 --- A file opened to read and to write.
@@ -46,17 +46,16 @@ pub let Opened(mode: Mode) -> Type =>
 
 --- The file at `path`, opened in `mode` into `s`, which closes it when it ends.
 pub let open(s: Io/Scope, path: Path, mode: Mode) -> Io/Try(Io/Error, Opened(mode)) =>
-    let h = naming(Io/Error/path(path), Handle/open(Path/to_bytes(path), mode))!;
-    let closing = Io/defer(s, Io/close(h))!;
+    let opened = naming(Io/Error/path(path), Handle/open(s, Path/to_bytes(path), mode))!;
     match mode
-    | read() => Io/Try/pure(Source { handle = h, closing = closing })
+    | read() => Io/Try/pure(Source { handle = opened.handle, closing = opened.closing })
     | write() | append() | create() | create_private() =>
-        Io/Try/pure(Sink { handle = h, closing = closing })
-    | read_write() => Io/Try/pure(File { handle = h, closing = closing })
+        Io/Try/pure(Sink { handle = opened.handle, closing = opened.closing })
+    | read_write() => Io/Try/pure(File { handle = opened.handle, closing = opened.closing })
     end;
 
---- A new empty file under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, opened to write into `s`, which closes and removes it when it ends, and readable by its owner alone: its path beside it. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `fs/remove_file`, and the scope then finds nothing there. A name another file holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.NamedTemporaryFile` and Go's `os.CreateTemp`, which open theirs to read as well; what this one holds is read back by its path.
-pub let temp(
+-- A file no other holds the name of, made at a name drawn until one is free, and its close and its removal deferred to `s`.
+let made(
     s: Io/Scope,
     prefix: Str,
     @plain: Holds(Bool/not(Str/contains(prefix, "/"))),
@@ -67,9 +66,17 @@ pub let temp(
     | success(file) =>
         let _ = Io/defer(s, closed_and_removed(file, path))!;
         Io/Try/pure((path = path, file = file))
-    | failure(Io/Error { why = already_exists() }) => temp(s, prefix)
+    | failure(Io/Error { why = already_exists() }) => made(s, prefix)
     | failure(failed) => Io/Try/raise(failed)
     end;
+
+--- A new empty file under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, opened to write into `s`, which closes and removes it when it ends, and readable by its owner alone: its path beside it. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `fs/remove_file`, and the scope then finds nothing there. A name another file holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.NamedTemporaryFile` and Go's `os.CreateTemp`, which open theirs to read as well; what this one holds is read back by its path.
+pub let temp(
+    s: Io/Scope,
+    prefix: Str,
+    @plain: Holds(Bool/not(Str/contains(prefix, "/"))),
+) -> Io/Try(Io/Error, {path: Path, file: Sink}) =>
+    uncut(made(s, prefix));
 
 -- `file` closed and the file at `path` removed, a failure to remove it dropped: what a temporary file's scope does as it ends, whether or not the program moved or removed it first.
 let closed_and_removed(file: Sink, path: Path) -> Io({}) =>

@@ -1,7 +1,7 @@
 use /std/{Nat, Int, Bool, Bytes, List, Option, Path, Str, Io, Show}
 use /std/ops/{Eql}
 use /std/time/{Timestamp}
-use /std/internal/{Status, naming, temporary_path}
+use /std/internal/{Status, naming, temporary_path, uncut}
 use /std/Bool/{Holds}
 
 --- What is at a path.
@@ -146,8 +146,8 @@ let removed(path: Path) -> Io({}) =>
     let _ = Io/Try/run(remove_all(path))!;
     Io/pure(());
 
---- A new empty directory under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, which `s` removes with all it holds when it ends, and its owner's alone. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `remove_all`, and the scope then finds nothing there. A name something holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.mkdtemp` and Go's `os.MkdirTemp`.
-pub let temp_dir(
+-- A directory no other holds the name of, made at a name drawn until one is free, and its removal deferred to `s`.
+let made(
     s: Io/Scope,
     prefix: Str,
     @plain: Holds(Bool/not(Str/contains(prefix, "/"))),
@@ -159,9 +159,17 @@ pub let temp_dir(
     | success(()) =>
         let _ = Io/defer(s, removed(path))!;
         Io/Try/pure(path)
-    | failure(Io/Error { why = already_exists() }) => temp_dir(s, prefix)
+    | failure(Io/Error { why = already_exists() }) => made(s, prefix)
     | failure(failed) => Io/Try/raise(failed)
     end;
+
+--- A new empty directory under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, which `s` removes with all it holds when it ends, and its owner's alone. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `remove_all`, and the scope then finds nothing there. A name something holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.mkdtemp` and Go's `os.MkdirTemp`.
+pub let temp_dir(
+    s: Io/Scope,
+    prefix: Str,
+    @plain: Holds(Bool/not(Str/contains(prefix, "/"))),
+) -> Io/Try(Io/Error, Path) =>
+    uncut(made(s, prefix));
 
 --- Remove what is at this path where the flag is set, a directory with everything it holds, and only an empty directory where it is not: `ok`, or the status of the failure beside the entry beneath the directory it was met at, where it was at one.
 foreign dir_remove(Bytes, Bool) -> {status: Nat, entry: Option(Bytes)};
@@ -212,7 +220,7 @@ pub let create_dir_all(path: Path) -> Io/Try(Io/Error, {}) =>
     | (failure(failed), _) => Io/Try/raise(failed)
     end;
 
---- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. A symbolic link is listed and never followed, so a walk ends however the links point: the host lists each directory from the one it opened it in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk, and names the entry it was met at.
+--- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. A symbolic link is listed and never followed, so a walk ends however the links point: the host lists each directory from the one it opened it in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk, and names the entry it was met at; a cut ends it at the entry it is at.
 pub let walk(path: Path) -> Io/Try(Io/Error, List(Path)) =>
     let reply = dir_list(Path/to_bytes(path), true)!;
     let () = walked(path, reply.status, reply.entry)!;
@@ -220,7 +228,7 @@ pub let walk(path: Path) -> Io/Try(Io/Error, List(Path)) =>
 
 --- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere, and `link/`, by which a system means the directory the link leads to, is `not_directory()` and removes nothing. `/`, `.` and `..`, and a path that ends in either, are `unnamed_directory()`, as POSIX has `rm` refuse them.
 ---
---- A directory the system will not let go, whatever it holds, is refused with all of that still there: one in a directory that may not be written, another's in a shared one such as `/tmp`, and one a disk is mounted on. The first failure ends the removal and names the entry it was met at, and what was removed before it stays so.
+--- A directory the system will not let go, whatever it holds, is refused with all of that still there: one in a directory that may not be written, another's in a shared one such as `/tmp`, and one a disk is mounted on. The first failure ends the removal and names the entry it was met at, and a cut ends it at the entry it is at; what was removed before either stays so.
 pub let remove_all(path: Path) -> Io/Try(Io/Error, {}) =>
     let reply = dir_remove(Path/to_bytes(path), true)!;
     walked(path, reply.status, reply.entry);

@@ -8,7 +8,7 @@
 //!
 //! Every row returns. `proc_exit`'s reply is an [`ExitAsked`], which crosses nothing back: the run keeps its code and ends with it where the program next waits, past the cancel of what it waits in, so a host never ends the instance in the middle of a call.
 //!
-//! A row whose reply is a [`Later`] is answered later: the host's method hands back the reply to come, which the host files ([`HostOps::later`]) while the call suspends on it. It crosses as the reply inside does, since every row that returns carries the lane a call answered later travels in, so the table states only that the host's answer takes its time. `dns_lookup` and `serial_drain` are such rows, each a blocking wait run off the host's thread.
+//! A row whose reply is a [`Later`] is answered later: the host's method hands back the reply to come, which the host files ([`HostOps::later`]) while the call suspends on it. It crosses as the reply inside does, since every row that returns carries the lane a call answered later travels in, so the table states only that the host's answer takes its time. Every row that names a path is one, and so are `dns_lookup` and `serial_drain`: each is a blocking call run off the host's thread, since nothing says ahead of it whether it will wait.
 //!
 //! **A row is a `foreign` declaration of the standard library.** `module` names the `/std` module that declares it, by the host's own method name, so `handle_read` in `internal/Handle` is `/std/internal/Handle/handle_read` ([`HostOp::declared`]): the name a program imports, and the name a host answers. It is a clause of the row rather than a lookup beside the table, so a new row cannot go without one, and `curios-prelude`'s `the_library_declares_every_row_a_host_answers` holds the library's declarations to the table, by name and by signature, in both directions. No program names a row any other way: what a term carries is the declaration ([`ForeignFunction`](super::ForeignFunction)), as it carries a package's.
 
@@ -41,8 +41,8 @@ macro_rules! for_each_host_op {
             /// End `h`'s sending half and leave its receiving half as it is: the peer reads the end of the stream, and `h` still reads what the peer sends. What the host still holds of `h`'s writes is handed on first, as `handle_flush` hands it on, answering `WouldBlock` until it is. A connected socket then shuts down its write side. A TLS stream makes its handshake where it has not, and sends its closure alert first — queued once, answering `WouldBlock` until `rustls` holds none of it, a watch of the handle for writing ready meanwhile — and shuts the socket's write side down after. Standard output and standard error read nothing, so each is ended by being closed, as `handle_close` closes it, and answers `Closed` from then on; where the system will not let go of it, the failure is answered and the stream is as it was. It is how a stream tells its peer it has finished before `handle_close`, which tells it nothing and resets a connection that holds unread bytes. `NotFound` for an unknown handle and for a kind with no sending half of its own to end: standard input, a file, a listener, a pipe to a child, a serial port.
             HandleFinish: fn handle_finish(h: Handle) -> Result<(), Failure> { module: internal/Handle }
 
-            /// Open the file at `path` in `mode`, succeeding with its handle. A regular file or a directory is read and written synchronously, since the disk answers it; anything else — a FIFO, a device — is opened without waiting for a peer and served as a stream is, a read or a write that cannot progress answering `WouldBlock`. A FIFO opened to read reads nothing, rather than its end, until a writer has opened it; one opened to write with no reader fails with `ENXIO` through the errno lane, as the system reports it. `/dev/tty`, opened by a process with no controlling terminal, fails `NoTerminal`.
-            FileOpen: fn file_open(path: Box<[u8]>, mode: Mode) -> Result<Handle, Failure> { module: internal/Handle, yields: handle }
+            /// Open the file at `path` in `mode`, answered later, since the disk or whoever serves it may take its time, succeeding with its handle. A regular file or a directory is read and written synchronously, since the disk answers it; anything else — a FIFO, a device — is opened without waiting for a peer and served as a stream is, a read or a write that cannot progress answering `WouldBlock`. A FIFO opened to read reads nothing, rather than its end, until a writer has opened it; one opened to write with no reader fails with `ENXIO` through the errno lane, as the system reports it. `/dev/tty`, opened by a process with no controlling terminal, fails `NoTerminal`.
+            FileOpen: fn file_open(path: Box<[u8]>, mode: Mode) -> Later<Result<Handle, Failure>> { module: internal/Handle, yields: handle }
 
             /// Look up `host`:`port`, answered later: every address the resolver found, none included, in the order to try them, IPv6 and IPv4 in turn from the one it puts first, each an opaque blob in the host's private encoding, which the guest only hands back to `socket_open`/`socket_connect`/`socket_listen`. The blocking resolution runs off the host's thread, and the call suspends while it does. A name the resolver finds nothing for, no such name or no address, is `NotFound`; a lookup the resolver could not make, one that could not be reached among them, is `LookupFailed`; and one that failed otherwise is the errno the system gave, or `Unnumbered` where it gave none. A `host` that is not UTF-8 names nothing a resolver can find and is `NotFound`, one that holds a NUL is `ZeroByte`, and a `port` past 65535 is `EINVAL`, each before any lookup starts.
             DnsLookup: fn dns_lookup(host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> { module: tcp/resolve, yields: addresses }
@@ -126,25 +126,25 @@ macro_rules! for_each_host_op {
             SerialList: fn serial_list() -> Result<Vec<Box<[u8]>>, Failure> { module: Serial, yields: paths }
 
             /// What is at `path`, following symbolic links. `kind` is a `FileKindCodes` tag, `size` the size in bytes, and `mtime_secs` and `mtime_nanos` the modification time as `clock_wall` reads the clock, a moment before 1970 as itself. A dangling link reports the `SYMLINK` kind with what the link itself holds. A time a signed 64-bit count of seconds cannot carry fails with `EOVERFLOW`, as `stat(2)` does, and a platform that keeps no modification time fails as it reports.
-            FileStat: fn file_stat(path: Box<[u8]>) -> Result<FileStat, Failure> { module: fs }
+            FileStat: fn file_stat(path: Box<[u8]>) -> Later<Result<FileStat, Failure>> { module: fs }
 
             /// What is at `path` itself, as `file_stat` answers but never following a symbolic link: a link is the `SYMLINK` kind with what the link holds, as `lstat(2)` reports it, so a walk of a tree can list a link without descending through it.
-            FileLinkStat: fn file_link_stat(path: Box<[u8]>) -> Result<FileStat, Failure> { module: fs }
+            FileLinkStat: fn file_link_stat(path: Box<[u8]>) -> Later<Result<FileStat, Failure>> { module: fs }
 
             /// Remove the file at `path`. `IsDirectory` on a directory.
-            FileRemove: fn file_remove(path: Box<[u8]>) -> Result<(), Failure> { module: fs }
+            FileRemove: fn file_remove(path: Box<[u8]>) -> Later<Result<(), Failure>> { module: fs }
 
             /// Rename `from` to `to`, file or directory, replacing an existing `to` as `rename(2)` does.
-            FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> Result<(), Failure> { module: fs }
+            FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> Later<Result<(), Failure>> { module: fs }
 
             /// The names in directory `path`, as the bytes the directory holds — no `.` or `..`, sorted so two listings agree; or, where `whole`, every path beneath it, relative to it: a directory before what it holds and each directory's names sorted, each directory opened from the one it was found in and a symbolic link listed as itself, so nothing a link names is listed. `NotDirectory` on a file. The first failure ends the listing, and one met at an entry beneath `path`, a directory another process removed meanwhile among them, crosses that entry as this row names one.
-            DirList: fn dir_list(path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, TreeFailure> { module: fs, yields: names }
+            DirList: fn dir_list(path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> { module: fs, yields: names }
 
             /// Create the directory at `path`, its owner's alone where `private`, as a temporary directory is, and with every permission the umask leaves otherwise; its parent must exist. `AlreadyExists` when anything is there.
-            DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> Result<(), Failure> { module: fs }
+            DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> Later<Result<(), Failure>> { module: fs }
 
             /// Remove the empty directory at `path`; or, where `whole`, what is at `path`: a directory with everything it holds, each entry removed from the directory it was found in, and a file or a symbolic link as itself, so nothing a link names is removed. `UnnamedDirectory` where the last name of `path` is `.` or `..`, or where it has none, being the root. `NotEmpty` when it has entries and is not removed whole, and `NotDirectory` on a file or a link that is not, or that is written with a slash at its end. A directory the system says cannot go whatever it holds, since its own directory may not be written or a disk is mounted on it, is refused before any of it is removed. The first failure ends the removal, what was removed before it staying so, and one met at an entry beneath `path` crosses that entry as `dir_list` names one; an entry another process removed meanwhile is gone, which is what was asked.
-            DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> Result<(), TreeFailure> { module: fs }
+            DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> Later<Result<(), TreeFailure>> { module: fs }
 
             /// The process's working directory, as bytes. A browser has no such directory, so its host denies it.
             ProcCwd: fn proc_cwd() -> Result<Box<[u8]>, Failure> { module: Proc, yields: path }

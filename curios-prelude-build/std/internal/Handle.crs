@@ -7,7 +7,7 @@ pub use Interest/{let Interest}
 
 use /std/{Bytes, Nat, List, Option, Result, Io}
 use /std/File/{Mode}
-use /std/internal/{Status, Waiting, suspend_on, until}
+use /std/internal/{Status, Waiting, suspend_on, uncut, until}
 use /std/Bool/{Holds}
 
 --- Open the file at this path in the mode this `/sys/open_mode` code names: `ok` beside its handle, or the status of the failure.
@@ -24,18 +24,31 @@ let mode_code(mode: Mode) -> Nat =>
     | create_private() => /sys/open_mode/create_private
     end;
 
---- The handle the file at `path` opens to in `mode`: what a file and a terminal are each opened through.
-pub let open(path: Bytes, mode: Mode) -> Io/Try(Io/Error, Handle) =>
-    let reply = file_open(path, mode_code(mode))!;
-    let () = Status/succeeded(reply.status)!;
-    Io/Try/pure(reply.handle);
-
 foreign handle_close(Handle) -> {};
 
 --- Close `h`. Closing a handle that names nothing does nothing.
 satisfy Io/Close(Handle) {
     close(h) => handle_close(h),
 }
+
+-- The file at `path` opened in `mode`, and its close deferred to `s`.
+let opened(
+    s: Io/Scope,
+    path: Bytes,
+    mode: Mode,
+) -> Io/Try(Io/Error, {handle: Handle, closing: Io/Release}) =>
+    let reply = file_open(path, mode_code(mode))!;
+    let () = Status/succeeded(reply.status)!;
+    let closing = Io/defer(s, handle_close(reply.handle))!;
+    Io/Try/pure((handle = reply.handle, closing = closing));
+
+--- The file at `path`, opened in `mode` into `s`: its handle, and the release `s` closes it by. An open that has begun is waited for where it is cut, so a handle is never open and nobody's. What a file and a terminal are each opened through.
+pub let open(
+    s: Io/Scope,
+    path: Bytes,
+    mode: Mode,
+) -> Io/Try(Io/Error, {handle: Handle, closing: Io/Release}) =>
+    uncut(opened(s, path, mode));
 
 --- A handle ready once the handle is ready to read where the first flag asks, to write where the second does, or has failed or hung up. Closing it leaves the handle it watches as it is.
 foreign handle_watch(Handle, Bool, Bool) -> Handle;

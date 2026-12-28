@@ -286,3 +286,36 @@ fn nothing_is_found_beneath_a_file() {
         b"false false false data/a.txt/x: it is not a directory"
     );
 }
+
+/// Each operation on a path waits off the thread the program runs on, so what waits beside it runs first, whatever the disk takes: the branch beside each writes its mark before the operation has answered.
+#[test]
+fn what_waits_beside_an_operation_on_a_path_runs_meanwhile() {
+    for operation in [
+        r#"File/read_all(Path/of_str("data/a.txt"))"#,
+        r#"fs/stat(Path/of_str("data/a.txt"))"#,
+        r#"fs/lstat(Path/of_str("data/a.txt"))"#,
+        r#"fs/list(Path/of_str("data"))"#,
+        r#"fs/walk(Path/of_str("data"))"#,
+        r#"fs/create_dir(Path/of_str("data/new"))"#,
+        r#"fs/rename(Path/of_str("data/a.txt"), Path/of_str("data/c.txt"))"#,
+        r#"fs/remove_file(Path/of_str("data/a.txt"))"#,
+        r#"fs/remove_all(Path/of_str("data"))"#,
+    ] {
+        let (host, io) = seeded();
+        let source = fill!(
+            r#"
+            use /std/{Io, Path, File, fs, print}
+            let operation() -> Io({}) =>
+                let done = Io/Try/run(${operation})!;
+                print(match done | success(_) => "done" | failure(_) => "failed" end);
+            let program() -> Io({}) =>
+                let _ = Io/both(operation(), print("beside, "))!;
+                Io/pure(());
+            program()
+            "#,
+            operation
+        );
+        run_text(&source, host).expect("expected result");
+        assert_eq!(io.output(), b"beside, done", "{operation}");
+    }
+}

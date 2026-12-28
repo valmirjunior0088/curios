@@ -16,13 +16,30 @@ pub struct Failing {
     pub failure: Failure,
 }
 
+/// A reply that can fail, at the type its row answers it by.
+trait Failed {
+    fn failed(failure: Failure) -> Self;
+}
+
+impl<T> Failed for Result<T, Failure> {
+    fn failed(failure: Failure) -> Self {
+        Err(failure)
+    }
+}
+
+impl<T: Send + 'static, E: From<Failure> + Send + 'static> Failed for Later<Result<T, E>> {
+    fn failed(failure: Failure) -> Self {
+        Later::new(future::ready(Err(failure.into())))
+    }
+}
+
 /// Each row a suite fails, its failure answered where it is the row failing and its arguments handed on to the host behind otherwise.
 macro_rules! failing_rows {
     ($($row:ident: fn $name:ident($($param:ident: $type_:ty),*) -> $answer:ty;)*) => {
         $(
-            fn $name(&self, $($param: $type_),*) -> Result<$answer, Failure> {
+            fn $name(&self, $($param: $type_),*) -> $answer {
                 match self.row {
-                    HostOp::$row => Err(self.failure),
+                    HostOp::$row => <$answer>::failed(self.failure),
                     _ => self.behind.$name($($param),*),
                 }
             }
@@ -38,58 +55,35 @@ impl HostFront for Failing {
     }
 
     failing_rows! {
-        HandleRead: fn handle_read(h: Handle, n: u64) -> Option<Box<[u8]>>;
-        HandleWrite: fn handle_write(h: Handle, b: Box<[u8]>) -> ();
-        HandleFlush: fn handle_flush(h: Handle) -> ();
-        HandleFinish: fn handle_finish(h: Handle) -> ();
-        FileOpen: fn file_open(path: Box<[u8]>, mode: Mode) -> Handle;
-        FileStat: fn file_stat(path: Box<[u8]>) -> FileStat;
-        FileRemove: fn file_remove(path: Box<[u8]>) -> ();
-        FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> ();
-        DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> ();
-        ProcCwd: fn proc_cwd() -> Box<[u8]>;
-        TtyTake: fn tty_take(h: Handle, leave: Box<[u8]>) -> ();
-        TtySize: fn tty_size(h: Handle) -> TtySize;
-        SerialOpen: fn serial_open(path: Box<[u8]>, baud: u64, data_bits: u64, parity: SerialParity, stop_bits: u64, flow: SerialFlow) -> Handle;
-        SerialList: fn serial_list() -> Vec<Box<[u8]>>;
-        SerialControl: fn serial_control(h: Handle, op: SerialOp, on: bool) -> ();
-        SocketOpen: fn socket_open(addr: Box<[u8]>) -> Handle;
-        SocketConnect: fn socket_connect(h: Handle, addr: Box<[u8]>) -> ();
-        SocketFinishConnect: fn socket_finish_connect(h: Handle) -> ();
-        TlsStart: fn tls_start(h: Handle, sni: Box<[u8]>) -> ();
-        SocketListen: fn socket_listen(addr: Box<[u8]>) -> Handle;
-        SocketAccept: fn socket_accept(h: Handle) -> Handle;
-        TlsServerConfig: fn tls_server_config(cert: Box<[u8]>, key: Box<[u8]>) -> Handle;
-        ProcSpawn: fn proc_spawn(argv: Vec<Box<[u8]>>, cwd: Option<Box<[u8]>>, env: Vec<Box<[u8]>>, stdin: StdioMode, stdout: StdioMode, stderr: StdioMode) -> ChildHandles;
-        ProcWait: fn proc_wait(child: Handle) -> ChildExit;
-        ProcKill: fn proc_kill(child: Handle) -> ();
-    }
-
-    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, TreeFailure> {
-        match self.row {
-            HostOp::DirList => Err(self.failure.into()),
-            _ => self.behind.dir_list(path, whole),
-        }
-    }
-
-    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), TreeFailure> {
-        match self.row {
-            HostOp::DirRemove => Err(self.failure.into()),
-            _ => self.behind.dir_remove(path, whole),
-        }
-    }
-
-    fn serial_drain(&self, h: Handle) -> Later<Result<(), Failure>> {
-        match self.row {
-            HostOp::SerialDrain => Later::new(future::ready(Err(self.failure))),
-            _ => self.behind.serial_drain(h),
-        }
-    }
-
-    fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
-        match self.row {
-            HostOp::DnsLookup => Later::new(future::ready(Err(self.failure))),
-            _ => self.behind.dns_lookup(host, port),
-        }
+        HandleRead: fn handle_read(h: Handle, n: u64) -> Result<Option<Box<[u8]>>, Failure>;
+        HandleWrite: fn handle_write(h: Handle, b: Box<[u8]>) -> Result<(), Failure>;
+        HandleFlush: fn handle_flush(h: Handle) -> Result<(), Failure>;
+        HandleFinish: fn handle_finish(h: Handle) -> Result<(), Failure>;
+        FileOpen: fn file_open(path: Box<[u8]>, mode: Mode) -> Later<Result<Handle, Failure>>;
+        FileStat: fn file_stat(path: Box<[u8]>) -> Later<Result<FileStat, Failure>>;
+        FileRemove: fn file_remove(path: Box<[u8]>) -> Later<Result<(), Failure>>;
+        FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> Later<Result<(), Failure>>;
+        DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> Later<Result<(), Failure>>;
+        ProcCwd: fn proc_cwd() -> Result<Box<[u8]>, Failure>;
+        TtyTake: fn tty_take(h: Handle, leave: Box<[u8]>) -> Result<(), Failure>;
+        TtySize: fn tty_size(h: Handle) -> Result<TtySize, Failure>;
+        SerialOpen: fn serial_open(path: Box<[u8]>, baud: u64, data_bits: u64, parity: SerialParity, stop_bits: u64, flow: SerialFlow) -> Result<Handle, Failure>;
+        SerialList: fn serial_list() -> Result<Vec<Box<[u8]>>, Failure>;
+        SerialControl: fn serial_control(h: Handle, op: SerialOp, on: bool) -> Result<(), Failure>;
+        SocketOpen: fn socket_open(addr: Box<[u8]>) -> Result<Handle, Failure>;
+        SocketConnect: fn socket_connect(h: Handle, addr: Box<[u8]>) -> Result<(), Failure>;
+        SocketFinishConnect: fn socket_finish_connect(h: Handle) -> Result<(), Failure>;
+        TlsStart: fn tls_start(h: Handle, sni: Box<[u8]>) -> Result<(), Failure>;
+        SocketListen: fn socket_listen(addr: Box<[u8]>) -> Result<Handle, Failure>;
+        SocketAccept: fn socket_accept(h: Handle) -> Result<Handle, Failure>;
+        TlsServerConfig: fn tls_server_config(cert: Box<[u8]>, key: Box<[u8]>) -> Result<Handle, Failure>;
+        ProcSpawn: fn proc_spawn(argv: Vec<Box<[u8]>>, cwd: Option<Box<[u8]>>, env: Vec<Box<[u8]>>, stdin: StdioMode, stdout: StdioMode, stderr: StdioMode) -> Result<ChildHandles, Failure>;
+        ProcWait: fn proc_wait(child: Handle) -> Result<ChildExit, Failure>;
+        ProcKill: fn proc_kill(child: Handle) -> Result<(), Failure>;
+        FileLinkStat: fn file_link_stat(path: Box<[u8]>) -> Later<Result<FileStat, Failure>>;
+        DirList: fn dir_list(path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>>;
+        DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> Later<Result<(), TreeFailure>>;
+        SerialDrain: fn serial_drain(h: Handle) -> Later<Result<(), Failure>>;
+        DnsLookup: fn dns_lookup(host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>>;
     }
 }

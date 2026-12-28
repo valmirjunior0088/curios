@@ -15,7 +15,10 @@ fn use_after_close_on_a_handle_is_a_loud_miss_not_an_alias() {
     let (host, _io) = MockHost::builder().build();
 
     // Open a write-mode file, write to it, then close it.
-    let handle = host.file_open(Box::from(*b"f"), Mode::Write).unwrap();
+    let handle = host
+        .file_open(Box::from(*b"f"), Mode::Write)
+        .come(&host)
+        .unwrap();
     assert_eq!(host.handle_write(handle.clone(), Box::from(*b"x")), Ok(()));
     host.handle_close(handle.clone());
 
@@ -30,7 +33,10 @@ fn use_after_close_on_a_handle_is_a_loud_miss_not_an_alias() {
     host.handle_close(handle.clone());
 
     // A second open never answers the closed handle, and the stale handle keeps missing rather than aliasing the freshly opened file.
-    let fresh = host.file_open(Box::from(*b"g"), Mode::Write).unwrap();
+    let fresh = host
+        .file_open(Box::from(*b"g"), Mode::Write)
+        .come(&host)
+        .unwrap();
     assert_ne!(handle, fresh);
     assert_eq!(
         host.handle_write(handle, Box::from(*b"z")),
@@ -45,7 +51,10 @@ fn a_handle_is_held_from_its_open_to_its_close() {
     let (host, io) = MockHost::builder().build();
     assert!(io.held().is_empty());
 
-    let file = host.file_open(Box::from(*b"f"), Mode::Write).unwrap();
+    let file = host
+        .file_open(Box::from(*b"f"), Mode::Write)
+        .come(&host)
+        .unwrap();
     let deadline = host.clock_deadline(9, 0);
     assert_eq!(io.held(), ["file", "deadline"]);
 
@@ -64,24 +73,34 @@ fn a_writing_open_under_a_missing_directory_is_refused_until_the_directory_exist
 
     for mode in [Mode::Write, Mode::Append] {
         assert!(matches!(
-            host.file_open(Box::from(*b"a/b.txt"), mode),
+            host.file_open(Box::from(*b"a/b.txt"), mode).come(&host),
             Err(Failure::NotFound)
         ));
     }
-    assert_eq!(host.file_stat(Box::from(*b"a")), Err(Failure::NotFound));
+    assert_eq!(
+        host.file_stat(Box::from(*b"a")).come(&host),
+        Err(Failure::NotFound)
+    );
 
-    assert_eq!(host.dir_create(Box::from(*b"a"), false), Ok(()));
-    let handle = host.file_open(Box::from(*b"a/b.txt"), Mode::Write).unwrap();
+    assert_eq!(host.dir_create(Box::from(*b"a"), false).come(&host), Ok(()));
+    let handle = host
+        .file_open(Box::from(*b"a/b.txt"), Mode::Write)
+        .come(&host)
+        .unwrap();
     assert_eq!(host.handle_write(handle.clone(), Box::from(*b"x")), Ok(()));
     host.handle_close(handle);
     assert!(matches!(
-        host.file_stat(Box::from(*b"a")),
+        host.file_stat(Box::from(*b"a")).come(&host),
         Ok(FileStat {
             kind: FileKind::Directory,
             ..
         })
     ));
-    assert!(host.file_open(Box::from(*b"a/b.txt"), Mode::Append).is_ok());
+    assert!(
+        host.file_open(Box::from(*b"a/b.txt"), Mode::Append)
+            .come(&host)
+            .is_ok()
+    );
 }
 
 /// A path that holds a NUL fits in no C string, so every row that takes a path refuses it as `ZeroByte`, as the native host does, before anything is looked for.
@@ -92,19 +111,25 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
     let refused = Err(Failure::ZeroByte);
 
     for mode in [Mode::Read, Mode::Write] {
-        assert_eq!(host.file_open(nul(), mode).map(drop), refused);
+        assert_eq!(host.file_open(nul(), mode).come(&host).map(drop), refused);
     }
-    assert_eq!(host.file_stat(nul()).map(drop), refused);
-    assert_eq!(host.file_link_stat(nul()).map(drop), refused);
-    assert_eq!(host.file_remove(nul()), refused);
-    assert_eq!(host.file_rename(nul(), Box::from(*b"b")), refused);
-    assert_eq!(host.file_rename(Box::from(*b"b"), nul()), refused);
+    assert_eq!(host.file_stat(nul()).come(&host).map(drop), refused);
+    assert_eq!(host.file_link_stat(nul()).come(&host).map(drop), refused);
+    assert_eq!(host.file_remove(nul()).come(&host), refused);
+    assert_eq!(
+        host.file_rename(nul(), Box::from(*b"b")).come(&host),
+        refused
+    );
+    assert_eq!(
+        host.file_rename(Box::from(*b"b"), nul()).come(&host),
+        refused
+    );
     for whole in [false, true] {
         let refused = Err(Failure::ZeroByte.into());
-        assert_eq!(host.dir_list(nul(), whole).map(drop), refused);
-        assert_eq!(host.dir_remove(nul(), whole), refused);
+        assert_eq!(host.dir_list(nul(), whole).come(&host).map(drop), refused);
+        assert_eq!(host.dir_remove(nul(), whole).come(&host), refused);
     }
-    assert_eq!(host.dir_create(nul(), false), refused);
+    assert_eq!(host.dir_create(nul(), false).come(&host), refused);
     assert_eq!(
         host.serial_open(nul(), 9600, 8, SerialParity::None, 1, SerialFlow::None)
             .map(drop),
@@ -117,42 +142,51 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
 fn the_root_directory_exists_holds_absolute_paths_and_cannot_be_removed() {
     let (host, _io) = MockHost::builder().build();
 
-    assert_eq!(host.dir_create(Box::from(*b"/x"), false), Ok(()));
-    let handle = host.file_open(Box::from(*b"/x/f"), Mode::Write).unwrap();
+    assert_eq!(
+        host.dir_create(Box::from(*b"/x"), false).come(&host),
+        Ok(())
+    );
+    let handle = host
+        .file_open(Box::from(*b"/x/f"), Mode::Write)
+        .come(&host)
+        .unwrap();
     host.handle_close(handle);
 
     assert!(matches!(
-        host.file_stat(Box::from(*b"/")),
+        host.file_stat(Box::from(*b"/")).come(&host),
         Ok(FileStat {
             kind: FileKind::Directory,
             ..
         })
     ));
     assert_eq!(
-        host.dir_list(Box::from(*b"/"), false),
+        host.dir_list(Box::from(*b"/"), false).come(&host),
         Ok(vec![Box::from(*b"x")])
     );
     assert_eq!(
-        host.dir_list(Box::from(*b"/x"), false),
+        host.dir_list(Box::from(*b"/x"), false).come(&host),
         Ok(vec![Box::from(*b"f")])
     );
     assert_eq!(
-        host.dir_create(Box::from(*b"/"), false),
+        host.dir_create(Box::from(*b"/"), false).come(&host),
         Err(Failure::AlreadyExists)
     );
     assert_eq!(
-        host.file_remove(Box::from(*b"/")),
+        host.file_remove(Box::from(*b"/")).come(&host),
         Err(Failure::IsDirectory)
     );
     for whole in [false, true] {
         assert_eq!(
-            host.dir_remove(Box::from(*b"/"), whole),
+            host.dir_remove(Box::from(*b"/"), whole).come(&host),
             Err(Failure::UnnamedDirectory.into())
         );
     }
 
-    assert_eq!(host.file_remove(Box::from(*b"/x/f")), Ok(()));
-    assert_eq!(host.dir_remove(Box::from(*b"/x"), false), Ok(()));
+    assert_eq!(host.file_remove(Box::from(*b"/x/f")).come(&host), Ok(()));
+    assert_eq!(
+        host.dir_remove(Box::from(*b"/x"), false).come(&host),
+        Ok(())
+    );
 }
 
 /// A directory removed whole goes with everything beneath it and nothing beside it, a file as itself, and what is not there is told as not there.
@@ -162,17 +196,29 @@ fn a_directory_removed_whole_takes_what_is_beneath_it_and_nothing_beside() {
         .files([("x/f", "f"), ("x/y/g", "g"), ("xx/h", "h")])
         .build();
 
-    assert_eq!(host.dir_remove(Box::from(*b"x/f"), true), Ok(()));
-    assert_eq!(host.file_stat(Box::from(*b"x/f")), Err(Failure::NotFound));
     assert_eq!(
-        host.dir_remove(Box::from(*b"z"), true),
+        host.dir_remove(Box::from(*b"x/f"), true).come(&host),
+        Ok(())
+    );
+    assert_eq!(
+        host.file_stat(Box::from(*b"x/f")).come(&host),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        host.dir_remove(Box::from(*b"z"), true).come(&host),
         Err(Failure::NotFound.into())
     );
-    assert_eq!(host.dir_remove(Box::from(*b"x"), true), Ok(()));
-    assert_eq!(host.file_stat(Box::from(*b"x")), Err(Failure::NotFound));
-    assert_eq!(host.file_stat(Box::from(*b"x/y/g")), Err(Failure::NotFound));
+    assert_eq!(host.dir_remove(Box::from(*b"x"), true).come(&host), Ok(()));
     assert_eq!(
-        host.dir_list(Box::from(*b"xx"), false),
+        host.file_stat(Box::from(*b"x")).come(&host),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        host.file_stat(Box::from(*b"x/y/g")).come(&host),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        host.dir_list(Box::from(*b"xx"), false).come(&host),
         Ok(vec![Box::from(*b"h")])
     );
 }
@@ -241,7 +287,10 @@ fn a_running_child_ends_by_its_kill_and_an_ended_one_is_not_signaled() {
 #[test]
 fn waiting_on_what_is_not_a_child_leaves_it_filed() {
     let (host, _io) = MockHost::builder().build();
-    let file = host.file_open(Box::from(*b"f"), Mode::Write).unwrap();
+    let file = host
+        .file_open(Box::from(*b"f"), Mode::Write)
+        .come(&host)
+        .unwrap();
 
     assert_eq!(host.proc_wait(file.clone()), Err(Failure::NotFound));
     assert_eq!(host.handle_write(file, Box::from(*b"x")), Ok(()));
@@ -463,7 +512,7 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
 #[test]
 fn a_directory_is_opened_to_be_read_alone() {
     let (host, _io) = MockHost::builder().dirs(["d"]).files([("f", "x")]).build();
-    let open = |path: &[u8], mode| host.file_open(Box::from(path), mode);
+    let open = |path: &[u8], mode| host.file_open(Box::from(path), mode).come(&host);
 
     let held = open(b"d", Mode::Read).expect("a directory opens to be read");
     assert_eq!(host.handle_read(held, 8), Err(Failure::IsDirectory));
@@ -475,7 +524,7 @@ fn a_directory_is_opened_to_be_read_alone() {
     }
     assert_eq!(open(b"f/x", Mode::Write), Err(Failure::NotDirectory));
     assert_eq!(
-        host.dir_create(Box::from(*b"f/x/y"), false),
+        host.dir_create(Box::from(*b"f/x/y"), false).come(&host),
         Err(Failure::NotDirectory)
     );
 }
@@ -487,7 +536,8 @@ fn a_rename_refuses_what_the_system_refuses() {
         .dirs(["a/c", "b", "e"])
         .files([("f", "x"), ("g", "y"), ("b/h", "z")])
         .build();
-    let rename = |from: &[u8], to: &[u8]| host.file_rename(Box::from(from), Box::from(to));
+    let rename =
+        |from: &[u8], to: &[u8]| host.file_rename(Box::from(from), Box::from(to)).come(&host);
 
     for (from, to, refusal) in [
         ("no", "x", Failure::NotFound),
@@ -515,7 +565,7 @@ fn a_rename_refuses_what_the_system_refuses() {
         );
     }
     assert_eq!(
-        host.dir_list(Box::from(*b"e"), false),
+        host.dir_list(Box::from(*b"e"), false).come(&host),
         Ok(vec![Box::from(*b"c")]),
         "what stood beneath the directory moved with it"
     );
@@ -558,7 +608,7 @@ fn a_directory_listed_whole_answers_every_path_beneath_it() {
         ])
         .build()
         .0;
-    let listed = |path: &[u8]| host.dir_list(Box::from(path), true);
+    let listed = |path: &[u8]| host.dir_list(Box::from(path), true).come(&host);
     let expected: Vec<Box<[u8]>> = [&b"a"[..], b"a/y", b"a/y/x.txt", b"a/z.txt", b"b.txt"]
         .into_iter()
         .map(Box::from)
@@ -580,15 +630,31 @@ fn a_path_that_leads_through_a_file_is_told_so_by_every_row() {
         ("f/x/y", Failure::NotDirectory),
         ("no", Failure::NotFound),
     ] {
-        assert_eq!(host.file_open(path(name), Mode::Read), Err(why), "{name}");
-        assert_eq!(host.file_stat(path(name)), Err(why), "{name}");
-        assert_eq!(host.file_link_stat(path(name)), Err(why), "{name}");
-        assert_eq!(host.file_remove(path(name)), Err(why), "{name}");
-        assert_eq!(host.file_rename(path(name), path("to")), Err(why), "{name}");
+        assert_eq!(
+            host.file_open(path(name), Mode::Read).come(&host),
+            Err(why),
+            "{name}"
+        );
+        assert_eq!(host.file_stat(path(name)).come(&host), Err(why), "{name}");
+        assert_eq!(
+            host.file_link_stat(path(name)).come(&host),
+            Err(why),
+            "{name}"
+        );
+        assert_eq!(host.file_remove(path(name)).come(&host), Err(why), "{name}");
+        assert_eq!(
+            host.file_rename(path(name), path("to")).come(&host),
+            Err(why),
+            "{name}"
+        );
         for whole in [false, true] {
-            assert_eq!(host.dir_list(path(name), whole), Err(why.into()), "{name}");
             assert_eq!(
-                host.dir_remove(path(name), whole),
+                host.dir_list(path(name), whole).come(&host),
+                Err(why.into()),
+                "{name}"
+            );
+            assert_eq!(
+                host.dir_remove(path(name), whole).come(&host),
                 Err(why.into()),
                 "{name}"
             );
@@ -602,6 +668,7 @@ fn a_file_is_written_where_its_handle_stands() {
     let (host, io) = MockHost::builder().files([("f", "abcd")]).build();
     let open = |mode| {
         host.file_open(Box::from(*b"f"), mode)
+            .come(&host)
             .expect("a seeded file opens")
     };
 
@@ -627,17 +694,18 @@ fn nothing_is_made_at_an_empty_path() {
 
     for mode in [Mode::Write, Mode::Append, Mode::Create] {
         assert_eq!(
-            host.file_open(Box::default(), mode),
+            host.file_open(Box::default(), mode).come(&host),
             Err(Failure::NotFound),
             "{mode:?}"
         );
     }
     assert_eq!(
-        host.dir_create(Box::default(), false),
+        host.dir_create(Box::default(), false).come(&host),
         Err(Failure::NotFound)
     );
     assert_eq!(
-        host.file_rename(Box::from(*b"f"), Box::default()),
+        host.file_rename(Box::from(*b"f"), Box::default())
+            .come(&host),
         Err(Failure::NotFound)
     );
 }

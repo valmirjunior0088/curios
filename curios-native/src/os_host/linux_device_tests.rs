@@ -38,6 +38,7 @@ fn a_job_brought_forward_gives_back_what_its_shell_set() {
         let host = OsHost::with_args(vec![]);
         let terminal = host
             .file_open(CONTROLLING_TERMINAL.into(), Mode::ReadWrite)
+            .come(&host)
             .unwrap();
         host.tty_take(terminal.clone(), Box::default()).unwrap();
         host.tty_give(terminal).unwrap();

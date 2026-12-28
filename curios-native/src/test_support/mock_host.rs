@@ -1100,36 +1100,42 @@ impl Drop for MockHost {
 }
 
 impl HostOps for MockHost {
-    fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Result<Handle, Failure> {
-        a_path(&path)?;
-        let path = path.into_vec();
-        // A host scripted with a terminal size has a controlling terminal; one with none answers as a process outside any session does.
-        if path == CONTROLLING_TERMINAL {
-            return match self.tty_sizes.lock().expect(UNPOISONED).is_empty() {
-                true => Err(Failure::NoTerminal),
-                false => Ok(self.mint(MockResource::Terminal)),
-            };
-        }
+    fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Later<Result<Handle, Failure>> {
+        let answer = || -> Result<Handle, Failure> {
+            a_path(&path)?;
+            let path = path.into_vec();
+            // A host scripted with a terminal size has a controlling terminal; one with none answers as a process outside any session does.
+            if path == CONTROLLING_TERMINAL {
+                return match self.tty_sizes.lock().expect(UNPOISONED).is_empty() {
+                    true => Err(Failure::NoTerminal),
+                    false => Ok(self.mint(MockResource::Terminal)),
+                };
+            }
 
-        match mode {
-            // A directory opens to be read alone.
-            Mode::Read | Mode::ReadWrite => match self.files.stat(&path)? {
-                (FileKind::Directory, _) if mode == Mode::ReadWrite => Err(Failure::IsDirectory),
-                _ => Ok(()),
-            },
-            Mode::Write => self.files.truncate(&path),
-            Mode::Append => self.files.ensure(&path),
-            Mode::Create | Mode::CreatePrivate => match self.files.stat(&path) {
-                Ok(_) => Err(Failure::AlreadyExists),
-                Err(_) => self.files.ensure(&path),
-            },
-        }?;
+            match mode {
+                // A directory opens to be read alone.
+                Mode::Read | Mode::ReadWrite => match self.files.stat(&path)? {
+                    (FileKind::Directory, _) if mode == Mode::ReadWrite => {
+                        Err(Failure::IsDirectory)
+                    }
+                    _ => Ok(()),
+                },
+                Mode::Write => self.files.truncate(&path),
+                Mode::Append => self.files.ensure(&path),
+                Mode::Create | Mode::CreatePrivate => match self.files.stat(&path) {
+                    Ok(_) => Err(Failure::AlreadyExists),
+                    Err(_) => self.files.ensure(&path),
+                },
+            }?;
 
-        Ok(self.mint(MockResource::File(MockFile {
-            path,
-            mode,
-            position: 0,
-        })))
+            Ok(self.mint(MockResource::File(MockFile {
+                path,
+                mode,
+                position: 0,
+            })))
+        };
+
+        Looked::later(answer())
     }
 
     fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
@@ -1804,58 +1810,82 @@ impl HostOps for MockHost {
         Ok(paths.into_iter().map(Vec::into_boxed_slice).collect())
     }
 
-    fn file_link_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
+    fn file_link_stat(&self, path: Box<[u8]>) -> Later<Result<FileStat, Failure>> {
         // The scripted disk holds no links, so what is at a path is what `file_stat` finds there.
         self.file_stat(path)
     }
 
-    fn file_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
-        a_path(&path)?;
-        // The scripted disk keeps no timestamps, so a modification time is the epoch.
-        let (kind, size) = self.files.stat(&path)?;
+    fn file_stat(&self, path: Box<[u8]>) -> Later<Result<FileStat, Failure>> {
+        let answer = || -> Result<FileStat, Failure> {
+            a_path(&path)?;
+            // The scripted disk keeps no timestamps, so a modification time is the epoch.
+            let (kind, size) = self.files.stat(&path)?;
 
-        Ok(FileStat {
-            kind,
-            size: size as u64,
-            mtime_secs: 0,
-            mtime_nanos: 0,
-        })
+            Ok(FileStat {
+                kind,
+                size: size as u64,
+                mtime_secs: 0,
+                mtime_nanos: 0,
+            })
+        };
+
+        Looked::later(answer())
     }
 
-    fn file_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
-        a_path(&path)?;
-        self.files.remove_file(&path)
+    fn file_remove(&self, path: Box<[u8]>) -> Later<Result<(), Failure>> {
+        let answer = || -> Result<(), Failure> {
+            a_path(&path)?;
+            self.files.remove_file(&path)
+        };
+
+        Looked::later(answer())
     }
 
-    fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Result<(), Failure> {
-        a_path(&from)?;
-        a_path(&to)?;
-        self.files.rename(&from, &to)
+    fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Later<Result<(), Failure>> {
+        let answer = || -> Result<(), Failure> {
+            a_path(&from)?;
+            a_path(&to)?;
+            self.files.rename(&from, &to)
+        };
+
+        Looked::later(answer())
     }
 
-    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, TreeFailure> {
-        a_path(&path)?;
-        // Nothing in the scripted disk is refused beneath a directory it lists, so what fails is the path handed over.
-        let names = match whole {
-            true => self.files.walk(&path),
-            false => self.files.list(&path),
-        }?;
+    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> {
+        let answer = || -> Result<Vec<Box<[u8]>>, TreeFailure> {
+            a_path(&path)?;
+            // Nothing in the scripted disk is refused beneath a directory it lists, so what fails is the path handed over.
+            let names = match whole {
+                true => self.files.walk(&path),
+                false => self.files.list(&path),
+            }?;
 
-        Ok(names.into_iter().map(Vec::into_boxed_slice).collect())
+            Ok(names.into_iter().map(Vec::into_boxed_slice).collect())
+        };
+
+        Looked::later(answer())
     }
 
-    fn dir_create(&self, path: Box<[u8]>, _private: bool) -> Result<(), Failure> {
-        a_path(&path)?;
-        self.files.create_dir(&path)
+    fn dir_create(&self, path: Box<[u8]>, _private: bool) -> Later<Result<(), Failure>> {
+        let answer = || -> Result<(), Failure> {
+            a_path(&path)?;
+            self.files.create_dir(&path)
+        };
+
+        Looked::later(answer())
     }
 
-    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), TreeFailure> {
-        a_removal(&path)?;
-        match whole {
-            true => self.files.remove_tree(&path),
-            false => self.files.remove_dir(&path),
-        }
-        .map_err(TreeFailure::from)
+    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Later<Result<(), TreeFailure>> {
+        let answer = || -> Result<(), TreeFailure> {
+            a_removal(&path)?;
+            match whole {
+                true => self.files.remove_tree(&path),
+                false => self.files.remove_dir(&path),
+            }
+            .map_err(TreeFailure::from)
+        };
+
+        Looked::later(answer())
     }
 
     fn proc_cwd(&self) -> Result<Box<[u8]>, Failure> {

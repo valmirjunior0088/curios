@@ -21,7 +21,7 @@ fn opened(open: &Arc<AtomicBool>) -> impl Future<Output = u64> + Send + 'static 
 }
 
 /// `filed` asked again, as a call asks, `cut` where it is cut by it.
-fn asked(filed: Awaited, cut: bool) -> Result<Ended, Awaited> {
+fn asked_again(filed: Awaited, cut: bool) -> Result<Ended, Awaited> {
     filed.ended(cut, &mut Context::from_waker(Waker::noop()))
 }
 
@@ -29,10 +29,10 @@ fn asked(filed: Awaited, cut: bool) -> Result<Ended, Awaited> {
 fn what_only_waits_is_over_as_it_is_cut() {
     let filed = Awaited::new(Later::new(future::pending::<u64>()).erased());
 
-    let Err(filed) = asked(filed, false) else {
+    let Err(filed) = asked_again(filed, false) else {
         panic!("it never comes");
     };
-    assert!(matches!(asked(filed, true), Ok(Ended::Cut)));
+    assert!(matches!(asked_again(filed, true), Ok(Ended::Cut)));
 }
 
 #[test]
@@ -41,14 +41,14 @@ fn work_that_is_cut_is_over_once_it_has_ended_and_its_reply_is_nobody_s() {
     // Mapped, so a reply made of another is seen to be cut as that one is.
     let filed = Awaited::new(Later::worked(opened(&open)).map(|n| n + 1).erased());
 
-    let Err(filed) = asked(filed, true) else {
+    let Err(filed) = asked_again(filed, true) else {
         panic!("the work is still under way");
     };
-    let Err(filed) = asked(filed, false) else {
+    let Err(filed) = asked_again(filed, false) else {
         panic!("the work is still under way");
     };
     open.store(true, Ordering::Release);
-    assert!(matches!(asked(filed, false), Ok(Ended::Cut)));
+    assert!(matches!(asked_again(filed, false), Ok(Ended::Cut)));
 }
 
 #[test]
@@ -62,9 +62,31 @@ fn a_reply_that_came_is_the_call_s_unless_it_is_cut_before_it_is_read() {
         filed
     };
 
-    let Ok(Ended::Settled(settled)) = asked(come(), false) else {
+    let Ok(Ended::Settled(settled)) = asked_again(come(), false) else {
         panic!("the reply has come");
     };
     assert_eq!(*settled.downcast::<u64>().unwrap(), 7);
-    assert!(matches!(asked(come(), true), Ok(Ended::Cut)));
+    assert!(matches!(asked_again(come(), true), Ok(Ended::Cut)));
+}
+
+#[test]
+fn work_is_told_of_the_cut_and_may_stop_short_for_it() {
+    let told = Told::default();
+    let asked = told.clone();
+    let filed = Awaited::new(
+        Later::<u64>::told(
+            told.clone(),
+            future::poll_fn(move |_| match asked.cut() {
+                true => Poll::Ready(None),
+                false => Poll::Pending,
+            }),
+        )
+        .erased(),
+    );
+
+    let Err(filed) = asked_again(filed, false) else {
+        panic!("nothing told the work to stop");
+    };
+    assert!(!told.cut());
+    assert!(matches!(asked_again(filed, true), Ok(Ended::Cut)));
 }

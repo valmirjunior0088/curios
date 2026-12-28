@@ -72,6 +72,22 @@ pub let until(@A: Type, attempt: Io(Option(A)), wait: Io(Waiting)) -> Io(A) =>
         until(attempt, wait)
     end;
 
+-- `action`, which goes on where it is cut, however often: the cancel of a wait of its own is that wait again and the rest of it. For the host's own waits: one on no handle, which nothing wakes at the end of a program, a release alone has something to go on with there (`to_its_end`, in `/std/Io`).
+let going_on(@A: Type, action: Io(A)) -> Io(A) =>
+    /sys/Io/advance(
+        action,
+        (a) => Io/pure(a),
+        (on, tripped, cancel, rest) =>
+            /sys/Io/suspend(
+                on,
+                tripped,
+                Io/bind(going_on(/sys/Io/suspend(on, tripped, cancel, rest)), (_) => Io/pure(())),
+                going_on(rest)));
+
+--- `making`, which a cut waits for: what makes a file or a directory and hands it to its scope is one step, since one cut between the two is left where it was made, owned by nobody. It waits on the host alone.
+pub let uncut(@E: Type, @A: Type, making: Io/Try(E, A)) -> Io/Try(E, A) =>
+    Io/Try/attempt(going_on(Io/Try/run(making)));
+
 -- `acc`, then everything `s` yields up to the end of the stream.
 let read_onto(@S: Type, use Io/Read(S), s: S, acc: Bytes) -> Io/Try(Io/Error, Bytes) =>
     let c = Io/read(s, 4096)!;

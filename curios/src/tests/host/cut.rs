@@ -101,6 +101,61 @@ fn a_file_a_release_opens_into_its_scope_is_closed() {
     );
 }
 
+/// Cut `making`, which makes a temporary into a scope `s`, after each count of passes in turn, and hold the directory it is made in to holding nothing once the scope has ended: what the open or the creation had begun is waited for, and then is its scope's to remove.
+fn leaves_nothing(making: &str) {
+    let source = fill!(
+        r#"
+        use /std/{Nat, List, Io, Proc, Path, File, Result, fs, print}
+        let cutter(k: Nat) -> Io({}) =>
+            match k
+            | 0 => Io/pure(())
+            | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
+            end;
+        let making() -> Io/Try(Io/Error, {}) =>
+            Io/Try/scope((s) =>
+                let _ = ${making}!;
+                Io/Try/pure(()));
+        let program() -> Io({}) =>
+            let arguments = Proc/args()!;
+            let () =
+                Io/select([
+                    Io/bind(Io/Try/run(making()), (_) => Io/pure(())),
+                    cutter(List/length(arguments))])!;
+            let left = Io/Try/run(fs/list(Path/of_str("/scratch")))!;
+            print(match left
+            | success([]) => "nothing"
+            | success(_) => "a temporary"
+            | failure(_) => "no directory"
+            end);
+        program()
+        "#,
+        making
+    );
+    let compiled = compile(&source).expect("the program compiles");
+
+    for passes in 0..PASSES {
+        let (system, io) = MockHost::builder()
+            .dirs(["/scratch"])
+            .env([("TMPDIR", "/scratch")])
+            .args(cut_after(passes))
+            .build();
+        let ended = compiled.run(system, ForeignBindings::empty());
+        assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+        assert_eq!(io.output(), b"nothing", "cut after {passes} passes");
+        assert_eq!(io.held(), Vec::<&str>::new(), "cut after {passes} passes");
+    }
+}
+
+#[test]
+fn a_temporary_file_is_left_nowhere() {
+    leaves_nothing(r#"File/temp(s, "run-")"#);
+}
+
+#[test]
+fn a_temporary_directory_is_left_nowhere() {
+    leaves_nothing(r#"fs/temp_dir(s, "run-")"#);
+}
+
 #[test]
 fn a_terminal_is_closed() {
     swept(
