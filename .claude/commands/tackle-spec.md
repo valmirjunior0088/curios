@@ -59,7 +59,7 @@ Investigate the specification in thorough depth before proposing anything.
 
 - **Survey the peers**, cited: what each does and why, as a ledger of what Curios should adopt and what it should avoid, and where its own checkers, rules and what it already holds open a way no peer has.
 
-- **Try first what would undo the plan**: the one claim the design rests on, prototyped in a scratch tree before a plan is built over it.
+- **Try first what would undo the plan**: the one claim the design rests on, prototyped in a second tree before a plan is built over it.
 
 - **Weigh a rewrite from the headline.** A specification's body freezes an early reading of the problem; its headline is the commitment. Say whether it should be rewritten from its headline alone, taking at every turn the approach, solution, refactor or rework that bears load long-term on the codebase — the robust, principled, consistent, coherent, cohesive one: the Curios one.
 
@@ -84,6 +84,13 @@ Ask every fork the plan leaves open at once, and state the defaults the work wil
 ## 5. The effort
 
 Run the stages back to back, committing each as it lands, and stop only where something falls outside what was agreed: a fork that is the user's, a behaviour nobody expected, two oracles disagreeing.
+
+- **Rehearse the stages to come while a check runs.** Builds queue, and writing does not. Write the next stage, and the one after it, with their tests and documents, in a second tree at the branch's tip, made as [CLAUDE.md](../../CLAUDE.md#working-here) makes one, its `git` run from its own root. Nothing lands from there: what a rehearsal leaves is the scripts that make the change again on the branch.
+  - **Keep each stage as scripts or patches in the worktree's scratchpad**, since the second tree may be deleted at any moment. A script takes the tree's root as its argument, and stops where the text it replaces is not there. The notes hold the order they run in, and how far each was tried: written, applied or built.
+  - **Build there once the branch's own run is over**, never beside it, and run the programs the stages are to answer. Mend the script for what it refuses.
+  - **Put a stage on the branch from its scripts** when the one before has passed its checks. Read its diff, and run its own checks: a rehearsal's build stands for none of them.
+  - **Where the branch's tip changes**, by a mended stage or a fold, move the second tree to it, run the scripts again, and read again what they rested on.
+  - **Report what is rehearsed together**, several stages in one reading, so that a remark of the user's moves a draft and not a commit. It holds nothing up. A fork that is theirs is met early this way: bring it at once, and rehearse no further than what stands whichever way they answer.
 
 - **Each stage's checks**, the last's included, are what [CLAUDE.md](../../CLAUDE.md#build-and-check) names between steps for what it touched, with its own tests: one run a stage, over all its commits, never one a commit.
 
@@ -127,10 +134,10 @@ The branch is read before it lands by one who did not write it, asked to refute 
 Steps 1, 2, 3 and 6 depend on whether there is a leader, which [Throughout](#throughout) says how to find.
 
 1. **Make sure `main` stands still** while the branch lands on it.
-   - **With a leader:** send it the branch, its commits by subject, the commit holding the specification as approved, what was not checked, and the user's word to land as they wrote it, then wait. It clears you to land only once nothing moves on `main`, with the tip to rebase onto. Until then you hold: do not ask again and do not rebase.
+   - **With a leader:** send it the branch, its commits by subject, the commit holding the specification as approved, what was not checked, and the user's word to land as they wrote it, then wait. It clears you to land only once nothing moves on `main`, with the tip to rebase onto. Until then you hold: do not ask again and do not rebase the branch. Rehearse the rebase instead, as [a stage is rehearsed](#5-the-effort) but without a build: over the tip of the branch that lands ahead of yours, or `main`'s where none does, and again where either moves or yours does. What a script wrote is written again by the script, never merged, and the lines `main` added are read for what it should have reached. Git may fill in a conflict it has seen resolved in any tree of this repository: read each file it says so of, and drop a wrong one by `git rerere forget`.
    - **Without one:** where `.claude/gatherer` names a session `ListAgents` lists, a hunt holds `main`: tell the user, and wait for it to end. Otherwise nobody holds `main`. Write down its tip and what stands uncommitted there, and see in `ListAgents` that no other session is landing.
 
-2. **Rebase onto local `main`, then run the checks**, once, after the rebase and never before it, chained as one tracked run, fixing what they surface in the commits it belongs to. Without a leader, re-review the branch while they run, as [A second reader](#a-second-reader) says.
+2. **Rebase onto local `main`, as it was rehearsed, then run the checks**, once, after the rebase and never before it, chained as one tracked run, fixing what they surface in the commits it belongs to. Without a leader, re-review the branch while they run, as [A second reader](#a-second-reader) says.
 
 3. **Look at `main` again** before landing. Where an uncommitted change there touches a file the branch moves, stop and ask the user.
    - **With a leader:** `main` is at the tip you were given. Where it is not, stop and tell the leader.
@@ -138,7 +145,7 @@ Steps 1, 2, 3 and 6 depend on whether there is a leader, which [Throughout](#thr
 
 4. **Land.** `ExitWorktree`; fast-forward `main` from the main checkout with `git merge --ff-only <branch>`, no merge commit, its uncommitted changes left as they are.
 
-5. **Clean up** what the effort made, and nothing else: `git worktree remove` the worktree and every scratch tree made beside it, `git branch -d` the branch, delete the temporary folders made outside the repository, and empty the session's own scratchpad under `/tmp`, which is held in memory. Where git refuses, something there is not committed or has not landed: look at it before anything is forced.
+5. **Clean up** what the effort made, and nothing else: give the leader any script that other branches need, `git worktree remove` the worktree and every second tree made beside it, `git branch -d` the branch, delete the temporary folders made outside the repository, and empty the session's own scratchpad under `/tmp`, which is held in memory. Where git refuses, something there is not committed or has not landed: look at it before anything is forced.
 
 6. **Report** the tip before and after, what the checks printed, and which failures are `main`'s; or why the landing cannot go on, where a failure needs the user or more than a fix.
    - **With a leader:** tell the leader at once, since it holds `main` still until you do, and then the user. A landing that could not go on is asked for again when the branch is ready.
