@@ -247,6 +247,38 @@ const ROWS: &[Row] = &[
         "Nat",
         "match Nat/in_range(n, 3, 20) | true => 0 | false => let _: Holds(n < 3) = prove(); 0 end",
     ),
+    // Two fields tested by one guard and one of them settled by an arm inside it: tested as written and by a call, the arm a number and a comparison, three fields, and a choice that failed.
+    body(
+        "r: {a: Nat, b: Nat, c: Nat}",
+        "{}",
+        "match r.a < 3 && r.b < 3 | true => () | false => match r.a | 0 => let _: Holds(3 <= r.b) = prove(); () | _ + 1 => () end end",
+    ),
+    body(
+        "r: {a: Nat, b: Nat, c: Nat}",
+        "{}",
+        "let small(q: {a: Nat, b: Nat, c: Nat}) -> Bool => q.a < 3 && q.b < 3; match small(r) | true => () | false => match r.a | 0 => let _: Holds(3 <= r.b) = prove(); () | _ + 1 => () end end",
+    ),
+    body(
+        "r: {a: Nat, b: Nat, c: Nat}",
+        "{}",
+        "let small(q: {a: Nat, b: Nat, c: Nat}) -> Bool => q.a < 3 && q.b < 3; match small(r) | true => () | false => match r.a < 3 | true => let _: Holds(3 <= r.b) = prove(); () | false => () end end",
+    ),
+    body(
+        "r: {a: Nat, b: Nat, c: Nat}",
+        "{}",
+        "match r.a < 3 && r.b < 3 && r.c < 3 | true => () | false => match r.a | 0 => match r.b | 0 => let _: Holds(3 <= r.c) = prove(); () | _ + 1 => () end | _ + 1 => () end end",
+    ),
+    body(
+        "r: {a: Nat, b: Nat, c: Nat}",
+        "{}",
+        "match r.a < 3 || r.b < 3 | true => () | false => match r.a | 5 => let _: Holds(3 <= r.b) = prove(); () | _ => () end end",
+    ),
+    // A guard that states two propositions, neither of them a comparison, by a call that is matched around it.
+    body(
+        "g: (Nat) -> Option(Nat), p: (Nat) -> Bool, q: (Nat) -> Bool, y: Nat",
+        "{}",
+        "let both(o: Option(Nat)) -> Bool => match o | some(n) => p(n) && q(n) | none() => false end; match g(y) | some(x) => match both(g(y)) | true => let _: Holds(q(x)) = prove(); () | false => () end | none() => () end",
+    ),
     // `Bool/not` of an order, read as the order true exactly where it fails: a hypothesis, the goal, a side of a disjunction, a guard in either arm, at `Int`, and negated twice.
     claim("x: Nat, p: Holds(Bool/not(10 <= x))", "Holds(x < 11)"),
     claim("x: Nat, p: Holds(x < 10)", "Holds(Bool/not(11 <= x))"),
@@ -1120,6 +1152,33 @@ const ROWS: &[Row] = &[
 
 /// What the procedure must refuse.
 const CONTROLS: &[Row] = &[
+    // Past what a guard over two fields says once an arm settles one: a bound one too tight, the arm where the other half failed, and past what a call matched later says.
+    body(
+        "r: {a: Nat, b: Nat, c: Nat}",
+        "{}",
+        "match r.a < 3 && r.b < 3 | true => () | false => match r.a | 0 => let _: Holds(4 <= r.b) = prove(); () | _ + 1 => () end end",
+    ),
+    body(
+        "r: {a: Nat, b: Nat, c: Nat}",
+        "{}",
+        "let small(q: {a: Nat, b: Nat, c: Nat}) -> Bool => q.a < 3 && q.b < 3; match small(r) | true => () | false => match r.a < 3 | true => () | false => let _: Holds(3 <= r.b) = prove(); () end end",
+    ),
+    body(
+        "f: (Nat) -> Option(Nat), y: Nat",
+        "{}",
+        "let small(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end; match small(f(y)) | true => match f(y) | some(x) => let _: Holds(x < 4) = prove(); () | none() => () end | false => () end",
+    ),
+    // Past what a guard states of what a call matched later holds: the same proposition of another value, and in the arm where the guard failed.
+    body(
+        "g: (Nat) -> Option(Nat), p: (Nat) -> Bool, q: (Nat) -> Bool, y: Nat",
+        "{}",
+        "let both(o: Option(Nat)) -> Bool => match o | some(n) => p(n) && q(n) | none() => false end; match both(g(y)) | true => match g(y) | some(x) => let _: Holds(q(y)) = prove(); () | none() => () end | false => () end",
+    ),
+    body(
+        "g: (Nat) -> Option(Nat), p: (Nat) -> Bool, q: (Nat) -> Bool, y: Nat",
+        "{}",
+        "let both(o: Option(Nat)) -> Bool => match o | some(n) => p(n) && q(n) | none() => false end; match both(g(y)) | true => () | false => match g(y) | some(x) => let _: Holds(q(x)) = prove(); () | none() => () end end",
+    ),
     // A decision no tautology settles, with nothing in scope that could; and a tautology of `Bool`'s, whose connective steps on its first operand alone, so no fold decides it and its law is `/std`'s to prove.
     claim("b: Bool", "Holds(b)"),
     claim("b: Bool", "Holds(b || Bool/not(b))"),
@@ -1762,6 +1821,31 @@ fn a_stage_that_runs_out_is_passed_over() {
         .expect_err("`d = b` falsifies the bound");
     assert!(
         refused.contains("it fails at") && !refused.contains("ran out"),
+        "{refused}"
+    );
+}
+
+/// A guard that an arm inside its own leaves over a name the guard has not is told as not read, and never as a proof the compiler failed to write: the arm's equation answers no form over that name.
+#[test]
+fn a_guard_left_over_a_name_it_has_not_is_told_as_not_read() {
+    let refused = typecheck(
+        r#"
+        use /std/{Nat, Bool, Option, print, prove}
+        use /std/Bool/{Holds}
+        let small(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+        let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat =>
+            match small(g(y))
+            | true => match g(y) | some(x) => let _: Holds(x < 9) = prove(); 0 | none() => 1 end
+            | false => 2
+            end;
+        print("ok")
+        "#,
+    )
+    .expect_err("the guard is not read past the match on `g(y)`");
+
+    assert!(
+        refused.contains("not read: a guard, `small(g(y))`")
+            && !refused.contains("a proof was found and did not check"),
         "{refused}"
     );
 }

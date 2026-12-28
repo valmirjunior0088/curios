@@ -962,6 +962,22 @@ pub fn answers_guard(context: &mut Context, term: &Term, key: &Term) -> Result<b
     }
 }
 
+/// Whether the equation of the arm on the guard `name` names, in view, is put to `term` at all: whether `term`, as reduction leaves it, could be what that equation answers ([`admitted`]). The filter both checkers keep in front of every equation, asked by the procedure that proves a bound before it writes a proof only that equation makes check.
+pub fn may_answer(
+    context: &mut Context,
+    name: &EntryName,
+    term: &Term,
+) -> Result<bool, ReduceError> {
+    let key = entries_in_view(context)
+        .into_iter()
+        .find(|entry| entry.name == *name)
+        .map(|entry| entry.key)
+        .expect("a guard being read is in view");
+    let proofs = proofs_named(context, term)?;
+
+    Ok(!admitted_among(context, term, &proofs, vec![key])?.is_empty())
+}
+
 /// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: an entry's key and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
 fn admitted(
     context: &mut Context,

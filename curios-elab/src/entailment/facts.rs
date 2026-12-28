@@ -28,9 +28,10 @@
 use {
     super::{Goal, Valued, decision_of, global, goal_of, in_scope, stated},
     crate::{
-        Atom, Atoms, Binders, Comparison, Context, Error, Integral, LinearForm, Monomial, Number,
-        Polynomial, Reported, answers_guard, arm_spelling, compared, is_whole, negation_of,
-        open_layer, reduce_with, solved, synth_neutral, unfolded_with, zonk_solved_term_metas,
+        Atom, Atoms, Binders, Comparison, Context, EntryName, Error, Height, Integral, LinearForm,
+        Monomial, Number, Polynomial, Reported, answers_guard, arm_spelling, compared, is_whole,
+        may_answer, negation_of, open_layer, reduce_with, solved, synth_neutral, unfolded_with,
+        zonk_solved_term_metas,
     },
     curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost},
     curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
@@ -979,6 +980,8 @@ impl<'a> Reader<'a> {
     ///
     /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken in the view the guard's own spelling is settled in ([`Context::settling`]), so that the arm does not answer `true` for it and the guards assumed before it do answer: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — and from its reduct where they open to none, as a match a guard assumed before it decides. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
     ///
+    /// A guard that is no comparison there is read again with the arms inside its own in view, `r.a < 3 && r.b < 3` being `r.b < 3` in an arm on `r.a` at `0`: read as it stood before them, its second half would come back decided, by the guard itself.
+    ///
     /// A guard written through a concept is recorded as written and as the dispatch resolves, two spellings of one fact, and is read once.
     fn guards(&mut self, context: &mut Context) -> Result<(), Error> {
         let entries = context
@@ -1001,11 +1004,17 @@ impl<'a> Reader<'a> {
             let case = *case;
             // Read here, since the view the guard is settled in withholds what the arm solved.
             let written = arm_spelling(context, &original);
-            let own = context.own_bound(&name);
-            let (reached, spelled) = context.settling(&name, own, |context| {
-                let reduced = reduce_with(context, &written)?;
-                Ok::<_, Error>((reached(context, &written)?, read_as(context, &reduced)?))
-            })?;
+            let mut read_guard = GuardRead::own(context, &name, &written)?;
+            // One of two things, or a match that waits, may be one thing by what the arms inside its own say, which the guard then answers by itself.
+            if sides(&read_guard.reduct).is_none()
+                && let Some(left) = GuardRead::left(context, &name, &written)?
+            {
+                read_guard = left;
+            }
+            let GuardRead {
+                reached,
+                reduct: spelled,
+            } = read_guard;
             let spelling = (name.depth(), name.equation(), spelled.clone());
             if read.contains(&spelling) {
                 continue;
@@ -1024,10 +1033,7 @@ impl<'a> Reader<'a> {
                     reduct: spelled.clone().into(),
                 },
             };
-            let conjunction = match standing(context, reached)? {
-                Some(Opened::Conjunction(first, second)) => Some((first, second)),
-                _ => conjoined_in(context, &spelled)?,
-            };
+            let conjunction = halves(context, reached, &spelled)?;
             // What fails here: the guard in its false arm, and in its true one what it negates.
             let failing = match (case, negation_of(&spelled)) {
                 (false, _) => Some(spelled.clone()),
@@ -2029,7 +2035,9 @@ pub fn conjuncts(
     Ok(found)
 }
 
-/// The conjuncts the live guards' true arms state, as [`conjuncts`] reads a statement's: each guard a conjunction opens to is stated as one, `Holds(first && second)` elaborated as a program writes it, over the guard's `qed`, which checks wherever the arm's key answers it. A guard is opened in the view its own spelling is settled in, as [`Reader::guards`] opens one, so its spelling is the key's.
+/// The conjuncts the live guards' true arms state, as [`conjuncts`] reads a statement's: each guard a conjunction opens to is stated as one, `Holds(first && second)` elaborated as a program writes it, over the guard's `qed`, which checks wherever the arm's key answers it. A guard is opened in the view its own spelling is settled in, as [`Reader::guards`] opens one, so its spelling is the key's; and one that is no conjunction there is read, where its reduct is asked for, as the arms inside its own leave it ([`GuardRead::left`]), as a match on a call decided further in may be one there.
+///
+/// **A conjunction there is not read again.** An arm that decides its first half leaves the second alone, which is no conjunction, and the two are stated by the guard as it stood.
 pub fn guard_conjuncts(
     context: &mut Context,
     stated_by: StatedBy,
@@ -2048,23 +2056,27 @@ pub fn guard_conjuncts(
             continue;
         }
         let written = arm_spelling(context, &original);
-        let own = context.own_bound(&name);
-        let (reached, reduct) = context.settling(&name, own, |context| {
-            let reduct = match stated_by {
-                StatedBy::Heads => None,
-                StatedBy::Reduct => {
-                    let reduced = reduce_with(context, &written)?;
-                    Some(read_as(context, &reduced)?)
+        let stated = match stated_by {
+            StatedBy::Heads => {
+                let own = context.own_bound(&name);
+                let reached = context.settling(&name, own, |context| reached(context, &written))?;
+                match standing(context, reached)? {
+                    Some(Opened::Conjunction(first, second)) => Some((first, second)),
+                    _ => None,
                 }
-            };
-            Ok::<_, Error>((reached(context, &written)?, reduct))
-        })?;
-        let halves = match (standing(context, reached)?, reduct) {
-            (Some(Opened::Conjunction(first, second)), _) => Some((first, second)),
-            (_, Some(reduct)) => conjoined_in(context, &reduct)?,
-            (_, None) => None,
+            }
+            StatedBy::Reduct => {
+                let own = GuardRead::own(context, &name, &written)?;
+                match halves(context, own.reached, &own.reduct)? {
+                    Some(stated) => Some(stated),
+                    None => match GuardRead::left(context, &name, &written)? {
+                        Some(left) => halves(context, left.reached, &left.reduct)?,
+                        None => None,
+                    },
+                }
+            }
         };
-        let Some((first, second)) = halves else {
+        let Some((first, second)) = stated else {
             continue;
         };
         // The halves are taken off the guard as it stands: the whole stated again is what the arm's own equation answers.
@@ -2694,6 +2706,74 @@ fn reached(context: &mut Context, stated: &Term) -> Result<Option<Opened>, Error
             None => Ok(Some(Opened::Conjunction(first, second))),
         },
         read => Ok(read),
+    }
+}
+
+/// A guard as it reads in one view of the arms around it, its own equation withheld ([`Context::settling`]): what its heads open it to ([`reached`]), and its reduct as the reader reads one ([`read_as`]).
+struct GuardRead {
+    reached: Option<Opened>,
+    reduct: Term,
+}
+
+impl GuardRead {
+    /// The guard `name` names, `written` as its arm spells it, as it stood where its arm opened: with the guards assumed before it in view.
+    fn own(context: &mut Context, name: &EntryName, written: &Term) -> Result<Self, Error> {
+        let own = context.own_bound(name);
+
+        Self::at(context, name, written, own)
+    }
+
+    /// The same guard as the arms inside its own leave it, where there are any and they do not decide it: decided, it states nothing by itself.
+    ///
+    /// **And where its equation could answer that reading.** An arm inside may put into the guard what the guard does not name, as `small(f(y))` is `x < 5` in an arm that takes `f(y)` for `some(x)`, and no equation is put to a form over a name its scrutinee has not ([`may_answer`]): the fact would be true and its proof refused. The guard is then read as it stood.
+    fn left(
+        context: &mut Context,
+        name: &EntryName,
+        written: &Term,
+    ) -> Result<Option<Self>, Error> {
+        let height = context.scrutinee_height();
+        if height <= context.own_bound(name) {
+            return Ok(None);
+        }
+        let left = Self::at(context, name, written, height)?;
+        if left.reduct.as_bool().is_some() {
+            return Ok(None);
+        }
+        let answered = may_answer(context, name, &left.reduct).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(left.reduct.clone(), refusal)
+            })
+        })?;
+
+        Ok(answered.then_some(left))
+    }
+
+    fn at(
+        context: &mut Context,
+        name: &EntryName,
+        written: &Term,
+        height: Height,
+    ) -> Result<Self, Error> {
+        context.settling(name, height, |context| {
+            let reduced = reduce_with(context, written)?;
+
+            Ok(Self {
+                reached: reached(context, written)?,
+                reduct: read_as(context, &reduced)?,
+            })
+        })
+    }
+}
+
+/// The two halves of the conjunction a statement is, by what its heads open it to, `reached`, and otherwise by its `reduct`: `None` where it is none by either, or its second half does not stand outside it ([`stands`]).
+fn halves(
+    context: &mut Context,
+    reached: Option<Opened>,
+    reduct: &Term,
+) -> Result<Option<(Term, Term)>, Error> {
+    match standing(context, reached)? {
+        Some(Opened::Conjunction(first, second)) => Ok(Some((first, second))),
+        _ => conjoined_in(context, reduct),
     }
 }
 
