@@ -35,6 +35,8 @@ use turns::*;
 ///
 /// Here rather than in the crate that links a compiler: validation is a wasmparser pass over the bytes, not a compilation, so a build with no backend can decide it. That is what lets the check live beside the engine whose feature set decides what counts as valid.
 ///
+/// In a build that links a backend Wasmtime spreads it over threads, and there it is called inside `curios-cranelift`'s `across_threads`, as [`module_exports`] is.
+///
 /// Returns the failure as a `String`; callers are free to treat a refusal as fatal, and `curios` does.
 pub fn validate(engine: &Engine, bytes: &[u8]) -> Result<(), String> {
     Module::validate(engine, bytes).map_err(|error| error.to_string())

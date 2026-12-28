@@ -185,6 +185,21 @@ fn a_live_drawing_given_no_thread_checks_the_program() {
     assert!(checked.status.success(), "{checked:?}");
 }
 
+/// A program is not compiled to machine code where the system starts the compiler no thread to do it on, and is told what was refused, and nothing of a defect of the compiler's.
+#[test]
+fn a_compile_given_no_thread_says_what_it_was_refused() {
+    let Some(refused) = started_no_thread(&["run", "-"], b"/std/print(\"\")\n") else {
+        return;
+    };
+    let said = String::from_utf8_lossy(&refused.stderr);
+
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(
+        said.contains("the machine starts the compiler no thread to compile on: the system will start no more threads or processes"),
+        "{said}"
+    );
+}
+
 /// The editor's server says what it was refused, and nothing of a defect of the compiler's.
 #[test]
 fn an_editors_server_given_no_thread_says_what_it_was_refused() {

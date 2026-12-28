@@ -1,31 +1,56 @@
 //! Everything that needs a compiler behind the engine.
 //!
-//! Every operation here runs on the engine its caller hands it, [`shared_engine`](curios_native::shared_engine)'s, the one configuration a module is later instantiated under: [`precompile`] and [`serialize`] answer bytes, [`compile`] a [`MachineCode`], and [`engine_compatibility`] describes the engine. Why this is a crate beside `curios-native` rather than a feature of it, and what crosses between the two, are `README.md`'s decisions; why `validate` stays with the engine is `curios-native`'s.
+//! Every operation here runs on the engine its caller hands it, [`shared_engine`](curios_native::shared_engine)'s, the one configuration a module is later instantiated under: [`precompile`] and [`serialize`] answer bytes, [`compile`] a [`MachineCode`], and [`engine_compatibility`] describes the engine. What of the engine spreads its work over threads runs in [`across_threads`], `curios-native`'s `validate` and `module_exports` among it. Why this is a crate beside `curios-native` rather than a feature of it, and what crosses between the two, are `README.md`'s decisions; why `validate` stays with the engine is `curios-native`'s.
+
+mod threads;
+pub use threads::across_threads;
 
 use {
-    curios_native::MachineCode,
+    curios_native::{MachineCode, Stop},
     curios_tracing::profile,
-    std::hash::{Hash, Hasher},
+    std::{
+        fmt,
+        hash::{Hash, Hasher},
+    },
     wasmtime::{Engine, Module},
 };
 
+/// Why a module was not compiled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Uncompiled {
+    /// The engine takes no such module, in the engine's own sentence, for the caller to say whose module it was.
+    Module(String),
+    /// The machine starts the compiler no thread to compile on, whatever the module.
+    Machine(Stop),
+}
+
+impl fmt::Display for Uncompiled {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Module(said) => formatter.write_str(said),
+            Self::Machine(stop) => stop.fmt(formatter),
+        }
+    }
+}
+
 /// AOT-compile `bytes` to the `.cwasm` payload [`MachineCode::deserialize`] reads back: what a bundle carries and a cabinet files.
-pub fn precompile(engine: &Engine, bytes: &[u8]) -> Result<Vec<u8>, String> {
+pub fn precompile(engine: &Engine, bytes: &[u8]) -> Result<Vec<u8>, Uncompiled> {
     profile!("precompile");
-    engine
-        .precompile_module(bytes)
-        .map_err(|error| format!("failed to precompile module: {error}"))
+    across_threads(|| engine.precompile_module(bytes))
+        .map_err(Uncompiled::Machine)?
+        .map_err(|error| Uncompiled::Module(error.to_string()))
 }
 
 /// The span [`compile`] opens.
 pub const CRANELIFT_COMPILE: &str = "cranelift_compile";
 
-/// Compile `bytes`, a WebAssembly module, to machine code this process holds. Nothing is read back, so nothing is vouched for: the machine code is what the engine made of `bytes` just now. A refusal is the engine's own sentence, for the caller to say whose module it was.
-pub fn compile(engine: &Engine, bytes: &[u8]) -> Result<MachineCode, String> {
+/// Compile `bytes`, a WebAssembly module, to machine code this process holds. Nothing is read back, so nothing is vouched for: the machine code is what the engine made of `bytes` just now.
+pub fn compile(engine: &Engine, bytes: &[u8]) -> Result<MachineCode, Uncompiled> {
     profile!(CRANELIFT_COMPILE);
-    Module::new(engine, bytes)
+    across_threads(|| Module::new(engine, bytes))
+        .map_err(Uncompiled::Machine)?
         .map(MachineCode::of)
-        .map_err(|error| error.to_string())
+        .map_err(|error| Uncompiled::Module(error.to_string()))
 }
 
 /// Write `code` out as the `.cwasm` payload [`MachineCode::deserialize`] reads back: [`precompile`]'s bytes, for a module that is already compiled.

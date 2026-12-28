@@ -11,7 +11,11 @@ workspace = true
 [dependencies]
 # The span over its work, `profile!`, as every stage's owner opens one for the recorder.
 curios-tracing = { workspace = true }
+# How a refused thread is told, `Unstarted`.
+curios-common = { workspace = true }
 # The engine every module here is compiled on, and the machine-code value a compiled one is handed over as.
 curios-native = { workspace = true }
 # The backend, on the workspace's one row for Wasmtime, so the version that writes a `.cwasm` here is the version `curios-native` reads it back with. Compiling in parallel rides beside it, because only a build that compiles can use it: Wasmtime compiles a module's functions across a thread pool, and the artifact does not depend on how many threads produced it.
 wasmtime = { workspace = true, features = ["cranelift", "parallel-compilation"] }
+# The pool that work is spread over, which Wasmtime takes from whoever calls it: the release Wasmtime itself takes, since a pool of another is one it never sees.
+rayon = { version = "1.12.0" }

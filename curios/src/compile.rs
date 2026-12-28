@@ -7,6 +7,7 @@
 use {
     curios_binaryen::NameSection,
     curios_common::{Fingerprint, Report, Said, grown},
+    curios_cranelift::Uncompiled,
     curios_native::Stop,
     std::sync::LazyLock,
 };
@@ -30,7 +31,7 @@ pub fn engine() -> Result<&'static str, Box<Report>> {
         .map_err(|stop| engine_refused(stop.clone()))
 }
 
-/// The machine's refusal of the engine, as a command reports it: about no file of the program's, since the program is not what was refused.
+/// The machine's refusal of the engine, or of a thread to compile on, as a command reports it: about no file of the program's, since the program is not what was refused.
 pub fn engine_refused(stop: Stop) -> Box<Report> {
     let mut said = Said::line(stop.tag);
     said.stating(stop.said);
@@ -44,10 +45,12 @@ pub fn engine_refused(stop: Stop) -> Box<Report> {
 ///
 /// A panic rather than an error: emitting a module that does not validate is the compiler's own broken contract rather than any program's fault, and no caller has a use for it. The check is wasmtime's rather than a second WasmGC validator on [`curios_wasm::Module`] — writing one would mean writing WasmGC subtyping, precisely the part a hand-rolled validator gets permissively wrong, and a validator that certifies wrongly is worse than none. What it is asked is the typing alone: the sizes every engine limits were held where the module was encoded ([`curios_wasm::Envelope`]). The gap that leaves is `curios-js`, whose browser build links neither Binaryen nor wasmtime (its dependency on the latter is a dev-dependency, for the bridge tests) and so carries an ill-typed module all the way to `WebAssembly.compile`.
 ///
-/// Its one error is the machine's refusal of the engine the check is asked of.
+/// Its one error is the machine's refusal, of the engine the check is asked of or of a thread to make it on.
 fn validate(bytes: &[u8]) -> Result<(), Box<Report>> {
     let engine = curios_native::shared_engine().map_err(engine_refused)?;
-    if let Err(error) = curios_native::validate(engine, bytes) {
+    let validated = curios_cranelift::across_threads(|| curios_native::validate(engine, bytes))
+        .map_err(engine_refused)?;
+    if let Err(error) = validated {
         panic!("`into_wasm` emitted a module that does not validate: {error}");
     }
 
@@ -69,10 +72,11 @@ pub fn to_cwasm(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
     let bytes = optimize(module)?;
     let engine = curios_native::shared_engine().map_err(engine_refused)?;
 
-    // The envelope was held on the module Binaryen was handed, and nothing counts the one it hands back: a refusal here is a module no engine takes, whichever of the two made it so.
-    let cwasm = curios_cranelift::precompile(engine, &bytes).unwrap_or_else(|error| {
-        panic!("Cranelift refused the module Binaryen made of one the engines' envelope admitted: {error}")
-    });
-
-    Ok(cwasm)
+    curios_cranelift::precompile(engine, &bytes).map_err(|uncompiled| match uncompiled {
+        Uncompiled::Machine(stop) => engine_refused(stop),
+        // The envelope was held on the module Binaryen was handed, and nothing counts the one it hands back: a refusal here is a module no engine takes, whichever of the two made it so.
+        Uncompiled::Module(error) => panic!(
+            "Cranelift refused the module Binaryen made of one the engines' envelope admitted: {error}"
+        ),
+    })
 }

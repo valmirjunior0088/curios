@@ -765,8 +765,10 @@ dependencies = [
 name = "curios-cranelift"
 version = "0.17.2"
 dependencies = [
+ "curios-common",
  "curios-native",
  "curios-tracing",
+ "rayon",
  "wasmtime",
 ]
 

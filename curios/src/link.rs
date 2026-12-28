@@ -12,6 +12,7 @@ use {
     curios_abi::{ForeignStore, RunAs, host_answers},
     curios_browser::{Linked, Placed},
     curios_common::{OsError, Report, Said, read_file},
+    curios_cranelift::Uncompiled,
     curios_native::{DeclaredModule, ForeignBindings, Unlinked, plugin_bindings},
     curios_package::{
         Cabinet, Governing, MANIFEST, Provider, Refused, Row, Target, declared_modules,
@@ -211,14 +212,15 @@ pub fn bindings_of(
             directory,
             cabinet,
         )?)
-        .map_err(|error| {
-            written(directory, name).refuse(
+        .map_err(|uncompiled| match uncompiled {
+            Uncompiled::Machine(stop) => engine_refused(stop),
+            Uncompiled::Module(error) => written(directory, name).refuse(
                 Refused::of("invalid module")
                     .stating(format_args!(
                         "the module `{name}` of `/{package}` is no WebAssembly module this engine accepts"
                     ))
                     .stating(error),
-            )
+            ),
         })?;
 
         modules.push(DeclaredModule {

@@ -162,7 +162,10 @@ fn described(tree: &mut Tree, probe: &Probe) {
     let read = |at| {
         let engine = curios_native::shared_engine().map_err(|stop| stop.to_string())?;
 
-        module_exports(engine, &read_file(at).map_err(|error| error.to_string())?)
+        let bytes = read_file(at).map_err(|error| error.to_string())?;
+
+        curios_cranelift::across_threads(|| module_exports(engine, &bytes))
+            .map_err(|stop| stop.to_string())?
     };
     let mut beneath = match probe.magic.then(|| read(&probe.at)) {
         None => Vec::new(),
