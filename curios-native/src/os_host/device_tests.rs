@@ -978,6 +978,31 @@ fn a_serial_open_refuses_a_speed_no_setting_holds() {
     }
 }
 
+/// What is at the path and is no terminal opens no port and is told as a terminal's rows tell it, whichever errno the platform says it by: the null device, and a plain file.
+#[test]
+fn a_serial_open_of_what_is_no_terminal_says_so() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("os-host", "no-port");
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    let plain = dir.join("f");
+    std::fs::write(&plain, "").expect("a plain file");
+
+    for path in [b"/dev/null".to_vec(), plain.into_os_string().into_vec()] {
+        assert_eq!(
+            host.serial_open(
+                path.into(),
+                9600,
+                8,
+                SerialParity::None,
+                1,
+                SerialFlow::None
+            )
+            .come(&host),
+            Err(Failure::NoTerminal)
+        );
+    }
+}
+
 /// What the port's last user left in its input modes is gone after an open: software flow control and parity checking set beforehand are cleared, so what the device sends arrives as it was sent whichever program held the port before. The far end is held open across the open, since a pseudo-terminal keeps its settings only while it is.
 #[test]
 fn a_serial_open_clears_the_input_modes_it_finds() {

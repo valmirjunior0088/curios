@@ -7,7 +7,7 @@
 //! **Closing a port discards what it has not sent.** Left to itself, Linux holds the last close of a serial device until its output has drained — thirty seconds by default when the device takes none — whatever the descriptor's flags, and macOS discards the output of a non-blocking one instead; neither is a close that never waits and loses nothing. So the port drops its unsent output as it closes, which bounds the kernel's wait to what the hardware already holds, and the wait a program wants is `serial_drain`'s: `tcdrain` run by [`left`](super::left), its call answered later. A thread for each drain under way is the native host's cost for a wait neither system offers without blocking.
 
 use {
-    super::{failure_from_error, serial_speed_made},
+    super::{failure_from_error, serial_speed_made, terminal_failure},
     curios_abi::{Failure, SerialOp},
     rustix::{
         ioctl::{Opcode, Setter, ioctl},
@@ -170,7 +170,7 @@ pub fn serial_devices() -> std::io::Result<Vec<Vec<u8>>> {
 pub struct SerialPort(OwnedFd);
 
 impl SerialPort {
-    /// Open the device at `path` and set it raw at `speed`, with the control modes `frame` names; `FrameNotTaken` or `SpeedNotTaken` when the device took another than those.
+    /// Open the device at `path` and set it raw at `speed`, with the control modes `frame` names; `FrameNotTaken` or `SpeedNotTaken` when the device took another than those, and `NoTerminal` where the path names no terminal, which every serial device is to the system.
     pub fn open(path: &[u8], speed: u32, frame: ControlModes) -> Result<Self, Failure> {
         let refused = |errno: rustix::io::Errno| failure_from_error(std::io::Error::from(errno));
         // Non-blocking from the open rather than switched after it, because opening a port whose carrier line is down waits for carrier until `CLOCAL` is set, and `CLOCAL` is set on a descriptor already open. `NOCTTY` keeps the port from becoming this process's controlling terminal, and `CLOEXEC` keeps a spawned child from holding it past the program's own close. No exclusive hold is taken: whether `TIOCEXCL` refuses a second open differs by kernel, by device and by privilege, so the row promises only what every kernel does.
@@ -184,7 +184,7 @@ impl SerialPort {
         )
         .map_err(refused)?;
 
-        let mut termios = tcgetattr(&fd).map_err(refused)?;
+        let mut termios = tcgetattr(&fd).map_err(terminal_failure)?;
 
         termios.make_raw();
         termios.input_modes = InputModes::empty();

@@ -3020,8 +3020,8 @@ fn is_errno(error: &std::io::Error, errno: rustix::io::Errno) -> bool {
     error.raw_os_error() == Some(errno.raw_os_error())
 }
 
-/// The failure `errno` is where a terminal was asked for its settings or its size: `NoTerminal` for a descriptor that is none, which Linux says by `ENOTTY` and macOS by that or `ENODEV`. A serial port answers `ENOTTY` of a line it does not have, so the number is read so by a terminal's rows alone.
-fn terminal_failure(errno: rustix::io::Errno) -> Failure {
+/// The failure `errno` is where a terminal was asked for its settings or its size: `NoTerminal` for a descriptor that is none, which Linux says by `ENOTTY` and macOS by that or `ENODEV`. A serial port answers `ENOTTY` of a line it does not have, so the number is read so by a terminal's rows and by a port's open alone, which asks its path the same.
+pub fn terminal_failure(errno: rustix::io::Errno) -> Failure {
     match errno {
         rustix::io::Errno::NOTTY | rustix::io::Errno::NODEV => Failure::NoTerminal,
         _ => failure_from_error(std::io::Error::from(errno)),
