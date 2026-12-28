@@ -40,6 +40,9 @@ const PLUS_LEADS_A_LITERAL: &str = "expected a numeral, `inf.0` or `nan.0` after
 const MINUS_LEADS_A_LITERAL: &str =
     "expected a numeral past zero, `inf.0` or `nan.0` after the `-`";
 
+/// What a decimal with an `e` and no number behind it is told.
+const EXPONENT_IS_A_NUMBER: &str = "a floating-point literal's exponent is an optional sign and at least one digit, as in `1.0e-5`";
+
 /// What a decimal with nothing before its dot is told.
 const NO_WHOLE_PART: &[&str] = &[
     "a floating-point literal has a digit before its decimal point, as `0.5` does",
@@ -242,9 +245,20 @@ fn parse_decimal_flt<'a>(start: Mark, sign: Sign) -> impl Parser<'a, FltLit> {
                 // Narrowed by the model rather than by the host's parser, so what a literal *means* is stated in this repository like every other `Flt` value. `str::parse::<f64>` is correctly rounded and gives the same bits on every input, so the two agree; what the model adds is that the answer does not depend on the machine the compiler runs on.
                 let value = match decimal_parts(digits) {
                     Some((value, scale)) => {
-                        Floating::of_decimal(sign == Sign::Negative, &value, scale)
+                        Floating::of_decimal(sign == Sign::Negative, &value, &scale)
                     }
-                    None => return fail("expected: a floating-point literal").boxed(),
+                    // Past a decimal the exponent alone is at fault, where in `e.0` a field of `e` is read. Committed for the overflow's reason, and told as the exponent's fault: read again as a numeral and a projection, `1.0e` would leave the `e` to be told as a second term.
+                    None => {
+                        return match digits.split_once(['e', 'E']) {
+                            Some((mantissa, exponent))
+                                if decimal_parts(mantissa).is_some()
+                                    && decimal_exponent(exponent).is_none() =>
+                            {
+                                commit(fail_from(&start, EXPONENT_IS_A_NUMBER)).boxed()
+                            }
+                            _ => fail("expected: a floating-point literal").boxed(),
+                        };
+                    }
                 };
 
                 // An overflowing magnitude rounds to the infinity of its sign, which is refused rather than taken: a decimal that overflows is almost certainly a mistake, and the infinity has literals of its own. Committed, since a dot between digits is the prefix that discriminates the literal: uncommitted, the refusal loses to the numeral, which reads the integer part and takes the `.0` after it for a projection.
@@ -277,10 +291,10 @@ fn parse_decimal_flt<'a>(start: Mark, sign: Sign) -> impl Parser<'a, FltLit> {
 /// Split a float literal's digits into the numeral they spell and the power of ten scaling it: `12.5e3` is `125` scaled by `2`. The grammar has already established a dot with at least one digit after it, so what is left to refuse is a malformed exponent or a stray character the character class admitted.
 ///
 /// The same decomposition `/std/Flt/try_of_str` performs, and deliberately so — one decimal is narrowed by one routine, whether a program spells it as a literal or reads it from a string.
-fn decimal_parts(digits: &str) -> Option<(Natural, i32)> {
+fn decimal_parts(digits: &str) -> Option<(Natural, Integer)> {
     let (mantissa, exponent) = match digits.split_once(['e', 'E']) {
-        Some((mantissa, exponent)) => (mantissa, exponent.parse::<i32>().ok()?),
-        None => (digits, 0),
+        Some((mantissa, exponent)) => (mantissa, decimal_exponent(exponent)?),
+        None => (digits, Integer::from(0)),
     };
 
     let (integral, fractional) = mantissa.split_once('.')?;
@@ -292,8 +306,26 @@ fn decimal_parts(digits: &str) -> Option<(Natural, i32)> {
 
     Some((
         Natural::parse_bytes(spelled.as_bytes(), 10)?,
-        exponent.checked_sub(i32::try_from(fractional.len()).ok()?)?,
+        exponent - Integer::from(fractional.len()),
     ))
+}
+
+/// The number an exponent spells, however many digits it takes: an optional sign and at least one decimal digit.
+fn decimal_exponent(spelled: &str) -> Option<Integer> {
+    let (negative, digits) = match spelled.strip_prefix('-') {
+        Some(digits) => (true, digits),
+        None => (false, spelled.strip_prefix('+').unwrap_or(spelled)),
+    };
+
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+
+    let magnitude = Integer::from(Natural::parse_bytes(digits.as_bytes(), 10)?);
+    Some(match negative {
+        true => -magnitude,
+        false => magnitude,
+    })
 }
 
 pub fn parse_string_chunk<'a>(state: ParserState<'a>) -> Parsed<'a, String> {

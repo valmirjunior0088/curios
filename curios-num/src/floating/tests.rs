@@ -212,7 +212,7 @@ fn a_conversion_agrees_with_the_host() {
 #[test]
 fn a_literal_narrows_the_way_the_host_parses_it() {
     let cases = [
-        ("0", 0i32),
+        ("0", 0i64),
         ("1", 0),
         ("5", -1),
         ("123456789", -3),
@@ -227,10 +227,11 @@ fn a_literal_narrows_the_way_the_host_parses_it() {
         ("1", 309),
         ("1", -309),
         ("31415926535897932", -16),
-        // The exponent ceiling and floor the lexer admits: the overflow clamp decides both, and must not overflow itself at the ceiling.
-        ("1", i32::MAX),
-        ("123456789", i32::MAX - 7),
-        ("1", i32::MIN),
+        // Exponents far past an `i32`: the clamps decide each, and a zero is a zero at any.
+        ("1", i64::MAX),
+        ("123456789", i64::MAX - 7),
+        ("1", i64::MIN),
+        ("0", i64::MAX),
     ];
 
     for (digits, exponent) in cases {
@@ -242,13 +243,13 @@ fn a_literal_narrows_the_way_the_host_parses_it() {
             "of_decimal",
             || spelled.clone(),
             expected,
-            Floating::of_decimal(false, &value, exponent),
+            Floating::of_decimal(false, &value, &Integer::from(exponent)),
         );
         agrees(
             "of_decimal",
             || format!("-{spelled}"),
             -expected,
-            Floating::of_decimal(true, &value, exponent),
+            Floating::of_decimal(true, &value, &Integer::from(exponent)),
         );
     }
 }

@@ -102,8 +102,40 @@ fn rejects_a_float_literal_that_overflows_to_infinity() {
         "reported {report}"
     );
     assert!(format!("{digits}e-10").parse::<Term>().is_ok());
-    // An exponent too large to be a decimal exponent at all is refused before any narrowing, rather than overflowing the count it is read into.
-    assert!("1.0e99999999999".parse::<Term>().is_err());
+    // An exponent of any length is read as the number it spells: too large it overflows, far enough below it rounds to zero, and a zero stays one at any.
+    let long = "1.0e99999999999999999999".parse::<Term>().unwrap_err();
+    assert!(
+        long.format().contains("this literal overflows `Flt`"),
+        "reported {}",
+        long.format()
+    );
+    for (spelled, value) in [
+        ("1.0e-99999999999999999999", 0.0),
+        ("-1.0e-99999999999999999999", -0.0),
+        ("0.0e99999999999999999999", 0.0),
+        ("0.0e+99999999999999999999", 0.0),
+    ] {
+        assert_eq!(
+            spelled.parse::<Term>().unwrap(),
+            Term::from(Subterm::Literal(Literal::Flt(floating(value).into()))),
+            "{spelled}"
+        );
+    }
+    // A name that begins as an exponent does is no exponent: its field is read.
+    for read in ["e.0", "E.0", "e5.0"] {
+        assert!(
+            matches!(read.parse::<Term>().unwrap().as_subterm(), Subterm::Proj(_)),
+            "{read}"
+        );
+    }
+    // What spells no number is still no exponent.
+    for malformed in ["1.0e", "1.0e-", "1.0e+-5", "1.0e5e5", "1.0e5.0"] {
+        let report = malformed.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains("exponent is an optional sign and at least one digit"),
+            "{malformed}: {report}"
+        );
+    }
     // The largest finite magnitudes still parse, and the pair below brackets the rounding threshold — `2^1024 − 2^970`, which sits *above* the largest finite value. A numeral under it narrows to that value; one over it is an overflow. Both were taken from the model's own oracle table against `str::parse::<f64>`, not from arithmetic done in prose.
     assert_eq!(
         "1.7e308".parse::<Term>().unwrap(),

@@ -703,23 +703,24 @@ impl Floating {
     /// The binary64 nearest `(-1)^negative · digits · 10^exponent`, correctly rounded with ties to even, with the sign applied last so a zero keeps it. This is how the lexer reads a literal.
     ///
     /// The clamps are what keep the exact arithmetic affordable: `digits` spelled in `d` decimal places bounds the value between `10^(d - 1 + exponent)` and `10^(d + exponent)`, which decides underflow and overflow before any power of ten is built. Inside them the numerator and denominator are exact and the quotient settles the rounding — one rounding, at the end, which is the whole difference between this and a chain of float multiplications.
-    pub fn of_decimal(negative: bool, digits: &Natural, exponent: i32) -> Self {
+    pub fn of_decimal(negative: bool, digits: &Natural, exponent: &Integer) -> Self {
         if digits.is_zero() {
             return Self::zero(negative);
         }
 
-        let places = i64::try_from(digits.to_string().len()).expect("a numeral of stated width");
-        // Widened so the clamps cannot overflow: the lexer admits any exponent an `i32` holds, and a sum at its ceiling is exactly what the overflow clamp exists to answer, not to panic on.
-        let magnitude = places + i64::from(exponent);
+        let places = Integer::from(digits.to_string().len());
+        let magnitude = places + exponent.clone();
 
         // The value is under `10^magnitude` and at least `10^(magnitude - 1)`. `10^-324 < 2^-1075`, half the least subnormal; `10^309 > 2^1024`, past the rounding threshold above the largest finite value, so a magnitude of 310 is past it. A value past an end stands in for the numeral, and [`round`] answers it.
-        if magnitude <= -324 {
+        if magnitude <= Integer::from(-324) {
             return round(negative, &Natural::one(), -1200, false);
         }
-        if magnitude >= 310 {
+        if magnitude >= Integer::from(310) {
             return round(negative, &Natural::one(), 1100, false);
         }
 
+        let exponent = i32::try_from(exponent)
+            .expect("an exponent a few hundred from the count of a numeral's digits");
         let ten = Natural::from(10u32);
         let scale = ten.pow(exponent.unsigned_abs());
 
