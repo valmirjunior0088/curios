@@ -847,9 +847,22 @@ struct Left {
     facts: Facts,
 }
 
+/// What a search over some facts came to, nothing it wrote being checked.
+enum Sought {
+    /// The proof its certificate stands for, with the facts it was written over.
+    Proof(Box<Unchecked>),
+    Refused(Refusal),
+}
+
+/// A proof as written, which [`checked`] judges.
+struct Unchecked {
+    candidate: Lowered,
+    facts: Facts,
+}
+
 /// The search `left` made again, with what the values its facts are read out of state by their own proof fields ([`fields_beneath`]), and where that leaves values too, with the cases of what its facts state of one of two decisions ([`disjunctions`]): the proof they give, and otherwise the refusal to report, which is `refused` where there is neither.
 ///
-/// **On a budget of its own**, as large as a declaration's: the bound may be proved yet, by what is asked of it once its scope is known, and a type that holds as many values as a numeral says would spend that first. A run out is no proof, and is told as what it is ([`Conclusion::Unfinished`]), since what is not read may rule out the values found without it.
+/// **On a budget of its own**, as large as a declaration's: the bound may be proved yet, by what is asked of it once its scope is known, and a type that holds as many values as a numeral says would spend that first. A run out is no proof, and is told as what it is ([`Conclusion::Unfinished`]), since what is not read may rule out the values found without it. The proof it finds is checked on the declaration's, once the search has closed: the certifier checks every proof of a declaration on one budget, so a declaration that holds more of them than it can pay for is refused here first, as far as the two charge alike.
 fn beneath(
     context: &mut Context,
     goal: &Goal,
@@ -869,9 +882,9 @@ fn beneath(
         if fields_beneath(context, &mut atoms, &mut facts, target)? {
             let mut facts = facts.clone();
             facts.leave_disjunctions();
-            match proved_over(context, goal, stated, bound, &mut atoms, target, facts)? {
-                Entailed::Refused(refusal) if ended_in_values(&refusal) => {
-                    searched = Some(Entailed::Refused(refusal));
+            match sought(context, goal, stated, bound, &mut atoms, target, facts)? {
+                Sought::Refused(refusal) if ended_in_values(&refusal) => {
+                    searched = Some(Sought::Refused(refusal));
                 }
                 answered => return Ok(Some(answered)),
             }
@@ -885,11 +898,15 @@ fn beneath(
         if !opened {
             return Ok(searched);
         }
-        proved_over(context, goal, stated, bound, &mut atoms, target, facts).map(Some)
+        sought(context, goal, stated, bound, &mut atoms, target, facts).map(Some)
     });
 
     match searched {
-        Ok(searched) => Ok(searched.unwrap_or(Entailed::Refused(refused))),
+        Ok(Some(Sought::Proof(unchecked))) => {
+            checked(context, goal, stated, bound, &atoms, &unchecked)
+        }
+        Ok(Some(Sought::Refused(refusal))) => Ok(Entailed::Refused(refusal)),
+        Ok(None) => Ok(Entailed::Refused(refused)),
         Err(error) if error.is_exhausted() => Ok(Entailed::Refused(refused.unfinished())),
         Err(error) => Err(error),
     }
@@ -945,7 +962,7 @@ fn linear(
     let left = facts.clone();
     // Read with the fields beneath, once every way a bound is proved without them has been asked.
     facts.leave_disjunctions();
-    let searched = proved_over(
+    let searched = sought(
         context,
         goal,
         stated,
@@ -955,7 +972,10 @@ fn linear(
         facts,
     )?;
     Ok(match searched {
-        Entailed::Refused(refusal) if ended_in_values(&refusal) => {
+        Sought::Proof(unchecked) => {
+            Linear::Answered(checked(context, goal, stated, bound, &atoms, &unchecked)?)
+        }
+        Sought::Refused(refusal) if ended_in_values(&refusal) => {
             let facts = left;
             Linear::Open(
                 refusal,
@@ -966,12 +986,12 @@ fn linear(
                 }),
             )
         }
-        answered => Linear::Answered(answered),
+        Sought::Refused(refusal) => Linear::Answered(Entailed::Refused(refusal)),
     })
 }
 
-/// The search over `facts` and the goal's negation, stage by stage, and the proof the certificate stands for.
-fn proved_over(
+/// The search over `facts` and the goal's negation, stage by stage, and the proof the certificate stands for, unchecked.
+fn sought(
     context: &mut Context,
     goal: &Goal,
     stated: Option<&Term>,
@@ -979,13 +999,12 @@ fn proved_over(
     atoms: &mut Atoms,
     target: Option<&Target>,
     mut facts: Facts,
-) -> Result<Entailed, Error> {
+) -> Result<Sought, Error> {
     // What a refutation sums beside the facts: the other order of a `<` or a `<=`, the equation's two bounds of a `!=`, and of an `==` nothing, its disequality being the first split.
     let negated = match target {
         Some(target) => negated(context, atoms, target, &mut facts)?,
         None => Vec::new(),
     };
-    let absurd = target.is_none();
 
     // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read.
     let mut derived = 0;
@@ -1099,36 +1118,12 @@ fn proved_over(
     };
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
     sample!("entailment::derived", derived);
-    // What the search left is held, and what the report asks past it waits until a report is made ([`Refusal::show`]): a bound may be proved yet, by what is asked after the search or once its scope is known, and then nobody reads why this search refused it.
-    let refused = |context: &mut Context, atoms: &Atoms, outcome: SearchOutcome| {
-        // The decision a guard would write, as the bound states it, so a guard is written as the claim is and never as its reduct, which unfolds what the claim names.
-        let decided = match goal {
-            Goal::Decision(decision) => Some(stated.unwrap_or(decision).clone()),
-            Goal::Absurd | Goal::Disjunction(_) => None,
-        };
-        // A statement the reader passed over may be named where it mentions a local the bound does: `Even(x)` beside `x < 5`, and never `x : Nat`, or an equation over a type parameter, which says nothing of `x`. Whether it is a proposition is the report's to ask.
-        let locals = Names::new(
-            zonk_solved_term_metas(context, bound)
-                .mentions()
-                .locals()
-                .copied(),
-        );
-        let mut passed = Vec::new();
-        let passed_over = facts.passed().iter();
-        for (origin, statement) in passed_over.filter(|(origin, _)| origin.is_reported()) {
-            let statement = zonk_solved_term_metas(context, statement);
-            if statement.mentions_any(&locals) {
-                passed.push((origin.clone(), statement.into()));
-            }
-        }
-
-        Entailed::Refused(
-            Refusal::of(context, &facts, atoms, outcome, absurd, passed).of_goal(decided),
-        )
-    };
     let certificate = match searched {
         Ok(certificate) => certificate,
-        Err(outcome) => return Ok(refused(context, atoms, outcome)),
+        Err(outcome) => {
+            let refusal = refusal(context, goal, stated, bound, atoms, &facts, outcome);
+            return Ok(Sought::Refused(refusal));
+        }
     };
     // What the certificate proves: the bound, and of a disjunction its last side.
     let statement = match goal {
@@ -1160,15 +1155,73 @@ fn proved_over(
         Written::Proof(candidate) => {
             candidate.map_core(|operand| embed(&zonk_solved_term_metas(context, operand)))
         }
-        Written::Unwritten => return Ok(refused(context, atoms, SearchOutcome::Unwritten)),
+        Written::Unwritten => {
+            let outcome = SearchOutcome::Unwritten;
+            let refusal = refusal(context, goal, stated, bound, atoms, &facts, outcome);
+            return Ok(Sought::Refused(refusal));
+        }
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.
     sample!("entailment::written", candidate.distinct_nodes());
-    match check(context, &candidate, bound)? {
-        Ok(proof) => Ok(Entailed::Proved(proof)),
+    Ok(Sought::Proof(Box::new(Unchecked { candidate, facts })))
+}
+
+/// The proof `unchecked` holds, judged against `bound` on the declaration's budget, as the certifier judges it: a search may be on a budget of its own, and what it wrote is the declaration's.
+fn checked(
+    context: &mut Context,
+    goal: &Goal,
+    stated: Option<&Term>,
+    bound: &Term,
+    atoms: &Atoms,
+    unchecked: &Unchecked,
+) -> Result<Entailed, Error> {
+    let Unchecked { candidate, facts } = unchecked;
+
+    Ok(match check(context, candidate, bound)? {
+        Ok(proof) => Entailed::Proved(proof),
         // A certificate whose proof does not check is the procedure's mistake, surfaced as the refusal it has to be and named as what it is.
-        Err(checked) => Ok(refused(context, atoms, SearchOutcome::Rejected(checked))),
+        Err(said) => {
+            let outcome = SearchOutcome::Rejected(said);
+            Entailed::Refused(refusal(context, goal, stated, bound, atoms, facts, outcome))
+        }
+    })
+}
+
+/// The refusal a search over `facts` that ended in `outcome` is.
+///
+/// What the search left is held, and what the report asks past it waits until a report is made ([`Refusal::show`]): a bound may be proved yet, by what is asked after the search or once its scope is known, and then nobody reads why this search refused it.
+fn refusal(
+    context: &mut Context,
+    goal: &Goal,
+    stated: Option<&Term>,
+    bound: &Term,
+    atoms: &Atoms,
+    facts: &Facts,
+    outcome: SearchOutcome,
+) -> Refusal {
+    let absurd = matches!(goal, Goal::Absurd);
+    // The decision a guard would write, as the bound states it, so a guard is written as the claim is and never as its reduct, which unfolds what the claim names.
+    let decided = match goal {
+        Goal::Decision(decision) => Some(stated.unwrap_or(decision).clone()),
+        Goal::Absurd | Goal::Disjunction(_) => None,
+    };
+    // A statement the reader passed over may be named where it mentions a local the bound does: `Even(x)` beside `x < 5`, and never `x : Nat`, or an equation over a type parameter, which says nothing of `x`. Whether it is a proposition is the report's to ask.
+    let locals = Names::new(
+        zonk_solved_term_metas(context, bound)
+            .mentions()
+            .locals()
+            .copied(),
+    );
+    let mut passed = Vec::new();
+    let passed_over = facts.passed().iter();
+    for (origin, statement) in passed_over.filter(|(origin, _)| origin.is_reported()) {
+        let statement = zonk_solved_term_metas(context, statement);
+        if statement.mentions_any(&locals) {
+            passed.push((origin.clone(), statement.into()));
+        }
     }
+
+    Refusal::of(context, facts, atoms, outcome, absurd, passed).of_goal(decided)
 }
 
 /// One stage of a bound's search: `facts`, their splits and the negated goal's, under a cap of its own, the rows it derived added to `derived`.

@@ -1850,6 +1850,37 @@ fn a_guard_left_over_a_name_it_has_not_is_told_as_not_read() {
     );
 }
 
+/// The search for a bound that turns on facts of two sides is on a budget of its own, and the check of what it finds is on its declaration's: a declaration that holds more such bounds than it can pay for is refused as it is elaborated.
+#[test]
+fn a_declaration_pays_for_the_check_of_every_proof_it_is_given() {
+    let asking = |bounds: usize| {
+        let asked = (0..bounds)
+            .map(|more| fill!("need(a + b + c + d, ${most})", most = 8 + more))
+            .collect::<Vec<_>>()
+            .join(" + ");
+        fill!(
+            r#"
+            use /std/{Nat, print}
+            use /std/Bool/{Holds}
+            let need(n: Nat, m: Nat, @_: Holds(n <= m)) -> Nat => n;
+            let f(a: Nat, b: Nat, c: Nat, d: Nat,
+                p: Holds(a == 1 || a == 2), q: Holds(b == 1 || b == 2),
+                r: Holds(c == 1 || c == 2), s: Holds(d == 1 || d == 2)) -> Nat => ${asked};
+            print("ok")
+            "#,
+            asked
+        )
+    };
+    const BUDGET: u64 = 250_000;
+
+    typecheck_within(BUDGET, &asking(1)).expect("one is paid for");
+    let refused = typecheck_within(BUDGET, &asking(8)).expect_err("eight are not");
+    assert!(
+        refused.contains("budget spent") && !refused.contains("certifying"),
+        "{refused}"
+    );
+}
+
 /// The byte row: two hex digits make a byte, a fact scaled by a literal summed with another.
 const BYTE: &str = "use /std/{Nat, Io}
 use /std/Bool/{Holds}
