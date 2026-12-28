@@ -186,6 +186,8 @@ pub enum Error {
     IndexedByItsGroup { member: Global },
     /// A case's payload or index target, or a record's or a concept's field, that reads the entries of its own item through `through`: a member it takes apart, builds a case or a literal of or projects off, a case of the item it names, or a declaration of another item it names that reads one of those entries or reaches one that does. Inside its item a member is its signature, and its entry is what the whole item makes: a telescope that read one would read what is still being made, which is induction-recursion, which no decision admits.
     ReadsItsGroup { through: Global },
+    /// A case's payload or index target, or a record's or a concept's field, that names `member`, declared with it, at other levels or sorts than their declaration's own: a member is monomorphic in its item's universes, as a recursion's is.
+    NamedAtAnotherInstance { member: Global },
     /// A term whose typing needs its own type while that typing is in progress, every local it names standing at the binder it stood at where that typing began: a derivation resting on its own conclusion, whose regress a walk would follow a level a turn.
     NeedsItsOwnTyping(Term),
     /// An elimination with no arm for this constructor, no catch-all, and no clash making the case impossible at the scrutinee's indices. An arm may be legitimately absent only when its index targets cannot equal the actuals; anything else is a stuck term inhabiting the goal.
@@ -257,6 +259,7 @@ variants!(Error {
     NotCore,
     IndexedByItsGroup,
     ReadsItsGroup,
+    NamedAtAnotherInstance,
     NeedsItsOwnTyping,
     MissingArm,
     NoValue,
@@ -468,6 +471,11 @@ impl fmt::Display for Displayed<'_> {
                 formatter,
                 "a payload or a field reads the cases or the fields of its own item through `{}`",
                 through.faithful()
+            ),
+            Error::NamedAtAnotherInstance { member } => write!(
+                formatter,
+                "a payload or a field names `{}`, declared with it, at other levels or sorts than their declaration's own",
+                member.faithful()
             ),
             Error::NeedsItsOwnTyping(term) => {
                 let term = notation.term(term);

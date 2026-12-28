@@ -109,9 +109,10 @@ use {
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
         Definition, Definitions, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads,
-        InductDecl, Item, ItemRun, Level, Made, Match, Notation, Places, Probe, Program, Proj,
-        ReadRecord, Reads, Sharing, StructDecl, Subterm, Term, Unfinished, Variance, Visited,
-        open_quality, rewrite_universe_levels, unfinished_of, universe_metas,
+        InductDecl, InductType, Instance, Item, ItemRun, Level, Made, Match, Notation, Places,
+        Probe, Program, Proj, ReadRecord, Reads, Sharing, StructDecl, StructType, Subterm, Term,
+        Unfinished, Variance, Visited, open_quality, rewrite_universe_levels, unfinished_of,
+        universe_metas,
     },
     curios_tracing::profile,
     std::{
@@ -454,6 +455,46 @@ fn indexed_by_its_cycle(reaching: &Reaching<'_>, place: usize) -> Vec<(Global, G
     }
 
     indexed
+}
+
+/// For each entry `item` holds, the first member of the item that what it holds past its former's domains names at another instance than the item's own, a level or a sort away: a member is monomorphic in the item's universes, as a recursion's is, so what is decided of the item once, or at one assignment of its sorts, is decided of every member it names.
+fn named_at_another_instance(item: &Item) -> Vec<(Global, Global)> {
+    let own = item.declared_names();
+    let mut elsewhere = Vec::new();
+    for (name, nominal) in item.nominals() {
+        let instance = nominal.universe_context().identity_instance();
+        let mut state = (HashSet::new(), None);
+        for term in nominal.held_terms() {
+            term.walk(
+                &mut state,
+                |(entered, member): &mut (HashSet<Term>, Option<Global>), term| {
+                    if member.is_some() || !entered.insert(term.clone()) {
+                        return Enter::Skip(());
+                    }
+                    if let Subterm::InductType(InductType {
+                        name, universes, ..
+                    })
+                    | Subterm::StructType(StructType {
+                        name, universes, ..
+                    })
+                    | Subterm::Instance(Instance { name, universes }) = &**term
+                        && own.contains(name)
+                        && *universes != instance
+                    {
+                        *member = Some(*name);
+                    }
+
+                    Enter::Descend
+                },
+                |_, _, _| (),
+            );
+        }
+        if let (_, Some(member)) = state {
+            elsewhere.push((*name, member));
+        }
+    }
+
+    elsewhere
 }
 
 /// For each entry the item at `place` holds, the first name through which what it holds past its former's domains reads the item's entries: a member it takes apart, builds a case or a literal of or projects off, a case of the item it names, or a declaration of another item that reads one of those entries or reaches one that does. A member's former is no read of it: inside its item a member is its signature, and a declaration that names only formers reads nothing the item is making.
@@ -1076,6 +1117,15 @@ pub fn verdicts_visiting<'s>(
             verdicts.push(Refusal {
                 name: Some(name),
                 error: Error::ReadsItsGroup { through },
+            });
+        }
+    }
+    // An entry names its item's members at the item's own levels and sorts: at others each would be a declaration beside this one, which every judgment of the item, made of its members by name, would have to be shown to answer for.
+    for item in judged_items() {
+        for (name, member) in named_at_another_instance(item) {
+            verdicts.push(Refusal {
+                name: Some(name),
+                error: Error::NamedAtAnotherInstance { member },
             });
         }
     }

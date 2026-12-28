@@ -531,3 +531,62 @@ fn a_level_the_arm_of_a_standing_match_holds_is_held_by_its_family() {
         "{verdicts:?}"
     );
 }
+
+/// An entry names its own family at the levels and sorts it is declared at, as a member of a recursion names its siblings: at another sort or another level it is refused, by the scan made before any judgment, and at its own it is accepted.
+#[test]
+fn an_entry_names_its_own_family_at_its_own_instance_alone() {
+    // The closing term is no proof of `False`, which is refused of it whatever is declared above.
+    let declared = |text: &str| {
+        let mut verdicts = refusals(text);
+        verdicts.retain(|verdict| verdict.name.is_some());
+
+        verdicts
+    };
+    let by_sort = |sort: &str, argument: &str| {
+        declared(&fill!(
+            r#"
+            #{universe_context = {quality_count = 1}}
+            induct /Nest(A: Sort): pub Type
+            | done(n: #NatType)
+            | more(t: #{node = InductType, universes = {qualities = [${sort}]}} /Nest(${argument}))
+            end
+            /std/Bool/True/qed()
+            "#,
+            sort,
+            argument
+        ))
+    };
+    let by_level = |level: &str| {
+        declared(&fill!(
+            r#"
+            #{universe_context = {parameter_count = 1}}
+            induct /Rung: pub #{level = u} Type
+            | done(n: #NatType)
+            | more(t: #{node = InductType, universes = {levels = [${level}]}} /Rung())
+            end
+            /std/Bool/True/qed()
+            "#,
+            level
+        ))
+    };
+
+    for (family, verdicts) in [
+        (
+            "Nest",
+            by_sort("Prop", "#{node = InductType} /std/Bool/True()"),
+        ),
+        ("Rung", by_level("0")),
+    ] {
+        assert!(
+            matches!(
+                &verdicts[..],
+                [Refusal { name: Some(name), error: Error::NamedAtAnotherInstance { member } }]
+                    if *name == global(family) && *member == global(family)
+            ),
+            "{family}: {verdicts:?}"
+        );
+    }
+    for verdicts in [by_sort("Param(0)", "A"), by_level("u")] {
+        assert!(verdicts.is_empty(), "{verdicts:?}");
+    }
+}
