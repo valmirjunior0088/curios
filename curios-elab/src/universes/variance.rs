@@ -11,7 +11,7 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Bound, Build, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
+        Atom, Bound, Build, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
         ParameterField, Proj, RecGroup, Struct, StructDecl, Subterm, Term, Totality, Tuple,
         UniverseContext, UniverseMetaId, UniverseParam, Variance, rewrite_universe_levels,
         universe_params,
@@ -23,7 +23,7 @@ use {
     },
 };
 
-/// The registries as conversion's level alignment reads them: a family's vector is the one its entry holds while the unit elaborates, empty for a family still inside its own group, so every level of it is compared there, and a definition's is the one it finished with. Two sorts are handed back beside the levels, so a caller reads those too: two sides whose levels agree may be apart in a sort alone.
+/// The registries as conversion's level alignment reads them: a family's vector is the one its entry holds while the unit elaborates, empty for a family still inside its own group, so every level of it is compared there, a definition's is the one it finished with, and a constructor's, which unfolds to a value of its family, is the family's. Two sorts are handed back beside the levels, so a caller reads those too: two sides whose levels agree may be apart in a sort alone.
 impl Families for Context<'_> {
     fn induct(&self, name: &Global) -> Option<&InductDecl> {
         self.induct_decl(name)
@@ -34,7 +34,13 @@ impl Families for Context<'_> {
     }
 
     fn definition(&self, name: &Global) -> Option<(&[Variance], usize)> {
-        self.definition_variances(name)
+        self.definition_variances(name).or_else(|| {
+            let path = name.qualifier()?;
+            let family = self.induct_decl(&Global::Authored(path.without_last()))?;
+            let payload = family.payload_plicities(&Atom::from(path.last()))?;
+
+            Some((family.variances(), family.param_count() + payload.len()))
+        })
     }
 
     fn field(&self, name: &Global, slot: usize) -> Option<(&[Variance], usize)> {

@@ -651,3 +651,21 @@ fn a_declaration_under_a_key_and_an_order_over_one_carrier_is_judged_alike() {
 
     assert_eq!(run(source), b"both");
 }
+
+// A constructor applied in full is a value of its family, which `Option` compares at no level: two of them in a signature hold none, where each would otherwise be a parameter no caller can choose anything by, and one the declaration's closing reads against every other. A family whose constructor holds a type keeps its level.
+#[test]
+fn a_constructor_in_a_signature_holds_no_level_its_family_does_not() {
+    let source = r#"
+        use /std/{Nat, Option, Eq}
+        induct Any: pub Type | any(A: Type, a: A) end
+        let none(o: (Nat) -> Option(Nat), h: Eq()(o(0), Option/none()), k: Eq()(o(1), Option/none())) -> Nat => 1;
+        let some(o: (Nat) -> Option(Nat), h: Eq()(o(0), Option/some(1)), k: Eq()(o(1), Option/some(2))) -> Nat => 1;
+        let held(a: Any, h: Eq()(a, Any/any(Nat, 1))) -> Nat => 1;
+        /std/print("")
+        "#;
+
+    let parameters = universe_parameters(source);
+    assert_eq!(parameters.get("/none"), Some(&0), "{parameters:?}");
+    assert_eq!(parameters.get("/some"), Some(&0), "{parameters:?}");
+    assert_eq!(parameters.get("/held"), Some(&1), "{parameters:?}");
+}
