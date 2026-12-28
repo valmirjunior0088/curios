@@ -533,10 +533,13 @@ impl InfixMethod {
                 Plicity::Implicit => insert_implicit_argument(
                     context,
                     &domain,
-                    None,
-                    &CalleeId::Operator(op),
+                    ArgumentSite {
+                        callee: CalleeId::Operator(op),
+                        parameter: None,
+                        plicity,
+                        position,
+                    },
                     origin,
-                    position,
                 )?,
                 Plicity::Witness => insert_witness_argument(
                     context,

@@ -156,11 +156,7 @@ pub enum FieldSource<'a> {
     /// A written term, beside the slot of the structure it fills, where it fills one: a record literal's field does, a tuple's component is of the tuple type's own making.
     Written(&'a Lowered, Option<ArgumentSite>),
     /// An unfilled `@` position, filled as a call's omitted `@` argument is ([`insert_implicit_argument`]): by unification, by reduction to truth, or from the facts in scope, and reported as that argument is where nothing fills it. `label` is the field's, empty where it has none.
-    Infer {
-        func: CalleeId,
-        label: String,
-        position: usize,
-    },
+    Infer(ArgumentSite),
     /// An unfilled `use` position: a superclass edge the literal left to resolution. `edge` names the concept edged to rather than a field label, because the field is anonymous — there is no label to carry, and the edge is what a reader needs.
     Resolve {
         func: CalleeId,
@@ -202,18 +198,7 @@ pub fn check_dependent_fields(
             },
             &BTreeSet::new(),
         ),
-        FieldSource::Infer {
-            func,
-            label,
-            position,
-        } => insert_implicit_argument(
-            context,
-            &ty,
-            (!label.is_empty()).then_some(label.as_str()),
-            func,
-            origin,
-            *position,
-        ),
+        FieldSource::Infer(site) => insert_implicit_argument(context, &ty, site.clone(), origin),
         FieldSource::Resolve { func, edge } => {
             let provenance = WitnessOrigin {
                 func: func.clone(),
@@ -470,7 +455,9 @@ fn struct_fields(
                             .collect(),
                     ));
                 }
-                (None, Plicity::Implicit) => inferred_field(name, &labels, &slots, position),
+                (None, Plicity::Implicit) => {
+                    FieldSource::Infer(field_site(*name, labels[position], &slots, position))
+                }
                 // A `use` position is an anonymous superclass field, so the provenance names the concept it *edges to* rather than reaching for a label, which it does not have; the report spells it where its reader stands.
                 (None, Plicity::Witness) => FieldSource::Resolve {
                     func: CalleeId::Function(Mention::Declaration(*name)),
@@ -490,23 +477,6 @@ fn struct_fields(
         Term::struct_at(*name, universes.clone(), resolved.clone(), elaborated),
         Term::struct_type_at(*name, universes.clone(), resolved),
     ))
-}
-
-/// The source of the `@` field at `position` of the fields of `name` where nothing is written for it: inferred, and named as the hidden field it is.
-fn inferred_field<'a>(
-    name: &Global,
-    labels: &[&str],
-    slots: &[Plicity],
-    position: usize,
-) -> FieldSource<'a> {
-    FieldSource::Infer {
-        func: CalleeId::Structure(*name),
-        label: labels[position].to_string(),
-        position: slots[..position]
-            .iter()
-            .filter(|earlier| **earlier == Plicity::Implicit)
-            .count(),
-    }
 }
 
 /// One member written where a structure's or a concept's fields are met: its mark, what it says of its field, and where it was written.
@@ -668,7 +638,7 @@ pub fn written_fields(labels: &[&str], slots: &[Plicity]) -> Vec<String> {
         .collect()
 }
 
-/// Resolve a struct literal's head parameters, threading the (dependent) parameter telescope so each minted metavariable is born at its binder's instantiated type: written arguments are checked, omitted ones minted fresh.
+/// Resolve a struct literal's head parameters, threading the (dependent) parameter telescope so each minted metavariable is born at its binder's instantiated type: written arguments are checked, and an omitted one is filled as a call's omitted `@` argument is ([`insert_implicit_argument`]), so a proof among them is looked for, and looked for again once a field gives what it is about.
 ///
 /// An omitted `use` parameter is a witness slot, as it is where the type former is applied without it: resolution finds the dictionary once the parameters it is keyed on are known, and an expected type that already names one settles the slot by unification first.
 pub fn resolve_struct_params(
@@ -701,23 +671,17 @@ pub fn resolve_struct_params(
                 attempt_witness_goal(context, id, &ty, provenance, term)?;
                 metavar
             }
-            None => {
-                let proposition = is_prop(context, &ty).probed()?.unwrap_or(false);
-                context
-                    .fresh_metavar(
-                        ty.clone(),
-                        term.extent(),
-                        ArgumentSite {
-                            callee: CalleeId::Function(Mention::Declaration(*name)),
-                            parameter: hint.map(Symbol::new),
-                            plicity,
-                            position,
-                        },
-                        proposition,
-                        None,
-                    )
-                    .1
-            }
+            None => insert_implicit_argument(
+                context,
+                &ty,
+                ArgumentSite {
+                    callee: CalleeId::Function(Mention::Declaration(*name)),
+                    parameter: hint.map(Symbol::new),
+                    plicity,
+                    position,
+                },
+                term,
+            )?,
         };
         cursor.advance(arg);
     }
@@ -803,7 +767,7 @@ fn elaborate_struct_spread(
                     Some(field_site(*name, labels[position], &slots, position)),
                 ),
                 None if slots[position] == Plicity::Implicit => {
-                    inferred_field(name, &labels, &slots, position)
+                    FieldSource::Infer(field_site(*name, labels[position], &slots, position))
                 }
                 None => FieldSource::Written(&copies[position], None),
             })

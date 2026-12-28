@@ -7,9 +7,10 @@ use {
         BoundAt, Context, Error, Mode, ParkedWork, SlotPositions, attempt_witness_goal, expect_as,
         expect_elaborated, lowered_mention, reduce_with, stuck_on_metavar,
     },
-    curios_common::Plicity,
+    curios_common::{Plicity, Symbol},
     curios_core::{
-        Build, CalleeId, Entry, Free, Metavar, MetavarOrigin, MetavarSpine, Subterm, Term,
+        ArgumentSite, Build, CalleeId, Entry, Free, Metavar, MetavarOrigin, MetavarSpine, Subterm,
+        Term,
     },
     curios_surface::{Lowered, Method, Node, Transient},
 };
@@ -241,10 +242,13 @@ pub fn insert_implicits_on_check(
                     let arg = insert_implicit_argument(
                         context,
                         &domain,
-                        hint,
-                        &func_label,
+                        ArgumentSite {
+                            callee: func_label.clone(),
+                            parameter: hint.map(Symbol::new),
+                            plicity: Plicity::Implicit,
+                            position,
+                        },
                         term,
-                        position,
                     )?;
                     cursor.advance(arg.clone());
                     head_args.push((Plicity::Implicit, arg));

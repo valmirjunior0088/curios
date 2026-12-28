@@ -1009,7 +1009,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
 
-                self.struct_literal(lit, head, spread, entries)?
+                self.struct_literal(lit, span, head, spread, entries)?
             }
             Subterm::Match(match_) => {
                 // A match is handed on as the matrix of its arms, each as it is written — see `MatchCompiler::headed`. Elaboration compiles the patterns, where the scrutinee's type is known.
@@ -1265,7 +1265,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
 
-                self.struct_literal(lit, head, spread, entries)?
+                self.struct_literal(lit, term.span(), head, spread, entries)?
             }
             // An infix operator's operands hoist their bangs into this region, exactly like an application's arguments.
             Subterm::Infix(infix) => Lowered::infix(
@@ -1423,8 +1423,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         .remove(0)
     }
 
-    /// A lowered struct literal under the head it was written with. A bare head leaves the parameters to elaboration. An applied one is the type former applied as any call applies it — marks, omitted hidden arguments, `?` holes and a list with nothing written included — so it lowers as that application and the literal is stated at it, rather than the literal carrying a second argument list with rules of its own. The former is the head as it was written, and holds where.
-    fn headed(&self, lit: &StructLit, literal: Lowered) -> Result<Lowered, Error> {
+    /// A lowered struct literal under the head it was written with. A bare head leaves the parameters to elaboration. An applied one is the type former applied as any call applies it — marks, omitted hidden arguments, `?` holes and a list with nothing written included — so it lowers as that application and the literal is stated at it, rather than the literal carrying a second argument list with rules of its own. The former is the head as it was written, and holds where. The application stands where the literal does, `span`, so a proof it asks for and nothing gives is refused there.
+    fn headed(
+        &self,
+        lit: &StructLit,
+        span: Option<&Span>,
+        literal: Lowered,
+    ) -> Result<Lowered, Error> {
         let Some(params) = &lit.params else {
             return Ok(literal);
         };
@@ -1439,6 +1444,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             arguments: params.clone(),
         })
         .into();
+        let applied = match span {
+            Some(span) => applied.with_span(span.clone()),
+            None => applied,
+        };
 
         Ok(Lowered::ascribed(literal, self.term(&applied)?))
     }
@@ -1475,6 +1484,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     fn struct_literal(
         &self,
         lit: &StructLit,
+        span: Option<&Span>,
         head: Result<curios_core::Global, curios_core::Free>,
         spread: Option<Lowered>,
         entries: Vec<(StructEntry, Lowered)>,
@@ -1482,6 +1492,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         match head {
             Ok(head) => self.headed(
                 lit,
+                span,
                 Lowered::struct_written(head, Vec::<Lowered>::new(), spread, entries),
             ),
             Err(unbound) => Ok(Lowered::var(curios_core::Var::free(unbound))),

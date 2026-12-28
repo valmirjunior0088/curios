@@ -192,24 +192,16 @@ impl SlotPositions {
     }
 }
 
-/// Fill an omitted `@` slot: a fresh metavariable, or the proof of a bound the facts in scope already decide. An omitted `use` slot is [`insert_witness_argument`]'s, and a plain slot is never omitted, so a site says which of the two it fills and no mark is handed over. `origin` is the application node — the extent anchor. `position` is the slot's place among the head's `@` slots.
+/// Fill an omitted `@` slot: a fresh metavariable, or the proof of a bound the facts in scope already decide. An omitted `use` slot is [`insert_witness_argument`]'s, and a plain slot of a call is never omitted. A structure's parameters are: a literal under a bare name leaves out the plain ones with the `@` ones, as its constructor would, so `site` holds the slot's own mark. `origin` is the application node — the extent anchor.
 pub fn insert_implicit_argument(
     context: &mut Context,
     type_: &Term,
-    label: Option<&str>,
-    func: &CalleeId,
+    site: ArgumentSite,
     origin: &Lowered,
-    position: usize,
 ) -> Result<Term, Error> {
     // An obligation already decided in the goal's favour is filled here, because *here* is where the facts that decide it are in scope: a scrutinee refinement lives only inside its arm, so an index guarded by `i < len(b)` has its bound established in the arm the call sits in, and the inhabitant written here sits inside that arm. One that follows from the facts in scope is proved here for the same reason ([`crate::entail`]). A bound not yet decided because its subject still waits on a metavariable — one a later argument or the expectation pins — is parked instead, and filled once the subject is known ([`attempt_discharge`]); one waiting only on a recursive member's slot is asked of that procedure first ([`waits_past_its_group`]).
     //
     // A proof stands however a metavariable is solved, and a refusal does not: the procedure read the scope as well as the bound, so one refused under a scope that still holds an unsolved metavariable is parked too, and asked again as each is solved.
-    let provenance = ArgumentSite {
-        callee: func.clone(),
-        parameter: label.map(Symbol::new),
-        plicity: Plicity::Implicit,
-        position,
-    };
     let reduced = match trivially_inhabited(context, type_)? {
         Trivial::Proof(proof) => return Ok(proof),
         Trivial::Reduct(reduced) => reduced,
@@ -234,13 +226,8 @@ pub fn insert_implicit_argument(
         scope_waits = context.any_unsolved(frames.terms());
     }
     let reduct = (proposition && says_more(&reduced)).then_some(reduced);
-    let (slot, hole) = context.fresh_metavar(
-        type_.clone(),
-        origin.extent(),
-        provenance,
-        proposition,
-        reduct,
-    );
+    let (slot, hole) =
+        context.fresh_metavar(type_.clone(), origin.extent(), site, proposition, reduct);
     if let Some(refusal) = refusal {
         context.note_refusal(slot, refusal);
         // Its subject waits on nothing, so the refusal is reported as it stands unless the scope brings a retry.
@@ -624,9 +611,17 @@ pub fn elaborate_apply(
                     served,
                 )?
             }
-            Fill::Implicit => {
-                insert_implicit_argument(context, &ty, hint, &func_label, term, position)?
-            }
+            Fill::Implicit => insert_implicit_argument(
+                context,
+                &ty,
+                ArgumentSite {
+                    callee: func_label.clone(),
+                    parameter: hint.map(Symbol::new),
+                    plicity: Plicity::Implicit,
+                    position,
+                },
+                term,
+            )?,
         };
         cursor.advance(arg.clone());
         elaborated.push(arg);

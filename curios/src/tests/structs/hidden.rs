@@ -203,6 +203,63 @@ fn a_spread_does_not_carry_a_bound_its_override_breaks() {
     );
 }
 
+// A proof among a structure's parameters is a call's omitted argument: found where the head writes what it is about, and where only a field says it, once that field is read, from the facts in force where the literal stands. The mark it is declared under decides nothing, since a bare head leaves the plain parameters out as well.
+#[test]
+fn a_proof_among_the_parameters_is_found_where_a_field_says_what_it_is_about() {
+    let source = |mark: &str, body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List, print}
+            use /std/Bool/{Holds}
+            struct Ranged(n: Nat, ${mark}ok: Holds(n < 10)): pub Type { v: List/Sized(Nat, n) }
+            let xs: List/Sized(Nat, 3) = List/Sized/of([1, 2, 3]);
+            let long = List/Sized/of([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+            let guarded(n: Nat, v: List/Sized(Nat, n)) -> Nat =>
+                match n < 10 | true => let r = Ranged { v }; List/length(r.v.list) | false => 0 end;
+            let read() -> Nat => ${body};
+            print(Nat/to_str(read()))
+            "#,
+            mark,
+            body
+        )
+    };
+
+    for mark in ["@", ""] {
+        for body in [
+            "let r = Ranged { v = xs }; List/length(r.v.list)",
+            "guarded(3, xs)",
+        ] {
+            assert_eq!(run(&source(mark, body)), b"3", "{mark}: {body}");
+        }
+        let report = error(&source(mark, "let r = Ranged { v = long }; 0"));
+        assert!(report.contains("undischarged bound"), "{mark}: {report}");
+    }
+
+    for body in [
+        "let r = Ranged(3) { v = xs }; List/length(r.v.list)",
+        "let r: Ranged(3) = Ranged { v = xs }; List/length(r.v.list)",
+    ] {
+        assert_eq!(run(&source("@", body)), b"3", "{body}");
+    }
+}
+
+// The head of a literal that writes its parameters is an application of its own, and what it asks for and nothing gives is refused at the literal, whose line the report shows.
+#[test]
+fn a_proof_a_literals_head_asks_for_is_refused_at_the_literal() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+        struct Ranged(n: Nat, @ok: Holds(n < 10)): pub Type { v: Nat }
+        let r = Ranged(30) { v = 1 };
+        /std/print("ok")
+        "#,
+    );
+
+    assert!(report.contains("undischarged bound"), "{report}");
+    assert!(report.contains("let r = Ranged(30) { v = 1 };"), "{report}");
+}
+
 // A hidden field takes no part in a derived witness: `Spell` writes the literal its author writes, and the text read back infers the field again.
 #[test]
 fn a_derived_spelling_leaves_a_hidden_field_out() {
