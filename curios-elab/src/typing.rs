@@ -1105,7 +1105,7 @@ impl Context<'_> {
         Ok(())
     }
 
-    /// Retry every currently parked problem once without requiring the store to become empty, and take the choices no term awaits any more, as a term's completion takes its own ([`Context::complete`]): the item is the outermost term. Declaration finalization uses this to settle work that is already decidable before closing universe metas, while witness goals that genuinely depend on a later declaration remain parked. The choices are taken here and not left to the drain, since two of them mint levels, which are the declaration's only while its own are open: a witness resolved once those have closed closes the levels it mints by itself, apart from the declaration's, and an imitation's instance of its family would be closed by nothing.
+    /// Retry every currently parked problem once without requiring the store to become empty, and take the choices no term awaits any more, as a term's completion takes its own ([`Context::complete`]): the item is the outermost term. Declaration finalization uses this to settle work that is already decidable before closing universe metas, while witness goals that genuinely depend on a later declaration remain parked. The choices are taken here and not left to the drain, since two of them mint levels, which are the declaration's only while its own are open: nothing closes a level minted past that.
     pub fn sweep_parked(&mut self) -> Result<(), Error> {
         let parked = self.take_parked();
         for goal in parked {

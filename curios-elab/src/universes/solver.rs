@@ -131,8 +131,6 @@ pub struct UniverseSolver {
     dropped_weak: Vec<(Level, Level)>,
     /// What [`UniverseSolver::zonk`] has made of a solved metavariable, kept once it names no metavariable at all, so a chain of solutions is followed once rather than at every read of a level that names its head ([`ZonkedLevels`]).
     zonked: RefCell<ZonkedLevels>,
-    /// Whether the declaration being elaborated can still settle a universe level: from `Context::enter_item` until its levels are finalized. A witness resolved while this holds leaves the levels its scheme minted to that finalization; one resolved after has none left, and closes them where it resolves ([`UniverseSolver::settle_instance`]).
-    scheme_open: bool,
 }
 
 /// The zonked solutions [`UniverseSolver::zonk`] keeps, each with how many solutions stood when it was taken.
@@ -228,30 +226,6 @@ impl UniverseSolver {
             equated: Vec::new(),
             dropped_weak: Vec::new(),
             zonked: RefCell::default(),
-            scheme_open: false,
-        }
-    }
-
-    /// Open the scheme of the item about to elaborate: its levels may settle until it closes.
-    pub fn open_scheme(&mut self) {
-        self.scheme_open = true;
-    }
-
-    /// Close the item's scheme, its levels finalized.
-    pub fn close_scheme(&mut self) {
-        self.scheme_open = false;
-    }
-
-    /// Settle the levels a witness's scheme minted at one use: pinned to what its goal fixes while the item's scheme is open ([`Self::pin_instance`]), and closed there once it has closed ([`Self::close_instance`]).
-    pub fn settle_instance(
-        &mut self,
-        minted: &[Level],
-        instance: &[Level],
-        determined: &[Level],
-    ) -> Result<(), UniverseError> {
-        match self.scheme_open {
-            true => self.pin_instance(instance, determined),
-            false => self.close_instance(minted, instance, determined),
         }
     }
 
@@ -1512,36 +1486,11 @@ impl UniverseSolver {
         Ok(context)
     }
 
-    /// [`Self::pin_instance`], then every level of `minted` the pin left open minimized from its lower bounds: what a goal resolved after its consuming declaration finalized is closed by.
-    ///
-    /// The goal fixes only the levels its own application mentions. A witness scheme may carry more — the levels its *body* needs, which no goal could determine — so `minted` names the whole instance. Minimizing what is left is how [`Self::finalize`] treats a level reachable only through a body, applied here because the declaration that would have done it has already closed. A goal resolved while that declaration is open is pinned alone, and its finalization settles the rest with everything else the declaration said.
-    pub fn close_instance(
-        &mut self,
-        minted: &[Level],
-        instance: &[Level],
-        determined: &[Level],
-    ) -> Result<(), UniverseError> {
-        self.pin_instance(instance, determined)?;
-        // The declaration that would have joined them has closed, so what this resolution met is joined here, after the goal has fixed what it fixes.
-        self.join_weak_equations(&BTreeSet::new());
-
-        let open = minted
-            .iter()
-            .flat_map(Level::metas)
-            .filter(|meta| self.solution(*meta).is_none())
-            .collect::<BTreeSet<_>>();
-        if !open.is_empty() {
-            let scope = self.connected_metas(open.iter().copied());
-            self.minimize(&open, &scope)?;
-        }
-        self.check_consistent()
-    }
-
     /// Commit `instance` to the levels `determined` already fixes, position by position.
     ///
     /// A witness inhabits its goal and no other, so the levels its scheme introduces at a use site that the goal's application names carry no freedom — the goal fixes them. Conversion alone does not say so: it equates two applications' levels (`compare_levels`), but an equation it cannot turn into an alias — against a level already generalized, or a maximum — stays two constraints, and a level held only by constraints is left for declaration finalization.
     ///
-    /// These must therefore be *solutions*, not constraints. A goal a parked constraint wakes after its consuming declaration finalized has no finalization left to turn a bound into a value, and the enclosing item's `clear_constraints` would discard a constraint unsolved.
+    /// These must therefore be *solutions*, not constraints: a premise's goal is stated in these levels, and pins its own witness only to a level that is solved.
     ///
     /// Positions whose instance level is already solved, or whose determining level is itself still open, are left alone: this pins what is knowable and never invents a solution.
     pub fn pin_instance(

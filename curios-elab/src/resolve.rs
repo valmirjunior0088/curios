@@ -1555,22 +1555,16 @@ fn instantiate(
         }
     }
 
-    // The witness inhabits *this* goal and no other, so the levels its scheme introduced here that the goal's application names are determined by the goal's — they are not free. Conversion alone does not say so: it equates the two applications' levels, but an equation it cannot turn into an alias — against a level already generalized, or a maximum — stays two constraints. So the instantiation is pinned to what the goal already fixes, *before* the premises: a premise goal is stated in terms of these levels, so pinning first is what makes the same argument hold recursively for every witness the premises pull in. What the goal leaves open belongs to the declaration that raised it, whose finalization settles it with everything else the declaration said — an action read after this witness resolved may still bound a method's level. A goal a parked constraint wakes after its consumer finalized has no finalization left to close the level it mints, so it is closed here (`Context::close_universe_instance` tells the two apart).
+    // The witness inhabits *this* goal and no other, so the levels its scheme introduced here that the goal's application names are determined by the goal's — they are not free. Conversion alone does not say so: it equates the two applications' levels, but an equation it cannot turn into an alias — against a level already generalized, or a maximum — stays two constraints. So the instantiation is pinned to what the goal already fixes, *before* the premises: a premise goal is stated in terms of these levels, so pinning first is what makes the same argument hold recursively for every witness the premises pull in. What the goal leaves open belongs to the declaration that raised it, whose finalization settles it with everything else the declaration said — an action read after this witness resolved may still bound a method's level.
     if !minted.is_empty() {
         let terminal = reduce_with(context, &terminal)?;
-        // A terminal that is not a concept application pins nothing, but once its consumer has finalized its levels still have to be closed, so the call is made either way.
-        let (instance, determined) = match (
-            as_concept_app(context, &terminal),
-            as_concept_app(context, goal),
-        ) {
-            (Some((_, from_witness, _)), Some((_, from_goal, _)))
-                if from_witness.levels.len() == from_goal.levels.len() =>
-            {
-                (from_witness.levels, from_goal.levels)
-            }
-            _ => (Vec::new(), Vec::new()),
-        };
-        context.close_universe_instance(&minted.levels, &instance, &determined)?;
+        // A terminal that is not a concept application pins nothing.
+        if let Some((_, from_witness, _)) = as_concept_app(context, &terminal)
+            && let Some((_, from_goal, _)) = as_concept_app(context, goal)
+            && from_witness.levels.len() == from_goal.levels.len()
+        {
+            context.pin_universe_instance(&from_witness.levels, &from_goal.levels)?;
+        }
     }
     // A premise is part of the answer resolution gives, so it is resolved where it stands: the scheme was taken where nothing named the slot, and what names a premise names the dictionary it belongs to.
     for (id, type_, provenance) in premises {

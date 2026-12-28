@@ -819,10 +819,9 @@ impl<'s> Context<'s> {
         self.underway.checked.split_off(mark)
     }
 
-    /// Elaborate the item `declaration` from here on — `None` for an entry's final term — forgetting where the previous item's locals were opened: a proof is written only while its bound's item elaborates. Its scheme is open until its universe levels are finalized.
+    /// Elaborate the item `declaration` from here on — `None` for an entry's final term — forgetting where the previous item's locals were opened: a proof is written only while its bound's item elaborates.
     pub(crate) fn enter_item(&mut self, declaration: Option<Global>) {
         self.underway.credits.begin_item();
-        self.underway.attempt.universe_solver.open_scheme();
         self.underway.performed = false;
         self.underway.declaration = declaration;
         // An item stands where its declaration is written, and a member of a group where that member is ([`Context::within_member`]).

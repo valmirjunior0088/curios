@@ -264,7 +264,6 @@ impl<'s> Context<'s> {
             Ok::<_, UniverseError>(())
         })
         .map_err(Error::from)?;
-        self.underway.attempt.universe_solver.close_scheme();
         let solver = &self.underway.attempt.universe_solver;
         let terms = terms
             .iter()
@@ -289,7 +288,6 @@ impl<'s> Context<'s> {
         self.close_levels(levels, &closed);
         let mut universe_context = closed.map_err(|error| universe_conflict(error, owned))?;
         universe_context.quality_count = self.generalize_written_sorts()?;
-        self.underway.attempt.universe_solver.close_scheme();
         self.typing.caches.invalidate_for_universe_rewrite();
         Ok(universe_context)
     }
@@ -315,14 +313,13 @@ impl<'s> Context<'s> {
         Ok(count)
     }
 
-    /// Settle the levels a witness's scheme minted at one use: pinned to what its goal fixes, and closed there only once the declaration that raised the goal has finalized.
-    pub(crate) fn close_universe_instance(
+    /// Pin the levels a witness's scheme minted at one use to what its goal fixes ([`UniverseSolver::pin_instance`]).
+    pub(crate) fn pin_universe_instance(
         &mut self,
-        minted: &[Level],
         instance: &[Level],
         determined: &[Level],
     ) -> Result<(), Error> {
-        self.closing_universes(|solver| solver.settle_instance(minted, instance, determined))
+        self.closing_universes(|solver| solver.pin_instance(instance, determined))
             .map_err(Error::from)?;
         self.typing.caches.invalidate_for_universe_rewrite();
         Ok(())
