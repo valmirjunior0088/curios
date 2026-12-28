@@ -1850,6 +1850,116 @@ fn a_guard_left_over_a_name_it_has_not_is_told_as_not_read() {
     );
 }
 
+/// A guard in scope that never ends keeps no bound from what else proves it, stuck as it is until an arm inside its own decides the call it waits on. A bound that nothing else proves is refused as a bound, and the guard is named with what computing it may spend. The control's guard ends.
+#[test]
+fn a_guard_too_long_to_compute_is_passed_over_and_named_where_the_bound_is_refused() {
+    let program = |rounds: &str, bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option, print, prove}
+            use /std/Bool/{Holds}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let long(o: Option(Nat)) -> Bool =>
+                match o
+                | some(_) => match slow(${rounds}) | 0 => true | _ + 1 => false end
+                | none() => true
+                end;
+            let f(g: (Nat) -> Option(Nat), y: Nat, n: Nat, p: Holds(n < 3)) -> Nat =>
+                match long(g(y))
+                | true => match g(y) | some(_) => let _: Holds(n < ${bound}) = prove(); 0 | none() => 1 end
+                | false => 2
+                end;
+            print("ok")
+            "#,
+            rounds,
+            bound
+        )
+    };
+
+    for rounds in ["3", "100000000"] {
+        typecheck_within(2_000_000, &program(rounds, "4"))
+            .unwrap_or_else(|error| panic!("the hypothesis proves the bound: {error}"));
+    }
+
+    let ended = typecheck_within(2_000_000, &program("3", "2")).expect_err("no fact proves it");
+    assert!(
+        ended.contains("undischarged bound") && !ended.contains("too long to compute"),
+        "{ended}"
+    );
+    let refused =
+        typecheck_within(2_000_000, &program("100000000", "2")).expect_err("no fact proves it");
+    assert!(
+        refused.contains("undischarged bound")
+            && refused.contains("not read: a guard, `long(g(y))`, which takes too long to compute")
+            && refused.contains("more than the 2000000 units")
+            && !refused.contains("it fails at")
+            && !refused.contains("budget spent"),
+        "{refused}"
+    );
+}
+
+/// A guard that proves a bound does so however long it takes to compute, within the budget: one past the first reading is read again where nothing else proves the bound. The control's guard states less than the bound.
+#[test]
+fn a_guard_past_the_first_reading_still_proves_its_bound() {
+    let program = |stated: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print, prove}
+            use /std/Bool/{Holds}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let small(n: Nat) -> Bool => match slow(20000) | 0 => n < ${stated} | _ + 1 => false end;
+            let f(n: Nat) -> Nat =>
+                match small(n) | true => let _: Holds(n < 9) = prove(); 0 | false => 1 end;
+            print("ok")
+            "#,
+            stated
+        )
+    };
+
+    assert_eq!(typecheck(&program("5")), Ok(()));
+    let refused = typecheck(&program("12")).expect_err("the guard states less than the bound");
+    assert!(
+        refused.contains("undischarged bound") && !refused.contains("too long to compute"),
+        "{refused}"
+    );
+}
+
+/// A guard past the first reading that states a bound outright proves it as one within it does: beside a hypothesis too long to compute, which the bound does not need, and of an equation at `Bool`, whose own decision nothing proves. The controls' guard ends within the first reading.
+#[test]
+fn a_guard_past_the_first_reading_still_states_its_bound() {
+    for (beside, guard, bound) in [
+        (
+            ", _q: Eq()(m, slow(100000000))",
+            "long(n) && n < 9",
+            "Holds(n < 9)",
+        ),
+        ("", "long(n) && odd(n)", "Eq()(odd(n), yes(0))"),
+    ] {
+        for rounds in ["3", "20000"] {
+            let program = fill!(
+                r#"
+                use /std/{Nat, Bool, Eq, print, prove}
+                use /std/Bool/{Holds}
+                let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+                let odd(n: Nat) -> Bool => match n | 0 => false | k + 1 => Bool/not(odd(k)) end;
+                let yes(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
+                let long(n: Nat) -> Bool => match slow(${rounds}) | 0 => n < 5 | _ + 1 => false end;
+                let f(n: Nat, m: Nat${beside}) -> Nat =>
+                    match ${guard} | true => let _: ${bound} = prove(); m | false => 1 end;
+                print("ok")
+                "#,
+                rounds,
+                beside,
+                guard,
+                bound
+            );
+
+            typecheck_within(2_000_000, &program)
+                .unwrap_or_else(|error| panic!("{rounds}: the guard states `{bound}`: {error}"));
+        }
+    }
+}
+
 /// The search for a bound that turns on facts of two sides is on a budget of its own, and the check of what it finds is on its declaration's: a declaration that holds more such bounds than it can pay for is refused as it is elaborated.
 #[test]
 fn a_declaration_pays_for_the_check_of_every_proof_it_is_given() {

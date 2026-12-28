@@ -17,7 +17,7 @@
 //!
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
 //!
-//! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads, or, where no statement read so is the bound and the search finds no proof, holds as its reduct ([`conjuncts`], [`guard_conjuncts`], [`StatedBy`]), which the fact that states a bound outright puts to it by conversion.
+//! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads, or, where no statement read so is the bound and the search finds no proof, holds as its reduct ([`conjuncts`], [`stated_by_a_guard`], [`StatedBy`]), which the fact that states a bound outright puts to it by conversion.
 //!
 //! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the table of atoms reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`Atoms::read`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
@@ -29,16 +29,16 @@ use {
     super::{Goal, Valued, decision_of, global, goal_of, in_scope, stated},
     crate::{
         Atom, Atoms, Binders, Comparison, Context, EntryName, Error, Height, Integral, LinearForm,
-        Monomial, Number, Polynomial, Reported, answers_guard, arm_spelling, compared, is_whole,
-        may_answer, negation_of, open_layer, reduce_with, solved, synth_neutral, unfolded_with,
-        zonk_solved_term_metas,
+        Monomial, Number, Passed, Polynomial, Reported, Uncomputed, answers_guard, arm_spelling,
+        compared, is_whole, may_answer, negation_of, open_layer, reduce_with, solved,
+        synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
     curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost},
     curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
     curios_core::{
-        Apply, Build, Cases, Cost, Enter, Entry, Field, Free, Global, HeadKey, Instance, Intrinsic,
-        Match, Probe, Proj, StructType, Subterm, Term, Traverse, TupleType, Universes, Visit,
-        WitnessKey, instantiate_universes, project_literal,
+        Apply, Build, Cases, Cost, Enter, Entry, Exhaustion, Field, Free, Global, HeadKey,
+        Instance, Intrinsic, Match, Probe, Proj, StructType, Subterm, Term, Traverse, TupleType,
+        Universes, Visit, WitnessKey, instantiate_universes, project_literal,
     },
     curios_surface::{Lowered, embed},
     curios_tracing::{profile, sample},
@@ -544,6 +544,94 @@ impl Split {
     }
 }
 
+/// The guards a search reads: what reading each may spend, and those that spent more, which it goes on without.
+///
+/// **A guard may compute for as long as its program likes**, and a bound that has nothing to do with it is no less proved for it: so each is read on an allowance of its own, taken from no declaration's budget, and one that runs out states nothing. That it was not read is no answer, so where nothing settles the bound without it every guard is read again on more ([`Guards::read_on_more`]), and a refusal names the first that ran out of the last allowance ([`Refusal::uncomputed`](super::Refusal::uncomputed)).
+pub struct Guards {
+    allowance: u64,
+    /// Whether what ran out is read again on more: not where whoever asks reads again itself, or asks once.
+    more: bool,
+    passed: Vec<EntryName>,
+    uncomputed: Option<Uncomputed>,
+}
+
+impl Guards {
+    /// Each guard read once, on `allowance`.
+    pub fn once(allowance: u64) -> Self {
+        Self {
+            allowance,
+            more: false,
+            passed: Vec::new(),
+            uncomputed: None,
+        }
+    }
+
+    /// Each guard read on what one may spend at first, and on more where a search asks for it.
+    pub fn up_to_the_budget(context: &Context) -> Self {
+        Self {
+            more: true,
+            ..Self::once(context.first_allowance())
+        }
+    }
+
+    /// Whether the search goes on without the guard `name` names.
+    fn passes(&self, name: &EntryName) -> bool {
+        self.passed.contains(name)
+    }
+
+    /// What `read` makes of the guard `name` names, `written` as its arm wrote it: `None` where it ran out, the guard passed over from here on and nothing it solved left behind.
+    fn read<R>(
+        &mut self,
+        context: &mut Context,
+        name: &EntryName,
+        written: &Term,
+        read: impl FnOnce(&mut Context) -> Result<R, Error>,
+    ) -> Result<Option<R>, Error> {
+        let mark = context.solution_mark();
+        let answered = context.aside(self.allowance, read);
+        if answered.is_err() {
+            context.rollback_solutions(mark);
+        }
+        context.end_solutions(mark);
+        let error = match answered {
+            Ok(answer) => return Ok(Some(answer)),
+            Err(error) => error,
+        };
+        let Some(refusal) = error.refusal().cloned() else {
+            return Err(error);
+        };
+        sample!("entailment::guard_passed_over", self.allowance);
+        self.passed.push(name.clone());
+        self.uncomputed.get_or_insert_with(|| Uncomputed {
+            guard: Box::new(written.clone().into()),
+            refusal: Box::new(refusal),
+        });
+
+        Ok(None)
+    }
+
+    /// Read every guard again on the next allowance, where one was passed over and there is one: whether the search is to be made again.
+    pub fn read_on_more(&mut self, context: &Context) -> bool {
+        if !self.more || self.passed.is_empty() {
+            return false;
+        }
+        let Some(allowance) = context.next_allowance(self.allowance) else {
+            return false;
+        };
+        *self = Self {
+            more: true,
+            ..Self::once(allowance)
+        };
+
+        true
+    }
+
+    /// The first guard passed over, where one was.
+    pub fn uncomputed(self) -> Option<Uncomputed> {
+        self.uncomputed
+    }
+}
+
 /// One reading of a scope: the table of atoms every fact and the goal share, and what it has read so far.
 pub struct Reader<'a> {
     atoms: &'a mut Atoms,
@@ -615,12 +703,13 @@ impl<'a> Reader<'a> {
         }))
     }
 
-    /// Every fact the scope states: the hypotheses, their proof fields and the guards live now, what the operations they are read over define, and every natural monomial's non-negativity, the goal's included.
+    /// Every fact the scope states: the hypotheses, their proof fields and the guards live now, what the operations they are read over define, and every natural monomial's non-negativity, the goal's included. `None` where one of `guards` ran out as it was read: it may have been read in part, so the scope is read again, by another reader, without it.
     pub fn collect(
         mut self,
         context: &mut Context,
         target: Option<&Target>,
-    ) -> Result<Facts, Error> {
+        guards: &mut Guards,
+    ) -> Result<Option<Facts>, Error> {
         profile!("entailment::collect");
         for (name, type_) in binders(context) {
             for Statement {
@@ -647,11 +736,13 @@ impl<'a> Reader<'a> {
                 self.proposition(context, &stated, proof, origin)?;
             }
         }
-        self.guards(context)?;
+        if !self.guards(context, guards)? {
+            return Ok(None);
+        }
         self.definitions(context, target)?;
         // Last, so every monomial a fact or the goal was read over has been handed out.
         self.naturals(context, target)?;
-        Ok(self.read)
+        Ok(Some(self.read))
     }
 
     /// A proposition `proof` inhabits: the facts it states, if it states any — read as a bound is, through the decision it equates with `true`, or as an equation. A type read here as a fact is one [`states_a_fact`](super::states_a_fact) answers for, which a report's writer keeps its tables by.
@@ -983,7 +1074,9 @@ impl<'a> Reader<'a> {
     /// A guard that is no comparison there is read again with the arms inside its own in view, `r.a < 3 && r.b < 3` being `r.b < 3` in an arm on `r.a` at `0`: read as it stood before them, its second half would come back decided, by the guard itself.
     ///
     /// A guard written through a concept is recorded as written and as the dispatch resolves, two spellings of one fact, and is read once.
-    fn guards(&mut self, context: &mut Context) -> Result<(), Error> {
+    ///
+    /// Each is read on the allowance `guards` gives it. `false` where one ran out, which may have been read in part.
+    fn guards(&mut self, context: &mut Context, guards: &mut Guards) -> Result<bool, Error> {
         let entries = context
             .visible_scrutinee_entries()
             .map(|(name, entry)| {
@@ -996,71 +1089,92 @@ impl<'a> Reader<'a> {
             })
             .collect::<Vec<_>>();
 
-        let mut read = Vec::<(usize, usize, Term)>::new();
+        let mut read = Vec::new();
         for (name, original, value, passed) in entries {
             let Subterm::Intrinsic(Intrinsic::Bool(case)) = &*value else {
                 continue;
             };
-            let case = *case;
-            // Read here, since the view the guard is settled in withholds what the arm solved.
-            let written = arm_spelling(context, &original);
-            let mut read_guard = GuardRead::own(context, &name, &written)?;
-            // One of two things, or a match that waits, may be one thing by what the arms inside its own say, which the guard then answers by itself.
-            if sides(&read_guard.reduct).is_none()
-                && let Some(left) = GuardRead::left(context, &name, &written)?
-            {
-                read_guard = left;
-            }
-            let GuardRead {
-                reached,
-                reduct: spelled,
-            } = read_guard;
-            let spelling = (name.depth(), name.equation(), spelled.clone());
-            if read.contains(&spelling) {
+            if guards.passes(&name) {
                 continue;
             }
-            read.push(spelling);
-            let origin = match passed {
-                Some((depth, passed)) => Origin::Key {
-                    subject: passed.subject.into(),
-                    key: Valued::Literal(passed.key),
-                    tested: passed.tested,
-                    place: [depth, passed.place],
-                },
-                None => Origin::Guard {
-                    written: original.into(),
-                    case,
-                    reduct: spelled.clone().into(),
-                },
-            };
-            let conjunction = halves(context, reached, &spelled)?;
-            // What fails here: the guard in its false arm, and in its true one what it negates.
-            let failing = match (case, negation_of(&spelled)) {
-                (false, _) => Some(spelled.clone()),
-                (true, Some(negated)) => {
-                    let negated = reduce_with(context, negated)?;
-                    Some(read_as(context, &negated)?)
-                }
-                (true, None) => None,
-            };
-            let denied = match &failing {
-                Some(failing) => disjoined_in(context, failing)?,
-                None => None,
-            };
-            match (conjunction, denied) {
-                (Some((first, second)), _) if case => {
-                    let proof = qed(context);
-                    let parts = [(&first, &first), (&second, &second)];
-                    self.conjunction(context, parts, proof, origin)?;
-                }
-                (_, Some(sides)) => {
-                    let proof = qed(context);
-                    self.denied(context, sides, proof, origin)?;
-                }
-                _ => {
-                    let proof = qed(context);
-                    self.guard(context, &spelled, case, &written, proof, origin)?;
-                }
+            let answered = guards.read(context, &name, &original, |context| {
+                self.live_guard(context, &name, &original, *case, passed, &mut read)
+            })?;
+            if answered.is_none() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The guard `name` names, `original` as its arm wrote it and `case` the case its arm took, `read` holding the spelling of each read before it.
+    fn live_guard(
+        &mut self,
+        context: &mut Context,
+        name: &EntryName,
+        original: &Term,
+        case: bool,
+        passed: Option<(usize, Passed)>,
+        read: &mut Vec<(usize, usize, Term)>,
+    ) -> Result<(), Error> {
+        // Read here, since the view the guard is settled in withholds what the arm solved.
+        let written = arm_spelling(context, original);
+        let mut read_guard = GuardRead::own(context, name, &written)?;
+        // One of two things, or a match that waits, may be one thing by what the arms inside its own say, which the guard then answers by itself.
+        if sides(&read_guard.reduct).is_none()
+            && let Some(left) = GuardRead::left(context, name, &written)?
+        {
+            read_guard = left;
+        }
+        let GuardRead {
+            reached,
+            reduct: spelled,
+        } = read_guard;
+        let spelling = (name.depth(), name.equation(), spelled.clone());
+        if read.contains(&spelling) {
+            return Ok(());
+        }
+        read.push(spelling);
+        let origin = match passed {
+            Some((depth, passed)) => Origin::Key {
+                subject: passed.subject.into(),
+                key: Valued::Literal(passed.key),
+                tested: passed.tested,
+                place: [depth, passed.place],
+            },
+            None => Origin::Guard {
+                written: original.clone().into(),
+                case,
+                reduct: spelled.clone().into(),
+            },
+        };
+        let conjunction = halves(context, reached, &spelled)?;
+        // What fails here: the guard in its false arm, and in its true one what it negates.
+        let failing = match (case, negation_of(&spelled)) {
+            (false, _) => Some(spelled.clone()),
+            (true, Some(negated)) => {
+                let negated = reduce_with(context, negated)?;
+                Some(read_as(context, &negated)?)
+            }
+            (true, None) => None,
+        };
+        let denied = match &failing {
+            Some(failing) => disjoined_in(context, failing)?,
+            None => None,
+        };
+        match (conjunction, denied) {
+            (Some((first, second)), _) if case => {
+                let proof = qed(context);
+                let parts = [(&first, &first), (&second, &second)];
+                self.conjunction(context, parts, proof, origin)?;
+            }
+            (_, Some(sides)) => {
+                let proof = qed(context);
+                self.denied(context, sides, proof, origin)?;
+            }
+            _ => {
+                let proof = qed(context);
+                self.guard(context, &spelled, case, &written, proof, origin)?;
             }
         }
         Ok(())
@@ -2035,66 +2149,93 @@ pub fn conjuncts(
     Ok(found)
 }
 
-/// The conjuncts the live guards' true arms state, as [`conjuncts`] reads a statement's: each guard a conjunction opens to is stated as one, `Holds(first && second)` elaborated as a program writes it, over the guard's `qed`, which checks wherever the arm's key answers it. A guard is opened in the view its own spelling is settled in, as [`Reader::guards`] opens one, so its spelling is the key's; and one that is no conjunction there is read, where its reduct is asked for, as the arms inside its own leave it ([`GuardRead::left`]), as a match on a call decided further in may be one there.
-///
-/// **A conjunction there is not read again.** An arm that decides its first half leaves the second alone, which is no conjunction, and the two are stated by the guard as it stood.
-pub fn guard_conjuncts(
+/// The first conjunct a live guard's true arm states ([`conjuncts_of_guard`]) that `states` answers for, each guard read and asked on the allowance `guards` gives it: `None` where none does, or none that was read.
+pub fn stated_by_a_guard(
     context: &mut Context,
     stated_by: StatedBy,
-) -> Result<Vec<Statement>, Error> {
+    guards: &mut Guards,
+    mut states: impl FnMut(&mut Context, &Statement) -> Result<bool, Error>,
+) -> Result<Option<Statement>, Error> {
     let conjunction = context.syntax().conjunction;
     if !in_scope(context, &[conjunction.first, conjunction.second]) {
-        return Ok(Vec::new());
+        return Ok(None);
     }
     let entries = context
         .visible_scrutinee_entries()
         .map(|(name, entry)| (name, entry.original.clone(), entry.value.clone()))
         .collect::<Vec<_>>();
-    let mut found = Vec::new();
     for (name, original, value) in entries {
-        if !matches!(&*value, Subterm::Intrinsic(Intrinsic::Bool(true))) {
+        if !matches!(&*value, Subterm::Intrinsic(Intrinsic::Bool(true))) || guards.passes(&name) {
             continue;
         }
-        let written = arm_spelling(context, &original);
-        let stated = match stated_by {
-            StatedBy::Heads => {
-                let own = context.own_bound(&name);
-                let reached = context.settling(&name, own, |context| reached(context, &written))?;
-                match standing(context, reached)? {
-                    Some(Opened::Conjunction(first, second)) => Some((first, second)),
-                    _ => None,
+        let stated = guards.read(context, &name, &original, |context| {
+            for statement in conjuncts_of_guard(context, &name, &original, stated_by)? {
+                if states(context, &statement)? {
+                    return Ok(Some(statement));
                 }
             }
-            StatedBy::Reduct => {
-                let own = GuardRead::own(context, &name, &written)?;
-                match halves(context, own.reached, &own.reduct)? {
-                    Some(stated) => Some(stated),
-                    None => match GuardRead::left(context, &name, &written)? {
-                        Some(left) => halves(context, left.reached, &left.reduct)?,
-                        None => None,
-                    },
-                }
-            }
-        };
-        let Some((first, second)) = stated else {
-            continue;
-        };
-        // The halves are taken off the guard as it stands: the whole stated again is what the arm's own equation answers.
-        for (lemma, half) in [(conjunction.first, &first), (conjunction.second, &second)] {
-            let part = Statement {
-                stated: held_as(context, half),
-                proof: Lowered::apply(global(lemma), [embed(&first), embed(&second), qed(context)]),
-                origin: Origin::Guard {
-                    written: original.clone().into(),
-                    case: true,
-                    reduct: written.clone().into(),
-                },
-            };
-            let further = conjuncts(context, &part, stated_by)?;
-            found.push(part);
-            found.extend(further);
+
+            Ok(None)
+        })?;
+        if let Some(Some(statement)) = stated {
+            return Ok(Some(statement));
         }
     }
+
+    Ok(None)
+}
+
+/// The conjuncts the true arm of the guard `name` names states, `original` as its arm wrote it, as [`conjuncts`] reads a statement's: a guard a conjunction opens to is stated as one, `Holds(first && second)` elaborated as a program writes it, over the guard's `qed`, which checks wherever the arm's key answers it. The guard is opened in the view its own spelling is settled in, as [`Reader::guards`] opens one, so its spelling is the key's; and one that is no conjunction there is read, where its reduct is asked for, as the arms inside its own leave it ([`GuardRead::left`]), as a match on a call decided further in may be one there.
+///
+/// **A conjunction there is not read again.** An arm that decides its first half leaves the second alone, which is no conjunction, and the two are stated by the guard as it stood.
+fn conjuncts_of_guard(
+    context: &mut Context,
+    name: &EntryName,
+    original: &Term,
+    stated_by: StatedBy,
+) -> Result<Vec<Statement>, Error> {
+    let written = arm_spelling(context, original);
+    let stated = match stated_by {
+        StatedBy::Heads => {
+            let own = context.own_bound(name);
+            let reached = context.settling(name, own, |context| reached(context, &written))?;
+            match standing(context, reached)? {
+                Some(Opened::Conjunction(first, second)) => Some((first, second)),
+                _ => None,
+            }
+        }
+        StatedBy::Reduct => {
+            let own = GuardRead::own(context, name, &written)?;
+            match halves(context, own.reached, &own.reduct)? {
+                Some(stated) => Some(stated),
+                None => match GuardRead::left(context, name, &written)? {
+                    Some(left) => halves(context, left.reached, &left.reduct)?,
+                    None => None,
+                },
+            }
+        }
+    };
+    let Some((first, second)) = stated else {
+        return Ok(Vec::new());
+    };
+    let conjunction = context.syntax().conjunction;
+    let mut found = Vec::new();
+    // The halves are taken off the guard as it stands: the whole stated again is what the arm's own equation answers.
+    for (lemma, half) in [(conjunction.first, &first), (conjunction.second, &second)] {
+        let part = Statement {
+            stated: held_as(context, half),
+            proof: Lowered::apply(global(lemma), [embed(&first), embed(&second), qed(context)]),
+            origin: Origin::Guard {
+                written: original.clone().into(),
+                case: true,
+                reduct: written.clone().into(),
+            },
+        };
+        let further = conjuncts(context, &part, stated_by)?;
+        found.push(part);
+        found.extend(further);
+    }
+
     Ok(found)
 }
 

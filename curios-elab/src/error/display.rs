@@ -464,6 +464,13 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             fact_said(from, statement, spelling)
         ));
     }
+    if let Some(Uncomputed { guard, refusal }) = refusal.uncomputed() {
+        said.stating(format_args!(
+            "not read: a guard, {}, which takes too long to compute",
+            Code(guard.spelled(spelling))
+        ));
+        refusal.say_spent(said);
+    }
     match refusal.conclusion() {
         Conclusion::Counterexample(assignment) if !assignment.is_empty() => {
             let values = assignment

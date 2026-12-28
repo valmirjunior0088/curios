@@ -1,7 +1,7 @@
 //! The context's doors to the budget a judgment spends, the trace of what it asks, and the posture it stands in.
 
 use {
-    crate::{Answered, Context, Question},
+    crate::{Answered, Context, DEAD_ARM_ALLOWANCE, Question},
     curios_common::Qualifier,
     curios_core::{Cost, Global, ReduceError, Trace},
     curios_surface::{Minted, island_as_named},
@@ -86,6 +86,18 @@ impl<'s> Context<'s> {
     /// The units each declaration may spend.
     pub(crate) fn budget(&self) -> u64 {
         self.typing.spend.budget()
+    }
+
+    /// What a guard may spend the first time it is read or asked: [`DEAD_ARM_ALLOWANCE`], or the whole budget where that is less.
+    pub(crate) fn first_allowance(&self) -> u64 {
+        DEAD_ARM_ALLOWANCE.min(self.budget())
+    }
+
+    /// What a guard that ran out of `allowance` may spend the next time: ten times as much, and at last as much as a declaration's budget. `None` once it had that.
+    pub(crate) fn next_allowance(&self, allowance: u64) -> Option<u64> {
+        let budget = self.budget();
+
+        (allowance < budget).then(|| allowance.saturating_mul(10).min(budget))
     }
 
     /// The module the declaration being elaborated is declared in (empty for the root): the one the member under way is, where a group elaborates, and otherwise the item's. `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).

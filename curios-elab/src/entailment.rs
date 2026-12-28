@@ -240,16 +240,30 @@ fn decision_of(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Er
 
 /// A proof of `bound`, whose reduct `reduced` the fill found no inhabitant in, from the facts in scope — under whatever refinements are live, which the caller has made the ones a solution for the bound's slot is judged under.
 ///
-/// An exhausted budget propagates: running out is not evidence the bound is false, and collapsing it into a refusal would report the author's fault at the argument for what is the resource limit.
+/// An exhausted budget propagates: running out is not evidence the bound is false, and collapsing it into a refusal would report the author's fault at the argument for what is the resource limit. A guard is read on allowances of its own ([`Guards`]): the search goes on without one that runs out, and is made again on more only where it proves nothing so. A refusal that names a guard still not computed is the budget's too ([`Refusal::uncomputed`]).
 ///
 /// **A refused search leaves nothing behind.** The statements it elaborates solve metavariables of their own, which a proof is written over and a refusal is not. Kept, they would say that something moved each time a refused bound is asked again, and the drain, which asks until nothing does, would not end. What the refusal shows of them is materialized before they are undone.
 pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
-    entailed(context, bound, reduced, true)
+    let guards = Guards::up_to_the_budget(context);
+
+    entailed(context, bound, reduced, true, guards)
+}
+
+/// [`entail`], made once, each guard read on `allowance`: for a question whose asker has guards of its own to ask between one search and the next, a case no arm takes.
+pub fn entail_within(
+    context: &mut Context,
+    bound: &Term,
+    reduced: &Term,
+    allowance: u64,
+) -> Result<Entailed, Error> {
+    entailed(context, bound, reduced, true, Guards::once(allowance))
 }
 
 /// [`entail`], of a question a derived law asks ([`MetavarOrigin::Law`](curios_core::MetavarOrigin::Law)): the law under way, at the value the question is of, is the question, so it is no answer to it. A part of the question is a bound like any other.
 pub fn entail_law(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
-    entailed(context, bound, reduced, false)
+    let guards = Guards::up_to_the_budget(context);
+
+    entailed(context, bound, reduced, false, guards)
 }
 
 fn entailed(
@@ -257,12 +271,22 @@ fn entailed(
     bound: &Term,
     reduced: &Term,
     by_this_law: bool,
+    mut guards: Guards,
 ) -> Result<Entailed, Error> {
     profile!("entailment::entail");
     let entailment = context.open_entailment(bound);
     let mark = context.solution_mark();
-    let mut entailed = searched(context, bound, reduced);
+    let mut entailed = loop {
+        let searched = searched(context, bound, reduced, &mut guards);
+        if !matches!(searched, Ok(Entailed::Refused(_))) || !guards.read_on_more(context) {
+            break searched;
+        }
+        context.rollback_solutions(mark);
+    };
     if let Ok(Entailed::Refused(refusal)) = &mut entailed {
+        if let Some(uncomputed) = guards.uncomputed() {
+            refusal.leave_uncomputed(uncomputed);
+        }
         // A fact and an atom are written as the statement they were read from states them, where a metavariable elaboration has since solved may still stand — an operator's witness in a local definition's annotation among them: substituted, as it is in the bound the report names above it.
         for term in refusal.terms_mut() {
             term.rewrite(|held| zonk_solved_term_metas(context, held));
@@ -334,7 +358,12 @@ fn by_its_part(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
 }
 
 /// The search [`entail`] makes, with what it elaborated on the way left in place.
-fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
+fn searched(
+    context: &mut Context,
+    bound: &Term,
+    reduced: &Term,
+    guards: &mut Guards,
+) -> Result<Entailed, Error> {
     if context.entailing() {
         return Ok(Entailed::Refused(Refusal::default()));
     }
@@ -369,11 +398,11 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
     };
 
     let entailed = context.with_entailing(|context| -> Result<Entailed, Error> {
-        if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Heads)? {
+        if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Heads, guards)? {
             return Ok(entailed);
         }
         let (refused, left) = match &goal {
-            Some(goal) => match linear(context, goal, stated.as_ref(), bound)? {
+            Some(goal) => match linear(context, goal, stated.as_ref(), bound, guards)? {
                 Linear::Answered(Entailed::Refused(refusal)) => (refusal, None),
                 Linear::Answered(proved) => return Ok(proved),
                 Linear::Open(refusal, left) => (refusal, Some((goal, left))),
@@ -381,7 +410,7 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
             None => (Refusal::default(), None),
         };
         // After the search, so a bound proved without a fact's reduct costs nothing for it.
-        if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Reduct)? {
+        if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Reduct, guards)? {
             return Ok(entailed);
         }
         // Last, so a bound proved without the fields beneath its facts' values, and with no case of what they state of one of two things, is proved as it was.
@@ -401,8 +430,16 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
 /// The facts in scope a report names beside a bound that holds, each with where it came from: what the procedure reads of the hypotheses, their proof fields and the live guards, as a refusal names the facts it considered ([`considered`]).
 pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, Error> {
     profile!("entailment::facts_in_scope");
-    let facts = context
-        .with_entailing(|context| Reader::new(&mut Atoms::default()).collect(context, None))?;
+    // Each guard on as much as the report has, so one that never ends costs the report itself alone.
+    let mut guards = Guards::once(context.budget());
+    let facts = context.with_entailing(|context| {
+        loop {
+            let mut atoms = Atoms::default();
+            if let Some(facts) = Reader::new(&mut atoms).collect(context, None, &mut guards)? {
+                break Ok::<_, Error>(facts);
+            }
+        }
+    })?;
     Ok(considered(&facts)
         .into_iter()
         .map(|(from, mut statement)| {
@@ -445,7 +482,7 @@ fn states_one(
     Ok(false)
 }
 
-/// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in the order [`binders`] hands them, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`guard_conjuncts`]), whose statement converts with the bound and checks against it.
+/// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in the order [`binders`] hands them, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`stated_by_a_guard`]), whose statement converts with the bound and checks against it.
 ///
 /// **Conversion alone, and nothing solved.** A statement is put to the bound only where the two convert with no metavariable assigned, each level still open between them joined, so the step makes no solving choice: a bound still waiting on its subject is stated by no fact yet, and is asked again once the subject is known. Congruence and a fact's consequences are no part of it — within its fragment they are the linear half's, and past it the author's — but a conjunct is no consequence: a conjunction its heads open to, or its reduct is, states each conjunct as its own statement, at any type, as the linear half reads it for its comparisons. The reducts are read by an asking of their own ([`StatedBy`]), which leaves out the statements the first compared whole.
 ///
@@ -456,6 +493,7 @@ fn stated_by_a_fact(
     context: &mut Context,
     bound: &Term,
     stated_by: StatedBy,
+    guards: &mut Guards,
 ) -> Result<Option<Entailed>, Error> {
     profile!("entailment::stated_by_a_fact");
     let about = truth_value_of(context, bound)?;
@@ -474,36 +512,57 @@ fn stated_by_a_fact(
             }
         }
     }
-    for conjunct in guard_conjuncts(context, stated_by)? {
-        if let Some(entailed) = stating(context, &conjunct, bound, about)? {
-            return Ok(Some(entailed));
-        }
+    let stated = stated_by_a_guard(context, stated_by, guards, |context, conjunct| {
+        states(context, conjunct, bound, about)
+    })?;
+    match stated {
+        Some(conjunct) => proved_by(context, &conjunct, bound).map(Some),
+        None => Ok(None),
     }
-    Ok(None)
 }
 
-/// What `statement` makes of `bound` where what it states converts with the bound with nothing solved: its proof, checked against the bound, or what the check said where it refuses.
-///
-/// **What both are about is asked first.** `about` is the truth value the bound says something of ([`truth_value_of`]), and a statement about another one is not the bound whatever it says: the other side of its equation may be anything to compute, and nothing asks for it.
+/// What `statement` makes of `bound` where it states it ([`states`]): what [`proved_by`] answers.
 fn stating(
     context: &mut Context,
     statement: &Statement,
     bound: &Term,
     about: Option<&Term>,
 ) -> Result<Option<Entailed>, Error> {
+    match states(context, statement, bound, about)? {
+        true => proved_by(context, statement, bound).map(Some),
+        false => Ok(None),
+    }
+}
+
+/// Whether what `statement` states converts with `bound` with nothing solved.
+///
+/// **What both are about is asked first.** `about` is the truth value the bound says something of ([`truth_value_of`]), and a statement about another one is not the bound whatever it says: the other side of its equation may be anything to compute, and nothing asks for it.
+fn states(
+    context: &mut Context,
+    statement: &Statement,
+    bound: &Term,
+    about: Option<&Term>,
+) -> Result<bool, Error> {
     if let Some(about) = about
         && let Some(stated) = truth_value_of(context, &statement.stated)?
         && !converted(context, &stated, about, bound)?
     {
-        return Ok(None);
+        return Ok(false);
     }
-    match converted(context, &statement.stated, bound, bound)? {
-        true => Ok(Some(match check(context, &statement.proof, bound)? {
-            Ok(proof) => Entailed::Proved(proof),
-            Err(checked) => Entailed::Refused(Refusal::unchecked(context, checked)),
-        })),
-        false => Ok(None),
-    }
+
+    converted(context, &statement.stated, bound, bound)
+}
+
+/// The proof of `statement`, which states `bound`, checked against it, or what the check said where it refuses.
+fn proved_by(
+    context: &mut Context,
+    statement: &Statement,
+    bound: &Term,
+) -> Result<Entailed, Error> {
+    Ok(match check(context, &statement.proof, bound)? {
+        Ok(proof) => Entailed::Proved(proof),
+        Err(checked) => Entailed::Refused(Refusal::unchecked(context, checked)),
+    })
 }
 
 /// Whether `this` and `that`, compared for a proof of `bound`, are one ([`one_once_joined`]), a join left to the check of the proof against the bound, which makes it as a line of the program would.
@@ -524,8 +583,10 @@ fn conjoined(
     second: &Term,
 ) -> Result<Entailed, Error> {
     let both = context.syntax().conjunction.both;
-    let stated =
-        context.with_entailing(|context| stated_by_a_fact(context, bound, StatedBy::Heads))?;
+    // Once: a guard too long to compute here states each conjunct as well, and the search for each reads it on more.
+    let mut guards = Guards::once(context.first_allowance());
+    let stated = context
+        .with_entailing(|context| stated_by_a_fact(context, bound, StatedBy::Heads, &mut guards))?;
     let proof = match stated {
         Some(Entailed::Proved(proof)) => proof,
         Some(refused) => return Ok(refused),
@@ -576,16 +637,42 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     if !crossing_in_scope(context) {
         return Ok(None);
     }
-    let fact =
-        context.with_entailing(|context| stated_by_a_fact(context, bound, StatedBy::Heads))?;
-    match fact {
-        Some(Entailed::Proved(proof)) => {
-            context.credit(&proof);
-            return Ok(Some(Entailed::Proved(proof)));
-        }
-        Some(refused) => return Ok(Some(refused)),
-        None => {}
+    let mut guards = Guards::up_to_the_budget(context);
+    if let Some(stated) = stated_whole(context, bound, &mut guards)? {
+        return Ok(Some(stated));
     }
+    let mut answered = through_its_decision(context, bound, [carrier, left, right])?;
+    // What a guard states is an equation at `Bool` too, so one too long for the first reading may state this one, where its decision is proved by nothing.
+    while matches!(answered, Some(Entailed::Refused(_))) && guards.read_on_more(context) {
+        if let Some(stated) = stated_whole(context, bound, &mut guards)? {
+            answered = Some(stated);
+        }
+    }
+
+    Ok(answered)
+}
+
+/// What the fact that states `bound` outright, by its heads, makes of it, the binders its proof reads credited.
+fn stated_whole(
+    context: &mut Context,
+    bound: &Term,
+    guards: &mut Guards,
+) -> Result<Option<Entailed>, Error> {
+    let stated = context
+        .with_entailing(|context| stated_by_a_fact(context, bound, StatedBy::Heads, guards))?;
+    if let Some(Entailed::Proved(proof)) = &stated {
+        context.credit(proof);
+    }
+
+    Ok(stated)
+}
+
+/// [`equated`], of an equation no fact read so far states.
+fn through_its_decision(
+    context: &mut Context,
+    bound: &Term,
+    [carrier, left, right]: [&Term; 3],
+) -> Result<Option<Entailed>, Error> {
     // The decision, written as a program writes it and elaborated as one, its witness the one the sides' type resolves.
     let holds = context.syntax().proof.holds;
     let decision = Lowered::infix(InfixOp::Eql, embed(left), embed(right));
@@ -920,14 +1007,40 @@ fn ended_in_values(refusal: &Refusal) -> bool {
     )
 }
 
-/// The linear half: the goal and the facts read by one reader, the search over them and the negated goal, and the proof the certificate stands for. An absurd goal has no target and no negation: the facts must refute each other alone.
+/// The linear half: the goal and the facts read by one reader, the search over them and the negated goal, and the proof the certificate stands for. An absurd goal has no target and no negation: the facts must refute each other alone. Made again without a guard that ran out as it was read, what the reading before it solved undone.
 fn linear(
     context: &mut Context,
     goal: &Goal,
     stated: Option<&Term>,
     bound: &Term,
+    guards: &mut Guards,
 ) -> Result<Linear, Error> {
-    let unread = || Ok(Linear::Answered(Entailed::Refused(Refusal::default())));
+    loop {
+        let mark = context.solution_mark();
+        let answered = linear_over(context, goal, stated, bound, guards);
+        if matches!(answered, Ok(None)) {
+            context.rollback_solutions(mark);
+        }
+        context.end_solutions(mark);
+        if let Some(linear) = answered? {
+            return Ok(linear);
+        }
+    }
+}
+
+/// [`linear`], over one reading of the scope: `None` where one of `guards` ran out in it.
+fn linear_over(
+    context: &mut Context,
+    goal: &Goal,
+    stated: Option<&Term>,
+    bound: &Term,
+    guards: &mut Guards,
+) -> Result<Option<Linear>, Error> {
+    let unread = || {
+        Ok(Some(Linear::Answered(
+            Entailed::Refused(Refusal::default()),
+        )))
+    };
     let mut atoms = Atoms::default();
     let mut reader = Reader::new(&mut atoms);
     // A decision that is no `Nat` or `Int` comparison is not a goal of the fragment. The goal is read first, so its atoms are handed out before any fact's.
@@ -958,7 +1071,9 @@ fn linear(
             Some(target)
         }
     };
-    let mut facts = reader.collect(context, target.as_ref())?;
+    let Some(mut facts) = reader.collect(context, target.as_ref(), guards)? else {
+        return Ok(None);
+    };
     let left = facts.clone();
     // Read with the fields beneath, once every way a bound is proved without them has been asked.
     facts.leave_disjunctions();
@@ -971,7 +1086,7 @@ fn linear(
         target.as_ref(),
         facts,
     )?;
-    Ok(match searched {
+    Ok(Some(match searched {
         Sought::Proof(unchecked) => {
             Linear::Answered(checked(context, goal, stated, bound, &atoms, &unchecked)?)
         }
@@ -987,7 +1102,7 @@ fn linear(
             )
         }
         Sought::Refused(refusal) => Linear::Answered(Entailed::Refused(refusal)),
-    })
+    }))
 }
 
 /// The search over `facts` and the goal's negation, stage by stage, and the proof the certificate stands for, unchecked.

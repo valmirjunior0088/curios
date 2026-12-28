@@ -6,9 +6,9 @@ use {
     super::{Facts, Origin, Rational, Respelling, Split, check, closed_read, names_beneath},
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Monomial, Opened, Polynomial,
-        Reported, goal_shown, is_prop, locals_outside_spines, normalize, reached_by_name,
-        read_outside_spines, read_through_unnamed, reader_writes, reduce_with, synth_neutral,
-        zonk_solved_term_metas,
+        Reported, Uncomputed, goal_shown, is_prop, locals_outside_spines, normalize,
+        reached_by_name, read_outside_spines, read_through_unnamed, reader_writes, reduce_with,
+        synth_neutral, zonk_solved_term_metas,
     },
     curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
@@ -25,6 +25,8 @@ pub struct Refusal {
     considered: Vec<(Origin, Reported)>,
     /// The propositions in scope it could not read that may bear on the bound: each stating a decision the view does not open, and each it does not read at all that mentions a local the bound does.
     unread: Vec<(Origin, Reported)>,
+    /// The first guard in scope that was not computed on as much as the search may spend on one ([`Guards`](super::Guards)): it may prove the bound, so the refusal is the budget's.
+    uncomputed: Option<Uncomputed>,
     /// What the search concluded.
     conclusion: Conclusion,
     /// Whether the bound was an empty proposition, which only a contradiction among the facts proves: a counterexample then shows them all holding, not a goal failing.
@@ -77,7 +79,7 @@ pub enum Conclusion {
     Undecided,
     /// The search ran out of its cap, a count of derived rows.
     Exhausted(usize),
-    /// The search found values, and its budget ran out before the proof fields that may rule them out were read, so it names no value.
+    /// The search's budget ran out before the proof fields that may rule out the values it found were read, or a guard that may was not computed, so it names no value.
     Unfinished,
     /// A certificate was found and a name its proof applies is not in scope: inside `/std`, an item compiled before the vocabulary.
     Unwritten,
@@ -193,6 +195,16 @@ impl Refusal {
         &self.unread
     }
 
+    /// The guard that was not computed, where the bound may turn on one.
+    pub fn uncomputed(&self) -> Option<&Uncomputed> {
+        self.uncomputed.as_ref()
+    }
+
+    /// [`Refusal::uncomputed`], left to whoever takes it to tell.
+    pub fn take_uncomputed(&mut self) -> Option<Uncomputed> {
+        self.uncomputed.take()
+    }
+
     pub fn conclusion(&self) -> &Conclusion {
         &self.conclusion
     }
@@ -248,6 +260,17 @@ impl Refusal {
             asks.valued.clear();
         }
         self
+    }
+
+    /// Say that `uncomputed` was not read: a search that ended in values, or read nothing in the bound, then ended for want of it.
+    pub(super) fn leave_uncomputed(&mut self, uncomputed: Uncomputed) {
+        if matches!(
+            self.conclusion,
+            Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Undecided
+        ) {
+            *self = mem::take(self).unfinished();
+        }
+        self.uncomputed = Some(uncomputed);
     }
 
     /// A refusal of a proof that was written and did not check, `checked` being what its check said, with nothing else to say.
@@ -310,6 +333,7 @@ impl Refusal {
             .chain(law)
             .chain(self.conjunct.as_deref())
             .chain(self.goal.as_deref())
+            .chain(self.uncomputed.iter().map(|uncomputed| &*uncomputed.guard))
     }
 
     /// [`Refusal::terms`], each to be written over, and those the report has yet to ask of (`Asks`).
@@ -317,6 +341,7 @@ impl Refusal {
         let Self {
             considered,
             unread,
+            uncomputed,
             conclusion,
             conjunct,
             goal,
@@ -347,6 +372,11 @@ impl Refusal {
             .chain(law)
             .chain(conjunct.as_deref_mut())
             .chain(goal.as_deref_mut())
+            .chain(
+                uncomputed
+                    .iter_mut()
+                    .map(|uncomputed| &mut *uncomputed.guard),
+            )
             .chain(asks.iter_mut().flat_map(|asks| {
                 let Asks {
                     frames: _,

@@ -261,7 +261,7 @@ pub enum Unreached {
     },
 }
 
-/// The first guard around a case no arm matches that was not computed on as much as its declaration's budget. It may rule the case out, so a refusal that holds one is the budget's ([`Exhaustion`]), told as the case.
+/// The first guard around a case no arm matches, or in scope of a bound nothing discharged, that was not computed on as much as its declaration's budget. It may rule the case out, or prove the bound, so a refusal that holds one is the budget's ([`Exhaustion`]), told as the case or the bound.
 #[derive(Clone, Debug)]
 pub struct Uncomputed {
     /// The guard as its arm wrote it.
@@ -279,8 +279,9 @@ impl Unreached {
         }
     }
 
-    /// The refusal of the case, over what the search said of the facts in scope.
-    pub fn refused(&self, refusal: Refusal) -> Error {
+    /// The refusal of the case, over what the search said of the facts in scope. A guard the search did not compute may rule the case out as one asked about it may, and is told as one, once.
+    pub fn refused(&self, mut refusal: Refusal) -> Error {
+        let unread = refusal.take_uncomputed();
         let refusal = Box::new(refusal);
         match self {
             Self::Uncovered {
@@ -293,7 +294,7 @@ impl Unreached {
                 more: 0,
                 indexed: *indexed,
                 refusal,
-                uncomputed: uncomputed.clone(),
+                uncomputed: uncomputed.clone().or(unread),
             },
             Self::Guarded {
                 value,
@@ -304,7 +305,7 @@ impl Unreached {
                 value: value.clone(),
                 guarded: guarded.clone(),
                 refusal,
-                uncomputed: uncomputed.clone(),
+                uncomputed: uncomputed.clone().or(unread),
             }
             .at_opt(*at),
         }
@@ -3721,12 +3722,14 @@ impl Error {
         }
     }
 
-    /// Whether this error is a spent budget's and says nothing else: a case no arm matches that names a guard not computed is the budget's too, and a report of its own.
+    /// Whether this error is a spent budget's and says nothing else: a case no arm matches, and a bound nothing discharged, that names a guard not computed is the budget's too, and a report of its own.
     pub fn is_only_spent(&self) -> bool {
         self.is_exhausted()
             && !matches!(
                 self.raised(),
-                Self::MatrixUncovered { .. } | Self::MatrixGuarded { .. }
+                Self::MatrixUncovered { .. }
+                    | Self::MatrixGuarded { .. }
+                    | Self::UndischargedBound { .. }
             )
     }
 
@@ -4408,6 +4411,10 @@ impl Exhaustion for Error {
                 uncomputed: Some(uncomputed),
                 ..
             } => Some(&uncomputed.refusal),
+            Self::UndischargedBound {
+                refusal: Some(refusal),
+                ..
+            } => Some(&refusal.uncomputed()?.refusal),
             error => error.context()?.refusal(),
         }
     }

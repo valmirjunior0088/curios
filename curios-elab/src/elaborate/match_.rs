@@ -457,7 +457,7 @@ fn read_case<C: PartialEq>(
     })
 }
 
-/// What is known of a scrutinee: what is read of it ([`read_case`]), and where that is nothing and its match leaves a case to no arm, `uncovered`, the case `head` comes to, which the report of an arm never taken asks by the same reduction ([`comes_to`]). Asked there alone, so a match with every arm reduces nothing for it.
+/// What is known of a scrutinee: what is read of it ([`read_case`]), and where that is nothing and its match leaves a case to no arm, `uncovered`, the case `head` comes to, which the report of an arm never taken asks by the same reduction ([`comes_to`]). Asked there alone, so a match with every arm reduces nothing for it, and not of a local that no guard around the match can be on ([`is_itself`]).
 ///
 /// **Each part is to stand for itself** ([`stands_for_itself`]), as one that is read is. Over `some(half(n))` the match stands and every arm is written: with it gone, `half(n)` would be run again wherever the arm names it.
 ///
@@ -469,7 +469,7 @@ fn known<C: PartialEq>(
     apart: impl Fn(&Context, &Term) -> Option<(C, Vec<Term>)>,
 ) -> Result<Option<Known<C>>, Error> {
     let read = read_case(context, head, &apart);
-    if read.is_some() || !uncovered {
+    if read.is_some() || !uncovered || is_itself(context, head, type_) {
         return Ok(read);
     }
     profile!("match_::computed");
@@ -494,6 +494,17 @@ fn known<C: PartialEq>(
             (context.fresh(None), stated, proof),
         ],
     }))
+}
+
+/// Whether `head`, a scrutinee of type `type_`, is a local that comes to nothing but itself: one that stands for nothing, is no `Bool`, and has none but guards at `true` or `false` around it. Only an equation on a term that is the local could answer it, and such a term is of the local's type.
+///
+/// **Told so that no guard is computed for it.** Reduction puts a local it stops at to every guard that names it, and two guards that each match on it are compared arm by arm to spell the inner one, so a guard that never ends at one case would spend the declaration's budget here, ahead of whatever closes the case.
+fn is_itself(context: &Context, head: &Term, type_: &Term) -> bool {
+    matches!(&*context.certifier_spelling(head), Subterm::Var(_))
+        && !matches!(&**type_, Subterm::Intrinsic(Intrinsic::BoolType))
+        && context
+            .visible_scrutinee_entries()
+            .all(|(_, entry)| matches!(&*entry.value, Subterm::Intrinsic(Intrinsic::Bool(_))))
 }
 
 /// The parts `value` holds, at the case it is of, that do not stand for themselves ([`stands_for_itself`]): what keeps a match on it standing ([`known`]).
@@ -673,6 +684,8 @@ fn in_arm<R>(
         match dead {
             Ok(Some(dead)) => error.in_dead_arm(&dead),
             Ok(None) => error,
+            // An error that names a guard too long to compute has said already that the budget is why it may leave something out.
+            Err(_spent) if error.is_exhausted() => error,
             Err(_spent) => error.ran_out(),
         }
     })

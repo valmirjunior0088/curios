@@ -898,9 +898,9 @@ fn a_guard_long_to_compute_rules_its_case_out_within_the_budget() {
     }
 }
 
-// A guard that never ends keeps no other from closing a case: the one that rules it out is computed at the second asking, whichever of the two is written outside. The refusal's second guard holds at the case, and the one not computed is the one named.
+// A guard that never ends keeps none over other names from closing a case. It waits on `n` until an arm inside it puts `0` there, and the one over `x` that rules the case out is computed at the second asking, whichever of the two is written outside. Where the one over `x` holds at the case the arm is missing, and neither is blamed for it: the slow one is over another name, and the report that asked it says that it ran out.
 #[test]
-fn a_guard_that_never_ends_keeps_no_other_from_closing_a_case() {
+fn a_guard_that_never_ends_keeps_none_over_other_names_from_closing_a_case() {
     let program = |at_ask: &str| {
         fill!(
             r#"
@@ -909,28 +909,36 @@ fn a_guard_that_never_ends_keeps_no_other_from_closing_a_case() {
             induct Msg: pub Type | ask() | tell() end
 
             let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let endless(x: Msg) -> Bool =>
-                match x
-                | ask() => match slow(100000000) | 0 => true | _ + 1 => false end
-                | tell() => true
+            let endless(n: Nat) -> Bool =>
+                match n
+                | 0 => match slow(100000000) | 0 => true | _ + 1 => false end
+                | _ + 1 => true
                 end;
             let urgent(x: Msg) -> Bool =>
                 match x
                 | ask() => match slow(20000) | 0 => ${at_ask} | _ + 1 => true end
                 | tell() => true
                 end;
-            let outside(x: Msg) -> Nat =>
-                match endless(x)
-                | true => match urgent(x) | true => match x | tell() => 1 end | false => 0 end
+            let outside(x: Msg, n: Nat) -> Nat =>
+                match endless(n)
+                | true =>
+                    match urgent(x)
+                    | true => match n | 0 => match x | tell() => 1 end | _ + 1 => 0 end
+                    | false => 0
+                    end
                 | false => 0
                 end;
-            let inside(x: Msg) -> Nat =>
+            let inside(x: Msg, n: Nat) -> Nat =>
                 match urgent(x)
-                | true => match endless(x) | true => match x | tell() => 1 end | false => 0 end
+                | true =>
+                    match endless(n)
+                    | true => match n | 0 => match x | tell() => 1 end | _ + 1 => 0 end
+                    | false => 0
+                    end
                 | false => 0
                 end;
 
-            print(Nat/to_str(outside(Msg/tell()) + inside(Msg/tell())))
+            print("ok")
             "#,
             at_ask
         )
@@ -941,10 +949,84 @@ fn a_guard_that_never_ends_keeps_no_other_from_closing_a_case() {
     let report =
         typecheck_within(2_000_000, &program("true")).expect_err("no guard rules `ask()` out");
     assert!(
-        report.contains("`endless(x)`, matched around it, may rule this case out")
-            && !report.contains("`urgent(x)`, matched around it"),
+        report.contains("missing arm\n│  no arm matches `ask()`")
+            && report.contains("this report ran out of its budget")
+            && !report.contains("matched around it"),
         "{report}"
     );
+}
+
+// A local that two arms together know the case of, one by what it solved and one by its equation, leaves the other cases unwritten: the scrutinee is asked by what it stands for, though it is written as a name. With no arm around it the same match misses a case.
+#[test]
+fn a_local_two_arms_know_the_case_of_leaves_the_others_unwritten() {
+    control(
+        r#"
+        use /std/{Nat, Eq, print}
+
+        let h(y: Nat) -> Nat => match y | 0 => 0 | k + 1 => h(k) + 1 end;
+        let f(x: Nat, y: Nat, e: Eq()(x, h(y))) -> Nat =>
+            match e
+            | refl() => match h(y) | 0 => match x | 0 => 1 end | _ + 1 => 2 end
+            end;
+
+        print(Nat/to_str(f(0, 0, Eq/refl())))
+        "#,
+        b"1",
+    )
+    .refused(&[(
+        "match h(y) | 0 => match x | 0 => 1 end | _ + 1 => 2 end",
+        "match x | 0 => 1 end",
+    )])
+    .by_elaborator_in("/f", |error| matches!(error, Error::MatrixUncovered { .. }));
+}
+
+// Two guards that match on one local are compared arm by arm where either is reduced, so one that never ends at a case keeps the other from closing it, whether or not it names another local as well. The case is then a missing arm and no budget spent: the report names one guard, how to allow more and the arm to write. The control's guard ends, and the other closes the case.
+#[test]
+fn a_guard_that_never_ends_over_the_matched_local_leaves_its_case_to_an_arm() {
+    let program = |rounds: &str, [binder, argument]: [&str; 2]| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+
+            induct Msg: pub Type | ask() | tell() end
+
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let endless(x: Msg${binder}) -> Bool =>
+                match x
+                | ask() => match slow(${rounds}) | 0 => true | _ + 1 => false end
+                | tell() => true
+                end;
+            let urgent(x: Msg) -> Bool => match x | ask() => false | tell() => true end;
+            let f(x: Msg, n: Nat) -> Nat =>
+                match endless(x${argument})
+                | true => match urgent(x) | true => match x | tell() => 1 end | false => 0 end
+                | false => 0
+                end;
+
+            print("ok")
+            "#,
+            rounds,
+            binder,
+            argument
+        )
+    };
+
+    for named in [["", ""], [", _n: Nat", ", n"]] {
+        typecheck_within(2_000_000, &program("3", named))
+            .unwrap_or_else(|error| panic!("`urgent(x)` rules `ask()` out: {error}"));
+
+        let report = typecheck_within(2_000_000, &program("100000000", named))
+            .expect_err("the two guards are compared");
+        assert!(
+            report.contains("missing arm\n│  no arm matches `ask()`")
+                && report.matches("may rule this case out").count() == 1
+                && report.contains("takes too long to compute")
+                && report.contains("`--budget`")
+                && report.contains("write an arm for the case")
+                && !report.contains("budget spent"),
+            "{report}"
+        );
+    }
 }
 
 // A case is named beside one no arm matches only where none matches it either: one a guard too long to compute may rule out is counted among those no arm names. The guard's control ends, and rules the case out.
@@ -983,8 +1065,8 @@ fn a_case_a_guard_may_rule_out_is_counted_beside_a_missing_one_and_not_named() {
             "{told}"
         );
     }
-    assert!(!ruled_out.contains("more case"), "{ruled_out}");
-    assert!(counted.contains("no arm names 1 more case"), "{counted}");
+    assert!(!ruled_out.contains("case more"), "{ruled_out}");
+    assert!(counted.contains("no arm names 1 case more"), "{counted}");
 }
 
 // The same of a row's one condition: where it holds already no value is left for a row after it.

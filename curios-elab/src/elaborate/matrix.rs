@@ -25,11 +25,11 @@ use {
         refused_scrutinee,
     },
     crate::{
-        BirthMark, BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, Error, HeldFrames, LonePlace,
-        ParkedWork, Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached,
-        WrittenLiteral, check, entail, equal_in_its_arm, expect, expect_as, literal_carriers,
-        overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type,
-        written_place, zonk_solved_term_metas,
+        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, ParkedWork, Passed,
+        PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached, WrittenLiteral,
+        check, entail_within, equal_in_its_arm, expect, expect_as, literal_carriers, overturned,
+        quality_of, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type, written_place,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -960,7 +960,7 @@ struct Compiler<'m> {
     waiting: usize,
     /// The dispatches the compiler stands beneath, outermost first.
     dispatches: Vec<Dispatch>,
-    /// Whether the case asked after is one to name beside a case found missing, of which only what the first asking of its guards finds is said ([`Compiler::overturned`]).
+    /// Whether the case asked after is one to name beside a case found missing, of which only what the first asking of its guards finds is said ([`Compiler::unreached`]).
     naming_beside: bool,
     /// Whether what refused the match is the shape a pattern of it is written in ([`Compiler::misshapen`]).
     misshapen: cell::Cell<bool>,
@@ -1520,6 +1520,8 @@ impl<'m> Compiler<'m> {
     ///
     /// **A case waits as an omitted bound at `False` does.** A proof stands however a metavariable is solved, and a refusal does not: where the scope the search read still holds an unsolved one, the leaf is closed over a slot at `False` born here, parked as a bound's discharge is and searched again as each is solved, so the arm stands and elaboration goes on. A slot nothing fills is reported as the case's refusal ([`Unreached`]). Where no work may park, inside an oracle, the case declines as a bound does.
     ///
+    /// **The facts and the guards are asked in turn, and again on more.** A guard may compute for as long as its program likes, and stands among the facts as well as around the leaf: each is read, and asked, on an allowance of its own, the first a guard may spend and then ten times as much at each asking, at last as much as the declaration's budget, until the leaf is closed or every guard is computed. So one that never ends keeps from closing the leaf neither a fact nor a guard that names none of its locals, and is computed no further than the asking that affords what does. Two guards that match on one local are compared arm by arm where either is reduced, in both checkers, so there the slow one is paid for by whoever asks of the quick one, and the quick one may be the one that runs out. That a guard was not computed is no answer, so a case is refused for it only at the limit its reader sets, and the refusal is then the budget's, which names the first such guard ([`Uncomputed`]). A case to name beside one found missing is not worth more than the first asking.
+    ///
     /// Only a match that leaves a case to no arm reaches one, so a match that misses no arm asks nothing of the facts. The arm is written into the match and checked as one a reader wrote is: the certifier's rule for an arm left out stays inversion's.
     fn unreached(
         &mut self,
@@ -1529,19 +1531,27 @@ impl<'m> Compiler<'m> {
     ) -> Result<(Term, Term), Error> {
         let (bound, reduced) = empty(context)?;
 
-        let credited = context.credited_mark();
-        let refusal = match entail(context, &bound, &reduced)? {
-            Entailed::Proved(proof) => {
-                let at = self.term.extent();
-                context.place_credited(credited, at.map(|at| ProofAsked { at, case: true }));
-                let proof = asked_for(context, &bound, proof)?;
-                return absurd(context, proof, reduced, mode, self.term);
+        let mut allowance = context.first_allowance();
+        let (refusal, spent) = loop {
+            let credited = context.credited_mark();
+            let refusal = match entail_within(context, &bound, &reduced, allowance)? {
+                Entailed::Proved(proof) => {
+                    let at = self.term.extent();
+                    context.place_credited(credited, at.map(|at| ProofAsked { at, case: true }));
+                    let proof = asked_for(context, &bound, proof)?;
+                    return absurd(context, proof, reduced, mode, self.term);
+                }
+                Entailed::Refused(refusal) => refusal,
+            };
+            let spent = match self.overturned(context, &mode, allowance)? {
+                Overturned::Closed(arm, type_) => return Ok((arm, type_)),
+                Overturned::Open(spent) => spent,
+            };
+            let open = spent.is_some() || refusal.uncomputed().is_some();
+            match context.next_allowance(allowance) {
+                Some(more) if open && !self.naming_beside => allowance = more,
+                _ => break (refusal, spent),
             }
-            Entailed::Refused(refusal) => refusal,
-        };
-        let spent = match self.overturned(context, &mode)? {
-            Overturned::Closed(arm, type_) => return Ok((arm, type_)),
-            Overturned::Open(spent) => spent,
         };
         let case = case(self.value(0), spent);
         let frames = context.hold_frames();
@@ -1572,22 +1582,8 @@ impl<'m> Compiler<'m> {
     ///
     /// **A guard is asked where its answer may be new**: where something an arm since the dispatch refined reaches it ([`Guard::may_have_moved`]), and once, a guard that stands at the case its arm assumed, or that is too dear to compute, doing so from every dispatch it is read at, on one allowance. One that comes to another case and is not proved at a dispatch may be at one further out, where fewer guards are in force.
     ///
-    /// **Each is asked on an allowance of its own**, [`DEAD_ARM_ALLOWANCE`] and then ten times as much at each asking, at last as much as the declaration's budget, until one closes the leaf or every one is computed. A guard may compute for as long as its program likes, so one that never ends keeps no other from closing the leaf, and is asked no further than the asking that affords the one that does. That a guard was not computed is no answer, so a case is refused for it only at the limit its reader sets, and the refusal is then the budget's, which names the first such guard ([`Uncomputed`]). A case to name beside one found missing is not worth more than the first asking.
-    fn overturned(&mut self, context: &mut Context, mode: &Mode) -> Result<Overturned, Error> {
-        let budget = context.budget();
-        let mut allowance = DEAD_ARM_ALLOWANCE.min(budget);
-        loop {
-            match self.asked_around(context, mode, allowance)? {
-                Overturned::Open(Some(_)) if allowance < budget && !self.naming_beside => {
-                    allowance = allowance.saturating_mul(10).min(budget);
-                }
-                answered => return Ok(answered),
-            }
-        }
-    }
-
-    /// [`Compiler::overturned`], every guard asked once, each on an `allowance` of its own.
-    fn asked_around(
+    /// Each is asked on an `allowance` of its own, so one that never ends keeps no guard over other names from closing the leaf. One over the same local may be compared with it, and spend its own allowance there ([`Compiler::unreached`]).
+    fn overturned(
         &mut self,
         context: &mut Context,
         mode: &Mode,
