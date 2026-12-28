@@ -19,7 +19,7 @@ test name_and_parent_split_on_the_last_separator =>
         Test/equal(Path/parent(p("c")), Option/none()),
         Test/equal(Path/parent(p("/c")), Option/some(p("/")))]);
 
--- The extension is what follows the last `.` of a name, where that `.` is not its first byte: empty where the name ends on it, and bytes like the rest of a path.
+-- The extension is what follows the last `.` of a name, where that `.` is not its first byte: empty where the name ends on it, and bytes like the rest of a path. `..` names the directory above and has none.
 test the_extension_follows_the_last_dot_of_a_name =>
     Test/all([
         Test/equal(Path/extension(p("archive.tar.gz")), Option/some(p("gz"))),
@@ -29,6 +29,8 @@ test the_extension_follows_the_last_dot_of_a_name =>
         Test/equal(
             Path/extension(Path/of_bytes(0x['a', '.', 'b', 0xFF])),
             Option/some(Path/of_bytes(0x['b', 0xFF]))),
+        Test/equal(Path/extension(p("..")), Option/none()),
+        Test/equal(Path/extension(p("a/..")), Option/none()),
         Test/equal(Path/extension(p("noext")), Option/none())]);
 
 -- A path is bytes, so a name that is not UTF-8 is a path like any other: it joins, splits and compares, and only `to_str` refuses it.

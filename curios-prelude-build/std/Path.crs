@@ -78,11 +78,12 @@ pub let parent(p: Path) -> Option(Path) =>
                 end })
     end;
 
---- What follows the last `.` of the name, unless that `.` is its first byte: `.bashrc` has none and `archive.tar.gz` has `gz`.
+--- What follows the last `.` of the name, unless that `.` is its first byte: `.bashrc` has none and `archive.tar.gz` has `gz`. `..` has none either, being the directory above and no file's name.
 pub let extension(p: Path) -> Option(Path) =>
     let dot: Byte = '.';
     match name(p).0
     | 0x[] => Option/none()
+    | 0x['.', '.'] => Option/none()
     | 0x[_, ..more] =>
         Bytes/fold(
             more,
