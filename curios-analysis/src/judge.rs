@@ -59,7 +59,7 @@ pub struct ArmHeads {
 /// How many nodes one reading of [`arm_heads`] visits before it answers nothing. A reading visits heads, bodies and arms, never an argument or a scrutinee, so the bound is on how many declarations and arms stand between a type as written and its formers.
 const ARM_HEADS_NODES: usize = 64;
 
-/// The formers the weak-head form of `type_` can be, read with nothing run: a declaration at the head is read through its body, an application through its head, a `let` through its tail and a match through every arm, its scrutinee never looked at, down to formers. `None` where an arm ends at anything else — a local, a metavariable, an intrinsic, a carrier's type among them — or the reading runs past its bound, and the caller forces the type as it would have.
+/// The formers the weak-head form of `type_` can be, read with nothing run: a declaration at the head is read through its body, an application through its head, a `let` through its tail and a match through every arm, its scrutinee never looked at, down to formers, a type `/sys` forms among them. `None` where an arm ends at anything else — a local, a metavariable, an operation that answers a type — or the reading runs past its bound, and the caller forces the type as it would have.
 ///
 /// **It answers more than reduction does, never less.** The weak-head form of a type so read is one of the arms read, under a substitution, which leaves a former the kind it is, or a match standing on its scrutinee, which is no former at all. So a kind no arm is, is one no reduction of the type reaches: whatever the scrutinee is, whichever case an arm in force refined it to, and whether or not a budget affords running it. A kind some arm is may be one the type never reduces to, which only reduction says.
 pub fn arm_heads<D: Driver>(driver: &D, type_: &Term) -> Option<ArmHeads> {
@@ -90,6 +90,7 @@ impl<D: Driver> ArmReading<'_, D> {
         let driver = self.driver;
         match &**term {
             Subterm::Sort(_) | Subterm::InductType(_) => applied == 0,
+            Subterm::Intrinsic(intrinsic) => applied == 0 && intrinsic.is_type_former(),
             Subterm::FuncType(_) => {
                 self.heads.function = true;
                 applied == 0
@@ -111,8 +112,7 @@ impl<D: Driver> ArmReading<'_, D> {
             }
             Subterm::Let(let_) => self.read(let_.tail().body(), applied),
             Subterm::Match(match_) => self.arms(&match_.cases, applied),
-            Subterm::Intrinsic(_)
-            | Subterm::Tuple(_)
+            Subterm::Tuple(_)
             | Subterm::Variant(_)
             | Subterm::Struct(_)
             | Subterm::Proj(_)

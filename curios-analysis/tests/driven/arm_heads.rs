@@ -7,7 +7,7 @@ use {
     curios_core::Subterm,
 };
 
-/// `/Holds` is `/Top` or `/Bottom` by its argument, `/Pick` is a function type in one arm alone, `/Pair` a tuple type in one, and `/Id` is whatever it is handed; `/far` walks two hundred thousand steps, past what a certifier here is given.
+/// `/Holds` is `/Top` or `/Bottom` by its argument, `/Pick` is a function type in one arm alone, `/Pair` a tuple type in one, `/Kind` is a number's type or a list's, and `/Id` is whatever it is handed; `/far` walks two hundred thousand steps, past what a certifier here is given.
 const DECLARATIONS: &str = r#"
 induct /Top: Prop
 | qed()
@@ -24,6 +24,9 @@ def /Pick : (b: #BoolType) -> Prop =
 
 def /Pair : (b: #BoolType) -> Type =
     (b: #BoolType) => #{goal = Type} match b | false => #{node = InductType} /Top() | true => {#NatType, #NatType} end;
+
+def /Kind : (b: #BoolType) -> Type =
+    (b: #BoolType) => #{goal = Type} match b | false => #NatType | true => #ListType(#NatType) end;
 
 def /Id : (P: Prop) -> Prop = (P: Prop) => P;
 
@@ -51,6 +54,19 @@ const NEITHER: ArmHeads = ArmHeads {
 fn a_type_decided_by_a_computation_is_read_with_the_computation_unrun() {
     let mut certifier = over_declarations();
     let type_ = term("/Holds(/far)");
+
+    assert_eq!(arm_heads(&certifier, &type_), Some(NEITHER));
+    assert!(
+        certifier.force(&type_).is_err(),
+        "the fixture's walk fits the budget, so the reading spares nothing"
+    );
+}
+
+/// A type `/sys` forms is a former like any other, whatever it is over: `/Kind(/far)` is neither applied nor projected whichever way `/far` goes, and is read so where reduction spends the budget.
+#[test]
+fn a_type_sys_forms_is_read_as_a_former() {
+    let mut certifier = over_declarations();
+    let type_ = term("/Kind(/far)");
 
     assert_eq!(arm_heads(&certifier, &type_), Some(NEITHER));
     assert!(
