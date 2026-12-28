@@ -8,7 +8,7 @@ mod tests;
 use {
     super::{
         Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Stopped,
-        evaluated_for_reader, goal_shown, reduce_by_name, written,
+        evaluated_for_reader, goal_shown, made_by_own, reduce_by_name, written,
     },
     curios_analysis::{DeclaredPart, Undescended},
     curios_common::{
@@ -314,7 +314,7 @@ impl Unreached {
     }
 }
 
-/// Where the reader of an error stands ([`Error::InScope`]): the witness binders and the locals in scope where it arose, outermost first, and, until the error is settled where it is final (`Error::settled`), the frames it arose in, which settling stands on. A settled error lets its frames go, so no state of the elaboration outlives the refusal; the locals are read off them where the scope is held, so a report spells a global past one a local hides whenever it is made.
+/// Where the reader of an error stands ([`Error::InScope`]): the witness binders and the locals in scope where it arose, outermost first, and, until the error is settled where it is final (`Error::settled`), the frames it arose in, which settling stands on. A settled error lets its frames go, so nothing of them outlives the refusal; the locals are read off them where the scope is held, so a report spells a global past one a local hides whenever it is made.
 #[derive(Debug, Clone)]
 pub struct ReaderScope {
     witnesses: Rc<[Free]>,
@@ -1063,6 +1063,17 @@ pub enum Given {
     Computed(Global),
     /// A value of another type, where one function takes it to the type expected, or to one holding a value of it: a `Nat` in a text's seat. The function, and what its call answers.
     Made(Box<Passage>),
+    /// A value of another type, where a function of the reader's own unit may take it to the type expected: which one does is known once every declaration of the unit has finished, and this is then [`Given::Made`] or nothing (`Error::ask_own`). A report that shows one says nothing of it.
+    Unasked(Box<Unasked>),
+}
+
+/// The question [`Given::Unasked`] is: two types and the value given, none of which names a local, as the attempt that was refused holds them.
+#[derive(Debug)]
+pub struct Unasked {
+    pub inferred: Term,
+    pub expected: Term,
+    /// The value, where it stands written.
+    pub value: Option<Term>,
 }
 
 impl Given {
@@ -1076,7 +1087,8 @@ impl Given {
             | Self::Answer(_)
             | Self::Text
             | Self::Holding(_)
-            | Self::Computed(_) => None,
+            | Self::Computed(_)
+            | Self::Unasked(_) => None,
         }
         .into_iter()
     }
@@ -1091,7 +1103,8 @@ impl Given {
             | Self::Answer(_)
             | Self::Text
             | Self::Holding(_)
-            | Self::Computed(_) => None,
+            | Self::Computed(_)
+            | Self::Unasked(_) => None,
         }
         .into_iter()
     }
@@ -3912,6 +3925,47 @@ impl Error {
             if let Part::Context(error) | Part::Candidate(error) | Part::Member(error) = part {
                 error.let_go_of_frames();
             }
+        });
+    }
+
+    /// Whether a mismatch of this refusal is still to be asked of the functions of the reader's own unit ([`Given::Unasked`]).
+    pub(crate) fn asks_own(&self) -> bool {
+        let mut asks = matches!(
+            self,
+            Self::TypeMismatch {
+                given: Some(Given::Unasked(_)),
+                ..
+            }
+        );
+        self.each_part(&mut |part| {
+            if let Part::Context(error) | Part::Candidate(error) | Part::Member(error) = part {
+                asks |= error.asks_own();
+            }
+        });
+
+        asks
+    }
+
+    /// Ask each mismatch of this refusal that waited for the unit's own functions ([`Given::Unasked`]), every declaration having finished: where its reader stands, in the state its declaration was attempted in, and with what is found written as the terms of a settled error are ([`Error::settled`]).
+    pub(crate) fn ask_own(&mut self, context: &mut Context) {
+        let owner = self.declared_in().copied();
+        context.standing_at(owner, |context| self.ask_own_there(context));
+    }
+
+    fn ask_own_there(&mut self, context: &mut Context) {
+        if let Self::TypeMismatch { given, .. } = self
+            && let Some(Given::Unasked(question)) = given
+        {
+            let mut made = made_by_own(context, question);
+            for term in made.iter_mut().flat_map(Given::terms_mut) {
+                term.write(|held| written(context, held));
+            }
+            *given = made;
+        }
+        self.each_part_mut(&mut |part| match part {
+            Part::Context(error) | Part::Candidate(error) => error.ask_own_there(context),
+            Part::Member(error) => error.ask_own(context),
+            _ => {}
         });
     }
 

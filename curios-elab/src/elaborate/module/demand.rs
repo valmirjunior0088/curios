@@ -1146,7 +1146,7 @@ impl<'a> Demand<'a> {
                 .collect::<Vec<_>>();
             let error = Error::declaration_cycle(&members, needs)
                 .in_declaration(definitions.items[leader].declared_names());
-            self.survivors.refuse(ItemStamp(leader), error);
+            self.survivors.refuse(context, ItemStamp(leader), error);
         }
     }
 
@@ -1985,7 +1985,8 @@ impl<'a> Demand<'a> {
             }
             Outcome::Refused(error) => {
                 self.poison.declare(names);
-                self.survivors.refuse(ItemStamp(declaration), error);
+                self.survivors
+                    .refuse(context, ItemStamp(declaration), error);
             }
             Outcome::Withheld => {
                 self.poison.declare(names);

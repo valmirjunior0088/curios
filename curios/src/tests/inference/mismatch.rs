@@ -15,6 +15,19 @@ fn handed(held: &str, given: &str, due: &str) -> String {
     )
 }
 
+/// The program that declares `declared`, over the names the tests of its own functions write.
+fn declaring(declared: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Str}
+        use /std/Bool/{Holds}
+        ${declared}
+        /std/print("ok")
+        "#,
+        declared,
+    )
+}
+
 /// The function is had from the module of either type, and where none answers the type due the one that answers a type holding it is named, with that type. So is it beside one that takes every value to the type due, which answers something else for a value that has none: `of_bytes_lossy`, `Json/Number/exponent` and `Weekday/of_days_from_monday`; a constructor, which keeps the value whole, is named all the same, `Json/str` beside `Json/decode`. A function its module takes from a file of its own is one of the module's, as `Set/to_list` and `Json/encode` are. What is named compiles in the place of the value.
 ///
 /// A numeral is the number it spells: one that `of` takes is told of `of`, and one past its limit of what decides it.
@@ -231,6 +244,88 @@ fn a_mismatch_names_no_function_where_several_do_or_none_goes_back() {
         assert!(report.contains("type mismatch"), "{report}");
         assert!(!report.contains("makes it a"), "{report}");
     }
+}
+
+/// A function of the program's own is named as one of the library's is, where its module holds a type of the mismatch: above the refused declaration or below it, by the path its reader writes, and one that asks a claim of the value where the value meets it. A type's module that states what may be asked of its values names one where another goes back.
+#[test]
+fn a_mismatch_names_a_function_of_the_programs_own() {
+    let celsius = "struct Celsius: Type { degrees: Nat }";
+    let of_nat = "def of_nat(degrees: Nat) -> Celsius => Celsius { degrees };";
+    let outside = "def outside: Celsius = 21;";
+    let percent = "struct Percent: Type { part: Nat }
+        def of(part: Nat, @most: Holds(part <= 100)) -> Percent => Percent { part };
+        def done: Percent = 80;";
+    let reading = "mod Reading {
+            use /std/{Nat}
+            pub struct Reading: Type { degrees: Nat }
+            pub def of_nat(degrees: Nat) -> Reading => Reading { degrees };
+        }
+        def outside: Reading/Reading = 21;";
+    let to_nat = "def to_nat(held: Celsius) -> Nat => held.degrees;
+        def shown(held: Celsius) -> Nat => held;";
+
+    for (declared, told) in [
+        (
+            format!("{celsius} {of_nat} {outside}"),
+            "`of_nat` makes it a `Celsius`",
+        ),
+        (
+            format!("{outside} {of_nat} {celsius}"),
+            "`of_nat` makes it a `Celsius`",
+        ),
+        (percent.to_string(), "`of` makes it a `Percent`"),
+        (
+            reading.to_string(),
+            "`Reading/of_nat` makes it a `Reading/Reading`",
+        ),
+        (
+            format!("{celsius} {of_nat} {to_nat}"),
+            "`to_nat` makes it a `Nat`",
+        ),
+    ] {
+        let report = error(&declaring(&declared));
+        assert!(report.contains(&format!("│  {told}\n")), "{report}");
+    }
+}
+
+/// Nothing of the program's own is named where two do, where the one is refused itself, private to a module its reader stands outside of or asks a claim the value does not meet, nor where it stands in the module of neither type, which leaves the library's its own.
+#[test]
+fn a_mismatch_names_no_function_of_the_programs_own_that_is_no_one_way() {
+    let celsius = "struct Celsius: Type { degrees: Nat }";
+    let outside = "def outside: Celsius = 21;";
+
+    for declared in [
+        format!(
+            "{celsius} {outside}
+            def of_nat(degrees: Nat) -> Celsius => Celsius {{ degrees }};
+            def of_tenths(tenths: Nat) -> Celsius => Celsius {{ degrees = tenths / 10 }};"
+        ),
+        format!("{celsius} {outside} def of_nat(degrees: Nat) -> Celsius => degrees;"),
+        "mod Reading {
+            use /std/{Nat}
+            pub struct Reading: Type { degrees: Nat }
+            def of_nat(degrees: Nat) -> Reading => Reading { degrees };
+        }
+        def outside: Reading/Reading = 21;"
+            .to_string(),
+        "struct Percent: Type { part: Nat }
+        def of(part: Nat, @most: Holds(part <= 100)) -> Percent => Percent { part };
+        def done: Percent = 800;"
+            .to_string(),
+    ] {
+        let report = error(&declaring(&declared));
+        assert!(report.contains("type mismatch"), "{report}");
+        assert!(!report.contains("makes it a"), "{report}");
+    }
+
+    let report = error(&declaring(
+        r#"def shout(n: Nat) -> Str => Str/concat(Nat/to_str(n), "!");
+        def label: Str = 21;"#,
+    ));
+    assert!(
+        report.contains("│  `Nat/to_str` makes it a `Str`\n"),
+        "{report}"
+    );
 }
 
 /// A type written of a parameter is no value, so where its call expects another nothing is said of how a value of the one gives the other: no function is named, no `match` takes one out, and no action is lifted.

@@ -10,7 +10,7 @@ use {
     crate::{Exposed, Helping, Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
     curios_core::{ArgumentSite, Declarations, Definitions, Extent, Free, Global, Sharing},
-    curios_surface::{Imports, Lint, Minted},
+    curios_surface::{Imports, InModule, Lint, Minted},
     std::{
         cell::Cell,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -23,7 +23,7 @@ use {
 pub type ReaderWrites<'s> = Box<dyn Fn(&Qualifier, Option<&Global>, &Global) -> bool + 's>;
 
 /// What stands in the module of a type ([`in_module_of`](curios_surface::in_module_of)), asked by the type's declaration: the driver's answer, out of the same tables.
-pub type InModuleOf<'s> = Box<dyn Fn(&Global) -> Vec<Global> + 's>;
+pub type InModuleOf<'s> = Box<dyn Fn(&Global) -> InModule + 's>;
 
 /// What the driver answers of the unit's reader, where one handed it in ([`ReaderWrites`], [`InModuleOf`]).
 #[derive(Default)]
@@ -38,8 +38,8 @@ impl fmt::Debug for Reader<'_> {
     }
 }
 
-/// What the units in scope hold in the module of each type a report has asked of ([`Context::in_module_of`](super::Context::in_module_of)), listed at the first question: a listing walks every path of every unit, and a refused program asks it at each of its mismatches. No elaboration changes a unit in scope, so a listing stands as long as the scope and the reader it was made under, and there is one for each type asked of.
-pub type Listed = HashMap<Global, Rc<[Global]>>;
+/// What stands in the module of each type a report has asked of ([`Context::in_module_of`](super::Context::in_module_of)), listed at the first question: a listing walks every path of every unit, and a refused program asks it at each of its mismatches. It is read off the paths a unit was lowered to and no elaboration changes one, so a listing stands as long as the scope and the reader it was made under, and there is one for each type asked of.
+pub type Listed = HashMap<Global, Rc<InModule>>;
 
 /// How far a unit's walk over its declarations has come: `done` of the `of` declarations it holds are finished, and `on` is the one it is asking for, where it is asking for one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

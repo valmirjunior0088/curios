@@ -633,6 +633,7 @@ pub fn passages(
     let action = action.unwrap_or(&at_value);
     let functions = context
         .in_module_of(name)
+        .scope
         .iter()
         .filter(|function| context.reader_writes(function))
         .copied()

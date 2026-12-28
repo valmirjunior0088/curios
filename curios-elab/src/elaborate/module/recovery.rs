@@ -174,10 +174,33 @@ pub struct Holding {
     pub sites: Vec<GoalSite>,
 }
 
+/// A refusal, with the state its declaration was attempted in where a mismatch of it waits to be asked of the unit's own functions ([`Error::asks_own`]): the state alone knows the two types, as a goal's does its goal ([`Holding`]).
+pub struct Refused {
+    error: Error,
+    state: Option<Attempted>,
+}
+
+impl Refused {
+    /// Whether a mismatch of it waits for every declaration to finish.
+    pub fn waits(&self) -> bool {
+        self.state.is_some()
+    }
+
+    /// The refusal, what waited of it asked now that every declaration has finished ([`Error::ask_own`]).
+    pub fn asked(self, context: &mut Context) -> Error {
+        let Self { mut error, state } = self;
+        if let Some(state) = state {
+            context.within(state, |context| error.ask_own(context));
+        }
+
+        error
+    }
+}
+
 /// What a unit's walk came to, in item order ([`Survivors::into_parts`]).
 pub struct Survived {
     pub items: Vec<Item>,
-    pub refusals: Vec<Error>,
+    pub refusals: Vec<Refused>,
     pub held: Vec<Holding>,
 }
 
@@ -187,7 +210,7 @@ pub struct Survivors {
     kept: Vec<(ItemStamp, Item)>,
     /// Where `kept` holds the item declaring each name.
     declaring: HashMap<Global, usize>,
-    refusals: Vec<(ItemStamp, Error)>,
+    refusals: Vec<(ItemStamp, Refused)>,
     held: Vec<Holding>,
 }
 
@@ -205,10 +228,11 @@ impl Survivors {
         self.held.push(holding);
     }
 
-    /// Record `error` as `stamp`'s refusal — unless it says the item read what a refused declaration declares ([`Error::Poisoned`]), which is a dependent's silence rather than a report.
-    pub fn refuse(&mut self, stamp: ItemStamp, error: Error) {
+    /// Record `error` as `stamp`'s refusal, taking the state of its attempt from `context` where a question of it waits ([`Refused`]) — unless it says the item read what a refused declaration declares ([`Error::Poisoned`]), which is a dependent's silence rather than a report.
+    pub fn refuse(&mut self, context: &mut Context, stamp: ItemStamp, error: Error) {
         if !matches!(error.raised(), Error::Poisoned) {
-            self.refusals.push((stamp, error));
+            let state = error.asks_own().then(|| context.set_aside());
+            self.refusals.push((stamp, Refused { error, state }));
         }
     }
 
@@ -224,7 +248,11 @@ impl Survivors {
 
         Survived {
             items: self.kept.into_iter().map(|(_, item)| item).collect(),
-            refusals: self.refusals.into_iter().map(|(_, error)| error).collect(),
+            refusals: self
+                .refusals
+                .into_iter()
+                .map(|(_, refused)| refused)
+                .collect(),
             held: self.held,
         }
     }

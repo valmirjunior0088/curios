@@ -20,11 +20,30 @@ pub fn spell(
         .next()
 }
 
-/// What the units in scope hold in the module of `type_`, by the paths `spellings` lists: in the module that declares the type, in each that exports it under the module's own name, as `/std/Nat` exports `/sys/Nat/Nat`, and under the type itself, where its constructors stand, of the modules the reader's unit may name. A reader writes the type and what is in that module by one word, `Nat` and `Nat/to_str`, `Set` and `Set/to_list`, whichever file the module takes it from. Each declaration once, in their order, whoever may write it, and none of the reader's own unit.
-pub fn in_module_of(
-    spellings: &Spellings,
-    type_: &curios_core::Global,
-) -> Vec<curios_core::Global> {
+/// What stands in the module of a type ([`in_module_of`]), each declaration once and in their order: what the units in scope declare, each finished before the reader's own unit is judged, apart from what that unit does.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InModule {
+    pub scope: Vec<curios_core::Global>,
+    pub own: Vec<curios_core::Global>,
+}
+
+impl InModule {
+    /// Every declaration that stands there, the reader's own after the others.
+    pub fn declarations(&self) -> impl Iterator<Item = curios_core::Global> {
+        self.scope.iter().chain(&self.own).copied()
+    }
+
+    /// Those of its declarations that `keep` keeps.
+    pub fn kept(&self, keep: impl Fn(&curios_core::Global) -> bool) -> Self {
+        let [scope, own] = [&self.scope, &self.own]
+            .map(|declared| declared.iter().filter(|name| keep(name)).copied().collect());
+
+        Self { scope, own }
+    }
+}
+
+/// What stands in the module of `type_`, by the paths `spellings` lists: in the module that declares the type, in each that exports it under the module's own name, as `/std/Nat` exports `/sys/Nat/Nat`, and under the type itself, where its constructors stand, of the modules the reader's unit may name. A reader writes the type and what is in that module by one word, `Nat` and `Nat/to_str`, `Set` and `Set/to_list`, whichever file the module takes it from. Whoever may write it.
+pub fn in_module_of(spellings: &Spellings, type_: &curios_core::Global) -> InModule {
     let modules = spellings
         .units
         .iter()
@@ -47,10 +66,9 @@ pub fn in_module_of(
         })
         .collect::<BTreeSet<_>>();
 
-    spellings
+    let standing = spellings
         .units
         .iter()
-        .filter(|unit| !unit.own)
         .flat_map(|unit| unit.paths.iter())
         .filter(|(global, paths)| {
             let mut stands = paths.iter().filter_map(|written| {
@@ -62,9 +80,22 @@ pub fn in_module_of(
             *global != type_ && stands.any(|stands| stands)
         })
         .map(|(global, _)| *global)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
+        .collect::<BTreeSet<_>>();
+    // A unit gives a path of its own to what it exports of another's as well: it declares what it gives the path it is known by.
+    let declares = |global: &curios_core::Global| {
+        let mut own = spellings.units.iter().filter(|unit| unit.own);
+
+        own.any(|unit| {
+            unit.paths.get(global).is_some_and(|paths| {
+                paths
+                    .iter()
+                    .any(|written| curios_core::Global::Authored(written.path) == *global)
+            })
+        })
+    };
+    let (own, scope) = standing.into_iter().partition(declares);
+
+    InModule { scope, own }
 }
 
 /// Every spelling [`spell`] chooses among, shortest first, of two equally short the one it takes first: what a reader standing where a local hides a spelling's head chooses among past it.

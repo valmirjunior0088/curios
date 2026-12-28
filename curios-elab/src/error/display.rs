@@ -66,6 +66,7 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
             spelling.symbol(prove)
         )),
         Given::Made(passage) => f.stating(passage_said(passage, spelling)),
+        Given::Unasked(_) => {}
     }
 }
 

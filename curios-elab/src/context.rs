@@ -108,7 +108,7 @@ use {
         Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
         MetavarSpine, Nominal, Subterm, Term, UniverseContext, Universes, WrittenBinder,
     },
-    curios_surface::{Imports, Mints, ProofAsked},
+    curios_surface::{Imports, InModule, Mints, ProofAsked},
     std::{
         collections::{BTreeMap, BTreeSet},
         mem,
@@ -260,15 +260,13 @@ impl<'s> Context<'s> {
         self.underway.listed = Listed::default();
     }
 
-    /// What the units in scope hold in the module of the type `type_` declares ([`InModuleOf`]): what a report looks through for a function it may name, and no judgment does. None where no driver said. Listed once for each type ([`Listed`]).
-    pub(crate) fn in_module_of(&mut self, type_: &Global) -> Rc<[Global]> {
+    /// What stands in the module of the type `type_` declares ([`InModuleOf`]): what a report looks through for a function it may name, and no judgment does. None where no driver said. Listed once for each type ([`Listed`]).
+    pub(crate) fn in_module_of(&mut self, type_: &Global) -> Rc<InModule> {
         let Underway { reader, listed, .. } = &mut self.underway;
         let beside = listed.entry(*type_).or_insert_with(|| {
             let answers = reader.in_module_of.as_ref();
 
-            answers
-                .map_or_else(Vec::new, |answers| answers(type_))
-                .into()
+            Rc::new(answers.map_or_else(InModule::default, |answers| answers(type_)))
         });
 
         Rc::clone(beside)

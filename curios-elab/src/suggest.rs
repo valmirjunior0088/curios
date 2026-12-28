@@ -318,7 +318,7 @@ fn module_pool(
     let beside = family
         .map(|family| context.in_module_of(family))
         .iter()
-        .flat_map(|beside| beside.iter().copied())
+        .flat_map(|beside| beside.scope.iter().copied())
         .collect::<BTreeSet<_>>();
     for global in &beside {
         if !referenced.contains(global) && !imported.contains(global) {

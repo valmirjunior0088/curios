@@ -13,8 +13,8 @@ use {
     super::{
         Answer, Beside, Context, CycleMember, Error, Escaping, Expectation, Given, HeldFrames,
         LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation,
-        Reported, RouteStep, Sides, answered, applied_head, contracted_at_head, contracted_redexes,
-        decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
+        Reported, RouteStep, Sides, Unasked, answered, applied_head, contracted_at_head,
+        contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
         locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
         numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
         settle_qualities, slot_of, stuck_on_metavar, takes_alone, unfolded_with, watched,
@@ -29,8 +29,8 @@ use {
         instantiate_universes,
     },
     curios_surface::{
-        Lowered, Method, Node, Spelling, Transient, carrier_former, embed, operation_declared,
-        syn_call, written_operator,
+        InModule, Lowered, Method, Node, Spelling, Transient, carrier_former, embed,
+        operation_declared, syn_call, written_operator,
     },
     std::{
         collections::{BTreeMap, HashMap, HashSet},
@@ -346,15 +346,89 @@ fn is_call_of(term: &Lowered, name: &Global) -> bool {
 }
 
 /// The one function that takes a value of the first of `sides` to the second, the type due ([`Given::Made`]): asked as a report's own judgment, so what it needs of a declaration that has not finished is no need of the attempt's, and on a lint's allowance ([`LINT_ALLOWANCE`]), since a program is refused for the cost of what refused it. **One that ran out names nothing**: a function it could not ask to the end is no function that does not fit, so the one it has left is not the only one.
+///
+/// **Where a function of the reader's own unit may be the one, the question waits** ([`Given::Unasked`]): one that has not elaborated has no type to read, so what was found would move with the order the declarations elaborate in. It is put again once each has finished ([`made_by_own`]).
 fn made(reporting: &mut Reporting, elaborated: Option<&Term>, sides: [&Term; 2]) -> Option<Given> {
+    naming(reporting, |reporting| {
+        let between = between(reporting, sides)?;
+
+        match between.due.1.own.is_empty() && between.held.1.own.is_empty() {
+            true => making(reporting, elaborated, sides, between),
+            false => unasked(reporting, elaborated, sides),
+        }
+    })
+}
+
+/// [`made`], of a question that waited for every declaration of the unit to finish: asked in the state the refused declaration was attempted in, which alone knows the two types.
+pub fn made_by_own(context: &mut Context, question: &Unasked) -> Option<Given> {
+    let Unasked {
+        inferred,
+        expected,
+        value,
+    } = question;
+    let sides = [inferred, expected];
+
+    naming(&mut Reporting(context), |reporting| {
+        let between = between(reporting, sides)?;
+
+        making(reporting, value.as_ref(), sides, between)
+    })
+}
+
+/// What `ask` names, as [`made`] asks it: nothing where it ran out.
+fn naming(
+    reporting: &mut Reporting,
+    ask: impl FnOnce(&mut Reporting) -> Option<Given>,
+) -> Option<Given> {
     reporting.reporting(|context| {
         context.aside(LINT_ALLOWANCE, |context| {
-            let named =
-                context.with_frame(|context| making(&mut Reporting(context), elaborated, sides));
+            let named = context.with_frame(|context| ask(&mut Reporting(context)));
 
             named.filter(|_| !context.is_spent())
         })
     })
+}
+
+/// The question of a function from the first of `sides` to the second, left until every declaration of the unit has finished: the two types, and the value where it stands written ([`is_at_hand`]). `None` where a type names a local, and a value that names one is left out: a local is known on the frames of the refusal, which are let go of with it.
+fn unasked(
+    reporting: &mut Reporting,
+    elaborated: Option<&Term>,
+    [inferred, expected]: [&Term; 2],
+) -> Option<Given> {
+    if inferred.has_local_free() || expected.has_local_free() {
+        return None;
+    }
+    let value = elaborated
+        .filter(|value| !value.has_local_free() && is_at_hand(reporting, value))
+        .cloned();
+
+    Some(Given::Unasked(Box::new(Unasked {
+        inferred: inferred.clone(),
+        expected: expected.clone(),
+        value,
+    })))
+}
+
+/// The two types a function is looked for between, each by its head with what the reader writes of its module ([`beside_type`]).
+struct Between {
+    held: (HeadKey, InModule),
+    due: (HeadKey, InModule),
+}
+
+/// [`Between`] of `sides`, the type of the value given and the type due: `None` where either is a proposition or an action, or has no head yet, and where the two have one head.
+fn between(reporting: &mut Reporting, [inferred, expected]: [&Term; 2]) -> Option<Between> {
+    let held = head_of_values(reporting, inferred)?;
+    let due = head_of_values(reporting, expected)?;
+    if held == due {
+        return None;
+    }
+    let [held, due] = [held, due].map(|head| {
+        let beside = beside_type(reporting, &head);
+
+        (head, beside)
+    });
+
+    Some(Between { held, due })
 }
 
 /// [`made`], in a frame of its own. A conversion stands in the module of the narrower of its two types, so both modules are asked, by type alone and never by a name:
@@ -370,18 +444,16 @@ fn made(reporting: &mut Reporting, elaborated: Option<&Term>, sides: [&Term; 2])
 ///
 /// **The value is read and never computed** ([`is_at_hand`]): one that computes is asked as any value of its type is, so a call is told of the function that takes every value, where the number it comes to would prove a bound.
 ///
-/// **A type of the program's own is told of nothing**, as in [`passages`]: a declaration of the program that has not elaborated has no type to read, so what was found would move with the order the declarations elaborate in.
+/// **A function of the reader's own unit is one of its module's as the library's are**, asked with the others where a type of the program's own stands beside it, and one that was refused is in no module by then ([`made`]).
 fn making(
     reporting: &mut Reporting,
     elaborated: Option<&Term>,
     [inferred, expected]: [&Term; 2],
+    Between {
+        held: (held, beside_held),
+        due: (due, beside_due),
+    }: Between,
 ) -> Option<Given> {
-    let held = head_of_values(reporting, inferred)?;
-    let due = head_of_values(reporting, expected)?;
-    if held == due {
-        return None;
-    }
-
     let elaborated = elaborated.filter(|value| is_at_hand(reporting, value));
     let given = reporting.fresh(None);
     match elaborated {
@@ -394,10 +466,9 @@ fn making(
     let returned = reporting.fresh(None);
     reporting.assume(&returned, expected);
 
-    let mut asked = beside_type(reporting, &due);
-    let beside_held = beside_type(reporting, &held);
-    let goes_back = beside_held.iter().any(|function| {
-        let back = called_alone(reporting, *function, &due, &returned);
+    let mut asked = beside_due.declarations().collect::<Vec<_>>();
+    let goes_back = beside_held.declarations().any(|function| {
+        let back = called_alone(reporting, function, &due, &returned);
 
         back.is_some_and(|Called { answer, .. }| {
             of_one_type(reporting, &answer, inferred) || holds_one(reporting, &answer, inferred)
@@ -405,7 +476,7 @@ fn making(
     });
     if goes_back {
         let further = beside_held
-            .into_iter()
+            .declarations()
             .filter(|function| !asked.contains(function))
             .collect::<Vec<_>>();
         asked.extend(further);
@@ -498,22 +569,18 @@ fn constructs(context: &Context, head: &HeadKey, function: &Global) -> bool {
         .any(|tag| Global::Authored(owner.with(tag.as_str())) == *function)
 }
 
-/// What the units in scope hold in the module of the type `head` keys on ([`Context::in_module_of`]), of what the reader writes. None for a tuple, which has no name.
-fn beside_type(context: &mut Context, head: &HeadKey) -> Vec<Global> {
+/// What stands in the module of the type `head` keys on ([`Context::in_module_of`]), of what the reader writes. None for a tuple, which has no name.
+fn beside_type(context: &mut Context, head: &HeadKey) -> InModule {
     let former = match head {
         HeadKey::Nominal(name) => Some(*name),
         carrier => carrier_former(context.syntax().roots.sys, carrier),
     };
     let Some(former) = former else {
-        return Vec::new();
+        return InModule::default();
     };
+    let beside = context.in_module_of(&former);
 
-    context
-        .in_module_of(&former)
-        .iter()
-        .filter(|function| context.reader_writes(function))
-        .copied()
-        .collect()
+    beside.kept(|function| context.reader_writes(function))
 }
 
 /// Whether one constructor of the type `answer` holds a value of the type `part` ([`holding`]).

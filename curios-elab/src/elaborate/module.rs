@@ -2047,7 +2047,7 @@ fn elaborate_definitions_suffix<'s>(
             }
             Err(error) => {
                 mark.undo(context, &[]);
-                survivors.refuse(entry_stamp, error);
+                survivors.refuse(context, entry_stamp, error);
                 None
             }
         };
@@ -2069,14 +2069,14 @@ fn elaborate_definitions_suffix<'s>(
         items: items.into(),
     };
 
-    // A goal is offered each name its unit declares, so one the walk kept is published where a goal is to be reported, whether or not anything read it.
+    // A goal is offered each name its unit declares, and a mismatch that waited is asked of those in the modules of its types, so one the walk kept is published where either is to be reported, whether or not anything read it.
     let goals = !held.is_empty() || (entry.is_some() && context.holds_goals());
     let whole = (goals || !refusals.is_empty()).then(|| {
         let kept = match over {
             Some(over) => over.kept(&made).cloned().collect::<Vec<_>>(),
             None => Vec::new(),
         };
-        if goals {
+        if goals || refusals.iter().any(Refused::waits) {
             publisher.publish_needed(context, kept.iter().flat_map(Item::declared_names));
         }
         let items = definitions
@@ -2090,6 +2090,11 @@ fn elaborate_definitions_suffix<'s>(
             items: items.into(),
         }
     });
+
+    let refusals = refusals
+        .into_iter()
+        .map(|refused| refused.asked(context))
+        .collect();
 
     Ok(ElaboratedSuffix {
         definitions,

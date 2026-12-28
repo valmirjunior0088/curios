@@ -4,6 +4,7 @@ use {
     crate::{context::test_support::*, *},
     curios_common::Qualifier,
     curios_core::Global,
+    curios_surface::InModule,
     std::rc::Rc,
 };
 
@@ -15,7 +16,10 @@ fn name(path: &str) -> Global {
 fn set_reader_of(context: &mut Context, beside: &'static str) {
     context.set_reader(
         Box::new(|_, _, _| true),
-        Box::new(move |_| vec![name(beside)]),
+        Box::new(move |_| InModule {
+            scope: vec![name(beside)],
+            own: Vec::new(),
+        }),
     );
 }
 
@@ -27,9 +31,9 @@ fn what_stands_in_the_module_of_a_type_is_listed_once() {
 
     set_reader_of(&mut context, "first");
     let listed = context.in_module_of(&held);
-    assert_eq!(*listed, [name("first")]);
+    assert_eq!(listed.scope, [name("first")]);
     assert!(Rc::ptr_eq(&listed, &context.in_module_of(&held)));
 
     set_reader_of(&mut context, "second");
-    assert_eq!(*context.in_module_of(&held), [name("second")]);
+    assert_eq!(context.in_module_of(&held).scope, [name("second")]);
 }

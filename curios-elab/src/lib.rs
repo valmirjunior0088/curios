@@ -56,8 +56,8 @@ pub use error::{
     ArgumentSlot, BinderSite, Callee, CycleMember, CycleNeed, CycleReason, DeadArm, Derivable,
     EmbeddingDiagnosis, EnclosingArm, Error, FunctionTyped, Given, GoalReport, Joining, LiftEdges,
     Need, Offer, OpenKey, Parted, Passage, PatternShape, ReaderScope, Reading, RecordKeyword,
-    Reduct, Reported, ShapeDiagnosis, TypedUse, Uncomputed, Underivable, Unfit, Unreached, Unread,
-    UntypedName, Watched, Whose, WrittenLiteral,
+    Reduct, Reported, ShapeDiagnosis, TypedUse, Unasked, Uncomputed, Underivable, Unfit, Unreached,
+    Unread, UntypedName, Watched, Whose, WrittenLiteral,
 };
 
 mod report;
