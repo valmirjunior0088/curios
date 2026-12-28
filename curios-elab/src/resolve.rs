@@ -1,6 +1,6 @@
 //! Witness resolution: filling omitted `use`-plicity arguments (instance arguments). A goal is a metavariable standing in a `use` slot together with its (concept application) type. Resolution is deterministic, in strict order:
 //!
-//! 1. **Local scope, direct** — the `use` binders in Γ, innermost-first; first match wins (shadowing, like names).
+//! 1. **Local scope, direct** — the `use` binders in Γ, innermost-first; first match wins (shadowing, like names). One that disagrees with what a function the goal leaves open beneath a binder is given is no match, here or in step 2 ([`FamiliesGiven`]).
 //! 2. **Local scope, superclass projection** — projections of local `use` binders through the (acyclic) superclass graph, breadth-first by depth; two matches at the same minimal depth are ambiguous.
 //! 3. **Global table** — pure lookup by `(concept, tuple of the rigid heads of every parameter)`; a hit instantiates the witness's telescope (fresh metavariables for `@` binders, recursive goals for `use` premises) and unifies its result type against the goal. No projections here.
 //! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves. A function open so beneath its binder, `(A) => ?F(Bool, A)`, spells no key until what gives `?F` is read, and parks it too. The source of an embedding that no part of the item names is its target ([`OpenEmbedding`]), asked once the item is read whole.
@@ -14,6 +14,7 @@
 //! **Rule 1 beating rule 3 is why a field's own premise cannot state a law about the *registered* witness.** A field whose own telescope takes `use C(A)` states its law over an arbitrary `C` rather than the one the program registered, so no witness can discharge it. What holds of a dictionary is stated over it instead: the concept takes it as a `use` premise, whose slot resolution fills where the concept is named, and a witness at a type is declared at the dictionary resolution finds there.
 
 mod stated;
+use stated::FamiliesGiven;
 pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments, monad_of};
 
 use {
@@ -1071,7 +1072,14 @@ pub fn resolve_witness(
     let mut binders = context.witness_scope().cloned().collect::<Vec<_>>();
     let mut seen = HashSet::new();
     binders.retain(|(name, _)| seen.insert(*name));
+    let given = match &concept_app {
+        Some((_, _, params)) if !binders.is_empty() => FamiliesGiven::beneath(context, params)?,
+        _ => FamiliesGiven::default(),
+    };
     for (name, type_) in binders.iter().rev() {
+        if given.refuse(context, type_, &goal_whnf)? {
+            continue;
+        }
         match commit_match(context, type_, &goal_whnf)? {
             Probe::Yes => return Ok(Resolution::Solved(Term::free_var(name))),
             Probe::Undecided => return Ok(Resolution::Flex),
@@ -1102,7 +1110,11 @@ pub fn resolve_witness(
 
         for node in &frontier {
             for projection in superclass_projections(context, node)? {
-                match probe_match(context, &projection.type_, &goal_whnf)? {
+                let probe = match given.refuse(context, &projection.type_, &goal_whnf)? {
+                    true => Probe::No,
+                    false => probe_match(context, &projection.type_, &goal_whnf)?,
+                };
+                match probe {
                     Probe::Yes => matched.push(projection.clone()),
                     Probe::Undecided => return Ok(Resolution::Flex),
                     Probe::No => {}

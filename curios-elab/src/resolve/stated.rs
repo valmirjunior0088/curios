@@ -242,6 +242,45 @@ impl Given {
 
         Ok(given)
     }
+
+    /// Each type each of `families` is given.
+    fn each(context: &mut Context, families: BTreeSet<MetavarId>) -> Result<Vec<Self>, Error> {
+        let mut given = Vec::new();
+        for family in families {
+            given.extend(Self::all(context, family)?);
+        }
+
+        Ok(given)
+    }
+}
+
+/// What the functions over types a goal leaves open in a part of a parameter are given, `List(Nat)` for the `G` of `Hom(F, (X) => Option(G(X)))`: what a dictionary in scope has to agree with to answer the goal ([`resolve_witness`](super::resolve_witness)), as it has to where it states `F` ([`FunctionAsked`]).
+#[derive(Default)]
+pub struct FamiliesGiven(Vec<Given>);
+
+impl FamiliesGiven {
+    /// What the families that `params`, a goal's, leave open are given.
+    pub fn beneath(context: &mut Context, params: &[Term]) -> Result<Self, Error> {
+        let mut families = BTreeSet::new();
+        for param in params {
+            families.extend(context.unsolved_among(param.metavars()));
+        }
+
+        Given::each(context, families).map(Self)
+    }
+
+    /// Whether a dictionary of `type_` is told apart from `goal` by what they are given ([`held_whole`]). One that would answer the goal were it not for them solves them to what the call then refuses, so nothing is lost by passing it over; one that cannot be told yet to agree is not told apart. What the question solves is undone.
+    pub fn refuse(&self, context: &mut Context, type_: &Term, goal: &Term) -> Result<bool, Error> {
+        if self.0.is_empty() {
+            return Ok(false);
+        }
+        let mark = context.solution_mark();
+        let held = held_whole(context, type_, goal, &self.0);
+        context.rollback_solutions(mark);
+        context.end_solutions(mark);
+
+        Ok(matches!(held?, Probe::No))
+    }
 }
 
 /// The type formers the conversions that wait give `family`, `Fwd` for `?F(Bool, Nat)` against `Fwd(Bool, Nat)`: the term that awaits the two takes the family from it, and whichever argument the value is, the family applies that former. A variable's application is no such type, since nothing guesses at one.
@@ -329,10 +368,7 @@ impl FunctionAsked {
                 }
                 if !open {
                     families.remove(&metavar);
-                    let mut within = Vec::new();
-                    for family in families {
-                        within.extend(Given::all(context, family)?);
-                    }
+                    let within = Given::each(context, families)?;
                     asked.push(Self {
                         concept,
                         functions,
@@ -475,9 +511,7 @@ impl FunctionAsked {
         fits
     }
 
-    /// Whether `goal`, whose holes came to `own` at the functions of the dictionary `type_`, is that type whole, and whether what its other families are given agrees ([`Asking::within`]).
-    ///
-    /// **A dictionary answers where all the goal's holes are given holds together**, so one that would give the function at another family's expense is passed over, and which argument is written first decides nothing. A type former is held ahead of the goal, since the term takes the family from it whatever answers here, and refuses there alone: it is held again behind the goal, which may be what gives the family, where nothing guesses at it. A variable's application is held behind it alone, since nothing but an answer gives a family that. Each asks of the family what is asked here of the function, so it is held only once the function is solved: a question inside another has one hole fewer to ask of.
+    /// Whether `goal`, whose holes came to `own` at the functions of the dictionary `type_`, is that type whole, and whether what its other families are given agrees ([`held_whole`]). What a family is given asks of it what is asked here of the function, so it is held only once the function is solved: a question inside another has one hole fewer to ask of.
     fn holds_whole(
         &self,
         context: &mut Context,
@@ -485,25 +519,14 @@ impl FunctionAsked {
         type_: &Term,
         own: Probe,
     ) -> Result<Probe, Error> {
-        let solved = matches!(own, Probe::Yes);
-        let given = |a_variables: bool| {
-            goal.within
-                .iter()
-                .filter(move |given| solved && given.applied.is_a_variables() == a_variables)
-                .map(|given| (given.hole.clone(), given.applied.type_.clone()))
+        let within: &[Given] = match own {
+            Probe::Yes => &goal.within,
+            Probe::No | Probe::Undecided => &[],
         };
-        let formers = given(false).collect::<Vec<_>>();
-        if matches!(all_convert(context, &formers)?, Probe::No) {
-            return Ok(Probe::No);
-        }
-
         let params = goal.params.clone();
         let asked = Term::struct_type_at(self.concept, goal.universes.clone(), params);
-        let mut pairs = vec![(type_.clone(), asked)];
-        pairs.extend(formers);
-        pairs.extend(given(true));
 
-        Ok(match (own, all_convert(context, &pairs)?) {
+        Ok(match (own, held_whole(context, type_, &asked, within)?) {
             (Probe::No, _) | (_, Probe::No) => Probe::No,
             (Probe::Yes, Probe::Yes) => Probe::Yes,
             _ => Probe::Undecided,
@@ -587,6 +610,33 @@ impl FunctionAsked {
             }
         }))
     }
+}
+
+/// Whether `goal` is `type_`, a dictionary's, whole, and whether what the families `goal` leaves open are given, `within`, agrees with it.
+///
+/// **A dictionary answers where all the goal's holes are given holds together**, so one that would give one function at another's expense is passed over, and which argument is written first decides nothing. A type former is held ahead of the goal, since the term takes the family from it whatever answers here, and refuses there alone: it is held again behind the goal, which may be what gives the family, where nothing guesses at it. A variable's application is held behind it alone, since nothing but an answer gives a family that.
+fn held_whole(
+    context: &mut Context,
+    type_: &Term,
+    goal: &Term,
+    within: &[Given],
+) -> Result<Probe, Error> {
+    let given = |a_variables: bool| {
+        within
+            .iter()
+            .filter(move |given| given.applied.is_a_variables() == a_variables)
+            .map(|given| (given.hole.clone(), given.applied.type_.clone()))
+    };
+    let formers = given(false).collect::<Vec<_>>();
+    if matches!(all_convert(context, &formers)?, Probe::No) {
+        return Ok(Probe::No);
+    }
+
+    let mut pairs = vec![(type_.clone(), goal.clone())];
+    pairs.extend(formers);
+    pairs.extend(given(true));
+
+    all_convert(context, &pairs)
 }
 
 /// Whether each of `pairs` converts, held together: what one solves the next is asked under. Undecided where one is and none is apart.

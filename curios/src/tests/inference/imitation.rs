@@ -755,6 +755,60 @@ fn a_premise_is_held_to_what_each_function_of_its_goal_is_given() {
     }
 }
 
+// The goal is answered by the premise its call agrees with, which is the one that states the call's other function. Two premises that say one thing of `F` are told apart by what `G` is given alone, beneath a binder as it stands, in either order, whichever argument is written first, and where each is a superclass of what is in scope. The one that disagrees answers nothing alone.
+#[test]
+fn a_goal_is_answered_by_the_premise_its_call_agrees_with_in_either_order() {
+    let source = |premises: &str, given: &str| {
+        families(&fill!(
+            r#"
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            concept Over(F: (Type) -> Type, G: (Type) -> Type): pub Type { use Hom(F, G), other: Nat }
+            def ahead(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, (X: Type) => /std/Option(G(X))),
+                f: F(A),
+                g: G(B),
+            ) -> F(A) => f;
+            def behind(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, (X: Type) => /std/Option(G(X))),
+                g: G(B),
+                f: F(A),
+            ) -> F(A) => f;
+            def under(@H: (Type, Type) -> Type, ${premises}, h: H(Bool, Nat)) -> Nat =>
+                ahead(back(), ${given}).0 + behind(${given}, back()).0;
+            print("ok")
+            "#,
+            premises,
+            given
+        ))
+    };
+
+    for (given, fits) in [("h", "H(Bool, X)"), ("fwd()", "Fwd(Bool, X)")] {
+        for concept in ["Hom", "Over"] {
+            let premise = |answers: &str| {
+                fill!(
+                    "use ${concept}((A: Type) => Back(A, Bool), (X: Type) => /std/Option(${answers}))",
+                    concept,
+                    answers
+                )
+            };
+            let (fitting, other) = (premise(fits), premise("List(X)"));
+
+            for premises in [format!("{fitting}, {other}"), format!("{other}, {fitting}")] {
+                assert_eq!(run(&source(&premises, given)), b"ok", "{premises}");
+            }
+            error(&source(&other, given));
+        }
+    }
+}
+
 // A function given a variable's application is one nothing guesses at, so the premise that answers is what gives it: the function beside it is asked for without waiting, and what the call answers is read where it stands. The premise is held to that application all the same.
 #[test]
 fn a_premise_gives_the_function_a_variables_application_waits_for() {
