@@ -695,15 +695,21 @@ fn a_refused_connect_reports_and_drops_the_socket() {
     );
 }
 
-/// A socket connected to itself found nobody listening, and says so: the system may make a connect from the port it is made to, as this one is by binding it there first, and the two openings meet. The port is free at once for the server that is to listen there.
+/// A socket connected to itself found nobody listening, and says so: the system may make a connect from the port it is made to, as this one is by binding it there first, at that address or at none, and the two openings meet, or, on macOS, the connect is refused as no valid one. The port is free at once for the server that is to listen there.
 #[test]
 fn a_connect_that_reaches_itself_is_refused() {
+    refused_from(std::net::Ipv4Addr::LOCALHOST);
+    refused_from(std::net::Ipv4Addr::UNSPECIFIED);
+}
+
+/// Hold a connect over the loopback, from a socket bound at `address`, to its own port, to being refused.
+fn refused_from(address: std::net::Ipv4Addr) {
     let host = OsHost::with_args(vec![]);
     let client = host.socket_open(Box::from(*b"127.0.0.1:0")).unwrap();
     let here = locked(&client, |held| match &held.resource {
         Some(OsResource::Unconnected(socket)) => {
-            let any = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
-            socket.bind(&SockAddr::from(any)).expect("a loopback port");
+            let any = std::net::SocketAddr::from((address, 0));
+            socket.bind(&SockAddr::from(any)).expect("a port");
             socket
                 .local_addr()
                 .expect("a bound address")
@@ -714,7 +720,7 @@ fn a_connect_that_reaches_itself_is_refused() {
     })
     .expect("the socket is filed");
 
-    let blob = here.to_string().into_bytes();
+    let blob = format!("127.0.0.1:{}", here.port()).into_bytes();
     let outcome = match host.socket_connect(client.clone(), blob.clone().into()) {
         Err(Failure::WouldBlock) => {
             assert!(awaited(&host, &client, false, true));

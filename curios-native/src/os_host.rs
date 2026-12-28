@@ -2102,6 +2102,12 @@ impl HostOps for OsHost {
                 Ok(()) => connected(socket),
                 Err(error) if is_errno(&error, rustix::io::Errno::ISCONN) => connected(socket),
                 Err(error)
+                    if is_errno(&error, rustix::io::Errno::INVAL)
+                        && stands_at(&socket, address) =>
+                {
+                    (None, Err(Failure::ConnectionRefused))
+                }
+                Err(error)
                     if is_errno(&error, rustix::io::Errno::INPROGRESS)
                         || is_errno(&error, rustix::io::Errno::ALREADY)
                         || error.kind() == std::io::ErrorKind::Interrupted =>
@@ -3295,6 +3301,18 @@ fn flush_tls<Data>(conn: &mut ConnectionCommon<Data>, mut socket: &Socket) -> Re
     }
 
     Ok(())
+}
+
+/// Whether the port `socket` is connected from is the very one at `address`, on this machine: what macOS will not connect, and says with an errno that says nothing of it, where Linux connects the socket to itself ([`connected`]). The system has given the socket its port by then, and where the connect is refused, no address.
+fn stands_at(socket: &Socket, address: std::net::SocketAddr) -> bool {
+    socket
+        .local_addr()
+        .ok()
+        .and_then(|here| here.as_socket())
+        .is_some_and(|here| {
+            here.port() == address.port()
+                && (here.ip().is_unspecified() || here.ip() == address.ip())
+        })
 }
 
 /// What a connect that was made comes to: the connected socket, or `ConnectionRefused` where the socket is its own peer, and is dropped.
