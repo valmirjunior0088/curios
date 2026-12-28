@@ -6,8 +6,8 @@ use {
     curios_common::{ConceptField, InfixOp, Qualifier, SyntaxName},
     curios_core::{
         Build, CalleeId, ConceptDecl, Constructors, Cost, DefinitionKind, Free, Global, GroundSort,
-        HeadKey, InductDecl, Intrinsic, Level, StructDecl, Telescope, Term, UniverseContext,
-        Universes, WitnessKey, WitnessOrigin, WitnessRole,
+        HeadKey, InductDecl, Instance, Intrinsic, Level, StructDecl, Subterm, Telescope, Term,
+        UniverseContext, Universes, WitnessKey, WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, embed},
     std::{
@@ -389,6 +389,38 @@ fn an_attempts_first_need_is_the_one_it_read_first() {
 
     context.attempt(&[named("user")]);
     assert_eq!(context.first_need(), None);
+}
+
+/// What a judgment unfolds is a read of its attempt, though a report made before it unfolded the same: an attempt that did not record it would stand once the definition moved.
+#[test]
+fn what_a_report_unfolded_first_is_a_read_of_the_judgment_after_it() {
+    let mut context = context();
+    let alias = named("alias");
+    context.define_declaring(
+        &alias,
+        &Term::type_ground(),
+        &nat(),
+        &DefinitionKind::Authored,
+    );
+    let unfold = |context: &mut Context| {
+        let read = Term::from(Subterm::Instance(Instance {
+            name: alias,
+            universes: Universes::levels(Vec::new()),
+        }));
+        let reduct = reduce(context, read).expect("one step is within the budget");
+        assert_eq!(reduct, nat());
+    };
+
+    for reported in [false, true] {
+        context.attempt(&[named("user")]);
+        if reported {
+            context.reporting(unfold);
+        }
+        unfold(&mut context);
+
+        let body = (Question::Body(alias), Answered::Part);
+        assert!(context.take_trace().asked().contains(&body), "{reported}");
+    }
 }
 
 /// An attempt another overtook affords nothing from then on, on a budget restored for a judgment of its own too, and may not stand though it needed nothing. The next begins as any does.
