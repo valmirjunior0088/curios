@@ -1,0 +1,24 @@
+-- What the programs over a corpus share: the directory they are given, a document of it, and what they answer.
+use /std/{Str, List, Option, Result, Proc, Fmt, Path, File, Io, Show}
+
+--- The corpus's directory, the program's one argument.
+pub def directory() -> Io/Try(Str, Path) =>
+    match Proc/args()!
+    | [given] => Io/Try/pure(Path/of_bytes(given))
+    | _ => Io/Try/raise("the corpus's directory is the one argument")
+    end;
+
+--- The text of the document at `path`, where it is text: bytes that are no UTF-8 are a document a decoder refuses.
+pub def document(path: Path) -> Io/Try(Str, Option(Str)) =>
+    let bytes = Io/Try/map_failure(File/read_all(path), Show/show)!;
+    Io/Try/pure(Result/to_option(Str/try_of_bytes(bytes)));
+
+--- Say how many cases were judged, and fail naming what is wrong with each of those answered otherwise than its corpus asks, or where the corpus holds no case at all.
+pub def conclude(judged: List(Option(Str))) -> Io/Try(Str, {}) =>
+    let wrong = List/filter_map(judged, (case: Option(Str)) => case);
+    let () = Fmt/print("% cases, % answered otherwise\n")(List/length(judged))(List/length(wrong))!;
+    match (judged, wrong)
+    | ([], _) => Io/Try/raise("the corpus holds no case")
+    | ([_, .._], []) => Io/Try/pure(())
+    | ([_, .._], [_, .._]) => Io/Try/raise(Str/join(wrong, "\n"))
+    end;

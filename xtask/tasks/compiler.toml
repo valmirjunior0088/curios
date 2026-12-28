@@ -8,7 +8,7 @@ edition.key = "workspace.package.edition"
 loose.run = ["git", "ls-files", "--", "programs/*.rs"]
 # The Curios sources the formatter holds to canonical form: every tracked `.crs` but the editors' highlighting samples and the soundness board's archive, whose witnesses are written in forms the language no longer has.
 sources.run = ["git", "ls-files", "--", "*.crs", ":!editors/**", ":!xboard/archive/**"]
-# The programs the tree ships, each loose, compiled against `/std` alone: the measurement corpus and the conformance programs.
+# The programs the tree ships: the measurement corpus, each loose, compiled against `/std` alone, and the package of the conformance programs.
 programs.run = ["git", "ls-files", "--", "programs/*.crs", "xtask/tasks/conformance/*.crs"]
 # Every step that builds no product of the workspace selects all of it with every feature, so the steps, `cargo curios` and the suites share one build: a package named to cargo is a feature set of its own, and all it stands on is compiled again for it.
 package.flag = "The packages whose tests run, one flag each, but for the jig's programs, whose tests `jig test` alone builds; every member named `curios…` when omitted"
@@ -67,9 +67,9 @@ run = [
     ["cargo", "run", "--bin", "curios", "--all-features", "--", "format", "--check", ["{.compiler.sources[]}"]],
 ]
 
-# One `curios check` over every program, which takes several subjects into one report; `programs/` stays no package, since the corpus is loose by design, compiled against `/std` alone.
+# One `curios check` over every program, which takes several subjects into one report, each placed in its unit; `programs/` stays no package, since the corpus is loose by design, compiled against `/std` alone.
 [lint.curios-check]
-what = "Fail on a lint in the programs the tree ships, as this tree's `curios check` reports each, loose as it places a file no unit declares: a lint is exact and always on, so one is fixed in the program rather than excused"
+what = "Fail on a lint in the programs the tree ships, as this tree's `curios check` reports each, loose where no unit declares it: a lint is exact and always on, so one is fixed in the program rather than excused"
 consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 run = [
     ["cargo", "run", "--bin", "curios", "--all-features", "--", "check", ["{.compiler.programs[]}"]],

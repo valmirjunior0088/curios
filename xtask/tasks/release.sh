@@ -1,16 +1,18 @@
 #!/bin/sh
-# The release dance: the workspace's version, the lock file beside it, the bundled standard library's compiler version, one commit, one tag, and the push that publishes them, along with whatever else `main` had not published yet.
+# The release dance: the workspace's version, the lock file beside it, the compiler version of each package the tree holds, one commit, one tag, and the push that publishes them, along with whatever else `main` had not published yet.
 #
 # Invoking it is the intent to publish: `.github/workflows/release.yml` fires on a `release/*` tag and creates the public release, so once every refusal below has passed the dance runs to its end without asking again. Nothing here builds and nothing here undoes: the check workflow has already had its say on the commits being released, and where a step fails its message says what would undo what was done.
 #
-# Arguments, as `cargo xtask release --bump <bump>` hands them over: the bump — `patch`, `minor`, `major` or a version — then the manifests it moves, the workspace's, whose `[workspace.package]` version every crate inherits and whose lock stands beside it, and the standard library's, whose `compiler` follows that version.
+# Arguments, as `cargo xtask release --bump <bump>` hands them over: the bump — `patch`, `minor`, `major` or a version — then the manifests it moves, the workspace's, whose `[workspace.package]` version every crate inherits and whose lock stands beside it, and one or more packages', whose `compiler` follows that version.
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"
 
 bump=$1
 workspace=$2
-library=$3
+shift 2
+# The packages' manifests, which the arguments are from here on, in a line of prose.
+packages=$*
 case $workspace in
     */*) lock=${workspace%/*}/Cargo.lock ;;
     *) lock=Cargo.lock ;;
@@ -33,8 +35,6 @@ field_of() {
 
 current=$(field_of "$workspace" '[workspace.package]' version) ||
     refuse "$workspace states no [workspace.package] version"
-library_compiler=$(field_of "$library" '' compiler) ||
-    refuse "$library states no compiler"
 
 # Whether `$1` is a version as every tag of this repository spells one: three numbers that print back as they arrived, so a prerelease, a sign, surrounding space and a leading zero are each refused.
 is_version() {
@@ -78,9 +78,13 @@ above "$target" "$current" || refuse "$target is not above $current, the version
 
 # What must hold before anything is written
 
-# The compiler and its bundled library move together, so a stale library declaration is refused before either manifest is written.
-[ "$library_compiler" = "$current" ] ||
-    refuse "$library declares compiler \"$library_compiler\", which must match the workspace version $current before a release"
+# The compiler and the packages written for it move together, so a stale declaration is refused before any manifest is written.
+for package in "$@"; do
+    compiler=$(field_of "$package" '' compiler) ||
+        refuse "$package states no compiler"
+    [ "$compiler" = "$current" ] ||
+        refuse "$package declares compiler \"$compiler\", which must match the workspace version $current before a release"
+done
 
 dirty=$(git status --porcelain)
 [ -z "$dirty" ] || refuse "the tree is not clean, and a release must not carry uncommitted work:
@@ -100,23 +104,22 @@ unpulled=$(git rev-list --count HEAD..origin/main)
 
 # The bump, read back
 
-# Set the field `$3` of the table `$2` of the file `$1` from `$4` to `$5`, every other byte kept, the empty table being the file's top; fail where the field does not hold `$4` there.
+# Set the field `$3` of the table `$2` of the file `$1` from `$4` to `$5`, every other line kept and the file ending in one newline, the empty table being the file's top; fail where the field does not hold `$4` there.
 set_field() {
-    awk -v table="$2" -v field="$3" -v from="$4" -v to="$5" '
+    written=$(awk -v table="$2" -v field="$3" -v from="$4" -v to="$5" '
         BEGIN { inside = (table == "") }
         /^\[/ { inside = ($0 == table) }
         inside && $0 == field " = \"" from "\"" { $0 = field " = \"" to "\""; set = 1 }
         { print }
         END { if (!set) exit 1 }
-    ' "$1" > "$1.release" && mv "$1.release" "$1"
+    ' "$1") && printf '%s\n' "$written" > "$1"
 }
 
-# Whatever ends the script between the first write and the commit says how to undo what it wrote: the tree was clean, so what git holds of the three files is what they were.
+# Whatever ends the script between the first write and the commit says how to undo what it wrote: the tree was clean, so what git holds of the files is what they were.
 unfinished() {
     status=$?
     trap - EXIT
-    rm -f "$workspace.release" "$library.release"
-    echo "nothing is committed; \`git checkout -- $workspace $lock $library\` is what would undo what the bump wrote" >&2
+    echo "nothing is committed; \`git checkout -- $workspace $lock $packages\` is what would undo what the bump wrote" >&2
     exit "$status"
 }
 trap unfinished EXIT
@@ -125,16 +128,18 @@ trap 'exit 143' TERM
 
 set_field "$workspace" '[workspace.package]' version "$current" "$target" ||
     refuse "$workspace states no [workspace.package] version \"$current\""
-set_field "$library" '' compiler "$current" "$target" ||
-    refuse "$library states no compiler \"$current\""
+for package in "$@"; do
+    set_field "$package" '' compiler "$current" "$target" ||
+        refuse "$package states no compiler \"$current\""
+done
 
 cargo update --workspace --offline
 
-# The write is checked by reading it back: exactly the two manifests and the lock changed, and each changed line is the field the release owns there.
+# The write is checked by reading it back: exactly the manifests and the lock changed, and each changed line is the field the release owns there.
 changed=$(git diff --name-only | sort | tr '\n' ' ')
-moved=$(printf '%s\n' "$workspace" "$lock" "$library" | sort | tr '\n' ' ')
+moved=$(printf '%s\n' "$workspace" "$lock" "$@" | sort | tr '\n' ' ')
 [ "$changed" = "$moved" ] ||
-    refuse "the bump changed $changed not $workspace, $lock and $library alone"
+    refuse "the bump changed $changed not $moved alone"
 
 # Refuse where a changed line of the files after `$1` is not the field `$1` moved from the current version to the target.
 changes_only() {
@@ -146,11 +151,11 @@ changes_only() {
 }
 
 changes_only version "$workspace" "$lock"
-changes_only compiler "$library"
+changes_only compiler "$@"
 
 # Publishing
 
-git commit "$workspace" "$lock" "$library" -m "Bump the version to $target"
+git commit "$workspace" "$lock" "$@" -m "Bump the version to $target"
 trap - EXIT INT TERM
 
 git tag "$tag" ||

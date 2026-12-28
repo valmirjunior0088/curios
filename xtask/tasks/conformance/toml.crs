@@ -1,109 +1,79 @@
--- toml-test's TOML 1.0 documents, decoded by `Toml/decode`: each invalid one refused, and each valid one read to the value the tagged JSON beside it states, compared as toml-test compares the two, a NaN of either sign a NaN and floats as IEEE compares them. The one argument is the directory holding toml-test's lists and cases; every case answered otherwise is named, and the program fails where any is.
-use /std/{Str, List, Option, Result, Proc, Fmt, Json, Toml, Map, Path, File, Int, Flt, Bool, Io}
-use /std/ops/{Monad}
+-- toml-test's TOML 1.0 documents, decoded by `Toml/decode`: each invalid one refused, and each valid one read to the value the tagged JSON beside it states, compared as toml-test compares the two, a NaN of either sign a NaN and floats as IEEE compares them.
+use /std/{Str, List, Option, Result, Json, Toml, Map, Path, Int, Flt, Bool, Io}
 use /std/time/{Date, Time, DateTime, OffsetDateTime}
-
---- The member `key` of `members`, where it is a string.
-def member(members: List({Str, Json}), key: Str) -> Option(Str) =>
-    match List/find(members, (m: {Str, Json}) => m.0 == key)
-    | some((_, str(text))) => Option/some(text)
-    | _ => Option/none()
-    end;
-
---- Whether the floats `a` and `b` are one value as toml-test compares them: a NaN of either sign is a NaN, and any other float is compared as IEEE compares it.
-def same_float(a: Flt, b: Flt) -> Bool =>
-    Flt/is_nan(a) && Flt/is_nan(b) || Flt/le(a, b) && Flt/le(b, a);
+use /conformance/{directory, document, conclude}
 
 --- Whether the scalar `value` is what toml-test's tag `kind` and text `text` state, the text read by `/std`'s own reader of its kind rather than by the decoder under test.
 def scalar(value: Toml, kind: Str, text: Str) -> Bool =>
-    match value
-    | str(s) => kind == "string" && s == text
-    | int(i) =>
-        kind == "integer"
-            && Option/map(Int/try_of_str(text), (j: Int) => i == j) == Option/some(true)
-    | flt(f) =>
-        kind == "float"
-            && Option/map(Flt/try_of_str(text), (g: Flt) => same_float(f, g)) == Option/some(true)
-    | bool(b) => kind == "bool" && text == Bool/to_str(b)
-    | offset_date_time(odt) =>
-        kind == "datetime" && OffsetDateTime/try_of_str(text) == Option/some(odt)
-    | local_date_time(dt) =>
-        kind == "datetime-local" && DateTime/try_of_str(text) == Option/some(dt)
-    | local_date(d) => kind == "date-local" && Date/try_of_str(text) == Option/some(d)
-    | local_time(t) => kind == "time-local" && Time/try_of_str(text) == Option/some(t)
+    match (value, kind)
+    | (str(s), "string") => s == text
+    | (int(i), "integer") => Int/try_of_str(text) == Option/some(i)
+    | (flt(f), "float") =>
+        match Flt/try_of_str(text)
+        | some(g) => f == g || Flt/is_nan(f) && Flt/is_nan(g)
+        | none() => false
+        end
+    | (bool(b), "bool") => Bool/try_of_str(text) == Option/some(b)
+    | (offset_date_time(odt), "datetime") => OffsetDateTime/try_of_str(text) == Option/some(odt)
+    | (local_date_time(dt), "datetime-local") => DateTime/try_of_str(text) == Option/some(dt)
+    | (local_date(d), "date-local") => Date/try_of_str(text) == Option/some(d)
+    | (local_time(t), "time-local") => Time/try_of_str(text) == Option/some(t)
     | _ => false
     end;
 
 --- Whether `value` is what the tagged JSON `expected` states: a table an object of its keys, an array an array of its elements in order, and a scalar the object toml-test tags it with, its `type` and its `value`.
 def agree(value: Toml, expected: Json) -> Bool =>
     match (value, expected)
-    | (table(entries), obj(members)) =>
-        let pairs = Map/to_list(entries);
-        List/length(pairs) == List/length(members)
-            && List/all(pairs, (pair: {Str, Toml}) =>
-                match List/find(members, (m: {Str, Json}) => m.0 == pair.0)
-                | some(m) => agree(pair.1, m.1)
+    | (table(entries), obj(members)), Map/length(entries) == List/length(members) =>
+        List/all(
+            Map/to_list(entries),
+            (entry: {Str, Toml}) =>
+                match List/find(members, (member: {Str, Json}) => member.0 == entry.0)
+                | some((_, wanted)) => agree(entry.1, wanted)
                 | none() => false
                 end)
-    | (arr(items), arr(wanted)) =>
-        match List/length(items) == List/length(wanted)
-        | true => List/all(List/zip(items, wanted), (pair: {Toml, Json}) => agree(pair.0, pair.1))
-        | false => false
-        end
+    | (arr(items), arr(wanted)), List/length(items) == List/length(wanted) =>
+        List/all(List/zip(items, wanted), (pair: {Toml, Json}) => agree(pair.0, pair.1))
     | (_, obj(members)) =>
-        match (member(members, "type"), member(members, "value"))
-        | (some(kind), some(text)) => List/length(members) == 2 && scalar(value, kind, text)
+        match members
+        | [("type", str(kind)), ("value", str(text))] => scalar(value, kind, text)
         | _ => false
         end
     | _ => false
     end;
 
---- The file at `name` under `root`, as text where it is text.
-def text(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
-    let bytes =
-        Io/Try/map_failure(
-            File/read_all(Path/join(root, Path/of_str(name))),
-            (_) => Str/concat("cannot read ", name))!;
-    Io/Try/pure(Result/to_option(Str/try_of_bytes(bytes)));
-
 --- What is wrong with the case `name` under `root`, or nothing.
 def judged(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
-    let source = text(root, name)!;
-    let decoded = Option/bind(source, (s: Str) => Result/to_option(Toml/decode(s)));
-    match (Str/starts_with(name, "invalid/"), decoded)
-    | (true, none()) => Io/Try/pure(Option/none())
-    | (true, some(_)) =>
+    let at = (name: Str) => Path/join(root, Path/of_str(name));
+    let decoded =
+        Option/bind(document(at(name))!, (text: Str) => Result/to_option(Toml/decode(text)));
+    match (Str/split_once(name, "/"), decoded)
+    | (some(("invalid", _)), none()) => Io/Try/pure(Option/none())
+    | (some(("invalid", _)), some(_)) =>
         Io/Try/pure(Option/some(Str/concat(name, " is read, which a decoder must refuse")))
-    | (false, none()) =>
+    | (some(("valid", _)), none()) =>
         Io/Try/pure(Option/some(Str/concat(name, " is refused, which a decoder must read")))
-    | (false, some(table)) =>
-        let tagged = Str/concat(Option/unwrap_or(Str/strip_suffix(name, "toml"), name), "json");
-        let json = text(root, tagged)!;
-        match Option/bind(json, (s: Str) => Result/to_option(Json/decode(s)))
-        | none() => Io/Try/raise(Str/concat(tagged, " is no JSON"))
+    | (some(("valid", _)), some(entries)) =>
+        let tagged = document(at(Str/replace(name, ".toml", ".json")))!;
+        let expected = Option/bind(tagged, (text: Str) => Result/to_option(Json/decode(text)));
+        match expected
         | some(expected) =>
-            match agree(Toml/table(table), expected)
-            | true => Io/Try/pure(Option/none())
-            | false =>
-                Io/Try/pure(
-                    Option/some(Str/concat(name, " is read to a value other than its JSON states")))
-            end
+            Io/Try/pure(
+                match agree(Toml/table(entries), expected)
+                | true => Option/none()
+                | false =>
+                    Option/some(Str/concat(name, " is read to a value other than its JSON states"))
+                end)
+        | none() => Io/Try/raise(Str/concat(name, "'s tagged JSON does not decode"))
         end
+    | _ => Io/Try/raise(Str/concat(name, " is listed as neither valid nor invalid"))
     end;
 
 def execute() -> Io/Try(Str, {}) =>
-    let arguments = Proc/args()!;
-    let given =
-        Option/to_result(List/first(arguments), "the corpus's directory is the one argument")!;
-    let root = Path/of_bytes(given);
-    let listed = Option/to_result(text(root, "files-toml-1.0.0")!, "toml-test's list is not text")!;
-    let cases = List/filter(Str/split(listed, "\n"), (line: Str) => Str/ends_with(line, ".toml"));
-    let answers = List/traverse(cases, (name: Str) => judged(root, name))!;
-    let wrong = List/filter_map(answers, (answer: Option(Str)) => answer);
-    let () = Monad/lift(Fmt/print("% cases\n")(List/length(cases)))!;
-    match List/length(wrong)
-    | 0 => Io/Try/pure(())
-    | count => Io/Try/raise(Str/join([Fmt/render("% answered otherwise:")(count), ..wrong], "\n"))
-    end;
+    let root = directory()!;
+    let list = document(Path/join(root, Path/of_str("files-toml-1.0.0")))!;
+    let listed = Option/to_result(list, "toml-test's list is not text")!;
+    let cases = List/filter(Str/lines(listed), (line: Str) => Str/ends_with(line, ".toml"));
+    conclude(List/traverse(cases, (name: Str) => judged(root, name))!);
 
 execute()

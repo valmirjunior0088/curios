@@ -1,45 +1,25 @@
--- JSONTestSuite's documents, decoded by `Json/decode`, each answered as its name's prefix asks: a `y_` document read, an `n_` one refused, and an `i_` one, which a parser is free to decide, either way. The one argument is the directory the cases stand in; every case answered otherwise is named, and the program fails where any is.
-use /std/{Str, List, Option, Result, Proc, Fmt, Json, Path, File, fs, Bool, Bytes, Io}
-use /std/ops/{Monad}
+-- JSONTestSuite's documents, decoded by `Json/decode`, each answered as its name's prefix asks: a `y_` document read, an `n_` one refused, and an `i_` one, which a parser is free to decide, either way.
+use /std/{Str, List, Option, Result, Json, Path, fs, Io, Show}
+use /conformance/{directory, document, conclude}
 
---- Whether `bytes` read as one JSON document: bytes that are no UTF-8 are no text, and refused where they would become text.
-def reads(bytes: Bytes) -> Bool =>
-    match Str/try_of_bytes(bytes)
-    | failure(_) => false
-    | success(text) =>
-        match Json/decode(text) | failure(_) => false | success(_) => true end
-    end;
-
---- What is wrong with the case `name`, which the decoder answered `read`: nothing where its prefix leaves the answer free or the answer is the one the prefix asks for.
-def judged(name: Str, read: Bool) -> Option(Str) =>
-    match (Str/starts_with(name, "y_"), Str/starts_with(name, "n_"), read)
-    | (true, _, false) => Option/some(Str/concat(name, " is refused, which a parser must read"))
-    | (_, true, true) => Option/some(Str/concat(name, " is read, which a parser must refuse"))
-    | _ => Option/none()
-    end;
+--- What is wrong with the case at `path`, or nothing.
+def judged(path: Path) -> Io/Try(Str, Option(Str)) =>
+    let name = Show/show(Path/name(path));
+    let decoded = Option/bind(document(path)!, (text: Str) => Result/to_option(Json/decode(text)));
+    Io/Try/pure(
+        match (Str/split_once(name, "_"), decoded)
+        | (some(("y", _)), none()) =>
+            Option/some(Str/concat(name, " is refused, which a parser must read"))
+        | (some(("n", _)), some(_)) =>
+            Option/some(Str/concat(name, " is read, which a parser must refuse"))
+        | (some(("y", _)), some(_)) | (some(("n", _)), none()) | (some(("i", _)), _) =>
+            Option/none()
+        | _ => Option/some(Str/concat(name, " has no prefix that says what a parser does with it"))
+        end);
 
 def execute() -> Io/Try(Str, {}) =>
-    let arguments = Proc/args()!;
-    let given =
-        Option/to_result(List/first(arguments), "the corpus's directory is the one argument")!;
-    let directory = Path/of_bytes(given);
-    let names =
-        Io/Try/map_failure(fs/list(directory), (_) => "the corpus's directory cannot be listed")!;
-    let answers =
-        List/traverse(names, (name: Path) =>
-            let case =
-                Result/map_failure(Path/try_to_str(name), (_) => "a case's name is not text")!;
-            let bytes =
-                Io/Try/map_failure(
-                    File/read_all(Path/join(directory, name)),
-                    (_) => Str/concat("cannot read ", case))!;
-            Io/Try/pure((case, reads(bytes))))!;
-    let wrong = List/filter_map(answers, (answer: {Str, Bool}) => judged(answer.0, answer.1));
-    let read = List/length(List/filter(answers, (answer: {Str, Bool}) => answer.1));
-    let () = Monad/lift(Fmt/print("% cases, % read\n")(List/length(answers))(read))!;
-    match List/length(wrong)
-    | 0 => Io/Try/pure(())
-    | count => Io/Try/raise(Str/join([Fmt/render("% answered otherwise:")(count), ..wrong], "\n"))
-    end;
+    let root = directory()!;
+    let names = Io/Try/map_failure(fs/list(root), Show/show)!;
+    conclude(List/traverse(names, (name: Path) => judged(Path/join(root, name)))!);
 
 execute()
