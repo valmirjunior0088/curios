@@ -1859,6 +1859,23 @@ fn a_stage_that_runs_out_is_passed_over() {
     );
 }
 
+/// Where a stage ran out and no program is known to take the values left, the refusal says that the search ran out and names none of them. The bound may be true all the same, as this one is: `d * d < d * b` leaves no `d = b`.
+#[test]
+fn a_refusal_says_its_search_ran_out_where_no_program_takes_the_values_left() {
+    let goal = "Holds(b - (d + 1) + 1 <= b - d)";
+    let refused = typecheck(&format!(
+        "{HEADER}\nlet row(b: Nat, d: Nat, p: Holds(d <= b), q: Holds(d * d < d * b)) -> {goal} => prove(@{goal});\nIo/pure(())"
+    ))
+    .expect_err("the products over its cases run out");
+    assert!(
+        refused.contains("ran out of its bound of 4096 derived rows")
+            && !refused.contains("finds no proof")
+            && !refused.contains("fails at")
+            && !refused.contains("failing at"),
+        "{refused}"
+    );
+}
+
 /// A guard that an arm inside its own leaves over a name the guard has not proves what it says of that name, `x < 5` where `g(y)` is `some(x)`, and a bound past it is told with the guard read so. Inside a fact that could not be an arm's own, where the guard's equation is put to no form over that name, it is told as not read and never as a proof the compiler failed to write, and the bound is proved once it is asked again with the facts of its arms as hypotheses.
 #[test]
 fn a_guard_left_over_a_name_it_has_not_proves_what_it_says_of_it() {

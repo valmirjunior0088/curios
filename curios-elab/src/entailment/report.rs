@@ -4,7 +4,8 @@
 
 use {
     super::{
-        Facts, Origin, Rational, Respelling, Split, check, closed_read, names_beneath, says_nothing,
+        DERIVED_ROWS, Facts, Origin, Rational, Respelling, Split, check, closed_read,
+        names_beneath, says_nothing,
     },
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
@@ -51,6 +52,8 @@ pub struct Refusal {
     asks: Option<Box<Asks>>,
     /// Whether its own search was denied a lemma the unit declares and refused ([`Refusal::denied`]).
     denied: bool,
+    /// Whether a stage of the search ran out of its cap, and the search went on past it.
+    capped: bool,
 }
 
 /// What the report of a refused search asks that reading what the search left does not answer, held as [`Pending`](crate::Pending) holds any other report's: computing it where the search refuses would spend the budget the bound is judged on, for words that may never be read.
@@ -96,7 +99,7 @@ pub enum Conclusion {
     Equal(Box<EqualCalls>),
     /// Values that satisfy the facts and falsify the goal, over a product they do not make of its factors': the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value. So too where the search over no product, which would name the atoms' values, ran out of its cap.
     Undecided,
-    /// The search ran out of its cap, a count of derived rows.
+    /// The search ran out of its cap, a count of derived rows, and has no values to name that a program is known to take.
     Exhausted(usize),
     /// The search's budget ran out before the proof fields that may rule out the values it found were read, or a guard that may was not computed, so it names no value.
     Unfinished,
@@ -232,6 +235,11 @@ impl Refusal {
     /// Say that its search was denied a refused lemma.
     pub(super) fn leave_denied(&mut self) {
         self.denied = true;
+    }
+
+    /// Say that a stage of its search ran out of its cap.
+    pub(super) fn leave_capped(&mut self) {
+        self.capped = true;
     }
 
     pub fn conclusion(&self) -> &Conclusion {
@@ -507,6 +515,16 @@ impl Refusal {
                     asked.and(self.tell_through_names(context))
                 })
             });
+        }
+        // Values no program is known to take are told of nothing where a stage ran out: what it did not derive may rule them out.
+        if self.capped
+            && !self.confirmed
+            && matches!(
+                self.conclusion,
+                Conclusion::Counterexample(_) | Conclusion::Undecided
+            )
+        {
+            self.conclusion = Conclusion::Exhausted(DERIVED_ROWS);
         }
         if let Conclusion::Counterexample(values) = &mut self.conclusion {
             for (atom, value) in values {

@@ -1239,8 +1239,8 @@ fn sought(
         None => Vec::new(),
     };
 
-    // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read.
-    let mut derived = 0;
+    // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read. Where none proves the bound, the report says that one ran out, unless a program takes the values left.
+    let mut derived = Derived::default();
     // How what was multiplied is tied, by which a later stage multiplies what it ties: none where no product is asked for, or where they ran out.
     let mut groups = None;
     let searched = match staged(&facts, &negated, &mut derived) {
@@ -1287,7 +1287,7 @@ fn sought(
                         false => None,
                     };
                     // A product is an unknown of its own to the search, so the atoms' values are those of a search over no product — and not the linear search's, which read none of what the later stages add and may give one the lie.
-                    let values = |facts: &Facts, found, derived: &mut usize| match multiplied {
+                    let values = |facts: &Facts, found, derived: &mut Derived| match multiplied {
                         true => valued(facts, &negated, derived),
                         false => Some(found),
                     };
@@ -1341,7 +1341,7 @@ fn sought(
             )?;
             match plan {
                 Plan::Certified(certificate) => Ok(certificate),
-                // Said of nothing, as every stage asked after an assignment is: the values found before it are the report's.
+                // Passed over, as every stage asked after an assignment is: the values found before it are the report's.
                 Plan::Exhausted => Err(SearchOutcome::Counterexample(found)),
                 Plan::Satisfied(assignment) => {
                     let values = valued(&facts, &negated, &mut derived);
@@ -1365,11 +1365,14 @@ fn sought(
         searched => searched,
     };
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
-    sample!("entailment::derived", derived);
+    sample!("entailment::derived", derived.rows);
     let certificate = match searched {
         Ok(certificate) => certificate,
         Err(outcome) => {
-            let refusal = refusal(context, goal, stated, bound, atoms, &facts, outcome);
+            let mut refusal = refusal(context, goal, stated, bound, atoms, &facts, outcome);
+            if derived.capped {
+                refusal.leave_capped();
+            }
             return Ok(Sought::Refused(Box::new(refusal)));
         }
     };
@@ -1472,11 +1475,20 @@ fn refusal(
     Refusal::of(context, facts, atoms, outcome, absurd, passed).of_goal(decided)
 }
 
-/// One stage of a bound's search: `facts`, their splits and the negated goal's, under a cap of its own, the rows it derived added to `derived`.
-fn staged(facts: &Facts, negated: &[Fact], derived: &mut usize) -> Plan {
+/// What the stages of a bound's search derived.
+#[derive(Default)]
+struct Derived {
+    rows: usize,
+    /// Whether one ran out of its cap.
+    capped: bool,
+}
+
+/// One stage of a bound's search: `facts`, their splits and the negated goal's, under a cap of its own, what it derived added to `derived`.
+fn staged(facts: &Facts, negated: &[Fact], derived: &mut Derived) -> Plan {
     let mut budget = DERIVED_ROWS;
     let plan = search(facts, negated, &mut budget);
-    *derived += DERIVED_ROWS - budget;
+    derived.rows += DERIVED_ROWS - budget;
+    derived.capped |= matches!(plan, Plan::Exhausted);
     plan
 }
 
@@ -1489,7 +1501,7 @@ fn staged_later(
     facts: &mut Facts,
     negated: &[Fact],
     groups: &mut Option<Groups>,
-    derived: &mut usize,
+    derived: &mut Derived,
 ) -> Result<(Plan, bool), Error> {
     let plan = staged(facts, negated, derived);
     if groups.is_none() || !matches!(plan, Plan::Satisfied(_)) {
@@ -1510,7 +1522,7 @@ fn staged_later(
     })
 }
 
-/// The search over `facts` with a split on each bound they give over whole numbers that the values the search before it left break, `rounded` the first: one at a time, since the next values say which is worth opening, and under one cap, the rows it derived added to `derived`. `None` where there is no such bound to open.
+/// The search over `facts` with a split on each bound they give over whole numbers that the values the search before it left break, `rounded` the first: one at a time, since the next values say which is worth opening, and under one cap, what it derived added to `derived`. `None` where there is no such bound to open.
 ///
 /// **Each bound costs the cap a row**, beside the rows its search derives, so the stage ends whatever the bounds are. None is asked twice: the row it was rounded from refutes the case where it fails, and in the other the values keep it.
 fn roundings(
@@ -1519,7 +1531,7 @@ fn roundings(
     facts: &mut Facts,
     negated: &[Fact],
     mut rounded: Option<LinearForm>,
-    derived: &mut usize,
+    derived: &mut Derived,
 ) -> Result<Option<Plan>, Error> {
     let mut budget = DERIVED_ROWS;
     let mut last = None;
@@ -1539,7 +1551,8 @@ fn roundings(
         };
         last = Some(plan);
     }
-    *derived += DERIVED_ROWS - budget;
+    derived.rows += DERIVED_ROWS - budget;
+    derived.capped |= matches!(last, Some(Plan::Exhausted));
     Ok(last)
 }
 
@@ -1558,7 +1571,7 @@ fn search(facts: &Facts, negated: &[Fact], budget: &mut usize) -> Plan {
 fn valued(
     facts: &Facts,
     negated: &[Fact],
-    derived: &mut usize,
+    derived: &mut Derived,
 ) -> Option<Vec<(Monomial, Rational)>> {
     let linear = facts
         .facts()
@@ -1575,7 +1588,7 @@ fn valued(
         &arms_of(facts.splits()),
         &mut budget,
     );
-    *derived += DERIVED_ROWS - budget;
+    derived.rows += DERIVED_ROWS - budget;
     match searched {
         Plan::Satisfied(assignment) => Some(assignment.values),
         Plan::Exhausted => None,
