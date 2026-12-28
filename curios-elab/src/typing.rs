@@ -2482,7 +2482,7 @@ pub fn contradicted_guard(
         let excuses = recorded
             && context
                 .standing_alone_on(&outside, |context| {
-                    equal_in_its_arm(context, &handed, &asked)
+                    equal_in_its_arm(context, &guard, &handed, &asked)
                 })
                 .probed()?
                 .flatten()

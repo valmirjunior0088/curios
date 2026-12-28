@@ -1600,15 +1600,68 @@ pub fn equal_to_value(
     })
 }
 
-/// That `guard` is `case`, the equation as a program states it, and the proof of it that computes, where the arm that assumed the one to be the other is in force: the two under a name are what a `let` there keeps of the arm, whatever a match inside it solves. `None` where the two do not convert.
+/// That `handed`, which `guard` is to conversion with each local it names handed back ([`overturned`](crate::overturned)), is `case`, the equation as a program states it, and a proof of it, where the arm that assumed `guard` to be `case` is in force: the two under a name are what a `let` there keeps of the arm, whatever a match inside it solves. `None` where nothing proves it.
+///
+/// **Proved over the locals and not at them**, `((x: Msg, equal: Eq()(urgent(x), true)) => equal)(x, Eq/refl())` at `Eq()(urgent(((x: Msg) => x)(x)), true)`: the guard is `case` by its own equation, as it is written, and `handed` is the guard for any value of the locals. Compared at the locals themselves, what the two stop at is put to every guard that names one, and one of those may never end. Where the function does not check, as where the guard holds a proof that rests on another guard, the two are compared there after all.
 pub fn equal_in_its_arm(
     context: &mut Context,
     guard: &Term,
+    handed: &Term,
     case: &Term,
 ) -> Result<Option<(Term, Term)>, Error> {
-    let [guard, case] = [guard, case].map(|side| zonk_solved_term_metas(context, side));
+    let [guard, handed, case] =
+        [guard, handed, case].map(|side| zonk_solved_term_metas(context, side));
+    let Some(stated) = equated_to(context, embed(&handed), &case)? else {
+        return Ok(None);
+    };
+    let proof = match over_its_locals(context, &guard, &handed, &case, &stated)? {
+        Some(proof) => Some(proof),
+        None => reflexive(context, &stated)?,
+    };
 
-    equal_by_computing(context, embed(&guard), &case)
+    Ok(proof.map(|proof| (stated, proof)))
+}
+
+/// The proof of `stated`, that `handed` is `case`, by the function that proves it of any value of the locals `guard` names from a proof that `guard` is `case` ([`equal_in_its_arm`]). `None` where that function does not check.
+fn over_its_locals(
+    context: &mut Context,
+    guard: &Term,
+    handed: &Term,
+    case: &Term,
+    stated: &Term,
+) -> Result<Option<Term>, Error> {
+    let equality = context.syntax().equality;
+    let guard = context.by_value(guard);
+    let mentioned = guard.mentions();
+    // In the order they are bound, since the type of one may name those before it. A type is left as it stands, as it is where the guard is handed back.
+    let locals = context
+        .birth_telescope()
+        .iter()
+        .filter(|(name, _)| mentioned.contains(name))
+        .map(|(name, type_)| (*name, zonk_solved_term_metas(context, type_)))
+        .filter(|(_, type_)| !matches!(&**type_, Subterm::Sort(_)))
+        .collect::<Vec<_>>();
+    let called = |name| Lowered::apply(global(name), Vec::<Lowered>::new());
+    let equated = |side: &Term| Lowered::apply(called(equality.family), [embed(side), embed(case)]);
+    let [equal, answer] = [(); 2].map(|()| context.fresh(None));
+    let function = Lowered::func(
+        locals
+            .iter()
+            .map(|(name, type_)| (*name, embed(type_)))
+            .chain([(equal, equated(&guard))]),
+        Lowered::let_(
+            &answer,
+            equated(handed),
+            Lowered::free_var(&equal),
+            Lowered::free_var(&answer),
+        ),
+    );
+    let arguments = locals
+        .iter()
+        .map(|(name, _)| Lowered::free_var(name))
+        .chain([called(equality.refl)]);
+
+    Ok(check(context, &Lowered::apply(function, arguments), stated)?.ok())
 }
 
 /// The equation of `this` and `value` as a program states it, and `Eq/refl()` as its proof. `None` where either names what is not in scope, and where the two do not convert.
@@ -1617,18 +1670,23 @@ fn equal_by_computing(
     this: Lowered,
     value: &Term,
 ) -> Result<Option<(Term, Term)>, Error> {
+    let Some(stated) = equated_to(context, this, value)? else {
+        return Ok(None);
+    };
+    let proof = reflexive(context, &stated)?;
+
+    Ok(proof.map(|proof| (stated, proof)))
+}
+
+/// The equation of `this` and `value` as a program states it. `None` where either names what is not in scope, and where the equality or its proof is not.
+fn equated_to(context: &mut Context, this: Lowered, value: &Term) -> Result<Option<Term>, Error> {
     let equality = context.syntax().equality;
     if !in_scope(context, &[equality.family, equality.refl]) {
         return Ok(None);
     }
-    let called = |name| Lowered::apply(global(name), Vec::<Lowered>::new());
-    let written = Lowered::apply(called(equality.family), [this, embed(value)]);
-    let Some(stated) = stated(context, &written)? else {
-        return Ok(None);
-    };
-    let proof = check(context, &called(equality.refl), &stated)?;
+    let family = Lowered::apply(global(equality.family), Vec::<Lowered>::new());
 
-    Ok(proof.ok().map(|proof| (stated, proof)))
+    stated(context, &Lowered::apply(family, [this, embed(value)]))
 }
 
 /// Whether a proof form may apply every name in `names` ([`Context::proof_may_apply`]): a proof form writes only names in scope, which is how a declaration of `/std` the vocabulary reads behaves as it would with no procedure.

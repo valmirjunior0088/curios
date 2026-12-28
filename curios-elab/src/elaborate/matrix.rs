@@ -1532,7 +1532,7 @@ impl<'m> Compiler<'m> {
     ///
     /// **A case waits as an omitted bound at `False` does.** A proof stands however a metavariable is solved, and a refusal does not: where the scope the search read still holds an unsolved one, the leaf is closed over a slot at `False` born here, parked as a bound's discharge is and searched again as each is solved, so the arm stands and elaboration goes on. A slot nothing fills is reported as the case's refusal ([`Unreached`]). Where no work may park, inside an oracle, the case declines as a bound does.
     ///
-    /// **The facts and the guards are asked in turn, and again on more.** A guard may compute for as long as its program likes, and stands among the facts as well as around the leaf: each is read, and asked, on an allowance of its own, the first a guard may spend and then ten times as much at each asking, at last as much as the declaration's budget, until the leaf is closed or every guard is computed. So one that never ends keeps from closing the leaf neither a fact nor a guard that names none of its locals, and is computed no further than the asking that affords what does. Two guards that match on one local are compared arm by arm where either is reduced, in both checkers, so there the slow one is paid for by whoever asks of the quick one, and the quick one may be the one that runs out. That a guard was not computed is no answer, so a case is refused for it only at the limit its reader sets, and the refusal is then the budget's, which names each such guard ([`Uncomputed`]). A case to name beside one found missing is not worth more than the first asking.
+    /// **The facts and the guards are asked in turn, and again on more.** A guard may compute for as long as its program likes, and stands among the facts as well as around the leaf: each is read, and asked, on an allowance of its own, the first a guard may spend and then ten times as much at each asking, at last as much as the declaration's budget, until the leaf is closed or every guard is computed. So one that never ends keeps from closing the leaf neither a fact nor a guard that names none of its locals, and is computed no further than the asking that affords what does. Nor does it keep one over the same local from closing the leaf, which is proved with no other guard asked ([`equal_in_its_arm`]). That a guard was not computed is no answer, so a case is refused for it only at the limit its reader sets, and the refusal is then the budget's, which names each such guard ([`Uncomputed`]). A case to name beside one found missing is not worth more than the first asking.
     ///
     /// Only a match that leaves a case to no arm reaches one, so a match that misses no arm asks nothing of the facts. The arm is written into the match and checked as one a reader wrote is: the certifier's rule for an arm left out stays inversion's.
     fn unreached(
@@ -1598,7 +1598,7 @@ impl<'m> Compiler<'m> {
     ///
     /// **A guard is asked where its answer may be new**: where something an arm since the dispatch refined reaches it ([`Guard::may_have_moved`]), and once, a guard that stands at the case its arm assumed, or that is too dear to compute, doing so from every dispatch it is read at, on one allowance. One that comes to another case and is not proved at a dispatch may be at one further out, where fewer guards are in force. One too long to prove is asked further out only where fewer are, since it is with them that it is compared: `k` guards around a leaf are asked `k * (k + 1) / 2` times at most on one allowance, however many dispatches stand between them.
     ///
-    /// Each is asked on an `allowance` of its own, so one that never ends keeps no guard over other names from closing the leaf. One over the same local may be compared with it, and spend its own allowance there ([`Compiler::unreached`]).
+    /// Each is asked on an `allowance` of its own, so one that never ends keeps no other from closing the leaf.
     fn overturned(
         &mut self,
         context: &mut Context,
@@ -1707,8 +1707,9 @@ impl<'m> Compiler<'m> {
         let Some(Some((handed, _))) = overturned(context, held, written, asked).probed()? else {
             return Ok(Closing::Stands);
         };
-        let equation =
-            context.standing_alone_on(held, |context| equal_in_its_arm(context, &handed, asked));
+        let equation = context.standing_alone_on(held, |context| {
+            equal_in_its_arm(context, written, &handed, asked)
+        });
         let (stated, proof) = match equation {
             Ok(Some(equation)) => equation,
             Ok(None) => return Ok(Closing::Unproved),
