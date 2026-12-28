@@ -78,7 +78,7 @@ fn connections_given_no_thread_are_told_once_and_the_next_is_answered() {
     thread::spawn(move || {
         let site = Site::Page(page("<!doctype html>", b"\0asm"));
 
-        serve(&listener, &site, |text| {
+        serve(&listener, &site, PATIENCE, |text| {
             let _ = tell.send(text);
         })
     });
@@ -102,6 +102,67 @@ fn connections_given_no_thread_are_told_once_and_the_next_is_answered() {
     let told = told.try_iter().collect::<Vec<_>>();
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("reload the page"), "{told:?}");
+}
+
+/// What answering one connection comes to where its client is given `patience`, `client` being handed the client's end: held by this thread until the answer is over, so nothing but the limit can end one that waits.
+fn answered_within(
+    patience: Duration,
+    site: &Site<'_>,
+    client: impl FnOnce(&TcpStream),
+) -> io::Result<()> {
+    let listener = bound(0).expect("a port of loopback's own");
+    let port = port_of(&listener).expect("the port is read");
+    let held = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("the server's port opens");
+    let (stream, _) = listener.accept().expect("the connection is accepted");
+    client(&held);
+
+    answer(&stream, site, port, patience)
+}
+
+/// Whether `answered` ended for a limit on its socket, which a system tells by either of two kinds.
+fn timed_out(answered: io::Result<()>) -> bool {
+    answered.is_err_and(|error| {
+        matches!(
+            error.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+        )
+    })
+}
+
+/// A client that sends nothing is let go of, and so is one that sends its head a byte at a time, each well within the limit, for as long as it is let: the limit is the whole head's.
+#[test]
+fn a_client_that_never_ends_its_request_is_let_go_of() {
+    let site = Site::Page(page("<!doctype html>", b"\0asm"));
+    let patience = Duration::from_millis(200);
+
+    assert!(timed_out(answered_within(patience, &site, |_| {})));
+    assert!(timed_out(answered_within(patience, &site, |client| {
+        let mut client = client.try_clone().expect("the client's end is shared");
+        thread::spawn(move || {
+            while client.write_all(b"a").is_ok() {
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+    })));
+}
+
+/// A client that asks for a file larger than what the system holds of a reply, and reads none of it, is let go of.
+#[test]
+fn a_client_that_stops_reading_its_reply_is_let_go_of() {
+    let site = Site::Page(page("<!doctype html>", &vec![0; 64 << 20]));
+
+    assert!(timed_out(answered_within(
+        Duration::from_millis(200),
+        &site,
+        |mut client| {
+            let port = client.peer_addr().expect("the server's address").port();
+            write!(
+                client,
+                "GET /index.wasm HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+            )
+            .expect("the request is written");
+        },
+    )));
 }
 
 /// A thread refused for a moment is had once the system has one again: a page's file waits for it, and is not lost.
@@ -324,6 +385,14 @@ fn running() -> (u16, thread::JoinHandle<Result<(), Box<Report>>>) {
 fn running_to(
     report: impl Reporting + Send + 'static,
 ) -> (u16, thread::JoinHandle<Result<(), Box<Report>>>) {
+    running_within(PATIENCE, report)
+}
+
+/// [`running_to`], its clients given `patience`.
+fn running_within(
+    patience: Duration,
+    report: impl Reporting + Send + 'static,
+) -> (u16, thread::JoinHandle<Result<(), Box<Report>>>) {
     let listener = bound(0).expect("a port of loopback's own");
     let port = listener.local_addr().unwrap().port();
     let served = thread::spawn(move || {
@@ -335,7 +404,7 @@ fn running_to(
             report,
         );
 
-        serve_run(&listener, run)
+        serve(&listener, &Site::Run(run), patience, said)
     });
 
     (port, served)
@@ -504,6 +573,23 @@ fn the_socket_is_sent_the_report_so_far_and_the_step_in_hand_and_drives_the_run_
     assert_eq!(reply(&mut socket), ("step 1/0\nboom".to_string(), None));
     served.join().unwrap().unwrap();
     assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+}
+
+/// A run's socket is held to no limit of a request's: a test that says nothing for longer than one ends as any does.
+#[test]
+fn a_test_that_outlasts_a_requests_limit_ends_its_step() {
+    let patience = Duration::from_secs(2);
+    let (port, served) = running_within(patience, Kept(Vec::new()));
+    let mut socket = socket(port).expect("the run's socket opens");
+
+    assert!(reply(&mut socket).1.is_some());
+    thread::sleep(patience + patience / 4);
+    socket.send(outcome(None)).unwrap();
+    while reply(&mut socket).1.is_some() {
+        socket.send(outcome(None)).unwrap();
+    }
+
+    served.join().unwrap().unwrap();
 }
 
 /// A message past what a run takes ends the run and is told by what it held, where it once closed its socket with nothing said and left the command waiting.

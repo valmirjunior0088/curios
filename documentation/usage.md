@@ -225,7 +225,7 @@ A running program's own exit code passes through untouched, once every scope sti
 
 The page stands at the root: `/` and `/index.html` are its document, every other file stands at its page path, and the program's arguments are the address's query, each an `arg=` percent-encoded, so the printed address runs it with the words after the subject. Nothing reloads: a changed program is served by running the command again, and every reply says `Cache-Control: no-store`.
 
-Only `GET` is answered, and a request naming a host other than `127.0.0.1` or `localhost` at the port is refused. A port another process holds is refused, naming the flag that picks another, and `--port` beside the native target is refused.
+Only `GET` is answered, and a request naming a host other than `127.0.0.1` or `localhost` at the port is refused. A client that has not sent its request within a minute, or takes nothing of its reply for one, is let go of. A port another process holds is refused, naming the flag that picks another, and `--port` beside the native target is refused.
 
 ## `compile`
 

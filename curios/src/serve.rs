@@ -53,6 +53,9 @@ const STARTING: Duration = Duration::from_secs(1);
 /// How long is left between two asks for a thread, and after a connection the system would not accept.
 const BETWEEN_ASKS: Duration = Duration::from_millis(10);
 
+/// How long a client is given for the whole of its request's head, and how long a write of its reply may wait with none of it taken: what Node and nginx give a head, and nginx a write. A run's socket is held to neither, since a test may take as long as it likes.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 /// The most a message a runner sends may hold before the run is ended for it: a write arrives in pieces far under it, and an outcome holds the records of one test's failed checks.
 const OUTCOME: usize = 16 * 1024 * 1024;
 
@@ -288,17 +291,17 @@ pub fn port_of(listener: &TcpListener) -> Result<u16, Box<Report>> {
 
 /// Answer every connection `listener` accepts with `served`, each on a thread of its own, until the process is stopped.
 pub fn serve_page(listener: &TcpListener, served: Served) -> Result<(), Box<Report>> {
-    serve(listener, &Site::Page(served), said)
+    serve(listener, &Site::Page(served), PATIENCE, said)
 }
 
 /// Answer every connection `listener` accepts with `run`, each on a thread of its own, until every step of the run is taken and its last reply sent.
 pub fn serve_run(listener: &TcpListener, run: Run<'_>) -> Result<(), Box<Report>> {
-    serve(listener, &Site::Run(run), said)
+    serve(listener, &Site::Run(run), PATIENCE, said)
 }
 
 /// Answer every connection `listener` accepts with `site`, each on a thread of its own, until the site is complete: the socket that takes a run's last step connects back once its reply is sent, so the accept ends.
 ///
-/// **The end waits on no client.** A browser may open a connection ahead of need and ask for nothing over it, so each connection still open once the site is complete has its reading half shut: one waiting for a request reads the end and lets go, and one being answered is answered.
+/// **The end waits on no client.** A browser may open a connection ahead of need and ask for nothing over it, so each connection still open once the site is complete has its reading half shut: one waiting for a request reads the end and lets go, and one being answered is answered, or let go of once its client has taken nothing for `patience` ([`PATIENCE`]).
 ///
 /// **A panic on a connection's thread is raised again once the site is complete** ([`Answering`]): the others go on until then, and it was reported on its own thread.
 ///
@@ -306,6 +309,7 @@ pub fn serve_run(listener: &TcpListener, run: Run<'_>) -> Result<(), Box<Report>
 fn serve(
     listener: &TcpListener,
     site: &Site<'_>,
+    patience: Duration,
     tell: impl Fn(String),
 ) -> Result<(), Box<Report>> {
     let port = port_of(listener)?;
@@ -337,7 +341,7 @@ fn serve(
                 let stream = Arc::clone(&stream);
                 thread::Builder::new().spawn_scoped(scope, move || {
                     // A client that goes away mid-reply is no failure of the server's.
-                    let _ = answer(&stream, site, port);
+                    let _ = answer(&stream, site, port, patience);
                 })
             });
             match started {
@@ -453,10 +457,16 @@ impl From<Response> for Answer<'_, '_> {
     }
 }
 
-/// Read one request from `stream` and answer it: write its response, or switch to the run's socket and drive the run over it.
-fn answer(mut stream: &TcpStream, site: &Site<'_>, port: u16) -> io::Result<()> {
+/// Read one request from `stream` and answer it: write its response, or switch to the run's socket and drive the run over it. A client slower than `patience` allows ([`PATIENCE`]) is a failure of the read or the write that waited on it, and is told nothing.
+fn answer(
+    mut stream: &TcpStream,
+    site: &Site<'_>,
+    port: u16,
+    patience: Duration,
+) -> io::Result<()> {
+    stream.set_write_timeout(Some(patience))?;
     // What the client sent past the head is the socket's, where one opens.
-    let (answered, past) = match request(stream)? {
+    let (answered, past) = match request(stream, patience)? {
         Ok((request, past)) => (replied(&request, site, port), past),
         Err(refused) => (refused.into(), Vec::new()),
     };
@@ -478,6 +488,8 @@ fn answer(mut stream: &TcpStream, site: &Site<'_>, port: u16) -> io::Result<()> 
         Answer::Socket { switch, held } => {
             write_response(stream, &switch).map_err(io::Error::other)?;
             stream.flush()?;
+            stream.set_read_timeout(None)?;
+            stream.set_write_timeout(None)?;
             let socket = WebSocket::from_partially_read(
                 stream,
                 past,
@@ -553,14 +565,21 @@ fn message_of(reply: &Reply) -> Message {
     Message::text(String::from_utf8(reply.render()).expect("a reply renders as JSON"))
 }
 
-/// The request `stream` carries, read to the end of its head, with what the client sent past it, or the response refusing it: a head past [`HEAD`] or stating more than [`HEADERS`] headers, and one that is no HTTP request's.
+/// The request `stream` carries, read to the end of its head, with what the client sent past it, or the response refusing it: a head past [`HEAD`] or stating more than [`HEADERS`] headers, and one that is no HTTP request's. The whole head has `patience` to come, so each read waits for what is left of it: a limit of the socket's own begins again at every byte.
 fn request(
     mut stream: &TcpStream,
+    patience: Duration,
 ) -> io::Result<Result<(tungstenite::handshake::server::Request, Vec<u8>), Response>> {
+    let over = Instant::now() + patience;
     let mut head = Vec::new();
     let mut chunk = [0; 4096];
 
     loop {
+        let left = over.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        stream.set_read_timeout(Some(left))?;
         let read = stream.read(&mut chunk)?;
         if read == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
