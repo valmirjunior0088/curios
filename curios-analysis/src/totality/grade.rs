@@ -89,7 +89,7 @@ pub struct SizeContext {
     refined: BTreeMap<Free, Shape>,
     /// The binders an enclosing `switch`'s default arm has established are not zero, its keys having named zero.
     ///
-    /// This is what makes an arithmetic decrease sound rather than merely plausible: `n / k` is below `n` only when `n` is nonzero, and without the guard `let loop(n: Nat) -> Nat => loop(n / 10);` would be accepted while looping forever at zero.
+    /// This is what makes an arithmetic decrease sound rather than merely plausible: `n / k` is below `n` only when `n` is nonzero, and without the guard `def loop(n: Nat) -> Nat => loop(n / 10);` would be accepted while looping forever at zero.
     nonzero: BTreeSet<Free>,
     /// The boolean arms enclosing the position, innermost last: each scrutinee as written, with the case its arm took. What one rules zero out of is asked where a decrease needs it ([`Grader::nonzero`]), of the binder the decrease holds at `Nat`.
     guards: Vec<(Term, bool)>,

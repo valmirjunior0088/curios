@@ -499,7 +499,7 @@ pub struct Peeled {
 
 /// Peel `body`'s leading lambdas, minting one binder per parameter, with each parameter's mark and its type over the binders before it: what a member's parameters are, which totality grades its calls against and strict positivity summarizes its unfolding over.
 ///
-/// A member with no lambda — `let inf : F = F/more(inf)`, or any of `/std/Json/decode`'s nullary parsers — has no parameter, and its self-call therefore contributes a 0×0 matrix. That matrix is idempotent and has no diagonal to descend on, so a nullary self-call is rejected, which is exactly right: nothing about it can get smaller.
+/// A member with no lambda — `def inf : F = F/more(inf)`, or any of `/std/Json/decode`'s nullary parsers — has no parameter, and its self-call therefore contributes a 0×0 matrix. That matrix is idempotent and has no diagonal to descend on, so a nullary self-call is rejected, which is exactly right: nothing about it can get smaller.
 pub fn peel<D: Driver>(driver: &mut D, mut body: Term) -> Peeled {
     let mut params = Vec::new();
     let mut marks = Vec::new();

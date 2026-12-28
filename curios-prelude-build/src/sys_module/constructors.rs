@@ -128,7 +128,7 @@ pub fn pub_mod(label: &str, items: Vec<TopItem>) -> TopItem {
     })
 }
 
-// `pub use Label/{let Label}` — the facade re-export that hoists a submodule's own type binding up to the library root, so `/sys/{Label}` names the type.
+// `pub use Label/{def Label}` — the facade re-export that hoists a submodule's own type binding up to the library root, so `/sys/{Label}` names the type.
 pub fn pub_use(label: &str) -> TopItem {
     TopItem::Use(TopUse {
         span: None,

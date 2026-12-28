@@ -147,7 +147,7 @@ type mismatch
 │  expected: `Str`
 │  `Nat/to_str` makes it a `Str`
 │
-│  3 │ let label: Str = double(21);
+│  3 │ def label: Str = double(21);
 │    │                  ^^^^^^^^^^
 │
 └─ [error] demo.crs:3:18
@@ -164,7 +164,7 @@ declaration cycle
 │  definitions and witnesses may need one another, and so may types of one kind
 │  a type and a definition or a witness may not, and neither may types of two kinds
 │
-│  10 │ let Forest: Type = Tree;
+│  10 │ def Forest: Type = Tree;
 │     │     ^^^^^^
 │
 ├─ `Forest` is declared here; demo.crs:10:5
@@ -356,7 +356,7 @@ What a test writes is never held: it reaches the stream the test wrote it on, st
 
 A subject's tally closes its tree and the run's is the last line of every run, apart from the tree above it by a blank line where the drawing is live, each with what its tests took together where any ran: `N passed, N failed` always, then `trapped`, `exited` and `skipped`, the tests the filter left out, when they happened. A subject that declares no test, or that the filter selects nothing from, closes with its tally at once. Where a test did not pass, the run closes on where each such test is found, a line each in the order they ran, a blank line above and below, before its tally: the place its name is written, as `--at` takes one, or its path where no place was kept, so the tests to go back to are the last thing a long run writes.
 
-A claim about every instance is [a `let`, not a test](language.md#test-declarations): a broken one fails the build, and `curios test` never sees it.
+A claim about every instance is [a `def`, not a test](language.md#test-declarations): a broken one fails the build, and `curios test` never sees it.
 
 The test *outcomes* are never cached — every invocation runs every selected test, however much of the compiling was reused.
 
@@ -504,7 +504,7 @@ A name is read where the program writes it, and where a proof the compiler write
 | `unused-let` | a `let` nothing reads, neither a name of its pattern nor a case it holds its value to, whose value runs no action: no `!` stands in it, so an action bound and never run is told too | deleting it, or running its action with `!` where one can run |
 | `unit-wildcard` | a written `_` that binds `{}`: the pattern of a `let` that runs an action, a part of one, a parameter, or a match pattern's payload or component — an arm's whole `_` excepted, which takes what the arms before it left | writing `()`, which refuses a value that stops being `{}` |
 | `used-wildcard` | a written `_` through which a proof the compiler wrote reads a fact: the fact itself, as in `@_: Holds(0 < k)`, or a value holding it in a field, as in `let _ = Nat/DivMod/of(n, 16);`. Not told in a function type, a type's declaration, a tuple's or a structure's pattern of a `match`, or a case several arms write | giving it a name, which a refused bound then shows |
-| `unused-declaration` | a `let`, `foreign`, `induct`, `struct` or `concept` that nothing the unit hands out, runs or keeps reaches: its public surface, its tests, its witnesses, its program's last term, and each declaration named `_x`. A private `mod` is told once, at the `mod`, where that holds of all it declares and it has no witness, no test and no re-export of a name from outside it | deleting it, naming a declaration `_x`, or `pub` where that makes it part of the public surface |
+| `unused-declaration` | a `def`, `foreign`, `induct`, `struct` or `concept` that nothing the unit hands out, runs or keeps reaches: its public surface, its tests, its witnesses, its program's last term, and each declaration named `_x`. A private `mod` is told once, at the `mod`, where that holds of all it declares and it has no witness, no test and no re-export of a name from outside it | deleting it, naming a declaration `_x`, or `pub` where that makes it part of the public surface |
 | `unused-dependency` | a `[dependencies]` row whose package no reference in the library or any executable names, but for one that says where a delivered package's own dependency is fetched from; decided over the package, so reported only by the package-entire form | deleting the row |
 | `renaming-binder` | a final arm's name after arms that each take the scrutinee apart, or a match's one arm that binds the whole value, under a head written as a name that would do wherever the arm's is read: it names again what the head already names | reading the head, and writing `_` after arms, or nothing for the lone arm |
 | `unused-case` | a match of one arm, of one pattern that takes its value apart and no guard, whose body reads neither the case nor a binder of it, and whose head runs no action. Such a match is what is left where the facts refute every other case, or the value is known to be at this one | writing the body without the match |

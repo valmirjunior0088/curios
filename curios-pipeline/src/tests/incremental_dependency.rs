@@ -106,13 +106,13 @@ pub def unrelated: Nat = 7;
     )
 }
 
-/// A `foreign`, and a `let` at the type the `foreign` has, which unfolds.
+/// A `foreign`, and a `def` at the type the `foreign` has, which unfolds.
 const ASKED_OF_A_HOST: &str = "pub foreign ask(Nat) -> Nat;";
 const ANSWERED_HERE: &str = "pub def ask(n: Nat) -> Io(Nat) => Io/pure(n);";
 
-/// A name that stops or starts unfolding under one type is read again by whatever asked what it unfolds to, though no signature moved: a unit is stored as a whole compile stores it, whichever of a `foreign` and a `let` the edit puts in the other's place, and what reads neither is kept.
+/// A name that stops or starts unfolding under one type is read again by whatever asked what it unfolds to, though no signature moved: a unit is stored as a whole compile stores it, whichever of a `foreign` and a `def` the edit puts in the other's place, and what reads neither is kept.
 #[test]
-fn a_foreign_and_a_let_of_one_type_put_in_each_others_place_are_read_as_what_they_are() {
+fn a_foreign_and_a_def_of_one_type_put_in_each_others_place_are_read_as_what_they_are() {
     for (before, after) in [
         (ANSWERED_HERE, ASKED_OF_A_HOST),
         (ASKED_OF_A_HOST, ANSWERED_HERE),
@@ -125,9 +125,9 @@ fn a_foreign_and_a_let_of_one_type_put_in_each_others_place_are_read_as_what_the
     }
 }
 
-/// The same of a name another unit declares: `/dep`'s `ask` is a `foreign` where it was a `let` at the type the `foreign` has, or the other way, and `/lib`, which reads it as it did, is stored as a whole compile after the same `/dep` stores it.
+/// The same of a name another unit declares: `/dep`'s `ask` is a `foreign` where it was a `def` at the type the `foreign` has, or the other way, and `/lib`, which reads it as it did, is stored as a whole compile after the same `/dep` stores it.
 #[test]
-fn a_dependencys_foreign_and_let_put_in_each_others_place_are_read_as_what_they_are() {
+fn a_dependencys_foreign_and_def_put_in_each_others_place_are_read_as_what_they_are() {
     let dependency = |ask: &str| fill!("use /std/{Nat, Io}\n\n${ask}\n", ask);
     let dependent = "use /std/{Nat, Eq, Io}
 use /dep/{ask}
@@ -155,9 +155,9 @@ pub def unrelated: Nat = 7;
     }
 }
 
-/// What a declaration was accepted for through what a `let` unfolds to does not stand once the name is a `foreign`: `settled` equates a call with what the `let` answers, and is refused over the baseline that accepted it as a whole compile refuses it.
+/// What a declaration was accepted for through what a `def` unfolds to does not stand once the name is a `foreign`: `settled` equates a call with what the `def` answers, and is refused over the baseline that accepted it as a whole compile refuses it.
 #[test]
-fn an_equation_through_a_let_is_refused_once_the_name_is_a_foreign() {
+fn an_equation_through_a_def_is_refused_once_the_name_is_a_foreign() {
     let settling = |ask: &str| {
         let ask = asking(ask);
         fill!(

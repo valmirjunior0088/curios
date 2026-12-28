@@ -45,7 +45,7 @@ fn parse_let_binding<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetBi
         .parse(state)
 }
 
-// One member of a definition telescope (`let`, `satisfy`): `use Concept(args)`, which has no binder and joins the witness scope, or under `@` or no mark a binder pattern with its type. A plain or `@` member written as its type alone is read and reported: a parameter the body cannot name is an annotation forgotten far more often than a parameter meant, and `_: T` says the second on purpose — a bound the body uses as a fact and never by name is `@_: T`.
+// One member of a definition telescope (`def`, `let`, `satisfy`): `use Concept(args)`, which has no binder and joins the witness scope, or under `@` or no mark a binder pattern with its type. A plain or `@` member written as its type alone is read and reported: a parameter the body cannot name is an annotation forgotten far more often than a parameter meant, and `_: T` says the second on purpose — a bound the body uses as a fact and never by name is `@_: T`.
 //
 // A type commits once its `:` or its `use` is read: every other reading of the text has the same type there, or none, and fails at the same mistake, so it is the declaration's own and the item loop resumes past it.
 pub fn parse_func_sugar_param<'a, D: Grammar>(

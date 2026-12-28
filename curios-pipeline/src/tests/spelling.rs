@@ -53,7 +53,7 @@ impl Reader {
         Global::Authored(self.island().with(label))
     }
 
-    /// The reader's program over `declarations`, each a `let` of the reader's module.
+    /// The reader's program over `declarations`, each a `def` of the reader's module.
     fn program(&self, declarations: &str) -> String {
         let imports = &self.imports;
         match self.nested {

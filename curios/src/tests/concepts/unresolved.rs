@@ -98,7 +98,7 @@ fn a_missing_witness_names_a_declaration_passed_as_a_value() {
     );
 }
 
-// Which premise needs it. A `use` parameter is anonymous by design — `let` and `satisfy` sugar declare one without a name — so naming the binder reported `_` for every premise a program actually writes. A premise that is about an argument the call writes is named by that argument, and stands at it: what the reader wrote is the argument, and the wanted line says which concept it lacks.
+// Which premise needs it. A `use` parameter is anonymous by design — `def` and `satisfy` sugar declare one without a name — so naming the binder reported `_` for every premise a program actually writes. A premise that is about an argument the call writes is named by that argument, and stands at it: what the reader wrote is the argument, and the wanted line says which concept it lacks.
 //
 // The argument is a *labeled* tuple for the reason above: the positional shapes all have a `Show`.
 #[test]

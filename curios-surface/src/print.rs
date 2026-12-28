@@ -103,11 +103,11 @@ fn listed_block(open: impl Into<String>, items: Vec<Printer>, close: &'static st
     ]))
 }
 
-/// A parenthesized **binder telescope** — a `let`, `satisfy`, `struct`, `concept` or `induct` parameter list: flat with no padding (`(a: Nat, b: Nat)`), and broken with a trailing comma and the closer on a line of its own.
+/// A parenthesized **binder telescope** — a `def`, `let`, `satisfy`, `struct`, `concept` or `induct` parameter list: flat with no padding (`(a: Nat, b: Nat)`), and broken with a trailing comma and the closer on a line of its own.
 ///
-/// A closer that does not ride, where [`listed`]'s does, for two reasons. A telescope is a thing that *grows*: with the closer riding, adding a parameter is a two-line change, because the line above has to give the bracket up and take a comma. And where the declaration that follows opens a brace body — every one of these but `let` — a riding closer leaves the last parameter and the first field at one indent, with only the `)` buried mid-line to say which is which.
+/// A closer that does not ride, where [`listed`]'s does, for two reasons. A telescope is a thing that *grows*: with the closer riding, adding a parameter is a two-line change, because the line above has to give the bracket up and take a comma. And where the declaration that follows opens a brace body — every one of these but `def` and `let` — a riding closer leaves the last parameter and the first field at one indent, with only the `)` buried mid-line to say which is which.
 ///
-/// No enclosing `group`, because the extent of the group is the caller's: a `let` measures the telescope together with its `-> output`, and a `satisfy` with the application it concludes, so the parameters break first and what follows them gets a fresh line, while the others measure the parentheses alone.
+/// No enclosing `group`, because the extent of the group is the caller's: a `def` measures the telescope together with its `-> output`, and a `satisfy` with the application it concludes, so the parameters break first and what follows them gets a fresh line, while the others measure the parentheses alone.
 fn telescope(items: Vec<Printer>) -> Printer {
     flat([
         pure("("),
@@ -1119,7 +1119,7 @@ impl<D: Layout> TreePrinter<D> {
         }
     }
 
-    /// One member of a definition telescope (`let`, `satisfy`): its mark, then the binder with its type, or a premise's type alone.
+    /// One member of a definition telescope (`def`, `let`, `satisfy`): its mark, then the binder with its type, or a premise's type alone.
     fn func_sugar_param(self, param: FuncSugarParam<D>) -> Printer {
         let plicity = param.plicity();
         let member = match param {
@@ -2209,7 +2209,7 @@ impl<D: CoreWritten> TreePrinter<D> {
         }
     }
 
-    /// One declaration of Curios/Core, closed as a program's is: a `let` by its `;` and a family by its `end`.
+    /// One declaration of Curios/Core, closed as a program's is: a `def` by its `;` and a family by its `end`.
     fn core_item(self, item: CoreItem<D>) -> Printer {
         match item {
             CoreItem::Def(item) => self.top_def(item),
@@ -2497,7 +2497,7 @@ pub fn print_module_items(items: &[TopItem], flat_match: FlatMatch, sys: &'stati
     flat(parts)
 }
 
-/// A witness's telescope and the application it concludes, in **one** group, as a `let`'s parameters share one with its `-> output` and for its reason. Measured apart, a telescope that fits on its own stays flat and leaves the application to break, which stacks the concept's arguments at the body's indent with the `) {` that tells the two apart riding the last of them. Together, the telescope breaks first and the application, now starting a fresh line, fits beside the arrow.
+/// A witness's telescope and the application it concludes, in **one** group, as a `def`'s parameters share one with its `-> output` and for its reason. Measured apart, a telescope that fits on its own stays flat and leaves the application to break, which stacks the concept's arguments at the body's indent with the `) {` that tells the two apart riding the last of them. Together, the telescope breaks first and the application, now starting a fresh line, fits beside the arrow.
 fn witness_signature(params: Vec<Printer>, app: Printer) -> Printer {
     match params.is_empty() {
         true => app,

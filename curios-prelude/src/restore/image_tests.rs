@@ -85,7 +85,7 @@ fn a_place_in_the_image_is_spelled_by_its_sources_name() {
         let label = Anchors::label(&[anchors], &reverse).expect("`reverse` is written");
 
         assert_eq!(label.source.file(), None);
-        // The line is the library's to move: the place is held to its source's name and to the column a `pub let` writes its name at.
+        // The line is the library's to move: the place is held to its source's name and to the column a `pub def` writes its name at.
         let place = label.place(&Style::plain());
         assert!(
             place.starts_with("/std/List.crs:") && place.ends_with(":9"),
@@ -200,7 +200,7 @@ fn a_conversion_answers_an_option_or_a_result_exactly_where_its_name_says_try() 
     );
 }
 
-/// A declaration of `/std` is listed on one page of its record: a module that re-exports another's declaration lists it beside its own, so a declaration on two pages is read at two paths. The one exception is a namesake, the declaration a module of its name opens on: `pub use X/{let X}` makes it and its module one place, which its module's page and its parent's both list. A witness has no name, and no path to read it at.
+/// A declaration of `/std` is listed on one page of its record: a module that re-exports another's declaration lists it beside its own, so a declaration on two pages is read at two paths. The one exception is a namesake, the declaration a module of its name opens on: `pub use X/{def X}` makes it and its module one place, which its module's page and its parent's both list. A witness has no name, and no path to read it at.
 #[test]
 fn a_declaration_of_std_is_listed_on_one_page() {
     let records = documentation();

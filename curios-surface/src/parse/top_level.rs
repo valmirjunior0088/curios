@@ -867,7 +867,7 @@ pub fn parse_top_struct<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, 
     parse_struct_member::<Program>(doc, (), vis_pub).map(TopItem::Struct)
 }
 
-// A concept field: `label : term`, the signature sugar `label(params) -> term` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar (mirroring top-level `let`'s function sugar) — or `use Concept(args)`, a superclass edge, whose type must be a concept application, checked at lowering. A method takes no mark.
+// A concept field: `label : term`, the signature sugar `label(params) -> term` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar (mirroring a `def`'s function sugar) — or `use Concept(args)`, a superclass edge, whose type must be a concept application, checked at lowering. A method takes no mark.
 pub fn parse_concept_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ConceptField<D>> {
     let method = D::parse_fields
         .and(parse_declared_label)

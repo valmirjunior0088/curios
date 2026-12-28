@@ -63,7 +63,7 @@ fn a_non_strict_occurrence_behind_an_alias_is_rejected() {
     });
 }
 
-// The other green row, and the reason the walk forces a head at all: a field type bound by a plain type-level `let` must still be unfolded to the type former it names. A guard that declined to force would take this with it.
+// The other green row, and the reason the walk forces a head at all: a field type bound by a plain type-level `def` must still be unfolded to the type former it names. A guard that declined to force would take this with it.
 #[test]
 fn a_field_type_bound_by_a_plain_alias_is_admitted() {
     let source = r#"

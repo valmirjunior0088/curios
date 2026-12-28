@@ -52,7 +52,7 @@ impl PartialEq for TopMod {
     }
 }
 
-/// One name in a `use` group, carrying which namespace the writer pinned: `mod x` (child module only), `let x` (binding only), or bare `x` (`Both`). Modules and bindings occupy separate namespaces, so one label can name both; a bare item imports whichever exist, requiring at least one.
+/// One name in a `use` group, carrying which namespace the writer pinned: `mod x` (child module only), `def x` (binding only), or bare `x` (`Both`). Modules and bindings occupy separate namespaces, so one label can name both; a bare item imports whichever exist, requiring at least one.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub enum GroupItem {
@@ -112,7 +112,7 @@ impl PartialEq for TopUse {
     }
 }
 
-/// A top-level `let`, in Curios/Core a member of a group of them too: a plain label, never a destructuring pattern, and a signature whose type annotation the parser makes mandatory at top level.
+/// A `def`, in Curios/Core a member of a group of them too: a plain label, never a destructuring pattern, and a signature whose type annotation the parser makes mandatory at top level.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopDef<D: Dialect = Program> {
     pub doc: Option<Doc>,

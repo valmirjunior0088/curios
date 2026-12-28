@@ -49,7 +49,7 @@ Once their first guard compiles and they have heard it named, set one last refus
 
 Steer around these, and where they hit one say the gap is the language's, not theirs. A line goes when what it stands on lands.
 
-- A name is bound once and never assigned: `x = x + 1` is refused as a `syntax error` that expected `;` in a body and the end of the file at a program's end, with no word of `let` (["Local `let`"](../../documentation/language.md#local-let)).
+- A name is bound once and never assigned: `x = x + 1` is refused as a `syntax error` that expected `;` in a body and the end of the file at a program's end, with no word of `let` (["`let` bindings"](../../documentation/language.md#let-bindings)).
 - An effect before the last is sequenced as `let _ = …!;` (["Sequencing and effects"](../../documentation/language.md#sequencing-and-effects)).
 - A format takes one call a place, `Fmt/print("% of %\n")(a)(b)` ([`Fmt`](../../curios-prelude-build/std/Fmt.crs)).
 - A program's arguments arrive as bytes ([`Proc`](../../curios-prelude-build/std/Proc.crs)).

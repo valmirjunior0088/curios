@@ -372,7 +372,7 @@ fn a_superclass_does_not_shift_a_dependent_field_reference() {
     );
 }
 
-// An unannotated local binding pinned through a *type alias* — `let Slot : Type = Box(Job);` — whose bare written `Type` mints a generalizable level while its value sits at one fixed level.
+// An unannotated local binding pinned through a *type alias* — `def Slot : Type = Box(Job);` — whose bare written `Type` mints a generalizable level while its value sits at one fixed level.
 #[test]
 fn an_unannotated_local_let_is_pinned_through_a_type_alias() {
     let definitions = elaborate_source(

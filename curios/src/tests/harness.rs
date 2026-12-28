@@ -15,7 +15,7 @@ use {
 
 #[test]
 fn the_description_schedules_every_rung() {
-    // The end-to-end scheduler, through the library: each declared test run by its index, in declaration order. Two rungs, since a description is an outcome or an action — a proof is a `let` the certifier checks and never reaches a runner.
+    // The end-to-end scheduler, through the library: each declared test run by its index, in declaration order. Two rungs, since a description is an outcome or an action — a proof is a `def` the certifier checks and never reaches a runner.
     assert_eq!(
         run_tests_program(
             r#"

@@ -213,7 +213,7 @@ fn chained_re_export_resolves_out_of_order() {
     );
 }
 
-// A direct `pub let x` and a `pub use` that also yields x are two distinct sources for the same export slot: a conflict, even though one of them is the module's own declaration.
+// A direct `pub def x` and a `pub use` that also yields x are two distinct sources for the same export slot: a conflict, even though one of them is the module's own declaration.
 #[test]
 fn rejects_direct_and_re_export_of_same_label() {
     assert!(

@@ -441,7 +441,7 @@ fn parse_written_word_raw<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
 
 // An identifier at a declaring position, or where a field's label or a constructor's tag is written again, carrying the span of the word alone: the trailing whitespace is consumed after the span closes, so a report about the declaration underlines the name and nothing after it.
 //
-// A keyword is refused here for the reason `parse_name` refuses one in a path (`name_from_segments`): the declaring and the referring side have to agree on what a name is, or a declaration binds a word no reference can spell. Accepted, `let match : Nat = 1;` would be unreachable — every later `match` is the keyword, so the binding would report only as unused, and in expression position the tail would read as a match with no scrutinee.
+// A keyword is refused here for the reason `parse_name` refuses one in a path (`name_from_segments`): the declaring and the referring side have to agree on what a name is, or a declaration binds a word no reference can spell. Accepted, `def match : Nat = 1;` would be unreachable — every later `match` is the keyword, so the binding would report only as unused, and in expression position the tail would read as a match with no scrutinee.
 //
 // A word that begins with a digit is refused for the same reason: every later `5` is the number, so `let 5 = 3;` would bind what nothing reads, and `[5, ..tail]` would bind the head where its writer meant to test it.
 //
@@ -466,7 +466,7 @@ fn parse_bound_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
         .parse(state)
 }
 
-// A *declaration's own* name — the word after `let`, `mod`, `induct`, `struct`, `concept`, `foreign` or `test`, and each selector of a `use` group. [`parse_label`] past a word that can be none, refused ([`refuse_unnameable`]) and the refusal committed: these positions sit past the prefix that discriminates them, so the refusal is the branch's diagnosis rather than a guess, and `Parser::or` must not discard it for a sibling that happened to read further before giving up.
+// A *declaration's own* name — the word after `def`, `mod`, `induct`, `struct`, `concept`, `foreign` or `test`, and each selector of a `use` group. [`parse_label`] past a word that can be none, refused ([`refuse_unnameable`]) and the refusal committed: these positions sit past the prefix that discriminates them, so the refusal is the branch's diagnosis rather than a guess, and `Parser::or` must not discard it for a sibling that happened to read further before giving up.
 //
 // Uncommitted, it would be weighed as a word another reading may take, and lose to any that read on: `use /std/{match}` would expect a `}`, naming the brace for a mistake about a name.
 pub fn parse_declared_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {

@@ -573,7 +573,7 @@ fn library_files() -> Vec<(PathBuf, Qualifier, String)> {
         .collect()
 }
 
-/// Write after every `let` of `items`, the items of `module`, the `let`s `added` answers for it, those of a module written inline among them.
+/// Write after every `def` of `items`, the items of `module`, the `def`s `added` answers for it, those of a module written inline among them.
 fn add_beside_each_def(
     items: &mut Vec<TopItem>,
     module: &Qualifier,
@@ -622,7 +622,7 @@ fn clipped(said: &str) -> String {
     said.chars().take(4000).collect()
 }
 
-/// The `let`s of the library the translation declines, each holding a form its module cannot write, under their reason and in the order of their names. A report raised in one shows the term as the compiler holds it.
+/// The `def`s of the library the translation declines, each holding a form its module cannot write, under their reason and in the order of their names. A report raised in one shows the term as the compiler holds it.
 const DECLINED: [&str; 6] = [
     // Each holds a string past the length a report prints one whole.
     "/std/Cli/described",
@@ -633,16 +633,16 @@ const DECLINED: [&str; 6] = [
     "/std/http/syntax/status_line",
 ];
 
-/// The `let`s of the library that are refused as a report prints them, under their reason: none.
+/// The `def`s of the library that are refused as a report prints them, under their reason: none.
 const REFUSED: [&str; 0] = [];
 
-/// The `let`s of the library whose printed form elaborates and is not proved to be the `let`: none.
+/// The `def`s of the library whose printed form elaborates and is not proved to be the `def`: none.
 const UNPROVED: [&str; 0] = [];
 
-/// The `let`s of the library whose printed form or whose proof elaboration accepts and the certifier refuses: none.
+/// The `def`s of the library whose printed form or whose proof elaboration accepts and the certifier refuses: none.
 const UNCERTIFIED: [&str; 0] = [];
 
-/// One `#[test]` per part the library is read back in, and the number of parts [`defs_in_runs`] cuts the library's `let`s into, declared from one list so the two cannot disagree.
+/// One `#[test]` per part the library is read back in, and the number of parts [`defs_in_runs`] cuts the library's `def`s into, declared from one list so the two cannot disagree.
 macro_rules! read_back_in_parts {
     ($($part:ident),* $(,)?) => {
         const PARTS: &[&str] = &[$(stringify!($part)),*];
@@ -680,7 +680,7 @@ read_back_in_parts! {
     the_sixteenth_part_of_the_library_reads_back,
 }
 
-/// Each `let` of `trees` under the part it is read back in: the library's `let`s in the order of their files and of each file's items, cut into as many runs as there are parts, each as heavy as another to within one `let`. A `let` weighs what the read-back does with it, printing its elaborated type and body and elaborating them again, so it weighs the distinct nodes of those two, where a file's bytes say little of it: `/std/Map/internal/Node` is a tenth of the library's text and the most of its proofs. A run of neighbouring `let`s holds few files, so a part lowers, elaborates and walks over the archive little more than the files it writes beside; and the cut is made from the library as it stands, so the parts stay level as it grows.
+/// Each `def` of `trees` under the part it is read back in: the library's `def`s in the order of their files and of each file's items, cut into as many runs as there are parts, each as heavy as another to within one `def`. A `def` weighs what the read-back does with it, printing its elaborated type and body and elaborating them again, so it weighs the distinct nodes of those two, where a file's bytes say little of it: `/std/Map/internal/Node` is a tenth of the library's text and the most of its proofs. A run of neighbouring `def`s holds few files, so a part lowers, elaborates and walks over the archive little more than the files it writes beside; and the cut is made from the library as it stands, so the parts stay level as it grows.
 fn defs_in_runs(
     trees: &[(&PathBuf, &Qualifier, curios_surface::Module)],
     definitions: &BTreeMap<Global, Definition>,
@@ -713,14 +713,14 @@ fn defs_in_runs(
         .collect()
 }
 
-/// **A report's term reads back.** Beside every `let` of the library two declarations are written: its type and its body as a report raised in it prints them, and a proof by `Eq/refl()` that what those declare is the `let`. The files are lowered and elaborated as the library, over the archive, and the certifier walks what comes of it. So each printed term is accepted where its reader stands, and is the term it was printed from by the conversion of each checker, at the universe levels that checker is handed: a printed term states none, and elaboration solves for them. A `let` not shown to end is named by no type, so what is written for one is that it has its printed type.
+/// **A report's term reads back.** Beside every `def` of the library two declarations are written: its type and its body as a report raised in it prints them, and a proof by `Eq/refl()` that what those declare is the `def`. The files are lowered and elaborated as the library, over the archive, and the certifier walks what comes of it. So each printed term is accepted where its reader stands, and is the term it was printed from by the conversion of each checker, at the universe levels that checker is handed: a printed term states none, and elaboration solves for them. A `def` not shown to end is named by no type, so what is written for one is that it has its printed type.
 ///
-/// A `let` the translation declines, one naming what its module cannot among them, has nothing written beside it, and each is listed ([`DECLINED`]). One refused as printed, or whose proof is, is found by leaving it out and compiling again, so every `let` that does not read back is named, and not the first alone ([`REFUSED`], [`UNPROVED`]); and the proofs the certifier refuses are listed with the `let`s they are of ([`UNCERTIFIED`]).
+/// A `def` the translation declines, one naming what its module cannot among them, has nothing written beside it, and each is listed ([`DECLINED`]). One refused as printed, or whose proof is, is found by leaving it out and compiling again, so every `def` that does not read back is named, and not the first alone ([`REFUSED`], [`UNPROVED`]); and the proofs the certifier refuses are listed with the `def`s they are of ([`UNCERTIFIED`]).
 ///
-/// **In parts, and once.** Read back whole the library is one test several times the length of any other, so it is read back a part at a time, its `let`s cut into runs of equal weight ([`defs_in_runs`]), a `#[test]` each ([`read_back_in_parts`]), and the parts run side by side; what a part writes beside its `let`s is elaborated over the archive, which keeps every declaration the source wrote. And a `let` listed as refused or as unproved is left out before the first compile, so a library nothing has changed in is elaborated once: the listed ones are then written alone, where what is refused of them is what is still to be listed.
+/// **In parts, and once.** Read back whole the library is one test several times the length of any other, so it is read back a part at a time, its `def`s cut into runs of equal weight ([`defs_in_runs`]), a `#[test]` each ([`read_back_in_parts`]), and the parts run side by side; what a part writes beside its `def`s is elaborated over the archive, which keeps every declaration the source wrote. And a `def` listed as refused or as unproved is left out before the first compile, so a library nothing has changed in is elaborated once: the listed ones are then written alone, where what is refused of them is what is still to be listed.
 fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
     let files = library_files();
-    // Every file of the library, parsed once: a round writes beside the `let`s of a copy.
+    // Every file of the library, parsed once: a round writes beside the `def`s of a copy.
     let every = files
         .iter()
         .map(|(path, module, text)| {
@@ -768,7 +768,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             .filter(|(_, at)| *at == part)
             .map(|(name, _)| name)
             .collect::<BTreeSet<Global>>();
-        // This part's files: those holding a `let` of its own.
+        // This part's files: those holding a `def` of its own.
         let trees = every
             .iter()
             .filter(|(_, module, tree)| {
@@ -807,7 +807,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             (!spelling.declined()).then(|| parsed(&printed, owner))
         };
 
-        // Every listed `let` is one the library defines, and this part answers for those of its own files.
+        // Every listed `def` is one the library defines, and this part answers for those of its own files.
         let listed = |list: &[&str]| {
             list.iter()
                 .map(|name| {
@@ -826,9 +826,9 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             .copied()
             .collect::<BTreeSet<_>>();
 
-        // One round: the library elaborated with the declarations written beside each `let` of this part that `taken` answers for.
+        // One round: the library elaborated with the declarations written beside each `def` of this part that `taken` answers for.
         let round = |taken: &dyn Fn(&Global) -> bool| {
-            // The `let` each added declaration stands beside, and whether it is the proof.
+            // The `def` each added declaration stands beside, and whether it is the proof.
             let mut beside = BTreeMap::<Global, (Global, bool)>::new();
             let mut declined = BTreeSet::new();
             let overlay = trees
@@ -867,7 +867,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             );
                             beside.insert(added, (name, is_proof));
                         }
-                        // A `let` not shown to end may unfold nowhere, so `Eq/refl()` does not show it to be its printed form: what is written for one is that it has the printed type.
+                        // A `def` not shown to end may unfold nowhere, so `Eq/refl()` does not show it to be its printed form: what is written for one is that it has the printed type.
                         let total = std
                             .traces()
                             .classified(&name)
@@ -926,7 +926,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
         let mut refusals = Vec::new();
         let mut refused_as_printed = BTreeSet::<Global>::new();
         let mut unlike = BTreeSet::<Global>::new();
-        // What a refused round says of the `let`s it wrote beside: those whose printed term is refused, and those whose proof alone is.
+        // What a refused round says of the `def`s it wrote beside: those whose printed term is refused, and those whose proof alone is.
         let mut refused_of = |error: &Error, beside: &BTreeMap<Global, (Global, bool)>| {
             let failed = refused(error);
             let said = error
@@ -962,7 +962,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                 .collect::<BTreeSet<_>>()
         };
 
-        // The listed `let`s are left out from the first round, and each round after it leaves out what the one before it was refused for, so the rounds end.
+        // The listed `def`s are left out from the first round, and each round after it leaves out what the one before it was refused for, so the rounds end.
         let mut left_out = seeded.clone();
         let (recompiled, beside, declined) = loop {
             match round(&|name| !left_out.contains(name)) {
@@ -1010,7 +1010,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             names.sort();
             names
         };
-        // A verdict is of a declaration written beside a `let`, the others standing on the archive's.
+        // A verdict is of a declaration written beside a `def`, the others standing on the archive's.
         let uncertified = judged
             .refusals()
             .iter()

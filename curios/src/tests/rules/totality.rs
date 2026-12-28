@@ -225,7 +225,7 @@ fn a_value_that_is_its_own_child_is_refused_for_having_none() {
         .for_no_value("/x");
 }
 
-// A datum's payload may be a function general recursion built under a lambda, `let x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` does not terminate on `x`, so it does not descend. The control is `N` at `Prop`.
+// A datum's payload may be a function general recursion built under a lambda, `def x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` does not terminate on `x`, so it does not descend. The control is `N` at `Prop`.
 #[test]
 fn a_walk_through_an_application_of_a_datums_payload_does_not_descend() {
     control(DOWN, b"ok").loops(
@@ -240,7 +240,7 @@ fn a_walk_through_an_application_of_a_datums_payload_does_not_descend() {
     );
 }
 
-// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: descending through the payload's application, it would be shown to end and unfold, over what it answers of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`. The control's payload is the child itself.
+// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: descending through the payload's application, it would be shown to end and unfold, over what it answers of a `W` general recursion builds, `def mk(n: Nat) -> W => W/node((k) => mk(k))`. The control's payload is the child itself.
 #[test]
 fn a_retained_walk_through_an_application_of_a_datums_payload_does_not_descend() {
     control(

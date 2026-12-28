@@ -652,7 +652,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         )
     }
 
-    /// Lowers a *value* body — a top-level `let` body, a witness field, or the entrypoint tail. A value body is a region root; each `!` hoists here (never past a boundary — a lambda body, match arm, or recursive-group member re-roots) and is rewired through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness per site. Type expressions go through [`Self::term`], where an annotation keeps its own expectation.
+    /// Lowers a *value* body — a `def`'s body, a witness field, or the entrypoint tail. A value body is a region root; each `!` hoists here (never past a boundary — a lambda body, match arm, or recursive-group member re-roots) and is rewired through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness per site. Type expressions go through [`Self::term`], where an annotation keeps its own expectation.
     pub fn value(&self, term: &Term) -> Result<Lowered, Error> {
         self.region(term)
     }
@@ -799,7 +799,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Some(found) => Ok(Ok(found)),
             // Unresolved, and `curios-elab` is what reports it — so this must lower to something no definition can ever be. A binder identity is unbound by construction (nothing closes over it) and carries the written name as its hint, so the diagnostic still names it; what this stage adds beside it is what the name could have meant, which only this stage can say.
             //
-            // A root-level global would *not* do: `Qualifier::from([head])` is exactly what an entry-module `let helper` lowers to, so an unresolvable reference in a nested module would silently capture it.
+            // A root-level global would *not* do: `Qualifier::from([head])` is exactly what an entry-module `def helper` lowers to, so an unresolvable reference in a nested module would silently capture it.
             None => Ok(Err(self.unbound_here(
                 name.head(),
                 name.head(),

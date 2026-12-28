@@ -1104,7 +1104,7 @@ struct Walk<'a, 'd, D: Driver> {
     type_locals: BTreeSet<Free>,
     /// The climbs this traversal is a step of, and what the reading of the declaration has found of each group's members ([`Summary`]).
     climbs: &'a mut Climbs<RecursionAt, Vec<Summary>>,
-    /// Definitions already unfolded on this traversal. A type-level `let` can be mentioned from many positions, and a recursive group can mention itself; without this the sweep in `blocked` would not terminate.
+    /// Definitions already unfolded on this traversal. A type-level `def` can be mentioned from many positions, and a recursive group can mention itself; without this the sweep in `blocked` would not terminate.
     unfolded: BTreeSet<Mention>,
     /// The members of a recursion this walk is already inside, innermost last — the path, not the traversal.
     ///
@@ -1347,7 +1347,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             .or_insert(polarity);
     }
 
-    /// Weak-head-reduce `term` when its head could reduce, which is what unfolds a type-level `let` — `Valid(bytes)` inside `struct Str` — into the type former it actually names.
+    /// Weak-head-reduce `term` when its head could reduce, which is what unfolds a type-level `def` — `Valid(bytes)` inside `struct Str` — into the type former it actually names.
     ///
     /// Forces a recursive call rather than leaving it stuck, because a type may be computed by a recursive definition: what it holds is read off what it unfolds to, and left stuck it would read as `Mixed`.
     ///

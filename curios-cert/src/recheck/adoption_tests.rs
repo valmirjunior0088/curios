@@ -540,7 +540,7 @@ fn a_carried_variance_the_walk_denies_is_refused_over_its_baseline_as_over_none(
     );
 }
 
-/// `A.{u, v} : Type v = Type u` as a one-member group, its context stating `${constraints}`, the scheme [`SCHEME`] declares as a `let`: its body inhabits `Type (u + 1)`, so it fits the declared type only where the declaration assumes `u + 1 <= v`.
+/// `A.{u, v} : Type v = Type u` as a one-member group, its context stating `${constraints}`, the scheme [`SCHEME`] declares as a `def`: its body inhabits `Type (u + 1)`, so it fits the declared type only where the declaration assumes `u + 1 <= v`.
 const GROUPED: &str = r#"
 #{rec = /A, universe_context = {parameter_count = 2${constraints}}}
 def /A: #{level = v} Type =
@@ -568,7 +568,7 @@ fn a_groups_universe_context_dropped_is_judged_again_as_a_whole_compile_judges_i
 
 /// `carrier.{u, v, w, x} : <a record of four> = <the four products>`, as a one-member top-level group whose context states `${constraints}`: Hurkens' paradox's `bottom`, `small_universe`, `over` and `pi`, as `xboard`'s formation ticket for a group read under its reader's constraints spells them.
 ///
-/// The declaration is that ticket's `carrier`, a `let` there and a group here: a group's context is what a comparison part by part once left out, and a `let`'s was not. `u + 1 <= w`, `v <= w`, `v + 1 <= x` and `w + 1 <= x` are the cumulativity the four products need.
+/// The declaration is that ticket's `carrier`, a `def` there and a group here: a group's context is what a comparison part by part once left out, and a `def`'s was not. `u + 1 <= w`, `v <= w`, `v + 1 <= x` and `w + 1 <= x` are the cumulativity the four products need.
 const CARRIER: &str = r#"
 #{rec = /carrier, universe_context = {parameter_count = 4${constraints}}}
 def /carrier:

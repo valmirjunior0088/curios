@@ -60,7 +60,7 @@ pub fn already_judged(definitions: &Definitions) -> AlreadyJudged {
     }
 }
 
-/// `induct Shadowed : Type 0 end` beside `let shadowed : Nat = 0` — the two entries an earlier walk is taken to have judged.
+/// `induct Shadowed : Type 0 end` beside `def shadowed : Nat = 0` — the two entries an earlier walk is taken to have judged.
 pub const JUDGED_ENVIRONMENT: &str = r#"
 induct /Shadowed: pub Type
 end

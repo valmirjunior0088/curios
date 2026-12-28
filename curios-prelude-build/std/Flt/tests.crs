@@ -1,4 +1,4 @@
--- `/std/Flt` against IEEE 754-2019: the total order `ord` follows, the decimal text `to_str` writes and `try_of_str` reads back, the ties, the narrowings, and what tells one float from another. Each claim a type may depend on is stated twice: as a `let` whose type is the claim, which the certifier checks by reducing it on every build, and as a test that runs it in the compiled program.
+-- `/std/Flt` against IEEE 754-2019: the total order `ord` follows, the decimal text `to_str` writes and `try_of_str` reads back, the ties, the narrowings, and what tells one float from another. Each claim a type may depend on is stated twice: as a `def` whose type is the claim, which the certifier checks by reducing it on every build, and as a test that runs it in the compiled program.
 use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, Spell, Toml, Map, Result, Bool,
     Bytes}
 use /std/Bool/{True}

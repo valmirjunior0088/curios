@@ -1,6 +1,6 @@
 //! A witness that resolves through a witness — its own entry, or another's.
 //!
-//! A witness declaration registers before its body elaborates, so a body may resolve the very entry it is defining. That makes the definition name itself, which no `let` can express: cross-definition value recursion exists only inside a `rec` item, so such a witness becomes a group of one and its self-reference is bound by that group rather than left free for the certifier to refuse.
+//! A witness declaration registers before its body elaborates, so a body may resolve the very entry it is defining. That makes the definition name itself, which no `def` can express: cross-definition value recursion exists only inside a `rec` item, so such a witness becomes a group of one and its self-reference is bound by that group rather than left free for the certifier to refuse.
 //!
 //! While its body elaborates, a witness read through its own entry is read as any group's member is: through its slot, once its body is in and shown to end, so a law stated over its superclasses reads them there as the registered witnesses, and a member not shown to end stands for nothing, a read through it refused naming it.
 //!

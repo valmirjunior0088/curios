@@ -1,4 +1,4 @@
-//! One source declaration lowered, from a `let` to a `satisfy`: what the walk over a module body calls for each declaration it does not keep, with the context of the body it stands in and the lowering state.
+//! One source declaration lowered, from a `def` to a `satisfy`: what the walk over a module body calls for each declaration it does not keep, with the context of the body it stands in and the lowering state.
 
 use {
     super::{
@@ -468,7 +468,7 @@ pub(super) fn lower_declaration(
             }]));
         }
         // A witness desugars to an anonymous top-level definition satisfy (tele) -> C(args) = C { f = e, … }; and marks it for registration in the program-wide witness table. It gets an *identity*, not a manufactured name: a `satisfy` block has no name a programmer wrote, and the module a diagnostic reports for it comes from `Definition::island`. The identity it is lowered under is its place in its module; the one it keeps is what its signature spells, read once every item is lowered (`witness_names`).
-        // It is a `let` item, which may still resolve through its own entry: a witness references a witness by resolution rather than by name, so which recursion it stands in is elaboration's to find.
+        // It is a `def` item, which may still resolve through its own entry: a witness references a witness by resolution rather than by name, so which recursion it stands in is elaboration's to find.
         TopItem::Witness(witness) => {
             context.sorts_stand_in(SortSite::Witness);
             let name = curios_core::Global::Witness(context.fresh_witness());

@@ -30,7 +30,7 @@ use {
     },
 };
 
-/// One definition: the definiens, plus the [`DefinitionKind`] of the module item that introduced it. Every `DefEntry` — whether a plain `let`, a recursive member or one being elaborated — is treated uniformly; there is no `recursive` marker distinguishing them.
+/// One definition: the definiens, plus the [`DefinitionKind`] of the module item that introduced it. Every `DefEntry` — whether a plain `def`, a recursive member or one being elaborated — is treated uniformly; there is no `recursive` marker distinguishing them.
 ///
 /// `kind` is `None` for a genuine *local* binding — a `let` binder, an opened match scrutinee, a lambda parameter — which no module item declared. It is carried rather than re-derived: the kind is elaboration metadata `into_core` attached where the item was generated, and splitting the definition's name apart to recover it would misread an ordinary definition that merely happens to sit under a generated namespace (see [`DefinitionKind`]'s own docs).
 #[derive(Debug, Clone)]

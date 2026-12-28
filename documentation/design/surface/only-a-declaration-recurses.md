@@ -1,6 +1,6 @@
 # Only a declaration recurses
 
-**Decision.** What calls itself is a declaration, and so is each of several that need one another, which the compiler finds and nothing joins by hand ([A declaration is a function of what it reads](../compilation/a-declaration-is-a-function-of-what-it-reads.md)). A `let` in a block is named only by what follows it. One whose own type or value writes the name it binds is refused, whether or not something outside the block has that name, and the report says what to write: the function as a declaration beside the one its block stands in, handed as parameters what it read of the block, facts included.
+**Decision.** What calls itself is a declaration, and so is each of several that need one another, which the compiler finds and nothing joins by hand ([A declaration is a function of what it reads](../compilation/a-declaration-is-a-function-of-what-it-reads.md)). It is written [`def`](a-declaration-is-written-def-and-a-let-only-binds.md), and a `let` is named only by what follows it. One whose own type or value writes the name it binds is refused, whether or not something outside the block has that name, and the report says what to write: the function as a declaration beside the one its block stands in, handed as parameters what it read of the block, facts included.
 
 **Rationale.**
 

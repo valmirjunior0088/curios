@@ -102,7 +102,7 @@ fn blank_lines_normalize_to_exactly_one_between_items() {
     assert!(!output.contains("\n\n\n"), "unexpected output: {output}");
 }
 
-/// A telescope that overflows breaks the way a `let`'s already did: one binder per line, a trailing comma, and the closer dedented to the declaration's own column.
+/// A telescope that overflows breaks the way a `def`'s already did: one binder per line, a trailing comma, and the closer dedented to the declaration's own column.
 ///
 /// The closer does not ride the last binder, which would leave it and the first field of the brace body at one indent with only a mid-line `)` between them. This pins `satisfy`, `struct`, `concept` and `induct` against the `let` they share the shape with.
 #[test]
@@ -140,7 +140,7 @@ fn an_overflowing_telescope_dedents_its_closer() {
     assert_eq!(formatted(&output), output, "and the shape is idempotent");
 }
 
-/// A witness head too wide for its line breaks at its telescope, as a `let` breaks at its parameters before its result: the application the telescope concludes then fits beside the arrow, where breaking it instead stacks the concept's arguments at the body's own indent.
+/// A witness head too wide for its line breaks at its telescope, as a `def` breaks at its parameters before its result: the application the telescope concludes then fits beside the arrow, where breaking it instead stacks the concept's arguments at the body's own indent.
 #[test]
 fn a_witness_head_breaks_its_telescope_before_its_application() {
     let source = concat!(

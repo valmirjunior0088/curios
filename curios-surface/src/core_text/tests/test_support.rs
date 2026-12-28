@@ -41,7 +41,7 @@ pub fn nat_type() -> Term {
     Term::intrinsic(Intrinsic::NatType)
 }
 
-/// A module declaring `/Bit`, beside the `let`s of `beside`, in the order a module is stored in.
+/// A module declaring `/Bit`, beside the `def`s of `beside`, in the order a module is stored in.
 pub fn module(declaration: InductDecl, beside: Vec<Definition>) -> Definitions {
     let items = [Item::Nominal(Nominals::new(vec![(
         global(&["Bit"]),

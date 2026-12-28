@@ -30,7 +30,7 @@ use {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[curios_archive::archived(key)]
 pub enum Anchored {
-    /// A source declaration, by the path of the first name it declares: a `let`, a group, a type with the constructors and methods it lowers to, a test.
+    /// A source declaration, by the path of the first name it declares: a `def`, a group, a type with the constructors and methods it lowers to, a test.
     Declaration(Qualifier),
     /// The declarations a module writes under no name, its `satisfy` items, each a text of this one anchor.
     Unnamed(Qualifier),

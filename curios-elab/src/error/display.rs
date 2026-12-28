@@ -1013,7 +1013,7 @@ pub fn ordinal(index: usize) -> String {
 
 /// How a witness goal names the slot it fills: its position among the head's `use` slots.
 ///
-/// A position rather than a name, because a `use` parameter *has* no name — `let` and `satisfy` sugar both declare one anonymously, so a name would read `_` for every premise of user-written code. Only the generated method wrappers write `use w`, and `w` is an implementation detail appearing in no program.
+/// A position rather than a name, because a `use` parameter *has* no name — `def`, `let` and `satisfy` sugar each declare one anonymously, so a name would read `_` for every premise of user-written code. Only the generated method wrappers write `use w`, and `w` is an implementation detail appearing in no program.
 fn premise_label(index: usize) -> String {
     format!("its {} `use` premise", ordinal(index))
 }

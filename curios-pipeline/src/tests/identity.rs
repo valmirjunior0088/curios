@@ -49,7 +49,7 @@ end
 pub struct Small(A: Type): pub Type { at: Nat, held: A, @small: Holds(at < 3) }
 ";
 
-/// An item is elaborated as the certifier states it, mark for mark. A later walk knows an item an earlier one judged by what it is stored as, the certifier's marks among it, so one elaborated otherwise is judged at every recompile and answered for by no record: nothing is accepted for it, and nothing says that it is slow. The library's `let`s are held so where they are read back (`standard::tests`), and this holds what that leaves out, a recursion and the registry's entries.
+/// An item is elaborated as the certifier states it, mark for mark. A later walk knows an item an earlier one judged by what it is stored as, the certifier's marks among it, so one elaborated otherwise is judged at every recompile and answered for by no record: nothing is accepted for it, and nothing says that it is slow. The library's `def`s are held so where they are read back (`standard::tests`), and this holds what that leaves out, a recursion and the registry's entries.
 #[test]
 fn a_unit_is_elaborated_as_the_certifier_states_it() {
     let modules = mounted("lib", STATED);

@@ -105,7 +105,7 @@ pub struct Declaration {
     pub totality: Option<Totality>,
     /// The path every [`Mark`] names this declaration by: its own, the path of the module that lists it with its `name`, where that module's page is where a consumer finds it, and the one another page shows it by where it is shown there too, so two entries of one declaration name one path. Never a path inside a root no consumer can name. A witness, which no mark names, carries the path of the module that declares it.
     pub named: Qualifier,
-    /// What kind of thing a declaration adopted out of a root a consumer cannot name is — the word that root's owner chose, never its path. It is the only thing a page can say about a declaration whose signature says little: `let Nat: Type` lists no constructors because there are none to list, and this is what says so.
+    /// What kind of thing a declaration adopted out of a root a consumer cannot name is — the word that root's owner chose, never its path. It is the only thing a page can say about a declaration whose signature says little: `def Nat: Type` lists no constructors because there are none to list, and this is what says so.
     pub chip: Option<String>,
 }
 

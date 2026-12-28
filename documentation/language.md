@@ -38,7 +38,7 @@ let greeting = "hello\n"; -- A trailing comment.
 /std/print(greeting)
 ```
 
-A documentation comment begins with `--- `, or is a bare `---`, an empty line of prose. It is syntax rather than a comment: it documents the declaration after it. Consecutive `---` lines are one block, which stands before a `let`, an `induct`, a `struct`, a `concept`, a `satisfy`, a `foreign` or a `mod`, or before a constructor, a field or a method inside one. Blank lines and plain comments between a block and its declaration do not matter. The block above a `mod` documents the module it declares.
+A documentation comment begins with `--- `, or is a bare `---`, an empty line of prose. It is syntax rather than a comment: it documents the declaration after it. Consecutive `---` lines are one block, which stands before a `def`, an `induct`, a `struct`, a `concept`, a `satisfy`, a `foreign` or a `mod`, or before a constructor, a field or a method inside one. Blank lines and plain comments between a block and its declaration do not matter. The block above a `mod` documents the module it declares.
 
 A block takes lines of its own, so `---` cannot follow code. A block before anything not listed above is refused, `use` and `test` included, and so are a second block before one declaration and `---` glued to what follows it, `----` included.
 
@@ -230,7 +230,7 @@ Only the `0x` and the `[` are glued, and the prefix is the literal's alone: a [h
 
 `Type` is the sort of computational types, and `Prop` the sort of proof-irrelevant propositions. Each written `Type`, `Prop` or `Sort` stands at a level the compiler infers, and no syntax writes a level.
 
-`Sort` is a sort the declaration leaves to each caller: `Prop` at a use that hands it a proposition, and `Type` at one that hands it a type. It is written in the signature of a top-level `let`, `induct` or `struct`, and a use states it by inference, as it states a level. It is refused in a body, a local definition, a `concept` or a `satisfy`, and as the sort of an `induct` or a `struct` after its `:`, which is `Type` or `Prop`.
+`Sort` is a sort the declaration leaves to each caller: `Prop` at a use that hands it a proposition, and `Type` at one that hands it a type. It is written in the signature of a `def`, an `induct` or a `struct`, and a use states it by inference, as it states a level. It is refused in a body, a local definition, a `concept` or a `satisfy`, and as the sort of an `induct` or a `struct` after its `:`, which is `Type` or `Prop`.
 
 ```crs
 use /std/{Eq}
@@ -265,7 +265,7 @@ A parameter is plain, implicit (`@`) or a witness (`use`), and its type follows 
 
 A parameter's type and the result may name the parameters before it.
 
-Every telescope is written this way: a function type, the parameters of a `let` or a `satisfy`, a constructor's payload and a declaration's type parameters. `use _`, which states no type, is refused in each. A definition and a declaration name their plain and `@` parameters.
+Every telescope is written this way: a function type, the parameters of a `def`, a `let` or a `satisfy`, a constructor's payload and a declaration's type parameters. `use _`, which states no type, is refused in each. A definition and a declaration name their plain and `@` parameters.
 
 ### Tuple types
 
@@ -344,7 +344,7 @@ An omitted implicit argument is inferred, from every part of its call and within
 
 An omitted implicit whose type is a proposition, a bound, is filled where the proposition equates a value with itself or reduces to `True`, and otherwise proved from the facts in scope ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)). An omitted witness is resolved ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)).
 
-A call fills one parameter list: the one its head's type opens with. A function whose result is a function is called once per list: `let f(T: Type) -> (Nat) -> Type` is called `f(T)(n)`, and an indexed family `Stack(T)(n)`. A list of hidden parameters alone is no exception: its call carries its `@` and `use` arguments, or none, before the next list's call, as in `Eq()(x, y)` and `Eq(@Nat)(x, y)`, and the bare name is the function it names, never its empty call. Why: [A call fills one parameter group](design/theory/a-call-fills-one-parameter-group.md).
+A call fills one parameter list: the one its head's type opens with. A function whose result is a function is called once per list: `def f(T: Type) -> (Nat) -> Type` is called `f(T)(n)`, and an indexed family `Stack(T)(n)`. A list of hidden parameters alone is no exception: its call carries its `@` and `use` arguments, or none, before the next list's call, as in `Eq()(x, y)` and `Eq(@Nat)(x, y)`, and the bare name is the function it names, never its empty call. Why: [A call fills one parameter group](design/theory/a-call-fills-one-parameter-group.md).
 
 A projection names a field by position or by label:
 
@@ -377,7 +377,7 @@ A lambda's parameters are a telescope, as a function type's are: an annotation m
 ((lo, hi), q: Eq()(lo, hi)) => lo
 ```
 
-A parameter carries the mark of the slot it binds: an unmarked binder binds an explicit slot, `@name` an implicit one, and `use _` holds a witness slot's place. A witness has no binder, and a lambda never states a witness's type, which its expected function type states. A lambda with no expected function type has no `use` parameter: a function that declares one is a `let` with a telescope. After `@` comes a binder and never a type, so an implicit slot nothing reads is `@_`, or `@_: T` to state its type; where a bound in the body is proved from it, `curios check` asks for a name, though the body never writes it (`used-wildcard`, [the lints](usage.md#check)).
+A parameter carries the mark of the slot it binds: an unmarked binder binds an explicit slot, `@name` an implicit one, and `use _` holds a witness slot's place. A witness has no binder, and a lambda never states a witness's type, which its expected function type states. A lambda with no expected function type has no `use` parameter: a function that declares one is a `def`, or a `let` with a telescope. After `@` comes a binder and never a type, so an implicit slot nothing reads is `@_`, or `@_: T` to state its type; where a bound in the body is proved from it, `curios check` asks for a name, though the body never writes it (`used-wildcard`, [the lints](usage.md#check)).
 
 ```text
 (@A, value) => value
@@ -386,9 +386,9 @@ A parameter carries the mark of the slot it binds: an unmarked binder binds an e
 
 A hidden binder the body does not name may be left out: it is inserted from the expected function type. The binders meet their slots as a call's arguments meet parameters. A plain binder binds the next explicit slot and never a hidden one, and the hidden binders written before it bind the hidden slots before it, from the first. Against `(@A: Type, use Show(A), value: A) -> Str`, `(value) => …`, `(@A, value) => …` and `(@A, use _, value) => …` are each accepted. `(use _, value) => …` is not, since the hidden slots open with `@A`, and neither is `(A, show, value) => …`, where `A` binds the one explicit slot and the rest are surplus.
 
-### Local `let`
+### `let` bindings
 
-A local `let` binds a value in the term after its `;`.
+A `let` binds a value in the term after its `;`. It stands in a body and in a [guard](#guards), and declares nothing: what a module declares is written [`def`](#top-level-definitions).
 
 ```crs
 use /std/{Nat}
@@ -399,7 +399,7 @@ pub def sum: Nat =
     x + y;
 ```
 
-A local function is written with its parameters and its result type, as a top-level one is:
+A local function is written with its parameters and its result type, as a declared one is:
 
 ```crs
 use /std/{Nat}
@@ -409,7 +409,7 @@ pub def five: Nat =
     increment(4);
 ```
 
-The parameters of a `let` or a `satisfy` are a signature, written as a [function type](#function-types)'s, except that a plain or `@` parameter always has a binder: a name, `_`, or an [irrefutable pattern](#irrefutable-binder-patterns), whose names the body alone reads. One nothing reads, neither the body nor a proof the compiler writes for it, is `_: type`: `let positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;` asks its caller for the bound and uses it nowhere. One that only such a proof reads may be `_` too, but `curios check` asks for a name, `@above: Holds(0 < n)` ([the lints](usage.md#check)). A witness parameter is `use Concept(args)`. A field written `label(params) => body` inside a tuple, a structure or a witness binds as a [lambda](#lambdas) does: a name or a [pattern](#irrefutable-binder-patterns), marked `@` or not, its annotation optional, or `use _`.
+The parameters of a `def`, a `let` or a `satisfy` are a signature, written as a [function type](#function-types)'s, except that a plain or `@` parameter always has a binder: a name, `_`, or an [irrefutable pattern](#irrefutable-binder-patterns), whose names the body alone reads. One nothing reads, neither the body nor a proof the compiler writes for it, is `_: type`: `def positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;` asks its caller for the bound and uses it nowhere. One that only such a proof reads may be `_` too, but `curios check` asks for a name, `@above: Holds(0 < n)` ([the lints](usage.md#check)). A witness parameter is `use Concept(args)`. A field written `label(params) => body` inside a tuple, a structure or a witness binds as a [lambda](#lambdas) does: a name or a [pattern](#irrefutable-binder-patterns), marked `@` or not, its annotation optional, or `use _`.
 
 A binder may be an irrefutable tuple, structure or constructor pattern:
 
@@ -469,7 +469,7 @@ pub def symmetric(@A: Type, @x: A, @y: A, p: Eq()(x, y)) -> Eq()(y, x) =>
     Eq/refl();
 ```
 
-A `let` written `let name(…) =` holds its value to the case `name`, and one written `let name(…) => …` defines a function, its body after `=>` as a lambda's and an arm's are: the arrow tells the two apart. A local function may leave out its result, and then any of its parameters' types, as a lambda does: `let increment(n) => n + 1;`. One that writes its result writes every parameter's type, and a top-level function states them all.
+A `let` written `let name(…) =` holds its value to the case `name`, and one written `let name(…) => …` defines a function, its body after `=>` as a lambda's and an arm's are: the arrow tells the two apart. A local function may leave out its result, and then any of its parameters' types, as a lambda does: `let increment(n) => n + 1;`. One that writes its result writes every parameter's type, and a `def` states them all.
 
 A pattern that can fail belongs to `match`.
 
@@ -489,7 +489,7 @@ No program with a goal compiles. The other declarations are still checked in the
 
 A `let`, a lambda and a function type are whole-term forms: a body or a tail extends to the end of the term around it. There is no ascription `term: type`: a `:` annotation stands only at a binder and a signature.
 
-A `let` chain stands only as a body: a function's, a lambda's, a `match` arm's, a test's or a top-level value's, a program's final term, and the tail of another chain. Anywhere else — a `let`'s value, an argument, a list element, a field's value, a scrutinee, an operand, between parentheses — it is refused, so a value is never a chain, and a value that sequences is a function, `let name() -> T => …;`, called where its value is needed. Why: [Bang sequencing is governed by the region's type](design/surface/bang-sequencing-is-governed-by-the-regions-type.md).
+A `let` chain stands only as a body: a function's, a lambda's, a `match` arm's, a test's or a top-level value's, a program's final term, and the tail of another chain. Anywhere else — a `let`'s value, an argument, a list element, a field's value, a scrutinee, an operand, between parentheses — it is refused, so a value is never a chain, and a value that sequences is a function, `def name() -> T => …;`, called where its value is needed. Why: [Bang sequencing is governed by the region's type](design/surface/bang-sequencing-is-governed-by-the-regions-type.md).
 
 An infix operand is an atom — a literal, a name, a sort (`Type`, `Prop` or `Sort`), a tuple, a tuple type, a structure literal, a goal, a `match`, or a term in parentheses — followed by any chain of calls, projections and postfix `!`. A `match`, headed or not, is an atom because `end` closes it. A whole-term form is no operand until it is put in parentheses.
 
@@ -546,7 +546,7 @@ pub def parser() -> Parse(Bytes, Nat) =>
 
 A `!` stands in a function's body, at any depth there: a declared function's, a local function's, a lambda's or a witness method's, and a test's body and a program's final term, each a function of none the runner calls. A top-level value and a witness's value hold none, and a `!` there is refused: a value that sequences is a function of none, called where its description is needed.
 
-A `match` arm keeps a region of its own, a guard holds no `!` ([Guards](#guards)), and a local `let`'s value, which is a term and never a chain ([Whole-term forms and operand positions](#whole-term-forms-and-operand-positions)), shares the region around it; no `let !` header or `end` marks a region. Why: [Bang sequencing is governed by the region's type](design/surface/bang-sequencing-is-governed-by-the-regions-type.md).
+A `match` arm keeps a region of its own, a guard holds no `!` ([Guards](#guards)), and a `let`'s value, which is a term and never a chain ([Whole-term forms and operand positions](#whole-term-forms-and-operand-positions)), shares the region around it; no `let !` header or `end` marks a region. Why: [Bang sequencing is governed by the region's type](design/surface/bang-sequencing-is-governed-by-the-regions-type.md).
 
 An action of another monad than its region's is lifted through the `Monad/Lift` witness declared for that pair, and refused where none is ([Lifting between monads](#lifting-between-monads)).
 
@@ -926,7 +926,7 @@ The final term is performed through `/std/Program`, the concept whose `execute` 
 
 A `/std/Test({})` closes no program: a test is [declared](#test-declarations) and run by `curios test`, which presents what it found.
 
-Each tail of the final term closes the program: a tail is reached through a local `let`, and through a `match` to each of its arms, so two arms may close one program at two types. A written goal is asked at `Io({})`. A program's function keeps its own result type and is called as the final term, which `/std/Program` performs with no `Program/execute` written:
+Each tail of the final term closes the program: a tail is reached through a `let`, and through a `match` to each of its arms, so two arms may close one program at two types. A written goal is asked at `Io({})`. A program's function keeps its own result type and is called as the final term, which `/std/Program` performs with no `Program/execute` written:
 
 ```crs
 use /std/{Io, File, Path, print}
@@ -941,9 +941,9 @@ main()
 
 ### Top-level definitions
 
-A top-level `let` states its type, by an annotation or as a function's parameters and result type. A value follows `=`, and a function's body `=>`, as a lambda's and an arm's do; a test's body and a method's follow `=>` too, and a witness's premises are its signature's, `satisfy (@A: Type, use Show(A)) -> Show(Bag(A)) { … }`.
+A value or a function is declared by `def`, which states its type, by an annotation or as a function's parameters and result type. A value follows `=`, and a function's body `=>`, as a lambda's and an arm's do; a test's body and a method's follow `=>` too, and a witness's premises are its signature's, `satisfy (@A: Type, use Show(A)) -> Show(Bag(A)) { … }`.
 
-That is also what tells an item from the final term: in a program, a top-level `let` with no annotation, or on `_`, is no item but a local `let` that opens the final term. A top-level definition's value is checked at the type its annotation states, and holds no `!`: a definition that sequences is a function, of no parameters where it takes none.
+A `let` declares nothing. Outside a declaration, the first one opens a program's final term, whether or not it states its type, and a module, which has no such term, refuses it. Why: [A declaration is written `def`, and a `let` only binds](design/surface/a-declaration-is-written-def-and-a-let-only-binds.md). A top-level definition's value is checked at the type its annotation states, and holds no `!`: a definition that sequences is a function, of no parameters where it takes none.
 
 A top-level value is computed the first time the program reads it, once, and not at all where nothing reads it, as a recursive value is: a program that never reads a value whose computation does not end runs to its end, and one that reads it stops where it reads it. Why: [A top-level value is computed where its unit is compiled](design/compilation/a-top-level-value-is-computed-where-its-unit-is-compiled.md).
 
@@ -976,7 +976,7 @@ def _right_identity(n: Nat) -> Eq()(n + 0, n) =>
     Eq/refl();
 ```
 
-A test takes no parameters. A claim about every instance is a proposition, not a description: it is a `let` whose type states the claim and whose body proves it, checked on every build, as the second declaration above is, its `_` marking a declaration that exists for its type. Why: [A test is a declared description, and a proof is a `let`](design/tooling/a-test-is-a-declared-description-and-a-proof-is-a-let.md).
+A test takes no parameters. A claim about every instance is a proposition, not a description: it is a `def` whose type states the claim and whose body proves it, checked on every build, as the second declaration above is, its `_` marking a declaration that exists for its type. Why: [A test is a declared description, and a proof is a `def`](design/tooling/a-test-is-a-declared-description-and-a-proof-is-a-def.md).
 
 A claim checked at chosen instances is a definition answering `Test({})`, run over a table: `test table => Test/all(List/map(cases, ((a, b)) => claim(a, b)));` is one test over the author's cases, reporting each case that fails by its position: the cases are independent, so each runs whatever the others found. `Test/step(label, test)` names a part of a test the same way, its label leading the path of each failure the part reports.
 
@@ -1011,7 +1011,7 @@ use /{Owner}
 
 A `use` takes effect where it is written: the items after it see what it imports, and the items before it do not. A module's own declarations have no such order and are in scope throughout it.
 
-In a group, a bare name imports both a module and a value of that name, where both exist. `mod Name` imports only the module, and `let Name` only the value.
+In a group, a bare name imports both a module and a value of that name, where both exist. `mod Name` imports only the module, and `def Name` only the value.
 
 ```text
 pub use List/{def List}
@@ -1036,7 +1036,7 @@ A public interface mentions only what its consumers reach, and neither reads a f
 
 ## Recursion
 
-A declaration is in scope of its own body and of every other's, wherever each is written, so it may call itself with nothing said, and declarations that need one another, through the names they write or the witnesses they resolve to, are one recursion, which the compiler finds. Only a declaration recurses: a `let` in a block names nothing but what stands before it. Why: [Only a declaration recurses](design/surface/only-a-declaration-recurses.md).
+A declaration is in scope of its own body and of every other's, wherever each is written, so it may call itself with nothing said, and declarations that need one another, through the names they write or the witnesses they resolve to, are one recursion, which the compiler finds. Only a declaration recurses: a `let` names nothing but what stands before it. Why: [Only a declaration recurses](design/surface/only-a-declaration-recurses.md).
 
 ```crs
 use /std/{Bool, Nat}
@@ -1077,11 +1077,11 @@ def count_from(
     end;
 ```
 
-A value names itself only under a lambda, where it is a recursive value computed the first time it is read. A lambda the value's own initializer calls, itself or through a function it hands the lambda to, runs before the value exists. The compiler refuses the program where it can follow that call, as in `let n: Nat = apply(() => n);` where `apply` calls its argument. Where it cannot, as through a function a call answers, the program stops as it reads the value, and says which.
+A value names itself only under a lambda, where it is a recursive value computed the first time it is read. A lambda the value's own initializer calls, itself or through a function it hands the lambda to, runs before the value exists. The compiler refuses the program where it can follow that call, as in `def n: Nat = apply(() => n);` where `apply` calls its argument. Where it cannot, as through a function a call answers, the program stops as it reads the value, and says which.
 
 The types of a recursion hold one another in their cases and fields, never in what they are indexed by: a family's parameters and indices, and a structure's or a concept's parameters, name nothing of their recursion. So `induct S: (W) -> Prop | mk(v: W): (v) end` is refused beside `induct W: Type | base() | wrap(x: W, s: S(x)) end`.
 
-A recursion need not end: a program that runs may loop. A type or a proof computes only through a recursion shown to end, one where each round hands some argument on smaller. Smaller than an argument are a part a `match` takes out of it, a field of that part, an element `List/get` reads from it or that `List/map` and `List/fold` hand on from it, and, where it is a number a guard shows is large enough, that number less a literal, or divided by a literal of two or more. What another function answers is known to be a part only where working it out comes to one: a recursion that goes on from what `List/find` answers is not shown to end, and one that searches the list by its own `match` is. A recursion not shown to end answers a type the compiler finds a value of, or is refused, `let spin(n: Nat) -> False => spin(n)` among them. A type or a proof may name one, and there it stands as it is written: what is proved of its answer holds of every value of the type it answers. A refusal that waits on one names it, with the calls that keep it from being shown to end where it is of the same package. Why: [A recursion not shown to end answers a type that has a value](design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md).
+A recursion need not end: a program that runs may loop. A type or a proof computes only through a recursion shown to end, one where each round hands some argument on smaller. Smaller than an argument are a part a `match` takes out of it, a field of that part, an element `List/get` reads from it or that `List/map` and `List/fold` hand on from it, and, where it is a number a guard shows is large enough, that number less a literal, or divided by a literal of two or more. What another function answers is known to be a part only where working it out comes to one: a recursion that goes on from what `List/find` answers is not shown to end, and one that searches the list by its own `match` is. A recursion not shown to end answers a type the compiler finds a value of, or is refused, `def spin(n: Nat) -> False => spin(n)` among them. A type or a proof may name one, and there it stands as it is written: what is proved of its answer holds of every value of the type it answers. A refusal that waits on one names it, with the calls that keep it from being shown to end where it is of the same package. Why: [A recursion not shown to end answers a type that has a value](design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md).
 
 ## Inductive declarations
 
@@ -1624,7 +1624,7 @@ Why: [Conversion computes, and the library proves the ring](design/arithmetic/co
 
 A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds}`. `Holds(b)` is the proposition that the decision `b` holds, the equation `Eq()(b, true)`: it is `True`, proved by `True/qed()` or by `Eq/refl()`, where `b` is `true`, and `False`, which nothing proves, where it is not. Reduction computes a comparison of `Nat` or `Int` from its operands and decides nothing else of it: `Holds(0 <= n)` is `True`, and `Holds(n <= n)` is a bound to prove, by `prove()` below or by a lemma of `/std`.
 
-Where a bound that reduction does not decide follows by linear arithmetic from the facts in scope — the hypotheses, their proof fields and the guards of the arms around it — you write no proof of it: the compiler finds one. A structure whose representation is private states nothing of its fields outside its module's subtree, where you could not read them either. A number keeps its bound under a name: after `let p = s.port.number;`, `p` is known to be below what `s.port` says it is. The facts are read together, a guard at the case that a match on a part of it gives, inside the guard's arm or around it, and through a function that makes the check: with `let few(xs: List(Nat)) -> Bool => List/length(xs) < 10;`, the bound `w <= 8` needs no proof in the `w + 1` arm of `match List/length(xs)` where `few(xs)` holds. Nor does any bound in an arm that those facts show no value reaches. It finds one too for what holds of whole numbers alone, as `2 * a != 3` does. A match that says `&&`, `||` or `Bool/not` of what it matches on is read as that operator. Where `a || b` fails, both do: in the `false` arm of a match on `i < lo || hi <= i`, both `lo <= i` and `i < hi` hold. Where it holds, one of them does, and a bound that follows from each of them follows: in the `true` arm of a match on `b == 9600 || b == 115200`, `0 < b` holds. So too where `a && b` fails. A number that a condition chooses between two is read as either of them, so `List/take(xs, Nat/min(n, List/length(xs)))` needs no proof, and neither does a clamp of your own. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
+Where a bound that reduction does not decide follows by linear arithmetic from the facts in scope — the hypotheses, their proof fields and the guards of the arms around it — you write no proof of it: the compiler finds one. A structure whose representation is private states nothing of its fields outside its module's subtree, where you could not read them either. A number keeps its bound under a name: after `let p = s.port.number;`, `p` is known to be below what `s.port` says it is. The facts are read together, a guard at the case that a match on a part of it gives, inside the guard's arm or around it, and through a function that makes the check: with `def few(xs: List(Nat)) -> Bool => List/length(xs) < 10;`, the bound `w <= 8` needs no proof in the `w + 1` arm of `match List/length(xs)` where `few(xs)` holds. Nor does any bound in an arm that those facts show no value reaches. It finds one too for what holds of whole numbers alone, as `2 * a != 3` does. A match that says `&&`, `||` or `Bool/not` of what it matches on is read as that operator. Where `a || b` fails, both do: in the `false` arm of a match on `i < lo || hi <= i`, both `lo <= i` and `i < hi` hold. Where it holds, one of them does, and a bound that follows from each of them follows: in the `true` arm of a match on `b == 9600 || b == 115200`, `0 < b` holds. So too where `a && b` fails. A number that a condition chooses between two is read as either of them, so `List/take(xs, Nat/min(n, List/length(xs)))` needs no proof, and neither does a clamp of your own. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
 
 ```crs
 use /std/{List, Nat}
@@ -1671,6 +1671,8 @@ A bound the facts do not imply is refused, the report naming the facts it read a
 | --- | --- |
 | `-- ` | Line comment |
 | `--- ` | Documentation comment, attached to the declaration below it |
+| `def x: T = term;` / `def f(x: T) -> R => body;` | Declaration of a value / of a function, its type stated |
+| `let pattern = term;` / `let pattern: T = term;` | Binding, for what follows it in a body |
 | `{}` / `()` | Unit type / unit value |
 | `@A: Type` / `@_: T` / `@value` | Implicit parameter or hidden structure field under its name / implicit parameter nothing reads / implicit argument written explicitly |
 | `use C(A)` / `use _` / `use value` | Witness parameter of a signature / its place in a lambda / witness argument written explicitly, or a concept literal's superclass |

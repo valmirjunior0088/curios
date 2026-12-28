@@ -126,7 +126,7 @@ fn an_instance_must_satisfy_its_schemes_constraints() {
     ));
 }
 
-/// The equi-recursive route, `let Bad : Type = Bad`: a self-call that decreases on nothing, so the recursion is not shown to end and its member unfolds to nothing, a type nothing is known of.
+/// The equi-recursive route, `def Bad : Type = Bad`: a self-call that decreases on nothing, so the recursion is not shown to end and its member unfolds to nothing, a type nothing is known of.
 #[test]
 fn a_recursive_type_that_does_not_descend_is_an_unknown_type() {
     assert_eq!(

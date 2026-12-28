@@ -13,7 +13,7 @@ fn name(path: &str) -> Global {
     Global::Authored(Qualifier::from([path]))
 }
 
-/// A `let` whose body is a bare reference to `mentions`. Fixture-only: the closure reads free variables, so one reference is the whole signal.
+/// A `def` whose body is a bare reference to `mentions`. Fixture-only: the closure reads free variables, so one reference is the whole signal.
 fn mentioning(path: &str, mentions: &str) -> Item {
     Item::Def(Box::new(Definition {
         name: name(path),

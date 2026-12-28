@@ -76,7 +76,7 @@ impl ByValue<'_, '_> {
             return Ok(sort);
         }
 
-        // Depth is bought with stack, as every other walk over data-shaped depth buys it, and each level is paid for from the budget, as the reducer pays for its own: a Π whose domain reduces to the Π itself is classified by descending into a type whose classification is already in flight, and the memo is written where the computation returns, so nothing closes that cycle short of the budget. Every reduction such a cycle asks after its first can be a memo hit, which spends nothing (`let b: Type = List(b)`), so the level is the one charge it is sure to meet. Without the stack the native one goes first, and without the level the walk grows into memory until the process is killed; neither is a refusal (`documentation/design/soundness/the-soundness-board.md`).
+        // Depth is bought with stack, as every other walk over data-shaped depth buys it, and each level is paid for from the budget, as the reducer pays for its own: a Π whose domain reduces to the Π itself is classified by descending into a type whose classification is already in flight, and the memo is written where the computation returns, so nothing closes that cycle short of the budget. Every reduction such a cycle asks after its first can be a memo hit, which spends nothing (`def b: Type = List(b)`), so the level is the one charge it is sure to meet. Without the stack the native one goes first, and without the level the walk grows into memory until the process is killed; neither is a refusal (`documentation/design/soundness/the-soundness-board.md`).
         self.enter_level()?;
         let sort = recurse(|| classify(self, type_));
         self.leave_level();

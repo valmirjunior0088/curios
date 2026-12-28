@@ -70,7 +70,7 @@ impl Anchoring {
 /// Where a written `Sort` stands, as far as whether a caller can state it goes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SortSite {
-    /// The signature of a top-level `let`, `induct` or `struct`, which each use reads and states the sort of.
+    /// The signature of a `def`, an `induct` or a `struct`, which each use reads and states the sort of.
     Signature,
     /// A term no caller reads a sort off: a body, a test, a foreign declaration.
     #[default]
@@ -250,7 +250,7 @@ impl FlatDef {
         }
     }
 
-    /// Whether this definition's type or body names the definition itself — what makes a lone `let` the recursive group of one the certifier needs it to be.
+    /// Whether this definition's type or body names the definition itself — what makes a lone `def` the recursive group of one the certifier needs it to be.
     pub fn mentions_itself(&self) -> bool {
         self.type_.mentions_declaration(&self.name) || self.body.mentions_declaration(&self.name)
     }
@@ -344,7 +344,7 @@ impl FlatItem {
             .collect()
     }
 
-    /// The item's definitions as the walk lowered them: one for a `let`, every one of a group, and none of a group kept closed, of a nominal declaration or of a `foreign`.
+    /// The item's definitions as the walk lowered them: one for a `def`, every one of a group, and none of a group kept closed, of a nominal declaration or of a `foreign`.
     pub fn defs(&self) -> &[FlatDef] {
         match self {
             FlatItem::Def(def) => std::slice::from_ref(def),

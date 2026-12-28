@@ -141,7 +141,7 @@ pub use Program/{def Program}
 
 --- Checks `curios test` runs: the description a `test name = body;` declaration's body builds, with `assert`, `equal`, `all`, `perform` and `try`.
 ---
---- A test takes no parameters; a claim about every instantiation is a proof, a `let` whose type states it. `main` is the tail that runs a unit's tests and reports each as passed or failed, and `curios test` reports one that traps or exits as trapped or exited.
+--- A test takes no parameters; a claim about every instantiation is a proof, a `def` whose type states it. `main` is the tail that runs a unit's tests and reports each as passed or failed, and `curios test` reports one that traps or exits as trapped or exited.
 pub mod Test
 pub use Test/{def Test}
 

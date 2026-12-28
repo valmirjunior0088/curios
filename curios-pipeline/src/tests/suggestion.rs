@@ -416,7 +416,7 @@ fn a_goal_in_a_recursion_stands_where_its_own_member_is_written() {
 
 #[test]
 fn the_goals_own_definition_is_not_suggested() {
-    // Suggesting the definition a goal sits inside would be circular for a plain `let`; the pools exclude the owner. The scope binder still fits.
+    // Suggesting the definition a goal sits inside would be circular for a plain `def`; the pools exclude the owner. The scope binder still fits.
     let source = r#"
         use /std/{Nat}
         def f(x : Nat) -> Nat => ?;

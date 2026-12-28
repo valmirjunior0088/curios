@@ -274,7 +274,7 @@ fn the_prelude_shapes_a_user_program_leans_on_still_elaborate() {
     assert_eq!(run(source), b"100000000-3");
 }
 
-// The size order at a type-level recursion: `Bad` recurses on `g(0)`, an application of a datum's payload, which general recursion may have built to hand back the `c(g)` it was projected from, `let loop : (Nat) -> F = (n) => F/c(loop)`, so the application is no child of the case and `Bad` is a type-level recursion that does not descend, refused at its own declaration. The control recurses on a payload that is no function, which is a child.
+// The size order at a type-level recursion: `Bad` recurses on `g(0)`, an application of a datum's payload, which general recursion may have built to hand back the `c(g)` it was projected from, `def loop : (Nat) -> F = (n) => F/c(loop)`, so the application is no child of the case and `Bad` is a type-level recursion that does not descend, refused at its own declaration. The control recurses on a payload that is no function, which is a child.
 #[test]
 fn a_type_recursing_through_an_application_of_a_datums_payload_does_not_descend() {
     control(

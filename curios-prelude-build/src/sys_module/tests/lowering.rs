@@ -201,7 +201,7 @@ fn the_sys_io_roster_offers_no_eliminator() {
         matches!(&**term, Subterm::Intrinsic(Intrinsic::IoType(_)))
     }
 
-    /// Every `let` in the module tree, flattened — a nested module is walked rather than skipped, so a later `/sys` submodule cannot host an eliminator out of view.
+    /// Every `def` in the module tree, flattened — a nested module is walked rather than skipped, so a later `/sys` submodule cannot host an eliminator out of view.
     fn defs<'a>(items: &'a [TopItem], out: &mut Vec<(&'a str, &'a DefSignature)>) {
         for item in items {
             match item {

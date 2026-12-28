@@ -249,11 +249,11 @@ fn the_standard_library_documents_from_the_archive() {
     );
 }
 
-/// **A declaration that is not a `let` resolves the names in its signature too.**
+/// **A declaration that is not a `def` resolves the names in its signature too.**
 ///
-/// The import scope a page resolves through is recorded per declaration by the lowering, for a concept, an inductive, a structure, a witness and a foreign as for a `let` and a `test` — so a module with no `let` still resolves its signatures, where falling back to the union of its module's `let`s would resolve nothing: `/std/Show` is a `use` line and a concept, and its one method's return type links as `/std/Spell`'s identical one does.
+/// The import scope a page resolves through is recorded per declaration by the lowering, for a concept, an inductive, a structure, a witness and a foreign as for a `def` and a `test` — so a module with no `def` still resolves its signatures, where falling back to the union of its module's `def`s would resolve nothing: `/std/Show` is a `use` line and a concept, and its one method's return type links as `/std/Spell`'s identical one does.
 ///
-/// `/std/Show` is the subject because it holds no `let` at all. Asserted on a *member*, since no other test in this tree asserts on a member's marks at all.
+/// `/std/Show` is the subject because it holds no `def` at all. Asserted on a *member*, since no other test in this tree asserts on a member's marks at all.
 #[test]
 fn a_concept_method_resolves_the_names_in_its_signature() {
     let documentation = standard_library();

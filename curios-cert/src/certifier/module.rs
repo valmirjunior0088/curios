@@ -206,7 +206,7 @@ pub struct CheckedGroup {
 ///
 /// Member *signatures* are checked at that opaque spelling too, each naming the members before it alone, and bodies with the members unfolding, where the recursion ends. See the note in the body for what each phase needs and what goes wrong when either takes the other's.
 ///
-/// **Whether the recursion ends is found here and nowhere stated.** Its calls are graded whole before any body is typed, by the walk both checkers find them by, and again as typing found them (`Certifier::close_group`): both must close to a descent before a member unfolds past this check, and a recursion the first shows to end and the second does not is refused. One the first does not show to end is no fault: recursion is general by design, its members stand for nothing in every judgment, and each states a value of its type, `let f : False = f` having none to state — see `documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`.
+/// **Whether the recursion ends is found here and nowhere stated.** Its calls are graded whole before any body is typed, by the walk both checkers find them by, and again as typing found them (`Certifier::close_group`): both must close to a descent before a member unfolds past this check, and a recursion the first shows to end and the second does not is refused. One the first does not show to end is no fault: recursion is general by design, its members stand for nothing in every judgment, and each states a value of its type, `def f : False = f` having none to state — see `documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`.
 fn check_group(
     certifier: &mut Certifier,
     group: &RecGroup,

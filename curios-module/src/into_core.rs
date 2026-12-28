@@ -474,7 +474,7 @@ fn mounted_children<'m>(mounts: impl Iterator<Item = &'m Mount>) -> BTreeSet<Str
 
 /// Everything the unit being compiled claims a prefix for, each with how a refusal should name it and the label that claims it, where one is written.
 ///
-/// Its mounts, and each of `root` that opens a namespace ([`Head::opens`]), the items of the compilation root where the unit claims it, because `mod myorg` claims `/myorg` against every other unit exactly as a mount would, and `induct myorg` does by its constructors. A `let` opens none, and takes a name there beside another unit's. The mount at the root is the empty prefix, which claims nothing: every name lies within the compilation root.
+/// Its mounts, and each of `root` that opens a namespace ([`Head::opens`]), the items of the compilation root where the unit claims it, because `mod myorg` claims `/myorg` against every other unit exactly as a mount would, and `induct myorg` does by its constructors. A `def` opens none, and takes a name there beside another unit's. The mount at the root is the empty prefix, which claims nothing: every name lies within the compilation root.
 fn claims<'h>(root: &'h [Headed], own: &[Mount]) -> Vec<(String, Qualifier, Option<&'h Label>)> {
     let mounts = own
         .iter()
@@ -1164,7 +1164,7 @@ impl PreparedText {
 
     /// How this unit declares `name`, as a witness's key reads it: its kind, and its lowered body where it is a definition written on its own. `None` for a name the unit does not declare.
     ///
-    /// **Nothing is read to say what kind a name is, and one item to say how a `let` is written.** A key is read through the definitions a signature names, which are few, and most of them type formers, whose kind is the whole answer.
+    /// **Nothing is read to say what kind a name is, and one item to say how a `def` is written.** A key is read through the definitions a signature names, which are few, and most of them type formers, whose kind is the whole answer.
     pub(crate) fn written(
         &self,
         name: &curios_core::Global,
@@ -1608,7 +1608,7 @@ fn scan_module_info(heads: &[Headed]) -> Result<ModuleInfo, Error> {
                 info.insert_induct_child(&induct.label, induct.vis_pub, induct.rep_pub)?;
                 info.insert_binding(&induct.label, induct.vis_pub)?;
             }
-            // A struct declares one binding (the type-former), like a `let` — there are no value constructors and no nested namespace, so no child module.
+            // A struct declares one binding (the type-former), like a `def` — there are no value constructors and no nested namespace, so no child module.
             Head::Struct(struct_) => {
                 info.insert_binding(&struct_.label, struct_.vis_pub)?;
             }
@@ -1619,7 +1619,7 @@ fn scan_module_info(heads: &[Headed]) -> Result<ModuleInfo, Error> {
             }
             // A witness is anonymous: it declares no binding and occupies no lexical scope — its backing definition gets a compiler name.
             Head::Witness => {}
-            // A `foreign` declaration is an ordinary binding, like a `let` — it has no body of its own, but it is called the same way.
+            // A `foreign` declaration is an ordinary binding, like a `def` — it has no body of its own, but it is called the same way.
             Head::Foreign(foreign) => info.insert_binding(&foreign.label, foreign.vis_pub)?,
             // A broken item binds the name its head declared, public so a reference from anywhere resolves to it and is withheld rather than reported unbound; nothing can use the binding. A family's or a concept's makes a namespace too, whose members nothing says.
             Head::Broken { declares, lost, .. } => {
@@ -1805,7 +1805,7 @@ fn process_items(
                     context.prefixed(&induct.label),
                 )?;
             }
-            // The type-former binding only — like a `let` (no constructor namespace).
+            // The type-former binding only — like a `def` (no constructor namespace).
             Head::Struct(struct_) => {
                 context.insert_binding(
                     struct_.label.to_string(),

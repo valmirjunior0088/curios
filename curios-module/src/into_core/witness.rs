@@ -2,7 +2,7 @@
 //!
 //! A `satisfy` declaration is anonymous, and the name the compiler gives it is what it witnesses: its module, the concept its signature applies and the key that signature is spelled at (`curios_core::WitnessId`). The key is read through the definitions a signature names, in any file of the unit, so it cannot be read where the witness is lowered: a witness is lowered under its place among its module's witnesses, and this pass gives every one whose signature spells a key its name before an item leaves the lowering.
 //!
-//! **A key is read off lowered forms alone**, the unit's and those of the units in scope: a `let` by its body, a group's member not at all, a concept's marks off its record entry's arity. A unit in scope is asked by name ([`PreparedText::written`]), so naming a witness reads the lowered form of each definition its signature names and of no other. How a declaration is written is the lowering's to say, so a witness's name is a function of the text in scope and of nothing that elaborated.
+//! **A key is read off lowered forms alone**, the unit's and those of the units in scope: a `def` by its body, a group's member not at all, a concept's marks off its record entry's arity. A unit in scope is asked by name ([`PreparedText::written`]), so naming a witness reads the lowered form of each definition its signature names and of no other. How a declaration is written is the lowering's to say, so a witness's name is a function of the text in scope and of nothing that elaborated.
 //!
 //! **Every witness is named at every lowering that lowers anything.** Over a baseline as whole, one function names them all, those of a module the walk passed unentered among them ([`Baseline::passed_witnesses`](super::Baseline::passed_witnesses)). A key reads whatever its signature leads to, in this unit or in one before it, so no edit says which witnesses it renames, and nothing is kept to say it.
 //!
@@ -16,10 +16,10 @@ use {
     std::collections::BTreeMap,
 };
 
-/// A name's declaration as a key reads it: its kind, and its body where it is a `let`'s.
+/// A name's declaration as a key reads it: its kind, and its body where it is a `def`'s.
 pub type Keyed<'a> = (curios_core::Declared, Option<&'a Lowered>);
 
-/// How `item` declares each of its names, as a key reads it: a `let` with its body, a group's members without theirs.
+/// How `item` declares each of its names, as a key reads it: a `def` with its body, a group's members without theirs.
 pub fn keyed_of(item: &FlatItem) -> Vec<(curios_core::Global, Keyed<'_>)> {
     match item {
         FlatItem::Def(def) => vec![(def.name, (def.kind.declared(&def.type_), Some(&def.body)))],

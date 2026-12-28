@@ -790,7 +790,7 @@ pub struct MatchPatternField<D: Dialect = Program> {
 
 /// One parameter of the function-definition sugar `def f(x : T, …) -> R => body`. A plain-name (`Pattern::Binder`) binder flows into both the Π-type binder and the lambda parameter. A compound (tuple/struct) pattern has no single name to give the Π-type binder, so it lowers to an *anonymous* Π-binder (see [`func_sugar_type_params`]) — its destructured leaves are visible only in the function's value body, never in a later parameter's type or the output type.
 ///
-/// A member is one of two things, and the tree holds no third: a premise has no binder, and a plain or `@` member always has one, `_` where the body never names it — `let f(n: Nat, @_: Holds(0 < n))`.
+/// A member is one of two things, and the tree holds no third: a premise has no binder, and a plain or `@` member always has one, `_` where the body never names it — `def f(n: Nat, @_: Holds(0 < n))`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FuncSugarParam<D: Dialect = Program> {
     /// `use Concept(args)`: a witness the body reaches by resolution.
@@ -949,7 +949,7 @@ pub struct NumLit {
 pub enum Subterm<D: Dialect = Program> {
     Type,
     Prop,
-    /// A sort its declaration leaves to each caller, `Prop` at one use and `Type` at another: written in the signature of a top-level `let`, `induct` or `struct`, where a use states it.
+    /// A sort its declaration leaves to each caller, `Prop` at one use and `Type` at another: written in the signature of a `def`, an `induct` or a `struct`, where a use states it.
     Sort,
     /// A literal as written (see [`Literal`]).
     Literal(Literal<D>),

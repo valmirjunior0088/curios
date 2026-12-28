@@ -609,7 +609,7 @@ pub fn assert_stored_alike(whole: &Unit, incremental: &Unit) {
     }
 }
 
-/// Whether `unit` holds the very allocation `baseline` holds for the body of the `let` named `name`, or for the entry of the declaration named `name` — which nothing but reuse can produce, since every elaboration builds its own terms.
+/// Whether `unit` holds the very allocation `baseline` holds for the body of the `def` named `name`, or for the entry of the declaration named `name` — which nothing but reuse can produce, since every elaboration builds its own terms.
 pub fn reuses_body(baseline: &Unit, unit: &Unit, name: &str) -> bool {
     /// What a reuse is told by: a definition's body, or a declaration's entry.
     enum Held {
@@ -644,7 +644,7 @@ pub fn reuses_body(baseline: &Unit, unit: &Unit, name: &str) -> bool {
     }
 }
 
-/// Whether `unit` holds the very allocation `baseline` holds for the lowered body of the `let` named `name`: its lowering was the baseline's, kept, since every lowering builds its own terms.
+/// Whether `unit` holds the very allocation `baseline` holds for the lowered body of the `def` named `name`: its lowering was the baseline's, kept, since every lowering builds its own terms.
 pub fn keeps_lowered(baseline: &Unit, unit: &Unit, name: &str) -> bool {
     let body = |unit: &Unit| {
         let declared = unit

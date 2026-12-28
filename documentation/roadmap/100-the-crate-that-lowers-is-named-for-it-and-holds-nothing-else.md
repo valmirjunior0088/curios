@@ -8,7 +8,7 @@ This work, which the project has adopted, lets the compiler's first stage be fou
 
 - **The name.** The compiler's Rust says "the lowering" 287 times and "module system" five. Every other stage's crate is named by its verb: `curios-elab`, `curios-erase`, `curios-explicate`, `curios-emit`.
 - **The verb is shared.** About 590 lines use "lower" for something else: `curios-emit` of writing WebAssembly, `curios-cps` of what `curios-emit` does, `curios-erase` of itself, tests of compiling to the end.
-- **`Definitions` holds more than definitions**: a unit's `let`s and recursions, its families, structures and concepts, and its `foreign`s, for all of which the guide's word is a declaration. Its items are called "a module's", where they are a whole unit's.
+- **`Definitions` holds more than definitions**: a unit's `def`s and recursions, its families, structures and concepts, and its `foreign`s, for all of which the guide's word is a declaration. Its items are called "a module's", where they are a whole unit's.
 - **Finding and reading files** (`root_source.rs`, `load.rs`, `package_root.rs`, 790 lines) is taken by seven crates. `curios-package` links the lowering for it and for two words of the registry, and `curios-js` for it alone.
 - **The names the compiler knows** (`registry.rs`, 174) name nothing of the lowering, and `curios-surface`, which the crate stands on, depends on it in its tests for them alone: a cycle.
 - **The documentation's record** is made of a finished unit (`into_core/document.rs`, 986). The lowering never calls it, and depends on the crate that renders pages for it.
@@ -21,7 +21,7 @@ Lines are neither blank nor comment, outside tests, read at `c1f21e5a8a`.
 
 ## Settled
 
-- **The names**: `curios-module` becomes `curios-lower`, and `Definitions` becomes `Declarations`. `Definition` stays the name of one `let`. "A module's items" becomes "a unit's declarations". `module` keeps the language's sense, what `mod` declares, and the freed name is given to nothing.
+- **The names**: `curios-module` becomes `curios-lower`, and `Definitions` becomes `Declarations`. `Definition` stays the name of one `def`. "A module's items" becomes "a unit's declarations". `module` keeps the language's sense, what `mod` declares, and the freed name is given to nothing.
 - **The verbs**: `curios-emit` emits WebAssembly and `curios-cps` calls it the emitter. The step of `curios-emit` that makes the machine graph (`machine.rs`) builds it, and writes nothing yet. `curios-erase` erases. `frames.rs` rewrites. A rule that binds every stage says "a stage".
 - **`Lift` and `Lower` stay at the host boundary.** They are the Component Model's own pair, and name no stage.
 - **Resolution, the audit of what is exposed, the unused-declaration lint and what a place in a file names stay**: they run with the lowering, or read what it recorded and keeps to itself. The last (`mention.rs`) would need eight doors opened for 386 lines.

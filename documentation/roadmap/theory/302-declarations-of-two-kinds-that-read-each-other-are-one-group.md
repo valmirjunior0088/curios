@@ -33,7 +33,7 @@ So for a type and a concept that name each other, nothing is known that keeps th
 
 - **Lean mixes the two and Rocq does not.** Lean's `mutual` takes `inductive` and `structure` in one block since 4.15, and refuses mutually recursive classes ([its release notes](https://lean-lang.org/doc/reference/latest/releases/v4.15.0/)). Rocq takes mutually recursive records "provided that all of the types in the block are records" ([its reference](https://rocq-prover.org/doc/v9.1/refman/language/core/inductive.html)).
 
-- **A family and a function its constructors read are another question.** `induct Code` with a case `pi(a: Code, b: (El(a)) -> Code)`, beside `let El(c: Code) -> Type`, is refused as a cycle too. That is induction-recursion, which would change what the theory admits and not only how a group is written, and it is no part of this specification.
+- **A family and a function its constructors read are another question.** `induct Code` with a case `pi(a: Code, b: (El(a)) -> Code)`, beside `def El(c: Code) -> Type`, is refused as a cycle too. That is induction-recursion, which would change what the theory admits and not only how a group is written, and it is no part of this specification.
 
 ## Cases
 

@@ -657,7 +657,7 @@ fn elaborate_module_def(
     }
 
     if let Item::Rec(rec) = &item {
-        // Classified as the group it now is, not assumed total the way a `let` may be: a witness that evaluates itself descends on nothing, and is then withheld from everything that reads it.
+        // Classified as the group it now is, not assumed total the way a `def` may be: a witness that evaluates itself descends on nothing, and is then withheld from everything that reads it.
         let verdict = group_totality(context, rec.group())?;
         context.define_member(rec.member(0), &def.kind, !verdict.is_total());
         context.set_universe_context(&name, universe_context.clone());
@@ -679,7 +679,7 @@ fn elaborate_module_def(
     // Filed where the item is published, as the context's binding of the name is.
     let vectors = definition_vectors(context, &universe_context, &type_, &body)?;
 
-    // Classify now: a later item reads this verdict for its own. A `let` is its own group, hence total as far as the group verdict is concerned.
+    // Classify now: a later item reads this verdict for its own. A `def` is its own group, hence total as far as the group verdict is concerned.
     record_definition_totalities(context, &item.definitions(), Totality::Total)?;
     // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
     if let Some(Some(applications)) = definition_applications(context, &body).probed()? {
@@ -1023,7 +1023,7 @@ fn former_vectors(context: &mut Context, former: &Made) -> Result<Vectors, Error
 
 /// Close the levels of a declaration whose members are `names`, their signatures `types` and the rest of what they state `held`, their bodies and inhabitants, `unfolded` the bodies whose levels are their callers' ([`body_is_unfolded_to`]), and hand back the context they are generalized under.
 ///
-/// The declaration's interface is its members' signatures and registry telescopes; levels reachable only through a member's body or inhabitant are internal and minimized rather than generalized, and so are the levels of a member's result sort that no member's domain mentions — see [`result_sort_only_metas`]. The rule is the one [`finalize_definition`] applies, read over the members: a level one member keeps in its interface stays there for all of them, since they share a context, and only a level every member confines to its result sort is determined. A declaration of one member is then generalized exactly as the same signature would be as a `let`, which is what keeps the path a definition takes from showing in its scheme.
+/// The declaration's interface is its members' signatures and registry telescopes; levels reachable only through a member's body or inhabitant are internal and minimized rather than generalized, and so are the levels of a member's result sort that no member's domain mentions — see [`result_sort_only_metas`]. The rule is the one [`finalize_definition`] applies, read over the members: a level one member keeps in its interface stays there for all of them, since they share a context, and only a level every member confines to its result sort is determined. A declaration of one member is then generalized exactly as the same signature would be as a `def`, which is what keeps the path a definition takes from showing in its scheme.
 fn close_group_levels(
     context: &mut Context,
     names: &[Global],
@@ -1057,7 +1057,7 @@ fn close_group_levels(
     for type_ in types {
         compared.extend(compared_levels(context, type_));
     }
-    // A member that answers a type is read as a `let` that does: what its body holds joins the interface, held.
+    // A member that answers a type is read as a `def` that does: what its body holds joins the interface, held.
     for body in unfolded {
         let held = body_levels(context, body, &determined);
         interface.extend(held.iter().copied());
@@ -1190,7 +1190,7 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
     Ok(Reached::Closed(Item::Rec(rec), vectors))
 }
 
-/// Each member's vectors, read off its value as a `let`'s are off its body: its value is its name, which the variance walk reads by the least fixpoint of the group's unfolding where the group terminates, read once for the group with nothing reduced ([`group_levels`]) for a member that answers no type; a group not shown to end is read as written. Two instances of a member apart in a level only its parameters' types state are then one before either unfolds, as the certifier finds them.
+/// Each member's vectors, read off its value as a `def`'s are off its body: its value is its name, which the variance walk reads by the least fixpoint of the group's unfolding where the group terminates, read once for the group with nothing reduced ([`group_levels`]) for a member that answers no type; a group not shown to end is read as written. Two instances of a member apart in a level only its parameters' types state are then one before either unfolds, as the certifier finds them.
 fn member_vectors(
     context: &mut Context,
     rec: &RecItem,

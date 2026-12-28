@@ -5,7 +5,7 @@
 ## What is missing today
 
 - A test can ask for what it needs and end early where that is missing. Probed at `ffab9683c`: one that reads `DATABASE_URL` through `Proc/env` and ends in `Test/pure(())` where it is unset is reported `1 passed, 0 failed`, having checked nothing.
-- A test that ran ends `passed`, `failed`, `trapped` or `exited N` ([A test is a declared description, and a proof is a `let`](../../design/tooling/a-test-is-a-declared-description-and-a-proof-is-a-let.md)), and `skipped` is a tally's word for the tests a filter left out ([`curios test`](../../usage.md#test)).
+- A test that ran ends `passed`, `failed`, `trapped` or `exited N` ([A test is a declared description, and a proof is a `def`](../../design/tooling/a-test-is-a-declared-description-and-a-proof-is-a-def.md)), and `skipped` is a tally's word for the tests a filter left out ([`curios test`](../../usage.md#test)).
 - A test commented out takes its uses with it: a helper only it called is reported by `curios check` as an unused declaration. One whose body is a goal, `?`, stops the whole run, which exits 2.
 - A test that reaches a row with no `browser` table is refused before a page is served, and the run with it ([Serving the tests](../../usage.md#serving-the-tests)), so nothing a test does as it runs answers for that.
 

@@ -41,7 +41,7 @@ pub enum Error {
         label: String,
         first: Option<Span>,
     },
-    /// A module declares one name twice. About the name occupying a slot rather than about `pub`, which is why neither declaration's visibility appears: two private `let`s collide exactly as two public ones do.
+    /// A module declares one name twice. About the name occupying a slot rather than about `pub`, which is why neither declaration's visibility appears: two private `def`s collide exactly as two public ones do.
     DuplicateDeclaration {
         label: String,
     },

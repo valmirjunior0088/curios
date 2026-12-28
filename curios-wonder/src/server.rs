@@ -952,7 +952,7 @@ fn reply(connection: &Connection, response: Response) -> Result<(), String> {
 
 /// How a buffer stands against the text it was last checked as: what the two share at their starts and what they share at their ends, in bytes.
 ///
-/// **Each is taken whole, so the two may overlap.** Text typed above a declaration that opens as the declaration does — a `let` above a `let` — reads from the start as an insertion inside it, a few bytes in, and from the end as the insertion above it that it is. A span standing under either reading stands.
+/// **Each is taken whole, so the two may overlap.** Text typed above a declaration that opens as the declaration does — a `def` above a `def` — reads from the start as an insertion inside it, a few bytes in, and from the end as the insertion above it that it is. A span standing under either reading stands.
 struct Standing<'a> {
     checked: &'a str,
     held: &'a str,

@@ -64,7 +64,7 @@ impl<'a> Held<'a> {
     }
 }
 
-/// What `definitions` holds `name` at, where it defines it, by the place its unit keeps for the name: a `let` at its declared type with its body, a recursion's member at its type as a member of it, either with nothing to unfold to where it is marked a proof, a `foreign` at its type with nothing to unfold to, and a former or a family's constructor as its entry makes it.
+/// What `definitions` holds `name` at, where it defines it, by the place its unit keeps for the name: a `def` at its declared type with its body, a recursion's member at its type as a member of it, either with nothing to unfold to where it is marked a proof, a `foreign` at its type with nothing to unfold to, and a former or a family's constructor as its entry makes it.
 ///
 /// One function, read wherever a finished module answers for a name — a unit in scope, a baseline — so no two readers can hold an item two ways.
 pub fn held<'a>(

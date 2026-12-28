@@ -10,7 +10,7 @@ use {
 /// The comment a position is tried with.
 const MARKER: &str = "-- MARK";
 
-/// Every syntactic position a comment can be written in, one fixture each: a `let` signature over a match with no head, documentation comments, an `induct` and a `struct`, a `match` with a local `let`, an `induct` of bare cases, a `concept` body, a `satisfy` body, the expressions that break over lines, and the declarations that do.
+/// Every syntactic position a comment can be written in, one fixture each: a `def` signature over a match with no head, documentation comments, an `induct` and a `struct`, a `match` with a local `let`, an `induct` of bare cases, a `concept` body, a `satisfy` body, the expressions that break over lines, and the declarations that do.
 ///
 /// Unbound names are deliberate — formatting is syntax-only, so these need to parse and nothing more.
 const POSITIONS: [&str; 12] = [

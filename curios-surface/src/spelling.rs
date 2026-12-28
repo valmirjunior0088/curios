@@ -2376,7 +2376,7 @@ struct Member<'a, T: Shaped> {
 }
 
 impl<T: Printable> Member<'_, T> {
-    /// This member under its decorator, as a `let`.
+    /// This member under its decorator, as a `def`.
     fn written<D: Rendered>(self, spelling: &Rc<Spelling>) -> TopDef<D> {
         let definition = self.definition;
         let mut fields = definition_fields(

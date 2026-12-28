@@ -1311,7 +1311,7 @@ impl<T: Shaped> Foreign<T> {
     }
 }
 
-/// A top-level item: a single `let` definition, a recursion, definitions that need one another (which may reference each other by `name`), a nominal declaration held as its entries, or a `foreign`. A definition is held by a box: it carries what its declaration publishes beside its terms, and a group carries its members' behind the group it shares, so held inline it would size every item of a module by the widest.
+/// A top-level item: a single definition, a recursion, definitions that need one another (which may reference each other by `name`), a nominal declaration held as its entries, or a `foreign`. A definition is held by a box: it carries what its declaration publishes beside its terms, and a group carries its members' behind the group it shares, so held inline it would size every item of a module by the widest.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub enum Item<T: Shaped = Term> {
@@ -1633,7 +1633,7 @@ impl<T: Build> Item<T> {
             .find_map(|(held, nominal)| (held == name).then_some(nominal))
     }
 
-    /// The definitions this top-level item holds, in the same order as [`Item::declared_names`] — one for a `let`, one per member for a recursion, and none for a nominal declaration, whose names are made ([`Item::made`]), or a `foreign`, which defines nothing.
+    /// The definitions this top-level item holds, in the same order as [`Item::declared_names`] — one for a definition, one per member for a recursion, and none for a nominal declaration, whose names are made ([`Item::made`]), or a `foreign`, which defines nothing.
     ///
     /// Written out at each caller, the fan-out would be one more place a new `Item` variant could be missed. It belongs here beside `declared_names` for the same reason that one does: what an item declares is the item's own question.
     ///
@@ -2019,7 +2019,7 @@ impl<T: Shaped> Entrypoint<T> {
     }
 }
 impl<T: Shaped> Item<T> {
-    /// The top-level names this item reaches — [`Definition::reaches`] for a `let`; for a recursion, its members read under the group's own binders rather than opened, so a member's reference to a sibling is not an edge to itself; for a nominal declaration, what its entries reach: a struct's field types, an inductive's constructor payloads and a concept's parameters live only in the entry, and an item whose entry names another declaration depends on it as its body would.
+    /// The top-level names this item reaches — [`Definition::reaches`] for a definition; for a recursion, its members read under the group's own binders rather than opened, so a member's reference to a sibling is not an edge to itself; for a nominal declaration, what its entries reach: a struct's field types, an inductive's constructor payloads and a concept's parameters live only in the entry, and an item whose entry names another declaration depends on it as its body would.
     pub fn reaches(&self) -> BTreeSet<Global> {
         match self {
             Item::Def(definition) => definition.reaches(),
