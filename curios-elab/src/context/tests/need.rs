@@ -391,6 +391,30 @@ fn an_attempts_first_need_is_the_one_it_read_first() {
     assert_eq!(context.first_need(), None);
 }
 
+/// A report made in an attempt has a whole budget and takes nothing of the attempt's, which goes on with what it had left and says that a charge the report made was refused.
+#[test]
+fn a_report_leaves_the_attempt_the_budget_it_had() {
+    let mut context = context();
+    let step = |context: &mut Context| {
+        context
+            .spend(Cost::STEP)
+            .expect("a step is within the budget");
+        context.remaining_budget()
+    };
+    let whole = context.remaining_budget();
+    step(&mut context);
+    let left = step(&mut context);
+    assert!(left < whole);
+
+    let within = context.reporting(|context| context.remaining_budget());
+    assert_eq!([within, context.remaining_budget()], [whole, left]);
+    assert!(!context.is_spent());
+
+    context.reporting(|context| while context.spend(Cost::STEP).is_ok() {});
+    assert_eq!(context.remaining_budget(), left);
+    assert!(context.is_spent());
+}
+
 /// What a judgment unfolds is a read of its attempt, though a report made before it unfolded the same: an attempt that did not record it would stand once the definition moved.
 #[test]
 fn what_a_report_unfolded_first_is_a_read_of_the_judgment_after_it() {

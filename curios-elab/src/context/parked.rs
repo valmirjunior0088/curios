@@ -551,16 +551,14 @@ impl<'s> Context<'s> {
         answered
     }
 
-    /// Run `work`, a report's own judgment of the terms it shows, leaving the attempt under way as it found it: what `work` needs of a declaration that has not finished does not void the attempt, where what it needs of a kept declaration not yet published does ([`Needs::put_back`](super::Needs::put_back)), and what it asks of the declarations around it is no part of the attempt's trace. The budget is restored for it, as for a declaration's, and still says after it that a charge was refused before ([`Spend::recall`](super::Spend::recall)), so a report that asks a question this way inside its own is told of both.
+    /// Run `work`, a report's own judgment of the terms it shows, leaving the attempt under way as it found it: what `work` needs of a declaration that has not finished does not void the attempt, where what it needs of a kept declaration not yet published does ([`Needs::put_back`](super::Needs::put_back)), and what it asks of the declarations around it is no part of the attempt's trace. It has a budget of its own, as large as a declaration's ([`Context::aside_whole`]), so the attempt goes on with what it had left, and a charge refused in it is told as refused after it as well.
     ///
-    /// **Nothing `work` computed answers after it.** An answer remembered is a read the trace does not see again, so one `work` was the first to take would hide from the attempt's trace what the attempt reads by it. The budget restored emptied the tables as `work` began, so what is forgotten here is `work`'s alone.
+    /// **Nothing `work` computed answers after it.** An answer remembered is a read the trace does not see again, so one `work` was the first to take would hide from the attempt's trace what the attempt reads by it. The tables are emptied as `work` begins too, so `work` is answered by nothing the attempt computed.
     pub(crate) fn reporting<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
         let needed = self.underway.needs.take();
         let traced = self.typing.traced.set_aside();
-        let spent = self.is_spent();
-        self.restore_budget();
-        let result = work(self);
-        self.typing.spend.recall(spent);
+        self.typing.caches.begin_declaration();
+        let result = self.aside_whole(work);
         self.underway.needs.put_back(needed);
         self.typing.traced.put_back(traced);
         self.typing.caches.begin_declaration();

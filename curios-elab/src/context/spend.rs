@@ -70,7 +70,7 @@ impl Spend {
         }
     }
 
-    /// Count a charge refused, where `spent` says that one was by a budget this one stands for: one set aside from it, or its own before it was restored for a question asked inside a report.
+    /// Count a charge refused, where `spent` says that one was by a budget this one stands for: one set aside from it, or the one a guard's reading ran out of, where that is remembered and not made again.
     pub fn recall(&self, spent: bool) {
         self.refused.set(self.refused.get() || spent);
     }
