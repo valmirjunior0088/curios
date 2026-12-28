@@ -31,18 +31,18 @@ use {
     },
     curios_analysis::{
         Answered, Driver, HeldHeads, Judge, ReadsProofs, ReductionDriver, Reducts, RefinedWritten,
-        WeakHeadHost, answers, canonical_operands, case_target_indices, could_answer, force,
-        pinned_instance, reads_as_settled, reduce_folded, unfold_kept_call, unfold_rec_apply,
-        weak_head,
+        WeakHeadHost, answers, canonical_operands, case_target_indices, contracted, could_answer,
+        force, pinned_instance, reads_as_settled, reduce_folded, step_let, unfold_kept_call,
+        unfold_rec_apply, weak_head,
     },
     curios_common::recurse,
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
         Demand, Entry, Free, Func, FuncType, Global, Hearing, InductDecl, InductType, Intrinsic,
-        Member, Mention, Metavar, Operand, Polarity, Probe, Proj, Quality, RecursionAt,
+        Match, Member, Mention, Metavar, Operand, Polarity, Probe, Proj, Quality, RecursionAt,
         ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term,
         Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant,
-        accelerable, reduce_closed, universe_params, weak_head_value,
+        accelerable, project_literal, reduce_closed, universe_params, weak_head_value,
     },
     curios_surface::{
         IntrinsicForm, IntrinsicOperand, Spellable, Spelling, intrinsic_form, intrinsic_global,
@@ -1484,18 +1484,58 @@ pub fn normalize_whole(context: &mut Context, term: Term) -> Result<Term, Reduce
     normalize_known(context, &mut Known::folding(false), term)
 }
 
-/// `term` with each part that names `name` reduced as [`normalize_whole`] reduces one, and every other part as it is written: what is left of the name once what computes it away has run.
+/// `term` with each part that names `name` reduced as [`normalize_whole`] reduces one, and every other part as it is written: what is left of the name once what computes it away has run. Where `first` is asked, a part whose head loses the name on the way is the first form it takes without it ([`first_past`]).
 pub fn normalize_past(
     context: &mut Context,
     term: Term,
     name: &Mention,
+    first: bool,
 ) -> Result<Term, ReduceError> {
     let mut known = Known {
         past: Some(*name),
+        first,
         ..Known::folding(false)
     };
 
     normalize_known(context, &mut known, term)
+}
+
+/// The first form `term` takes on the way to its head that does not name `name`, with everything beneath it as it is written, or `None` where it stops before one.
+///
+/// **Reduced no further, since further may leave what an arm says.** `both(pred(n + 1), j).0` is `pred(n + 1)` a step before it is `n`, and under an arm that takes `n + 1` for `j + 1` the first is `j` and the second is not.
+///
+/// **Along the head alone**: what a `match` or a projection takes apart is reduced, and a `match` that stays stuck is left to the call it stands for. No guard is asked of a form on the way, so this is for a term whose value will not do.
+fn first_past(
+    context: &mut Context,
+    term: &Term,
+    name: &Mention,
+) -> Result<Option<Term>, ReduceError> {
+    let mut term = term.clone();
+    while term.mentions_name(name) {
+        context.spend(Cost::STEP)?;
+        let next = match &*term {
+            Subterm::Apply(apply) => unfold_rec_apply(context, apply.clone())?,
+            Subterm::Let(let_) => Some(step_let(context, let_.clone())?),
+            Subterm::Proj(Proj { head, field }) => {
+                project_literal(field, reduce_forced(context, head.clone())?).ok()
+            }
+            // One that states its instance may be decided without its scrutinee, which is reduction's to say.
+            Subterm::Match(Match { head, goal, cases }) if cases.stated().is_none() => {
+                contracted(&Term::from(Subterm::Match(Match {
+                    head: reduce_forced(context, head.clone())?,
+                    goal: goal.clone(),
+                    cases: cases.clone(),
+                })))
+            }
+            _ => None,
+        };
+        let Some(next) = next else {
+            return Ok(None);
+        };
+        term = next;
+    }
+
+    Ok(Some(term))
 }
 
 /// What one normalization holds as it walks.
@@ -1508,6 +1548,8 @@ struct Known {
     writes: Option<fn(&mut Context<'_>, &Term) -> bool>,
     /// The name whose parts alone are reduced ([`normalize_past`]), where one is.
     past: Option<Mention>,
+    /// Whether such a part is the first form its head takes without the name, where it takes one ([`first_past`]).
+    first: bool,
 }
 
 impl Known {
@@ -1517,6 +1559,7 @@ impl Known {
             folds,
             writes: None,
             past: None,
+            first: false,
         }
     }
 }
@@ -1560,7 +1603,15 @@ fn normalize_level(
 ) -> Result<Term, ReduceError> {
     let reduced = match known.writes {
         Some(_) => reduce_by_name(context, term.clone())?,
-        None => reduce_forced(context, term.clone())?,
+        None => {
+            if known.first
+                && let Some(name) = known.past
+                && let Some(past) = first_past(context, &term, &name)?
+            {
+                return Ok(past);
+            }
+            reduce_forced(context, term.clone())?
+        }
     };
     if known.folds && stalled_unfolding(&term, &reduced) {
         return normalize_arguments(context, known, term);

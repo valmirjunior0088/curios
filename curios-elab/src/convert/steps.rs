@@ -151,7 +151,9 @@ impl Convert {
             for (this, that) in at_steps(&these, &those, steps) {
                 let mark = context.solution_mark();
                 let committed = context.solutions_committed();
-                let arguments = forms_agree(context, &problem.binders, &problem.pairs, this, that);
+                let arguments = context.proposing(|context| {
+                    forms_agree(context, &problem.binders, &problem.pairs, this, that)
+                });
                 let solved = context.solutions_committed() != committed;
                 let learned = match arguments {
                     Ok(Arguments::Agree | Arguments::AgreePastSlot) if solved => {

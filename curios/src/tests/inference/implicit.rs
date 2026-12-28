@@ -602,29 +602,64 @@ fn a_candidate_rejected_where_its_implicit_was_born_is_reported_as_one() {
 #[test]
 fn an_implicit_solves_to_what_a_type_comes_to_past_a_binder() {
     let source = |answer: &str, parameters: &str, handed: &str| {
+        let (given, handing) = match parameters {
+            "" => ("", ""),
+            _ => ("n: Nat, ", "n, "),
+        };
         fill!(
             r#"
             use /std/{Nat, Bool, List, print}
 
             let K(k: Nat) -> Type => Nat;
             let F(k: Nat) -> Type => match k | 0 => Nat | _ => Bool end;
-            let give(k: Nat) -> List(${answer}) => [];
+            let flag: Bool = true;
+            let D(k: Nat) -> Type => match flag | true => Nat | false => Bool end;
+            let G(m: Nat, k: Nat) -> Type => match m | 0 => Nat | _ => Bool end;
+            let give(${given}k: Nat) -> List(${answer}) => [];
             let open(@A: Type, body: (k: Nat) -> A) -> A => body(0);
-            let entry(${parameters}) -> Nat => List/length(open((k) => give(k)));
+            let entry(${parameters}) -> Nat => List/length(open((k) => give(${handing}k)));
 
             print(Nat/to_str(entry(${handed})))
             "#,
             answer,
             parameters,
-            handed
+            handed,
+            given,
+            handing
         )
     };
 
     for [parameters, handed] in [["", ""], ["n: Nat", "1"]] {
-        for answer in ["K(k)", "Nat"] {
+        for answer in ["K(k)", "D(k)", "G(0, k)", "Nat"] {
             assert_eq!(run(&source(answer, parameters, handed)), b"0", "{answer}");
         }
         let refused = error(&source("F(k)", parameters, handed));
         assert!(refused.contains("binder out of scope"), "{refused}");
     }
+    // A body that stands on another value alone names the binder no more once it is opened, though it computes to no type yet.
+    assert_eq!(run(&source("G(n, k)", "n: Nat", "1")), b"0");
+}
+
+/// What a type comes to past a binder is told as its value, and never as the body that comes to it: `Cell(k)` is `Nat` for every `k`, by a `match` on another name.
+#[test]
+fn an_implicit_solved_past_a_binder_is_told_as_the_value_it_comes_to() {
+    let report = typecheck(
+        r#"
+        use /std/{Nat, Bool, Str, List}
+
+        let wide: Bool = true;
+        let Cell(k: Nat) -> Type => match wide | true => Nat | false => Str end;
+        let give(k: Nat) -> List(Cell(k)) => [];
+        let open(@A: Type, body: (k: Nat) -> A) -> A => body(0);
+        let r: ? = open((k) => give(k));
+
+        /std/print("ok")
+        "#,
+    )
+    .expect_err("a program with a written goal never compiles");
+
+    assert!(
+        report.contains("`List(Nat)`") && !report.contains("match wide"),
+        "{report}"
+    );
 }

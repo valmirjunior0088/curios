@@ -3,7 +3,7 @@
 use {
     super::{Conversion, Converted},
     curios_common::Keyed,
-    std::collections::HashMap,
+    std::{collections::HashMap, mem},
 };
 
 /// What a completing term seeks of a conversion it awaits, asked again with spines held ([`Context::holding_spines`](crate::Context::holding_spines)).
@@ -23,6 +23,8 @@ pub enum Sought {
 #[derive(Debug)]
 pub struct HeldSpines {
     sought: Sought,
+    /// Whether what is solved now is a step's proposal ([`HeldSpines::proposes`]).
+    proposes: bool,
     /// The pairs of arguments that did not agree, each spelled with what was solved as it was asked, beside where that answer stands.
     disagreed: HashMap<Keyed<Conversion>, Converted>,
 }
@@ -31,8 +33,19 @@ impl HeldSpines {
     pub fn new(sought: Sought) -> Self {
         Self {
             sought,
+            proposes: false,
             disagreed: HashMap::new(),
         }
+    }
+
+    /// Whether the arguments of two calls are being compared for what they propose: the calls are asked again with it taken, and it is withdrawn where they are refused.
+    pub fn proposes(&self) -> bool {
+        self.proposes
+    }
+
+    /// Begin or end a proposal, answering what stood before.
+    pub fn set_proposes(&mut self, proposes: bool) -> bool {
+        mem::replace(&mut self.proposes, proposes)
     }
 
     pub fn sought(&self) -> Sought {

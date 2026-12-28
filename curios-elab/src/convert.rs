@@ -810,7 +810,11 @@ fn by_value(context: &Context, metavar: &Metavar, mut candidate: Term) -> Term {
     }
 }
 
-/// `candidate` past `name`, which the scope it would be solved in does not hold: each part that names it read as what it comes to where the metavariable was born, under the frames `born`, so `List(K(k))` is `List(Nat)` where `K` answers `Nat` whatever it is handed. `None` where a part names it still, and it is then the name that leaves its scope.
+/// `candidate` past `name`, which the scope it would be solved in does not hold: each part that names it read as what it comes to where the metavariable was born, under the frames `born`, so `List(K(k))` is `List(Nat)` where `K` answers `Nat` whatever it is handed. Where that names it still, or is not what the arms here say ([`stands_here`]), each part is read as the first form it takes without the name. `None` where neither will do, and it is then the name that leaves its scope.
+///
+/// **The value first**: it is the smallest, and what a guard in force there answers, which the first form is opened past.
+///
+/// **What the arms deny is proposed, and last.** Where the side is an argument a step compares ([`Convert::agree_at_a_step`]), the two calls are asked again with what it is solved to, where the arms stand. A definition may drop the part an arm denies, as a type computed from one half of a pair does, and the calls are then one though their arguments are not. So where neither reading is what the arms say, the value is handed over for the calls to judge; where one is, it is that one, since a definition that reads the part holds the calls apart at the other.
 ///
 /// Asked only of a candidate the scope check would refuse, so every other solution stays the term the problem writes, and this one keeps as written each part that does not name it.
 fn past_name(
@@ -819,13 +823,39 @@ fn past_name(
     candidate: &Term,
     name: &Mention,
 ) -> Result<Option<Term>, ReduceError> {
-    let read = context
-        .at_birth(born, |context| {
-            normalize_past(context, candidate.clone(), name)
-        })
-        .probed()?;
+    let mut proposed = None;
+    for first in [false, true] {
+        let read = context
+            .at_birth(born, |context| {
+                normalize_past(context, candidate.clone(), name, first)
+            })
+            .probed()?;
+        let Some(read) = read.filter(|read| !read.mentions_name(name)) else {
+            continue;
+        };
+        if stands_here(context, born, candidate, &read)? {
+            return Ok(Some(read));
+        }
+        if context.proposes() {
+            proposed = proposed.or(Some(read));
+        }
+    }
 
-    Ok(read.filter(|read| !read.mentions_name(name)))
+    Ok(proposed)
+}
+
+/// Whether `read`, what `side` comes to where a metavariable was born under the frames `born`, is one with it where its problem stands, nothing committed by asking. An arm around the problem may key an operator or a recursion's call that computes there to another spelling, `n` for what the arm says is `j`. Asked only where the two places read other refinements; a pair an open level stands between is let through.
+fn stands_here(
+    context: &mut Context,
+    born: &HeldFrames,
+    side: &Term,
+    read: &Term,
+) -> Result<bool, ReduceError> {
+    if context.reads_the_refinements_of(born) {
+        return Ok(true);
+    }
+
+    Ok(found_uncommitted(context, &Pairs::default(), read, side)? != ClassFound::Apart)
 }
 
 /// What a reading of two sides as two applications of one global definition came to.
@@ -3126,8 +3156,28 @@ impl Convert {
 
         let solved = match revalidated {
             Revalidated::Fits(rebuilt) => {
+                // The check writes a match on a value whose case it reads as that case's arm, `match n + 1 | 0 => 0 | p + 1 => p end` as `n`, which an arm around the problem may not say it is: under one that takes `n + 1` for `j + 1` the match is `j`. The candidate is then committed as it was checked.
+                let stands = match rebuilt == inverted {
+                    true => Ok(true),
+                    false => {
+                        let binders = telescope.iter().map(|(name, _)| name).collect::<Vec<_>>();
+                        let entries = metavar.spine.iter().collect::<Vec<_>>();
+                        let read = rebuilt.capture(&binders).instantiate(&entries);
+
+                        stands_here(context, &born, t, &read)
+                    }
+                };
+                let solution = match stands {
+                    Ok(true) => rebuilt,
+                    Ok(false) => inverted,
+                    Err(spent) => {
+                        context.rollback_solutions(mark);
+                        context.end_solutions(mark);
+                        return Err(spent);
+                    }
+                };
                 context.end_solutions(mark);
-                context.solve_metavar(id, rebuilt);
+                context.solve_metavar(id, solution);
                 self.progress = true;
                 return Ok(Candidacy::solved());
             }
@@ -3637,7 +3687,7 @@ impl Convert {
     ///
     /// **The rigid side as written, wherever reduction changed it and that spelling passes every check.** The problem says the metavariable is that term, so it is a solution whatever refinements stand, and it keeps what reduction unfolded: a call rather than what it computes, a projection off a local definition rather than off what the definition computes, a dictionary by its name rather than its methods. That is what a report shows of the solution, what re-validation elaborates again and what the certifier receives. A raw side headed by a solved metavariable spells what that one was solved to: an implicit another call hands on, as `Eq/sym` does each side of the equation it turns, holds the name its reduct no longer shows.
     ///
-    /// **Otherwise the reduct, under the birth's refinements** — a written side out of scope where the metavariable was born, or one that does not re-check there. The drain reduces problems under the live frame, where the refinements of the arm the problem sits in apply — sound for discharging a problem, but not for committing a solution: a metavariable must not be pinned to a value that holds only inside an arm it was not born in (`?k := 0` because the nil arm refined `n := 0`). Where the refinements in view are its birth's — the metavariable solved in the arm it was born in — the reduct is committed as reduced; otherwise the original rigid term is re-reduced under its birth's alone and solved against that spelling. Refinements only ever *add* reductions, so a solution found this way still discharges the problem as it stands. A problem whose verdict changes at the birth's refinements is the other refinements' doing — nothing is globally forced, so it postpones rather than failing or committing.
+    /// **Otherwise the reduct, under the birth's refinements** — a written side out of scope where the metavariable was born, or one that does not re-check there. The drain reduces problems under the live frame, where the refinements of the arm the problem sits in apply — sound for discharging a problem, but not for committing a solution: a metavariable must not be pinned to a value that holds only inside an arm it was not born in (`?k := 0` because the nil arm refined `n := 0`). Where the refinements in view are its birth's — the metavariable solved in the arm it was born in — the reduct is committed as reduced; otherwise the original rigid term is re-reduced under its birth's alone and solved against that spelling. That spelling is committed only where it is one with the side as the arms here read it ([`stands_here`]): an arm keys an operator or a recursion's call to a spelling of its own, which the same term computes past at the birth. A problem whose verdict changes at the birth's refinements is the other refinements' doing — nothing is globally forced, so it postpones rather than failing or committing.
     fn solve_at_birth(
         &mut self,
         context: &mut Context,
@@ -3689,6 +3739,14 @@ impl Convert {
         // The spelling at birth is itself flexible — only the other refinements made the side look rigid. Undecided.
         if as_metavar(&at_birth).is_some() {
             return Ok(Solved::Postponed);
+        }
+
+        // What it comes to there may be another term than the arms here say it is. The problem waits for another to solve it, and once none can, the name its written side would carry out is what is told. A step's proposal is handed over all the same, the two calls being asked again with it ([`past_name`]).
+        if !context.proposes() && !stands_here(context, &birth, rigid, &at_birth)? {
+            return Ok(match self.telling && self.escaping.is_some() {
+                true => Solved::Failed,
+                false => Solved::Postponed,
+            });
         }
 
         Ok(

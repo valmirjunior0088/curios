@@ -427,6 +427,24 @@ impl<'s> Context<'s> {
         self.with_spines(Some(HeldSpines::new(sought)), work)
     }
 
+    /// Run `work`, the arguments of two calls compared at a step of the question that holds spines, for what they propose ([`HeldSpines::proposes`](super::HeldSpines::proposes)).
+    pub(crate) fn proposing<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
+        let before = self.underway.attempt.solutions.set_proposes(true);
+        let result = work(self);
+        self.underway.attempt.solutions.set_proposes(before);
+
+        result
+    }
+
+    /// Whether what conversion solves now is a step's proposal, which the two calls are asked again with ([`Context::proposing`]).
+    pub(crate) fn proposes(&self) -> bool {
+        self.underway
+            .attempt
+            .solutions
+            .held_spines()
+            .is_some_and(HeldSpines::proposes)
+    }
+
     /// Run `work`, a comparison made inside a question that holds spines, with none held: as any pair is compared where it is first met.
     pub(crate) fn releasing_spines<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
         self.with_spines(None, work)

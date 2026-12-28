@@ -1565,6 +1565,14 @@ impl Solutions {
         self.holding.as_ref()
     }
 
+    /// Begin or end a step's proposal in the question asked with spines held, answering what stood before: [`Context::proposing`](crate::Context::proposing)'s bracket.
+    pub fn set_proposes(&mut self, proposes: bool) -> bool {
+        self.holding
+            .as_mut()
+            .expect("a step is taken inside a question that holds spines")
+            .set_proposes(proposes)
+    }
+
     /// Remember, for the question asked with spines held, that `conversion` did not agree.
     pub fn note_disagreement(&mut self, conversion: Keyed<Conversion>, converted: Converted) {
         self.holding
