@@ -156,7 +156,7 @@ fn rejects_an_unsolved_metavariable() {
 
     let result = zonk(&context, &Term::hole(0));
 
-    assert!(result.is_err());
+    assert!(matches!(result, Err(Error::CannotInfer)));
 }
 
 #[test]

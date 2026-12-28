@@ -181,7 +181,11 @@ fn a_let_on_an_underscore_opens_a_programs_final_term() {
             "{source}"
         );
     }
-    assert!("pub let _ : Nat = 1; 2".parse::<Entrypoint>().is_err());
+    let report = "pub let _ : Nat = 1; 2"
+        .parse::<Entrypoint>()
+        .unwrap_err()
+        .format();
+    assert!(report.contains("`_` is no definition's name"), "{report}");
 }
 
 // A parenthesized number is a term where no arrow follows it, which the held refusal of a lambda's parameter leaves alone.
@@ -275,7 +279,11 @@ fn record_is_an_identifier_and_legacy_declarations_are_not_grammar() {
     "let record : Type = Type; record"
         .parse::<Entrypoint>()
         .expect("record should be an ordinary identifier");
-    assert!("record R : Type { Type } r".parse::<Entrypoint>().is_err());
+    let report = "record R : Type { Type } r"
+        .parse::<Entrypoint>()
+        .unwrap_err()
+        .format();
+    assert!(report.contains("two terms stand side by side"), "{report}");
 }
 
 #[test]
@@ -301,11 +309,11 @@ fn a_letter_the_pinned_database_adds_names_a_binding() {
 #[test]
 fn a_test_takes_no_pub_and_stays_a_contextual_word() {
     // The name is a report line, not an export.
-    assert!(
-        "pub test t => Test/assert(true);"
-            .parse::<Module>()
-            .is_err()
-    );
+    let report = "pub test t => Test/assert(true);"
+        .parse::<Module>()
+        .unwrap_err()
+        .format();
+    assert!(report.contains("a test is never `pub`"), "{report}");
     // `test` stays a contextual word everywhere else.
     assert!("let test : Type = Type;".parse::<Module>().is_ok());
     assert!("test(1)".parse::<Entrypoint>().is_ok());

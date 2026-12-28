@@ -61,7 +61,10 @@ fn a_weak_equation_the_store_refuses_is_dropped() {
             UniverseConstraintOrigin::Converted,
         )
         .unwrap();
-    assert!(solver.finalize([u], [], []).is_err());
+    assert!(matches!(
+        solver.finalize([u], [], []),
+        Err(UniverseError::Inconsistency { .. })
+    ));
 }
 
 // The batch is refused by one pair, and the others are still joined: retaken one at a time, `v = w` holds beside the dropped `u = 0`, which is the one pair the join says it dropped.

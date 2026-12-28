@@ -54,8 +54,11 @@ fn field_lists_admit_a_trailing_comma() {
         "(x,)".parse::<Term>().unwrap().as_subterm(),
         Subterm::Tuple(_)
     ));
-    assert!("{ , }".parse::<Term>().is_err());
-    assert!("(a,,)".parse::<Term>().is_err());
+    for (source, closer) in [("{ , }", "}"), ("(a,,)", ")")] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        let told = format!("obtained: `,`\n│  expected: `{closer}`");
+        assert!(report.contains(&told), "{report}");
+    }
 }
 
 // Every comma-separated list admits one optional trailing comma: the trailed spelling parses to exactly the tree of the untrailed spelling. One pair per list-owning production.
@@ -157,10 +160,16 @@ fn trailing_comma_accepted_in_top_level_comma_lists() {
 // A separator alone is not a list: the trailing comma is admitted only after at least one item, and a lone comma still fails.
 #[test]
 fn lone_comma_is_not_an_empty_list() {
-    assert!("f(,)".parse::<Term>().is_err());
-    assert!("[,]".parse::<Term>().is_err());
-    assert!("(,) => x".parse::<Term>().is_err());
-    assert!("use /std/{,}".parse::<Module>().is_err());
+    for (refused, closer) in [
+        ("f(,)".parse::<Term>().map(drop), ")"),
+        ("[,]".parse::<Term>().map(drop), "]"),
+        ("(,) => x".parse::<Term>().map(drop), ")"),
+        ("use /std/{,}".parse::<Module>().map(drop), "}"),
+    ] {
+        let report = refused.unwrap_err().format();
+        let told = format!("obtained: `,`\n│  expected: `{closer}`");
+        assert!(report.contains(&told), "{report}");
+    }
 }
 
 #[test]
@@ -207,7 +216,11 @@ fn a_programs_final_term_keeps_its_comments_with_its_items() {
 /// A parse refused after a comment hands back nothing, and the next parse keeps its own comments alone.
 #[test]
 fn a_refused_parse_leaves_no_comment_for_the_next() {
-    assert!("-- before\nlet".parse::<Module>().is_err());
+    let report = "-- before\nlet".parse::<Module>().unwrap_err().format();
+    assert!(
+        report.contains("obtained: the end of the file\n│  expected: an identifier"),
+        "{report}"
+    );
 
     assert_eq!(comments_of("let x : Nat = 5;"), Vec::<String>::new());
 }

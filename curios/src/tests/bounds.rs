@@ -2171,13 +2171,15 @@ fn a_certificate_corrupted_by_one_weight_is_refused_by_both_checkers() {
     assert_eq!(checked(&dump), (Ok(()), Ok(())), "{dump}");
     for weight in [15, 17] {
         let (certifier, elaborator) = checked(&weighed(&dump, weight));
+        let certifier = certifier.expect_err("the certifier took a wrong certificate");
         assert!(
-            certifier.is_err(),
-            "the certifier took a certificate weighed by {weight}"
+            certifier.contains("refused: `/byte`"),
+            "{weight}: {certifier}"
         );
+        let elaborator = elaborator.expect_err("the elaborator took a wrong certificate");
         assert!(
-            elaborator.is_err(),
-            "the elaborator took a certificate weighed by {weight}"
+            elaborator.contains("`true` and `false` differ"),
+            "{weight}: {elaborator}"
         );
     }
 }

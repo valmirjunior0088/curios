@@ -113,14 +113,18 @@ fn calls_at_a_definition_holding_its_level_close_each_at_its_twins_level() {
         "{parameters:?}"
     );
 
-    for control in [
-        "let apart_definitions(g: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x, g(V) + x) => Eq/refl();",
-        "let apart_functions(g: (Type) -> Nat, h: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x, h(U) + x) => Eq/refl();",
+    for (control, told) in [
+        (
+            "let apart_definitions(g: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x, g(V) + x) => Eq/refl();",
+            "`Type` and `(Type) -> Type` differ",
+        ),
+        (
+            "let apart_functions(g: (Type) -> Nat, h: (Type) -> Nat, x: Nat) -> Eq()(g(U) + x, h(U) + x) => Eq/refl();",
+            "`g` and `h` differ",
+        ),
     ] {
-        assert!(
-            typecheck_within(DEFAULT_BUDGET, &fill!(OVER_U, control)).is_err(),
-            "`{control}` is accepted"
-        );
+        let refusal = typecheck_within(DEFAULT_BUDGET, &fill!(OVER_U, control)).expect_err(control);
+        assert!(refusal.contains(told), "{refusal}");
     }
 }
 
@@ -154,9 +158,10 @@ fn two_calls_whose_heads_differ_in_a_sort_are_apart_a_lambda_against_a_proof() {
         fill!("Eq()(${lambda}, ${proof})", lambda, proof),
         fill!("Eq()(${lambda} + y, ${proof} + y)", lambda, proof),
     ] {
+        let refusal = typecheck_within(DEFAULT_BUDGET, &program(claim.clone())).expect_err(&claim);
         assert!(
-            typecheck_within(DEFAULT_BUDGET, &program(claim.clone())).is_err(),
-            "`{claim}` is accepted"
+            refusal.contains("`k((A, a) => a, n)` and `k(p, n)` differ"),
+            "{refusal}"
         );
     }
 }

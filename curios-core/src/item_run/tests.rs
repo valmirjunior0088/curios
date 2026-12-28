@@ -130,5 +130,8 @@ fn members_read_alone_are_the_items_the_run_holds() {
         ItemRun::members(&run, &[2, 0]).expect("the run holds both"),
         vec![items[2].clone(), items[0].clone()]
     );
-    assert!(ItemRun::members(&run, &[3]).is_err());
+    assert_eq!(
+        ItemRun::members(&run, &[3]),
+        Err("a run holds no member 3".into())
+    );
 }

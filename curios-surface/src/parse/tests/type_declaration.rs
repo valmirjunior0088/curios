@@ -142,7 +142,14 @@ fn representation_pub_is_declaration_local() {
     "pub concept C : pub Type {} c"
         .parse::<Entrypoint>()
         .expect("a concept takes a representation sort");
-    assert!("let x : pub Type = Type; x".parse::<Entrypoint>().is_err());
+    let report = "let x : pub Type = Type; x"
+        .parse::<Entrypoint>()
+        .unwrap_err()
+        .format();
+    assert!(
+        report.contains("`pub` begins a declaration, not a term"),
+        "{report}"
+    );
 }
 
 #[test]

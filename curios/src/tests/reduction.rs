@@ -85,9 +85,11 @@ fn spine_naming_a_local(levels: usize, missing: usize) -> String {
 /// Each partial application of a spine has its sort read, and the type left at each names the declaration's local, which the reading opens: what one reading learns of the levels beneath is what the next asks, so the spine is read in looks that grow with it rather than with its square.
 #[test]
 fn a_spine_whose_types_name_a_local_has_its_sorts_read_once() {
+    let refusal = typecheck_within(DEFAULT_BUDGET, &spine_naming_a_local(8, 1))
+        .expect_err("a spine short of one proof is refused");
     assert!(
-        typecheck_within(DEFAULT_BUDGET, &spine_naming_a_local(8, 1)).is_err(),
-        "a spine short of one proof is refused"
+        refusal.contains("inferred: `Imp(Cells/cell(7, Cells/empty()), Holds(x == x))`"),
+        "{refusal}"
     );
     let (short, ..) = declaration_cost(&spine_naming_a_local(64, 0));
     let (long, ..) = declaration_cost(&spine_naming_a_local(128, 0));
@@ -168,9 +170,11 @@ fn literal_counted(length: usize, claimed: usize) -> String {
 /// Each rest a match peels off a literal is a window of the literal's items, and a literal of numerals is its own reduct, so neither checker copies or reduces again what a peel leaves: a count costs looks that grow with the literal rather than with its square.
 #[test]
 fn a_list_literal_is_taken_apart_in_looks_that_grow_with_it() {
+    let refusal = typecheck_within(DEFAULT_BUDGET, &literal_counted(8, 9))
+        .expect_err("a count one too many is refused");
     assert!(
-        typecheck_within(DEFAULT_BUDGET, &literal_counted(8, 9)).is_err(),
-        "a count one too many is refused"
+        refusal.contains("expected: `Holds(count([0, 1, 2, 3, 4, 5, 6, 7]) == 9)`"),
+        "{refusal}"
     );
     let (elaborator_short, certifier_short) = declaration_cost(&literal_counted(256, 256));
     let (elaborator_long, certifier_long) = declaration_cost(&literal_counted(512, 512));
@@ -206,9 +210,11 @@ fn a_list_literal_with_an_item_to_reduce_is_reduced() {
         typecheck_within(DEFAULT_BUDGET, &claim(held))
             .unwrap_or_else(|error| panic!("`{held}` holds: {error}"));
     }
+    let refusal = typecheck_within(DEFAULT_BUDGET, &claim("[1 + 1, 3] == [2, 4]"))
+        .expect_err("a literal is not equal to one it differs from in an item");
     assert!(
-        typecheck_within(DEFAULT_BUDGET, &claim("[1 + 1, 3] == [2, 4]")).is_err(),
-        "a literal is not equal to one it differs from in an item"
+        refusal.contains("expected: `Holds([1 + 1, 3] == [2, 4])`"),
+        "{refusal}"
     );
 }
 
@@ -261,9 +267,11 @@ fn bounded(facts: Facts, count: usize, stronger: u32) -> String {
 #[test]
 fn a_bound_from_a_chain_or_a_fan_of_facts_is_checked_in_their_number() {
     for facts in [Facts::Chain, Facts::Fan] {
+        let refusal = typecheck_within(DEFAULT_BUDGET, &bounded(facts, 4, 1))
+            .expect_err("facts prove no bound past what they give");
         assert!(
-            typecheck_within(DEFAULT_BUDGET, &bounded(facts, 4, 1)).is_err(),
-            "a {facts:?} of facts proves no bound past what they give"
+            refusal.contains("it does not follow from the facts in scope"),
+            "{facts:?}: {refusal}"
         );
         let costs = [2, 4, 8, 16].map(|count| declaration_cost(&bounded(facts, count, 0)));
         let [
@@ -328,14 +336,13 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
         after_units, alone_units,
         "the elaborator spends the same on `_b`"
     );
-    assert!(
-        elaborated(&alone, alone_units - 1).is_err(),
-        "one unit short, the elaborator refuses `_b` alone"
-    );
-    assert!(
-        elaborated(&after, alone_units - 1).is_err(),
-        "and after `_a`"
-    );
+    for (source, place) in [(&alone, "alone"), (&after, "after `_a`")] {
+        let refusal = elaborated(source, alone_units - 1)
+            .map(drop)
+            .expect_err(place)
+            .to_string();
+        assert!(refusal.contains("budget spent"), "{place}: {refusal}");
+    }
 
     let certified = |module: &curios_core::Program, budget: u64| {
         let (verdicts, heaviest) = heaviest_within(CERTIFIER, || {

@@ -57,7 +57,8 @@ let _other(n: Nat) -> Nat => n;
     assert!(cache.kept.borrow().is_some(), "the accepted unit was kept");
     let Checked { entry, verdict } = checked_through(&refused, &cache);
 
-    assert!(verdict.is_err(), "`_other` is refused");
+    let refusal = verdict.expect_err("`_other` is refused").to_string();
+    assert!(refusal.contains("type mismatch"), "{refusal}");
     assert_eq!(
         entry
             .lints
@@ -158,7 +159,8 @@ let _bad: Nat = \"s\";
 ";
     let Checked { entry, verdict } = checked_through(source, &Keeping::default());
 
-    assert!(verdict.is_err(), "`_bad` is refused");
+    let refusal = verdict.expect_err("`_bad` is refused").to_string();
+    assert!(refusal.contains("type mismatch"), "{refusal}");
     assert_eq!(
         entry
             .lints

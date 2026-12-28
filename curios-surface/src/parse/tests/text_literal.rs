@@ -203,18 +203,20 @@ fn a_backslash_u_without_a_brace_still_stands_for_itself() {
 #[test]
 fn a_malformed_braced_escape_is_refused() {
     // Once `\u{` is read the form is committed: an empty brace, a non-hex digit, a surrogate, a value past the last scalar, a seventh digit, or a missing brace is the diagnosis rather than a fallback, in a string and in a character alike.
-    for source in [
-        "\"\\u{}\"",
-        "\"\\u{zz}\"",
-        "\"\\u{D800}\"",
-        "\"\\u{110000}\"",
-        "\"\\u{0000041}\"",
-        "\"\\u{41\"",
-        "'\\u{}'",
-        "'\\u{D800}'",
-        "'\\u{41'",
+    let (digits, scalar) = ("takes one to six hex digits", "names no Unicode scalar");
+    for (source, told) in [
+        ("\"\\u{}\"", digits),
+        ("\"\\u{zz}\"", digits),
+        ("\"\\u{D800}\"", scalar),
+        ("\"\\u{110000}\"", scalar),
+        ("\"\\u{0000041}\"", digits),
+        ("\"\\u{41\"", "expected: `}`"),
+        ("'\\u{}'", digits),
+        ("'\\u{D800}'", scalar),
+        ("'\\u{41'", "expected: `}`"),
     ] {
-        assert!(source.parse::<Term>().is_err(), "{source}");
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(report.contains(told), "{report}");
     }
     // The fault is named: a digit count, or a value that is no scalar — a reader told to write one to six digits when they wrote four would only count them again.
     let report = "'\\u{D800}'".parse::<Term>().unwrap_err().format();
@@ -241,12 +243,20 @@ fn an_unrecognized_character_escape_is_refused_by_name() {
 
 #[test]
 fn char_literal_multi_char_is_error() {
-    assert!("'ab'".parse::<Term>().is_err());
+    let report = "'ab'".parse::<Term>().unwrap_err().format();
+    assert!(
+        report.contains("a character literal holds one character"),
+        "{report}"
+    );
 }
 
 #[test]
 fn char_literal_empty_is_error() {
-    assert!("''".parse::<Term>().is_err());
+    let report = "''".parse::<Term>().unwrap_err().format();
+    assert!(
+        report.contains("obtained: `'`\n│  expected: `\\`"),
+        "{report}"
+    );
 }
 
 fn block(value: &str) -> Term {

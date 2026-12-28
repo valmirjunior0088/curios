@@ -285,7 +285,11 @@ fn empty_array_postpones_until_a_sibling_pins_its_element_type() {
         /std/Io/pure(())
     "#;
 
-    assert!(typecheck(unpinned).is_err());
+    let refusal = typecheck(unpinned).unwrap_err();
+    assert!(
+        refusal.contains("the type of this expression cannot be inferred"),
+        "{refusal}"
+    );
 }
 
 #[test]

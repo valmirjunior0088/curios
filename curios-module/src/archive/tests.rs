@@ -13,6 +13,10 @@ fn stored_entries_whose_keys_do_not_rise_are_refused() {
         read(vec![(1, "a"), (2, "b")]),
         Ok(HashMap::from([(1, "a"), (2, "b")]))
     );
-    assert!(read(vec![(1, "a"), (1, "b")]).is_err());
-    assert!(read(vec![(2, "b"), (1, "a")]).is_err());
+    for entries in [vec![(1, "a"), (1, "b")], vec![(2, "b"), (1, "a")]] {
+        assert_eq!(
+            read(entries).err().as_deref(),
+            Some("a stored map names a key that does not rise past the one before it")
+        );
+    }
 }

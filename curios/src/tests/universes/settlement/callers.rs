@@ -495,7 +495,11 @@ fn a_definition_typed_by_a_name_for_a_function_type_is_applied_as_the_arrow_is()
     // The proof is of the two uses' values, and `Nat` is not what `next` answers of it.
     let next = "pub let next: Family = (A) => {A, Nat};
         pub let refused(p: (T: Type, Eq()(T, next(Nat))) -> Nat) -> Nat => p(Nat, Eq/refl());";
-    assert!(typecheck(&program(next, "id", "Eq/refl()")).is_err());
+    let refusal = typecheck(&program(next, "id", "Eq/refl()")).unwrap_err();
+    assert!(
+        refusal.contains("`Nat` and `{Nat, Nat}` differ"),
+        "{refusal}"
+    );
 }
 
 // **A recursion and a function that answers a record are counted alike.** Each is declared at a name for its function type, and holds none of its levels there, as at the arrow written out.

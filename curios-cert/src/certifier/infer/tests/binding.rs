@@ -158,7 +158,10 @@ fn a_guard_read_through_a_let_answers_a_split_inside_its_arm_and_nothing_after_i
 
     assert!(infer(&mut certifier(), &forged("0")).is_ok());
     let answered_after = fill!("(let z: ${claimed} = 3; 0)", claimed);
-    assert!(infer(&mut certifier(), &forged(&answered_after)).is_err());
+    assert!(matches!(
+        infer(&mut certifier(), &forged(&answered_after)),
+        Err(Error::Mismatch { inferred, .. }) if *inferred == term("#NatType")
+    ));
 }
 
 /// `/countdown`, descending from its argument, whose step at `pred` is `${step}`.

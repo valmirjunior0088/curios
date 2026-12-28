@@ -5,7 +5,11 @@ use {crate::parse::test_support::*, crate::*, curios_common::Plicity, curios_mod
 #[test]
 fn let_bang_is_no_longer_grammar() {
     // `!` sequences through the `Monad` concept with no `let ! = <bind>;` header, and `!` is not a binder identifier, so that form is a parse error rather than a `let`.
-    assert!("let ! = bind; body".parse::<Term>().is_err());
+    let report = "let ! = bind; body".parse::<Term>().unwrap_err().format();
+    assert!(
+        report.contains("obtained: `!`\n│  expected: an identifier"),
+        "{report}"
+    );
 }
 
 #[test]

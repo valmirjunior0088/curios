@@ -252,12 +252,12 @@ fn a_file_no_unit_declares_compiles_loose_inside_a_package() {
     assert!(units.is_empty(), "a file argument mounts nothing");
 
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
-    assert!(
-        Fold::new(&Judging::default(), &units, None)
-            .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
-            .is_err(),
-        "the package's library is not in a bare file's scope"
-    );
+    let refusal = Fold::new(&Judging::default(), &units, None)
+        .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
+        .map(drop)
+        .expect_err("the package's library is not in a bare file's scope")
+        .to_string();
+    assert!(refusal.contains("`/hello` names no module"), "{refusal}");
 }
 
 /// What a dependency shows is reached through it, whichever unit declares it: a package that depends on `mid` alone writes a path through the family `mid` re-exports of its own dependency, in a `use` it keeps and in one it exports, by a selector and by a glob. A unit it did not declare is refused by its own path, and where a `use` selects the unit itself, at the top level and in a module.

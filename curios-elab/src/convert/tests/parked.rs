@@ -109,7 +109,11 @@ fn parked_goals_without_their_refinement_mismatch() {
         );
     });
 
-    assert!(context.drain_parked().is_err());
+    let refused = context.drain_parked().unwrap_err().shown(&mut context);
+    assert!(
+        matches!(refused.raised(), Error::TypeMismatch { .. }),
+        "{refused:?}"
+    );
 }
 
 /// A goal conversion surrenders is retried under the binders it was posed under. Two eliminations of one scrutinee hand on, in their arm, a proof the arm binds: one through an elimination stuck on an unsolved metavariable, at a type the same metavariable decides, the other the arm's second proof. No type says what the pair is while the metavariable is unsolved, so it is surrendered as blocked; once it is solved the first side reduces to the arm's first proof, and the two are one by the proposition the arm's binders were opened at. Retried under no binder they are two labels nothing types, and stay apart — which is what the verdict would be, following whether the goal parked, were the binders kept anywhere but with the goal.
@@ -289,7 +293,11 @@ fn a_goal_parked_at_equal_resumes_at_equal() {
     );
     context.solve_metavar(MetavarId(0), Term::type_at(Level::constant(1)));
 
-    assert!(context.drain_parked().is_err());
+    let refused = context.drain_parked().unwrap_err().shown(&mut context);
+    assert!(
+        matches!(refused.raised(), Error::UniverseInconsistency { .. }),
+        "{refused:?}"
+    );
 }
 
 /// A literal beside a side a lookup types at another type is apart from it, except where a metavariable holds that side stuck: it may yet reduce to the literal, so the pair waits. `match ?0 | 0 => () | pred + 1 => () end` at `match c | false => Nat | true => {} end`, a type that stays stuck, is `()` once `?0` is solved. The control is the same elimination on a variable, which is apart from the literal outright.

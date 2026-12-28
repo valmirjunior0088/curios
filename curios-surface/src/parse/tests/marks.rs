@@ -413,7 +413,12 @@ fn a_held_place_is_written_under_a_mark_alone() {
         .collect::<Vec<_>>();
     assert_eq!(entries, [true, true, false]);
 
-    for refused in ["f(_, x)", "_", "(_)"] {
-        assert!(refused.parse::<Term>().is_err(), "{refused} parses");
+    for (source, told) in [
+        ("f(_, x)", "obtained: `_`\n│  expected: `)`"),
+        ("_", "obtained: `_`\n│  expected: a term"),
+        ("(_)", "obtained: the end of the file\n│  expected: `=>`"),
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(report.contains(told), "{report}");
     }
 }

@@ -101,12 +101,18 @@ fn stored_records_come_back_beside_their_names_and_digests() {
     assert_eq!(restored[1].1.digest(&named("a")), Ok(blobs[1].digest));
 
     let twice = [blobs[0].clone(), blobs[0].clone()];
-    assert!(ReadRecord::stored(&twice).is_err());
+    assert_eq!(
+        ReadRecord::stored(&twice).err().as_deref(),
+        Some("a run of records holds no member 0 to read")
+    );
     let alone = Blob {
         member: None,
         ..blobs[0].clone()
     };
-    assert!(ReadRecord::stored(&[alone]).is_err());
+    assert_eq!(
+        ReadRecord::stored(&[alone]).err().as_deref(),
+        Some("a task's record is stored as a member of a run")
+    );
 }
 
 /// A record a cabinet holds is asked whether it stands only where it was completed of the input looked for and its completion answers each read: one a read longer than its completion would have that read go unasked, and stand by the others.

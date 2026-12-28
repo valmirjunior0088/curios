@@ -4,7 +4,8 @@ use {
     crate::*,
     curios_common::{Qualifier, test_support::*},
     curios_core::{
-        Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, Quality, Sort, Term, Universes,
+        Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, Quality, ReduceError, Sort,
+        Term, Universes,
     },
 };
 
@@ -187,11 +188,13 @@ fn an_application_of_a_declaration_into_prop_is_a_proposition_unreduced() {
         Sort::prop_at(Level::zero()),
     );
     assert!(
-        sort_of(
-            &mut context,
-            &Term::apply(into_type.clone(), [unaffordable])
-        )
-        .is_err(),
+        matches!(
+            sort_of(
+                &mut context,
+                &Term::apply(into_type.clone(), [unaffordable])
+            ),
+            Err(ReduceError::Exhausted { .. })
+        ),
         "the argument was not run",
     );
 }

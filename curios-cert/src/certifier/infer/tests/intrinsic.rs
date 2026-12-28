@@ -133,12 +133,12 @@ fn a_free_monoid_carrier_must_match_its_scrutinee() {
 fn a_boolean_elimination_requires_a_boolean_scrutinee() {
     let mut certifier = certifier();
 
-    assert!(
+    assert_eq!(
         infer(
             &mut certifier,
             &term("#{goal = #NatType} match 0 | false => 1 | true => 2 end")
-        )
-        .is_err(),
+        ),
+        Err(Error::Unclassified(term("#NatType"))),
         "the certifier typed a boolean elimination of a `Nat`",
     );
 }
@@ -148,12 +148,12 @@ fn a_boolean_elimination_requires_a_boolean_scrutinee() {
 fn a_dispatch_requires_a_natural_scrutinee() {
     let mut certifier = certifier();
 
-    assert!(
+    assert_eq!(
         infer(
             &mut certifier,
             &term("#{goal = #NatType} match true | 0 => 1 | _ => 2 end")
-        )
-        .is_err(),
+        ),
+        Err(Error::Unclassified(term("#BoolType"))),
         "the certifier typed a `Nat` dispatch on a `Bool`",
     );
 }

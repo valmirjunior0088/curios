@@ -417,6 +417,10 @@ fn a_stored_order_whose_first_names_do_not_rise_is_refused() {
     };
 
     assert!(read(vec![authored("a"), authored("b")]).is_ok());
-    assert!(read(vec![authored("a"), authored("a")]).is_err());
-    assert!(read(vec![authored("b"), authored("a")]).is_err());
+    for names in [["a", "a"], ["b", "a"]] {
+        assert_eq!(
+            read(names.map(authored).to_vec()).err().as_deref(),
+            Some("a stored map names a key that does not rise past the one before it")
+        );
+    }
 }

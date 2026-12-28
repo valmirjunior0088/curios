@@ -48,7 +48,11 @@ fn check_rejects_a_type_mismatch() {
         Mode::Check(Expectation::own(bool_)),
     );
 
-    assert!(result.is_err());
+    let refused = result.unwrap_err().shown(&mut context);
+    assert!(
+        matches!(refused.raised(), Error::TypeMismatch { .. }),
+        "{refused:?}"
+    );
 }
 
 #[test]
@@ -145,9 +149,12 @@ fn check_on_a_hole_births_it_freezing_the_local_context() {
 fn infer_on_an_unborn_hole_cannot_infer() {
     let mut context = context();
 
-    let result = elaborate(&mut context, &embed(&Term::hole(0)), Mode::Infer);
+    let refused = elaborate(&mut context, &embed(&Term::hole(0)), Mode::Infer).unwrap_err();
 
-    assert!(result.is_err());
+    assert!(
+        matches!(refused.raised(), Error::CannotInfer),
+        "{refused:?}"
+    );
 }
 
 #[test]
@@ -197,7 +204,13 @@ fn a_num_lit_at_a_type_that_realizes_none_is_refused_where_number_is_not_declare
     let bytes = Term::intrinsic(Intrinsic::BytesType);
     let five = Lowered::num_lit(Numeral::Natural(Natural::from(5u32)));
 
-    assert!(elaborate(&mut context, &five, Mode::Check(Expectation::own(bytes))).is_err());
+    let refused = elaborate(&mut context, &five, Mode::Check(Expectation::own(bytes)))
+        .unwrap_err()
+        .shown(&mut context);
+    assert!(
+        matches!(refused.raised(), Error::TypeMismatch { .. }),
+        "{refused:?}"
+    );
 }
 
 #[test]
@@ -223,13 +236,16 @@ fn a_num_lit_realizes_at_bool_only_for_zero_and_one() {
 
     // A negative literal has no `Bool` realization: it reports a mismatch rather than realizing.
     let negative = Lowered::num_lit(Numeral::Integer(Integer::from(-1i32)));
+    let refused = elaborate(
+        &mut context,
+        &negative,
+        Mode::Check(Expectation::own(bool_())),
+    )
+    .unwrap_err()
+    .shown(&mut context);
     assert!(
-        elaborate(
-            &mut context,
-            &negative,
-            Mode::Check(Expectation::own(bool_()))
-        )
-        .is_err()
+        matches!(refused.raised(), Error::TypeMismatch { .. }),
+        "{refused:?}"
     );
 }
 

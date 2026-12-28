@@ -133,16 +133,16 @@ fn a_test_declaration_parses_and_round_trips() {
 #[test]
 fn a_test_takes_no_parameters() {
     // A name and a description, with nothing between them. A telescope would say the claim holds of every instantiation, which nothing but a proof decides — that is a `let` whose type states the claim — so parentheses are not part of this form, empty ones included.
-    assert!(
-        "test add_commutes(n: Nat, m: Nat) => Test/assert(true);"
-            .parse::<Module>()
-            .is_err()
-    );
-    assert!(
-        "test empty() => Test/assert(true);"
-            .parse::<Module>()
-            .is_err()
-    );
+    for source in [
+        "test add_commutes(n: Nat, m: Nat) => Test/assert(true);",
+        "test empty() => Test/assert(true);",
+    ] {
+        let report = source.parse::<Module>().unwrap_err().format();
+        assert!(
+            report.contains("obtained: `(`\n│  expected: `=>`"),
+            "{report}"
+        );
+    }
 }
 
 /// A program's `test` item reports its own fault rather than becoming the program's tail.

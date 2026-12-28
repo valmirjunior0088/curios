@@ -281,10 +281,10 @@ pub let y: /std/Nat = /lib/b/x;
     );
     let baseline = unit_of(base);
 
-    assert!(
-        recompile_over(&edited, &baseline).is_err(),
-        "a path through an export that is gone still resolved"
-    );
+    let refusal = recompile_over(&edited, &baseline)
+        .map(drop)
+        .expect_err("a path through an export that is gone still resolved");
+    assert!(refusal.contains("`/lib/b` has no `x`"), "{refusal}");
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
@@ -304,9 +304,12 @@ pub let unrelated: Nat = 7;
     let edited = base.replace("Alias: Type = Nat;", "Alias: Type = Tree;");
     let baseline = unit_of(base);
 
+    let refusal = recompile_over(&edited, &baseline)
+        .map(drop)
+        .expect_err("a cycle the edit closed was compiled");
     assert!(
-        recompile_over(&edited, &baseline).is_err(),
-        "a cycle the edit closed was compiled"
+        refusal.contains("`Alias` and `Tree` need one another"),
+        "{refusal}"
     );
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
@@ -357,9 +360,12 @@ pub let E: Type = Nat;
         let edited = base.replace("E: Type = Nat;", "E: Type = A;");
         let baseline = unit_of(&base);
 
+        let refusal = recompile_over(&edited, &baseline)
+            .map(drop)
+            .expect_err("a cycle the edit closed was compiled");
         assert!(
-            recompile_over(&edited, &baseline).is_err(),
-            "a cycle the edit closed was compiled"
+            refusal.contains("`P`, `A` and `E` need one another"),
+            "{refusal}"
         );
         answers_as_the_whole_compile_does(&edited, &baseline);
     }
@@ -423,10 +429,10 @@ pub let make(n: Nat) -> Pair => Pair { n = n };
     let edited = fill!("${base}\npub let wrong(n: Nat) -> Nat => make(n);\n", base);
     let baseline = unit_of(base);
 
-    assert!(
-        recompile_over(&edited, &baseline).is_err(),
-        "a mismatch was compiled"
-    );
+    let refusal = recompile_over(&edited, &baseline)
+        .map(drop)
+        .expect_err("a mismatch was compiled");
+    assert!(refusal.contains("type mismatch"), "{refusal}");
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
@@ -447,10 +453,10 @@ pub let weigh(n: Nat, _x: Slow(n, Box(Nat))) -> Nat => n;
     );
     let baseline = unit_of(base);
 
-    assert!(
-        recompile_over(&edited, &baseline).is_err(),
-        "a comparison past the budget was compiled"
-    );
+    let refusal = recompile_over(&edited, &baseline)
+        .map(drop)
+        .expect_err("a comparison past the budget was compiled");
+    assert!(refusal.contains("budget spent"), "{refusal}");
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
@@ -642,10 +648,10 @@ satisfy Named(Key) {
     );
     let baseline = unit_of(base);
 
-    assert!(
-        recompile_over(&edited, &baseline).is_err(),
-        "a witness whose signature spells no key was registered under the one it had"
-    );
+    let refusal = recompile_over(&edited, &baseline)
+        .map(drop)
+        .expect_err("a witness whose signature spells no key was registered under the one it had");
+    assert!(refusal.contains("key not spelled"), "{refusal}");
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
@@ -705,17 +711,17 @@ fn a_guard_on_a_recursion_an_edit_makes_end_or_not_is_judged_again() {
     );
     let baseline = unit_of(&claimed);
     let ends = claimed.replace("count(k + 1)", "count(k)");
-    assert!(
-        recompile_over(&ends, &baseline).is_err(),
-        "a claim of an arm no value reaches was kept as the baseline held it"
-    );
+    let refusal = recompile_over(&ends, &baseline)
+        .map(drop)
+        .expect_err("a claim of an arm no value reaches was kept as the baseline held it");
+    assert!(refusal.contains("this arm is never taken"), "{refusal}");
     answers_as_the_whole_compile_does(&ends, &baseline);
 }
 
 /// What a declaration rests on is asked again when an edit moves it, however far from the declaration it stands: each edit leaves `row`'s text alone and takes away what it was accepted by, and an edit beside it leaves `row` as it was.
 #[test]
 fn what_an_edit_takes_from_a_kept_declaration_is_refused_as_the_whole_compile_refuses_it() {
-    for (base, stood, moved) in [
+    for (base, stood, moved, told) in [
         // A field's own bound, beneath a name.
         (
             "use /std/{Nat}
@@ -727,6 +733,7 @@ pub let row(s: Server) -> Nat => let p = s.port.number; ask(p);
 ",
             "number < 10",
             "number < 20",
+            "nothing discharged `Holds(p < 10)`",
         ),
         // Whether the reader may open the structure.
         (
@@ -741,6 +748,7 @@ pub let row(b: Box/Box, n: Nat) -> Holds(Box/at(b, n) < 10) => prove();
 ",
             "Box: pub Type",
             "Box: Type",
+            "nothing discharged `Holds(Box/at(b, n) < 10)`",
         ),
         // One of two decisions, under a name.
         (
@@ -751,6 +759,7 @@ pub let row(b: Nat, p: Holds(allowed(b))) -> Holds(0 < b) => prove();
 ",
             "b == 9600",
             "b == 0",
+            "nothing discharged `Holds(0 < b)`",
         ),
         // One side of them, under a name of its own.
         (
@@ -762,6 +771,7 @@ pub let row(b: Nat, p: Holds(allowed(b))) -> Holds(b < 9) => prove();
 ",
             "b < 3",
             "b < 30",
+            "nothing discharged `Holds(b < 9)`",
         ),
         // What a candidate asked again with no guard in sight computes to.
         (
@@ -774,6 +784,7 @@ pub let row(n: Nat, size: Slot(next(n)), b: Bytes/Sized(size)) -> Nat =>
 ",
             "=> n + 1;",
             "=> n;",
+            "`Slot(next(n))` depends on `n`",
         ),
         // The type of an arm of a match that waited.
         (
@@ -785,6 +796,7 @@ pub let row(k: Kind, x: Reply(k)) -> Option(Str) =>
 ",
             "tell() => Nat end",
             "tell() => Bool end",
+            "`Bool` and `Nat` differ",
         ),
     ] {
         let baseline = unit_of(base);
@@ -793,7 +805,10 @@ pub let row(k: Kind, x: Reply(k)) -> Option(Str) =>
         assert!(reuses_body(&baseline, &beside, "row"), "{base}");
 
         let edited = base.replace(stood, moved);
-        assert!(recompile_over(&edited, &baseline).is_err(), "{edited}");
+        let refusal = recompile_over(&edited, &baseline)
+            .map(drop)
+            .expect_err(&edited);
+        assert!(refusal.contains(told), "{refusal}");
         answers_as_the_whole_compile_does(&edited, &baseline);
     }
 }

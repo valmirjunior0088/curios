@@ -48,7 +48,13 @@ fn a_clashing_written_arm_is_not_typed() {
     };
 
     assert_eq!(over("", "0"), Ok(term("#NatType")));
-    assert!(over("b: #NatType, ", "b").is_err());
+    assert_eq!(
+        over("b: #NatType, ", "b"),
+        Err(Error::Mismatch {
+            inferred: Box::new(term("#BoolType")),
+            expected: Box::new(term("#NatType"))
+        })
+    );
 }
 
 /// An absent arm the unifier cannot rule out is a refusal: at a *variable* index nothing clashes, so every constructor must have an arm or a catch-all. Undecided is not absent.

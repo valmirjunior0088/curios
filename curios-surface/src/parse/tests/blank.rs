@@ -40,11 +40,11 @@ fn a_leading_byte_order_mark_is_passed_over() {
     assert!("\u{FEFF}let x = 1;\nx".parse::<Entrypoint>().is_ok());
     assert!("let x: Nat = 1;\n".parse::<Module>().is_ok());
     assert!("\u{FEFF}let x: Nat = 1;\n".parse::<Module>().is_ok());
-    assert!(
-        "\u{FEFF}\u{FEFF}let x = 1;\nx"
-            .parse::<Entrypoint>()
-            .is_err()
-    );
+    let report = "\u{FEFF}\u{FEFF}let x = 1;\nx"
+        .parse::<Entrypoint>()
+        .unwrap_err()
+        .format();
+    assert!(report.contains("obtained: `U+FEFF`"), "{report}");
 }
 
 /// Inside a literal and a comment a character is text, whatever it prints as.

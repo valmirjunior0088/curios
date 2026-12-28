@@ -102,7 +102,11 @@ fn a_sixty_line_doubled_value_is_measured() {
 
     assert_eq!(compiles(&bytes(65 << 60)), Ok(()));
     assert_eq!(compiles(&list(65 << 60)), Ok(()));
-    assert!(compiles(&bytes((65 << 60) + 1)).is_err());
+    let refusal = compiles(&bytes((65 << 60) + 1)).unwrap_err();
+    assert!(
+        refusal.contains("`74939897799445053440` and `74939897799445053441` differ"),
+        "{refusal}"
+    );
 }
 
 /// Two values that each hold the line before them twice, sixty lines built apart, are compared in the lines' own number: by `Bytes/eql`, and by conversion where only their last bytes part them.
@@ -128,8 +132,19 @@ fn a_sixty_line_doubled_value_is_compared() {
         program("let same: Eq()(Bytes/eql(b60, c60), true) = Eq/refl();"),
         Ok(())
     );
-    assert!(program("let same: Eq()(Bytes/eql(b60, c59), true) = Eq/refl();").is_err());
-    assert!(program("let same: Eq()(0x[..b60, 0x01], 0x[..c60, 0x02]) = Eq/refl();").is_err());
+    for (claim, told) in [
+        (
+            "let same: Eq()(Bytes/eql(b60, c59), true) = Eq/refl();",
+            "`false` and `true` differ",
+        ),
+        (
+            "let same: Eq()(0x[..b60, 0x01], 0x[..c60, 0x02]) = Eq/refl();",
+            "`0x[..b60, 0x1]` and `0x[..c60, 0x2]` differ",
+        ),
+    ] {
+        let refusal = program(claim).unwrap_err();
+        assert!(refusal.contains(told), "{refusal}");
+    }
 }
 
 /// `a0` to `a${lines}`, each line holding the one before it twice over a run of sixty-five bytes, and `claim` after them, under a budget far below the default one.

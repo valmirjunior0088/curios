@@ -47,10 +47,8 @@ fn distinct_constructors_stay_distinct() {
     let control = format!(
         "{IMPORTS}\nlet unrefuted(x: Nat, p: Eq()(x, 1)) -> Nat => match p end;\nIo/pure(())"
     );
-    assert!(
-        typecheck(&control).is_err(),
-        "an equation that may hold still demands its arm"
-    );
+    let refusal = typecheck(&control).expect_err("an equation that may hold still demands its arm");
+    assert!(refusal.contains("no arm matches `refl()`"), "{refusal}");
 }
 
 /// Hold `rows` — each a name, a row and whether its seeds derive that it holds — to their derived sides in both checkers asked alone, but for the rows the table lists.

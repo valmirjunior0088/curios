@@ -43,7 +43,11 @@ fn inductive_match_missing_arm_without_default_is_rejected() {
         [("none", Vec::<Free>::new(), nat_lit(0))],
     );
 
-    assert!(elaborate(&mut context, &embed(&term), Mode::Infer).is_err());
+    let refused = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap_err();
+    assert!(
+        matches!(refused.raised(), Error::MatchCaseMissing { tag, .. } if tag == "some"),
+        "{refused:?}"
+    );
 }
 
 // induct Tagged : Type | tag(@n : Nat, x : Nat) end — a hidden payload ahead of a plain one, the least telescope an arm's binders are aligned against — and a variable of it, the scrutinee: a match on a value written out would be the arm it takes.
@@ -337,6 +341,7 @@ fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
             &embed(term),
             Mode::Check(Expectation::own(nat())),
         )
+        .map_err(|error| error.shown(&mut context))
     };
 
     for never_taken in [
@@ -355,7 +360,11 @@ fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
         on_opt("some", vec![nat_lit(5)]),
         on_list(vec![nat_lit(5)]),
     ] {
-        assert!(elaborated(&taken).is_err());
+        let refused = elaborated(&taken).unwrap_err();
+        assert!(
+            matches!(refused.raised(), Error::TypeMismatch { .. }),
+            "{refused:?}"
+        );
     }
     // The same dead arm under a goal nothing states is an arm somebody wrote.
     assert!(matches!(
@@ -457,6 +466,10 @@ fn an_arm_of_a_built_match_that_holds_a_metavariable_is_left_in_an_oracle_alone(
     let check =
         |context: &mut Context| elaborate(context, &term, Mode::Check(Expectation::own(nat())));
 
-    assert!(check(&mut context).is_err());
+    let refused = check(&mut context).unwrap_err().shown(&mut context);
+    assert!(
+        matches!(refused.raised(), Error::TypeMismatch { .. }),
+        "{refused:?}"
+    );
     assert!(context.with_oracle(check).is_ok());
 }

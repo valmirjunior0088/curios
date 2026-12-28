@@ -86,7 +86,11 @@ fn representation_sort_carries_visibility() {
 #[test]
 fn concept_out_marker_is_rejected() {
     let source = "concept Convert(A : Type, out B : Type) : Type { convert(A) -> B } u";
-    assert!(source.parse::<Entrypoint>().is_err());
+    let report = source.parse::<Entrypoint>().unwrap_err().format();
+    assert!(
+        report.contains("obtained: `B`\n│  expected: `:`"),
+        "{report}"
+    );
 }
 
 /// A concept literal admits a `use <term>` fill and a witness body does not, so the word is refused by name there rather than read as a missing label — and the literal beside it, with the same fill, still parses.
@@ -308,9 +312,10 @@ fn a_declared_parameter_list_is_never_empty() {
         "induct Empty(): Type end u",
         "concept Marker(): Type {} u",
     ] {
+        let report = source.parse::<Entrypoint>().unwrap_err().format();
         assert!(
-            source.parse::<Entrypoint>().is_err(),
-            "unexpectedly parsed {source:?}"
+            report.contains("obtained: `)`\n│  expected: an identifier"),
+            "{report}"
         );
     }
     for source in [
@@ -335,15 +340,22 @@ fn parameterized_witness_prints_separator_syntax() {
 
 #[test]
 fn witness_telescope_requires_nonempty_separator_form() {
-    for source in [
-        "satisfy(@A : Type) Show(A) { show = f } u",
-        "satisfy (@A : Type) => Show(A) { show = f } u",
-        "satisfy () -> Show(Nat) { show = f } u",
+    for (source, told) in [
+        (
+            "satisfy(@A : Type) Show(A) { show = f } u",
+            "obtained: `Show`\n│  expected: `->`",
+        ),
+        (
+            "satisfy (@A : Type) => Show(A) { show = f } u",
+            "two terms stand side by side",
+        ),
+        (
+            "satisfy () -> Show(Nat) { show = f } u",
+            "expected: the end of the file",
+        ),
     ] {
-        assert!(
-            source.parse::<Entrypoint>().is_err(),
-            "unexpectedly parsed {source:?}"
-        );
+        let report = source.parse::<Entrypoint>().unwrap_err().format();
+        assert!(report.contains(told), "{report}");
     }
 }
 
@@ -365,18 +377,17 @@ fn a_derived_witness_records_no_entries_and_prints_the_dots_on_their_own_line() 
 
 #[test]
 fn a_witness_takes_a_block_of_its_entries_or_of_the_dots_alone() {
-    for source in [
-        "satisfy Show(Nat) u",
-        "satisfy Show(Nat); u",
-        "satisfy Show(Nat) { show = f }; u",
-        "satisfy Show(Nat) { .., } u",
-        "satisfy Show(Nat) { ..base } u",
-        "satisfy Show(Nat) { .., show = f } u",
-        "satisfy Show(Nat) { show = f, .. } u",
+    for (source, obtained, expected) in [
+        ("satisfy Show(Nat) u", "u", "`{`"),
+        ("satisfy Show(Nat); u", ";", "`{`"),
+        ("satisfy Show(Nat) { show = f }; u", ";", "a term"),
+        ("satisfy Show(Nat) { .., } u", ",", "`}`"),
+        ("satisfy Show(Nat) { ..base } u", "base", "`}`"),
+        ("satisfy Show(Nat) { .., show = f } u", ",", "`}`"),
+        ("satisfy Show(Nat) { show = f, .. } u", "..", "`}`"),
     ] {
-        assert!(
-            source.parse::<Entrypoint>().is_err(),
-            "unexpectedly parsed {source:?}"
-        );
+        let report = source.parse::<Entrypoint>().unwrap_err().format();
+        let told = format!("obtained: `{obtained}`\n│  expected: {expected}");
+        assert!(report.contains(&told), "{report}");
     }
 }

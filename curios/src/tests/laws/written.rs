@@ -1292,11 +1292,13 @@ fn a_hypothesis_over_two_calls_is_handed_on_at_arguments_that_convert() {
     };
     let handed = source("Eq()(size(f(plus(x, y))) + size(f(plus(z, w))), n)");
     typecheck(&handed).unwrap_or_else(|error| panic!("{error}"));
+    let refusal = typecheck(&source(
+        "Eq()(size(f(plus(x, y))) + size(f(plus(z, z))), n)",
+    ))
+    .unwrap_err();
     assert!(
-        typecheck(&source(
-            "Eq()(size(f(plus(x, y))) + size(f(plus(z, z))), n)"
-        ))
-        .is_err()
+        refusal.contains("`size(f(z + w))` and `size(f(plus(z, z)))` differ"),
+        "{refusal}"
     );
 }
 
@@ -1314,7 +1316,11 @@ fn a_guard_over_two_calls_states_its_fact_where_they_are_written_again() {
     ] {
         typecheck(&source(fact, proof)).unwrap_or_else(|error| panic!("`{fact}`: {error}"));
     }
-    assert!(typecheck(&source("size(r) == size(l)", "True/qed()")).is_err());
+    let refusal = typecheck(&source("size(r) == size(l)", "True/qed()")).unwrap_err();
+    assert!(
+        refusal.contains("`true` and `size(r) == size(l)` differ"),
+        "{refusal}"
+    );
 }
 
 #[test]
@@ -1367,7 +1373,11 @@ fn two_calls_of_a_recursive_function_that_differ_are_refused() {
     let solved = format!(
         "{RECURSIVE}\nlet solved(x: Nat, y: Nat, lemma: (@b: Nat, n: Nat, e: Eq()(n, twice(2, b))) -> Nat) -> Nat => lemma(twice(x, y), Eq/refl());\nIo/pure(())"
     );
-    assert!(typecheck(&solved).is_err());
+    let refusal = typecheck(&solved).unwrap_err();
+    assert!(
+        refusal.contains("`twice(x, y)` and `twice(2, ?)` differ"),
+        "{refusal}"
+    );
 }
 
 /// What the rows over calls met unfolded are stated under: `g`, `k` and `step` unfold to stuck `match`es, `k` and `step` holding their argument in an arm, `weigh` folds a list of a family, and two pairs of functions differ in how a sum is spelled and in whether `List/map`'s result type is written or solved for, which a family's name and the type it unfolds to spell two ways.

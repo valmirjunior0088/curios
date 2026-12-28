@@ -251,10 +251,13 @@ fn top_foreign_keeps_references_in_the_slots_written() {
 /// `List` does not nest. Codegen forces and embeds exactly one level at the host boundary — a second level would hand the host rope structs where flat arrays belong — so `WireLeaf` keeps the grammar to what codegen implements, and the parser rejects the nested spelling outright rather than accepting a signature nothing can lower.
 #[test]
 fn top_foreign_rejects_nested_list() {
+    let report = "foreign frobnicate(List(List(Nat))) -> Bool;"
+        .parse::<Module>()
+        .unwrap_err()
+        .format();
     assert!(
-        "foreign frobnicate(List(List(Nat))) -> Bool;"
-            .parse::<Module>()
-            .is_err()
+        report.contains("obtained: `List`\n│  expected: a `List` or `Option` element type"),
+        "{report}"
     );
 }
 
@@ -347,7 +350,14 @@ fn top_foreign_option_of_leaf() {
 /// A program writes a `foreign` in the wire's words alone, so any other type is refused at the word. A Curios/Core text states Core's types, and one no word writes is refused where its call is built.
 #[test]
 fn top_foreign_rejects_non_wire_type() {
-    assert!("foreign frobnicate() -> Str;".parse::<Module>().is_err());
+    let report = "foreign frobnicate() -> Str;"
+        .parse::<Module>()
+        .unwrap_err()
+        .format();
+    assert!(
+        report.contains("obtained: `Str`\n│  expected: a wire type"),
+        "{report}"
+    );
 }
 
 // A list of bytes is the `Bytes` a row already spells, so `Byte` is a wire type but not a list element.
@@ -397,16 +407,15 @@ fn foreign_declaration_round_trips() {
 /// A `foreign` is written as a function with no body: its operand list follows its name, empty where it takes none, and no colon stands between them. A result alone and the colon are no spelling of one, and `Never` follows a list as any result does.
 #[test]
 fn top_foreign_is_written_as_a_function_with_no_body() {
-    for source in [
-        "foreign clock : Nat;",
-        "foreign clock -> Nat;",
-        "foreign clock : () -> Nat;",
-        "foreign clock : (Nat) -> Nat;",
+    for (source, obtained) in [
+        ("foreign clock : Nat;", ":"),
+        ("foreign clock -> Nat;", "->"),
+        ("foreign clock : () -> Nat;", ":"),
+        ("foreign clock : (Nat) -> Nat;", ":"),
     ] {
-        assert!(
-            source.parse::<Module>().is_err(),
-            "{source:?} is no declaration"
-        );
+        let report = source.parse::<Module>().unwrap_err().format();
+        let told = format!("obtained: `{obtained}`\n│  expected: `(`");
+        assert!(report.contains(&told), "{report}");
     }
 
     assert_eq!(

@@ -517,17 +517,15 @@ fn the_two_zeros_stay_distinct_terms_while_comparing_equal() {
         b"+0-0"
     );
 
-    assert!(
-        typecheck(
-            r#"
+    let refusal = typecheck(
+        r#"
         use /std/{Flt, Eq}
         let same: Eq()(+0.0, -0.0) = Eq/refl();
         /std/print("")
-        "#
-        )
-        .is_err(),
-        "the two zeros are not the same term"
-    );
+        "#,
+    )
+    .expect_err("the two zeros are not the same term");
+    assert!(refusal.contains("`+0.0` and `-0.0` differ"), "{refusal}");
 }
 
 /// A dispatch key is as unbounded as the value it meets: one past every machine word takes its arm, its neighbours and the value it would wrap to take the default, and a small key beside it is taken as it was.

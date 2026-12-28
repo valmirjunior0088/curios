@@ -752,5 +752,6 @@ fn a_report_writes_a_hidden_argument_a_witness_it_leaves_out_waits_on() {
             "{told}"
         );
     }
-    assert!(typecheck(&source(") -> Nat => beside(x)")).is_err());
+    let refusal = typecheck(&source(") -> Nat => beside(x)")).unwrap_err();
+    assert!(refusal.contains("uninferred argument"), "{refusal}");
 }

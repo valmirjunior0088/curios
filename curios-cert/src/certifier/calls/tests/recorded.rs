@@ -58,7 +58,7 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
             true => certifier.tried(refused),
             false => certifier.scoped(refused),
         };
-        assert!(outcome.is_err());
+        assert!(matches!(outcome, Err(Error::Unclassified(_))));
 
         certifier.close_group()
     };

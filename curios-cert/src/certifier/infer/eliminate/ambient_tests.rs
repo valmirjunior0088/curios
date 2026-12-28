@@ -205,7 +205,10 @@ fn an_arm_under_a_scrutinee_that_is_another_case_is_not_typed() {
 fn the_arm_a_literal_scrutinee_takes_is_typed() {
     let mut certifier = certifier();
 
-    assert!(infer(&mut certifier, &term(&nat_by("true", WRONG))).is_err());
+    assert_eq!(
+        infer(&mut certifier, &term(&nat_by("true", WRONG))),
+        Err(wrong())
+    );
 }
 
 /// `not : (Bool) -> Bool`, as the function it is.
@@ -224,6 +227,14 @@ fn nat_by(scrutinee: &str, in_true: &str) -> String {
 /// A `Bool` where a `Nat` is wanted: what an arm holds that no rule types as it is written.
 const WRONG: &str = "true";
 
+/// What [`WRONG`] is refused with as an arm of a `Nat` result.
+fn wrong() -> Error {
+    Error::Mismatch {
+        inferred: Box::new(term("#BoolType")),
+        expected: Box::new(term("#NatType")),
+    }
+}
+
 /// A scrutinee that is no case as it stands has every arm typed, and a refused one is no arm of the elimination only where the scrutinee computes to another case. Over a variable the `Bool` in the `true` arm of a `Nat` result is refused. Over `not(true)`, which computes to `false`, that arm is one no reduction takes. Over `not(false)` it is the arm taken, and its refusal stands.
 #[test]
 fn an_arm_refused_under_a_scrutinee_that_computes_to_another_case_is_not_typed() {
@@ -238,13 +249,16 @@ fn an_arm_refused_under_a_scrutinee_that_computes_to_another_case_is_not_typed()
         );
         infer(certifier, &stuck)
     });
-    assert!(stuck.is_err());
+    assert_eq!(stuck, Err(wrong()));
 
     assert_eq!(
         infer(&mut certifier, &term(&nat_by(&applied("true"), WRONG))),
         Ok(term("#NatType"))
     );
-    assert!(infer(&mut certifier, &term(&nat_by(&applied("false"), WRONG))).is_err());
+    assert_eq!(
+        infer(&mut certifier, &term(&nat_by(&applied("false"), WRONG))),
+        Err(wrong())
+    );
 }
 
 /// An arm is typed under the equations around it as its own case restates them, and one of those may be what computes to another case. The outer arm assumes `not(c)` is `true`; inside it the `true` arm of a split on `c` restates that as `not(true)`, which names no local and computes to `false`, so the inner arm is one no reduction takes and the `Bool` it holds is not typed. The inner `false` arm restates it as `not(false)`, which holds, and the same `Bool` there is refused.
@@ -270,7 +284,7 @@ fn an_arm_refused_under_an_equation_its_case_closed_is_not_typed() {
     };
 
     assert_eq!(nested("0", WRONG), Ok(term("#NatType")));
-    assert!(nested(WRONG, "0").is_err());
+    assert_eq!(nested(WRONG, "0"), Err(wrong()));
 }
 
 /// A scrutinee that names a local and computes to another case all the same leaves its arm one no reduction takes: `and(not(true), d)` is `false` whatever `d` is, and the `Bool` in its `true` arm is not typed. Its equation is recorded, naming `d`, and answers nothing the arm holds.

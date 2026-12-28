@@ -29,12 +29,16 @@ fn a_struct_literal_spread_stands_first_and_once() {
     assert!(spread.is_some() && entries.is_empty());
 
     // A spread anywhere but first, or a second one, is no entry, and the literal fails to parse where it stands.
-    assert!("Pair { fst = a, ..p }".parse::<Term>().is_err());
-    assert!("Pair { ..p, ..q }".parse::<Term>().is_err());
-    assert!("Pair { ..p snd = b }".parse::<Term>().is_err());
-
-    // No tuple spread: `..` is not a term prefix, so the tuple parser cannot take it as a field, and the term fails to parse.
-    assert!("(..p, 2)".parse::<Term>().is_err());
+    // Nor is there a tuple spread: `..` is not a term prefix, so the tuple parser cannot take it as a field.
+    for (source, told) in [
+        ("Pair { fst = a, ..p }", "obtained: `..`\n│  expected: `}`"),
+        ("Pair { ..p, ..q }", "obtained: `..`\n│  expected: `}`"),
+        ("Pair { ..p snd = b }", "two terms stand side by side"),
+        ("(..p, 2)", "obtained: `..`\n│  expected: `)`"),
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(report.contains(told), "{report}");
+    }
 }
 
 #[test]
@@ -157,13 +161,21 @@ fn bytes_literal_spread_segments() {
     );
 
     // Only the prefix-to-bracket junction is tight. Spaced, `x` is an ordinary binder followed by a list (leaving trailing junk here), an identifier merely ending in the letter never starts a literal, and `b` is a name like any other.
-    assert!(r"x [1]".parse::<Term>().is_err());
-    assert!(r"nx[1]".parse::<Term>().is_err());
-    assert!(r"b[1]".parse::<Term>().is_err());
+    for source in ["x [1]", "nx[1]", "b[1]"] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(report.contains("two terms stand side by side"), "{report}");
+    }
 
     // The tight spelling and the escaped atom are both gone rather than deprecated.
-    for gone in [r"x\00", r"x\", r"x\..xs", r"0x[\00]", r"0x[\48, 0x69]"] {
-        assert!(gone.parse::<Term>().is_err());
+    for (gone, told) in [
+        (r"x\00", "expected: the end of the file"),
+        (r"x\", "expected: the end of the file"),
+        (r"x\..xs", "expected: the end of the file"),
+        (r"0x[\00]", "obtained: `\\`\n│  expected: `]`"),
+        (r"0x[\48, 0x69]", "obtained: `\\`\n│  expected: `]`"),
+    ] {
+        let report = gone.parse::<Term>().unwrap_err().format();
+        assert!(report.contains(told), "{report}");
     }
 }
 
@@ -241,7 +253,11 @@ fn bytes_literal_atom_segments() {
 
     // `\` spells nothing — in an atom position or anywhere else.
     for malformed in [r"0x[\]", r"0x[\0]", r"0x[\000]", r"0x[\48]"] {
-        assert!(malformed.parse::<Term>().is_err());
+        let report = malformed.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains("obtained: `\\`\n│  expected: `]`"),
+            "{report}"
+        );
     }
 }
 
@@ -272,7 +288,14 @@ fn list_and_bytes_spreads_round_trip() {
         );
     }
 
-    for removed in [r"\00", r"\0", r"\\", r"\..xs", r"[\00]"] {
-        assert!(removed.parse::<Term>().is_err());
+    for (removed, told) in [
+        (r"\00", "obtained: `\\`\n│  expected: a term"),
+        (r"\0", "obtained: `\\`\n│  expected: a term"),
+        (r"\\", "obtained: `\\\\`\n│  expected: a term"),
+        (r"\..xs", "obtained: `\\..`\n│  expected: a term"),
+        (r"[\00]", "obtained: `\\`\n│  expected: `]`"),
+    ] {
+        let report = removed.parse::<Term>().unwrap_err().format();
+        assert!(report.contains(told), "{report}");
     }
 }

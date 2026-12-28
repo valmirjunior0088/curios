@@ -2,7 +2,7 @@
 
 use {
     super::{test_support::*, *},
-    crate::{CoreFile, FormScope, to_core},
+    crate::{CoreFile, FormScope, ReadError, Refusal, to_core},
     curios_common::Source,
     curios_module::SYNTAX,
     std::path::{Path, PathBuf},
@@ -126,7 +126,10 @@ fn a_file_its_reader_refuses_is_formatted_all_the_same() {
     let written = "#{surplus = 1} let /x : Type = Type;\n";
     let file = written.parse::<CoreFile>().expect("the file parses");
 
-    assert!(to_core(&file, &FormScope::over(SYNTAX, [])).is_err());
+    assert!(matches!(
+        to_core(&file, &FormScope::over(SYNTAX, [])),
+        Err(ReadError { refusal: Refusal::UnknownField(field), .. }) if field == "surplus"
+    ));
     assert_eq!(
         core_formatted(written),
         "#{surplus = 1}\nlet /x: Type =\n    Type;\n"

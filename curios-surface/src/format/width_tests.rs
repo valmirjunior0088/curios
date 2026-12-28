@@ -24,17 +24,11 @@ fn a_width_is_one_of_the_widths_the_laws_are_held_at() {
 #[test]
 fn a_width_is_read_from_its_digits_alone() {
     assert_eq!("80".parse::<Width>().map(Width::columns), Ok(80));
-    for spelling in ["72px", "-72", "", "seventy"] {
+    let past = MAX_LINE_WIDTH.saturating_add(1).to_string();
+    for spelling in ["72px", "-72", "", "seventy", &past] {
         let refusal = spelling.parse::<Width>().expect_err(spelling);
         assert!(refusal.contains(&format!("`{spelling}`")), "{refusal}");
     }
-    assert!(
-        MAX_LINE_WIDTH
-            .saturating_add(1)
-            .to_string()
-            .parse::<Width>()
-            .is_err()
-    );
 }
 
 #[test]

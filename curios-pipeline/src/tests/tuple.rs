@@ -75,7 +75,11 @@ fn labels_are_part_of_type_identity() {
         let subject : /std/Nat = q.width;
         /std/Io/pure(())
     "#;
-    assert!(typecheck(reordered).is_err());
+    let error = typecheck(reordered).unwrap_err();
+    assert!(
+        error.contains("expected: `{height: Nat, width: Nat}`"),
+        "unexpected error: {error}"
+    );
 
     // Labeled and unlabeled spellings are distinct types too.
     let unlabeled = r#"
@@ -85,7 +89,11 @@ fn labels_are_part_of_type_identity() {
         let subject : /std/Nat = q.0;
         /std/Io/pure(())
     "#;
-    assert!(typecheck(unlabeled).is_err());
+    let error = typecheck(unlabeled).unwrap_err();
+    assert!(
+        error.contains("expected: `{Nat, Nat}`"),
+        "unexpected error: {error}"
+    );
 }
 
 #[test]
@@ -118,7 +126,11 @@ fn named_construction_checks_against_the_labels() {
         let subject : /std/Nat = r.0;
         /std/Io/pure(())
     "#;
-    assert!(typecheck(unlabeled_type).is_err());
+    let error = typecheck(unlabeled_type).unwrap_err();
+    assert!(
+        error.contains("the expected type has no label there"),
+        "unexpected error: {error}"
+    );
 }
 
 #[test]

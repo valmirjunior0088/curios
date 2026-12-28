@@ -153,7 +153,10 @@ fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
     };
 
     context.attempt(&[reader]);
-    assert!(concept_parameters(&context, field).is_err());
+    assert!(matches!(
+        concept_parameters(&context, field),
+        Err(Error::ConceptWithoutMethod { .. })
+    ));
     assert_eq!(needed(&mut context), BTreeSet::from([concept]));
 
     context.attempt(&[concept]);
@@ -470,7 +473,7 @@ fn a_guard_that_ran_out_in_a_report_is_read_by_the_judgment_after_it() {
                 let refusal = ReduceError::exhausted(1, Cost::STEP);
                 Err::<(), _>(Error::reduce_exhausted(guard.clone(), refusal))
             });
-            assert!(answered.is_err());
+            assert!(matches!(answered, Err(Error::ReduceExhausted { .. })));
 
             runs
         };
@@ -526,9 +529,15 @@ fn an_overtaken_attempt_is_cut_short_and_does_not_stand() {
 
     overtaken.store(true, Ordering::Relaxed);
     assert!(context.needs_nothing(), "it stands until it is cut short");
-    assert!(context.spend(Cost::STEP).is_err());
+    assert!(matches!(
+        context.spend(Cost::STEP),
+        Err(ReduceError::Exhausted { .. })
+    ));
     context.restore_budget();
-    assert!(context.spend(Cost::STEP).is_err());
+    assert!(matches!(
+        context.spend(Cost::STEP),
+        Err(ReduceError::Exhausted { .. })
+    ));
     assert!(!context.needs_nothing());
     assert_eq!(context.first_need(), None);
 
@@ -554,11 +563,10 @@ fn what_an_overtaken_attempt_asks_aside_is_cut_short_with_it() {
     assert!(context.needs_nothing());
 
     overtaken.store(true, Ordering::Relaxed);
-    assert!(
-        context
-            .aside(8, |context| context.spend(Cost::STEP))
-            .is_err()
-    );
+    assert!(matches!(
+        context.aside(8, |context| context.spend(Cost::STEP)),
+        Err(ReduceError::Exhausted { .. })
+    ));
     assert!(!context.needs_nothing());
 }
 
@@ -585,7 +593,10 @@ fn what_asking_again_may_spend_is_set_aside_and_overtaken_with_the_budget() {
 
     overtaken.store(true, Ordering::Relaxed);
     assert!(context.needs_nothing());
-    assert!(step(&mut context).is_err());
+    assert!(matches!(
+        step(&mut context),
+        Err(ReduceError::Exhausted { .. })
+    ));
     assert!(!context.needs_nothing());
 }
 

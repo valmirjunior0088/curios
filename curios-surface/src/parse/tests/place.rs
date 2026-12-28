@@ -19,7 +19,11 @@ fn spelled(span: &Span) -> String {
 /// A module refused past its first comment leaves nothing behind that a term read after it is placed by.
 #[test]
 fn a_refused_module_leaves_no_comment_to_place_a_term_by() {
-    assert!("  -- c\nlet".parse::<Module>().is_err());
+    let report = "  -- c\nlet".parse::<Module>().unwrap_err().format();
+    assert!(
+        report.contains("obtained: the end of the file\n│  expected: an identifier"),
+        "{report}"
+    );
 
     let term = "f(abc)".parse::<Term>().unwrap();
     assert_eq!(place(&term), "f(abc)");

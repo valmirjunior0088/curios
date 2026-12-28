@@ -249,10 +249,10 @@ fn a_link_in_the_way_of_a_projects_own_cabinet_is_refused() {
             Cabinet::opened(&project, Some(&elsewhere)).is_ok(),
             "{place}"
         );
-        assert!(
-            Cabinet::opened(&project, Some(&project.join(".curios/cabinet"))).is_err(),
-            "{place}"
-        );
+        let named = Cabinet::opened(&project, Some(&project.join(".curios/cabinet")))
+            .expect_err("a project's own cabinet is no other for being named")
+            .render();
+        assert!(named.starts_with("symbolic link\n"), "{place}: {named}");
     }
 }
 
@@ -349,5 +349,8 @@ fn a_directory_closed_whole_stops_nothing_and_one_only_unlisted_is_refused() {
 
     assert!(opened(0o000).is_ok());
     unix::fs::symlink("nowhere", objects.join("compiler")).unwrap();
-    assert!(opened(0o300).is_err());
+    let refusal = opened(0o300)
+        .expect_err("a link in it is followed unseen")
+        .render();
+    assert!(refusal.starts_with("unreadable directory\n"), "{refusal}");
 }

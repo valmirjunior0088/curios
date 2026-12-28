@@ -234,7 +234,10 @@ fn a_reader_spends_and_restores_the_certifiers_budget() {
 
     certifier.read(|reader| {
         assert!(reader.spend(Cost::STEP).is_ok());
-        assert!(reader.spend(Cost::STEP).is_err());
+        assert!(matches!(
+            reader.spend(Cost::STEP),
+            Err(ReduceError::Exhausted { .. })
+        ));
         reader.restore_budget();
         assert!(reader.spend(Cost::STEP).is_ok());
     });

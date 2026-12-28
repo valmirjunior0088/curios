@@ -323,11 +323,13 @@ fn an_application_of_a_declaration_into_type_is_classified_by_its_reduct() {
         Ok(GroundSort::Type(Level::zero())),
     );
     assert!(
-        sort_of(
-            &mut certifier,
-            &term(&fill!("/F(${UNAFFORDABLE})", UNAFFORDABLE))
-        )
-        .is_err(),
+        matches!(
+            sort_of(
+                &mut certifier,
+                &term(&fill!("/F(${UNAFFORDABLE})", UNAFFORDABLE))
+            ),
+            Err(Error::Reduce(ReduceError::Exhausted { .. }))
+        ),
         "the argument was not run",
     );
 }

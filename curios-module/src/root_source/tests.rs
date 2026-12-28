@@ -471,7 +471,10 @@ fn a_directory_linked_to_the_one_above_it_ends_the_walk() {
 
     // The header, and beneath each of its two modules the two files that module declares, neither read.
     assert_eq!(source.reached_files().len(), 7);
-    assert!(source.declared_files().is_err());
+    assert!(matches!(
+        source.declared_files(),
+        Err(Error::SharedDirectory { .. })
+    ));
 }
 
 /// An entry opened for the package that declares it is named below the package's directory, and so is every file its loader reads, a directory below the manifest included.

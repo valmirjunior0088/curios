@@ -469,30 +469,35 @@ fn a_reader_of_a_comparison_takes_a_fact_of_the_order_in_a_written_match_alone()
             "n: ${carrier}, c: Chosen(n <= n)",
             "Str => Show/show(c)",
             "n <= n",
+            "wanted: `Show(Chosen(n <= n))`",
         ),
         (
             "a: ${carrier}, b: ${carrier}, p: Holds(a < b), c: Chosen(a <= b)",
             "Str => Show/show(c)",
             "a <= b",
+            "wanted: `Show(Chosen(a <= b))`",
         ),
         (
             "n: ${carrier}, c: Chosen(n <= n)",
             "Nat => taken(c)",
             "n <= n",
+            "`n <= n` and `true` differ",
         ),
         (
             "n: ${carrier}",
             "Eq()(least(n, n), n) => Eq/refl()",
             "n <= n",
+            "`least(n, n)` and `n` differ",
         ),
         (
             "a: ${carrier}, b: ${carrier}, p: Holds(a < b)",
             "Eq()(least(a, b), a) => Eq/refl()",
             "a <= b",
+            "`least(a, b)` and `a` differ",
         ),
     ];
     for carrier in ["Nat", "Int"] {
-        for (binders, reader, guard) in readers {
+        for (binders, reader, guard, told) in readers {
             let binders = binders.replace("${carrier}", carrier);
             let (answer, body) = reader.split_once(" => ").expect("a type and a body");
             let item = |body: &str| {
@@ -506,7 +511,8 @@ fn a_reader_of_a_comparison_takes_a_fact_of_the_order_in_a_written_match_alone()
                 ))
                 .map(drop)
             };
-            assert!(item(body).is_err(), "{binders}: {reader} is read unsplit");
+            let refusal = item(body).expect_err(reader);
+            assert!(refusal.contains(told), "{binders}: {reader}: {refusal}");
             let written = fill!(
                 "match ${guard} | true => ${body} | false => match prove(@False) end end",
                 guard,

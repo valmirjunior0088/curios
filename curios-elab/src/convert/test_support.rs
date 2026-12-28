@@ -9,8 +9,9 @@ use {
     curios_core::{
         Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
         Level, Nat, ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
-        UniverseParam, Universes, Variance,
+        UniverseMetaId, UniverseParam, Universes, Variance,
     },
+    std::collections::BTreeSet,
 };
 
 /// A declaration's name, from the path a test writes. Fixture-only.
@@ -40,6 +41,22 @@ pub fn convert_by(
         convert_under(context, &binders, &pairs, by, this, that)?,
         Outcome::Converts
     ))
+}
+
+/// Whether the levels of a declaration whose signature holds `interface` are consistent, where it closes.
+pub fn closes(context: &mut Context, interface: BTreeSet<UniverseMetaId>) -> bool {
+    let closed = context.finalize_universe_metas(
+        &BTreeSet::new(),
+        interface,
+        BTreeSet::new(),
+        BTreeSet::new(),
+    );
+
+    match closed {
+        Ok(_) => true,
+        Err(Error::UniverseInconsistency { .. }) => false,
+        Err(error) => panic!("refused for something else than its levels: {error:?}"),
+    }
 }
 
 /// Two terms of a type a lookup finds, as a pair a term awaits.

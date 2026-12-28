@@ -265,21 +265,18 @@ fn at_on_a_binder_type_is_a_parse_error() {
     }
 
     // `@` on the type is rejected in every binder position it once marked.
-    for src in ["(x : @Nat) -> Nat", "(@x : @Nat) -> Nat"] {
-        assert!(src.parse::<Term>().is_err(), "{src} should not parse");
+    let no_type = "obtained: `@`\n│  expected: a term";
+    for source in ["(x : @Nat) -> Nat", "(@x : @Nat) -> Nat"] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(report.contains(no_type), "{report}");
     }
-
-    assert!(
-        "let foo(n : @Nat) -> Nat => n;".parse::<Module>().is_err(),
-        "@ on a def-form parameter type should not parse",
-    );
-
-    assert!(
-        "induct Boxed : Type | box(ghost : @Nat) end"
-            .parse::<Module>()
-            .is_err(),
-        "@ on an inductive payload type should not parse",
-    );
+    for source in [
+        "let foo(n : @Nat) -> Nat => n;",
+        "induct Boxed : Type | box(ghost : @Nat) end",
+    ] {
+        let report = source.parse::<Module>().unwrap_err().format();
+        assert!(report.contains(no_type), "{report}");
+    }
 }
 
 #[test]

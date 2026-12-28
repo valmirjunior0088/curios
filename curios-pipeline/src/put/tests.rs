@@ -116,14 +116,9 @@ fn core_text_is_put_to_the_certifier_alone() {
 /// A subject that does not lower or read is put to no checker, and a text closing with no term is no proof.
 #[test]
 fn a_subject_that_does_not_read_is_put_to_no_checker() {
-    assert!(
-        program(
-            "use /std/{Nope}
-0
-"
-        )
-        .is_err()
-    );
-    assert!(core_text("let").is_err());
+    let refusal = program("use /std/{Nope}\n0\n").unwrap_err().to_string();
+    assert!(refusal.contains("`/std` has no `Nope`"), "{refusal}");
+    let refusal = core_text("let").unwrap_err().to_string();
+    assert!(refusal.contains("syntax error"), "{refusal}");
     assert!(matches!(core_text("let /m/x : #NatType = 0;\n"), Ok(None)));
 }

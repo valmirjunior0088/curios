@@ -81,8 +81,10 @@ fn a_decimal_with_nothing_before_its_dot_is_refused_by_the_rule() {
 #[test]
 fn rejects_a_float_literal_that_overflows_to_infinity() {
     // The model rounds an overflowing magnitude to the infinity of its sign, which is refused rather than taken — an infinity has literals of its own — and refused outright rather than backtracked into a different parse of the same digits.
-    assert!("1.0e999".parse::<Term>().is_err());
-    assert!("-1.0e999".parse::<Term>().is_err());
+    for source in ["1.0e999", "-1.0e999"] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(report.contains("this literal overflows `Flt`"), "{report}");
+    }
     // The refusal is the literal's own, spanning it, whether the exponent or the digit count carries it past the range: neither is left for the numeral to reread as an integer and a `.0` projection.
     let exponent = "1.0e309".parse::<Term>().unwrap_err().format();
     assert!(
@@ -111,7 +113,11 @@ fn rejects_a_float_literal_that_overflows_to_infinity() {
         "1.7976931348623157e308".parse::<Term>().unwrap(),
         Term::from(Subterm::Literal(Literal::Flt(floating(f64::MAX).into())))
     );
-    assert!("1.7976931348623159e308".parse::<Term>().is_err());
+    let report = "1.7976931348623159e308"
+        .parse::<Term>()
+        .unwrap_err()
+        .format();
+    assert!(report.contains("this literal overflows `Flt`"), "{report}");
     // A subnormal narrows on the `2^-1074` grid rather than flushing to zero, and one below half that grid step rounds away.
     assert_eq!(
         "5.0e-324".parse::<Term>().unwrap(),
@@ -147,8 +153,10 @@ fn the_non_finite_values_are_signed_literals() {
         &*"inf.0".parse::<Term>().unwrap(),
         Subterm::Literal(Literal::Flt(_))
     ));
-    assert!("+inf.05".parse::<Term>().is_err());
-    assert!("+nan.0x".parse::<Term>().is_err());
+    for source in ["+inf.05", "+nan.0x"] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(report.contains("a literal's word goes on"), "{report}");
+    }
 }
 
 /// A sign is read once, by the number it leads, so one that touches no magnitude is told what a sign leads. Read by each magnitude for itself, it failed three alternatives at one offset and the report was the first one's word, `expected: `inf.0``. A `-` leads a numeral past zero, since an integer has no negative zero, so `-0` in any radix is no numeral and is told so where its digits begin.

@@ -9,9 +9,9 @@ use {
     curios_common::{Plicity, Qualifier, test_support::*},
     curios_core::{
         Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, GroundSort, InductDecl,
-        Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Recursion, Reducer,
-        Subterm, Telescope, Term, UniverseContext, UniverseParam, Universes, looks,
-        test_support::BuildMatch,
+        Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Recursion,
+        ReduceError, Reducer, Subterm, Telescope, Term, UniverseContext, UniverseParam, Universes,
+        looks, test_support::BuildMatch,
     },
     std::rc::Rc,
 };
@@ -674,5 +674,8 @@ fn normalizing_a_solution_that_reaches_itself_is_refused_rather_than_overflowing
         Term::apply(Term::free_var(&f), [hole.clone()]),
     );
 
-    assert!(normalize(&mut context, hole).is_err());
+    assert!(matches!(
+        normalize(&mut context, hole),
+        Err(ReduceError::Exhausted { .. })
+    ));
 }

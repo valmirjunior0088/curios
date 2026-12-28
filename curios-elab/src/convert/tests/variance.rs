@@ -187,15 +187,8 @@ fn an_irrelevant_level_is_joined_where_it_can_be_and_never_required() {
                 Ok(true)
             );
             assert_eq!(
-                context
-                    .finalize_universe_metas(
-                        &BTreeSet::new(),
-                        BTreeSet::from([bounded]),
-                        BTreeSet::new(),
-                        BTreeSet::new()
-                    )
-                    .is_err(),
-                required,
+                closes(&mut context, BTreeSet::from([bounded])),
+                !required,
                 "{variance:?}, redex: {redex}"
             );
         }
@@ -259,15 +252,8 @@ fn a_definition_applied_in_full_is_joined_where_it_can_be_and_never_required() {
             Ok(true)
         );
         assert_eq!(
-            context
-                .finalize_universe_metas(
-                    &BTreeSet::new(),
-                    BTreeSet::from([bounded]),
-                    BTreeSet::new(),
-                    BTreeSet::new()
-                )
-                .is_err(),
-            required,
+            closes(&mut context, BTreeSet::from([bounded])),
+            !required,
             "{variance:?}"
         );
     }
@@ -370,15 +356,8 @@ fn a_definition_passed_bare_is_left_to_its_function_type() {
             Ok(true)
         );
         assert_eq!(
-            context
-                .finalize_universe_metas(
-                    &BTreeSet::new(),
-                    BTreeSet::from([bounded]),
-                    BTreeSet::new(),
-                    BTreeSet::new()
-                )
-                .is_err(),
-            required,
+            closes(&mut context, BTreeSet::from([bounded])),
+            !required,
             "{variance:?}"
         );
     }
@@ -397,7 +376,11 @@ fn a_family_whose_walk_the_budget_cuts_short_files_no_vector() {
             .map(|declaration| declaration.variances().to_vec());
         match budget {
             0 => {
-                assert!(recorded.is_err(), "with no budget the group is refused");
+                let refused = recorded.expect_err("with no budget the group is refused");
+                assert!(
+                    matches!(refused.raised(), Error::ReduceExhausted { .. }),
+                    "{refused:?}"
+                );
                 assert_eq!(filed, Some(Vec::new()), "and its entry keeps no vector");
             }
             _ => {
@@ -500,15 +483,8 @@ fn a_field_of_a_definition_is_joined_where_it_can_be_and_never_required() {
             "{record}"
         );
         assert_eq!(
-            context
-                .finalize_universe_metas(
-                    &BTreeSet::new(),
-                    BTreeSet::from([bounded]),
-                    BTreeSet::new(),
-                    BTreeSet::new()
-                )
-                .is_err(),
-            required,
+            closes(&mut context, BTreeSet::from([bounded])),
+            !required,
             "{record}"
         );
     }

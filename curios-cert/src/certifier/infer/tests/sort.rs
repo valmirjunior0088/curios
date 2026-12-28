@@ -4,7 +4,7 @@ use {
     crate::certifier::infer::{subsumes, test_support::*},
     crate::{test_support::*, *},
     curios_common::fill,
-    curios_core::Reducer,
+    curios_core::{ReduceError, Reducer},
 };
 
 /// Whether `this` stands where `that` is wanted, each read as text.
@@ -189,7 +189,10 @@ fn a_type_subsumes_itself_without_being_reduced() {
 
     assert_eq!(below(&mut certifier(), computed, computed), Ok(true));
     assert!(
-        certifier().reduce_forced(term(computed)).is_err(),
+        matches!(
+            certifier().reduce_forced(term(computed)),
+            Err(ReduceError::Exhausted { .. })
+        ),
         "the budget does not reach the type's weak head"
     );
 }

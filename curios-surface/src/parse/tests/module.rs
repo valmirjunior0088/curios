@@ -29,9 +29,17 @@ fn a_path_admits_no_whitespace_and_division_requires_it() {
             .to_string(),
         "a / b"
     );
-    assert!("a/ b".parse::<Term>().is_err());
-    assert!("a /b".parse::<Term>().is_err());
-    assert!("/ std".parse::<Term>().is_err());
+    for (source, told) in [
+        (
+            "a/ b",
+            "an infix operator takes whitespace on both sides, `a / b`",
+        ),
+        ("a /b", "expected: the end of the file"),
+        ("/ std", "obtained: a blank\n│  expected: an identifier"),
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(report.contains(told), "{report}");
+    }
 }
 
 #[test]
@@ -249,8 +257,12 @@ fn use_entries_are_struct_literal_only() {
     assert!(matches!(entries[0], StructLitEntry::Use(_)));
     assert!(matches!(entries[1], StructLitEntry::Field(_)));
 
-    // ...but not in a tuple literal: `use` is reserved, so the tuple parser cannot take it as a field, and the term fails to parse.
-    assert!("(use my_eql, 2)".parse::<Term>().is_err());
+    // ...but not in a tuple literal: `use` is reserved, so the tuple parser cannot take it as a field, and what is left is a function type's list of parameters, which wants its arrow.
+    let report = "(use my_eql, 2)".parse::<Term>().unwrap_err().format();
+    assert!(
+        report.contains("obtained: the end of the file\n│  expected: `->`"),
+        "{report}"
+    );
 }
 
 /// A malformed item is reported by the arm its head names, not by the first arm of a choice chain.

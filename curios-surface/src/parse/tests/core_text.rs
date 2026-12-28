@@ -86,9 +86,17 @@ fn a_decorator_states_several_fields_of_a_match() {
 #[test]
 fn a_decorator_takes_an_operand_and_nothing_larger() {
     let read = |source: &str| parse_whole_term::<CoreText>(&Source::inline(source));
-    assert!(read("#{a = x} (y: T) => y").is_err());
     assert!(read("#{a = x} ((y: T) => y)").is_ok());
-    assert!(read("#{a = x}").is_err());
+    for (source, told) in [
+        ("#{a = x} (y: T) => y", "obtained: `:`\n│  expected: `,`"),
+        (
+            "#{a = x}",
+            "obtained: the end of the file\n│  expected: an identifier",
+        ),
+    ] {
+        let report = read(source).unwrap_err().format();
+        assert!(report.contains(told), "{report}");
+    }
     let bound = core("#{binding = Bound(2)} _");
     assert!(matches!(
         bound.as_subterm(),
@@ -210,8 +218,19 @@ fn a_witness_binder_takes_its_word_in_core_text_alone() {
         }
         other => panic!("expected a function, got {other:?}"),
     }
-    assert!("(use d: Show(A)) -> P(d)".parse::<Term>().is_err());
-    assert!("(use d, x) => d".parse::<Term>().is_err());
+    for (source, written) in [
+        (
+            "(use d: Show(A)) -> P(d)",
+            "write the premise alone, `use Show(A)`",
+        ),
+        ("(use d, x) => d", "write the member as `use _`"),
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains("a `use` member has no binder") && report.contains(written),
+            "{report}"
+        );
+    }
 }
 
 /// A binder states its type under each mark, which a program's may leave to the elaborator: one written with none is refused for that, and not as a term where a binder stands.
@@ -300,7 +319,14 @@ fn a_file_reads_its_items_and_its_entry() {
 /// A declaration of Curios/Core is named by its absolute path, or a witness's identity, never a bare label, and by no path that ends in `_`.
 #[test]
 fn a_declaration_of_core_text_is_named_absolutely() {
-    assert!("let a : Nat = 1;\n".parse::<CoreFile>().is_err());
+    let report = "let a : Nat = 1;\n"
+        .parse::<CoreFile>()
+        .unwrap_err()
+        .format();
+    assert!(
+        report.contains("a declaration of Curios/Core is named by its absolute path"),
+        "{report}"
+    );
     let nameless = "let /m/_ : Nat = 1;\n".parse::<CoreFile>().unwrap_err();
     assert!(
         nameless.format().contains("`_` is no declaration's name"),

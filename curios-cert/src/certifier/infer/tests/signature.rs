@@ -253,7 +253,10 @@ fn the_row_that_hands_a_bytes_bound_back_states_the_bound_its_constructor_takes(
     }
     for (application, refused) in [(&open, &tighter), (&edge, &falsity)] {
         assert!(
-            check(&mut certifier, application, refused).is_err(),
+            matches!(
+                check(&mut certifier, application, refused),
+                Err(Error::Mismatch { .. })
+            ),
             "{application:?} is checked at {refused:?}",
         );
     }
