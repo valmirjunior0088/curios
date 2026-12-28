@@ -5511,26 +5511,156 @@ fn a_bound_refused_while_a_local_waits_is_proved_once_the_local_is_known() {
     }
 }
 
-/// A proof that rests on an arm of a fact's own is one in that arm alone, so nothing around the fact is proved by it: that `x` is not zero, which `10 / x > 1` rests on under the guard's own `x != 0`. What needs it is refused as a bound, and never as a proof the compiler got wrong.
+/// A guard one condition of which holds a proof that rests on another, `10 / x > 1` where `x != 0`, gives its arm each of them: the earlier, by which the arm divides again, and the later, handed to a function that asks for it. So it does as a match whichever way about, as one of two things that fails, as a chain of guards, three deep on either side, behind a definition, and over a list. So does a match whose condition fails, `y > 3` where `x == 0` does not hold, each half of which stands by itself. A bound one step past what the later says is refused as a bound, and never as a proof the compiler got wrong.
 #[test]
-fn a_proof_that_rests_on_an_arm_of_a_fact_proves_nothing_around_it() {
-    for guard in [
-        "match x != 0 | true => 10 / x > 1 | false => false end",
-        "match x == 0 | true => false | false => 10 / x > 1 end",
-    ] {
-        let refusal = error(&fill!(
+fn a_guard_gives_its_arm_a_condition_that_rests_on_another() {
+    let program = |guard: &str, taken: &str, asked: &str| {
+        let other = match taken {
+            "true" => "false",
+            _ => "true",
+        };
+
+        fill!(
             r#"
-            use /std/{Nat, Bool}
-            def f(x: Nat) -> Nat => match ${guard} | true => 20 / x | false => 0 end;
+            use /std/{Nat, Bool, List}
+            use /std/Bool/{Holds}
+            def told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            def divides(x: Nat) -> Bool => match x != 0 | true => 10 / x > 1 | false => false end;
+            def f(x: Nat, y: Nat, xs: List(Nat), i: Nat) -> Nat =>
+                match ${guard} | ${taken} => ${asked} | ${other} => 0 end;
             /std/print("")
             "#,
-            guard
-        ));
+            guard,
+            taken,
+            asked,
+            other
+        )
+    };
+
+    let divided = ["20 / x", "told(10 / x > 1)"];
+    let both = ["20 / x + 20 / y", "told(10 / x + 10 / y > 1)"];
+    for (guard, taken, holds, fails) in [
+        (
+            "match x != 0 | true => 10 / x > 1 | false => false end",
+            "true",
+            divided,
+            "told(10 / x > 2)",
+        ),
+        (
+            "match x == 0 | true => false | false => 10 / x > 1 end",
+            "true",
+            divided,
+            "told(10 / x > 2)",
+        ),
+        (
+            "match x == 0 | true => true | false => 10 / x <= 1 end",
+            "false",
+            divided,
+            "told(10 / x > 2)",
+        ),
+        (
+            "match | x != 0, 10 / x > 1 => true | _ => false end",
+            "true",
+            divided,
+            "told(10 / x > 2)",
+        ),
+        (
+            "match x == 0 | true => false | false => y > 3 end",
+            "true",
+            ["told(y > 3)", "told(x != 0)"],
+            "told(y > 4)",
+        ),
+        (
+            "match | x != 0, y != 0, 10 / x + 10 / y > 1 => true | _ => false end",
+            "true",
+            both,
+            "told(10 / x + 10 / y > 2)",
+        ),
+        ("divides(x)", "true", divided, "told(10 / x > 2)"),
+        (
+            "match (match x != 0 | true => y != 0 | false => false end) | true => 10 / x + 10 / y > 1 | false => false end",
+            "true",
+            both,
+            "told(10 / x + 10 / y > 2)",
+        ),
+        (
+            "match x != 0 | true => match y != 0 | true => 10 / x + 10 / y > 1 | false => false end | false => false end",
+            "true",
+            both,
+            "told(10 / x + 10 / y > 2)",
+        ),
+        (
+            "match i < List/length(xs) | true => List/get(xs, i) == 3 | false => false end",
+            "true",
+            ["List/get(xs, i)", "told(List/get(xs, i) == 3)"],
+            "told(List/get(xs, i) == 4)",
+        ),
+    ] {
+        for asked in holds {
+            typecheck(&program(guard, taken, asked))
+                .unwrap_or_else(|refusal| panic!("`{asked}` under `{guard}`: {refusal}"));
+        }
+        let refusal = error(&program(guard, taken, fails));
         assert!(
             refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
-            "under `{guard}`: {refusal}"
+            "`{fails}` under `{guard}`: {refusal}"
         );
     }
+}
+
+/// A hypothesis a function takes gives its body each condition as a guard gives its arm, with no arm around: what `x != 0 && 10 / x > 1` asks of a caller is what the body divides by.
+#[test]
+fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
+    let program = |asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            use /std/Bool/{Holds}
+            def told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            def f(x: Nat, h: Holds(match x != 0 | true => 10 / x > 1 | false => false end)) -> Nat => ${asked};
+            /std/print("")
+            "#,
+            asked
+        )
+    };
+
+    for asked in ["20 / x", "told(10 / x > 1)"] {
+        typecheck(&program(asked)).unwrap_or_else(|refusal| panic!("`{asked}`: {refusal}"));
+    }
+    let refusal = error(&program("told(10 / x > 2)"));
+    assert!(
+        refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
+        "{refusal}"
+    );
+}
+
+/// A condition told is rewritten by the facts beside it as a fact is: `good(o(n), List/get(xs, i))` states nothing of the element until the arm around says that `o(n)` is `some(m)`.
+#[test]
+fn a_condition_told_is_rewritten_by_the_facts_beside_it() {
+    let program = |asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Option}
+            use /std/Bool/{Holds}
+            def told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            def good(o: Option(Nat), n: Nat) -> Bool => match o | some(m) => n == m | none() => false end;
+            def f(o: (Nat) -> Option(Nat), n: Nat, xs: List(Nat), i: Nat) -> Nat =>
+                match (match i < List/length(xs) | true => good(o(n), List/get(xs, i)) | false => false end)
+                | true => match o(n) | some(m) => ${asked} | none() => 0 end
+                | false => 0
+                end;
+            /std/print("")
+            "#,
+            asked
+        )
+    };
+
+    typecheck(&program("told(List/get(xs, i) == m)")).unwrap_or_else(|refusal| panic!("{refusal}"));
+    let refusal = error(&program("told(List/get(xs, i) == m + 1)"));
+    assert!(
+        refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
+        "{refusal}"
+    );
 }
 
 /// A function whose arm proves something of an index it solved, `n` being `k + 1` under `cons(k, r)`, holds a proof of nothing once it is opened at `y + z`, which no arm solves. What it is opened to is then read as no fact: a conjunct, a case or a failing side of it, so a bound the other facts prove is proved by them, and one that needs it is refused as unread and not as a proof the compiler got wrong. At a variable each is read whole, and so it is at a sum where the arm stands in a function of its own, whose call is what is read.

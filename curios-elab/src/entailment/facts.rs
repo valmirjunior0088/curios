@@ -36,7 +36,7 @@ use {
         children, compared, is_whole, may_answer, negation_of, open_layer, reduce_with, solved,
         synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
-    curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost},
+    curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, step_let},
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Build, Cases, Cost, Enter, Entry, Exhaustion, Field, Free, Global, HeadKey,
@@ -3261,6 +3261,73 @@ fn arms(term: &Term) -> Option<(&Term, [&Term; 2])> {
         }) => Some((head, [false_case, true_case])),
         _ => None,
     }
+}
+
+/// The one arm a decision that is a match on a truth value came out by, and the case it is of.
+pub struct OneArm {
+    pub condition: Term,
+    pub taken: bool,
+    /// The arm, which came out as the decision did; `None` where it is a truth value itself, which says nothing the case does not.
+    pub arm: Option<Term>,
+}
+
+/// The arm `decision` came out as `holds` by, where its heads open it to a match on a truth value whose other arm is the other value: the second operand of `a && b` where it holds and of `a || b` where it fails, whichever way about a program writes the match, and no arm of `Bool/not(a)`, whose case says it all. `None` where it opens to no such match.
+pub fn one_arm(
+    context: &mut Context,
+    decision: &Term,
+    holds: bool,
+) -> Result<Option<OneArm>, Error> {
+    let Some(matched) = opened_to_a_match(context, decision)? else {
+        return Ok(None);
+    };
+    let Some((condition, [at_false, at_true])) = arms(&matched) else {
+        return Ok(None);
+    };
+    let (if_false, if_true) = (value_of(context, at_false)?, value_of(context, at_true)?);
+    let other = Some(!holds);
+    let (taken, arm, value) = if if_false == other {
+        (true, at_true, if_true)
+    } else if if_true == other {
+        (false, at_false, if_false)
+    } else {
+        return Ok(None);
+    };
+
+    Ok(Some(OneArm {
+        condition: condition.clone(),
+        taken,
+        arm: value.is_none().then(|| arm.clone()),
+    }))
+}
+
+/// The match on a truth value the heads of `decision` open it to, or `None` where opening stops first.
+///
+/// **A `let` on the way is read as its values**, as reduction reads one ([`step_let`]). A row of several guards is written behind one: what a value takes where any of them fails is a function of no argument, bound once and called from each, and [`value_of`] opens the call.
+fn opened_to_a_match(context: &mut Context, decision: &Term) -> Result<Option<Term>, Error> {
+    let mut current = decision.clone();
+    for _ in 0..RESOLVED_SPELLING_LAYERS {
+        if arms(&current).is_some() {
+            return Ok(Some(current));
+        }
+        let next = match &*current {
+            Subterm::Let(let_) => {
+                let read = step_let(context, let_.clone()).map_err(|error| {
+                    Error::from_reduce(error, |refusal| {
+                        Error::reduce_exhausted(current.clone(), refusal)
+                    })
+                })?;
+
+                Some(read)
+            }
+            _ => open_layer(context, &current)?,
+        };
+        match next {
+            Some(next) => current = next,
+            None => return Ok(None),
+        }
+    }
+
+    Ok(None)
 }
 
 /// The conjuncts of `reduced`, the reduct of the decision `stated`, where it is a conjunction each operand of which stands by itself.

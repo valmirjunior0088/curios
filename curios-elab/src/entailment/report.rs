@@ -18,7 +18,7 @@ use {
     curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Probe, Proj, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
-    std::{iter, mem, rc::Rc, slice},
+    std::{collections::HashSet, iter, mem, rc::Rc, slice},
 };
 
 /// Why the procedure proved nothing: what its search left, and what the report of it has yet to ask (`Asks`), which a refusal nobody shows never asks.
@@ -215,6 +215,20 @@ impl Refusal {
 
     pub fn unread(&self) -> &[(Origin, Reported)] {
         &self.unread
+    }
+
+    /// The hypotheses among them, each by the variable it is: one something of which was not read.
+    pub fn unread_hypotheses(&self) -> HashSet<Free> {
+        self.unread
+            .iter()
+            .filter_map(|(from, _)| match from {
+                Origin::Hypothesis(Some(name)) => match &**name.held() {
+                    Subterm::Var(var) => var.as_free().copied(),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
     }
 
     /// The guards that were not computed, where the bound may turn on one.

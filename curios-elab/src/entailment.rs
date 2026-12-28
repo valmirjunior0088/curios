@@ -359,7 +359,7 @@ fn asked_again(
         && !(refusal.conjunct().is_some() && refusal.again().is_some())
         && !context.entailing()
     {
-        match from_hypotheses(context, bound)? {
+        match from_hypotheses(context, bound, refusal.unread_hypotheses())? {
             Some(Ok(proof)) => return Ok(Entailed::Proved(proof)),
             Some(Err(again)) => refusal.asked_again(again),
             None => {}

@@ -26,12 +26,21 @@
 //!
 //! **Where one constructor built both sides of a fact, its parts are facts too** ([`Hypotheses::take_apart`]). Under `match wrap(n) | some(w)`, where `wrap(n)` computes to `some(n)`, the arm says that `w` is `n`: the match on the fact proves it, inside the function, or, where `w` was taken apart since and no variable is left to solve, the function that reads the part; and it is read and rewritten by as any other is. So two matches that name one value are read as naming one, and as naming the value, each fact taken apart as its arm says it and as the others rewrite it. They are asked with once the facts read so far have refused the bound as they stand, since a name put for its value is lost to a hypothesis written over the name; and before one long to compute is read to its end, which may take all there is to spend.
 //!
+//! **A fact the search could read nothing of is told a condition at a time** ([`Hypotheses::tell_conditions`]), once all of this has refused the bound, so what is proved without it is proved as it was. The search takes a conjunction apart where each half stands by itself, and in `match x != 0 | true => 10 / x > 1 | false => false end` the second does not. But a fact comes out as it did by one arm of each match it is ([`one_arm`]), so each condition on the way, and what the last arm answers, is a fact too, by those matches written out, each with its other arm refuted by the fact:
+//!
+//! ```text
+//! ((x: Nat, h: Holds(match x != 0 | true => 10 / x > 1 | false => false end)) -> Holds(x != 0) => match x != 0 | true => True/qed() | false => match h end end)(x, Eq/refl())
+//! ```
+//!
+//! A proof a later condition holds is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), so the condition stands by itself. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well.
+//!
 //! **It answers a proof or leaves the refusal as it was found.** So does what does not check, and what names a member of the recursion it is asked in. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
-        Again, Carried, Entailed, Equation, Part, REWRITES, Stated, Trivial, case_of, entail,
-        equation_of, reflexivity_of, rewritten, stated, trivially_inhabited, unfoldings,
+        Again, Carried, Entailed, Equation, OneArm, Part, REWRITES, Stated, Trivial, case_of,
+        eliminate, entail, equation_of, one_arm, qed, reflexivity_of, rewritten, stated,
+        trivially_inhabited, unfoldings,
     },
     crate::{
         Context, Error, HeldFrames, Mode, PartAtType, children, elaborate, is_prop, reduce_with,
@@ -53,6 +62,8 @@ struct Fact {
     computed: Term,
     /// What each call standing in the scrutinee computes to ([`unfoldings`]).
     unfolded: Vec<Term>,
+    /// The variable it is assumed as at every asking, so that what one leaves unread the next is told.
+    held: Free,
 }
 
 impl Fact {
@@ -73,12 +84,14 @@ struct Parameter {
     argument: Term,
 }
 
-/// A proof of `bound` from the facts in force as hypotheses, or what asking for one came to, and `None` where it is not asked: no fact is in force, or the bound or its scope waits on a metavariable.
+/// A proof of `bound` from the facts in force as hypotheses, and from those of the scope the refused search left `unread`, or what asking for one came to. `None` where it is not asked: no fact is in force and nothing was left unread, or the bound or its scope waits on a metavariable.
 pub fn from_hypotheses(
     context: &mut Context,
     bound: &Term,
+    mut unread: HashSet<Free>,
 ) -> Result<Option<Result<Term, Again>>, Error> {
-    if context.visible_scrutinee_entries().next().is_none() {
+    let in_an_arm = context.visible_scrutinee_entries().next().is_some();
+    if !in_an_arm && (unread.is_empty() || context.asking_again()) {
         return Ok(None);
     }
     let frames = context.hold_frames();
@@ -96,30 +109,30 @@ pub fn from_hypotheses(
         }
         let equations = in_force(context);
         let locals = locals(context)?;
-        let ask = |context: &mut Context, facts: &[Fact], parts: bool| {
-            let proof = context.standing_on_nothing(|context| {
+        let ask = |context: &mut Context, facts: &[Fact], parts: bool, unread: &HashSet<Free>| {
+            let asked = context.standing_on_nothing(|context| {
                 context.with_frame(|context| {
                     Hypotheses::over(context, &locals, &frames, recorded)?
-                        .asked(context, facts, &bound, parts)
+                        .asked(context, facts, &bound, parts, unread)
                 })
             })?;
-            if proof.is_none() {
+            if asked.is_err() {
                 context.rollback_solutions(mark);
                 context.truncate_checked(recorded);
             }
 
-            Ok::<_, Error>(proof)
+            Ok::<_, Error>(asked)
         };
-        let bearing_first = |context: &mut Context, facts: &[Fact]| {
+        let bearing_first = |context: &mut Context, facts: &[Fact], unread: &HashSet<Free>| {
             let bearing = bearing_on(facts, &bound);
             if !bearing.is_empty()
                 && bearing.len() < facts.len()
-                && let Some(proof) = ask(context, &bearing, false)?
+                && let Ok(proof) = ask(context, &bearing, false, unread)?
             {
-                return Ok(Some(proof));
+                return Ok(Ok(proof));
             }
 
-            ask(context, facts, true)
+            ask(context, facts, true, unread)
         };
 
         let part = context.first_allowance();
@@ -133,7 +146,7 @@ pub fn from_hypotheses(
         })?;
         if facts.len() < equations.len() {
             if !facts.is_empty()
-                && let Some(proof) = bearing_first(context, &facts)?
+                && let Ok(proof) = bearing_first(context, &facts, &HashSet::new())?
             {
                 return Ok(Some(proof));
             }
@@ -145,7 +158,17 @@ pub fn from_hypotheses(
             })?;
         }
 
-        bearing_first(context, &facts)
+        if in_an_arm {
+            match bearing_first(context, &facts, &HashSet::new())? {
+                Ok(proof) => return Ok(Some(proof)),
+                Err(left) => unread.extend(left),
+            }
+        }
+        if unread.is_empty() {
+            return Ok(None);
+        }
+
+        Ok::<_, Error>(bearing_first(context, &facts, &unread)?.ok())
     });
     let asked = match asked {
         Ok(Some(proof)) => Ok(Ok(proof)),
@@ -200,6 +223,7 @@ fn read(context: &mut Context, (scrutinee, case): &(Term, Term)) -> Result<Fact,
         case: case.clone(),
         computed: reduce_with(context, scrutinee)?,
         unfolded,
+        held: context.fresh(None),
     })
 }
 
@@ -307,6 +331,8 @@ struct Hypotheses<'f> {
     replaced: Vec<Replaced>,
     /// Each fact taken.
     taken: Vec<Taken>,
+    /// Each condition told of a hypothesis, a local of the function's own as `rewritten`'s are, and ahead of them.
+    told: Vec<(Free, Term, Term)>,
     /// Each fact rewritten, a local of the function's own: its binder, its statement and its proof over the parameters.
     rewritten: Vec<(Free, Term, Term)>,
 }
@@ -326,6 +352,13 @@ struct Taken {
     held: Free,
 }
 
+/// A condition a fact came out as it did by, or what the arm it came to answers: a decision, how it came out, and the cases of the fact's own matches it stands in, outermost first.
+struct Condition {
+    decision: Term,
+    holds: bool,
+    cases: Vec<(Term, bool)>,
+}
+
 impl<'f> Hypotheses<'f> {
     /// `locals`, assumed where the context stands, for a bound that stands on the frames `around`.
     fn over(
@@ -340,6 +373,7 @@ impl<'f> Hypotheses<'f> {
             parameters: Vec::new(),
             replaced: Vec::new(),
             taken: Vec::new(),
+            told: Vec::new(),
             rewritten: Vec::new(),
         };
         for (name, type_) in locals {
@@ -355,33 +389,41 @@ impl<'f> Hypotheses<'f> {
         Ok(hypotheses)
     }
 
-    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too.
+    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too; or the hypotheses the search read nothing of something in. Those of `unread` are told a condition at a time first, and where that tells nothing the bound is not asked again.
     fn asked(
         mut self,
         context: &mut Context,
         facts: &[Fact],
         bound: &Term,
         parts: bool,
-    ) -> Result<Option<Term>, Error> {
+        unread: &HashSet<Free>,
+    ) -> Result<Result<Term, HashSet<Free>>, Error> {
         for fact in facts {
             self.take(context, fact)?;
         }
         let bound = self.spelled(context, bound)?;
-        let proof = match self.proved(context, &bound)? {
-            Some(proof) => proof,
-            None => match self.by_rewriting(context, &bound, parts)? {
-                Some(proof) => proof,
-                None => return Ok(None),
-            },
+        if !unread.is_empty() && !self.tell_conditions(context, unread)? {
+            return Ok(Err(HashSet::new()));
+        }
+        let (proof, left) = match self.proved(context, &bound)? {
+            Ok(proof) => (Some(proof), HashSet::new()),
+            Err(left) => (self.by_rewriting(context, &bound, parts)?, left),
+        };
+        let Some(proof) = proof else {
+            return Ok(Err(left));
         };
 
-        self.applied(context, bound, proof)
+        Ok(self.applied(context, bound, proof)?.ok_or(left))
     }
 
-    /// A proof of `bound` where the context stands, by the fill or by the search, or `None` where neither gives one.
+    /// A proof of `bound` where the context stands, by the fill or by the search, or where neither gives one the hypotheses the search did not read whole.
     ///
     /// **A proof put for a variable is no fact.** Where a bound is not asked again, a proof that stands in a term states nothing: it was found for the call that takes it, out of what may be closed to whoever asks, and whoever wants it read names it. So the search is told which variables are put for proofs, and for which: it reads nothing off one, and reads a call that holds one as holding the proof.
-    fn proved(&self, context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+    fn proved(
+        &self,
+        context: &mut Context,
+        bound: &Term,
+    ) -> Result<Result<Term, HashSet<Free>>, Error> {
         let proofs = self
             .replaced
             .iter()
@@ -390,10 +432,10 @@ impl<'f> Hypotheses<'f> {
 
         context.with_asking_again(proofs, |context| {
             Ok(match trivially_inhabited(context, bound)? {
-                Trivial::Proof(proof) => Some(proof),
+                Trivial::Proof(proof) => Ok(proof),
                 Trivial::Reduct(reduced) => match entail(context, bound, &reduced)? {
-                    Entailed::Proved(proof) => Some(proof),
-                    Entailed::Refused(_) => None,
+                    Entailed::Proved(proof) => Ok(proof),
+                    Entailed::Refused(refusal) => Err(refusal.unread_hypotheses()),
                 },
             })
         })
@@ -409,24 +451,113 @@ impl<'f> Hypotheses<'f> {
             }
             _ => equation(context, &scrutinee, &case),
         };
-        if let Some((held, carrier)) = self.hold(context, &written)? {
+        if let Some(carrier) = self.hold(context, fact.held, &written)? {
             self.taken.push(Taken {
                 scrutinee,
                 case,
                 carrier,
-                held,
+                held: fact.held,
             });
         }
 
         Ok(())
     }
 
-    /// Assume the statement `written`, an equation both of whose sides are one where the bound stands: the parameter that holds it and the type its sides are of, or `None` where it does not elaborate.
+    /// Tell each hypothesis of `unread` a condition at a time, as those standing by themselves are read. Whether anything was told.
+    fn tell_conditions(
+        &mut self,
+        context: &mut Context,
+        unread: &HashSet<Free>,
+    ) -> Result<bool, Error> {
+        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let hypotheses = self
+            .parameters
+            .iter()
+            .filter(|parameter| unread.contains(&parameter.binder))
+            .map(|parameter| (parameter.binder, parameter.type_.clone()))
+            .collect::<Vec<_>>();
+        let mut told = false;
+        for (held, statement) in hypotheses {
+            let reduced = reduce_with(context, &statement)?;
+            let Some([_, decision, case]) = equation_of(family, &reduced) else {
+                continue;
+            };
+            let Some(holds) = reduce_with(context, case)?.as_bool() else {
+                continue;
+            };
+            let mut found = Vec::new();
+            conditions(
+                context,
+                decision.clone(),
+                holds,
+                &mut Vec::new(),
+                &mut found,
+            )?;
+            for condition in found {
+                told |= self.tell(context, condition, &held, &statement)?;
+            }
+        }
+
+        Ok(told)
+    }
+
+    /// Assume that the decision of `condition` came out as it did, a local of the function's own proved from `held`, the hypothesis of `statement` it is a condition of. Whether it is told: one that states nothing by itself, though each proof in it that rests on its cases is proved from the hypothesis, is left, and so is one that says what the hypothesis does.
+    fn tell(
+        &mut self,
+        context: &mut Context,
+        condition: Condition,
+        held: &Free,
+        statement: &Term,
+    ) -> Result<bool, Error> {
+        let Condition {
+            decision,
+            holds,
+            cases,
+        } = condition;
+        let by_itself = match cases.is_empty() {
+            true => decision.clone(),
+            false => at_proofs(context, &decision, |context, placed| {
+                let proof = in_its_cases(context, &cases, held, embed(placed.part));
+                let proof = proved_as(context, placed.type_, proof)?;
+
+                Ok(proof.map(|proof| zonk_solved_term_metas(context, &proof)))
+            })?,
+        };
+        let written = case_of(context, embed(&by_itself), holds);
+        let Some(told) = stated(context, &written)? else {
+            return Ok(false);
+        };
+        let told = zonk_solved_term_metas(context, &told);
+        if told.hash_up_to_universes() == statement.hash_up_to_universes() {
+            return Ok(false);
+        }
+
+        // Stated in its cases with the proofs it was met with, by which the match on it is known, and held to the statement there.
+        let answer = context.fresh(None);
+        let met = case_of(context, embed(&decision), holds);
+        let shown = qed(context);
+        let shown = in_its_cases(context, &[(decision, holds)], held, shown);
+        let proof = Lowered::let_(&answer, met, shown, Lowered::free_var(&answer));
+        let proof = in_its_cases(context, &cases, held, proof);
+        let Some(proof) = proved_as(context, &told, proof)? else {
+            return Ok(false);
+        };
+        let proof = zonk_solved_term_metas(context, &proof);
+
+        let binder = context.fresh(None);
+        context.assume(&binder, &told);
+        self.told.push((binder, told, proof));
+
+        Ok(true)
+    }
+
+    /// Assume the statement `written`, an equation both of whose sides are one where the bound stands, as `binder`: the type its sides are of, or `None` where it does not elaborate.
     fn hold(
         &mut self,
         context: &mut Context,
+        binder: Free,
         written: &Lowered,
-    ) -> Result<Option<(Free, Term)>, Error> {
+    ) -> Result<Option<Term>, Error> {
         let Some(type_) = stated(context, written)? else {
             return Ok(None);
         };
@@ -437,9 +568,9 @@ impl<'f> Hypotheses<'f> {
         let carrier = carrier.clone();
         let argument = self.outside(&reflexivity_of(context, &reduced));
 
-        let held = self.assume(context, type_, argument);
+        self.assume(context, binder, type_, argument);
 
-        Ok(Some((held, carrier)))
+        Ok(Some(carrier))
     }
 
     /// A proof of `bound` from the facts rewritten by one another, or `None` where none stands in another nor in the bound, or the search refuses it so. Where it does and `parts` says so, the bound is asked once more with what the facts say of the parts of their values ([`Hypotheses::take_apart`]), which rewrites a name in the bound that a hypothesis is still written over.
@@ -450,8 +581,18 @@ impl<'f> Hypotheses<'f> {
         parts: bool,
     ) -> Result<Option<Term>, Error> {
         let (mut equations, mut facts) = self.equations(context)?;
-        // What a part says is no word of the fact it is part of, so each is a fact of its own to the equations.
+        // What a part says is no word of the fact it is part of, nor a condition of the one it was told of, so each is a fact of its own to the equations.
         let mut next = equations.len();
+        for (binder, statement, _) in &self.told {
+            facts.push(Stated {
+                of: next,
+                statement: statement.clone(),
+                proof: Term::free_var(binder),
+                left: REWRITES,
+                apart: false,
+            });
+            next += 1;
+        }
         // What the facts say as their arms do. One rewritten may have lost a side by it: two that name one value come to say that their names are one, and no more what the value is.
         let mut stated = facts.clone();
         self.rewrite(context, &mut equations, &mut facts)?;
@@ -527,7 +668,7 @@ impl<'f> Hypotheses<'f> {
         let mut left = REWRITES;
         let (asked, made) = rewritten(context, equations, None, bound, Carried::Back, &mut left)?;
         if !(self.rewritten.is_empty() && made.is_empty())
-            && let Some(proof) = self.proved(context, &asked)?
+            && let Ok(proof) = self.proved(context, &asked)?
         {
             return Ok(Some(
                 made.iter()
@@ -606,12 +747,15 @@ impl<'f> Hypotheses<'f> {
             let of = equations.len();
             let failed = matches!(&*case, Subterm::Intrinsic(Intrinsic::Bool(false)));
             let equal = match failed {
-                true => match self.hold(context, &equation(context, &scrutinee, &case))? {
-                    Some((equal, _)) => equal,
-                    None => continue,
-                },
+                true => context.fresh(None),
                 false => held,
             };
+            if failed {
+                let written = equation(context, &scrutinee, &case);
+                if self.hold(context, equal, &written)?.is_none() {
+                    continue;
+                }
+            }
             facts.extend(
                 self.parameters
                     .iter()
@@ -664,7 +808,8 @@ impl<'f> Hypotheses<'f> {
         }
 
         let stated = recurse(|| self.spelled(context, type_))?;
-        let binder = self.assume(context, stated, part.clone());
+        let binder = context.fresh(None);
+        self.assume(context, binder, stated, part.clone());
         self.replaced.push(Replaced {
             proof: part.clone(),
             type_: type_.clone(),
@@ -674,16 +819,13 @@ impl<'f> Hypotheses<'f> {
         Ok(Some(Term::free_var(&binder)))
     }
 
-    fn assume(&mut self, context: &mut Context, type_: Term, argument: Term) -> Free {
-        let binder = context.fresh(None);
+    fn assume(&mut self, context: &mut Context, binder: Free, type_: Term, argument: Term) {
         context.assume(&binder, &type_);
         self.parameters.push(Parameter {
             binder,
             type_,
             argument,
         });
-
-        binder
     }
 
     /// `term`, over the variables put for proofs, as it reads where the bound stands.
@@ -709,7 +851,7 @@ impl<'f> Hypotheses<'f> {
         let proof = zonk_solved_term_metas(context, &proof);
         let ended = context.fresh(None);
         let mut body = Term::let_(&ended, bound, proof, Term::free_var(&ended));
-        for (binder, stated, proof) in self.rewritten.into_iter().rev() {
+        for (binder, stated, proof) in self.told.into_iter().chain(self.rewritten).rev() {
             if body.mentions_free(&binder) {
                 body = Term::let_(&binder, stated, proof, body);
             }
@@ -747,6 +889,58 @@ impl<'f> Hypotheses<'f> {
             )
         }))
     }
+}
+
+/// Join to `found` what `decision` came out as `holds` by: each condition of the matches it is ([`one_arm`]), in the order they are asked, and what the arm it came to answers, `cases` being the ones it stands in already. One that is no such match is all there is.
+///
+/// A definition is opened by its heads, each a step reduction charges, so one that opens to itself ends as the search's own reading of it does.
+fn conditions(
+    context: &mut Context,
+    decision: Term,
+    holds: bool,
+    cases: &mut Vec<(Term, bool)>,
+    found: &mut Vec<Condition>,
+) -> Result<(), Error> {
+    let Some(OneArm {
+        condition,
+        taken,
+        arm,
+    }) = one_arm(context, &decision, holds)?
+    else {
+        found.push(Condition {
+            decision,
+            holds,
+            cases: cases.clone(),
+        });
+        return Ok(());
+    };
+    recurse(|| conditions(context, condition.clone(), taken, cases, found))?;
+    if let Some(arm) = arm {
+        cases.push((condition, taken));
+        recurse(|| conditions(context, arm, holds, cases, found))?;
+        cases.pop();
+    }
+
+    Ok(())
+}
+
+/// `proof` in `cases`, a match on each condition, outermost first, with `proof` in the arm of the case it was in and `held` refuted in the other: the fact it holds, whose own match on the condition comes to the value it did not come out as there.
+fn in_its_cases(
+    context: &mut Context,
+    cases: &[(Term, bool)],
+    held: &Free,
+    proof: Lowered,
+) -> Lowered {
+    cases.iter().rev().fold(proof, |proof, (condition, taken)| {
+        let refuted = eliminate(context, Lowered::free_var(held));
+        let goal = Lowered::hole(context.mint_metavar());
+        let (at_false, at_true) = match taken {
+            true => (refuted, proof),
+            false => (proof, refuted),
+        };
+
+        Lowered::bool_match(embed(condition), goal, at_false, at_true)
+    })
 }
 
 /// `term` with what `put` answers of each proof it holds in the place of that one ([`with_parts_at_types`]). One that is a variable already, or proves a closed proposition, checks as it stands.
