@@ -304,6 +304,52 @@ fn a_connection_is_finished_by_its_body_and_closed_by_its_scope() {
     }
 }
 
+// How a message is ended without losing it, as `/std/tcp/Socket` says of `Io/finish`: the sending half first, then what the peer still sends, read within as many bytes and as long as it is allowed, and the close left to the scope. A peer that closes is read to its end, and one that never does is given up on.
+#[test]
+fn a_message_is_ended_and_its_peer_read_on_before_the_close() {
+    let answered = compile(
+        r#"
+        use /std/{Str, Bytes, Show, Io}
+        use /std/tcp/{Socket, Port}
+        use /std/time/{Duration}
+        def answer(c: Socket, message: Bytes) -> Io/Try(Io/Error, {}) =>
+            let () = Io/write(c, message)!;
+            let () = Io/finish(c)!;
+            let r = Io/Reader/within(c, 65536)!;
+            let _ = Io/timeout(Duration/of_secs(5), Io/Try/run(Io/Reader/rest(r)))!;
+            Io/Try/pure(());
+        def program() -> Io({}) =>
+            let r = Io/Try/run(Io/Try/scope((s) =>
+                let c = Socket/connect(s, "example.com", Port/of(80), Duration/zero)!;
+                answer(c, Str/to_bytes("hello"))))!;
+            match r
+            | success(()) => Io/pure(())
+            | failure(e) => /std/print(Show/show(e))
+            end;
+        program()
+        "#,
+    )
+    .expect("the program compiles");
+
+    let peer = || [("example.com:80", vec!["late"])];
+    for (host, ended) in [
+        (MockHost::builder().net_chunks(peer()), true),
+        (MockHost::builder().net_open(peer()), false),
+    ] {
+        let (system, io) = host.build();
+        answered
+            .run(system, ForeignBindings::empty())
+            .expect("expected result");
+        assert_eq!(io.output(), b"");
+        let mut expected = vec![SocketEvent::Wrote(5), SocketEvent::Finished];
+        if ended {
+            expected.push(SocketEvent::Ended);
+        }
+        expected.push(SocketEvent::Closed);
+        assert_eq!(io.socket_events(), expected);
+    }
+}
+
 // A body that raises after it wrote has not ended its message, so its connection is closed with nothing said: the peer, which reads an end where one is written, reads a message cut short.
 #[test]
 fn a_connection_whose_body_raises_is_closed_with_nothing_said() {
