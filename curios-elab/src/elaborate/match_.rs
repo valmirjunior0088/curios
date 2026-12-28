@@ -265,7 +265,14 @@ fn fields_read_here(context: &Context, type_: &Term) -> Option<Vec<String>> {
 fn resolve_goal(context: &mut Context, written: &Lowered, mode: &Mode) -> Result<Term, Error> {
     match mode {
         Mode::Check(expected) => Ok(zonk_solved_term_metas(context, &expected.type_)),
-        Mode::Infer => Ok(check_is_sort(context, written)?.0),
+        Mode::Infer => {
+            let goal = check_is_sort(context, written)?.0;
+            if let Subterm::Metavar(result) = &*goal {
+                context.mark_match_result(result.id);
+            }
+
+            Ok(goal)
+        }
     }
 }
 

@@ -55,6 +55,8 @@ pub struct MetaEntry {
     stands_in_for: Option<Rc<Metavar>>,
     /// Whether a match was read with the metavariable open in its goal, so that its arms are what decides it and no match waits for it again ([`Solutions::leave_to_arms`]).
     left_to_arms: bool,
+    /// Whether it is the result of a match nothing expects a type of, which that match's arms are to give ([`Solutions::mark_match_result`]).
+    match_result: bool,
     /// Its place among the metavariables links hold together.
     held: Held,
     /// How many metavariables were born before it: what tells one a term minted from one that stood before the term ([`Solutions::mark_births`]).
@@ -1008,6 +1010,7 @@ impl Solutions {
             stands_in_for: None,
             written: None,
             left_to_arms: false,
+            match_result: false,
             held: Held::Head {
                 awaited: self.reading,
                 members: 1,
@@ -1078,6 +1081,18 @@ impl Solutions {
         if let Some(Some(entry)) = self.entries.get_mut(id.0) {
             entry.proposition = true;
         }
+    }
+
+    /// Record that `id` is the result of a match nothing expects a type of. Said of it where that match makes it, since nothing else of it tells it from what an operator, a list or a lambda leaves open.
+    pub fn mark_match_result(&mut self, id: MetavarId) {
+        if let Some(Some(entry)) = self.entries.get_mut(id.0) {
+            entry.match_result = true;
+        }
+    }
+
+    /// Whether `id` is the result of a match nothing expects a type of.
+    pub fn is_match_result(&self, id: MetavarId) -> bool {
+        self.entry(id).is_some_and(|entry| entry.match_result)
     }
 
     /// Record what `id`'s `result` reduced to, for the report an unsolved one becomes.

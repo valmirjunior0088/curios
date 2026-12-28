@@ -711,6 +711,80 @@ fn a_match_that_waits_is_read_before_its_call_takes_a_choice() {
     assert!(report.contains("type mismatch"), "{report}");
 }
 
+/// A hidden argument declared at `Sort` is of no sort until its type is given, and a match waits for it as for any other: `x` is a `Str` in one arm and a `Nat` in the other, and the call's result says that both answer a `Str`. An arm that answers the other type is refused at that arm.
+#[test]
+fn a_match_waits_for_an_argument_whose_sort_is_still_open() {
+    let program = |call: &str, answered: &str, arms: [&str; 2]| {
+        fill!(
+            r#"
+        use /std/{Nat, Str, Bool, Option, Io}
+        induct Kind: pub Type | ask() | tell() end
+        struct Request: pub Type { urgent: Bool }
+        induct Wide(A: Sort): pub Type | wide(a: A) end
+        let kind(r: Request) -> Kind => match r.urgent | true => Kind/tell() | false => Kind/ask() end;
+        let Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
+        let on_a_call(r: Request, x: Reply(kind(r))) -> ${answered} => ${call}(match kind(r) | ask() => ${ask} | tell() => ${tell} end);
+        let on_a_variable(k: Kind, x: Reply(k)) -> ${answered} => ${call}(match k | tell() => ${tell} | ask() => ${ask} end);
+        /std/print("ok")
+        "#,
+            call,
+            answered,
+            ask = arms[0],
+            tell = arms[1]
+        )
+    };
+
+    for (call, answered) in [
+        ("Option/some", "Option(Str)"),
+        ("Io/pure", "Io(Str)"),
+        ("Wide/wide", "Wide(Str)"),
+    ] {
+        assert_eq!(
+            run(&program(call, answered, ["x", "Nat/to_str(x)"])),
+            b"ok",
+            "{call}"
+        );
+        let report = error(&program(call, answered, ["x", "x"]));
+        assert!(report.contains("type mismatch"), "{call}: {report}");
+    }
+}
+
+/// What an operator's operands are of and what a list holds are of no sort until one of them gives it, and a match among them waits for the others, on whichever side it is written.
+#[test]
+fn a_match_waits_for_what_an_operator_or_a_list_leaves_open() {
+    let program = |answered: &str, [before, after]: [&str; 2], told: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Str, Bool, Option, List}
+        induct Kind: pub Type | ask() | tell() end
+        let Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
+        let first(k: Kind, x: Reply(k)) -> ${answered} => ${before}match k | ask() => x | tell() => ${told} end${after};
+        /std/print("ok")
+        "#,
+            answered,
+            before,
+            told,
+            after
+        )
+    };
+
+    for (answered, around) in [
+        ("Bool", ["(", ") == \"a\""]),
+        ("Bool", ["\"a\" == (", ")"]),
+        ("Nat", ["let held = [", ", \"a\"]; List/length(held)"]),
+        ("Nat", ["let held = [\"a\", ", "]; List/length(held)"]),
+        ("Option(List(Str))", ["Option/some([", "])"]),
+    ] {
+        assert_eq!(
+            run(&program(answered, around, "Nat/to_str(x)")),
+            b"ok",
+            "{around:?}"
+        );
+        let report = error(&program(answered, around, "x"));
+        assert!(report.contains("type mismatch"), "{around:?}: {report}");
+    }
+}
+
 // The result of a match bound with no type stated is its arms' to give, and a match on a proposition reads its sort as soon as they are elaborated, so a match in an arm is read where it stands. The refusal makes that result data.
 #[test]
 fn a_match_in_an_arm_that_decides_a_result_is_read_where_it_stands() {

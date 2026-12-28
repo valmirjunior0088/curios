@@ -147,6 +147,16 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.may_be_given(term)
     }
 
+    /// [`Solutions::mark_match_result`](super::Solutions::mark_match_result).
+    pub(crate) fn mark_match_result(&mut self, id: MetavarId) {
+        self.underway.attempt.solutions.mark_match_result(id);
+    }
+
+    /// [`Solutions::is_match_result`](super::Solutions::is_match_result).
+    pub(crate) fn is_match_result(&self, id: MetavarId) -> bool {
+        self.underway.attempt.solutions.is_match_result(id)
+    }
+
     /// Leave what `goal` waits on to the arms of the match about to be read at it ([`Solutions::leave_to_arms`](super::Solutions::leave_to_arms)).
     pub(crate) fn leave_to_arms(&mut self, goal: &Term) {
         let solutions = &mut self.underway.attempt.solutions;

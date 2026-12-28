@@ -634,7 +634,7 @@ impl<'s> Context<'s> {
         })
     }
 
-    /// Solve the unsolved `inner` to a fresh stand-in as `restriction` plans it ([`Context::metavar_restriction`], [`Context::block_restriction`]), holding the frames the plan states, and noting the occurrence `into` the candidate that held `inner` was offered at, where one was. The stand-in keeps `inner`'s origin and `extent`, so an unsolved one reports as `inner` would have. Birth records stay frozen; the restriction is a solution, rolled back and reported like any other.
+    /// Solve the unsolved `inner` to a fresh stand-in as `restriction` plans it ([`Context::metavar_restriction`], [`Context::block_restriction`]), holding the frames the plan states, and noting the occurrence `into` the candidate that held `inner` was offered at, where one was. The stand-in keeps `inner`'s origin and `extent`, so an unsolved one reports as `inner` would have, and is a match's result where `inner` is. Birth records stay frozen; the restriction is a solution, rolled back and reported like any other.
     pub(crate) fn restrict_metavar(
         &mut self,
         inner: MetavarId,
@@ -661,6 +661,9 @@ impl<'s> Context<'s> {
             result,
             MetaKind::Inference,
         );
+        if self.is_match_result(inner) {
+            self.mark_match_result(narrowed);
+        }
         if let Some(into) = into {
             let solutions = &mut self.underway.attempt.solutions;
             solutions.note_stand_in(narrowed, into.clone());

@@ -54,7 +54,7 @@ use {
 
 /// Whether `matrix`, checked at `goal`, waits for it: the match splits into cases, and `goal` holds a part that what the term awaiting it has yet to read may give ([`Context::may_be_given`]). An arm meets its goal at its own case, so what it solved there would be that case's answer: `n`, off a proof at `0`, where the call's result says `n + n`.
 ///
-/// **A goal whose sort nothing has decided is not waited for.** It is the result of a match the arms are to decide, which a match on a proposition reads as soon as its arms are elaborated ([`NominalSplit::rebuild`]), ahead of what waits in them.
+/// **The result of a match around, whose sort nothing has decided, is not waited for.** The arms are to decide it, and a match on a proposition reads that sort as soon as its arms are elaborated ([`NominalSplit::rebuild`]), ahead of what waits in them. Anything else is waited for whatever its sort, since a type may have none until it is given: the `A` of `Option/some`, declared at `Sort`, what an operator's operands are of, and what a list holds.
 pub fn waits_for_its_goal(
     context: &mut Context,
     matrix: &Matrix,
@@ -71,7 +71,9 @@ pub fn waits_for_its_goal(
 
     Ok(match quality_of(context, &spelled)? {
         Some(Quality::Prop | Quality::Type | Quality::Param(_)) => true,
-        Some(Quality::Meta(_)) | None => false,
+        Some(Quality::Meta(_)) | None => {
+            !matches!(&*spelled, Subterm::Metavar(open) if context.is_match_result(open.id))
+        }
     })
 }
 
